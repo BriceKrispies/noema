@@ -1,0 +1,27 @@
+- id: DEF-RAS-R7-202
+  status: open
+  resolution_evidence: "dithering.md sections 8.2, 8.3, 9, 13 visit only stored pixels (ordered O(stored tiles x 4096), diffusion O(stored pixels x log)); raster-algorithms.md section 8.5 and 9 (outline Inner/Outer visit stored tiles and their neighbours); colour-modes.md section 8.6 (dithered convert_buffer visits stored pixels); ADR-0362; sparse extreme-range criteria AC-RAS-041.4, AC-RAS-054.4 and new AC-RAS-042.3 (dithered convert_buffer), now named by TEST-RAS-041, TEST-RAS-054 and TEST-RAS-042 in raster/testing.md"
+  resolved_by: conv-r8-ras
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r8-ras. Dithering (sections 8.2, 8.3, 9, AC-RAS-041.4, AC-RAS-042.3) and the Inner side of outline are sound. The Outer side is not: raster-algorithms.md section 8.5 says the Outer result is buf grown by one pixel on every side, so a solid pixel at PIXEL_COORD_MIN or PIXEL_COORD_MAX makes Outer write a pixel at PIXEL_COORD_MIN - 1 or PIXEL_COORD_MAX + 1, which no PixelBuffer can store (pixel-buffer.md section 8.1). Neither section 8.5, section 13 nor section 7 says whether that case is an error (raster.coord_out_of_range is listed for outline but section 13 ties it to input coordinates), clipped, or allowed. AC-RAS-054.4 requires success with the grown-bounds result at both extremes, so it is not satisfiable as written. Missing: state the edge behaviour of Outer in raster-algorithms.md section 8.5 and section 13 (and the matching edge case in section 14), then restate AC-RAS-054.4 against it. Also reconcile ADR-0360 decision 3, which still says the transform command runs rotate_rotsprite as a job step; ADR-1063 amends contracts section 14 for the inline case, so this is a note for the principal rather than a blocker for this entry."
+- id: DEF-RAS-R7-771
+  status: resolved
+  resolution_evidence: "Decision: RAS owns the procedural dither primitive. New ADR-0363; raster/dithering.md type:BandDither, function dither_select, section 8.6 (integer Bayer and Hash thresholds, surface-anchored position, monotone level), REQ-RAS-043 with AC-RAS-043.1 and AC-RAS-043.2, verified by TEST-RAS-043 in raster/testing.md. ART citation of the decision raised as DEF-ART-R8-405"
+  resolved_by: conv-r8-ras
+  reviewed_by: confirm-r8-ras
+- id: DEF-RAS-R7-780
+  status: resolved
+  resolution_evidence: "raster/_interfaces.md (ASE transform command row: rotate_rotsprite inline in cmd:transform.apply, no job step, no JobKind; new ASE stroke model row: LINE_MAX_PIXELS and PATH_MAX_ENTRIES checked before line_pixels and pixel_perfect; ARCH JobKind row); raster/scaling-rotation.md section 8.3 and section 9; raster/index.md (f64 note and Cost model and job boundary)"
+  resolved_by: conv-r8-ras
+  reviewed_by: confirm-r8-ras
+- id: DEF-ART-R8-405
+  documents: [rendering/art-direction/index.md, rendering/art-direction/pixel-rules.md, decisions/ADR-0363.md, raster/dithering.md]
+  description: "rendering/art-direction/index.md section 2 states that procedural dithering of shading bands is out of scope and that RAS is asked to specify it (DEF-RAS-R7-771). RAS now defines the primitive (ADR-0363, dithering.md section 8.6: dither_select over type:BandDither, Bayer or Hash, with a surface-anchored position and a level 0..=255). ART's DitherKind and DitherPattern still hold ordered kinds only and do not cite it."
+  severity: medium
+  subsystem: ART
+  required_resolution: "Replace the out-of-scope paragraph of rendering/art-direction/index.md section 2 by a reference to ADR-0363. Decide whether DitherKind gains a variant that maps to BandDither::Hash, state the surface lattice coordinates ART passes as x and y, and the mapping from the band-blend window of DitherPattern::transition_width to the level argument, with an acceptance criterion."
+  raised_by: conv-r8-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

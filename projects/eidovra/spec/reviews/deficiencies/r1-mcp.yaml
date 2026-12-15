@@ -1,0 +1,1314 @@
+- id: DEF-MCP-R1-001
+  documents:
+  - mcp/protocol.md
+  - mcp/security.md
+  - mcp/tool-generation.md
+  - security/capabilities.md
+  description: security.md section 1 says 'A connection without an agent session can call only agent_open, agent_sessions and agent_session'. security.md section 2 says 'cmd:agent.open, cmd:agent.close'
+    require agent.manage, and grant evaluation (security.md section 2) requires every required capability to be in the session's granted set, which does not exist before a session. security/capabilities.md
+    section 4.4 makes agent.open a targetless command covered by any grant of write.agent. A connection with no session therefore holds no grant that could cover agent_open, so the bootstrap set described
+    in worked-session.md section 1.1 cannot be produced by the stated rules.
+  severity: high
+  subsystem: MCP
+  required_resolution: State which grant (if any) authorises agent_open on a connection without an agent session, using the SEC names (write.agent, or a connection-level capability), and make security.md
+    section 2, security.md section 1, tool-generation.md section 5 step 7 and security/capabilities.md section 4.4 agree. Add an AC that an ungranted connection can call agent_open only when that grant
+    exists.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/security.md section 1 (bootstrap actor mcp-boot-<decimal>, grants Write(agent) and Write(branch) at Host scope) and section 2; REQ-MCP-042 with AC-MCP-042.1 and AC-MCP-042.2
+    (TEST-MCP-042); spec/mcp/tool-generation.md section 5 step 3; spec/decisions/ADR-0809.md. The SEC confirmation that agent.open installs grants in its own transition is requested as CI-MCP-09 in spec/mcp/_interfaces.md.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-002
+  documents:
+  - mcp/tool-generation.md
+  - mcp/generic-tools.md
+  - mcp/security.md
+  description: tool-generation.md section 3.1 step 3 says 'required gains agent_session for command tools', and the section 3.2 table says 'commands required; queries optional' with 'Absent means the human
+    session of the host'. security.md section 1 says the human session 'is not reachable from MCP unless the connection holds the host.user capability, which the host grants to no MCP connection in version
+    1'. The meaning of an absent agent_session on a command or on a query (refuse, or act as the human session) is therefore contradictory; generic-tools.md query and validate inputs make agent_session
+    optional without stating what authority the call uses.
+  severity: high
+  subsystem: MCP
+  required_resolution: Decide and state one rule for an absent agent_session on commands and on queries, including the capability check and the ActorId used. Align tool-generation.md section 3.1 and 3.2,
+    generic-tools.md sections 5, 9, 11, and security.md section 1, and add an AC for the absent-session case.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/tool-generation.md section 3.2 (agent_session required for every tool except agent_open) and section 5 step 3 (err:agent.session_required); spec/mcp/agent-sessions.md section
+    11; spec/mcp/security.md section 1; spec/decisions/ADR-0809.md; REQ-MCP-042 with AC-MCP-042.1 (TEST-MCP-042). The generic-tools.md sections 5, 9 and 11 require the session as well.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-003
+  documents:
+  - mcp/tool-generation.md
+  - mcp/generic-tools.md
+  - mcp/agent-sessions.md
+  - architecture/transition.md
+  - decisions/ADR-0101.md
+  description: agent-sessions.md section 5.1 and tool-generation.md section 6 wrap every document-targeting command in Command::Transaction([Checkout, command]). generic-tools.md section 2 says txn_execute
+    'wraps cmd:txn.apply', and section 6 says promote is 'one Command::Transaction'. Applying the wrapper to txn_execute yields a Transaction containing a Transaction, which ARCH forbids with err:txn.nested_transaction
+    (transition.md, ADR-0101). The checkout composition for txn_execute, dry_run, batch items and promote is therefore unspecified, and a txn_execute with a checkout is rejected by the rule the spec itself
+    cites.
+  severity: high
+  subsystem: MCP
+  required_resolution: 'Specify one flat command list for transactional tools: [Checkout, c1 ... cn] built by the host, with no nested Transaction, and state how the index-removal rule of tool-generation.md
+    section 6 maps onto it. Update generic-tools.md sections 2, 4 and 6 and add an AC that txn_execute with 1 to 50 commands yields one revision with the checkout applied once.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 5.1 (one flat transaction, checkout first); spec/mcp/tool-generation.md section 6 (flat list, never nested, ADR-0101); spec/mcp/generic-tools.md
+    section 2 (txn_execute is one flat list of 0 to 4094 commands); AC-MCP-020.2 (TEST-MCP-050) requires one revision and one checkout for 1 to 50 commands.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-004
+  documents:
+  - mcp/tool-generation.md
+  - decisions/ADR-0800.md
+  - security/capabilities.md
+  description: tool-generation.md section 2.2 states the bijection argument 'namespaces match [a-z][a-z0-9]* (no underscore, enforced by MCP-LINT-001)' and ADR-0800 says 'Namespaces contain no underscore'.
+    security/capabilities.md section 1 defines type:Namespace with syntax '[a-z][a-z0-9_]{0,31}', which permits underscores. The inverse mapping of REQ-MCP-012 depends on the no-underscore rule, so the
+    two specifications disagree on the set of valid namespaces that the bijection is proved over.
+  severity: high
+  subsystem: MCP
+  required_resolution: 'Align the namespace syntax across tool-generation.md section 2.2, ADR-0800 and security/capabilities.md type:Namespace (either forbid underscores in SEC''s Namespace, or state that
+    MCP-LINT-001 is the only namespace rule and cite it from SEC). Add a case to AC-MCP-012.2 for a namespace with an underscore being rejected by the lint and by Namespace::new. Confirm r1: security/capabilities.md
+    type:Namespace (line 29 onward) still permits underscores, and tool-generation.md section 2.2 (lines 52-54) records that conflict itself. Either SEC forbids underscores in Namespace or SEC cites MCP-LINT-001
+    as the only namespace rule; neither is in place, and the cross-area half is only a request under CI-MCP-03.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/tool-generation.md section 2.2 rewritten: namespaces contain no underscore (rulings-r1 R7.1, ADR-0800), enforced by MCP-LINT-001
+
+    and by SEC''s Namespace::new, and MCP does not rely on the identifier syntax of identifiers.md section 2.2. AC-MCP-012.2 now also requires
+
+    Namespace::new to refuse layer_x, _x and a_b_c with err:permission.invalid_name. The SEC half (capabilities.md type:Namespace still
+
+    permits underscores) is raised as DEF-SEC-R2-672.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-005
+  documents:
+  - mcp/tool-generation.md
+  - architecture/commands.md
+  description: tool-generation.md section 2.1 maps 'cmd:<ns>.<verb>' and 'qry:<ns>.<noun>' both to '<ns>_<word>' with no kind marker. REQ-MCP-012 states 'names are pairwise distinct' and AC-MCP-012.1 checks
+    distinctness over the registry, but no rule resolves a command and a query that share namespace and word. The spec gives no lint, suffix or precedence rule, so the statement can fail for a legal registry.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Add an explicit collision rule (for example a registry lint MCP-LINT-007 that rejects a cmd and a qry with the same generated name, or a documented kind-specific spelling) and cite
+    it in REQ-MCP-012 and AC-MCP-012.1.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/tool-generation.md section 2.2 collision rule and registry lint MCP-LINT-007 (section 10); REQ-MCP-012 and AC-MCP-012.1 (TEST-MCP-012) and AC-MCP-012.3 (TEST-MCP-047, fixture
+    pair with the same word as command and query).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-006
+  documents:
+  - mcp/tool-generation.md
+  - mcp/agent-sessions.md
+  - architecture/transition.md
+  description: tool-generation.md section 6 sets the CommandId of an envelope to 'next CommandId ... the host keeps last + 1, read from session.last_command_per_actor'. Up to 8 calls per session may be
+    in flight (protocol.md section 11) and runtime turns are ordered by the inbox, so two calls of one session can read the same last value before either is applied. The spec does not say that the read
+    and the increment happen in the runtime turn, nor what happens to the second envelope (the ARCH replay guard rejects it with app.stale_command_id but no MCP rule maps that error or retries it).
+  severity: medium
+  subsystem: MCP
+  required_resolution: State that CommandId allocation happens inside the runtime turn (for example the host submits id = 0 sentinel or the runtime assigns the next id), or serialise envelope construction
+    per session. Specify the outcome for the concurrent case and add an AC with 8 concurrent calls per session.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 5.4 (CommandId from a host counter next_id, allocated under a per-session submit lock, so two calls never read the same value); tool-generation.md
+    section 6 CommandId row; REQ-MCP-040 with AC-MCP-040.1 (eight concurrent calls, TEST-MCP-049); spec/decisions/ADR-0810.md.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-007
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/protocol.md
+  - architecture/transition.md
+  description: agent-sessions.md section 6 says every tool call, including queries, 'produces one agent.audit_append command after its outcome is known, and before the response is sent'. Each such command
+    is a transition that changes AppState (SessionState audit ring), so read-only calls are turned into state changes. contracts.md section 4 requires that query 'never changes state'. The spec also does
+    not say what happens if the process fails between the applied command and its audit append, although AC-MCP-025.1 requires exactly one entry per call.
+  severity: high
+  subsystem: MCP
+  required_resolution: Either move audit recording of queries and rejected calls out of the command queue into a host-owned log outside AppState (justified by the host boundary rule), or change contracts-compatible
+    semantics and state the audit write as part of the same transition. Define the crash behaviour (for example audit written before apply with a pending flag) and an AC covering a fault injected between
+    apply and audit.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 6 (host-owned audit ring outside AppState, Pending entry before apply and final outcome after, no audit command, section 6.1); section 6.2 crash
+    behaviour; spec/decisions/ADR-0810.md; REQ-MCP-044 with AC-MCP-044.1 (fault between apply and audit); AC-MCP-025.1 (TEST-MCP-025, TEST-MCP-057).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-008
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/generic-tools.md
+  description: agent-sessions.md section 7.2 recovery step 2 says 'replay its commands with txn_execute (its previous outcomes are in its audit entries)'. AuditEntry (section 6) stores only tool, command,
+    command_id, request_id, outcome and args_digest, a BLAKE3 digest of the arguments, so the commands cannot be reconstructed from the audit. The recovery path is therefore impossible as specified.
+  severity: high
+  subsystem: MCP
+  required_resolution: Either store the canonical argument JSON (without agent_session and without secrets) in the audit entry, or store the applied command payloads in the revision history and reference
+    them by command_id, and cite the chosen source in agent-sessions.md section 7.2. Add an AC that the recovery replay reproduces the branch content.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 7.2 (recovery replays the applied command payloads, referenced by command_id from the revision history CommandRecord bytes, not from the audit entry);
+    REQ-MCP-043 with AC-MCP-043.2 (TEST-MCP-041) requiring the replay to reproduce the branch content.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-009
+  documents:
+  - mcp/generic-tools.md
+  - mcp/agent-sessions.md
+  - frontend/panels/agent-changes.md
+  description: generic-tools.md section 6 says promote returns err:agent.invalid_arguments 'when target_branch is not in the session's promotable list'. The AgentSession type (agent-sessions.md section
+    8.1) has no promotable field, no open-time input defines it, and AgentOpenPayload does not carry it. The only other mention is in the UI panel specification, so the authorisation of promotion targets
+    is undefined.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Add a promotable field (type and source: open payload or policy) to AgentSession and AgentOpenPayload, or replace the rule with the PER and SEC rule that decides it; state the default
+    and add an AC for a non-promotable target.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/generic-tools.md section 6 (target_branch must equal the session base_branch, otherwise err:agent.invalid_arguments before the envelope is built); REQ-MCP-043 with AC-MCP-043.1
+    (non-base target refused, TEST-MCP-043). AgentSession has no promotable list, and the panel reference is removed from the rule.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-010
+  documents:
+  - mcp/hosting.md
+  - mcp/agent-sessions.md
+  - mcp/security.md
+  description: hosting.md R-2 says 'The host never holds an AppState for them and never applies a command itself' for browser-hosted projects, and R-6 says agent sessions are host-side. agent-sessions.md
+    section 1 puts agent sessions in the host runtime's single AppState, section 5.2 step 1 reads the branch head 'in the host, before the envelope is built' from PER head_of, and section 6 appends audit
+    entries as commands. security.md section 12 says agent sessions live in the session state. For a browser project the branch head, agent.open, branch.create, precondition checks and audit all need state
+    the host does not hold, and the spec does not say where they are applied.
+  severity: high
+  subsystem: MCP
+  required_resolution: State for each browser-project operation (agent.open, branch.checkout, precondition check, audit append, promote) whether the host or the browser runtime applies it and where AgentSession
+    lives. Amend hosting.md R-2 and R-6, agent-sessions.md sections 1, 5.2 and 6, and add an integration AC for a browser-hosted project with one agent session.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/hosting.md R-2 (the host keeps SessionState and relays the envelopes of a browser project, applying none) and R-6 (the head read is a relayed qry:branch.list); spec/mcp/agent-sessions.md
+    section 1 gives the placement of each operation for a browser project; AC-MCP-039.1 (TEST-MCP-039) runs a browser-project call sequence with bridge loss.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-011
+  documents:
+  - mcp/hosting.md
+  - mcp/protocol.md
+  description: hosting.md R-3 says a call whose bridge is not connected fails with err:agent.browser_not_connected and 'retryable = true'. protocol.md section 6.3 says retryable is derived by MCP only from
+    the table (app.precondition_failed and agent.too_many_inflight are the only true codes) and that 'all others' are false. The two sections disagree on the retryable value of an error the spec defines
+    in hosting.md section 5.1.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Add err:agent.browser_not_connected to the protocol.md section 6.3 table with retryable true (and its agent action), or change R-3 to retryable false. Add the code to the McpErrorPayload
+    rule text in protocol.md section 6.2.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/protocol.md section 6.3 table lists err:agent.browser_not_connected with retryable true and its agent action; the same table is stated as the complete list of retryable codes;
+    spec/mcp/hosting.md R-3 agrees (retryable true).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-012
+  documents:
+  - mcp/hosting.md
+  - mcp/protocol.md
+  - automation/sdk.md
+  description: hosting.md R-4 says that after a bridge closes mid-call 'the client must read the head revision before retrying'. The spec never says the retry must reuse the original CommandId (which makes
+    a retry of an applied command fail with app.stale_command_id) rather than allocate a new one (which would apply it twice when the first call was in fact applied). sdk.md R-4 says the same without this
+    rule. Retry safety is therefore left to the implementer.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'State the retry rule: resubmit the same CommandId and precondition, or do not resubmit a command without a document precondition. Cite the ARCH replay guard (transition.md section
+    2.1 check 4) and add an AC for a retry after an unknown outcome.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/hosting.md R-4 (a state-changing call is resubmitted only with a document precondition, after the head is read with qry:branch.list); spec/mcp/agent-sessions.md section 5.4;
+    AC-MCP-040.2 (retry after an unknown outcome, TEST-MCP-049); spec/automation/sdk.md R-4 states the same rule; the replay guard cited is transition check 4 (architecture transition.md).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-013
+  documents:
+  - mcp/generic-tools.md
+  - mcp/protocol.md
+  - architecture/runtime.md
+  description: generic-tools.md section 1 rule G-4 lists render_preview as readOnlyHint true, but generic-tools.md section 7 step 2 says the tool submits 'the render command of REN through the generated
+    path' and the result is stored in DerivedStore with a job. A command submission that writes the derived store is not read-only, and it is an effect in the job queue. Separately, dry_run section 4 step
+    1 keeps the preview as runtime last_preview, a state held by the runtime that the spec does not place in any AppState layer.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Decide whether render_preview is a read (then route it as a query with a job-independent cache key) or a command (then readOnlyHint false and capability write.render or a stated equivalent).
+    Place last_preview in a named layer or state that it is runtime-held and not state. Update G-4, tool-generation.md section 7 and the capability table of security.md section 2.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/generic-tools.md G-4 (render_preview readOnlyHint false) and section 7 (render_preview is command-backed: cmd:render.canonical through the generated path, cache hit submits
+    nothing); spec/decisions/ADR-0812.md decision 1; the preview slot is the runtime R4 preview outside AppState, listed for owner confirmation in the ARCH rows of spec/mcp/_interfaces.md.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-014
+  documents:
+  - mcp/generic-tools.md
+  - mcp/worked-session.md
+  - security/capabilities.md
+  description: 'generic-tools.md section 12 says ''Exporting an asset that is not accepted requires "include_unaccepted": true and the capability export.unaccepted'', but the export input schema in the
+    same section has no include_unaccepted property and sets additionalProperties semantics through the MCP decoder. worked-session.md section 1.3 says a call with include_unaccepted would be refused with
+    permission.denied, which the schema would instead reject as err:agent.invalid_arguments. SEC capabilities.md also names include_unaccepted as the trigger of export.unaccepted.'
+  severity: high
+  subsystem: MCP
+  required_resolution: Add include_unaccepted (boolean, default false) to the export input schema with its type, and state the decode order so that a call with include_unaccepted true and without the capability
+    returns permission.denied. Update worked-session.md section 1.3 if the error changes.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/generic-tools.md section 12 (include_unaccepted boolean, default false, is in the export input; a true value is decoded and refused with err:permission.denied at decode step
+    8 of spec/mcp/tool-generation.md section 5); spec/mcp/worked-session.md sections 1.3 and 11 state the refusal.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-015
+  documents:
+  - mcp/generic-tools.md
+  - mcp/security.md
+  - mcp/resources.md
+  - mcp/worked-session.md
+  description: 'generic-tools.md section 12 and worked-session.md section 7 say written paths are ''project-relative'' (for example ''exports/creatures/creature-01.glb''). REQ-MCP-022 and security.md F-2
+    say paths are resolved under the export directory, and REQ-MCP-022 says ''the manifest lists project-relative paths''. The base directory of a written path is therefore unspecified: the export directory,
+    the project directory, or a path under which the export directory is a subfolder. The worked example includes the ''exports/'' prefix, which only works if the base is the project.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: Define one base for the written entries (the project directory, with the export directory's position stated as a project-relative prefix, or the export directory itself) and make
+    REQ-MCP-022, AC-MCP-022.1, F-2 and the worked session agree.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/generic-tools.md section 12 and spec/mcp/worked-session.md section 7: written paths are relative to the export directory (for example creatures/creature-01.glb); spec/mcp/security.md
+    F-2 uses the same base; REQ-MCP-022 and AC-MCP-022.1 (TEST-MCP-022) state it.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-016
+  documents:
+  - mcp/generic-tools.md
+  - mcp/worked-session.md
+  - mcp/protocol.md
+  description: Output schemas of the generic tools are incomplete. generic-tools.md section 7 lists structuredContent fields content_hash, width, height, frame, resource_uri, and has no status, applied,
+    job or cached field, but worked-session.md section 2.2 returns applied, status and cached. protocol.md section 7.1 says a running result carries 'the job id', but simulate's output (generic-tools.md
+    section 10) has no job field, while worked-session.md section 5.2 tells the agent to poll 'eidovra://job/{job}'. A simulate that returns status running therefore gives the agent no job id.
+  severity: high
+  subsystem: MCP
+  required_resolution: Give render_preview, simulate and export complete output schemas (each field, type, and presence rule for done versus running), including job and cached, and make worked-session.md
+    examples validate against them. Add the schemas to AC-MCP-005.2 coverage.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/generic-tools.md section 7 (RenderPreviewResult table: status, content_hash, cached, frame, resource_uri, width, height, job), section 10 (SimulateResult, job when running)
+    and section 12 (ExportResult: status, job, manifest, written); presence rules are stated in each table; spec/mcp/worked-session.md sections 2.2 and 5.2 use these shapes. AC-MCP-005.2 (TEST-MCP-005)
+    covers the schemas.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-017
+  documents:
+  - mcp/worked-session.md
+  - mcp/security.md
+  - mcp/generic-tools.md
+  description: worked-session.md section 8 has the agent call promote with a session that, per section 1.2, requested no branch.promote (the requested list has write.branch and no branch.promote). Under
+    security.md section 2 promote requires branch.promote, so step 8 is refused with permission.denied and the scenario cannot reach its last step. Section 1.2 also says export.unaccepted is 'not in the
+    exporter profile', whereas security.md section 3 lists export.unaccepted for the exporter profile with user confirmation. The scenario's grant set is therefore inconsistent with the policy it cites.
+  severity: high
+  subsystem: MCP
+  required_resolution: Add branch.promote to the requested list in worked-session.md section 1.2 with the policy result it needs, or show the refusal and the expected recovery. Reconcile the exporter profile
+    in security.md section 3 with the scenario and state how user confirmation is represented (see DEF-MCP-R1-020).
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/worked-session.md section 1.2 requested list includes branch.promote, and section 8 promotes under that grant set; spec/mcp/security.md section 3 (exporter profile; export.unaccepted
+    is a policy entry, see DEF-MCP-R1-020); the worked session's section 1.2 no longer cites the exporter profile for the grant set.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-018
+  documents:
+  - mcp/security.md
+  - mcp/tool-generation.md
+  - decisions/ADR-0804.md
+  description: security.md section 3 says the author profile is 'read.*, write.* except write.project and write.export', and that 'destructive grants (write.project, branch.promote, export.unaccepted) are
+    never in the default profile'. Under the author profile, write.* includes write.asset (asset.delete is destructive per tool-generation.md section 7) and write.branch (branch.delete is destructive per
+    tool-generation.md section 7 and persistence). The default profile therefore grants the destructive commands the spec says it excludes, which contradicts threat T3 and ADR-0804's consequence that default
+    profiles exclude destructive grants.
+  severity: high
+  subsystem: MCP
+  required_resolution: Name the destructive commands (asset.delete, branch.delete, and every command whose destructiveHint is true) and exclude their capabilities from the author profile, or change the
+    statement and T3 to say they are granted by default. Add an AC that every destructiveHint true tool is refused under the default profile.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/security.md section 3 (the author profile holds no destructive capability; destructive tools are refused unless mcp.allow_destructive is true, section 3.2); REQ-MCP-048 with
+    AC-MCP-048.1 (every destructive tool refused under the default profile, TEST-MCP-053); spec/decisions/ADR-0812.md decision 2.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-019
+  documents:
+  - mcp/security.md
+  - security/capabilities.md
+  - mcp/_interfaces.md
+  description: 'security.md section 2 gives the capability per identifier only for document or project namespaces (''cmd:<ns>.<verb> for a document or project namespace requires write.<ns>'') and for some
+    named commands. It leaves unmapped the commands in app, txn, effect, diag, job, history, autosave, validate and geometry, although the generated tool set must include them (REQ-MCP-016), and it names
+    capabilities that differ from SEC: agent.manage and agent.read where SEC uses Write(agent) and Read(agent) (security/capabilities.md section 4.4), and cmd:branch.* as write.branch where SEC says branch.fast_forward
+    also requires BranchPromote. CI-MCP-06 leaves the mapping open. A tool without a defined capability cannot be filtered (REQ-MCP-029).'
+  severity: high
+  subsystem: MCP
+  required_resolution: Replace the prose table with a complete mapping from every cmd and qry namespace to SEC capabilities (or the SEC default rule), using SEC's names, and add MCP-LINT that fails when
+    a generated tool has no capability. Correct branch.fast_forward to require BranchPromote as SEC section 4 does.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/security.md section 2.1 (rules M-1 to M-11 map every cmd and qry namespace to SEC capabilities; branch.fast_forward requires BranchPromote); lint MCP-LINT-008 in spec/mcp/tool-generation.md
+    section 10 fails a tool with no capability; REQ-MCP-047 with AC-MCP-047.1 (TEST-MCP-059) and AC-MCP-047.2 (TEST-MCP-054).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-020
+  documents:
+  - mcp/security.md
+  - mcp/protocol.md
+  - mcp/index.md
+  description: security.md section 3 says the exporter profile grants 'export.unaccepted only with user confirmation in the native app', and says 'Version 1 has no interactive grant prompt'. index.md section
+    4 and protocol.md section 12 say MCP 'does not prompt a human for consent in version 1'. The confirmation the exporter profile needs has no defined mechanism, so the profile cannot be implemented as
+    written.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Either remove ''with user confirmation'' from the exporter profile and make it a configured policy entry, or specify the native-app confirmation as a UI effect and its outcome path
+    into the grant policy, with an AC. Align index.md section 4 and protocol.md section 12. Confirm r1: the evidence calls export.unaccepted a configured policy entry of the exporter profile, but security.md
+    section 3.3 says the exporter profile does not contain it and that a Human actor''s manual grant follows a native-app confirmation dialog. That outcome path has no acceptance criterion, which the required
+    resolution asked for. Add an AC and correct the evidence text.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/security.md section 3.3 states the outcome path for ExportUnaccepted: refusal of include_unaccepted without the grant; the native
+
+    app''s confirmation dialog (UI-owned); a confirm that issues permission.grant as the user actor with source Manual at Document scope; a
+
+    cancel that grants nothing; revocation by permission.revoke. The exporter profile text in section 3.2 is SEC section 9. New requirement
+
+    REQ-MCP-050 with AC-MCP-050.1 (verification ui-interaction, TEST-MCP-060 in spec/mcp/tests.md). protocol.md section 12 and index.md
+
+    section 4 now name the one exception. The consent wording no longer conflicts.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-021
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/security.md
+  description: agent-sessions.md section 3.3 says idle expiry happens only when 'the host submits agent.close ... before the next call', so expiry is evaluated only on the next call. A session that is never
+    called again keeps its slot, and section 3.4 caps open sessions at 64 with err:agent.session_limit. The spec gives no periodic sweep, so 64 abandoned sessions block every new agent.open for the life
+    of the host, even though each has been idle for more than 4 hours.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Specify a host sweep (boundary timer, using the monotonic clock of the host and an explicit Tick or host command) that closes idle sessions, state the interval, and add an AC with
+    64 idle sessions where a new agent.open succeeds.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 3.3 (host sweep every 60 seconds closes sessions idle for more than 4 hours, with reason IdleTimeout); REQ-MCP-038 with AC-MCP-038.1 (64 idle sessions,
+    a following agent_open succeeds, TEST-MCP-038) and AC-MCP-038.2 (retention bound, TEST-MCP-058).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-022
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/security.md
+  description: 'agent.open is a command with no fixed actor before the session exists: agent-sessions.md section 3.1 runs the transaction [branch.create, agent.open] with the new ActorId, but tool-generation.md
+    section 6 sets the envelope actor to ''the session''s ActorId'' and the CommandId to ''next CommandId ... read from session.last_command_per_actor'', and the session does not exist yet. The actor and
+    the id of the opening envelope are undefined. security/capabilities.md section 4.4 also says a targetless command is covered by any grant of the required capability, so the spec''s envelope cannot be
+    built as described.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: State the actor (the connection's bootstrap actor, or the derived ActorId computed before the envelope) and the CommandId source for agent.open, and add an AC that the first call
+    of a new session has CommandId 1 and that a repeated open with the same token is refused by err:agent.token_in_use.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 2.1 (bootstrap actor mcp-boot-<decimal> is the envelope actor of agent.open) and section 3.1 (open as the bootstrap transaction); tool-generation.md
+    section 6 (CommandId of the bootstrap counter, first id 1); section 11 table lists err:agent.token_in_use for a token digest already known; spec/decisions/ADR-0810.md.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-023
+  documents:
+  - mcp/protocol.md
+  - mcp/tool-generation.md
+  - mcp/hosting.md
+  description: protocol.md section 1 and REQ-MCP-001 say the server 'does not serve requests under a revision it did not negotiate' and speaks only 2025-11-25. AC-MCP-001.2 then says a request with the
+    MCP-Protocol-Version header missing 'is treated as 2025-03-26 ... and is served only if initialize was negotiated to that revision', so the server would serve a revision it does not speak. The pinned-revision
+    rule and the header fallback contradict each other.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Either remove the 2025-03-26 fallback (missing header with no negotiation is HTTP 400) or state that the server also speaks 2025-03-26 and amend REQ-MCP-001 and ADR-0801. Correct
+    AC-MCP-001.2 to the chosen rule.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/protocol.md section 1 and AC-MCP-001.2 (TEST-MCP-001): the server speaks only 2025-11-25; a request with the MCP-Protocol-Version header absent or not 2025-11-25 is HTTP
+    400; the 2025-03-26 fallback is removed. REQ-MCP-001 and ADR-0801 are unchanged in that respect.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-024
+  documents:
+  - mcp/protocol.md
+  - mcp/generic-tools.md
+  - mcp/security.md
+  description: 'protocol.md section 3 gives the server capability JSON with "completions": {} and then says ''completions is declared empty ... and is not advertised in version 1''. The JSON advertises
+    the capability and the text says it is not advertised. A client-visible capability cannot be both declared and absent, so the initialize response is ambiguous.'
+  severity: low
+  subsystem: MCP
+  required_resolution: Remove completions from the capability JSON or state that it is advertised and implemented, and make the example equal the required response.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/protocol.md section 3: completions removed from the capability JSON; the initialize result is given as one exact JSON object; completion/complete returns -32601.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-025
+  documents:
+  - mcp/protocol.md
+  - mcp/hosting.md
+  description: protocol.md section 1 and 11 require that a JSON-RPC message is at most 4 MiB (J-1), and REQ-MCP-011 says a PNG up to 4 194 304 bytes is returned as image content in the same result. The
+    image is base64-encoded in the JSON (about 4/3 of the PNG size), so a PNG of about 3.2 MiB or more produces a message above 4 MiB, which J-1 says must be answered with -32600. AC-MCP-011.2 accepts PNGs
+    up to 4 MiB as valid results, so the size limits are inconsistent.
+  severity: high
+  subsystem: MCP
+  required_resolution: Set the PNG limit so that its base64 form plus the envelope fits the JSON-RPC message limit (for example a PNG limit of 3 MiB or a message limit of 8 MiB, with the value stated),
+    and make AC-MCP-011.2 and J-1 use it. State the error for a PNG over the chosen limit.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/protocol.md section 11 and J-1 (inbound message 4 MiB; outbound response 8 MiB serialized, including the base64 image); AC-MCP-011.2 (TEST-MCP-046): a 4 194 304-byte PNG
+    is about 5.59 MB in base64 and fits the 8 MiB bound, and a larger PNG returns err:agent.result_too_large.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-026
+  documents:
+  - mcp/hosting.md
+  - mcp/protocol.md
+  - mcp/tests.md
+  description: hosting.md section 4.3 step 3 says a WebSocket upgrade whose handshake Origin is not allowlisted 'is refused with 403', so no WebSocket and no refused frame exist. AC-MCP-035.1 says 'every
+    other attempt sends a refused frame with the right reason and closes with 4403', and AC-MCP-032.1 says such attempts 'are closed with code 4403'. Attempts with a non-allowlisted origin therefore have
+    two different outcomes in the spec, and the AC cannot be tested as stated for the origin case.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'State the outcome for each failure class (origin at upgrade: HTTP 403 with no frame; token, expired, used: refused frame then 4403) and amend AC-MCP-032.1 and AC-MCP-035.1 to match.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/hosting.md section 4.3 step 3 (origin not allowlisted: HTTP 403 at upgrade, no frame); spec/mcp/security.md AC-MCP-032.1 (failure classes: 403 for an unlisted origin, refused
+    frame and close 4403 for the other invalid attempts); spec/mcp/hosting.md AC-MCP-035.1 states the same split.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-027
+  documents:
+  - mcp/hosting.md
+  - mcp/security.md
+  - decisions/ADR-0805.md
+  description: hosting.md section 4.3 step 2 and REQ-MCP-036 require the Access-Control-Allow-Private-Network response header for the Private Network Access preflight. hosting.md section 5 says its research
+    was 'verified on 2026-12-07 from the Chrome developer documentation (Local Network Access)'. The Chrome Local Network Access page, read during this review, says Local Network Access replaces the Private
+    Network Access preflight approach and names no preflight response header, and that WebSocket connections are not gated at the time of that page. The spec's pairing and TEST-MCP-036 matrix are built
+    on a header name its own cited source does not confirm, and the 'verified' claim has no citation to a page version.
+  severity: high
+  subsystem: MCP
+  required_resolution: 'Re-research the current Chrome, Firefox and Safari rules for loopback WebSocket and fetch from https pages with a dated and versioned citation, replace the PNA header with the header
+    and permission flow the sources require, and state the design for a browser that does not gate WebSocket. Update REQ-MCP-036, AC-MCP-036.1 and ADR-0805 consequences. Confirm r1: spec/decisions/ADR-0805.md
+    Decision still says the hello GET is answered with the Private Network Access header, which contradicts hosting.md section 4.3 and ADR-0812 decision 4; ADR-0805 was not updated. Firefox and Safari rules
+    are still not re-researched or cited (hosting.md section 5), which the required resolution asked for. [R2 confirm: Not removed. ADR-0805 Decision still names the Private Network Access header and ADR-0805
+    has no back-pointer to ADR-0813 (the amendment marker is still pending). tests.md lines 242-243 still call the Firefox and Safari Local Network Access rules pending research, and hosting.md section
+    5 records them only as secondary or unconfirmed sources, so the required dated and versioned re-research of Firefox and Safari is incomplete.]'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/hosting.md §5: Chrome page re-read 2026-12-07 with its update note (2025-09-29) and its Chrome 138 and 142 statements; Firefox rewritten from the MDN page (last modified
+    2026-08-12, permissions local-network and loopback-network, WebSockets listed, no Firefox version stated); Safari rewritten from WebKit PR 76405 (opened 2026-10-09, last push 2026-10-23, open, no shipping
+    claim); the unverified Firefox bug and version claims removed; the mixed-content statement narrowed to what the Chrome page states. §4.3 step 2 and REQ-MCP-036 / AC-MCP-036.1 carry no Private Network
+    Access header. spec/decisions/ADR-0805.md Decision and Consequences amended (header withdrawn, back-pointer to ADR-0813). spec/mcp/tests.md platform matrix paragraph names the Firefox and Safari open
+    verification.'
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R1-028
+  documents:
+  - mcp/security.md
+  - mcp/hosting.md
+  - mcp/protocol.md
+  description: The brief (section 15) asks for research of MCP authorization, but the MCP files never mention the MCP authorization specification of revision 2025-11-25. HTTP access is by a static bearer
+    token (security.md section 4) with no statement of how an MCP client that follows the authorization specification discovers or obtains the token, or why a static token is conformant. The server therefore
+    may not be usable by a conformant client, and the spec does not say whether that is an accepted limitation.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Add a section that cites the 2025-11-25 authorization specification, states which parts the server implements (for example the static token as a local-only deployment), states the
+    client configuration path, and records the limitation as a decision or a Workgraph task.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/security.md section 4.3 (standards position citing https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization: static bearer token and loopback for version
+    1, optional OAuth not implemented); spec/decisions/ADR-0812.md decision 3, with the version 2 question recorded as a decision request to the principal architect.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-029
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/security.md
+  - mcp/hosting.md
+  description: agent-sessions.md section 2.2 says token_hash = BLAKE3(derive_key('eidovra.agent-token.v1'), token bytes) without saying whether 'token bytes' are the 32 raw bytes or the ASCII text ags_...
+    . security.md section 4 and hosting.md section 4.3 hash the MCP bearer token and the pairing token 'by BLAKE3' with no derive key or input form. Two implementers would compute different hashes, and
+    the comparison of bearer and pairing tokens is therefore not specified.
+  severity: low
+  subsystem: MCP
+  required_resolution: 'State the byte input for each hash (raw 32 bytes or text), the derive-key context for the bearer and pairing tokens, and the comparison operation, and add a test vector to TEST-MCP-031.
+    Confirm r1: the test vector for TEST-MCP-031 that the required resolution asked for is not in spec/mcp/tests.md; the evidence defers it to verification time. Add the vector (input bytes, derive-key
+    context, expected digest) to TEST-MCP-031. [R2 confirm: Not removed. TEST-MCP-031 (tests.md lines 118-123) names no expected digest and states that tests.md contains no computed vectors. The required
+    test vector (input bytes, derive-key context and expected digest for each of the three contexts) is incomplete. DEF-VER-R2-681 is a pointer, not the vector. Record the three digests in TEST-MCP-031
+    or keep this entry open until VER records them.] [R7: attempted: Done in this round: the input (the 32 raw bytes, never the text), the single context eidovra.token.v1 for bearer, agent and pairing tokens,
+    and the comparison (constant-time equality of 32-byte digests) are stated in security.md section 4.2, and agent-sessions.md section 2.2 cites that rule. TEST-MCP-031 names the fixture file, its context
+    and its input bytes in tests.md. Not done: the expected digest value. This fixer cannot compute it (no program runs are permitted in this round), so the value is not recorded and this entry stays open
+    until the reference implementation records it in the fixture (DEF-VER-R2-681).]'
+  raised_by: review-r1-mcp
+  status: open
+  resolution_evidence: 'spec/mcp/security.md section 4.2 (BLAKE3 derive-key contexts eidovra.agent-token.v1 and eidovra.pairing-token.v1 over the 32 raw token bytes; constant-time digest comparison); spec/mcp/hosting.md
+    pairing_digest; spec/mcp/tests.md states that the TEST-MCP-031 vector is produced at verification time from that algorithm, so no computed vector is in the spec. Partial: the fixture itself is not yet
+    generated.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: ''
+- id: DEF-MCP-R1-030
+  documents:
+  - mcp/worked-session.md
+  - mcp/agent-sessions.md
+  description: The example agent token in worked-session.md section 1.2 ('ags_3J7K...Y') has 64 characters after the prefix. agent-sessions.md section 2.2 requires exactly 52 Crockford base32 characters
+    (regex ^ags_[0-9A-HJKMNP-TV-Z]{52}$), and the example fails that regex. The example also states the token is 'shown here as an example', so an implementer copying it gets a token the validator rejects.
+  severity: low
+  subsystem: MCP
+  required_resolution: Replace the example token with one of exactly 52 characters that matches the regex, and add a check in the worked session that the example validates.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/worked-session.md section 1.2: the example token is ags_ followed by 52 characters from the Crockford alphabet (no I, L, O or U), checked by count against the regex of spec/mcp/agent-sessions.md
+    section 2.2; the file states it is an example format, not a credential.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-031
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/generic-tools.md
+  description: agent-sessions.md section 2.3 says agent.open 'carries three host-filled fields' and then lists four (token_hash, replica, branch_name, granted_capabilities). agent-sessions.md section 3.3
+    gives the close reason as idle_timeout and host_shutdown in text but the CloseReason type variants are AgentRequest, IdleTimeout and HostShutdown, and the worked-session close example omits the reason,
+    which the generated schema makes required.
+  severity: low
+  subsystem: MCP
+  required_resolution: Correct the host-filled count, use one spelling for the close reason in text and JSON (state the serde rename), and make the worked close example include the reason.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 2.3 lists four host-filled fields (token_hash, replica, branch_name, granted_capabilities); section 3.3 gives the CloseReason variants as serialized;
+    spec/mcp/worked-session.md section 9 close example includes reason agent_request.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-032
+  documents:
+  - mcp/worked-session.md
+  - requirements/source-brief.md
+  - reference-scenarios/index.md
+  description: Brief section 21 requires, for each scenario, 'every command, state transition, relevant frontend interaction, failure condition, expected result, and acceptance test'. worked-session.md
+    gives call-by-call JSON and a requirement mapping (section 10), but has no failure condition or expected result per step beyond the stale-precondition example, no state transition statement, no acceptance
+    test identifier, and no frontend interaction. The steps for rejected export, failed simulation, job timeout and a refused permission are absent, so the scenario is not complete under the brief.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Add, for each step of worked-session.md, a table row with expected result, failure condition with its error code, state transition, and the TEST identifier that verifies it, and
+    state ''frontend: none'' where it applies. Cover the refused permission, the timed-out simulate and the rejected accept/export path.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/worked-session.md section 10 (per step: expected result, failure condition with error code, state transition, TEST identifier, frontend none) and section 11 (refused permission,
+    timed-out simulate, failed simulate job, rejected export, promotion after the target moved, call after close).'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-033
+  documents:
+  - mcp/security.md
+  - mcp/protocol.md
+  description: security.md section 4 says for stdio 'the host refuses stdio when stdin is a terminal (eidovra-headless mcp --stdio run by hand prints a notice and continues, to keep scripts working)'. 'Refuses'
+    and 'prints a notice and continues' describe opposite outcomes, and no exit code or output rule is given for the terminal case.
+  severity: low
+  subsystem: MCP
+  required_resolution: State the single behaviour (for example continue with a notice on stderr and no exit) and the exit code, and align cli.md section 3.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/security.md section 4.4: with stdin on a terminal, mcp --stdio continues and prints one notice on stderr; exit code is unchanged (0 at end of input). spec/automation/cli.md
+    section 4.5 (mcp --stdio) refers to that behaviour.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-034
+  documents:
+  - mcp/security.md
+  - mcp/hosting.md
+  description: AC-MCP-031.1 requires that the response code 'equals the table of section 4 and section 6 T1 in every case' for requests with varied Origin and token states. Those tables give 403 for a foreign
+    origin and 401 for a missing or wrong token, but do not say which wins when both are wrong, so the expected code for a request with a foreign origin and no token is undefined and the AC cannot be checked
+    for that case.
+  severity: low
+  subsystem: MCP
+  required_resolution: State the check order (for example Origin first, then token, or the reverse) and the code for the combined case, and add that case to AC-MCP-031.1.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/security.md AC-MCP-031.1: the check order is Origin first, then the bearer token; spec/mcp/hosting.md section 4 header table lists the same order; a foreign origin with
+    no token returns 403.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-035
+  documents:
+  - mcp/_interfaces.md
+  - contracts.md
+  - architecture/commands.md
+  - mcp/agent-sessions.md
+  description: contracts.md section 9.1 assigns the agent namespace to MCP. mcp/_interfaces.md lists cmd:agent.open, cmd:agent.close and cmd:agent.audit_append under the ARCH 'Consumes' table and qry:agent.*
+    under ARCH too, while agent-sessions.md section 8 defines them as MCP commands and section 9 as MCP queries. The 'Provides' table then lists the same identifiers for ARCH. Ownership of the agent identifiers
+    is recorded in two directions, and ARCH commands.md section 1 lists Command::Agent as MCP but the consumer lists say ARCH.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Record one owner (MCP, per contracts.md section 9.1) for every agent identifier, remove the ARCH rows from the Consumes table, and keep only the reference rows for ARCH state storage.
+    Confirm r1: spec/mcp/_interfaces.md Consumes still lists qry:agent.audit (host-answered) under ARCH, so an agent identifier remains in the ARCH consumes rows that the required resolution asked to remove.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/_interfaces.md Consumes: the ARCH rows for cmd:agent.open, cmd:agent.close, and qry:agent.audit are removed; ARCH keeps only the
+
+    storage of agent_sessions and the new QueryEnvelope and branch-binding rows (rulings R2.2, R4.2). The Provides table lists every agent
+
+    identifier (cmd:agent.open, cmd:agent.close, qry:agent.session, qry:agent.sessions, qry:agent.audit) with MCP as owner, per contracts section
+
+    9.1 and MCP-LINT-009. cmd:agent.audit_append is not defined by MCP (agent-sessions.md section 6.1). Its SEC reference is raised as DEF-SEC-R2-671.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-036
+  documents:
+  - mcp/_interfaces.md
+  - persistence/commands-history-revision-branch.md
+  - persistence/_interfaces.md
+  description: CI-MCP-02 (mcp/_interfaces.md) asks PER to confirm that branch.checkout changes only session state and is not undoable. persistence/history-undo.md section 2 classifies branch.checkout as
+    NoEntry (not undoable) and persistence/commands-history-revision-branch.md defines cmd:branch.checkout as switching the checked-out branch of an open document. CI-PER-10 in persistence/_interfaces.md
+    still asks MCP to confirm. The MCP file was not updated, and the CI-MCP-02 question is resolved in the PER text but still open in MCP. Because checkout changes the document's checked-out branch for
+    every session (including the human UI), the human view of the document switches branch after each agent call, which MCP does not address (see DEF-MCP-R1-037).
+  severity: low
+  subsystem: MCP
+  required_resolution: Mark CI-MCP-02 resolved with a citation to PER's cmd:branch.checkout and history-undo.md NoEntry, and close CI-PER-10 from the MCP side.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/_interfaces.md CI-MCP-02 answered: cmd:branch.checkout is NoEntry and changes session state only (persistence revisions-branches section 6, REQ-PER-034); PER is asked to
+    attribute the agent revision to the agent branch (CI-PER-10 of persistence/_interfaces.md, which remains PER''s to close).'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-037
+  documents:
+  - mcp/agent-sessions.md
+  - persistence/commands-history-revision-branch.md
+  - frontend/panels/agent-changes.md
+  description: agent-sessions.md section 5.1 says each agent envelope checks out the session's branch on the document, and that 'the human session wraps its own commands the same way with the user branch'.
+    branch.checkout changes the document's checked-out branch for the whole runtime (PER cmd:branch.checkout). After any agent call the document's checked-out branch is the agent branch, so the human UI
+    shows the agent's branch unless the human session re-checks out on each command, and the spec does not say which. The interaction (which branch the native UI shows during agent work, and what the human's
+    undo applies to) is unspecified.
+  severity: high
+  subsystem: MCP
+  required_resolution: Specify the human-visible branch rule during agent work (for example the UI shows its own checked-out branch per session, or the checkout is restored after the agent envelope within
+    the same turn), the effect on the human's undo stack, and an AC that a human command after an agent call applies to the user branch.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/agent-sessions.md section 5.1 (a human command is wrapped with checkout of the user branch, so it applies to the user branch after an agent call); AC-MCP-027.2 (100 trials,
+    TEST-MCP-027). The branch indicator the human sees is listed as a UI need in spec/mcp/_interfaces.md.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-038
+  documents:
+  - mcp/resources.md
+  - mcp/protocol.md
+  - mcp/domain-events.md
+  description: resources.md section 4 says 'Each URI notification fires at most once per applied top-level command, after the command is applied', but the same section's table fires Job on 'the job's status
+    or progress changes (JobChanged event)' and Diagnostics on 'a record is appended'. Job progress and diagnostic records are not commands, so the 'once per applied top-level command' rule does not bound
+    them. protocol.md section 9 and AC-MCP-010.2 do not bound the rate either, so a job reporting 1000 steps can flood a subscriber.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Define the coalescing rule for JobChanged and diagnostic events (for example at most one notification per URI per poll interval, with the interval stated) and an AC that bounds the
+    notification count for a 1000-step job.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/resources.md section 4 coalescing table (Job: one notification per 16 progress steps and per status change; Diagnostics: one per runtime turn); spec/mcp/protocol.md REQ-MCP-010
+    statement; AC-MCP-010.3 (at most 65 notifications for a 1000-step job, TEST-MCP-045).'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-039
+  documents:
+  - mcp/resources.md
+  - mcp/generic-tools.md
+  description: resources.md section 1 defines eidovra://render/{hash} as 'the PNG for the request hash', content-addressed and immutable. The DerivedStore is a non-authoritative cache that can be evicted
+    (architecture/state-model.md; generic-tools.md section 7 caching). The spec does not say what a read returns after eviction (err:agent.bad_uri, -32002 under U-3, or a re-render), and does not say that
+    the request hash includes the revision or the content of the rendered asset, so a cached preview could be returned for an out-of-date asset.
+  severity: medium
+  subsystem: MCP
+  required_resolution: State that the render request hash includes the content hash of every input it reads (and the view and frame), state the read behaviour after eviction (re-render or -32002 with data.uri),
+    and add an AC that an asset edit changes the render hash.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/resources.md section 1.2 (the request hash covers the content hash of every input read, the view, the frame and the scale; eviction returns -32002 with data.uri, U-3); AC-MCP-041.2
+    (an input edit changes the hash) and AC-MCP-041.3 (evicted read, TEST-MCP-040).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-040
+  documents:
+  - mcp/resources.md
+  - mcp/tests.md
+  description: AC-MCP-023.1 expects 'exactly 2 project, 3 document, 3 head and 2 job resources' for three open documents, with 'head' meaning document branch heads. resources.md section 2 says 'the document
+    branch heads' without saying whether that means each open document's active branch or every branch the session can see (including agent branches). The expected count is therefore ambiguous for a document
+    with agent branches open.
+  severity: low
+  subsystem: MCP
+  required_resolution: Specify which branch heads are listed (the active branch of each open document, or all branches the session holds), and make AC-MCP-023.1 use that rule.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/resources.md section 2 (head resources are the checked-out branch of each open document; the session's own branch is part of its agent resource, not a head); REQ-MCP-023
+    and AC-MCP-023.1 (TEST-MCP-023) give the exact counts including one agent resource.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-041
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/security.md
+  - security/capabilities.md
+  description: security/capabilities.md section 4.4 and ADR-1002 say an agent holding write.agent at branch scope 'may open an agent session', with grants no broader than the opener's. agent-sessions.md
+    and generic-tools.md say nothing about an agent opening a session, and security.md section 2 maps cmd:agent.open to agent.manage, which the default author profile grants (security.md section 3). An
+    agent can therefore open further sessions, consuming the 64-session limit and creating branches, and the spec does not define that path, its limits or its audit.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'State whether an agent session may call agent_open, with what limit (for example at most N child sessions per session), what audit entry records the parent, and add the AC. Align
+    with ADR-1002. Confirm r1: spec/mcp/security.md section 3.1 says the author profile, which agent sessions hold, contains Write(agent), while ADR-0809 says no session holds Write(agent) (security.md
+    section 3.2). security/capabilities.md section 9 (line 426) and ADR-1002 say an agent may open sessions within G8. The alignment with ADR-1002 that the required resolution asked for is not made; the
+    evidence leaves it to the coordinator.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/security.md section 3.1 states that no agent session opens a child session: agent_open is callable only by the bootstrap actor and
+
+    refused with an agent_session argument (REQ-MCP-042, AC-MCP-042.2, ADR-0809), so no audit entry records a parent and no further limit applies.
+
+    The author profile keeps Write(agent) for agent_close only. spec/decisions/ADR-0814.md records the narrowing of SEC rule G8 as a tool-layer
+
+    rule. Alignment with ADR-1002 and capabilities.md section 4.4 and section 9 is SEC''s amendment, raised as DEF-SEC-R2-674.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-042
+  documents:
+  - mcp/security.md
+  - mcp/resources.md
+  description: security.md section 5 rule F-3 requires the canonical path to lie under the canonical export directory after symbolic links and junctions are resolved. The output file usually does not exist
+    yet, so canonicalisation can only resolve its parent, and the file can be replaced by a link between the check and the create. F-4 says symbolic links and junctions are not followed 'when creating a
+    file' but gives no open or create flags, no Windows reparse-point check, and no handling of a race. The containment rule is therefore not implementable as stated on Windows, which is the primary platform.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Specify the create procedure: open the parent directory handle, verify the reparse-point attributes of each component, create with create-new semantics, and re-verify the final path.
+    Name the Windows API calls and the POSIX equivalent, and add a race case to AC-MCP-030.1.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/security.md section 5 (create procedure: open the parent directory handle, check reparse attributes of each component, create with create-new semantics, re-verify the final
+    path; Windows CreateFileW with FILE_FLAG_OPEN_REPARSE_POINT and CREATE_NEW, POSIX openat with O_NOFOLLOW and O_EXCL); AC-MCP-030.2 race case (TEST-MCP-042).'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-043
+  documents:
+  - mcp/protocol.md
+  - mcp/tests.md
+  description: AC-MCP-008.1 requires that a cancelled call's job is 'Cancelled within 1 scheduling step of the host'. A scheduling step is not defined anywhere in the spec or in ARCH's runtime rules, so
+    the criterion cannot be measured. The same problem applies to 'within 1 scheduling step' wording generally.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Replace 'within 1 scheduling step' with a measurable bound (for example the job status is Cancelled before the next tools/call response, verified by a sequence check over a fixed
+    runtime turn count), and name the runtime rule used.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/protocol.md AC-MCP-008.1 rewritten: the bound is the order of the cancellation notification and a qry:job.get issued by the test driver after it, 100 of 100 trials; no scheduling-step
+    wording remains in MCP files.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-044
+  documents:
+  - mcp/tests.md
+  - mcp/agent-sessions.md
+  - mcp/hosting.md
+  - mcp/security.md
+  description: 'Several stated behaviours have no acceptance criterion and no test: idle expiry and the 4-hour rule (agent-sessions.md 3.3), the session limit of 64 beyond its error code (3.4), the sessions-retained-after-close
+    limit of 1024 (3.4), the discovery file lifecycle and deletion on shutdown (security.md 4.1), browser disconnect (hosting.md R-3, R-4), the render cache hit (generic-tools.md 7), the promote recovery
+    path (agent-sessions.md 7.2), the agent_close and agent_audit worked-session steps, and the stdio terminal case. The area claims every requirement has a test (mcp/index.md section 19), but these rules
+    are normative and untested.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: Add an AC with a verification method for each rule listed, attach a TEST-MCP identifier, and update tests.md and the requirement index.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/tests.md: new TEST-MCP identifiers for the uncovered rules (038 idle sweep, 039 bridge loss and discovery file, 040 render cache, 041 promotion recovery, 042 bootstrap,
+    043 promotion target, 049 agent_open counter, 051 secret scan, 052 audit ring, 053 destructive refusal, 054 capability lint, 055 loopback bind, 057 closed session and refused calls, 058 closed record
+    ring, 059 grant rules); spec/mcp/index.md requirement index updated. The stdio terminal case is covered by TEST-MCP-033.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-045
+  documents:
+  - mcp/tests.md
+  - mcp/protocol.md
+  - mcp/generic-tools.md
+  - mcp/tool-generation.md
+  description: 'Verification methods do not match the criteria they verify: TEST-MCP-010 (method unit) verifies AC-MCP-010.2 (a bus Lagged event under overflow, which needs an integration run); TEST-MCP-011
+    (golden-image only) verifies AC-MCP-011.2 (size-limit errors, a unit check); TEST-MCP-012 (static-analysis) verifies AC-MCP-012.2 (lint classification, unit). identifiers.md section 5 defines these
+    methods, and a test whose method does not match its AC cannot be relied on for the stated class.'
+  severity: low
+  subsystem: MCP
+  required_resolution: Set each TEST method to the method that exercises its AC, and split TEST-MCP-010 and TEST-MCP-011 where two methods are needed.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/mcp/tests.md: TEST-MCP-010 method unit for AC-MCP-010.1; TEST-MCP-045 integration for AC-MCP-010.2 (Lagged) and AC-MCP-010.3; TEST-MCP-011 golden-image for AC-MCP-011.1 only;
+    TEST-MCP-046 unit for AC-MCP-011.2; TEST-MCP-012 static-analysis for AC-MCP-012.1; TEST-MCP-047 unit for AC-MCP-012.2 and AC-MCP-012.3.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-MCP-R1-046
+  documents:
+  - mcp/_interfaces.md
+  - mcp/tool-generation.md
+  - automation/_interfaces.md
+  description: 'The area''s references do not validate. tools/specval.py --check --area MCP reports 4 errors: mcp/_interfaces.md:35 ''reference to undefined cmd:sim.run'', mcp/_interfaces.md:41 ''reference
+    to undefined ui:menu.help.mcp_status'', mcp/_interfaces.md:43 and mcp/worked-session.md:4 ''reference to undefined SCN-05''. identifiers.md section 1 says a specification that does not pass --check
+    is not complete, and the validator reports the errors above.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Define or remove each referenced identifier: take cmd:sim.run from PHY when PHY defines it (or name the PHY identifier that will), define ui:menu.help.mcp_status in UI or remove
+    the reference, and define SCN-05 in reference-scenarios/ or point to the brief section that the validator accepts. Re-run specval --check --area MCP. Confirm r1: tools/specval.py --check still reports
+    4 errors for MCP (mcp/_interfaces.md lines 26, 49 and 52; mcp/worked-session.md line 4: cmd:asset.set_export_metadata, ui:menu.help.mcp_status, SCN-05). The required resolution was that the validator
+    pass; the evidence says it still reports them. [R2 confirm: Not removed. specval --check --area MCP reports 5 errors, not 4. mcp/_interfaces.md:50 and mcp/hosting.md:224 reference ui:panel.mcp, which
+    UI does not define (UI names ui:panel.mcp_operations). mcp/_interfaces.md:51 references ui:menu.help.mcp_status. mcp/_interfaces.md:54 and mcp/worked-session.md:4 reference SCN-05. MCP must use the
+    UI name ui:panel.mcp_operations, and may drop the optional ui:menu.help.mcp_status reference (DEF-UI-R2-676). SCN-05 waits for DEF-SCN-R2-679.]'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: python tools/specval.py --check --area MCP reports 0 errors. spec/mcp/_interfaces.md and spec/mcp/hosting.md use ui:panel.mcp_operations (defined by spec/frontend/panels/mcp-operations.md);
+    the optional ui:menu.help.mcp_status is no longer an identifier reference (DEF-UI-R2-676 is cited as text); SCN-05 is replaced by the DEF-SCN-R2-679 pointer in spec/mcp/_interfaces.md, spec/mcp/hosting.md
+    and spec/mcp/worked-session.md. No cmd:sim.run identifier is referenced in spec/mcp or spec/automation.
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R1-047
+  documents:
+  - mcp/generic-tools.md
+  - mcp/protocol.md
+  - mcp/worked-session.md
+  description: simulate (generic-tools.md section 10) and export (section 12) take timeout_ms with a range of 0 to 60000 but no default, while render_preview (section 7) and protocol.md section 7.1 give
+    a default of 10000. An implementer must choose the default for simulate and export, which identifiers.md section 4 and the forbidden-phrase rule do not permit for a stated limit. worked-session.md section
+    5.2 uses 30000 and section 7 uses 60000, which shows the omission.
+  severity: low
+  subsystem: MCP
+  required_resolution: State the default timeout_ms for simulate and export (10000 unless the owner says otherwise) in generic-tools.md sections 10 and 12 and the protocol.md section 7.1 rule.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/generic-tools.md G-5 (every timeout_ms defaults to 10000 with range 0 to 60000, which applies to simulate and export as well as render_preview); spec/mcp/generic-tools.md
+    sections 10 and 12 rely on G-5.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-026
+  documents:
+  - automation/cli.md
+  - automation/headless.md
+  - mcp/agent-sessions.md
+  - mcp/security.md
+  - architecture/state-model.md
+  description: cli.md section 4.3 has 'agent open' print a token and 'agent close' / 'agent show' / 'agent audit' act on '--agent-session' in later invocations. Each eidovra-headless run is a separate process
+    with its own runtime (headless.md section 2), and agent sessions are held in SessionState, which is not persisted (state-model.md layer table; mcp/security.md section 12 says sessions 'are not restored
+    across host restarts'). A token issued by 'agent open' in one invocation therefore names no session in the next, and the CLI cannot run a multi-step agent workflow. The spec does not say that CLI agent
+    sessions are single-run only.
+  severity: high
+  subsystem: AUTO
+  required_resolution: Decide whether CLI agent sessions persist (state the store layout and the re-validation rule of security.md section 12) or are single-invocation only (remove agent open, close, show,
+    audit from the multi-run table and say so). Add an AC that an agent token issued in one run is accepted or refused by the next run as stated.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md sections 2 and 4.3: no --agent-session option and no agent subcommands, so a CLI run cannot open, use or close an agent session (ADR-0811); sessions are MCP-only
+    and not persisted (spec/mcp/agent-sessions.md section 12). The single-invocation rule replaces the multi-run table.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-002
+  documents:
+  - automation/sdk.md
+  - automation/cli.md
+  - architecture/transition.md
+  - architecture/commands.md
+  - architecture/state-model.md
+  description: 'commands.md section 3 defines CommandId as ''unique per actor'' and transition.md check 4 uses last_command_per_actor to reject a stale id. cli.md section 2 gives the default actor ''cli''
+    and sdk.md section 5 says InProcess has ''next_id: CommandId // per actor; starts at 1''. Every new run therefore starts at CommandId 1 for actor ''cli'', while last_command_per_actor is in SessionState,
+    which is not persisted (state-model.md). The replay guard does not survive a restart, so a second run appends a command with id cli#1 to a project whose history already has cli#1. Two runs also produce
+    equal ids for actor ''cli'' concurrently, which the store lock does not prevent for read-only opens.'
+  severity: high
+  subsystem: AUTO
+  required_resolution: Make the CLI and SDK ActorId include the run's replica (for example cli-<replica hex>) or persist the per-actor counter in ProjectState, and state the choice in cli.md section 2 and
+    sdk.md section 5. Cite ARCH for the persisted counter if ARCH must change. Add an AC that two runs against one project never produce equal (actor, CommandId) pairs.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 2 (actor cli, no --actor) and REQ-AUTO-013 with AC-AUTO-013.1 (TEST-AUTO-013): the first id is one more than the highest cli id in the history, read
+    under the write lock; spec/automation/headless.md sections 2 and 6; spec/automation/sdk.md I-6; CI-AUTO-05 in spec/automation/_interfaces.md asks PER to keep actor and id in the history.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-003
+  documents:
+  - automation/cli.md
+  - automation/headless.md
+  description: 'cli.md section 2 says ''--timeout-ms 0 means do not wait (exit 0 with the job id)''. cli.md section 3 says exit 0 is for ''job done within the timeout'' and exit 9 is ''Job still running
+    at --timeout-ms; the job id is printed'', and cli.md section 14 says ''--timeout-ms 0 with a running export: exit 0 and the job id''. For timeout 0 with a running job, section 3 gives exit 9 and sections
+    2 and 14 give exit 0. headless.md section 2 step 4 gives exit 9 for the bound. Exit codes are declared part of the interface (cli.md section 3), so this conflict is material.'
+  severity: high
+  subsystem: AUTO
+  required_resolution: Choose one exit code for a job still running at the bound (including 0) and make cli.md sections 2, 3, 14 and headless.md section 2 state it. Add an AC for timeout 0 with a running
+    job.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/automation/cli.md section 2 (--timeout-ms 0 means do not wait; a job still running exits 9 and prints the job id), section 3 row 9; spec/automation/index.md section 14 edge case;
+    AC-AUTO-003.2 includes a timeout-0 case, 100 of 100 runs (TEST-AUTO-003); spec/automation/headless.md section 2 step 5 agrees.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-004
+  documents:
+  - automation/cli.md
+  - mcp/security.md
+  description: cli.md section 2 defines the global option '--json' as a boolean ('--json off ... Print machine output'), and section 4.1 defines 'cmd <ns>.<verb> [--json <object> | --json-file <path> |
+    --json-stdin]', where --json takes an object argument. The same flag name has two types in one grammar, so 'eidovra-headless cmd layer.create --json {...}' cannot be parsed with a single rule for --json.
+  severity: high
+  subsystem: AUTO
+  required_resolution: Rename one of the two options (for example --payload <object> for the payload and keep --json for output, or drop the global boolean in favour of --output json) and update cli.md
+    sections 2, 4.1, 7 and the examples. Add an AC that the grammar parses each form.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 2: --json is a boolean output switch and the payload has three forms, --payload, --payload-file and --payload-stdin (section 4.1); section 6.1 batch
+    line shapes use payload. The grammar is stated in the tables of those sections; the parse test is TEST-AUTO-001.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-005
+  documents:
+  - automation/cli.md
+  - mcp/security.md
+  - automation/index.md
+  description: cli.md section 2 lists '--agent-session <token>' as a global option with default 'from env EIDOVRA_AGENT_SESSION'. cli.md section 9 says 'the agent session token ... is not accepted on the
+    command line by default (a --agent-session-file form is provided)'. The --agent-session-file option appears nowhere in the option tables of sections 2 and 4. The index (section 17) repeats 'not accepted
+    on the command line by default'. The option is accepted on the command line in the table and refused in the security text.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Remove --agent-session from the command line in the global table (keep env and file forms) or state the exception and its reason, and add --agent-session-file to the table with its
+    type and file permission rule.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/automation/cli.md section 2 (no agent-session option of any form) and section 9 (the CLI never reads an agent token); spec/automation/index.md section 17 updated to the same
+    rule; ADR-0809 and ADR-0811.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-006
+  documents:
+  - automation/sdk.md
+  - automation/cli.md
+  - automation/headless.md
+  - mcp/tool-generation.md
+  description: REQ-AUTO-002 requires that for every generated tool 'the CLI JSON and the MCP structuredContent are byte-equal after canonicalization, on the same state' for 200 random argument sets, and
+    REQ-AUTO-007 requires that the in-process and remote clients return equal Outcome values and leave states with equal ContentHash. An Execute outcome contains revision ids and authored ids allocated
+    from the caller's ReplicaId and ActorId (contracts.md section 6.2). The CLI run, the in-process client and an MCP agent session each draw a different replica and actor, so applied outcomes and the resulting
+    ContentHash differ by construction. Only queries and dry runs can satisfy the criteria as written, and the spec does not restrict the AC to them.
+  severity: high
+  subsystem: AUTO
+  required_resolution: Restrict REQ-AUTO-002 and REQ-AUTO-007 to comparisons in which the two sides use the same ActorId and ReplicaId (for example a test harness fixing both), or define the equality on
+    canonical outcomes with ids normalised, and state which fields are excluded. Update AC-AUTO-002.1 and AC-AUTO-007.1 to match.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/automation/cli.md REQ-AUTO-002 restricted to queries and dry runs without caller-allocated ids, AC-AUTO-002.1 (TEST-AUTO-002); spec/automation/sdk.md section 7 and REQ-AUTO-007
+    with AC-AUTO-007.1 (TEST-AUTO-007) compare applied outcomes only under a fixed ActorId and ReplicaId harness.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-007
+  documents:
+  - automation/headless.md
+  - automation/cli.md
+  description: headless.md section 2 step 2 says 'if the project is locked by another writer, exit 4 with err:store.locked'. headless.md section 6 says a run that cannot take the write lock 'opens the project
+    read-only (its commands fail with err:store.read_only, exit 2) or waits for the lock when --wait-lock <ms> is given'. These are different outcomes for the same condition. --wait-lock is not in the global
+    option table of cli.md section 2 and no exit code is given for store.locked in cli.md section 3.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Pick one behaviour for a locked project (read-only open or exit 4), define the default of --wait-lock, add it to cli.md section 2, and state the exit code of err:store.locked and
+    err:store.read_only in cli.md section 3.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/headless.md section 2 step 2 and section 6: a writing run waits for --wait-lock (default 0, now in cli.md section 2) and then exits 4 with err:store.locked; a query
+    run opens read-only and its commands fail with err:store.read_only, exit 4; spec/automation/cli.md section 3 row 4 gives both codes.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-008
+  documents:
+  - automation/cli.md
+  description: cli.md section 3 gives exit 2 for 'a command or query returned a typed error' and exit 6 for 'permission denied'. A permission denial from the core is a typed command error (SEC err:permission.denied,
+    mcp/tool-generation.md section 5 step 7), so it matches both rows. cli.md section 3 also does not assign an exit code to err:agent.session_closed, err:agent.unknown_session, err:agent.too_many_inflight
+    or err:txn.nested_transaction, which the CLI can receive.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: 'Give a precedence rule (the specific row wins, then 2 for all other typed errors) and assign every err: code the CLI can return to one exit row, or state that unlisted codes exit
+    2. Add an AC mapping each code class to its exit code.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 3: the table maps each error class to one exit row, with the precedence order 8, 6, 7, 4, 3, 1, 2, 9, 5, 0 for runs with several outcomes; AC-AUTO-003.2
+    (TEST-AUTO-003) maps two-outcome runs to the earlier one in that order.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-009
+  documents:
+  - automation/cli.md
+  - automation/index.md
+  - security/capabilities.md
+  - automation/tests.md
+  description: cli.md section 9 says the CLI 'runs with the user's authority' and REQ-AUTO-001 requires that a valid payload for every command exits 0 or 2 and never 1 or 6 in the CLI. The CLI actor is
+    'cli' by default (cli.md section 2). security/capabilities.md defines trust levels Host, Human, Agent and a 'Human' profile, but gives no grant set for the 'cli' actor and no rule that maps the CLI's
+    authority to them. Under the defined model the cli actor holds no capabilities, so every namespace command would be refused with permission.denied (exit 6), or the CLI has an undefined ambient authority.
+  severity: high
+  subsystem: AUTO
+  required_resolution: Define the trust level and grant set of the CLI actor (for example Human with the profile of the local user, minus host.* capabilities) in security/capabilities.md or cli.md section
+    9, state how --actor changes it, and add an AC that a valid payload exits 0 for each namespace.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 2 and section 9: the run actor is cli with Human trust and the profile named by --profile; spec/automation/_interfaces.md CI-AUTO-04 asks SEC to confirm
+    the Human-trust grant for cli and sdk (ADR-0811). Partial: the SEC confirmation is pending; the per-namespace exit test is covered by AC-AUTO-001.1.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-010
+  documents:
+  - automation/cli.md
+  - security/capabilities.md
+  description: cli.md section 2 gives '--actor <name>' with default 'cli' and says the name 'must match the ActorId shape of commands.md section 3'. Any shape-valid name is accepted, so '--actor user' or
+    '--actor agent-<hash>' runs as the human or as an existing agent with that actor's CommandId sequence and grants. SEC says ActorId is chosen by the host for agents (security/capabilities.md section
+    1) and that the Human trust level is not granted explicitly. The spec does not say that --actor is restricted to actors the run's authority may use.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Restrict --actor to CLI-owned actor names (for example cli-<label>) and refuse user and agent-* with err:permission.denied, or state the authority rule that allows them. Add an AC
+    for each refusal.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 2: --actor is removed and the actor is fixed to cli, so no run can act as user or an agent-* actor (ADR-0811); REQ-AUTO-010 is withdrawn with that
+    reason in cli.md and tests.md.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-011
+  documents:
+  - automation/sdk.md
+  description: 'sdk.md section 3 gives ''fn batch(&mut self, commands: Vec<Command>, atomic: bool) -> Result<Vec<Outcome>, SdkError>'' with no statement of what is returned when a non-atomic batch fails
+    midway. Under the stop rule of cli.md BF-2 the applied prefix stays applied, but an SdkError return drops the Outcomes already produced, so the caller cannot tell which commands applied. The atomic
+    failure shape (the failing index, as in contracts.md section 4) is also not mapped to SdkError.'
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Return a batch result type carrying the outcomes applied so far and the failing index and error, for both atomic and non-atomic modes, and define the SdkError for each case.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/sdk.md section 3: BatchResult carries the applied outcomes and an optional BatchFailure with index and CommandError, for atomic and non-atomic modes; REQ-AUTO-015
+    with AC-AUTO-015.1 (TEST-AUTO-015).'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-012
+  documents:
+  - automation/sdk.md
+  - automation/index.md
+  - automation/cli.md
+  - mcp/generic-tools.md
+  description: The SDK trait (sdk.md section 3) has execute, query, batch and render only. The CLI mirrors promote, export, validate, compare_revisions, simulate, watch and batch as separate subcommands
+    (cli.md section 4.5, headless.md sections 4 and 5), and automation/index.md section 3 says the SDK gives 'the typed Rust client'. An SDK program therefore cannot promote, validate, export, simulate
+    or subscribe with the typed API that the CLI and MCP use, and REQ-AUTO-007 covers only the four trait methods.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Add typed methods for each generic tool the CLI mirrors (or state that they are reached through query and execute with their generic input), and extend REQ-AUTO-007 and TEST-AUTO-007
+    to cover them.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/automation/sdk.md section 3 adds typed methods promote, validate, compare, simulate and export; REQ-AUTO-007 and AC-AUTO-007.2 (TEST-AUTO-007) cover them, with one generic tool
+    per method.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-013
+  documents:
+  - automation/sdk.md
+  - mcp/security.md
+  - automation/cli.md
+  description: 'sdk.md section 6 gives ''session: Option<AgentSessionToken>'' for the remote client, and rule R-1 adds agent_session to every execute call. When session is None, the call has no agent_session,
+    and tool-generation.md section 3.2 says commands require agent_session. The spec does not say whether a remote client without a session can execute commands, or which ActorId it uses, so a remote client
+    with no session cannot be built from the spec.'
+  severity: low
+  subsystem: AUTO
+  required_resolution: State that Remote::execute without a session is a typed error (SdkError::Refused) or define the human-session path once DEF-MCP-R1-002 is resolved, and cite the result.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/sdk.md section 6 rule R-0: Remote is constructed only with an AgentSessionToken, so no session-less remote client exists; spec/mcp/tool-generation.md section 3.2
+    and ADR-0809 require agent_session for every tool except agent_open.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-014
+  documents:
+  - automation/cli.md
+  - automation/index.md
+  - automation/tests.md
+  description: 'cli.md section 4.2 and section 5 define CLI forms that are not registry identifiers and not generic tools: ''sprite list-layers|list-layer-hierarchy|list-tags|list-slices'', ''export sheet'',
+    ''project new'', ''document new'', ''history undo|redo'' (run as cmd, so they are registry ids, but ''sprite'' and ''export sheet'' are not), and ''--frames 0'' for ''--oneframe'', where --frames is
+    defined nowhere. automation/index.md section 4 and ADR-0806 say the CLI adds no operation outside the registry except generic mirrors and run controls. The ''sprite'' listing and the ''export sheet''
+    form therefore contradict the stated scope, and REQ-AUTO-001 cannot check them.'
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Map each listing and sheet form to a registry query or command id (for example qry:sprite.layers), name it, and define --frames or remove the --oneframe row in favour of --frame-range.
+    Remove any form that has no registry id.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/automation/cli.md section 4.6 (export sheet folded into export --sheet and --data), section 4.5 and section 5 (--oneframe is --frame-range 0,0; --frames removed; listing options
+    refused with exit 1 and a replacement query named). Listing forms have no registry identifier in version 1 and are refused, not mapped.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-015
+  documents:
+  - automation/cli.md
+  - automation/headless.md
+  description: cli.md section 5 says '--sheet-type' defaults to 'horizontal' 'until ASE part D fixes the default', and marks it provisional. The default frame arrangement is a visible output, so the CLI's
+    default output is decided by a pending decision in another area. The table also says '--sheet-pack' is an alias of 'packed', which is a deviation the parity matrix records, but the CLI behaviour for
+    the default case is not stated as a decided value.
+  severity: low
+  subsystem: AUTO
+  required_resolution: Record the default in an ADR or cite the ASE part D decision identifier, and state the default value in cli.md section 5 without the 'until' qualifier.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 5: the default sheet type is stated as horizontal without a qualifier and cites ADR-0807; spec/automation/_interfaces.md CI-AUTO-06 names ASE part
+    D as the owner of any later change.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-016
+  documents:
+  - automation/cli.md
+  - automation/headless.md
+  description: cli.md section 5 gives '--scale <factor>' for export, and headless.md section 3 gives '--scale <n>' for render ('canonical output is integer zoom only', ADR-0414). cli.md section 4.5 lists
+    the render options without --scale, and MCP render_preview (generic-tools.md section 7) has no scale input. The render command therefore has an option that the MCP tool it mirrors lacks, which breaks
+    REQ-AUTO-002 and the principle that CLI and MCP share one surface.
+  severity: low
+  subsystem: AUTO
+  required_resolution: Add scale to the render_preview input (or remove it from the CLI render and state the scale rule in export), and make cli.md section 4.5 and headless.md section 3 identical.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/mcp/generic-tools.md section 7 adds the scale input (1 to 4, ADR-0414) to render_preview; spec/automation/cli.md section 4.5 and spec/automation/headless.md section 3 both list
+    --scale with the same meaning and bounds.
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-017
+  documents:
+  - automation/cli.md
+  - automation/headless.md
+  description: cli.md section 7 says that with --json 'stdout carries exactly one JSON value per invocation'. headless.md section 4 says that compare_revisions with --json prints 'every page, one NDJSON
+    line per page', and cli.md section 7 says batch and watch produce NDJSON. These rules cannot all hold for compare_revisions, which is an invocation with --json. BF-4 (batch) is also NDJSON with --json
+    unspecified.
+  severity: low
+  subsystem: AUTO
+  required_resolution: State the --json output rule for paged and streamed commands (one JSON array for paged output, or a stated exception list) and make cli.md section 7 and headless.md section 4 identical.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 7: paged results are one JSON array with --json; NDJSON is limited to batch and watch, named in the same section; spec/automation/headless.md section
+    4 states the same array rule.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-018
+  documents:
+  - automation/cli.md
+  - mcp/generic-tools.md
+  - automation/headless.md
+  description: cli.md section 6.2 rule BF-5 says 'Exit code of the run is the highest-numbered failing line's exit code, or 0 if none failed.' The phrase can mean the failing line with the largest line
+    number (the last failure) or the largest exit code over failing lines. For a batch with an exit 1 failure at line 3 and an exit 2 failure at line 7, the first reading gives 2 and the second gives 2,
+    but for an exit 2 failure at line 3 and an exit 1 failure at line 7 the first reading gives 1 and the second gives 2, so the rule cannot be tested as written.
+  severity: low
+  subsystem: AUTO
+  required_resolution: State BF-5 as either 'the exit code of the first failing line' or 'the maximum exit code over failing lines', and add the two-failure case to AC-AUTO-004.1.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 6.2 BF-5: the run exit code is the exit code of the first failing line; AC-AUTO-004.1 includes 100 files with two failing lines of different exit codes,
+    where the earlier line decides (TEST-AUTO-004).'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-019
+  documents:
+  - automation/cli.md
+  - mcp/generic-tools.md
+  - automation/headless.md
+  description: cli.md section 4.5 defines 'watch' as streaming NDJSON of 'subscribe' notifications until SIGINT. The CLI is a separate process that opens the project itself (headless.md section 2), so it
+    can see only events from commands it applies in the same process, and cannot observe another writer or the native app's history. generic-tools.md section 8 says the CLI cannot hold a subscription across
+    invocations and calls watch 'the streaming form', which does not hold for changes made by any other process. The watch output is therefore empty for the case it is most needed.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Define watch as in-process only, or make watch connect to a running host (the mcp --http or native app endpoint, with the discovery file) and say so in cli.md section 4.5 and headless.md
+    section 10.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 4.5: watch is in-process only and states that it does not observe other processes (ADR-0811); spec/automation/headless.md section 10 says the same;
+    the MCP subscribe tool of a running host is the way to observe agent work.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-020
+  documents:
+  - automation/headless.md
+  - automation/tests.md
+  description: REQ-AUTO-011 and AC-AUTO-011.1 check atomic writes only under injected write errors in one process. The stated procedure (flush, rename over the target) does not include a directory fsync
+    after the rename on POSIX, and headless.md section 8 says 'fsync on the file before rename' only. No durability guarantee for a power loss after the rename is stated, and no Windows write-through flag
+    is given for MoveFileExW. An interrupted run (SIGKILL) can also leave the temporary file, which the requirement says must not remain, but the AC does not test it.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: State the full durability sequence per platform (file fsync, rename, directory fsync on POSIX, MOVEFILE_WRITE_THROUGH on Windows) and what a killed run leaves behind (a named temporary
+    file that the next run removes), and add these to AC-AUTO-011.1.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: spec/automation/headless.md REQ-AUTO-011 with the durability sequence per platform (Windows FlushFileBuffers and MOVEFILE_WRITE_THROUGH; POSIX fsync of the file and of the directory
+    after rename), the temporary file name pattern, and AC-AUTO-011.2 (killed run leaves only its temporary file, removed by the next run; TEST-AUTO-011).
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-021
+  documents:
+  - automation/tests.md
+  - automation/index.md
+  - automation/headless.md
+  description: automation/index.md section 19 says TEST-AUTO-001 to TEST-AUTO-012 exist, but tests.md has no TEST-AUTO-010. AC-AUTO-012.1 requires 1000 starts across 50 concurrent processes, which cannot
+    be a unit test (tests.md gives method unit for TEST-AUTO-012). The index section 20 says the headless scenario check is the worked session run through eidovra-headless, and no test or AC covers that
+    run.
+  severity: low
+  subsystem: AUTO
+  required_resolution: Add or retire TEST-AUTO-010 and state why, set TEST-AUTO-012 to integration, and add a TEST-AUTO identifier that runs the worked session through eidovra-headless with its verification
+    method.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/tests.md: the withdrawn number of the first draft is documented and not reused; TEST-AUTO-012 is integration (process-level, AC-AUTO-012.1); TEST-AUTO-014 runs the
+    worked session''s owner steps through eidovra-headless (integration); spec/automation/index.md section 19 lists TEST-AUTO-001 to TEST-AUTO-015.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp
+- id: DEF-AUTO-R1-022
+  documents:
+  - automation/_interfaces.md
+  - automation/sdk.md
+  - architecture/crate-graph.md
+  - architecture/commands.md
+  description: 'tools/specval.py --check --area AUTO reports 2 errors: automation/_interfaces.md:23 ''reference to undefined cmd:sim.run'' and automation/_interfaces.md:27 ''reference to undefined SCN-05''.
+    identifiers.md section 1 says a specification that does not pass --check is not complete.'
+  severity: medium
+  subsystem: AUTO
+  required_resolution: 'Resolve both references (take cmd:sim.run from PHY once defined, and define or re-point SCN-05), then re-run specval --check --area AUTO. Confirm r1: tools/specval.py --check still
+    reports ''reference to undefined SCN-05'' at automation/_interfaces.md line 31, so the AUTO area does not pass the validator as the required resolution asked. [R2 confirm: Not removed. specval --check
+    --area AUTO still reports 1 error: automation/_interfaces.md:31 reference to undefined SCN-05 (pending DEF-SCN-R2-679). The required pass of specval --check for AUTO is not reached.]'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: python tools/specval.py --check --area AUTO reports 0 errors. spec/automation/_interfaces.md line of SCN-05 now cites the DEF-SCN-R2-679 pointer; cmd:sim.run is no longer referenced
+    as an identifier.
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-AUTO-R1-023
+  documents:
+  - automation/sdk.md
+  - architecture/crate-graph.md
+  - automation/_interfaces.md
+  - mcp/_interfaces.md
+  description: sdk.md section 2 names the dependencies of eidovra-sdk (eidovra-base, eidovra-core, eidovra-runtime, eidovra-mcp, the client side of eidovra-mcp-host). architecture/crate-graph.md section
+    2.2 has no row for eidovra-sdk, and crate-graph.md section 2.3 (the binary rule) names only the three application binaries. automation/_interfaces.md CI-AUTO-01 and mcp/_interfaces.md CI-MCP-07 both
+    ask ARCH to add the row, and the crate count in ARCH AC-ARCH-001.1 would change. The SDK's remote client depends on eidovra-mcp-host's client side, which crate-graph.md section 2.2 gives as a server
+    crate, so the dependency is not in the graph.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: 'Add eidovra-sdk to crate-graph.md sections 2.2, 3.1 and 4 with its dependency list, move the remote client code into eidovra-mcp (or a named client crate), and update the crate count
+    in ARCH''s acceptance criteria. Confirm r1: architecture/crate-graph.md has no eidovra-sdk row in sections 2.2, 3.1 or 4 (no match in the file), and the ARCH crate count is unchanged. The sdk.md dependency
+    fix is in place, but the required graph update is not.'
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/sdk.md section 2 names the dependencies of eidovra-sdk, and its remote transport is inside that crate, so no dependency on
+
+    eidovra-mcp-host exists. spec/architecture/crate-graph.md section 2.2 now has an eidovra-sdk row, which AUTO accepts for its binary-free
+
+    library role. The row''s dependency list (section 3.1 and section 2.2) still omits eidovra-base and eidovra-mcp; that is ARCH''s edit, raised as
+
+    DEF-ARCH-R2-680.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-AUTO-R1-024
+  documents:
+  - automation/cli.md
+  - mcp/security.md
+  - automation/headless.md
+  description: headless.md section 3 says 'render --out <file.png>' is required and writes atomically, but the CLI spec does not say what happens without --out (stdout, which conflicts with the rule that
+    --json stdout carries only one value, or a usage error). The PNG output to stdout is also not described, so a pipeline cannot render to a pipe.
+  severity: low
+  subsystem: AUTO
+  required_resolution: State whether --out is required (usage error exit 1 when absent) or whether '-' writes the PNG to stdout, and align cli.md section 4.5 and headless.md section 3.
+  raised_by: review-r1-mcp
+  status: resolved
+  resolution_evidence: 'spec/automation/headless.md section 3 and spec/automation/cli.md section 4.5: --out is required (absent is a usage error, exit 1); --out - writes the PNG to stdout only when --json
+    is off. The two files state the same rule.'
+  resolved_by: fix-r1-mcp
+  reviewed_by: confirm-r1-mcp

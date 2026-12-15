@@ -1,0 +1,37 @@
+- id: DEF-PHY-R5-600
+  status: resolved
+  resolution_evidence: "physics/recording-modes.md cmd:sim.pin_baked: Undo now states undoable = false with one Registry revision on the project branch for a new pin (none for a repeated pin), Errors add err:project.pin_limit (details.limit), algorithm step 5 records the revision, REQ-PER-122 and ADR-0875 cited; physics/requirements-models.md AC-PHY-042.2 excepts sim.pin_baked; physics/requirements-convergence.md REQ-PHY-067, AC-PHY-067.1, AC-PHY-067.2; physics/_interfaces.md PER row."
+  resolved_by: conv-r6-phy
+  reviewed_by: confirm-r6-phy
+- id: DEF-PHY-R4-321
+  status: resolved
+  resolution_evidence: "PHY side was confirmed in round 5 (physics/commands.md section 1.3 names SessionState.sim keyed by ActorId, the sim wake source and the sim tick subscriber; physics/_interfaces.md Consumes rows) and is unchanged. The remaining SCN-02 change (transitions naming SessionState.sim) is in another area's file and is carried by the open DEF-SCN-R5-510; raised again as DEF-SCN-R6-495 with the exact rows."
+  resolved_by: conv-r6-phy
+  reviewed_by: confirm-r6-phy
+- id: DEF-PHY-R5-842
+  status: resolved
+  resolution_evidence: "physics/tests.md: TEST-PHY-132 (AC-PHY-066.1), TEST-PHY-133 (AC-PHY-066.2), TEST-PHY-134 (AC-PHY-067.1), TEST-PHY-135 (AC-PHY-067.2), TEST-PHY-136 (AC-PHY-067.3), TEST-PHY-137 (AC-PHY-068.1), TEST-PHY-138 (AC-PHY-068.2), TEST-PHY-139 (AC-PHY-068.3), each with a concrete Method. The WP-15 completion gate in implementation/work-packages.md is IMPL's file; raised as DEF-IMPL-R6-496."
+  resolved_by: conv-r6-phy
+  reviewed_by: confirm-r6-phy
+- id: DEF-SCN-R6-495
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md]
+  description: The SCN-02 sim transitions (steps 15 to 20, sim.init, sim.reset, sim.move_collider, sim.step, sim.record_start, sim.record_stop) name no state field, although physics/commands.md section 1.3 stores the live simulation in SessionState.sim keyed by ActorId and the sim wake source and tick subscriber act on it.
+  severity: medium
+  subsystem: SCN
+  required_resolution: Make the precondition and each sim transition row of SCN-02 name SessionState.sim for the acting actor (created by sim.init, replaced by sim.reset and sim.step, removed by sim.stop). Same content as DEF-SCN-R5-510.
+  raised_by: conv-r6-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R6-496
+  documents: [implementation/work-packages.md, physics/tests.md]
+  description: The WP-15 completion gate lists TEST-PHY-001 to TEST-PHY-131 only. TEST-PHY-132 to TEST-PHY-139 verify AC-PHY-066.1, AC-PHY-066.2, AC-PHY-067.1 to AC-PHY-067.3 and AC-PHY-068.1 to AC-PHY-068.3 and are not in the gate.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: Add TEST-PHY-132, TEST-PHY-133, TEST-PHY-134, TEST-PHY-135, TEST-PHY-136, TEST-PHY-137, TEST-PHY-138 and TEST-PHY-139 to the WP-15 completion gate.
+  raised_by: conv-r6-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

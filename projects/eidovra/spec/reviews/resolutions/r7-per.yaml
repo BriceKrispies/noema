@@ -1,0 +1,439 @@
+# Round 7 resolutions for area PER, fixer-r7-per. Reviewer entries and work-list items resolved; new entries raised to other areas.
+- id: DEF-PER-R7-460
+  documents:
+  - persistence/revisions-branches.md
+  - persistence/_interfaces.md
+  - architecture/_interfaces.md
+  - architecture/transition.md
+  description: 'head_of has incompatible signatures and data sources across PER and ARCH. persistence/revisions-branches.md section 4 defines ''pub fn head_of(session: &PersistenceSession, branch: BranchId) -> Option<RevisionRef>'' and says it ''reads the session, not the state, because heads are not part of the state (ADR-0861)''. persistence/_interfaces.md CI-PER-01 says ''head_of(state, branch) reads branches''. architecture/_interfaces.md (PER row) gives ''head_of(&ProjectState, &BranchId) -> Option<RevisionId>'', and architecture/transition.md section 3 evaluates Precondition::DocumentHead with ''head_of(&state.project, &branch)''. The data read (session heads versus state), the argument types and the return type (RevisionRef versus RevisionId) all differ, so the precondition check, is_dirty and qry:document.head cannot be built from both documents.'
+  severity: critical
+  subsystem: PER
+  required_resolution: Fix one signature and return type. Heads stay in PersistenceSession (ADR-0861), so state head_of(session, branch) -> Option<RevisionRef> and say how a transition reaches the envelope actor's session heads without a second copy of heads in ProjectState. Amend transition.md section 3 and the ARCH PER row, correct CI-PER-01 and CI-PER-06 to match, and add an AC that DocumentHead uses the binding of the envelope actor (ADR-0867).
+  raised_by: final-r7-per
+  status: open
+  confirm_note: 'PER side confirmed: revisions-branches.md sections 4 and 12 and CI-PER-01 and CI-PER-06 use head_of(&state.session.persistence, branch) -> Option<RevisionRef>. Still open: architecture/_interfaces.md PER row and architecture/transition.md section 3 keep head_of(&ProjectState, &BranchId) -> Option<RevisionId>, tracked as DEF-ARCH-R7-880 (open). The defect names those documents, so the signature conflict is not gone.'
+  resolution_evidence: 'persistence/revisions-branches.md §4 and §6 and §8: head_of(&state.session.persistence, branch) -> Option<RevisionRef> is the one signature; the transition reaches heads through SessionState.persistence (rulings R4.1), no copy in ProjectState; AC-PER-034.3 added (DocumentHead uses the envelope actor''s binding, ADR-0867 clause 4). persistence/_interfaces.md CI-PER-01 and CI-PER-06 corrected. Architecture-side text raised as DEF-ARCH-R7-880.'
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-PER-R7-461
+  documents:
+  - persistence/replay-determinism.md
+  - architecture/contracts.md
+  - persistence/history-undo.md
+  - persistence/diff-merge.md
+  description: 'replay-determinism.md section 3 step 4 says the replay calls ''transition(state, envelope) (ARCH transition.md), with the inputs made available to the transition as explicit arguments'', and then that a Merge recomputes from inputs[0..2] and a Revert from inputs[1]. contracts.md section 4 (binding) fixes the signature as ''pub fn transition(state: &AppState, envelope: &CommandEnvelope) -> Result<(AppState, Vec<Effect>), CommandError>'' and says transition never waits and performs no I/O. No PER text says how the inputs reach transition. An extra argument breaks contracts section 4, and the alternative (loading the inputs into PersistenceSession.revisions before the call) is never written down, so the Merge base lookup and the Revert head check of replay cannot be implemented as written.'
+  severity: high
+  subsystem: PER
+  required_resolution: 'State the mechanism that conforms to contracts section 4: the boundary loads the inputs into PersistenceSession (revisions and documents), the replay runs transition on that state, and the transition reads only the loaded values; or record an ADR that changes the contracts signature. Align replay-determinism.md sections 2 and 3 and diff-merge.md section 2 with the chosen mechanism.'
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/replay-determinism.md §3 step 4 and step 5 and the Merge paragraph: the loader places the inputs in state.session.persistence.revisions (RevisionIndex, ADR-0863) and transition(state, envelope) keeps the contracts §4 signature; the merge base and the revert head are read from the loaded entries. persistence/diff-merge.md §2 cross-references replay-determinism.md §3 step 4. Architecture-side change raised as DEF-ARCH-R7-888.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-462
+  documents:
+  - persistence/revisions-branches.md
+  - persistence/object-model.md
+  - decisions/ADR-0875.md
+  description: revisions-branches.md section 3 step 3 moves the project branch only 'if the registry changed (scope, branch definitions, or the document list)'. Section 2 says Revision.moved is 'sorted by branch id; never empty', and step 1 creates a revision whenever the ProjectRoot hash changes. ADR-0875 and object-model.md section 3.2 item 1 say a pin is 'one non-undoable Registry revision on the project branch' ('The changed root is a registry change'). A pin changes only ProjectRoot::pins, which step 3 does not list, so the pin revision as specified has moved = [], breaking the never-empty rule. id_counters and pins are also absent from the step 3 list and from the changes field of step 2.
+  severity: high
+  subsystem: PER
+  required_resolution: Extend the project-branch rule of revisions-branches.md section 3 step 3 to every ProjectRoot change that is registry (pins, id_counters, scope, branch definitions, document list), or state a single rule that makes the project branch move whenever the root changes outside the document entries. Add an AC that sim.pin_baked records a Registry revision whose moved list is exactly the project branch.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: persistence/revisions-branches.md §3 step 2 (changes include branches, id_counters, pins) and step 3 (the project branch moves for every registry field of ProjectRoot other than document entries, ADR-0866 clause 3, ADR-0875); AC-PER-031.3 added (sim.pin_baked records one Registry revision with moved exactly the project branch); TEST-PER-031 binds it.
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-463
+  documents:
+  - persistence/history-undo.md
+  - persistence/revisions-branches.md
+  description: history-undo.md section 3.2 says branch.fast_forward 'pushes an entry with one move (target, before = h_t, after = h_s)', and revisions-branches.md section 9 says 'No revision is created'. history-undo.md section 6 rebuilds a checked-out branch's stack by walking the first-parent chain of its head and collecting undoable revisions, and section 3.1 builds moves from each revision's moved list. After a fast-forward, the first-parent chain of the target's new head is the source branch's revisions, which moved the source and not the target, and no revision carries the promote move. REQ-PER-045 nonetheless requires that the undo entries of every checked-out branch after reopen equal those before close (same moves, labels and values). The rebuild cannot reproduce promote entries, and the spec does not say how it would.
+  severity: high
+  subsystem: PER
+  required_resolution: Define how promote entries survive reopen (for example a persisted promote record, or a Promote revision kind), and how the rebuild treats revisions whose moved list does not name the rebuilt branch. Otherwise narrow REQ-PER-045 to exclude promote entries and say they are not restored. Add a TEST entry that fast-forwards, reopens and compares the undo entries.
+  raised_by: final-r7-per
+  status: open
+  confirm_note: 'Promote entries are now excluded from restore (REQ-PER-045, AC-PER-045.3), but the rebuild in history-undo.md section 6 still walks the first-parent chain of the checked-out head and collects undoable revisions with no filter on moved. After a fast-forward that chain holds source-branch revisions whose moved list does not name the target, and section 3.1 cannot build target moves from them. The rule the defect asked for (how the rebuild treats revisions whose moved list does not name the rebuilt branch) is not stated, so AC-PER-045.3 is not met by the algorithm as written.'
+  resolution_evidence: 'persistence/history-undo.md §3.2: fast-forward entry has group = None and no revision (rebuild cannot restore it); REQ-PER-045 statement excludes Promote branch entries from restore; AC-PER-045.3 added (fast-forward round trip); TEST-PER-045 binds it.'
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-PER-R7-464
+  documents:
+  - persistence/history-undo.md
+  - persistence/transactions.md
+  - decisions/ADR-0864.md
+  description: 'history-undo.md section 2 says a Transaction revision produces ''one entry; moves every document branch the revision moved'', and section 3.1 gives one UndoMove per branch. But undo state is per document: UndoCursor.stacks is keyed by BranchId inside one document''s cursor (section 3), rule H4 says ''Each branch of a document has its own undo stack'', and history.undo takes one document. transactions.md section 4 says a cross-document change ''is one undo step'', and ADR-0864 point 3 says reverting a multi-document step restores every moved head. Nothing says which document''s cursor or stack holds the entry, which history.undo { document } call reaches it, or how it is released when one of its documents closes or the limit drops it.'
+  severity: high
+  subsystem: PER
+  required_resolution: Specify the holder of a multi-document entry (for example a project-level cursor keyed by the revision id, or the stack of the first moved document whose entry lists the other moves) and the entry point for history.undo, history.redo and history.goto. State the closed-document and limit rules for such entries, and add an AC to REQ-PER-101 or REQ-PER-102 that undoes a two-document transaction.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/history-undo.md §3 (UndoEntry.group: Option<RevisionId>), §3.1 (each moved document gets its own entry, same group), §4 Undo steps 2 and 4 (history.undo pops every group sibling in one step), §4 Limit (group siblings removed together); persistence/transactions.md §4 and REQ-PER-102 statement; persistence/closed-documents.md rule 2 (group entries leave open stacks, retained cursor keeps only ungrouped entries); AC-PER-041.2 added and bound by TEST-PER-041.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-465
+  documents:
+  - persistence/history-undo.md
+  description: history-undo.md section 4 (non-linear mode) defines the parked tip as 'S.redo.last().moves[b].after' and says 'the last element of redo is the next to redo, so it is the most recently undone step'. After k undo steps the redo stack holds k entries and its last element is the step undone last, whose 'after' is the head one step before the discarded tip. REQ-PER-042 and AC-PER-042.1 require that 'the parked head equals the pre-undo head'. With two or more undo steps the rule parks a head that is not the discarded tip, and the newer discarded revisions are lost from every branch.
+  severity: high
+  subsystem: PER
+  required_resolution: Define the tip for a multi-step undo as the head before the first undo of the run (the 'after' of the entry undone first, which is the redo element at the bottom of the stack), and say so in section 4. Add an AC to AC-PER-042.1 that undoes two or more steps, edits, and checks the parked head against the head before the first undo.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/history-undo.md §4 non-linear paragraph: the parked tip is S.redo.first().moves[b].after (the head before the first undo of the run); AC-PER-042.1 criterion covers two or more undo steps.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-466
+  documents:
+  - persistence/library-scope.md
+  - persistence/history-undo.md
+  description: 'library-scope.md section 1 rule 3 says an accepted library command ''records one revision whose moved list names the project branch'' and ''Its undo class is the Undo field of the command (history-undo.md section 2)''. history-undo.md section 2 places ''commands that change project scope or project libraries'' in class Registry, with ''yes, kind = Registry'' and ''no: undoable = false (H7)''. The two rules disagree on whether a library edit can be undone. Under the library-scope reading an undo entry would have no document move, which history-undo.md section 3 does not allow, so the Registry reading is the only consistent one, but the text does not settle it.'
+  severity: high
+  subsystem: PER
+  required_resolution: Choose one rule. Either library commands are Registry, undoable = false, and library-scope.md rule 3 is corrected, or they get a new undoable class with an entry that moves the project branch and history-undo.md section 3 is extended. Align REQ-PER-046 and AC-PER-118.1 with the choice.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/library-scope.md rule 3 and §3: library commands are class Registry with undoable = false (history-undo.md §2, H7); AC-PER-118.1 requires undoable = false on every accepted library revision.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-467
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/store-api.md
+  - persistence/import-export.md
+  - architecture/domain-events.md
+  description: 'commands-project-document.md section 1 rule 4 says the completion of a stored operation ''is announced by Effect::Emit(DomainEvent::...) (ARCH domain-events)''. PER commands name DomainEvent::ProjectOpened { project }, DomainEvent::ProjectOpenFailed { location, code }, RevisionLoaded, BranchLoaded, HistoryLoaded and RevisionCompared (commands-history-revision-branch.md sections 2 and 3; store-api.md section 3). architecture/domain-events.md defines DomainEvent as a closed enum of CommandApplied, TimerFired, JobChanged, Lagged, Receipt and Owned, and section 7.2 says each owner lists its Owned events as evt: table rows in its own document. persistence/ has no evt: rows (its only evt: reference is evt:app.receipt) and no payload definitions for these events. The events cannot be emitted as written. import-export.md section 3 also says the id map ''is recorded in the ProjectOpened completion event'', and that payload is defined as { project } only.'
+  severity: high
+  subsystem: PER
+  required_resolution: Add evt:project.opened, evt:project.open_failed, evt:revision.loaded, evt:branch.loaded, evt:history.loaded and evt:revision.compared as table rows in PER's own document with their payloads, to be emitted as Owned events; add the id map field to the ProjectOpened payload if it stays. Update CI-PER-13 and the commands that name the events.
+  raised_by: final-r7-per
+  status: open
+  confirm_note: 'evt rows and payloads exist in persistence/_interfaces.md, but architecture/domain-events.md DomainEvent (line 13) has none of the PER variants (ProjectOpened, RevisionLoaded, BranchLoaded, HistoryLoaded, RevisionCompared); DEF-ARCH-R7-882 is open. Also commands-project-document.md lines 79 and 155 name DomainEvent::ProjectOpened { project } while the evt:project.opened row carries recovery_pending and id_map, so the payloads disagree.'
+  resolution_evidence: 'persistence/_interfaces.md new section Owned events: evt:project.opened, evt:project.open_failed, evt:revision.loaded, evt:branch.loaded, evt:history.loaded and evt:revision.compared as table rows with payloads (project.opened carries id_map: Option<IdMap>); CI-PER-13 cites the table. The DomainEvent variants in the commands map one to one to these rows. ARCH registration raised as DEF-ARCH-R7-882.'
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-PER-R7-468
+  documents:
+  - persistence/revisions-branches.md
+  - persistence/history-undo.md
+  - persistence/closed-documents.md
+  - persistence/commands-project-document.md
+  - architecture/state-model.md
+  description: 'The undo cursor has two homes. architecture/state-model.md OpenDocument holds ''pub undo: UndoCursor'' and says undo cursors are part of OpenDocument. persistence/revisions-branches.md section 12 puts ''pub undo: OrdMap<Id<Document>, UndoCursor>'' in PersistenceSession, and closed-documents.md section 1 moves the cursor from ''PersistenceSession::undo'' into ''PersistenceSession::closed_undo''. commands-project-document.md section 3 (document.open) says ''an empty UndoCursor is added to documents'', which is the session''s OpenDocument map. Two owners of one cursor leave the document close, reopen and undo paths without a defined home, and contracts.md section 17 rule 2 forbids a second representation of one concept.'
+  severity: high
+  subsystem: PER
+  required_resolution: 'Keep one home for the undo cursor: either OpenDocument.undo (ARCH) or PersistenceSession.undo keyed by document (PER). State which structure the close moves it to and from, correct CI-PER-02, revisions-branches.md section 12, closed-documents.md section 1 and document.open so they name that one field, and remove the other.'
+  raised_by: final-r7-per
+  status: open
+  confirm_note: 'PersistenceSession.undo is the single cursor home in persistence/ (CI-PER-02, closed-documents.md rule 2). architecture/state-model.md OpenDocument still holds an undo field, tracked as DEF-ARCH-R7-881 (open), so the two-owner conflict the defect describes remains in the spec.'
+  resolution_evidence: 'persistence/revisions-branches.md §12 and closed-documents.md rule 2: PersistenceSession.undo (keyed by document id) is the only home of the undo cursor; commands-project-document.md document.open adds the cursor to PersistenceSession.undo; _interfaces.md CI-PER-02 drops the OpenDocument undo field. The OpenDocument field removal in ARCH is raised as DEF-ARCH-R7-881.'
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-PER-R7-469
+  documents:
+  - persistence/import-export.md
+  - persistence/store-api.md
+  - persistence/tests.md
+  description: import-export.md section 2 defines mode = KeepIds as keeping the source ids, and says 'The imported project's revisions keep their history', but does not say which store objects the copy includes (the roots of CopyClosure), how Revision objects with their pre_root and inputs are copied, which id counters the new project starts with, or how the source counters combine with those of the target. REQ-PER-099 and AC-PER-099.1 cover Copy only, and REQ-PER-055 and AC-PER-055.1 test only the Copy id map. store-api.md section 2 requires CopyClosure to name roots. ADR-0868 point 3 says KeepIds history is replayable, which holds only if the copy is exact. No acceptance criterion or TEST entry checks KeepIds.
+  severity: high
+  subsystem: PER
+  required_resolution: Define the KeepIds copy set (every branch head, checkpoint and retained undo entry of the source, as dependencies-cache-gc.md section 2 lists the roots), the counter rule, and the refusals. Add an AC that imports with KeepIds, replays the imported revisions (REQ-PER-096) and compares the undo entries, and bind it to a TEST entry in tests.md.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/import-export.md §2 mode = KeepIds: copy set is the dependencies-cache-gc.md §2 closure (heads, Save and checkpoint heads, revisions, parents, inputs, pre_root, reachable objects), hashes kept, no revision written, counters are the source''s ProjectRoot.id_counters and max Commit counter, dangling refused; AC-PER-099.3 added (replay of the copy) and bound by TEST-PER-099.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-470
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/revisions-branches.md
+  - persistence/autosave-recovery.md
+  description: 'commands-project-document.md section 2 (project.discard_recovery) says a branch not in the save heads ''is reset to its base revision, the revision it was created from (revisions-branches.md section 4), so that every branch keeps a head''. revisions-branches.md section 4 defines ''pub base: Option<RevisionRef>, // the revision the branch was created from'', and section 5 creates a document''s main branch with previous None and no base. A document created after the last save therefore has a main branch with no base, so the rule has no head to reset to, and the spec does not say whether that document is removed, kept or refused. autosave-recovery.md section 4 calls the same target ''the creation revision of a branch created after the save'', a second name for base.'
+  severity: high
+  subsystem: PER
+  required_resolution: Define discard for documents and branches created after the save (for example remove the document and its registry entry in one Registry revision, or refuse discard). Use one term, base or creation revision, state what base is for the main branch of a created document, and add that case to AC-PER-058.1.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/commands-project-document.md §2 discard_recovery: a document created after the save is removed by one Registry revision on the project branch (no base); REQ-PER-058 and AC-PER-058.1 state it; autosave-recovery.md §4 uses base as the only term.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-471
+  documents:
+  - persistence/store-api.md
+  - persistence/tests.md
+  - persistence/_interfaces.md
+  description: 'store-api.md section 2 declares StorePurpose with 17 variants (OpenStep, Append, Save, Autosave, Load, LoadHistory, Referrers, Compact, SaveAs, Recovery, Probe, CacheIo, Close, Delete, Import, Audit, FolderWrite) and section 3 routes 17 rows. Other places give different counts: persistence/_interfaces.md says ''StorePurpose (13 variants)'', TEST-PER-025 says ''over the 13 StorePurpose variants'', and AC-PER-025.1 says ''For each of the 16 purpose variants''. The routing test therefore has no fixed size and the AC can be met by a test that misses variants.'
+  severity: medium
+  subsystem: PER
+  required_resolution: Correct AC-PER-025.1, TEST-PER-025 and the _interfaces.md count to the 17 variants of the enum, and have the test enumerate the variants of the enum rather than a fixed count.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: persistence/store-api.md AC-PER-025.1 says 17 purpose variants enumerated from the enum; persistence/tests.md TEST-PER-025 enumerates the enum variants; persistence/_interfaces.md Provides row says 17 variants.
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-472
+  documents:
+  - persistence/store-api.md
+  - persistence/layouts.md
+  - persistence/commands-project-document.md
+  description: store-api.md section 3 routing row for Append says 'A failure keeps the batch as pending and marks the project degraded'. section 6 says an estimated quota shortfall returns err:platform.storage_quota_exceeded, 'the project keeps its pending batch and is not degraded', and layouts.md section 3.2 repeats 'the project is not degraded and keeps the batch as pending'. A quota refusal from Append is an Append failure, so the two rules give opposite degraded states for the same effect result. The refusal of commands on degraded projects (commands-project-document.md section 1 rule 2) depends on which rule applies.
+  severity: medium
+  subsystem: PER
+  required_resolution: State, per EffectFailure code, which Append failures degrade the project (write_failed, pack_too_large, record_too_large and the quota code), and make the section 3 Append row name the codes instead of stating a general rule.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/store-api.md §3 Append row names the codes: err:store.write_failed and err:store.pack_too_large degrade; err:platform.storage_quota_exceeded keeps the batch pending without degrading (matches §6 and layouts.md §3.2).'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-473
+  documents:
+  - persistence/revisions-branches.md
+  - persistence/autosave-recovery.md
+  - persistence/store-api.md
+  description: REQ-PER-072 says 'recovery_pending is set exactly when those heads differ from the save heads', and AC-PER-072.1 requires 'recovery_pending equals (opened heads ≠ save heads) in 100% of cases'. autosave-recovery.md section 4 says recovery_pending is true 'when the restored heads differ from the saved heads for any branch, or when the scan reports an uncommitted tail that was truncated'. store-api.md section 4 says it is set 'when the restored heads differ from the heads of the latest Save'. A store with a truncated tail and heads equal to the save heads satisfies the autosave-recovery rule and violates the acceptance criterion.
+  severity: medium
+  subsystem: PER
+  required_resolution: Choose one rule, state whether a truncated tail counts, and make REQ-PER-072, AC-PER-072.1, autosave-recovery.md section 4 and store-api.md section 4 say the same thing.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/autosave-recovery.md §4: recovery_pending is set by differing heads only; a truncated tail is reported by store.tail_truncated only (ADR-0862 clause 3); REQ-PER-072 and AC-PER-072.1 already state the head rule. §4.1 step 2 aligned.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-474
+  documents:
+  - persistence/diff-merge.md
+  description: diff-merge.md section 3 'Containers' says 'A container deleted on one side and edited on the other is a ModifiedRemoved conflict at the container key', and the same paragraph says 'A conflict is only created at a leaf or at a child whose two sides conflict.' A container conflict arises at the container key, which is neither a leaf nor a child, so the two sentences contradict. Both sides of an edited container also count as changed, and the table of section 3 gives BothModified for them, while the paragraph says containers are merged by their children. REQ-PER-082 and AC-PER-082.1 compare the conflict set with the table of section 3, which does not cover container keys.
+  severity: medium
+  subsystem: PER
+  required_resolution: Rewrite the last sentence so that a container key can carry a conflict (one side deleted and the other edited it), state how a container edited on both sides is handled, and extend the table or AC-PER-082.1 to cover container keys.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/diff-merge.md §3 Containers: a container key carries a conflict only in the ModifiedRemoved case; a container edited on both sides is never BothModified at its key; AC-PER-082.1 covers container keys.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-475
+  documents:
+  - persistence/commands-history-revision-branch.md
+  - persistence/diff-merge.md
+  description: commands-history-revision-branch.md section 2 (revision.compare) lists err:revision.diff_too_large (more regions than DIFF_REGIONS_MAX) among its synchronous errors, and AC-PER-110.3 requires that the code is returned 'with no job started'. diff-merge.md section 4 says 'above it the job returns err:revision.diff_too_large', which is asynchronous and happens after the job has started. The synchronous and asynchronous readings cannot both hold, and the choice decides whether the command must compute the region count before it runs.
+  severity: medium
+  subsystem: PER
+  required_resolution: 'Choose one. The region count follows from the view dimensions, so a synchronous refusal before the job is feasible: state that in diff-merge.md section 4 and keep AC-PER-110.3. Otherwise move the code to the asynchronous list, drop ''no job started'', and update the command''s Errors.'
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: 'persistence/diff-merge.md §4 and AC-PER-110.3: err:revision.diff_too_large is an asynchronous job outcome (Failed), no synchronous refusal; persistence/commands-history-revision-branch.md cmd:revision.compare Errors moves it to the asynchronous list.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-476
+  documents:
+  - persistence/dependencies-cache-gc.md
+  - persistence/diff-merge.md
+  description: dependencies-cache-gc.md section 4.1 registers DerivationId 2 (RevisionRenderDiff) with input kind Revision, and section 4.2 rule 2 makes the lookup key (derivation, derivation_version, input, hash(params)) with the single 'input' field of DerivedArtifactBody. diff-merge.md section 4 says the artifact 'is keyed by the object hashes of both renders' of the two compared revisions. A comparison has two inputs, and the body holds one input hash, so the cache key for RevisionRenderDiff is not defined by the registry row or the body.
+  severity: medium
+  subsystem: PER
+  required_resolution: Define the input of derivation 2 as the ordered pair of render object hashes (or a canonical params encoding of both), change the input-kind column of section 4.1 and the DerivedArtifactBody description, and state the lookup rule for a two-input derivation.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: persistence/dependencies-cache-gc.md §4 (input field comment), §4.1 row 2 (input is the hash of the encoded ordered pair of render hashes, params holds the threshold and view list) and §4.2 rule 2 (lookup key unchanged, one ContentHash).
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-477
+  documents:
+  - persistence/revisions-branches.md
+  - architecture/contracts.md
+  - data-model/identity.md
+  - decisions/ADR-0861.md
+  description: 'revisions-branches.md section 2 defines RevisionId from the first 16 bytes of the revision object''s BLAKE3-256 hash, masked to 127 bits with bit 127 set (ADR-0861 clause 2), and says Id::derived ''is not used because a revision has no DerivationKey''. contracts.md section 6.1 (binding) defines derived ids only as ''x is the three-byte entity prefix of the id''s type followed by canonical_encoding(DerivationKey)'', hashed with blake3::derive_key. A derived origin bit therefore marks ids made by a second construction that section 6.1 does not sanction, and DATA identity.md declares ''Id::derived(key: &DerivationKey)'' as the derived constructor. No ADR amends contracts.md section 6.1 for revision ids, and contracts section 6.1 is the binding text.'
+  severity: medium
+  subsystem: PER
+  required_resolution: Either amend contracts.md section 6.1 and DATA identity.md section 3 by an ADR that admits a content-hash revision id with the derived origin bit, or give RevisionId an authored origin (bit 127 clear) or a DerivationKey-based derivation that section 6.1 permits. Update ADR-0861 clause 2 and revisions-branches.md section 2 to match.
+  raised_by: final-r7-per
+  status: open
+  confirm_note: 'ADR-0876.md exists and revisions-branches.md section 2 cites it. data-model/identity.md section 3 still declares Id::derived as the derived constructor and does not cite ADR-0876, tracked as DEF-DATA-R7-883 (open), so the conflict with identity.md remains.'
+  resolution_evidence: New ADR spec/decisions/ADR-0876.md records the admission of the content-derived revision id (one construction of contracts §6.1 keyed on the object hash); persistence/revisions-branches.md §2 cites ADR-0876. Contracts §6.1 and identity.md §3 amendment raised as DEF-DATA-R7-883 for the principal and DATA.
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-PER-R7-478
+  documents:
+  - persistence/commands-history-revision-branch.md
+  - persistence/autosave-recovery.md
+  - security/capabilities.md
+  description: commands-history-revision-branch.md section 4 says cmd:autosave.run is 'Gated by the SEC capability host.clock; no agent can issue it', and autosave-recovery.md sections 4.2 and 8 say autosave.probe and autosave.run are accepted from Host trust only under host.clock. security/capabilities.md section 4.2 maps only cmd:app.tick to HostClock (table row 'cmd:app.tick | HostClock'; the capability is described as 'cmd:app.tick; Host only'). No row covers cmd:autosave.run or cmd:autosave.probe, so they fall to the default 'cmd:<ns>.<verb> | Write(<ns>)' row that Human actors hold, and the Host-only restriction that PER cites is enforced by no SEC rule.
+  severity: medium
+  subsystem: PER
+  required_resolution: Add SEC rows for cmd:autosave.run and cmd:autosave.probe that require HostClock (or a new Host-only capability), or change PER to cite the rule SEC actually states. Add an AC that autosave.run from a Human-trust actor is refused with err:permission.denied.
+  raised_by: final-r7-per
+  status: open
+  confirm_note: 'PER side confirmed: cmd:autosave.run and cmd:autosave.probe are Host trust only and Human and agent actors are refused (AC-PER-070.2). security/capabilities.md section 4.2 still maps only cmd:app.tick to HostClock, tracked as DEF-SEC-R7-884 (open), so no SEC rule enforces the restriction PER cites.'
+  resolution_evidence: 'persistence/commands-history-revision-branch.md cmd:autosave.run: host.clock (Host trust only), Human and agent actors refused; persistence/autosave-recovery.md AC-PER-070.2 added (both autosave.run and autosave.probe refused with err:permission.denied for Human and agent trust, bound by TEST-PER-070). The SEC capability-row change is raised as DEF-SEC-R7-884.'
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-PER-R7-479
+  documents:
+  - persistence/pack-format.md
+  - persistence/migration.md
+  description: pack-format.md section 2 says 'A header whose ... format_version is zero is err:store.corrupt'. migration.md AC-PER-094.1 says that for every version from 0 to 65,535 the reader 'refuses the others with err:store.unsupported_format'. Version 0 is among the others, so the exhaustive criterion contradicts the pack rule on the error code for version 0.
+  severity: low
+  subsystem: PER
+  required_resolution: Exclude version 0 from AC-PER-094.1, or state in migration.md section 1 that version 0 is corrupt, and make the two error codes agree.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: persistence/migration.md AC-PER-094.1 covers versions 1 to 65,535; version 0 is err:store.corrupt per pack-format.md §2.
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-PER-R7-480
+  documents:
+  - persistence/history-undo.md
+  description: REQ-PER-040 says a command pushes an undo entry when its class is Edit, Transaction, Promote or Revert and it changed document content. AC-PER-040.1 defines the expected count as 'one for each command whose class and change make an entry (one per Transaction and one per Promote)'. The parenthetical omits Edit and Revert, so a test built from the criterion as written would not count most entry-making commands.
+  severity: low
+  subsystem: PER
+  required_resolution: Rewrite the AC-PER-040.1 parenthetical as the full set of entry-making classes from history-undo.md section 2 (Edit, Transaction, Promote, Revert), so the expected count is computed from the class table.
+  raised_by: final-r7-per
+  status: resolved
+  resolution_evidence: persistence/history-undo.md AC-PER-040.1 criterion now lists Edit, Transaction, Promote and Revert with one entry per command, run at undo limit 2,000.
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per
+- id: DEF-UI-R1-625
+  status: open
+  resolution_evidence: 'PER side: persistence/commands-project-document.md REQ-PER-056 and the shell close paths section name no force flag and cite ADR-0869 for Discard (confirmed = true after the dialog); persistence/closed-documents.md and _interfaces.md CI-PER-02 consistent. The shell side is not PER''s: frontend/panels/project-explorer.md still carries force (tracked as DEF-UI-R6-570, open).'
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-ARCH-R7-880
+  documents:
+  - architecture/transition.md
+  - architecture/_interfaces.md
+  - architecture/state-model.md
+  - architecture/effects-jobs.md
+  - architecture/commands.md
+  - decisions/ADR-0114.md
+  - decisions/ADR-0139.md
+  description: head_of is called with ProjectState in ARCH text. transition.md §3 (DocumentHead), state-model.md lines near 110 and 181-182, effects-jobs.md §4 (ADR-0139 check), commands.md app.quit and architecture/_interfaces.md PER row use head_of(&state.project, ...) and head_of(&ProjectState, &BranchId) -> Option<RevisionId>. PER's head_of is head_of(&state.session.persistence, BranchId) -> Option<RevisionRef> (revisions-branches.md §4, §8; DEF-PER-R7-460). ADR-0114 fixes the superseded signature.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Use head_of(&state.session.persistence, branch) -> Option<RevisionRef> in every ARCH call site; the DocumentHead branch is branch_for(&state.session, &env.actor, document) (ADR-0867); state the precondition check against RevisionRef.object or .id as the comparison requires; supersede ADR-0114 by a new ADR in ARCH's range.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R7-881
+  documents:
+  - architecture/state-model.md
+  - persistence/revisions-branches.md
+  - persistence/closed-documents.md
+  description: state-model.md OpenDocument holds an undo cursor field, while PER keeps the only undo cursor in PersistenceSession.undo keyed by document id (revisions-branches.md §12; closed-documents.md rule 2; DEF-PER-R7-468). Two homes for one cursor break the document close, reopen and undo paths.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Remove the undo field from OpenDocument, keep branch and saved_at (CI-PER-02), and name PersistenceSession.undo as the cursor home in state-model.md §2.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R7-882
+  documents:
+  - architecture/domain-events.md
+  - persistence/_interfaces.md
+  description: 'The six PER events of persistence/_interfaces.md ''Owned events'' (evt:project.opened, evt:project.open_failed, evt:revision.loaded, evt:branch.loaded, evt:history.loaded, evt:revision.compared) must be variants of DomainEvent and evt: rows must be accepted by domain-events.md §7.2 (CI-PER-13). Until ARCH registers them, the commands cannot emit them.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Register the six variants in DomainEvent with the payloads of the PER table, or name the amended payloads; confirm the evt: rows as Owned events of PER.'
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-DATA-R7-883
+  documents:
+  - data-model/identity.md
+  - architecture/contracts.md
+  - decisions/ADR-0876.md
+  description: ADR-0876 admits one content-derived revision id construction (ADR-0861 clause 2, bit 127 set from the object hash) beside contracts §6.1, which permits only derived ids over DerivationKey. identity.md §3 must state the admitted construction and cite ADR-0876. contracts.md §6.1 is principal text and changes only by ADR (ADR-0017 route).
+  severity: medium
+  subsystem: DATA
+  required_resolution: DATA cites ADR-0876 in identity.md §3 and states the revision construction; the principal ratifies or amends contracts.md §6.1 by ADR, since contracts.md is not an area file.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R7-884
+  documents:
+  - security/capabilities.md
+  - persistence/commands-history-revision-branch.md
+  - persistence/autosave-recovery.md
+  description: security/capabilities.md §4.2 maps only cmd:app.tick to HostClock. cmd:autosave.run and cmd:autosave.probe are Host-trust only under host.clock in PER (AC-PER-070.2), but no SEC row covers them, so the default Write row can apply to Human actors.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Add §4.2 rows mapping cmd:autosave.run and cmd:autosave.probe to HostClock (Host only), and confirm that Human and agent trust are refused with err:permission.denied.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PLAT-R7-885
+  documents:
+  - platforms/native-host.md
+  - persistence/store-api.md
+  - persistence/layouts.md
+  description: 'StoreLocation::Native now carries token: FileToken (persistence/store-api.md §2), so the path text stays with the adapter (INV-PLAT-005). native-host.md §5.3 still excepts the probe payload, and §10.1 passes StoreLocation::Native { path }.'
+  severity: high
+  subsystem: PLAT
+  required_resolution: Issue an adapter FileToken for each scratch store and recent entry, keep the token-to-path table, remove the §5.3 exception and rewrite §10.1 steps 1 and 2 with tokens.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-AUTO-R7-886
+  documents:
+  - automation/cli.md
+  - automation/headless.md
+  description: 'automation/cli.md §4.5 and headless.md list CLI forms of cmd:autosave.probe and cmd:autosave.recover. PER removed both (autosave-recovery.md §4.2): the CLI holds no host capability for probe, and recovery needs a host list. The CLI recovers with project.open read-write.'
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Drop the autosave probe and autosave recover rows from cli.md §4.5 and headless.md; state that project.open is the CLI route to the Keep action.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PHY-R7-887
+  documents:
+  - physics/commands.md
+  - persistence/object-model.md
+  description: cmd:sim.pin_baked is described as recording no revision, while ADR-0875 and object-model.md §3.2 make a pin one non-undoable Registry revision on the project branch, and PER adds err:project.pin_limit to its Errors.
+  severity: medium
+  subsystem: PHY
+  required_resolution: State in cmd:sim.pin_baked that it records one Registry revision (undoable = false), add err:project.pin_limit to Errors, and align with ADR-0875.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R7-888
+  documents:
+  - architecture/transition.md
+  - persistence/replay-determinism.md
+  - persistence/diff-merge.md
+  description: transition.md has no path for a Merge base or a Revert head read from loaded inputs (replay-determinism.md §3 step 4). A live merge must fill the base entry from the ADR-0863 ancestry walk before the call, and replay must read it from inputs, so the transition needs one read path for both.
+  severity: high
+  subsystem: ARCH
+  required_resolution: State in transition.md the Merge and Revert reads of RevisionIndex entries (ADR-0863), and the boundary's walk that fills the base entry for a live run.
+  raised_by: fixer-r7-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PER-R6-540
+  status: open
+  confirm_note: 'PER side confirmed: autosave-recovery.md sections 4.2 and 8 state no CLI form for autosave.probe or autosave.recover. automation/cli.md (lines 110-111) and automation/headless.md (lines 35-36) still list autosave probe and autosave recover as CLI rows, tracked as DEF-AUTO-R7-886 (open).'
+  resolution_evidence: 'Outcome (b): persistence/autosave-recovery.md §4.2 removes the CLI forms of cmd:autosave.probe and cmd:autosave.recover (Surfaces now states no CLI form and names project.open as the CLI route to the Keep action); the probe is Host trust only (section 8). automation/cli.md §4.5 and automation/headless.md drop the rows under DEF-AUTO-R7-886.'
+  resolved_by: fixer-r7-per
+  reviewed_by: ''
+- id: DEF-PER-R6-555
+  status: resolved
+  resolution_evidence: 'Outcome (a): persistence/store-api.md §2 StoreLocation::Native { token: FileToken } (adapter-issued, path text never in the core); persistence/autosave-recovery.md §4.1 passes native stores as tokens; persistence/layouts.md §6 states the token rule. platforms/native-host.md §5.3 and §10.1 are changed under DEF-PLAT-R7-885.'
+  resolved_by: fixer-r7-per
+  reviewed_by: verify-r7-per

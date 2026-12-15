@@ -1,0 +1,158 @@
+- id: DEF-PER-R3-875
+  status: open
+  confirm_note: "Reopened. ADR-0873 and persistence/library-scope.md refuse agent library commands, which settles the isolation contradiction. But SCN-05 steps 14 and 15 still issue cmd:material.pattern_update on the agent branch, which is now refused, and no document-scoped carrier exists to correct the bars duty (DEF-ART-R4-631 open). Still missing: re-point SCN-05 steps 14 and 15 under DEF-SCN-R4-630 once DEF-ART-R4-631 names the carrier."
+  resolution_evidence: "New persistence/library-scope.md (REQ-PER-118, AC-PER-118.1; section 1 rules 1 to 5; section 2 command table naming material.create, material.update, material.remove, material.pattern_create, material.pattern_update, material.pattern_remove, palette.library_create and the palette commands that target library palettes). persistence/revisions-branches.md REQ-PER-034 and AC-PER-034.1, and section 6 (libraries are project scope and checkout never swaps them). persistence/store-api.md section 3 (purpose rows). decisions/ADR-0873.md. The document-scoped carrier is named by the owners of the value, so PER does not choose it: raised as DEF-ART-R4-631 and DEF-SCN-R4-630. The citation in data-model/project-document.md is raised as DEF-DATA-R4-632. Agent isolation statement raised as DEF-MCP-R4-633."
+  resolved_by: conv-r4-per
+  reviewed_by: ""
+- id: DEF-PER-R3-892
+  status: resolved
+  resolution_evidence: "persistence/store-api.md section 2: StoreLocation::BrowserHandle { token: FileToken } (PLAT type, platforms/types.md section 2), with the browser-only and Audit location rules, and section 6 row for err:platform.file_handle_expired. persistence/store-requests-io.md section 3 (type of pick result to StoreLocation: the UI command issues cmd:project.open or cmd:project.import with BrowserHandle { token: file.token }; an unheld token fails the first Open with err:platform.file_handle_expired, reported in DomainEvent::ProjectOpenFailed) with REQ-PER-119 and AC-PER-119.1. persistence/commands-project-document.md project.open and project.import Errors and Result. Raised: DEF-SCN-R4-636 (SCN-06 steps 12 and 21), DEF-PLAT-R4-638 (derive attributes on FileToken)."
+  resolved_by: conv-r4-per
+  reviewed_by: confirm-r4-per
+- id: DEF-PER-R1-029
+  status: resolved
+  resolution_evidence: "Surfaces lines checked: persistence/commands-project-document.md project.close (CLI eidovra project close <path>) and document.close (CLI eidovra documents close <id>); persistence/commands-history-revision-branch.md history.goto (CLI eidovra history goto <position>), history.configure (CLI eidovra history configure), branch.load (CLI eidovra branches load <name>), branch.unload (CLI eidovra branches unload <name>), autosave.run (CLI eidovra-headless autosave run <project>, line 312) and autosave.flush (CLI eidovra autosave flush). No listed command reads CLI none. The remaining mapping gap, that automation/cli.md has no row for autosave flush and spells the project commands differently, is raised as DEF-AUTO-R4-635."
+  resolved_by: conv-r4-per
+  reviewed_by: confirm-r4-per
+- id: DEF-UI-R1-625
+  status: open
+  confirm_note: "Reopened. The persistence side is fixed (REQ-PER-056 and ADR-0869 have no force flag). The shell still contradicts it: frontend/application-shell/window-and-chrome.md section 2.2 (line 52) issues cmd:app.quit with force = true on Discard, so the disagreement the deficiency describes is still in the spec. Still missing: the Discard path in window-and-chrome.md, tracked as DEF-UI-R4-634 (open)."
+  resolution_evidence: "persistence/commands-project-document.md REQ-PER-056 and AC-PER-056.1 state that project.close without confirmed refuses with err:project.unsaved_changes when a document is dirty, and that no close has a force flag (ADR-0869). The persistence side therefore names one rule for both the force and discard paths. The shell still offers a force path in frontend/application-shell/window-and-chrome.md section 2.2; that is a UI change, raised as DEF-UI-R4-634."
+  resolved_by: conv-r4-per
+  reviewed_by: ""
+- id: DEF-PER-R2-678
+  status: resolved
+  resolution_evidence: "persistence/revisions-branches.md REQ-PER-034 statement (binding of every actor; working value and OpenDocument change only for the human actor; no revision, no undo entry) and AC-PER-034.1 (human and agent checkouts checked separately). Section 6 keeps the attribution rule (a revision is recorded on the branch bound to the envelope's actor) and states that cmd:branch.checkout stays a session-state command for the human UI with no undo entry, and that it is not used for MCP envelopes (ADR-0867)."
+  resolved_by: conv-r4-per
+  reviewed_by: confirm-r4-per
+- id: DEF-PER-R3-480
+  status: resolved
+  resolution_evidence: "persistence/store-api.md section 2 (StoreRequest::WriteFolder { folder, files, overwrite, purpose }; StoreOutput::FolderWritten; StorePurpose::FolderWrite; section 3 routing row; section 6 rows for err:store.target_exists and err:store.write_partial). persistence/store-requests-io.md section 1 (type:StoreFile; the per-file write protocol for the browser host; REQ-PER-116; AC-PER-116.1). persistence/errors.md store table rows for err:store.target_exists and err:store.write_partial. persistence/layouts.md section 3.1 (exports folder). The export code mapping is raised as DEF-EXP-R4-637."
+  resolved_by: conv-r4-per
+  reviewed_by: confirm-r4-per
+- id: DEF-PER-R3-891
+  status: resolved
+  resolution_evidence: "persistence/import-export.md new section 2.1 (destination of an import: native <platform temporary directory>/eidovra-scratch/<project-text>.eidovra; browser eidovra/drafts/<project-text>.eidovra; the copy is unsaved and is saved only by project.save_as). persistence/store-api.md section 3 (StorePurpose::Import routing row) and section 5.1 (scratch paths). persistence/layouts.md section 3.4 (native scratch path). persistence/commands-project-document.md project.import Result. Consistency with SCN-06 step 18 is raised as DEF-SCN-R4-636."
+  resolved_by: conv-r4-per
+  reviewed_by: confirm-r4-per
+- id: DEF-PER-R3-580
+  status: resolved
+  resolution_evidence: "persistence/store-api.md section 2: StoreRequest::AppendAudit { record: SecurityAuditRecord, purpose }, StoreLocation::Audit, StorePurpose::Audit, StoreOutput::AuditAppended { purpose, hash }, section 3 routing row (no state change in PER; never part of an undo group). persistence/store-requests-io.md section 2 (synchronous append, flush before AuditAppended, failure as err:store.write_failed) with REQ-PER-117 and AC-PER-117.1."
+  resolved_by: conv-r4-per
+  reviewed_by: confirm-r4-per
+- id: DEF-ART-R4-631
+  documents:
+    - rendering/art-direction/materials-patterns.md
+    - persistence/library-scope.md
+  description: "A stripe duty of a pattern is a shared library value (Libraries.patterns). Under ADR-0873 an agent cannot change it on a document branch, and no document-scoped carrier for a per-document duty is defined, so an agent cannot correct a bars or spots duty for one document."
+  severity: high
+  subsystem: ART
+  required_resolution: "Name the document-scoped carrier of a per-document pattern parameter (an override tier, or a generator instance parameter bound to the pattern) with its command ids and identifiers, state which revision records it, and cite persistence/library-scope.md section 1 rule 4."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-630
+  documents:
+    - reference-scenarios/SCN-05-autonomous-mcp-3.md
+    - reference-scenarios/SCN-05-autonomous-mcp.md
+  description: "SCN-05 steps 14 and 15 correct the bars stripe duty with cmd:material.pattern_update on the agent branch. persistence/library-scope.md (REQ-PER-118, ADR-0873) refuses library commands from agent envelopes with err:branch.library_scope, in dry-run mode too, so both steps fail as written. Step 15 also expects the pattern entry to be replaced in the project library."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Re-point steps 14 and 15 to the document-scoped carrier that the owner names under DEF-ART-R4-631 (persistence/library-scope.md section 1 rule 4), state its revision behaviour, and update the expected results and the REQ-SCN-501 and REQ-SCN-505 checks to match."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R4-632
+  documents:
+    - data-model/project-document.md
+  description: "The Libraries type states that libraries are shared but does not state their scope against branches. ADR-0873 makes library entries project scope, never per branch, and refuses library commands from agent envelopes."
+  severity: medium
+  subsystem: DATA
+  required_resolution: "Add to the type:Libraries entry a rule that its fields are project scope (ADR-0873; persistence/library-scope.md section 1 rule 1) and cite persistence/library-scope.md."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R4-633
+  documents:
+    - mcp/agent-sessions.md
+  description: "The isolation rules of agent sessions do not list the library refusal. An agent envelope that issues a library command is refused with err:branch.library_scope (persistence/library-scope.md, REQ-PER-118), in execute and dry-run modes."
+  severity: medium
+  subsystem: MCP
+  required_resolution: "Add the library refusal to the agent isolation rules of mcp/agent-sessions.md, name err:branch.library_scope and cite REQ-PER-118."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-634
+  documents:
+    - frontend/application-shell/window-and-chrome.md
+    - persistence/commands-project-document.md
+  description: "window-and-chrome.md section 2.2 gives cmd:app.quit with force = true for the Discard path. ADR-0869 removed the force flag from every close (REQ-PER-056), and a discard must use confirmed = true behind the confirmation dialog. This is the part of DEF-UI-R1-625 that persistence cannot resolve."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Make Discard issue the confirmed discard path (confirmed = true, behind the confirmation dialog) with no force flag, and cite ADR-0869 and REQ-PER-056."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-AUTO-R4-635
+  documents:
+    - automation/cli.md
+    - persistence/commands-history-revision-branch.md
+  description: "autosave.flush is surfaced as CLI eidovra autosave flush (commands-history-revision-branch.md section 4), but automation/cli.md has no subcommand row for it. The project spellings of cli.md section 4.2 (project close [--discard], project save) also differ from the Surfaces of commands-project-document.md section 2 (project close <path>, project save-as <path>)."
+  severity: medium
+  subsystem: AUTO
+  required_resolution: "Add a row for autosave flush mapped to cmd:autosave.flush in cli.md section 4.5, and align the project spellings in section 4.2 with the Surfaces of commands-project-document.md section 2, or record each difference with its reason."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-636
+  documents:
+    - reference-scenarios/SCN-06-cross-platform.md
+    - persistence/store-requests-io.md
+    - persistence/import-export.md
+  description: "SCN-06 steps 12 and 21 open or import a picked file. The conversion from a FilePickOutput::Opened FileRef to a StoreLocation::BrowserHandle, the expired-handle error err:platform.file_handle_expired and the scratch destination of an import are now defined in persistence/store-requests-io.md section 3 and persistence/import-export.md section 2.1, but the scenario does not use them."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "In steps 12 and 21, name the command issued from the pick result (cmd:project.open or cmd:project.import with BrowserHandle { token: file.token }), the expired-handle failure in ProjectOpenFailed, and the unsaved scratch copy of the import, and cite REQ-PER-119 and import-export.md section 2.1."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R4-637
+  documents:
+    - export/compile-pipeline.md
+    - persistence/store-requests-io.md
+  description: "cmd:export.write routes BrowserStorage to StoreRequest::WriteFolder, which now exists (persistence/store-requests-io.md section 1). The folder field is an unconstrained SmolStr, while the store accepts only names matching [a-z0-9._-]{1,128}, and the mapping of err:store.target_exists, err:store.write_partial and err:store.write_failed to the err:export.* codes is not stated."
+  severity: medium
+  subsystem: EXP
+  required_resolution: "Constrain the BrowserStorage folder to the store name rule, state the mapping of the three store codes to err:export.destination_exists, err:export.write_partial and err:export.write_failed, and cite persistence/store-requests-io.md section 1."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R4-638
+  documents:
+    - platforms/types.md
+    - persistence/store-api.md
+  description: "StoreLocation::BrowserHandle holds PLAT's type:FileToken, and StoreLocation derives Clone, Eq, Ord and Hash. The FileToken block in platforms/types.md section 2 lists no derive attributes, so it cannot serve as a key of the store location type as written."
+  severity: low
+  subsystem: PLAT
+  required_resolution: "Add the derives Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord and Hash to the FileToken block in platforms/types.md section 2."
+  raised_by: conv-r4-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

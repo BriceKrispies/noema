@@ -1,0 +1,79 @@
+# Round 3 convergence, label conv-r3-arch-graph. Scope: ARCH files architecture/crate-graph.md, architecture/archlint.md, architecture/enforcement-lints.md, new ADRs 0134 to 0138. Resolutions of the ARCH deficiencies on the round-3 work list, one resolved item outside the list (DEF-ARCH-R1-103), and new deficiencies for other owners numbered from DEF-AUTO-R3-100 and DEF-UI-R3-101.
+- id: DEF-ARCH-R1-903
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §4: rows added for x11rb and wayland-protocols (boundary, eidovra-platform-native only), sha2 (core eidovra-export, tool eidovra-conformance), serde and serde_json widened to core and boundary, png and gif extended to eidovra-pixel-editor, proptest changed to tool-only; every crate of platforms/technology-baseline.md §2.2 that is a workspace dependency now has a row (wasm-bindgen-cli is a build tool and needs none); glam stays forbidden (ADR-0109). architecture/enforcement-lints.md §5 deny.toml regenerated per class. architecture/archlint.md ARCH-LINT-017 checks every member against crate-graph §4. decisions/ADR-0134.md records the rows."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-801
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §4: rows for proptest (tool, eidovra-conformance only), insta, egui_kittest (built without wgpu), jsonschema, wasm-bindgen-test (tool, eidovra-conformance), libfuzzer-sys and arbitrary (fuzz package outside the workspace). decisions/ADR-0136.md records the test rows and references ADR-1100, which is the reference the deficiency requires. architecture/archlint.md ARCH-LINT-017 uses crate-graph §4 as the allow-list for tool members too. architecture/enforcement-lints.md §4.1 lists the test crates as forbidden in core, and §5 deny.toml gains tool entries."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-112
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §2.2: the eidovra-platform-native row names the pen-pressure binding crates (windows and objc2-app-kit for Windows and macOS; x11rb and wayland-protocols for Linux). §4 rows exist for rmcp (eidovra-mcp-host), png and gif (eidovra-export, eidovra-pixel-editor), schemars (eidovra-mcp), egui_dock (eidovra-ui), winit, arboard, rfd, open, miniz_oxide, sha2, x11rb and wayland-protocols, and the windows and objc2-app-kit row names the pen binding. decisions/ADR-0134.md. architecture/enforcement-lints.md §5 wrappers equal the §4 rows."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-002
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §2.1 and §3.1: eidovra-geometry depends on eidovra-math and eidovra-base only. §4 glam row: forbidden in every class, with no allow-list row, as decided by decisions/ADR-0109.md, which is cited and unchanged. rulings-r1 R1.3 is applied: GEO defines its own f64 types. platforms/technology-baseline.md §1 already records that the glam pin was removed; decisions/ADR-0900.md carries no glam pin (checked). architecture/enforcement-lints.md §4.1 lists glam as forbidden. The remaining PLAT text is PLAT's to confirm."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R2-680
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §3.2: the eidovra-sdk row lists eidovra-runtime, eidovra-core, eidovra-model, eidovra-base and eidovra-mcp. §4 paragraph after the table: eidovra-sdk names no external crate; its stdio transport uses std::process; its Streamable HTTP transport has no allowed client crate, and PLAT pins none, so it is raised as DEF-AUTO-R3-100. decisions/ADR-0137.md item 1."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R2-160
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §2.1 adds eidovra-synth-render (core, owner SYN, depends on eidovra-synth, eidovra-render-core and eidovra-raster). §3.1: eidovra-synth row adds eidovra-rig; a new row for eidovra-synth-render; a paragraph shows the synthesis edges are acyclic. decisions/ADR-0135.md explains the core placement (ADR-0270 makes evaluate pure, and eidovra-core must call it, which §3.1 forbids from a boundary crate). Counts updated in crate-graph §7 (AC-ARCH-001.1: 27, 14, 5; 46 names), architecture/archlint.md ARCH-LINT-001, and architecture/enforcement-lints.md §2 and AC-ARCH-110.2 (27 core crates)."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-115
+  status: open
+  confirm_note: "Still not resolved: enforcement-lints.md §5 deny.toml wrapper lists do not equal crate-graph §4 as the resolution claims. (1) egui-wgpu has wrappers [eframe] only, but crate-graph §4 allows egui-wgpu in eidovra-ui and eidovra-app-native and eidovra-app-web, so cargo deny would reject a permitted direct dependency. (2) miniz_oxide wrappers name png and gif, which §4 does not route (§4 says core eidovra-export only, and the per-class paragraph lists only eframe, winit, egui-wgpu, web-sys, js-sys and tokio under rmcp as third-party routes). Fix: egui-wgpu wrappers to [eframe, eidovra-ui, eidovra-app-native, eidovra-app-web]; miniz_oxide wrappers to [eidovra-export] plus only the third-party routes §4 names, or record the png route in §4 by ADR."
+  resolution_evidence: "architecture/enforcement-lints.md §5: deny.toml wrapper lists rebuilt from crate-graph §4. eframe wrappers now include eidovra-ui. crossbeam-channel names all 14 boundary crates. tokio is wrapped by rmcp only. getrandom and the other rows follow §4. Tool rows (insta, egui_kittest, jsonschema, wasm-bindgen-test, proptest) and core-restricted rows (libm, schemars, png, gif, miniz_oxide, sha2) added, and the forbidden rows (rand, rand_core, rayon, glam, nalgebra, async-std) have empty wrapper lists. The per-class paragraph states the core, boundary and tool rules. architecture/archlint.md ARCH-LINT-017 extended to every member. decisions/ADR-0137.md item 5."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: ""
+- id: DEF-ARCH-R2-251
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §2.1 eidovra-math row: the functions are Noema definitions emitted as Rust (ADR-0015, WG-6582), with the interim libm implementation (technology-baseline §2.2, ADR-0008, ADR-0137 item 6). architecture/archlint.md ARCH-LINT-014 part (b): the normal-dependency closure of eidovra-geometry names no external crate except libm, reached only through eidovra-math, in place of the libm-wrapper description. ADR-0109 is cited."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R2-700
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §4: rows for x11rb =0.14.0 and wayland-protocols =0.32.13, boundary, eidovra-platform-native only, with the wayland-client agreement stated as TEST-PLAT-001 (platforms/technology-baseline.md §2.2). architecture/crate-graph.md §2.2 names the pen binding of eidovra-platform-native. architecture/enforcement-lints.md §5 wrappers for both crates. decisions/ADR-0134.md."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R2-701
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md §2.2: the eidovra-cli row names the binary eidovra-headless (ADR-0137). REQ-ARCH-005 statement and AC-ARCH-005.1 name the bin target. architecture/archlint.md ARCH-LINT-001 bin list names eidovra-cli (binary eidovra-headless)."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-103
+  status: resolved
+  resolution_evidence: "architecture/archlint.md ARCH-LINT-010: the allowed eidovra_core items now include QueryEnvelope (crate-graph §3.2 eidovra-ui row, rulings-r1 R2.2), and the non-core allowed crates include eidovra_view (crate-graph §3.2). The confirm note of this deficiency named eidovra_view; QueryEnvelope was missing from the same list."
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-AUTO-R3-100
+  documents: [automation/sdk.md, platforms/technology-baseline.md, architecture/crate-graph.md]
+  description: eidovra-sdk Streamable HTTP transport (automation/sdk.md, the transport field of the client) needs an HTTP client crate. No row of crate-graph §4 allows one, and platforms/technology-baseline.md §2.2 pins none, so the transport has no allowed implementation.
+  severity: high
+  subsystem: AUTO
+  required_resolution: AUTO and PLAT decide whether the SDK keeps the Streamable HTTP transport. If it keeps it, PLAT pins one HTTP client crate in technology-baseline section 2.2 and names its class, and ARCH then adds the crate-graph section 4 row by ADR. If it drops it, the SDK is stdio-only and automation/sdk.md says so.
+  raised_by: conv-r3-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-101
+  documents: [frontend/application-shell/index.md, architecture/crate-graph.md]
+  description: frontend/application-shell/index.md describes eidovra-ui-model as holding the palette search, the view-model functions and the preferences. crate-graph section 2.1 places UiState and the plain-data types (DockTree, WorkspaceLayout, ViewportState, Preferences, Notification) in eidovra-ui-model, and the palette search and the view functions in eidovra-view. This is the remaining part of DEF-UI-R1-624.
+  severity: low
+  subsystem: UI
+  required_resolution: Align the index.md description with crate-graph section 2.1, so that each responsibility is named in one crate only.
+  raised_by: conv-r3-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,16 @@
+Round-9 convergence work list for 'ui-workspaces' (area UI; files frontend/workspaces/, frontend/mockups/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (1), most severe first
+- DEF-UI-R8-324 [low] docs=['frontend/workspaces/index.md', 'frontend/workspaces/procedural-synthesis.md']: The workspace documents name the tick subscriber ui.pending_eval, but not the subscriber that carries the pending arrow nudge (ui.nudge_burst, registered in architecture/state-model.md section 2.4), and they write the timer key ui.eval.<instance id> without the id form that a TimerKey admits (lowercase, commands.md TimerKey). || REQUIRED: Name the subscriber ui.nudge_burst in frontend/workspaces/index.md and define the on_tick of both subscribers and the deadline fields they read; write the key as ui.eval. followed by the 26-character lowercase body of the instance id.
+
+## C. New principal rulings (R12) — apply those naming your area
+## R12. Rulings during round 8
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R12.1 | **Validator rules of REQ-VER-023.** `tools/specval.py` now enforces AC-VER-023.1 (identifier fragments in heading and identifier-list field positions), AC-VER-023.2 (ownership and duplicates, as before) and AC-VER-023.3 (every AC and INV is named by a TEST `Verifies` field). The format of error catalogues is the principal's (identifiers.md). Catalogues are not required to carry a `Returned by` column. AC-VER-023.4 is therefore restated by VER as a one-directional check: every code in a command's or query's `Errors` field resolves to a defined `err:` identifier (the dangling-reference check), and every defined `err:` code is named by at least one `Errors` field, acceptance criterion or test, so no catalogue entry is orphaned. | VER, all |
+| R12.2 | **Test coverage is part of completeness.** An AC or INV that no TEST names is a validator error. Areas add TEST entries (with `Verifies` and `Method`) for each one the validator reports. A PRD criterion is verified by a TEST-PRD that runs the conformance check its criterion names. | all |
+

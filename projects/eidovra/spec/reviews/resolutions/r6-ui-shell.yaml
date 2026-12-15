@@ -1,0 +1,128 @@
+- id: DEF-UI-R5-720
+  status: resolved
+  resolution_evidence: "frontend/application-shell/workspaces-presets.md section 2.0b: preset(export_compilation) holds ui:panel.viewport alone in the DOC group and ui:panel.performance with ui:panel.jobs in the group below it, and ui:panel.export_settings above ui:panel.log in the right dock; neither withdrawn dotted id appears in any tree, and the paragraph after the twelve trees names ui:control.export_settings.package and ui:control.export_settings.validate as controls. The stale restatement in frontend/workspaces/export-compilation.md is raised as DEF-UI-R6-632."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R4-500
+  status: resolved
+  resolution_evidence: "frontend/application-shell/panel-registry.md section 1.2: new_sprite is the menu row ui:menu.file.new_sprite and is not a panel; the timeline configure dialog is ui:control.timeline.configure (panels/animation-timeline.md), and ui:panel.timeline.configure is stated as a withdrawn spelling no document writes. A search of spec/ finds no citing file that still writes ui:panel.timeline.configure or ui:panel.new_sprite."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R4-634
+  status: resolved
+  resolution_evidence: "frontend/application-shell/window-and-chrome.md section 2.2 and REQ-UI-010: every close request and Discard use cmd:app.quit with the empty payload; Discard issues cmd:project.close { project, discard_scratch: false, confirmed: true } behind the Confirm modal for each dirty project and then cmd:app.quit, citing ADR-0869, REQ-PER-056 and ADR-0146 item 17; the quit refusal is err:app.unsaved_changes. The same field is removed in menus-file-edit-view-image-layer-select.md (ui:menu.file.quit), view-models.md section 4 and _interfaces.md rows. New TEST-UI-137 in testing.md checks that no envelope has a force field."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R4-720
+  status: resolved
+  resolution_evidence: "ui:panel.render_bindings has its registry row (panel-registry.md section 1) and ui:menu.render.render_canonical is a table row of menus-animation-physics-scene.md section 3 sending cmd:render.canonical for the focused binding; PanelKind::RenderBindings is in panels/common.md section 1. Count fixed: panel-registry.md section 1.1 now states 65 rows (viewport plus 64 dockable panels), matching the table after the new row ui:panel.terrain and AC-UI-121.1 (64 dockable panels)."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R4-754
+  status: open
+  confirm_note: "frontend/workspaces/_interfaces.md still writes the alias table (generation_parameters, skeleton_hierarchy, perf, layers and the other rename names) that rulings-r1 R10.4 removes, and its sentence cites panel-registry.md section 1.2 as the table's source, which no longer holds it. Delete the table or state it as a reading aid no document may write, and correct the citation. Covered by DEF-UI-R6-632, still open."
+  resolution_evidence: "frontend/application-shell/panel-registry.md section 1.2 holds no alias table and states the registry rows are the only written form (R10.4). The alias table that remains in frontend/workspaces/_interfaces.md is raised to its owner as DEF-UI-R6-632."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: ""
+- id: DEF-UI-R5-315
+  status: resolved
+  resolution_evidence: "decisions/ADR-0996.md (ADR-0146 item 8), ADR-0992.md (item 4, Context read with the correction), ADR-0960.md and ADR-0967.md (item 10), ADR-0966.md (item 11), ADR-0961.md (item 9, rewritten to rulings-r1 R11.2: no local highlight set and no local selection) each gained a Superseded in part by note; ADR-0974, ADR-0988, ADR-0956 and ADR-0968 to ADR-0970 already carried theirs (ADR-0956 note extended for R11.1). New ADR-0070 records R11.1 to R11.3 and ADR-0071 records the terrain surface."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R5-541
+  status: resolved
+  resolution_evidence: "frontend/application-shell/panel-registry.md: new registry row ui:panel.terrain and new section 1.6 with REQ-UI-146, AC-UI-146.1 and the controls ui:control.terrain.summary, .elevation, .cliffs, .layers, .water_level, .delete, .sculpt and .brush, binding cmd:terrain.update, cmd:terrain.delete and the sculpt stroke that writes one cmd:terrain.set_heights per stroke (PanelGesture::TerrainStroke in view-models.md section 6, ADR-0071). TEST-UI-135 in testing.md. The ENV Surfaces text, the panel document and PanelKind are raised as DEF-ENV-R6-630 and DEF-UI-R6-631."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R5-843
+  status: resolved
+  resolution_evidence: "frontend/application-shell/testing.md: new TEST-UI-134 (Verifies AC-UI-018.1, method ui-interaction, opens the File menu and reaches ui:menu.file.import_project and ui:menu.file.export_project). The WP-29 gate in implementation/work-packages-2.md must list it; raised as DEF-IMPL-R6-630."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R5-600
+  status: resolved
+  resolution_evidence: "frontend/application-shell/window-and-chrome.md: new section 2.3 (host start sequence issues cmd:autosave.probe with the recent locations before the first interactive frame, then the Warning notification) with REQ-UI-147, AC-UI-147.1 and TEST-UI-136; the Recover Files list is ui:panel.recovery with ui:control.recovery.list, ui:control.recovery.recover (button and double-click) and ui:control.recovery.refresh (panel-registry.md section 1.3, REQ-UI-145); workspaces-presets.md names the panel as reachable through Window > Panels. The panels/index.md listing is raised as DEF-UI-R6-631."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R5-690
+  status: open
+  confirm_note: "frontend/workspaces/export-compilation.md and frontend/workspaces/_interfaces.md section 1 still do not state the form ui:control.<panel>.<name>, which this deficiency required there; the form is stated only in panel-registry.md section 1.2. Covered by DEF-UI-R6-632, still open."
+  resolution_evidence: "The shell documents (workspaces-presets.md, _interfaces.md, panel-registry.md) cite ui:control.export_settings.package, ui:control.export_settings.validate and ui:control.timeline.configure and state the form ui:control.<panel>.<name>, defined once in the panel document (panel-registry.md sections 1.2 and 1.4). The restatements in frontend/workspaces/export-compilation.md and frontend/workspaces/_interfaces.md section 1 belong to the workspaces owner and are raised as DEF-UI-R6-632."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: ""
+- id: DEF-UI-R5-705
+  status: resolved
+  resolution_evidence: "frontend/application-shell/menus-file-edit-view-image-layer-select.md section 1 holds ui:menu.view.tiled_mode (submenu) with ui:menu.view.tiled_off, ui:menu.view.tiled_both, ui:menu.view.tiled_x and ui:menu.view.tiled_y, each issuing cmd:tool.set_tiled_mode with Off, Both, XAxis or YAxis, enabled by sprite_active, with no default chord; predicates ui:predicate.tiled_off, tiled_both, tiled_x and tiled_y are in menus-predicates.md; REQ-UI-144 and TEST-UI-130 cover the rows."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R5-559
+  status: resolved
+  resolution_evidence: "workspaces-presets.md preset(export_compilation) holds no package entry; the package section is the control ui:control.export_settings.package of ui:panel.export_settings, and application-shell/_interfaces.md row 'Export panel package section, removed id form' names that control. export/compile-pipeline.md naming is the EXP owner's (DEF-EXP-R3-626)."
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R6-630
+  documents: [frontend/interactions/state-machines.md, frontend/viewport/_interfaces.md, frontend/application-shell/view-models.md]
+  description: Rulings-r1 R11.1 puts the panel gesture state machine in UiState.interaction. The shell now defines type:PanelGesture (view-models.md section 6; dock drag, splitter, field scrub, terrain stroke) and holds it as InteractionState::Panel { gesture }, but the enum InteractionState of interactions/state-machines.md section 1.2 has no Panel variant and its section 1.3 names only viewport gestures.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add the variant Panel { gesture: PanelGesture } to InteractionState in interactions/state-machines.md section 1.2, state in section 1.3 that panel gestures share the single UiState.interaction (one gesture at a time, cleared to Idle by Escape or pointer capture lost), and name PanelGesture in viewport/_interfaces.md.'
+  raised_by: conv-r6-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R6-631
+  documents: [frontend/panels/index.md, frontend/panels/common.md, frontend/application-shell/panel-registry.md]
+  description: The registry row ui:panel.terrain (ADR-0071) and the controls of panel-registry.md section 1.6 have no panel document, PanelKind::Terrain is missing from panels/common.md section 1, and PanelKind::Recovery is missing for ui:panel.recovery (panel document owed, DEF-UI-R5-662); panels/index.md does not list either panel.
+  severity: medium
+  subsystem: UI
+  required_resolution: Write frontend/panels/terrain.md with the heading ui:panel.terrain taking over the definition of the controls of panel-registry.md section 1.6 (the shell then turns its row into a see row), and frontend/panels/recovery.md likewise; add PanelKind::Terrain and PanelKind::Recovery to panels/common.md section 1 and update PanelKind::ALL; list both documents in panels/index.md.
+  raised_by: conv-r6-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R6-632
+  documents: [frontend/workspaces/export-compilation.md, frontend/workspaces/_interfaces.md]
+  description: frontend/workspaces/export-compilation.md still says the Document group holds the package section as a second content tab, that the lower centre group is the validate section and ui:panel.performance, and that the preset uses the withdrawn dotted spelling; the preset of application-shell/workspaces-presets.md section 2.0b holds ui:panel.viewport alone in the Document group and ui:panel.jobs with ui:panel.performance below it. frontend/workspaces/_interfaces.md still reproduces the alias table that rulings-r1 R10.4 removes, and neither file states the form ui:control.<panel>.<name>.
+  severity: medium
+  subsystem: UI
+  required_resolution: Rewrite the group list and the rectangle rows of export-compilation.md section 2 to the preset (Document group body is the viewport only; package and validate are controls of ui:panel.export_settings), delete the alias table in workspaces/_interfaces.md or state it as a reading aid no document may write, and state in both files that sub-elements are ui:control.<panel>.<name> ids defined once in the panel document.
+  raised_by: conv-r6-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R6-633
+  documents: [frontend/components/index.md, frontend/components/controls.md, frontend/components/numeric-and-curves.md, frontend/viewport/state.md]
+  description: 'These files place gesture previews (the colour square drag, the numeric field scrub with UiTransient::Gesture, the view ease) in UiTransient, which rulings-r1 R11.1 and ADR-0070 supersede: UiTransient keeps only raw platform handles and presentation state, and every gesture is UiState.interaction (PanelGesture::FieldScrub for a field scrub).'
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace the UiTransient gesture wording by UiState.interaction (PanelGesture::FieldScrub of application-shell/view-models.md section 6) in components/index.md, components/controls.md and components/numeric-and-curves.md, and place the view ease of viewport/state.md section 3 in UiState.viewports instead of UiTransient.
+  raised_by: conv-r6-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R6-630
+  documents: [environments/commands-terrain-biome.md]
+  description: The Surfaces of cmd:terrain.update, cmd:terrain.set_heights and cmd:terrain.delete still say that UI defines no terrain editing control and that no terrain panel or sculpt tool is registered; the registry row ui:panel.terrain and the controls of application-shell/panel-registry.md section 1.6 (ADR-0071) now exist.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Name ui:panel.terrain with ui:control.terrain.elevation, ui:control.terrain.cliffs, ui:control.terrain.layers and ui:control.terrain.water_level for cmd:terrain.update, ui:control.terrain.delete for cmd:terrain.delete, and the sculpt stroke of ui:control.terrain.sculpt and ui:control.terrain.brush (one command per stroke) for cmd:terrain.set_heights, and drop the sentences citing DEF-UI-R5-541; state in cmd:terrain.create that ui:menu.scene.terrain is its surface.
+  raised_by: conv-r6-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R6-630
+  documents: [implementation/work-packages-2.md]
+  description: The WP-29 completion gate lists tests of the shell but not TEST-UI-131 and TEST-UI-132, nor the new TEST-UI-134 (AC-UI-018.1), TEST-UI-135 (AC-UI-146.1), TEST-UI-136 (AC-UI-147.1) and TEST-UI-137 (AC-UI-010.2); its Requirements list lacks REQ-UI-146 and REQ-UI-147.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: Add TEST-UI-131, TEST-UI-132, TEST-UI-134, TEST-UI-135, TEST-UI-136 and TEST-UI-137 to the Completion gate of WP-29 and REQ-UI-146 and REQ-UI-147 to its Requirements, and re-run python tools/specval.py --check.
+  raised_by: conv-r6-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

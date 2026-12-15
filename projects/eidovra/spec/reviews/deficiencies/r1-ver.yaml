@@ -1,0 +1,961 @@
+- id: DEF-VER-R1-801
+  documents:
+  - verification/replay-conformance.md
+  - verification/command-conformance.md
+  - verification/fuzzing.md
+  - architecture/contracts.md
+  - architecture/state-model.md
+  description: 'The state hash that replay (replay-conformance.md sections 1 and 3, initial_state, state_hash), the fuzz oracle (fuzzing.md section 5), the undo check (command-conformance.md section 2 step
+    4 and AC-VER-014.3) and the conformance records all compare is written only as hash(state) or hash(new). It is never defined. contracts.md section 3 makes AppState four layers: derived is never undone,
+    and session is not undoable except undo cursors. state-model.md section 3 gives DerivedStore a total_bytes, an epoch and last_used_epoch per entry, all of which change with every command that computes
+    anything. AC-VER-014.3 requires hash(s2) == hash(s0) after history.undo for every Undoable command, so it fails for every command that creates or touches a derived entry. The replay state hashes would
+    also change whenever the cache eviction policy is tuned, which breaks the premise that a log is a function of its inputs (INV-VER-002).'
+  severity: critical
+  subsystem: VER
+  required_resolution: Define state_hash in VER as the BLAKE3 of the canonical encoding of the project layer (or name the exact layers that are hashed), and state that derived and session fields are excluded
+    from replay, conformance and undo equality. Restate AC-VER-014.3, the fuzz oracle of fuzzing.md section 5 and replay-conformance.md section 3 on that definition. Cite the ARCH and PER rules that make
+    the chosen domain undo-restorable.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: verification/replay-conformance.md section 1.1 defines state_hash as BLAKE3 of the canonical project layer including id_counters and undo_hash as the same without id_counters (ADR-1109).
+    Derived and session fields are excluded from replay, conformance and undo equality. AC-VER-014.3, fuzzing.md section 5 and replay-conformance.md section 3 restated on these definitions. Dependence on
+    ARCH and PER rules is listed in _interfaces.md Consumes and contract issue 4.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-802
+  documents:
+  - decisions/ADR-0015.md
+  - verification/index.md
+  - verification/coverage-mutation.md
+  - verification/test-kinds-tooling.md
+  - verification/_interfaces.md
+  description: ADR-0015 (accepted) makes the functional core a set of Noema definitions emitted as Rust, and its Consequences say that tests of the core become agreement between the emitted Rust and Noema's
+    reference machine plus the subsystem acceptance criteria, with purity and totality guaranteed by Noema's kernel and audit. The VER part is titled "Verification, testing and formal correctness" and brief
+    section 19 requires the strongest practical correctness guarantees, yet no VER file mentions Noema, the kernel, agreement evidence or any formal method. The method list of identifiers.md section 5 has
+    no agreement or proof method, so the test regime ADR-0015 describes has no tool, placement, tier or gate. coverage-mutation.md section 1 measures the 22 core crates, and section 3 limits GeneratedCode
+    to code produced by eidovra-macros or a derive, so it does not say whether Noema-emitted Rust is measured or excluded. The command registry walk (command-conformance.md section 1, _interfaces.md) assumes
+    the Rust definitions that eidovra-macros reads, which ADR-0015 replaces.
+  severity: critical
+  subsystem: VER
+  required_resolution: 'Add a VER section and an ADR in the ADR-1100 range that states: the agreement method (its tool, the reference-machine run, its placement and gate); the kernel evidence VER consumes;
+    which artefact the coverage and mutation gates measure for emitted code and how that is excluded or included; the source of the command registry walk when the core is emitted from Noema; and exactly
+    which formal guarantees VER claims and which it does not. Map the catalogue properties to those artefacts and add the method to identifiers.md section 5 by the ADR route the identifiers file requires.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: New ADR-1108 (verification/decisions) fixes agreement with the emitted Rust core through the conformance method, its run on the Noema reference machine, the command manifest and the
+    claims and non-claims. verification/test-kinds-tooling.md section 1.1 rule 4 and section 2 add the Noema agreement runner; tiers-ci.md section 1 adds the conformance tier; coverage-mutation.md states
+    that Noema output is not a GeneratedCode exclusion; _interfaces.md Consumes lists the Noema items.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-803
+  documents:
+  - verification/fuzzing.md
+  - security/untrusted-input.md
+  - editor/pixel-editor/formats/other-formats.md
+  - editor/pixel-editor/formats/png-gif.md
+  - decisions/ADR-0355.md
+  description: 'fuzzing.md section 2 defines ten targets and AC-VER-013.6 requires the fuzz directory to contain exactly those ten. security/untrusted-input.md section 4 assigns twelve harnesses to eidovra-conformance
+    (VER) with other names and scopes: fuzz_ase_decode, fuzz_png_decode, fuzz_gif_decode, fuzz_store_object, fuzz_pack_read, fuzz_archive_read, fuzz_syn_parse, fuzz_command_json, fuzz_query_json, fuzz_frame_reader,
+    fuzz_http_request and fuzz_path_contain. Only a few of these match VER''s targets, and VER has no target for query JSON, the frame reader, the HTTP request parser, path containment, PNG or GIF. fuzzing.md
+    section 1 says fuzzing "is the method for every decoder of untrusted bytes or text", but no target covers the other untrusted decoders the specs name: BMP, TGA, JPEG, PCX, ICO and FLI/FLC import (other-formats.md),
+    PNG and GIF import (png-gif.md), and the GPL, JASC-PAL, ACT and HEX palette readers (ADR-0355). The fixed count of AC-VER-013.6 and SEC''s list cannot both be satisfied.'
+  severity: high
+  subsystem: VER
+  required_resolution: 'Reconcile the target list with security/untrusted-input.md section 4 so that there is one list, owned by VER, with SEC''s oracles where they are stronger. Add a target with an oracle
+    for every untrusted decoder named in editor/pixel-editor/formats, export and the palette formats of ADR-0355. Replace the fixed count in AC-VER-013.6 with a rule that every decoder registered as untrusted
+    in SEC U1 to U9 has exactly one target. Confirm r1: security/untrusted-input.md section 4 still lists twelve harnesses with other names and scopes, including fuzz_preferences, fuzz_batch_ndjson, fuzz_file_frame,
+    fuzz_palette and fuzz_clipboard_image for decoders registered as U10 to U14, which fuzzing.md section 2 does not cover; AC-VER-013.6 and ADR-1111 still bind the bijection to U1 to U9 only. Make SEC
+    section 4 name the same targets as fuzzing.md section 2, and bind the bijection to the full registry range. [R2 confirm: Reopened by confirm-r2-ver: ADR-1111 rules 1 and 2 (decisions/ADR-1111.md) still
+    bind the fuzz-target bijection to SEC U1 to U9 only, while AC-VER-013.6 binds it to U1 to U14, so the two disagree. The required resolution was to bind the bijection to the full registry range in ADR-1111
+    as well. The SEC side (untrusted-input.md section 4 naming the same targets) is tracked as DEF-SEC-R2-820.] [R3: Reopened: SEC section 1 now registers U1 to U21 (format readers U15 to U20, stdio frame
+    U21), but ADR-1113 rule 1, AC-VER-013.6 and fuzzing.md section 2.2 still bind the bijection to U1 to U14 and call fuzz_mcp_frame a non-registry target, so the full-registry range is not stated. Restate
+    the range against SEC section 1 rows U1 to U21 in ADR-1113 rule 1, AC-VER-013.6 and fuzzing.md section 2.2. SEC section 4 still lists 24 of the 29 targets of fuzzing.md section 2 (DEF-SEC-R3-600 open).]'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'verification/fuzzing.md: the header paragraph binds the target set to ADR-1111 as amended by ADR-1113 and ADR-1114 over SEC U1 to U21; the section 2.1 intro and the paragraph after
+    the table name SEC U1 to U14 as the entry points of rows 1 to 17, rows 18 to 23 as registry rows U15 to U20, and the stdio frame of U21 as the target fuzz_mcp_frame; section 2.2 intro and the fuzz_mcp_frame
+    row state that SEC registers it as U21; AC-VER-013.6 criterion now binds the bijection to U1 to U21 with no fixed count. New decisions/ADR-1114.md amends ADR-1111 rules 1 and 2 and ADR-1113 rule 1 to
+    the full registry range U1 to U21 and keeps the one-list rule (fuzzing.md section 2). The SEC side (security/untrusted-input.md section 4 naming the same 29 targets) is tracked by DEF-SEC-R2-820 and
+    DEF-SEC-R3-600 and is not changed here.'
+  resolved_by: conv-r4-ver
+  reviewed_by: confirm-r4-ver
+- id: DEF-VER-R1-804
+  documents:
+  - verification/fuzzing.md
+  - verification/tests.md
+  description: AC-VER-013.2 and TEST-VER-017 require that a seeded fault, in which transition "changes the state before returning Err", is detected by the command_json oracle within 60 seconds in 100 %
+    of ten runs. fuzzing.md section 5 states that the harness "passes state by shared reference", and contracts.md sections 2 rules 2 and 4 make transition a function of &AppState with no interior mutability.
+    A conforming transition cannot modify the caller's state, so the oracle assert hash(state) == before can fail only if the code mutates memory it was not given, which the core forbids. The seeded fault
+    is therefore not expressible in conforming Rust, and the Err half of the oracle is vacuous.
+  severity: high
+  subsystem: VER
+  required_resolution: 'Replace the Err oracle with a check that can fail on conforming code: for Err, assert that the error value carries no state, and that transition re-run on an independently reconstructed
+    copy of the input (canonical decode of the canonical encode) returns the same error and no effects. Restate AC-VER-013.2 with a fault that is expressible in safe, pure Rust (for example a fixture whose
+    Err code is changed by a seeded test double), and state the build in which the fault is introduced.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'fuzzing.md section 5 replaces the shared-reference fault with a seeded fault that is expressible in safe Rust: a test double on the fixture''s Err code, introduced only in the seeded-fault
+    build. The Err half of the oracle reconstructs the input by canonical decode of canonical encode and compares the error value and the absence of effects (AC-VER-013.2, TEST-VER-017).'
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-805
+  documents:
+  - verification/property-exhaustive.md
+  - verification/tests.md
+  - decisions/ADR-1102.md
+  - raster/compositing.md
+  description: property-exhaustive.md section 2.2 and AC-VER-004.2 require one exhaustive test per BlendMode over the 65 536 (u8, u8) pairs in the routine tier. raster/compositing.md defines 19 BlendMode
+    variants, so the routine tier needs 19 times 65 536 = 1 245 184 cases. That exceeds the routine workspace budget of 2^20 = 1 048 576 in section 2.1, AC-VER-004.1, ADR-1102 and _interfaces.md section
+    15, before any other exhaustive test is counted. Section 2.1 says a test that would exceed the budget "moves to the heavy tier, never removed", but the table keeps the blend tests in the routine tier.
+  severity: high
+  subsystem: VER
+  required_resolution: Either raise the routine budget by an ADR with a measured cost for the blend tests, or move the per-mode blend tests to the heavy tier and state a routine sample in their place. State
+    in AC-VER-004.2 and TEST-VER-005 which tier verifies it, and compute the AC-VER-004.1 sum from the 19-variant declaration so that the arithmetic can be checked.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: property-exhaustive.md section 2.2 moves the per-mode BlendMode tests (19 times 65 536 cases) to the heavy tier and states a routine sample of 1036 pairs (36 boundary pairs plus 1000
+    random). AC-VER-004.1 and AC-VER-004.2 state the tier of each test, and TEST-VER-005 names both tiers.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-806
+  documents:
+  - verification/performance.md
+  - performance/measurement.md
+  - performance/budgets.md
+  - verification/tiers-ci.md
+  description: 'performance.md sections 2 and 3 define a protocol of 3 warm-up and 25 measured invocations per workload, an unscaled MAD, a regression rule of median above 1.10 times the base and above
+    3 times the base MAD in two consecutive rounds, and a busy guard that refuses a run when CPU busy exceeds 0.20 over one second. performance/measurement.md defines a different protocol for the same purpose:
+    120 warm-up and 600 measured frames for frame benchmarks, three independent process runs per verdict, MAD scaled by 1.4826, a bootstrap confidence interval of the median with 10 000 resamples, a regression
+    when the median rises more than 5 % and the intervals do not overlap, and a load-void rule at one-second samples above 25 % of the logical cores. performance.md section 1 says budgets and workloads
+    are PERF''s, yet sections 2 and 3 define the measurement. Both documents cannot hold, and the G6 gate would apply an undefined rule.'
+  severity: high
+  subsystem: VER
+  required_resolution: Make performance.md sections 2 to 4 cite PERF's measurement protocol and delete VER's own statistics, keeping only the output-check and cache-check rules that VER owns; or move the
+    whole protocol to PERF and leave VER the output and cache checks. Reconcile the busy guard (0.20 of CPU against 25 % of logical cores), the sample and run counts and the regression rule, and state one
+    verdict function that both documents reference.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: performance.md sections 2 to 4 now cite PERF's measurement protocol and verdict function (ADR-1110, measurement.md section 9) and keep only the output and cache checks that VER owns.
+    The sample counts, busy guard and regression rule are taken from PERF and not restated; performance.md states one verdict function, regression_verdict, which calls perf::regression_rule.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-807
+  documents:
+  - verification/golden-snapshot-subjective.md
+  - decisions/ADR-1103.md
+  - automation/headless.md
+  - export/raster-maps.md
+  - automation/_interfaces.md
+  - verification/test-data.md
+  description: golden-snapshot-subjective.md section 2 and ADR-1103 say a PNG is "never compared (its encoder is not part of the canonical pipeline)" and that each golden is a BLAKE3 hash of raw pixels.
+    automation/headless.md REQ-AUTO-009 and AC-AUTO-009.1 require the SHA-256 of the headless PNG bytes to equal the SHA-256 of the native canonical PNG, over a golden corpus of 40 render requests at widths
+    64, 256 and 1024. export/raster-maps.md section 1 says EXP owns the byte-level PNG encoder, and automation/_interfaces.md lists PNG encoder rules as REN's. VER therefore excludes the comparison that
+    AUTO's criterion needs, uses a different hash function, and defines one golden per ART scene (test-data.md section 1 and golden section 1), whereas AUTO needs one golden per render request. AC-AUTO-009.1
+    cannot be verified by the harness as VER specifies it.
+  severity: high
+  subsystem: VER
+  required_resolution: 'Decide one golden model. Either VER admits the canonical PNG bytes of EXP as a comparable canonical encoding and states its hash function, or AUTO compares the canonical raw pixels
+    that VER hashes. Key goldens by render request (scene, view, width) and not only by scene, and state one hash function that VER and AUTO share. Confirm r1: automation/headless.md AC-AUTO-009.1 still
+    compares the SHA-256 of headless PNG bytes with the native canonical PNG, which ADR-1112 rule 2 and AC-VER-009.6 replace with decoded-pixel comparison, so the two documents still disagree. Restate AC-AUTO-009.1
+    on decoded pixels (contract issue 8) before this deficiency can close.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'One golden model, decided by ADR-1112 and stated in golden-snapshot-subjective.md section 2 (hash function paragraph): every golden, manifest entry and review hash is BLAKE3 of the
+    canonical encoding; goldens are keyed by GoldenKey (scene, view, width), one key per render request, and the request corpus of AUTO uses the same key form (types.md GoldenKey; test-data.md section 1).
+    A headless PNG passes when its decoded pixels equal the golden''s pixels (AC-VER-009.6, TEST-VER-063); no SHA-256 of PNG bytes is a VER hash, and the byte identity of the PNG encoder is EXP''s REQ-EXP-010.
+    The ''never compared'' wording is kept for the PNG preview of ADR-1103. Remaining work is on AUTO: AC-AUTO-009.1 must be restated on decoded pixels, raised as DEF-AUTO-R2-821 and recorded as contract
+    issue 8 in _interfaces.md.'
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-808
+  documents:
+  - verification/tiers-ci.md
+  - verification/test-kinds-tooling.md
+  - verification/replay-conformance.md
+  - platforms/conformance.md
+  description: AC-VER-008.1 requires native reports from NativeX86_64Linux, NativeAarch64Linux and NativeX86_64Windows to match the expected hash in 100 % of runs. test-kinds-tooling.md assigns conformance
+    to the heavy tier. tiers-ci.md section 1 has no conformance tier at all, and the gates of section 3 do not name the native conformance binary, the replay corpus run or any aarch64 Linux runner. G3 "full"
+    covers heavy, wasm, ui and mcp transport only, and the stated development host is Windows, so no defined gate or runner produces the NativeAarch64Linux report. AC-VER-008.1 and AC-VER-008.4 are therefore
+    enforced by no gate, although platforms/conformance.md names aarch64.
+  severity: high
+  subsystem: VER
+  required_resolution: Add a conformance tier row to tiers-ci.md section 1 and name it in a gate of section 3. State the runner for each PlatformId, including aarch64 Linux, who runs it on the stack, and
+    what happens when a platform cannot run (blocks the stack as ADR-1104 says, or a named refusal that the gate records).
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: tiers-ci.md section 1 adds the conformance tier row, and section 3 names it in gate G3 with every registered PlatformId runner, including NativeAarch64Linux. Rule 1 of section 3 records
+    a platform without a runner as not run, which fails G3. replay-conformance.md section 5 names the runner for each PlatformId; AC-VER-008.1 and AC-VER-008.4 are stated against these runners.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-809
+  documents:
+  - verification/property-catalogue.md
+  - decisions/ADR-0856.md
+  - decisions/ADR-0857.md
+  - decisions/ADR-0858.md
+  - decisions/ADR-0859.md
+  - security/capabilities.md
+  - physics/invariants.md
+  - verification/property-exhaustive.md
+  description: 'property-catalogue.md says it covers the brief''s property families: totality, algebra, equivalence, conservation, locality and round trip. It contains no conservation property, and it has
+    no property at all for several subsystems whose correctness the specs make critical: PER three-way merge (ADR-0856: conflicts are reported and never resolved silently), PER schema and layout migration
+    chains (ADR-0857), garbage collection (ADR-0858), store-failure degradation and refusal of writes (ADR-0859), capability denial (security/capabilities.md, INV-SEC-001: denied commands change nothing),
+    the solver invariants of physics/invariants.md, palette index mapping and dither determinism (RAS, ART), and the ASE tool operations beyond undo. AC-VER-021.6 is labelled exhaustive but tests random
+    scenes, which ADR-1102 defines as sampled, so its method is wrong. Brief sections 19 and 23 require each subsystem''s correctness properties to be specified and verifiable.'
+  severity: high
+  subsystem: VER
+  required_resolution: Add catalogue acceptance criteria under REQ-VER-020 and REQ-VER-021 for each missing family and subsystem, at least a conservation family, merge, migration, garbage collection, store
+    degradation, capability denial and the solver invariants of physics/invariants.md. Correct AC-VER-021.6 to method property with the sampled-domain rule. Each new criterion names its owner.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: property-catalogue.md adds AC-VER-020.10 (three-way merge, conflicts never silent), AC-VER-020.11 (migration chains), AC-VER-020.12 (garbage collection), AC-VER-020.13 (store degradation
+    and refusal of writes), AC-VER-020.14 (capability denial), AC-VER-021.17 (selection moves conserve colours), AC-VER-021.21 (solver invariants of INV-PHY-001, 004, 005, 007). AC-VER-021.6 is method property
+    with the sampled-domain rule.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-810
+  documents:
+  - verification/replay-conformance.md
+  - verification/types.md
+  - architecture/contracts.md
+  description: Brief section 19 requires cross-platform conformance that compares state and export hashes. ConformanceRecord (types.md) and replay-conformance.md sections 3 to 5 carry only state_hash and
+    effects_hash per step. No export output (a compiled export, a PNG or GIF byte stream) enters the corpus or the report, so REQ-VER-008 does not cover the exports that ADR-0004 calls authoritative.
+  severity: medium
+  subsystem: VER
+  required_resolution: Add an export-hash field to ConformanceRecord, or a separate export record, and a corpus step kind that runs an export request through the canonical pipeline. State the hash definition
+    and the owner's export request type that the step uses.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: ConformanceRecord in types.md carries export_hash, and replay-conformance.md section 5 adds the export step kind that runs an export request through the canonical pipeline. AC-VER-008.5
+    and TEST-VER-054 compare export hashes across platforms.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-811
+  documents:
+  - verification/tiers-ci.md
+  - verification/test-kinds-tooling.md
+  - security/_interfaces.md
+  - security/supply-chain-and-wasm.md
+  description: security/_interfaces.md assigns to VER "the gate that runs cargo-deny and cargo-vet". tiers-ci.md section 1 runs cargo deny in the static tier and never runs cargo-vet, and no VER file mentions
+    cargo-vet. supply-chain-and-wasm.md requires an audit or exemption for every new dependency, which only cargo-vet checks.
+  severity: medium
+  subsystem: VER
+  required_resolution: 'Add cargo-vet to the static tier or to a named gate, add it to test-kinds-tooling.md sections 1 and 2, and add an acceptance criterion that fails a stack with an unaudited or unexempted
+    dependency. Confirm r1: no acceptance criterion fails a stack with an unaudited or unexempted dependency. AC-VER-002.5 is the concurrency cap, and TEST-VER-039 verifies only AC-VER-002.2, AC-VER-002.5
+    and AC-VER-002.6. cargo vet appears in the static tier (tiers-ci.md section 1) but no criterion checks it. Add an acceptance criterion for cargo-vet and map it in tests.md TEST-VER-039.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: cargo vet --locked and cargo deny check are in the static tier (tiers-ci.md section 1, gate G1) and in the static-analysis row of test-kinds-tooling.md section 1 and the pin row of
+    section 2. New acceptance criterion AC-VER-002.7 (tiers-ci.md section 4, REQ-VER-002) fails a stack whose lock file holds an unaudited or unexempted dependency at gate G1, on seeded lock files; TEST-VER-039
+    (tests.md) now verifies AC-VER-002.7 with the seeded lock files.
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-812
+  documents:
+  - verification/command-conformance.md
+  - architecture/contracts.md
+  description: 'contracts.md section 10 rule 4 says validation rejects NaN and infinity at every boundary, including command payloads and deserialization, with a typed error. command-conformance.md section
+    3 says for f64 fields "no NaN or infinity: the boundary is rejected, not generated". No acceptance criterion or TEST-VER-020 entry checks that a NaN or infinite payload returns a typed error. AC-VER-014.4
+    covers panic freedom only, so the rejection rule is not verified.'
+  severity: medium
+  subsystem: VER
+  required_resolution: Add NaN, +infinity and -infinity to the f64 value set of command-conformance.md section 3, and add an acceptance criterion that each such payload returns a typed error with the state
+    unchanged, under TEST-VER-020.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: command-conformance.md section 3 adds NaN, +infinity and -infinity to the f64 value set. AC-VER-014.7 requires a typed error with the state unchanged for each such payload, checked
+    by TEST-VER-056.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-813
+  documents:
+  - verification/command-conformance.md
+  description: command-conformance.md section 2 step 5 asserts that project_hash(transition(s0, envelope)) == project_hash(s0) "when the command changes no project data". Whether a command changes project
+    data is known only from its result, so the precondition is the conclusion and the check cannot fail. AC-VER-014.3's NotUndoable clause uses the same wording and is vacuous. Section 8 also says that
+    undo of a no-op fails check 4, but a no-op is not defined.
+  severity: medium
+  subsystem: VER
+  required_resolution: State what the NotUndoable check must prove as a predicate computable from the fixture and the result (for example that the command produces no history entry and that its project
+    hash is unchanged for fixtures listed as no-ops). Define no-op. Remove the conditional wording from step 5 and AC-VER-014.3.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: command-conformance.md section 2 check 5 uses the project_change declaration of each fixture rather than the conditional clause, and check 4 uses undo_hash. The NotUndoable predicate
+    is stated in AC-VER-014.3 as the absence of a history entry and an unchanged undo_hash for declared no-op fixtures; no-op is defined in that file.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-814
+  documents:
+  - verification/numerics.md
+  description: numerics.md section 2 says ulp_distance returns None when "of different signs", and section 8 says it returns None for "sign-mismatched input". Section 3 defines ulp_distance for every finite
+    pair through key(x), which maps negative values to negative keys, so a mixed-sign pair has a defined distance and nothing says it returns None. An implementer cannot tell whether a sign-mismatched pair
+    returns a value or None.
+  severity: medium
+  subsystem: VER
+  required_resolution: Choose one behaviour. Either section 3 is correct (defined for all finite pairs, None only for non-finite input) and the sign clauses of sections 2 and 8 are deleted, or the reverse.
+    Add an acceptance criterion for a mixed-sign pair under the chosen behaviour.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: numerics.md section 2 and section 8 now state that ulp_distance is defined for every finite pair, including mixed signs, and returns None only for non-finite input, matching section
+    3. AC-VER-005.8 and TEST-VER-057 check a mixed-sign pair.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-815
+  documents:
+  - verification/numerics.md
+  description: AC-VER-005.6 requires |result - reference| <= abs = 1e-12 for every nearly equal pair of the cancellation set (numerics.md section 4.3). The extreme set of section 4.2 includes 1e150 and
+    1e300. At magnitude 1e300 one unit in the last place is about 1e284, so an absolute bound of 1e-12 cannot hold for a correctly rounded difference. Section 4.3 also builds b = a + k*eps with eps = 2^-52
+    * |a|, which gives b = a when a = 0, so the zero case is not a nearly equal pair and the criterion does not define it.
+  severity: medium
+  subsystem: VER
+  required_resolution: State a relative or ULP bound for AC-VER-005.6 (for example ulp_distance <= N, with N stated). Define the cancellation pairs for a = 0 and for magnitudes above a stated threshold,
+    and state which magnitudes the bound covers.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: AC-VER-005.6 in numerics.md uses a ULP bound (ulp_distance at most 1 against the TwoSum reference) instead of an absolute bound, and the cancellation anchors of section 4.3 include
+    the zero anchor with its own definition. The magnitudes covered are stated in the anchor set {1.0, -3.5, 1e-150, 1e150, 1e300} plus zero.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-816
+  documents:
+  - verification/numerics.md
+  - verification/property-catalogue.md
+  - verification/tests.md
+  - architecture/contracts.md
+  - architecture/crate-graph.md
+  description: AC-VER-005.4 requires outputs of a parallel operation to be identical with 1, 2, 4 and 8 worker threads, and AC-VER-021.13 requires the same of canonical renders. contracts.md section 2 rule
+    5 and crate-graph.md section 5 forbid std::thread in core crates, and the job pool lives in eidovra-jobs, a boundary crate. No VER document says how a worker count reaches a core computation (a field
+    of JobRequest, a parameter, or a test double of the job pool), so TEST-VER-011 and TEST-VER-052 cannot be written against the core API. numerics.md section 4.4 says "parallel operation" without listing
+    which operations are parallel.
+  severity: medium
+  subsystem: VER
+  required_resolution: State the interface through which a worker count reaches a parallel core computation (for example a JobRequest parameter executed by a test pool in eidovra-conformance), list the
+    operations that AC-VER-005.4 covers, and cite the ARCH job contract that provides the parameter.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: numerics.md section 4.4 states that a worker count reaches a parallel core computation only through JobRequest in eidovra-jobs, executed by the test pool of eidovra-conformance with
+    1, 2, 4 and 8 workers. The list of covered operations is stated in AC-VER-005.4 and AC-VER-021.13. Contract issue 1 notes the ARCH job contract that provides the parameter.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-817
+  documents:
+  - verification/numerics.md
+  description: numerics.md section 4.1 says the scale sweep compares results "with TOL_IDENTITY scaled by s". AC-VER-005.3 instead requires |f(s*x) - s*f(x)| <= 1e-12 * |s*f(x)| + 1e-12, whose absolute
+    term is not scaled by s. At s = 1e-6 the two formulas differ by a factor of 1e6 in the absolute term, so they accept different sets of results.
+  severity: medium
+  subsystem: VER
+  required_resolution: Keep one formula, state it once, and use it in section 4.1 and AC-VER-005.3.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'numerics.md section 4.1 and AC-VER-005.3 state one formula: within(f(s*x), s*f(x), TOL_IDENTITY) with the absolute term scaled by s, stated once and used in both places.'
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-818
+  documents:
+  - verification/property-catalogue.md
+  - verification/property-exhaustive.md
+  description: AC-VER-003.1 requires every property test to run exactly 64 cases in a routine build, and property-exhaustive.md section 1 fixes PropertyConfig.cases at 64 routine. AC-VER-020.1 says "For
+    10 000 generated (state, envelope) pairs (heavy tier; 256 routine)". The routine count of 256 contradicts the configured 64, and the same test cannot satisfy both AC-VER-003.1 and AC-VER-020.1.
+  severity: medium
+  subsystem: VER
+  required_resolution: Either make the routine case count for named catalogue properties 256 through a stated override that AC-VER-003.1 permits, or change AC-VER-020.1 to 64 routine cases. State where
+    the case count of each property is recorded.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: AC-VER-020.1 is stated with 64 routine cases and 10 000 heavy cases, matching PropertyConfig::for_test in property-exhaustive.md section 1, so AC-VER-003.1 and AC-VER-020.1 agree.
+    property-exhaustive.md section 1 records where the case count of each property is set.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-819
+  documents:
+  - verification/performance.md
+  - verification/types.md
+  - rendering/gpu-architecture.md
+  - decisions/ADR-0004.md
+  - decisions/ADR-0416.md
+  description: performance.md section 1 and AC-VER-017.2 require every invocation of every workload to return expected_output, and INV-VER-009 requires the same. GpuFrameSequence workloads render through
+    the GPU, and ADR-0004 and ADR-0416 allow GPU previews to differ from canonical output within a tolerance, with no compute path. A GPU frame sequence therefore has no bit-exact output hash for PerfWorkload.expected_output
+    to hold. Separately, performance.md section 1 requires p50, p95 and p99 frame times and a per-pass profile of the slowest frames for GpuFrameSequence, but PerfResult (types.md) has no p99 field and
+    nothing that holds a per-pass profile.
+  severity: medium
+  subsystem: VER
+  required_resolution: Define the output check for GpuFrameSequence (for example a canonical hash of the CPU render along the same camera path, or a per-invocation pixel_delta bound against a stored canonical
+    frame). Add p99 and per-pass profile fields to PerfResult and state their types.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: performance.md section 1 defines the output check for GpuFrameSequence as a per-frame pixel_delta bound against stored canonical frames (canonical_frame_hashes in PerfWorkload, types.md).
+    PerfResult in types.md carries p99 and a SlowFrameProfile list with one duration per pass (6 frames). AC-VER-017.9 and TEST-VER-061 check both fields.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-820
+  documents:
+  - verification/performance.md
+  - verification/golden-snapshot-subjective.md
+  - verification/tiers-ci.md
+  description: performance.md section 3, rule 1, makes any change of output hash a Regression "regardless of timing". A reviewed change of output (a GoldenChange or CorpusChange review record under golden-snapshot-subjective.md
+    section 4) is then a Regression that fails the G6 gate of tiers-ci.md section 3. No rule resets the perf baseline after a reviewed output change, so every legitimate change to a canonical output blocks
+    the perf round.
+  severity: medium
+  subsystem: VER
+  required_resolution: 'Add a rule: when the round carries an accepted review record of kind GoldenChange, CorpusChange or PublicSurfaceChange that names the workload''s output, the output comparison is
+    reset, the new output hash becomes the baseline output, and the reset is recorded in the PerfReport.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: performance.md section 3 rule 2 resets the output baseline when an accepted GoldenChange, CorpusChange or PublicSurfaceChange review record names the workload output; the reset is
+    recorded in PerfResult.reset. AC-VER-017.8 and TEST-VER-060 check the reset with and without the review.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-821
+  documents:
+  - verification/golden-snapshot-subjective.md
+  description: 'The measurable siblings in section 3 do not test the anchors they are paired with. Item R1 (anchor 5: the outline alone separates every part) is paired with AC-VER-011.5, which checks that
+    a silhouette mask equals the one derived from geometry, a self-consistency check that holds for any silhouette. R2 (anchor 5: ramp order) and R3 (anchor 5: dither at every allowed boundary) are paired
+    with a palette count and dither-region check (AC-VER-011.3) that does not test ramp order or boundary coverage. R6 (anchor 5: each key pose reads without its neighbours) is paired with "different silhouette
+    coverage masks" (AC-VER-011.4). Anchors for scores 2 and 4 are not defined, so a reviewer''s score of 2 or 4 has no rule. The subjective-class rule of identifiers.md section 4 is met only in form.'
+  severity: medium
+  subsystem: VER
+  required_resolution: Define anchors for scores 2 and 4. For each rubric item, either define a measurable predicate that tests its anchor-5 condition, or state that the item is judged only and remove the
+    measurable-sibling claim from the table.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: golden-snapshot-subjective.md section 3 gives anchors for scores 2 and 4 as well as 3 and 5. Each rubric item names its measured part (for example AC-VER-011.5, 011.7, 011.8, 011.9,
+    011.10) and its judged-only part, and no measurable claim is made for a judged-only part.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-822
+  documents:
+  - verification/property-exhaustive.md
+  description: 'section 2.2 defines the quantisation domain as "514 values: the 257 half-integer midpoints and their two f64 neighbours". 257 midpoints with two neighbours each is 771 values, and 514 is
+    only the neighbour count. section 2.4 tests the OKLab grid of 32 768 colours against every palette of a corpus that includes 256 single-entry palettes, so its domain is a product of about 8.4 million
+    cases, and section 2.1 does not say whether a product domain is sized as the product or as its factors when summed against the budget.'
+  severity: medium
+  subsystem: VER
+  required_resolution: Correct the quantisation count and list its members exactly. Define how a product domain (grid times palette corpus) is sized for ExhaustiveDomain and for the budget sum, and state
+    whether the heavy budget of 2^26 holds for it.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: property-exhaustive.md section 2.2 states the quantisation domain as 765 values (257 midpoints with their two f64 neighbours), listed exactly in AC-VER-004.5 and TEST-VER-058. Section
+    2.1 sizes a product domain (grid times palette corpus) as the sum of its declared factor combinations, and states that the heavy budget of 2^26 holds for it.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-823
+  documents:
+  - verification/property-exhaustive.md
+  - raster/blend-modes.md
+  - verification/numerics.md
+  description: AC-VER-004.2 requires each blend result to equal "the reference table value of the RAS blend specification". raster/blend-modes.md specifies blend functions as exact integer formulas, with
+    one 256-entry table (D255) for a single term, not a per-pair reference table. numerics.md section 4.5 requires independence of references only for approximate tests, so the exact test may use the production
+    function as its own oracle. Nothing says which artefact supplies the 65 536 expected values per mode, or that they are computed independently of the implementation.
+  severity: medium
+  subsystem: VER
+  required_resolution: 'State the oracle for exact exhaustive tests: an independently written reference in the test crate (with the independence rule of numerics.md section 4.5 extended to exact tests),
+    or a committed reference table under test-data with provenance. Name that artefact in ExhaustiveDomain and in TEST-VER-005. Confirm r1: TEST-VER-005 in tests.md still describes the BlendMode table over
+    65 536 pairs per variant, which reads as a committed table that AC-VER-004.2 forbids, and neither ExhaustiveDomain (types.md) nor TEST-VER-005 names the test-crate reference function that is the oracle.
+    Name that artefact in TEST-VER-005 and remove the word table. [R2 confirm: Reopened by confirm-r2-ver: numerics.md section 4 rule 5 is still scoped to approximate tests (its text reads ''The reference
+    of each approximate test''). AC-VER-004.2 states that the rule applies to the exact blend oracle, and the required resolution was to extend the rule to exact tests. Extend rule 5 to exact tests, or
+    state the independence requirement in AC-VER-004.2 and cite that instead. The oracle naming (blend_reference in AC-VER-004.2, ExhaustiveDomain.oracle in types.md, TEST-VER-005) is in place.]'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'verification/numerics.md section 4 rule 5 is extended from approximate tests to every exact test whose oracle is a
+
+    reference function (AC-VER-004.2 blend_reference, AC-VER-004.3 the nearest-colour reference): the reference is written
+
+    in the eidovra-conformance test crate, does not call production code, and no committed table is the oracle of a
+
+    computed function. verification/property-exhaustive.md AC-VER-004.2 is unchanged in its binding: it names
+
+    blend_reference(mode, a, b), written from the integer formulas of raster/blend-modes.md, and reads no committed
+
+    expected-value file. verification/types.md type:ExhaustiveDomain field oracle is restated: test-crate reference
+
+    function only, with BlendMode domains named as blend_reference. verification/tests.md TEST-VER-005 names
+
+    blend_reference and states that no committed expected-value file is read.'
+  resolved_by: conv-r3-ver
+  reviewed_by: confirm-r3-ver
+- id: DEF-VER-R1-824
+  documents:
+  - verification/coverage-mutation.md
+  description: coverage-mutation.md section 2 defines the rates as lines_covered / (lines_total - excluded_lines), so excluded lines that are covered remain in the numerator. AC-VER-018.1 and AC-VER-018.2
+    instead require lines_covered == lines_total - excluded_lines, which equals the rate-based gate only when no excluded line is covered. Any register entry over code that runs (for example TestOnly code
+    reached by a test) breaks the equality.
+  severity: medium
+  subsystem: VER
+  required_resolution: Define the covered count after exclusion (covered lines minus covered excluded lines, and the same for branch regions), and write AC-VER-018.1 and 018.2 on that quantity.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'coverage-mutation.md section 2 defines the covered-excluded arithmetic: the net covered count is lines covered minus covered excluded lines, and the net total is lines total minus
+    excluded lines. AC-VER-018.1 and AC-VER-018.2 are written on those net quantities, checked by TEST-VER-062.'
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-825
+  documents:
+  - verification/coverage-mutation.md
+  description: coverage-mutation.md section 5 defines the mutation score as (caught + allowlisted) / (caught + allowlisted + missed), so allowlisted equivalent mutants count as killed. An equivalent mutant
+    cannot be killed by any test, so counting it as caught raises the score without test evidence, and the 0.90 threshold of AC-VER-019.1 can be reached by allowlisting. The stated rationale of at least
+    40 characters is the only check on an entry.
+  severity: medium
+  subsystem: VER
+  required_resolution: Remove equivalent mutants from the denominator (viable minus equivalent), report the allowlisted count separately, and update the MutationRun definition and AC-VER-019.3 to the new
+    formula.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: coverage-mutation.md section 5 defines score as caught / (caught + missed) with equivalent (allowlisted) mutants removed from the viable set and reported separately. MutationRun in
+    types.md carries an equivalent field not counted in the score; AC-VER-019.3 and TEST-VER-031 use the new formula.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-826
+  documents:
+  - verification/tiers-ci.md
+  - verification/test-kinds-tooling.md
+  description: AC-VER-002.6 requires each crate under crates/ to have at most three test binaries, and tiers-ci.md section 1.1 says the three are the unit target, tests/integration and tests/properties.
+    section 1.1 then says eidovra-conformance "adds one binary for the native conformance runner and one for wasm", and test-kinds-tooling.md places its golden, replay, perf and traceability binaries there
+    as well. eidovra-conformance therefore has more than three test binaries by the document's own count, and AC-VER-002.6 would fail the crate that the file defines.
+  severity: medium
+  subsystem: VER
+  required_resolution: Either move the wasm test target and the tool binaries out of the crate's test-binary count and say so in AC-VER-002.6, or split eidovra-conformance into two crates. State the exact
+    number of test targets of eidovra-conformance after the change.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: tiers-ci.md section 1.1 counts the library unit target and the [[test]] targets only, and states that [[bin]] tool targets (the conformance runner, perf and traceability binaries,
+    and the wasm conformance test under cfg(target_arch = wasm32) inside the integration target) are outside the count. AC-VER-002.6 is restated on that count; eidovra-conformance has exactly three test
+    targets.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-827
+  documents:
+  - verification/test-data.md
+  - verification/ui-mcp-tests.md
+  - verification/tests.md
+  description: test-data.md section 5 item 3 says "No test opens a network socket", and AC-VER-012.3 says the test crates contain no HTTP client or socket crate. ui-mcp-tests.md section 2.4 requires heavy
+    transport sessions over the localhost HTTP transport and a localhost WebSocket browser pairing relay, driven by a Rust test client. A loopback socket is a network socket, and the WebSocket relay needs
+    a socket crate (crate-graph.md section 4 allows tungstenite only in eidovra-mcp-host and eidovra-mcp-bridge), which the denied-list check of AC-VER-012.3 would reject. The rules contradict each other.
+  severity: medium
+  subsystem: VER
+  required_resolution: 'Make the loopback transport tests an explicit, named exception in test-data.md section 5 and AC-VER-012.3: loopback only, bound to 127.0.0.1, port chosen by the operating system,
+    no external address. State that the denied list covers external clients and name the crates the test binaries may link.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'test-data.md section 5 rule 3 names the loopback transport test as an explicit exception: bound to 127.0.0.1 only, port chosen by the operating system, no external address, with
+    the crates named in crate-graph.md section 4. AC-VER-012.3 is restated to deny external network crates and to allow only that loopback exception, checked by TEST-VER-015.'
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-828
+  documents:
+  - verification/ui-mcp-tests.md
+  - decisions/ADR-0805.md
+  - verification/tests.md
+  description: ADR-0805 defines browser pairing over loopback with a single-use token and an origin allowlist. ui-mcp-tests.md section 2.4 and AC-VER-016.6 check only that a session without a valid token
+    is refused. No acceptance criterion or TEST-VER entry checks that a token is refused on second use, that a token expires, or that a request with a disallowed Origin is refused, and the HTTP request
+    parser is not in VER's fuzz set.
+  severity: medium
+  subsystem: VER
+  required_resolution: Add acceptance criteria that a second use of a pairing token is refused, that an expired token is refused, and that a request with a disallowed Origin gets a typed refusal. Add them
+    to TEST-VER-023 with a stated method, and add the HTTP request parser to the fuzz set (see DEF-VER-R1-803).
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: AC-VER-016.8 (new, ui-mcp-tests.md section 3) states single-use pairing tokens, expiry and origin allowlist refusal, each leaving the state hash unchanged. TEST-VER-023 names AC-VER-016.8
+    with method mcp-contract. The HTTP request parser is the http_request fuzz target of fuzzing.md section 2.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-829
+  documents:
+  - verification/traceability.md
+  - verification/command-conformance.md
+  - verification/ui-mcp-tests.md
+  description: traceability.md section 1 requires each test id to be the first token of a doc comment on a test function, occurring exactly once in code, and section 3 step 2 reports any other occurrence.
+    command-conformance.md section 2 and ui-mcp-tests.md section 2.2 generate one check per command and one per MCP tool from a registry walk. The generated checks have no per-function doc comment, and
+    nothing says how many generated functions a single id covers. Stage B therefore cannot map the generated checks to TEST-VER-019 to TEST-VER-022.
+  severity: medium
+  subsystem: VER
+  required_resolution: 'State a rule for generated tests: the generator carries the test id in one doc comment, Stage B reads the generator''s id list, and the traceability report records the number of
+    generated functions per id. Add this rule to traceability.md section 1 and section 3 step 1. Confirm r1: the generated-test rule is in traceability.md section 5 (rule 5), but command-conformance.md
+    section 2, ui-mcp-tests.md and the tests.md header cite it as traceability.md section 1, and section 3 step 1 does not mention generated tests. Put the rule in section 1 (or correct every citation)
+    and add it to section 3 step 1.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: traceability.md section 1 now states the generated-test rule (the generator carries each id once in its source; Stage B reads the GeneratedCheckList and records the function count
+    per id; an orphan is a generated function without a listed id). traceability.md section 3 step 1 reads the GeneratedCheckList and step 2 accepts one occurrence in the generator source. Section 5 rule
+    5 points to section 1. command-conformance.md section 2 and ui-mcp-tests.md section 2.2 cite traceability.md section 1 for the generated tests, and tests.md header already cites it. AC-VER-022.7 and
+    TEST-VER-066 are unchanged.
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-830
+  documents:
+  - verification/test-data.md
+  - verification/tiers-ci.md
+  description: test-data.md section 4 places the regeneration check "in the routine tier for the corpus manifest and the golden manifest", and AC-VER-012.5 regenerates the whole replay corpus (at least
+    1000 steps) and every golden (one render per ART scene) and compares hashes. tiers-ci.md section 2 gives the routine tier a budget of 120 s, and no budget covers a full regeneration. One unit test can
+    exceed the routine budget on its own.
+  severity: medium
+  subsystem: VER
+  required_resolution: Move the full regeneration of AC-VER-012.5 to the heavy tier and keep a routine check that the committed manifests match the committed files. State the measured cost of the routine
+    part against the 120 s budget.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: AC-VER-012.5 (full regeneration of corpus and goldens) is in the heavy tier. AC-VER-012.8 is the routine check that committed manifests match committed files without regeneration
+    (TEST-VER-065). test-data.md section 4 states the split.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-831
+  documents:
+  - verification/test-data.md
+  - verification/property-catalogue.md
+  - verification/replay-conformance.md
+  - verification/property-catalogue.md
+  description: Several criteria rely on sets that no document lists. AC-VER-012.4 requires the loader to accept "exactly the 96 valid relative paths" of "100 fixed vectors", but the vectors are not listed
+    or committed (test-data.md section 14 only counts them). AC-VER-020.4 requires enc(dec(b)) == b "for every b in the decoder's accepted set generated by the canonical-decoder fuzz target's seed corpus",
+    which is a finite seed corpus and not the accepted set. AC-VER-020.5 requires that no rejected string is produced by formatting, which cannot be checked without enumerating rejected strings and no enumeration
+    is defined. AC-VER-021.5 compares evaluations at 100 generated times "to the value recorded in the conformance corpus", but the corpus holds replay logs, and no clip sample values are recorded in it.
+  severity: medium
+  subsystem: VER
+  required_resolution: 'Commit the 100 path vectors as a listed, hashed vector file in test-data. Define AC-VER-020.4 over a stated generator. Define the rejected-string set for AC-VER-020.5 by an enumerated
+    grammar or a stated mutation set. Add the clip sample values to the corpus or replace the comparison with a conformance log. Confirm r1: AC-VER-020.4 draws its inputs from the strategy of the canonical-decoder
+    property, and no document defines that strategy (property-catalogue.md, property-exhaustive.md and replay-conformance.md do not). State the generator. AC-VER-021.5 also compares evaluations at 100 generated
+    times with values in vectors/clip-samples.tsv without stating that the stored times are the generated times.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: test-data.md section 1 lists the 100 path vectors by rule (96 valid lines dir_NN/asset_NN.ase for NN 00 to 95 and four literal invalid lines); AC-VER-012.4 names that rule and requires
+    the file's BLAKE3 to equal its vectors manifest entry. property-catalogue.md AC-VER-020.4 states the generator (case i drawn from StreamKey test path with draw index i; even i mutates one byte of a
+    canonical encoding, odd i is a drawn byte string of length 0 to 256; the seed corpus is added). AC-VER-020.5 states the mutation set and the two checks (accepted strings format back; formatting never
+    yields a rejected string). AC-VER-021.5 states the 100 times as draw_u64 of the vectors stream mod (key_b - key_a) for the first key pair of each clip, the file holds exactly those times, and the check
+    regenerates them. property-exhaustive.md section 1 rule 7 names the two permitted data-generation keys (corpus.log_id and vectors.file_name).
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-832
+  documents:
+  - verification/fuzzing.md
+  - verification/replay-conformance.md
+  description: fuzzing.md section 2 runs command_json and transaction_sequence on the fixture "empty_document", described as "the one defined in replay-conformance.md section 2". replay-conformance.md section
+    2 defines no fixture by that name; it defines only fixtures::build(name), with no list of names and no construction.
+  severity: low
+  subsystem: VER
+  required_resolution: Define empty_document in replay-conformance.md section 2, with its construction from code and its initial-state hash, and add it to the fixture list.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: replay-conformance.md section 2 defines the fixture empty_document and sprite_4x4 with their construction from code and their initial-state constants EMPTY_DOCUMENT_HASH and SPRITE_4X4_HASH;
+    fuzzing.md section 2 refers to them by these names. TEST-VER-053 checks the constants.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-833
+  documents:
+  - verification/replay-conformance.md
+  - verification/types.md
+  description: Four points of the replay definition are unspecified. (a) replay-conformance.md section 3 does not say what a log step with ExecutionMode::DryRun does, and ExpectedOutcome cannot express
+    it. (b) ReplayHeader.seed (types.md) is never used by the replay algorithm. (c) ReplayVerdict::Divergence carries expected and actual as ContentHash, but DivergenceField includes ErrorCode and OutcomeKind,
+    and section 3 gives a hash meaning only for OutcomeKind, so an ErrorCode divergence has no representation. (d) AC-VER-007.2 mutates one byte of "one expected state hash of one random step" and requires
+    field == StateHash in 100 %, but an Err step has no state hash, so the criterion fails whenever the random step is an Err step.
+  severity: low
+  subsystem: VER
+  required_resolution: State the DryRun rule for logs (for example that logs record only Execute steps, with a validator check), remove or use ReplayHeader.seed, give ErrorCode and OutcomeKind divergences
+    their own fields, and restrict AC-VER-007.2 to Ok steps.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: replay-conformance.md section 3 and types.md give the DryRun rule (logs record only Execute steps; a DryRun step is rejected as ReplayRejection::DryRunStep, ADR-1109). ReplayHeader
+    carries no seed field. DivergenceValue has Hash, Text and Kind variants for StateHash and EffectsHash, ErrorCode and OutcomeKind. AC-VER-007.2 is restricted to Ok steps.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-834
+  documents:
+  - verification/golden-snapshot-subjective.md
+  - verification/index.md
+  description: golden-snapshot-subjective.md section 10 says that a GPU-preview test is "skipped with a recorded reason" where no adapter exists. index.md section 10 says "a gate passes only when every
+    test it includes is Passed", and a skipped test is not Passed. Whether a skip blocks a gate, and on which machines skips are allowed, is undefined.
+  severity: low
+  subsystem: VER
+  required_resolution: 'Define Skipped as a test state, state which gates accept it and under which exact condition (for example a machine without a GPU adapter for G3), and state that a skip on a machine
+    that has an adapter fails. Confirm r1: verification/index.md section 10 still says a gate passes only when every test it includes is Passed, which contradicts the Skipped exception of tiers-ci.md section
+    3 rule 2 and golden-snapshot-subjective.md section 10. Add the exception to index.md section 10.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'index.md section 10 now states the Skipped exception: a Skipped test is accepted only where the gate names its condition (tiers-ci.md section 3 rule 2): the GPU preview tests on
+    a machine whose probe reports no GPU adapter, at G3 (golden-snapshot-subjective.md section 10). A skip on a machine that reports an adapter fails, and a skip under any other gate fails. types.md type:TestState
+    is consistent with this text.'
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-835
+  documents:
+  - verification/ui-mcp-tests.md
+  - verification/coverage-mutation.md
+  - verification/test-data.md
+  - verification/performance.md
+  description: Some criteria give method inspection for checks that are mechanical. AC-VER-010.3 requires a diff hash on every commit that changes a public surface snapshot, AC-VER-011.6 requires reviewer
+    and implementer labels to differ "on each record in 100 % of records", and AC-VER-012.6 requires every data file to have a provenance entry. Each is decidable by a validator over committed files. Only
+    the judgement of licence text or the adequacy of a justification needs a reviewer, and those parts are not separated from the checks.
+  severity: low
+  subsystem: VER
+  required_resolution: 'Split each criterion into its mechanical check (method static-analysis or unit) and its reviewer step (method inspection), and name the validator that performs the mechanical part.
+    Confirm r1: AC-VER-011.6 says its mechanical check is performed by the validator of AC-VER-011.2, but AC-VER-011.2 checks only scores, item set and decision, not the reviewer and implementer labels.
+    Add the label check to AC-VER-011.2 or name the validator that performs it.'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: The mechanical and reviewer parts are separated and the validator named. AC-VER-011.2 now includes the label check (reviewer and implementer are valid ReviewerLabel values and differ),
+    so AC-VER-011.6 is performed by that validator and its reviewer step is AC-VER-011.1; golden-snapshot-subjective.md section 6. AC-VER-010.3 names the validator of TEST-VER-045 for the diff_hash, and
+    the reviewer reading of the diff is AC-VER-010.4 (inspection). AC-VER-012.6 is a static check of the manifests (TEST-VER-049), and the licence reading is AC-VER-012.7 (inspection).
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-836
+  documents:
+  - verification/types.md
+  - verification/numerics.md
+  description: types.md defines ToleranceSpec with public abs and rel fields, and states that both are finite and non-negative and that ToleranceSpec::new returns None for any other value. Because the fields
+    are public, a value can be built without new and the stated invariant is not enforced by the type.
+  severity: low
+  subsystem: VER
+  required_resolution: Make the fields private with accessors, or state that the invariant is checked at each use and add a criterion for it.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: types.md ToleranceSpec has private abs and rel fields with accessors and a constructor that returns None for non-finite or negative input; numerics.md section 2 states the accessors
+    as the only readers.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-837
+  documents:
+  - verification/replay-conformance.md
+  - verification/golden-snapshot-subjective.md
+  - verification/tests.md
+  description: replay-conformance.md section 4 and AC-VER-008.3 require the corpus to hold at least 20 logs, and AC-VER-007.1 says the routine tier replays "the first 50 logs by log_id order". With a corpus
+    of 20 logs the routine bound covers the whole corpus, so the routine and heavy replay sets are identical and the routine/heavy distinction in AC-VER-007.1 is empty, or the corpus must have at least
+    50 logs. Either reading needs a stated rule.
+  severity: low
+  subsystem: VER
+  required_resolution: State the corpus minimum and the routine subset as one rule (for example routine replays the first N logs where N is at most the minimum corpus size, and a corpus with fewer logs
+    than N fails).
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'replay-conformance.md section 4 states one corpus rule: at least 1000 steps in at least 50 logs, and the routine tier replays the first 50 logs by log_id. A corpus with fewer than
+    50 logs fails the corpus check (AC-VER-008.3, AC-VER-007.1, TEST-VER-009).'
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-838
+  documents:
+  - verification/numerics.md
+  - verification/replay-conformance.md
+  - verification/command-conformance.md
+  - verification/invariants.md
+  description: 'Several criteria draw random values without naming a stream: AC-VER-005.1 (100 000 random pairs), AC-VER-007.2 (1 000 mutations of random steps), the mutation generation of command-conformance.md
+    section 3, and the generated inputs of the AC-VER-020 and AC-VER-021 properties. INV-VER-004 requires every random value of a test to come from a seed derived with Seed::derive from StreamKey("test:"
+    + test path), but no criterion names the stream, so an implementer can meet each criterion while violating the invariant.'
+  severity: low
+  subsystem: VER
+  required_resolution: 'State one rule that applies to every random criterion (for example the stream is StreamKey("test:" + test path) with the case index as the draw index), and reference it from each
+    criterion that draws random values. Confirm r1: replay-conformance.md section 4 generates corpus logs from StreamKey(test:corpus.<log_id>), which is not the test-path stream that property-exhaustive.md
+    section 1 rule 7 requires for random corpus choices and that AC-VER-012.5 relies on when it regenerates the corpus inside a test. Reference rule 7 there or state the stream key the rule permits. [R2
+    confirm: Reopened by confirm-r2-ver: the reviewed clip-sample stream key is not permitted by property-exhaustive.md section 1 rule 7. AC-VER-021.5 (property-catalogue.md) and test-data.md section 1
+    generate the sample times from StreamKey("vectors.clip-samples." + clip_name), but rule 7 permits only StreamKey("vectors." + file_name) for a fixed vector file and states that no other key is permitted.
+    AC-VER-021.5 also cites test-data.md''s stream rule rather than rule 7 by number, which the rule requires. Use the permitted key (or extend rule 7''s list and cite it) and refer to rule 7 by number
+    in AC-VER-021.5.]'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'verification/property-exhaustive.md section 1 rule 7 now governs every criterion that describes its inputs as random,
+
+    generated or seeded, whether or not it cites the rule (the libFuzzer seeds of fuzzing.md are excluded). The
+
+    command-conformance.md section 3 mutations make no draw (the section says so), and AC-VER-007.2 in
+
+    verification/replay-conformance.md cites rule 7. verification/property-catalogue.md AC-VER-021.5 now draws its times
+
+    by rule 7 with the permitted key StreamKey("vectors." + file_name), and verification/test-data.md section 1
+
+    (vectors/clip-samples.tsv) uses that key with the line ordinal as the draw index, so the key is no longer
+
+    StreamKey("vectors.clip-samples." + clip_name). The corpus key StreamKey("corpus." + log_id) of
+
+    replay-conformance.md section 4 is the key rule 7 permits. verification/numerics.md section 4 cites rule 7 for every
+
+    random input.'
+  resolved_by: conv-r3-ver
+  reviewed_by: confirm-r3-ver
+- id: DEF-VER-R1-839
+  documents:
+  - verification/golden-snapshot-subjective.md
+  - verification/traceability.md
+  - verification/tiers-ci.md
+  description: golden-snapshot-subjective.md section 4 says a golden whose hash changed and has no review "fails G2 (AC-VER-009.4)". AC-VER-009.4 is a static-analysis criterion checked by TEST-VER-013,
+    and tiers-ci.md places static checks in G1 and in the static tier. traceability.md section 3 says Stage B fails G2. Which gate blocks the stack for each of these checks is therefore unclear.
+  severity: low
+  subsystem: VER
+  required_resolution: Name the gate for each static-analysis check (G1 or G2) in tiers-ci.md section 3 and make the three cross-references use it.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'tiers-ci.md section 3 rule 3 names the gate of each static check: G1 for the static tier checks and G2 for TEST-VER-013 and TEST-VER-065. golden-snapshot-subjective.md section 4
+    and traceability.md section 3 use the same gate names.'
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-840
+  documents:
+  - verification/performance.md
+  - verification/tests.md
+  description: AC-VER-017.4 requires a seeded background load that keeps the CPU above 0.20 for one second, to test the busy guard. The owner's working rule in this project forbids asking agents for busy-loop
+    load tests, after orphaned loops pinned a machine for about 45 minutes. The criterion as written needs an unbounded load source.
+  severity: low
+  subsystem: VER
+  required_resolution: Replace the load source with a bounded, self-terminating load of fixed length and a kill timeout, or with a recorded busy-fraction fixture that feeds the guard's decision function.
+    State the chosen method and its cleanup rule.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: AC-VER-017.4 (performance.md section 4) uses a recorded busy-fraction fixture that is fed to the load decision function, with no load generated (TEST-VER-059). No criterion asks agents
+    for a load source.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-841
+  documents:
+  - verification/test-data.md
+  - editor/pixel-editor/formats/ase-chunks-requirements.md
+  - editor/pixel-editor/formats/other-formats.md
+  description: Other areas use golden-image for corpora that VER does not define. ase-chunks-requirements.md specifies a golden corpus of 50 files "with hashes recorded from the reference product", and
+    other-formats.md a golden corpus of 20 files. test-data.md section 1 defines golden locations only for ART reference scenes, and section 2 refuses third-party data unless a reviewer accepts its licence.
+    Hashes recorded from a third-party product are third-party data, and the golden model of VER does not cover non-scene corpora.
+  severity: low
+  subsystem: VER
+  required_resolution: Add a golden-corpus category to test-data.md section 1 covering non-scene corpora, with its provenance rule for hashes recorded from an external product, and state how it relates
+    to the GoldenRecord model.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: test-data.md section 1 adds the request-corpus row for non-scene golden corpora under crates/<crate>/tests/integration/golden-corpora/, keyed by render request. Section 2 states that
+    hashes recorded from an external product are ThirdParty provenance, admitted only with an accepted licence review, and are never the canonical golden.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-VER-R1-842
+  documents:
+  - verification/property-catalogue.md
+  - architecture/seeds.md
+  - decisions/ADR-0012.md
+  description: 'Three catalogue criteria are not well formed. AC-VER-020.7 draws from "a state with an unrelated stream added", but a Seed is a stateless value (ADR-0012: no hidden RNG state), so the state
+    has no referent. AC-VER-021.12 asks for "a grid of 1000 generated integer world points", which is a grid and a random set at once. AC-VER-021.10 quantifies over "every export format with a reader in
+    the test suite", which is an empty set when no reader is registered and then passes trivially, contrary to property-catalogue.md section 3 rule 3, which says an empty domain is a deficiency.'
+  severity: low
+  subsystem: VER
+  required_resolution: Rewrite AC-VER-020.7 as a comparison of draws from two seeds that differ only in an unrelated stream key. Rewrite AC-VER-021.12 with one set of points. Rewrite AC-VER-021.10 over
+    a named, non-empty list of formats, and fail the criterion when the list is empty.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: AC-VER-020.7 compares draws from two seeds that differ only in an unrelated stream key. AC-VER-021.12 uses one set of 1000 generated integer points. AC-VER-021.10 is quantified over
+    the named, non-empty list READERS, and an empty list fails the criterion.
+  resolved_by: fix-r1-ver
+  reviewed_by: confirm-r1-ver
+- id: DEF-ARCH-R1-801
+  documents:
+  - architecture/crate-graph.md
+  - verification/test-kinds-tooling.md
+  - decisions/ADR-1100.md
+  - verification/fuzzing.md
+  - verification/_interfaces.md
+  description: crate-graph.md section 4 lists the external crates each class may name, and says "Any external crate not in this table is forbidden in every class until ARCH adds a row by ADR". The table
+    has proptest (core, dev) but no row for insta, egui_kittest, jsonschema, wasm-bindgen-test (which is needed by the tool crate eidovra-conformance, while wasm-bindgen is allowed only in named boundary
+    crates), libfuzzer-sys or arbitrary. VER requires all of them (test-kinds-tooling.md sections 1 and 2, ADR-1100, fuzzing.md section 1). ADR-1100 is accepted, but no crate-graph row was added, so the
+    test architecture cannot be built under the workspace's own rules and the forbidden-crate check would reject its dependencies.
+  severity: critical
+  subsystem: ARCH
+  required_resolution: 'Add section 4 rows for each test crate VER uses, scoped to the tool or dev classes: insta, egui_kittest (with its no-wgpu configuration), jsonschema, wasm-bindgen-test for eidovra-conformance,
+    libfuzzer-sys and arbitrary for the fuzz package, and proptest if its scope changes. Record the addition by an ADR that references ADR-1100, and update the archlint allowed-crate table. [R2 confirm:
+    The deficiency requires the recording ADR to reference ADR-1100. ADR-0129 does not mention ADR-1100 anywhere. The crate-graph section 4 rows do cite it. Add the ADR-1100 reference to ADR-0129 or to
+    the ADR that records the addition.]'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md §4: rows for proptest (tool, eidovra-conformance only), insta, egui_kittest (built without wgpu), jsonschema, wasm-bindgen-test (tool, eidovra-conformance),
+    libfuzzer-sys and arbitrary (fuzz package outside the workspace). decisions/ADR-0136.md records the test rows and references ADR-1100, which is the reference the deficiency requires. architecture/archlint.md
+    ARCH-LINT-017 uses crate-graph §4 as the allow-list for tool members too. architecture/enforcement-lints.md §4.1 lists the test crates as forbidden in core, and §5 deny.toml gains tool entries.'
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-802
+  documents:
+  - architecture/crate-graph.md
+  - verification/fuzzing.md
+  - verification/test-kinds-tooling.md
+  description: fuzzing.md sections 2 and 3 and test-kinds-tooling.md section 1 place the fuzz targets under fuzz/ at the repository root, with fuzz/Cargo.toml and one [[bin]] per target, which makes a Cargo
+    package. crate-graph.md section 2 lists 39 crates, and AC-ARCH-001.1 requires the workspace members to equal those names with zero extra. The fuzz package is not listed, and nothing says whether it
+    is excluded from the workspace.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Either list the fuzz package in crate-graph.md section 2.3 as a tool crate owned by VER and update the count in AC-ARCH-001.1, or state that fuzz/ is outside the Cargo workspace and
+    how archlint excludes it.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md §2.3: fuzz/ package outside the workspace, not counted among the 45 members, not scanned by archlint; libfuzzer-sys and arbitrary rows in §4. ADR-0129.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-803
+  documents:
+  - architecture/crate-graph.md
+  - architecture/contracts.md
+  - architecture/archlint.md
+  - verification/_interfaces.md
+  description: crate-graph.md section 3.4 lets core crates use eidovra-conformance as a dev-dependency, and section 3.3 lets eidovra-conformance depend on every core and boundary crate, including the wgpu
+    adapter eidovra-gpu and the socket host crates. contracts.md section 2 and crate-graph.md section 5 say core crates never depend "directly or transitively" on wgpu, egui, winit or socket-level crates,
+    while ARCH-LINT-021 checks only normal dependencies. A core crate's test build therefore links GPU and socket crates through its dev-dependency, which the plain reading of section 5 forbids.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: State in crate-graph.md section 5 and in ARCH-LINT-021 whether dev-dependencies are in scope. If they are, move the conformance dependency out of core crates, for example into a test-only
+    crate that no core crate depends on. If they are not, say so in the contract and the lint text.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md §3.4: dev-dependencies are in scope for every rule; core crates may not dev-depend on eidovra-conformance or boundary crates; ARCH-LINT-021 text in archlint.md
+    covers normal and dev-dependencies. ADR-0129.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-PLAT-R1-801
+  documents:
+  - platforms/technology-baseline.md
+  - verification/test-kinds-tooling.md
+  - verification/tiers-ci.md
+  - security/_interfaces.md
+  description: 'technology-baseline.md section 2.2 pins a fixed list of crates and says "Crates not in this table are forbidden in every class until ARCH adds a row by ADR". No VER tool appears in it: proptest,
+    insta, egui_kittest, jsonschema, wasm-bindgen-test, wasm-pack, cargo-fuzz, libfuzzer-sys, cargo-llvm-cov, cargo-mutants, chromedriver and geckodriver. The nightly toolchain that fuzzing and branch coverage
+    need (ADR-1100, test-kinds-tooling.md section 2) is not pinned: section 2.1 pins only the stable toolchain. cargo-deny and cargo-vet, which the static tier and SEC use, are unpinned. AC-VER-001.3 requires
+    every tool named in test-kinds-tooling.md section 2 to appear in technology-baseline.md with a pinned version, so it fails on the current tree.'
+  severity: high
+  subsystem: PLAT
+  required_resolution: Add pin rows for each VER tool, for cargo-deny and cargo-vet, and for the nightly toolchain, with the verified facts that section 3 requires and the rust-toolchain.toml change rule
+    of section 1. Cross-reference DEF-ARCH-R1-801 for the crate-graph rows that the pins depend on.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'technology-baseline.md section 2.2a (moved to platforms/tool-pins.md section 1.1, which holds the verified facts) pins every VER tool named in test-kinds-tooling.md section 2 at
+    an exact version with MSRV and creation date read on 2026-12-07: proptest =1.12.0, insta =1.49.0, libfuzzer-sys =0.4.13, cargo-fuzz =0.13.2, egui_kittest =0.38.0, wasm-bindgen-test =0.3.80, wasm-pack
+    =0.15.1, chromedriver =158.0.8127.107, geckodriver =0.37.1, jsonschema =0.65.0, cargo-vet =0.10.3, cargo-deny =0.22.3, cargo-llvm-cov =0.9.4, cargo-mutants =27.1.0. The nightly toolchain is pinned to
+    nightly-2026-12-07 (manifest of that date read). The crate-graph rows the pins depend on are raised in DEF-ARCH-R2-700 and cross-referenced to DEF-ARCH-R1-801.'
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-802
+  documents:
+  - platforms/technology-baseline.md
+  - verification/tiers-ci.md
+  - verification/performance.md
+  - performance/hardware.md
+  description: tiers-ci.md section 2 measures every budget "on the reference runner (the performance-reference machine that PLAT and PERF name)", and performance.md section 10 says native timings are taken
+    on "the reference runner (PLAT)". No platforms/ document names a reference runner. performance/hardware.md says PERF "does not choose a vendor or a product for the reference machines". The machine on
+    which every VER budget and the performance round run is therefore undefined, and the claim that PLAT names it is false.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Name the reference runner in platforms/ (or state, with a cross-reference to PERF hardware.md, the exact row values and the machine chosen to meet them), including CPU, memory, GPU,
+    operating system and the native and browser platforms it hosts.
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'platforms/tool-pins.md section 2 names the reference runner: its role in conformance section 4, its operating system floor, native GPU backends, browser and toolchain facts, and
+    it states that the CPU, memory, GPU and core rows are the normative rows of performance/hardware.md classes (PERF owns them; PLAT does not choose hardware). technology-baseline.md section 2.4 points
+    to it. The physical inventory that maps the runner to class HW-A is a PERF item, raised as DEF-PERF-R2-707.'
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PER-R1-801
+  documents:
+  - verification/performance.md
+  - verification/tests.md
+  - architecture/state-model.md
+  - persistence/dependencies-cache-gc.md
+  description: performance.md section 4 step 3 and AC-VER-017.6 require that a seeded corruption of one cached output, stored under the same request hash, is detected by the warm run, "because the request
+    hash of the stored entry no longer matches its content". ARCH's DerivedEntry (state-model.md section 3) has no content hash field, and PER's DerivedArtifactBody (dependencies-cache-gc.md section 4)
+    is looked up by (derivation, derivation_version, input, hash(params)) with no content check. PER rule 1 says a key mismatch is a miss and not an error. No owner specifies that a stored output is verified
+    against a content hash on read, so the check has no required behaviour to test.
+  severity: medium
+  subsystem: PER
+  required_resolution: 'Specify that each derived artifact (and each DerivedEntry, in ARCH) carries the content hash of its output and that a lookup verifies it, with a defined error or miss on mismatch,
+    and state that behaviour as a criterion that AC-VER-017.6 can verify. [R2 confirm: ARCH DerivedEntry (architecture/state-model.md, type DerivedEntry) has no output hash, so the ARCH half of the required
+    resolution (each DerivedEntry carries the content hash of its output and a lookup verifies it) is not raised in any open deficiency; only DEF-ARCH-R2-733 exists for ARCH. ADR-0871 says raised to ARCH,
+    but no entry was filed. File the ARCH entry and state the field.]'
+  raised_by: review-r1-ver
+  status: resolved
+  resolution_evidence: 'PER side: persistence/dependencies-cache-gc.md section 4 DerivedArtifactBody carries output_hash equal to blake3::hash(output) (ADR-0207, ADR-0871); section 4.2 rule 1 states that
+    every lookup verifies it, that a mismatch is a miss, that the artifact is discarded, and that the diagnostic store.derived_corrupt is recorded with the key without changing a head, revision or document;
+    AC-PER-093.2 is the verifiable criterion (seeded flip under an unchanged key, miss, diagnostic, equal recomputed output). ARCH half (DerivedEntry carries the output hash) is raised as DEF-ARCH-R3-540;
+    VER half (AC-VER-017.6 expects the miss and the diagnostic) is raised as DEF-VER-R3-543.'
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per

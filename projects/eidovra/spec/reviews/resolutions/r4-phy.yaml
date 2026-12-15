@@ -1,0 +1,138 @@
+- id: DEF-PHY-R2-945
+  status: open
+  resolution_evidence: >-
+    physics/_interfaces.md contract issue 7 rewritten: the core converts Command::App(AppCommand::Tick { now }) into steps_owed by core
+    logic (physics/sandbox-control.md section 1, ADR-0616), the adapter converts no time and issues no step count, and ADR-0613 is
+    superseded on that point only. physics/index.md ADR paragraph names ADR-0613 as superseded in part by ADR-0616. Open for the
+    coordinator: the status line of decisions/ADR-0613.md is outside this area's write scope and still reads accepted with no
+    supersession note. The physics side is complete; the ADR status line remains to be recorded.
+  resolved_by: conv-r4-phy
+  reviewed_by: ""
+  confirm_note: "ADR-0613 (decisions/ADR-0613.md) still has Status accepted and no supersession note, so the required resolution is not met. The physics/_interfaces.md contract issue 7 rewrite and the physics/index.md ADR paragraph are confirmed. The coordinator must set ADR-0613 to superseded in part by ADR-0616."
+- id: DEF-PHY-R3-440
+  status: resolved
+  resolution_evidence: >-
+    physics/recording-modes.md section 4.5 defines cmd:sim.pin_baked (payload PinBakedArgs, result SimReceipt::BakedPinned, errors
+    err:sim.baked_inactive and err:sim.baked_corrupt, no revision, surfaces sim_pin_baked and sim pin-baked). The pin root is
+    ObjectRef<BakedChannels> in ProjectRoot::pins (requested of PER by DEF-PER-R4-540). Release at the first revision that no document
+    names the hash (ANI references.md A14). ANI reads by ContentHash from the project store. physics/commands.md section 1.1 (SimCommand
+    PinBaked, SimReceipt BakedPinned, section 4 surfaces table) and section 1.4 (PinBakedArgs); physics/errors.md PhysError variants
+    and section 2.2 rows; physics/requirements-convergence.md REQ-PHY-067 with AC-PHY-067.1 to 067.3; physics/_interfaces.md Consumes
+    row PER and Provides rows; decisions/ADR-0622.md (new, accepted). recording-modes.md section 4.4 names the pin as the one project write.
+  resolved_by: conv-r4-phy
+  reviewed_by: confirm-r4-phy
+- id: DEF-PHY-R3-831
+  status: resolved
+  resolution_evidence: >-
+    physics/sandbox-control.md section 2.1 defines ColliderId { instance: Option<u32>, collider: Id<Collider> } and resolve_collider with
+    err:sim.collider_not_found; sim-state.md section 2 adds SimState::collider_ids (BTreeMap<ColliderId, u32>) and section 5 notes that
+    SetColliderTarget keeps the index. commands.md section 1.4 MoveColliderArgs takes collider: ColliderId; cmd:sim.move_collider lists
+    err:sim.collider_not_found. queries.md section 2 adds qry:sim.colliders with SimColliderEntry and SimQuery::Colliders. errors.md
+    section 2.2 adds err:sim.collider_not_found, err:sim.baked_inactive and err:sim.baked_corrupt. requirements-convergence.md REQ-PHY-068
+    with AC-PHY-068.1 to 068.3. decisions/ADR-0623.md (new, accepted). New deficiency DEF-UI-R4-542 raised for the viewport target.
+  resolved_by: conv-r4-phy
+  reviewed_by: confirm-r4-phy
+- id: DEF-PHY-R1-032
+  status: resolved
+  resolution_evidence: >-
+    physics/recording-modes.md section 3.2 states the integer mappings time_us(s) = (2 s 1000000 + r) / (2 r) (round half up) and
+    frame(t_us) = (t_us r + 500000) / 1000000 minus initial.step, both in i128 with floor division, and the exactness claim as the integer
+    statement. Its cross-reference now names AC-PHY-039.3 (was AC-PHY-039.2, the chain rotation criterion). AC-PHY-039.3 in
+    physics/requirements-models.md checks frame(time_us(k)) = k for every k from 0 to 1 000 000 at rates 30, 120, 997 and 1000.
+    REQ-PHY-039 and AC-PHY-039.1 in requirements-models.md already state the round-half-up time_us formula; no further change was needed.
+  resolved_by: conv-r4-phy
+  reviewed_by: confirm-r4-phy
+- id: DEF-PHY-R3-140
+  status: resolved
+  resolution_evidence: >-
+    physics/forces-fields.md section 7b no longer says prefix phy. It states that PhysicsDefaults is the payload of
+    Component::PhysicsDefaults on the asset root node, addressed by that node and the component key PhysicsDefaults
+    (data-model/components.md section 2), has no id of its own (ADR-0203), and is changed only by cmd:physics.material_set and
+    cmd:physics.force_default_set.
+  resolved_by: conv-r4-phy
+  reviewed_by: confirm-r4-phy
+- id: DEF-PHY-R3-802
+  status: resolved
+  resolution_evidence: >-
+    physics/requirements-convergence.md defines REQ-PHY-066 (flexible beams and particle chains as BodyKind::BeamChain and
+    BodyKind::ParticleChain) with its fixed entity sets (AC-PHY-066.1: particles, Distance, Bending and Anchor counts), validation
+    (AC-PHY-066.2: err:physics.invalid_parameter for BeamChain without bending, err:physics.degenerate_chain for fewer than two
+    particles or a zero-length segment), and the statement that grammar output refers to it. physics/bodies.md sections 2 and 3 are the
+    definitions it cites. physics/_interfaces.md Provides lists the kinds for GRM. Grammar-side reference is raised as DEF-GRM-R4-541.
+  resolved_by: conv-r4-phy
+  reviewed_by: confirm-r4-phy
+- id: DEF-PHY-R3-682
+  status: resolved
+  resolution_evidence: >-
+    physics/index.md section 18 (Interaction behaviour) now states that a collider move is a preview followed by one
+    sim.move_collider on release with the final transform (frontend/viewport/manipulation.md section 3.4, ADR-0995), and that
+    sim.drag_attachment is the only streamed sandbox input, capped at 120 per second per drag (ADR-0977). physics/commands.md
+    cmd:sim.move_collider states the same rule and that a cancelled move issues no command. ADR-0977 is unchanged.
+  resolved_by: conv-r4-phy
+  reviewed_by: confirm-r4-phy
+- id: DEF-PER-R4-540
+  documents: ['persistence/object-model.md', 'physics/recording-modes.md']
+  description: >-
+    physics cmd:sim.pin_baked (physics/recording-modes.md section 4.5, ADR-0622) adds an ObjectRef<BakedChannels> root to the project and
+    releases it at the first revision that no document names. ProjectRoot (persistence/object-model.md section 2) has no pin table and no
+    release rule for such roots, so the store cannot keep a pinned BakedChannels alive while an ANI Recorded driver references it.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    Add to ProjectRoot (object-model.md section 2) a field pins: OrdSet of ObjectRef<BakedChannels> (or an equivalent ordered set keyed by
+    hash), and state the release rule: a pin is dropped by the first revision whose resulting documents do not name its hash. Add an
+    acceptance criterion that a pinned object survives garbage collection while a driver names it and is collected after the driver is
+    removed.
+  raised_by: conv-r4-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R4-541
+  documents: ['synthesis/grammars/flora-env/12-requirements-kinds.md', 'physics/requirements-convergence.md']
+  description: >-
+    REQ-GRM-553 (beam and particle chain derivation) describes the physical beam and particle chain kinds. The physical definition is
+    PHY's: BodyKind::BeamChain and BodyKind::ParticleChain with their entity sets, validation and constraint kinds, now REQ-PHY-066.
+    GRM-553 should reference REQ-PHY-066 instead of defining those kinds.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    REQ-GRM-553 keeps only the grammar derivation of chain parameters and cites REQ-PHY-066 (physics/requirements-convergence.md) for
+    the physical body kinds, their entity sets and their validation. Its acceptance criteria that count entities cite the PHY counts of
+    AC-PHY-066.1.
+  raised_by: conv-r4-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-542
+  documents: ['frontend/viewport/manipulation.md', 'physics/sandbox-control.md']
+  description: >-
+    The viewport's physics collider target (frontend/viewport/manipulation.md, ManipulationTarget variant PhysicsCollider) names its
+    collider by Id<Collider>. Two instances of one asset in a scene share their authored collider ids, so that target does not identify
+    a collider of the build. sim.move_collider now takes ColliderId (physics/sandbox-control.md section 2.1, ADR-0623).
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    The PhysicsCollider target of manipulation.md (and every hit target that names a collider for sim.move_collider) carries a ColliderId
+    { instance, collider } and passes it unchanged to cmd:sim.move_collider. Its acceptance criteria cite REQ-PHY-068.
+  raised_by: conv-r4-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-543
+  documents: ['reference-scenarios/SCN-02-interactive-vegetation-2.md']
+  description: >-
+    SCN-02-2 states that the ten sim.move_collider inputs place the character body, and its step 17 row names the collider only through the
+    character object. The scenario does not name the ColliderId that the moves address, which sim.move_collider now requires.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    The statement of SCN-02-2 names the ColliderId of the character collider (instance of the character object, collider col_00000000000ZN000000000000B)
+    for the ten sim.move_collider inputs, per physics/sandbox-control.md section 2.1.
+  raised_by: conv-r4-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

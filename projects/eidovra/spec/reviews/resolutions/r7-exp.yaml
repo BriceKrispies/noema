@@ -1,0 +1,257 @@
+- id: DEF-EXP-R7-400
+  documents: [export/raster-maps.md, rendering/rasterization.md]
+  description: 'raster-maps.md section 6 step 1 decodes the REN octahedral normal code as "px = cx / 127, py = cy / 127, pz = 1 - |px| - |py|, fold when pz < 0, normalise with one sqrt". rendering/rasterization.md section 4.3 defines the code as two signed 16-bit components with scale S_N = 32767 ("The octahedral code uses two signed 16-bit components in [-32767, 32767], scale S_N = 32767") and states "Decoding is exact integer arithmetic and uses no square root" (z = 32767 - |cx| - |cy|, with fold). The EXP decode divides by a scale about 258 times too small, so an implementer following section 6 builds normal maps from the wrong vectors. AC-EXP-014.1 takes this decode as its reference.'
+  severity: critical
+  subsystem: EXP
+  required_resolution: 'Restate raster-maps.md section 6 step 1 as the REN integer decode of rendering/rasterization.md section 4.3 (i16 codes, scale 32767, z = 32767 - |cx| - |cy|, fold for z < 0), followed by conversion to f64 and normalisation; make AC-EXP-014.1 refer to that decode. Check the 0.40 degree bound against the corrected decode.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/raster-maps.md section 6 step 1 restated as the REN integer decode (i16 codes, scale 32767, z = 32767 - |cx| - |cy|, fold) then f64 conversion and one sqrt normalisation; AC-EXP-014.1 refers to it. The 0.40 degree bound (0.389 channel quantisation) is unchanged: the code error of the REN code is inside the reference.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-401
+  documents: [export/compile-pipeline.md, export/generated-sources.md]
+  description: 'compile-pipeline.md section 2 defines "pub enum SourceKind { Asset, Sprite, Scene, Clip, Binding, Palette }", but section 3 types "pub kind: SourceKind, // Asset | Sprite | Scene | Clip | Binding | Palette | Generator | Scatter" and section 4 adds ResolvedValue::Generator and ResolvedValue::Scatter. generated-sources.md section 5 says ResolvedSource.kind "gains Generator and Scatter", but compile-pipeline.md was not changed. SourceKind is also the type of SourceNotFound, UnacceptedSource and PackageNotSelfContained details, so the generator and scatter sources cannot be named in any error. Kind Binding has no ResolvedValue variant (the binding value is ResolvedValue::Render), and the text does not say which kind a Render value carries.'
+  severity: high
+  subsystem: EXP
+  required_resolution: 'Add Generator and Scatter to SourceKind in compile-pipeline.md section 2, state the kind-to-ResolvedValue mapping for every kind (Binding maps to Render, or the kind is renamed), and update the SourceKind comment that cites section 3.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 2: SourceKind gains Generator, Scatter and ScenePlan; a table maps every kind to its ResolvedValue (Binding to Render); ExportError, comment of ResolvedSource.kind updated.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-402
+  documents: [export/compile-pipeline.md, environments/depth-render.md]
+  description: 'compile-pipeline.md section 4.1 step 2b says the ENV ExportPlan (export_plan, "for the integer camera delta of the target") "is carried in CompileInput.values as a ResolvedValue". ResolvedValue in section 4 has no ExportPlan variant, and ResolvedSource has no kind for it. ENV defines export_plan(scene: &Scene, cam_px: (i32, i32)) (environments/depth-render.md section 5.3). No EXP type (ExportTarget in section 2, ErfOptions in section 2) holds the integer camera delta cam_px. So the composition_inexact warning and ExportManifest.scene_targets cannot be computed by the pure compile from the inputs the document defines.'
+  severity: high
+  subsystem: EXP
+  required_resolution: 'Name the source of cam_px (a field of a scene target or of ErfOptions), add an ExportPlan or cam_px value to ResolvedSource and ResolvedValue with its content hash rule, and add it to the request hash of section 3.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md: ErfOptions.scene_cam_px (hashed with the profile) is the source of cam_px; new SourceKind::ScenePlan and ResolvedValue::ScenePlan(Arc<ExportPlan>) with content hash rule in step 2b; derived sources do not count against the 1,024 limit.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-403
+  documents: [export/generated-sources.md, export/compile-pipeline.md]
+  description: 'generated-sources.md section 6 defines err:export.generated_unavailable (details instance, status) and err:export.generated_unsupported (details instance, part, kind), and says "Both new codes are added to the code table of that section by reference to this file". compile-pipeline.md section 10 states "Every code below is defined here" and does not list either code. ExportError in section 2 has no variant for them, and the Errors list of cmd:export.compile in section 8 omits them although generated sources are compiled by that command. An implementer cannot map these failures to a typed error or document them as command errors.'
+  severity: high
+  subsystem: EXP
+  required_resolution: 'Add both codes to the section 10 table with their details, add matching ExportError variants in section 2, and add both to the Errors list of cmd:export.compile in section 8.'
+  raised_by: final-r7-exp
+  status: open
+  confirm_note: 'Reopened: spec/export/compile-pipeline.md section 10 (lines 869-870) and spec/export/generated-sources.md section 6 (lines 166-167) both define err:export.generated_unavailable and err:export.generated_unsupported as table rows. The validator reports both as defined twice (tools/specval.py --check). The rows must be defined once, in one file, with the other file citing it by reference (rulings-r1 R8, contracts section 16). The enum variants and the cmd:export.compile Errors list are otherwise consistent.'
+  resolution_evidence: 'export/compile-pipeline.md: ExportError variants GeneratedUnavailable and GeneratedUnsupported, rows in section 10, both codes in the Errors list of cmd:export.compile; export/generated-sources.md section 6 text updated.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: ""
+- id: DEF-EXP-R7-404
+  documents: [export/atlas-sheet.md, export/raster-maps.md, export/compile-pipeline.md]
+  description: 'atlas-sheet.md section 1 gives AtlasLayout.max_side the range 1..=8192 and AC-EXP-022.4 packs 4,096 slots at max_side 8,192. AtlasOutput.texture is a PngImage (section 1), and raster-maps.md section 2 requires width * height <= 4096 * 4096. compile-pipeline.md section 7 sets "Canonical pixels per image" to 4,096 x 4,096. An atlas of 8192 x 8192 or 8192 x 4096 is accepted by the packer and then cannot be encoded, and the text does not say which error the compile returns.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Choose one rule: either limit max_side so that every packable texture is encodable, or raise the pixel limit for atlas textures with its own limit value and error code. State the outcome in atlas-sheet.md section 2.8 and compile-pipeline.md section 7, and adjust AC-EXP-022.4.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 2.8 step 2 and step 5 and section 9: packed texture area limited to 16,777,216 pixels, larger is err:export.atlas_overflow; AC-EXP-022.4 restated; export/compile-pipeline.md section 7 image_pixels row states the outcome.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-405
+  documents: [export/compile-pipeline.md]
+  description: 'compile-pipeline.md section 4.2 rule J2 says "One step completes either one whole file of a small target (under 64 KiB encoded output) or 64 rows of an image encoding, whichever comes first. A step counts at most 4,096 work units, a work unit being one input pixel encoded or one byte of deflate input." Sixty-four rows of a 4,096-pixel-wide image are 262,144 pixels, so the row rule and the 4,096-unit cap cannot both hold, and a 64 KiB output can also exceed the cap. The job step bound of the job definition is therefore not defined.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'State a single step rule that respects the unit cap, for example a row count computed from the row width, and restate the step bound of J2 and the progress rule J3 accordingly.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 4.2 J2 and J3: one step is at most 4,096 work units, image rows per step = max(1, floor(4096 / row_width)), non-image files advance 4,096 bytes per step; step bound of J3 restated.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-406
+  documents: [export/compile-pipeline.md, export/raster-maps.md, export/runtime-format.md]
+  description: 'compile-pipeline.md section 2, ExportTarget::Normal, is commented "Normal channel of a render binding, as RGB8 PNG (raster-maps.md section 6)". The DataChannel::Normal comment in the same section says "REN normal code, RGBA8 PNG data form (raster-maps.md section 6)". raster-maps.md section 6 says "Decision (ADR-0757): normals are exported as RGBA8 PNG, colour type 6, straight alpha", and runtime-format.md section 5 declares "Normal map | PNG RGBA8". The file type of the Normal target is therefore stated two ways.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Change the ExportTarget::Normal comment in compile-pipeline.md section 2 to RGBA8 PNG (colour type 6).'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 2 ExportTarget::Normal comment changed to RGBA8 PNG, colour type 6.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-407
+  documents: [export/runtime-format.md, export/runtime-schema.md, export/reference-consumer.md]
+  description: 'runtime-format.md section 6.2 declares BufferDecl.file as "buffers/<name>.bin" and TextureDecl.file as "textures/<name>.png". Section 1 rule 2 says the file name is derived as buffers/NNNN.bin and textures/NNNN.png and "The manifest name ... is never used as a file name". runtime-schema.md defines the file_name pattern as buffers/[0-9]{4}\.bin and textures/[0-9]{4}\.png, which matches the derived form. reference-consumer.md section 2 gives the example "buffers/depth_0.bin". An implementer reading the struct comments would write name-based paths that the validator rejects under rule file_mapping.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Change the BufferDecl.file and TextureDecl.file comments in runtime-format.md section 6.2 to the derived NNNN forms, and change the example in reference-consumer.md section 2 to a derived name.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/runtime-format.md section 6.2 BufferDecl.file and TextureDecl.file comments changed to the derived NNNN forms; export/reference-consumer.md section 2 example changed to buffers/0000.bin.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-408
+  documents: [export/raster-maps.md, export/rig-physics-scene.md, export/reference-consumer.md]
+  description: 'rulings-r1.md R6.4 fixes the sprite frame duration to u32 with range 1..=65535 ms and says "Importing a 0 ms frame stores 1 ms". EXP still requires zero durations as inputs: raster-maps.md section 3 rule 5 ("A duration of 0 is written as delay_num = 0 ... matching GIF behaviour in ASE"), AC-EXP-012.2 ("animations with durations 0..=65535 ms"), AC-EXP-045.2 ("random frame durations 0..=65,535 ms (including zero durations and all-zero cycles)"), and reference-consumer.md section 4.2 category S ("frames of zero duration"). An ASE sprite cannot hold such a frame after R6.4, so these criteria and corpus entries have no defined source of input.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Either state the source of zero-duration frames that EXP accepts, with its rule, or remove zero durations from AC-EXP-012.2, AC-EXP-045.2 and the category S corpus and keep the zero-duration engine rules of engine-interop.md section 2.4 as defensive behaviour for non-ASE input.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'Zero durations removed from AC-EXP-012.2 and AC-EXP-045.2 (ranges 1..=65535); export/raster-maps.md section 3 rule 5 and rig-physics-scene.md AC-EXP-045.2 mark the zero-duration rules as defensive; export/reference-consumer.md section 4.2 categories S and C name hand-written defensive fixtures.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-409
+  documents: [export/engine-interop.md, export/rig-physics-scene.md, export/_interfaces.md, physics/constraints.md]
+  description: 'engine-interop.md section 7.3 says the constraint list is fixed by ADR-0770, "which removed Fixed and Ball because PHY defines neither". physics/constraints.md section 1 defines "Ball { a, b }" (section 3.9) and "ConeTwist" (section 3.8). export/_interfaces.md lists the PHY ConstraintKind kinds as Distance, Spring, Hinge, Anchor, AngularLimit, Bending and Dihedral, with no Ball and no ConeTwist. rig-physics-scene.md section 9 rule 3d names ConeTwist as refused but does not name Ball, so the refusal of a Ball constraint is decided only by the generic clause. The claim that PHY defines no Ball is false.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Correct the ADR-0770 justification in engine-interop.md section 7.3, add Ball and ConeTwist to the PHY row of export/_interfaces.md, and state in rig-physics-scene.md rule 3d whether Ball is refused under the generic clause.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'New decisions/ADR-0777.md (Ball and ConeTwist are PHY kinds refused by name); export/engine-interop.md section 7.3 justification corrected; export/_interfaces.md PHY row lists Ball and ConeTwist; export/rig-physics-scene.md section 9 rule 3d names Ball and ConeTwist as refused by PHY variant name.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-410
+  documents: [export/atlas-sheet.md]
+  description: 'atlas-sheet.md section 1.1 has the table row "(arrangement Packed) | kind = AtlasKind::Packed", and its introduction names "SheetLayout::Packed". Neither type is defined. AtlasKind is defined as "Atlas" and "Sheet { arrangement: SheetArrangement }", and Packed is a variant of SheetArrangement. The packed sheet request therefore has no defined AtlasKind value.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Write the table row as AtlasKind::Sheet { arrangement: SheetArrangement::Packed } and replace SheetLayout with SheetArrangement in the section 1.1 introduction.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 1.1: row reads AtlasKind::Sheet { arrangement: SheetArrangement::Packed }; introduction uses SheetArrangement.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-411
+  documents: [export/atlas-sheet.md]
+  description: 'atlas-sheet.md section 1, after the Packed range rule, ends "...its padding range 0..=1024 is replaced by 0..=64. A `Packed` sheet with" and the next line starts a different sentence ("The worked check of section 2.9 ..."). The condition under which a Packed sheet takes this rule is never stated, so the range rule for Packed sheets is incomplete.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Complete the sentence with the condition and the rule it introduces, and move the worked-check sentence into its own paragraph.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 1: the Packed sentence completed (padding above 64 or extrusion above 8 is err:export.atlas_option_invalid) and the worked-check sentence moved to its own paragraph.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-412
+  documents: [export/index.md, export/rig-physics-scene.md]
+  description: 'index.md section 20 lists the approximate criteria as "AC-EXP-014.1, AC-EXP-031.1, AC-EXP-040.1, AC-EXP-052.1 to 052.2, AC-EXP-053.1, AC-EXP-054.1". rig-physics-scene.md section 16 says "Tolerance-bearing ACs: AC-EXP-040.1 (1e-12). All others are exact." But AC-EXP-042.2 in rig-physics-scene.md is "Class: approximate" with "Tolerance: 1e-9 px absolute". The two lists disagree, and AC-EXP-042.2 is missing from the index.'
+  severity: low
+  subsystem: EXP
+  required_resolution: 'Add AC-EXP-042.2 to the approximate list in index.md section 20 and correct rig-physics-scene.md section 16.'
+  raised_by: final-r7-exp
+  status: open
+  confirm_note: 'Reopened: index.md section 20 now lists AC-EXP-042.2 among the approximate criteria, but rig-physics-scene.md section 16 still says the tolerance-bearing ACs are AC-EXP-040.1 and AC-EXP-042.2 and that all others are exact. Eight ACs are class approximate with tolerances: AC-EXP-014.1 (raster-maps), AC-EXP-031.1 (runtime-format), AC-EXP-040.1 and AC-EXP-042.2 (rig-physics-scene), AC-EXP-052.1, 052.2, 053.1 and 054.1 (engine-interop). Section 16 must list all of them, or the sentence must be restated to match index section 20.'
+  resolution_evidence: 'export/index.md section 20 lists AC-EXP-042.2; export/rig-physics-scene.md section 16 lists AC-EXP-040.1 and AC-EXP-042.2.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: ""
+- id: DEF-EXP-R7-413
+  documents: [export/raster-maps.md]
+  description: 'raster-maps.md section 6 cites "Decision (ADR-0757)" for the normal-map PNG rule. ADR-0757 is "Sprite sheet metadata follows the pixel editor JSON layout; ERF is the engine authority". The normal-map and colour PNG decision is ADR-0756 ("Data channels are raw little-endian buffers; colour and normal maps are PNG").'
+  severity: low
+  subsystem: EXP
+  required_resolution: 'Cite ADR-0756 for the normal-map decision in raster-maps.md section 6 and keep ADR-0757 for sheet metadata only.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'Done in the same edit as DEF-EXP-R7-400: export/raster-maps.md section 6 cites ADR-0756; ADR-0757 is cited only for sheet metadata.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-414
+  documents: [export/atlas-sheet.md, export/engine-interop.md]
+  description: 'atlas-sheet.md section 10 says the engine declares its texture size maximum in "engine-interop.md section 6". engine-interop.md section 6 is clip playback. The rule on texture limits is in engine-interop.md section 12 (platform and security notes).'
+  severity: low
+  subsystem: EXP
+  required_resolution: 'Change the cross-reference in atlas-sheet.md section 10 to engine-interop.md section 12.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 10 cross-reference changed to engine-interop.md section 12.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-415
+  documents: [export/engine-interop.md]
+  description: 'engine-interop.md section 9 contains two table headers in sequence: "| Level | Content | Required sections |" and "| Level | Content | Sections used | Includes |". The two tables have different column sets, so the conformance level table has no single defined shape.'
+  severity: low
+  subsystem: EXP
+  required_resolution: 'Delete the first table in engine-interop.md section 9 and keep the four-column table.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/engine-interop.md section 9: the three-column table deleted; the four-column table kept.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-416
+  documents: [export/runtime-schema.md, export/rig-physics-scene.md, export/runtime-format.md]
+  description: 'runtime-schema.md section 2 sets "maxItems": 1024 on scene.scatters. No normative text states this limit: rig-physics-scene.md section 15 (resource limits), compile-pipeline.md section 7 and the validation rows of runtime-format.md section 10 do not list it, and no error code is assigned to it. The writer therefore has no stated rule or error for a scene with more scatter rules than the schema allows.'
+  severity: low
+  subsystem: EXP
+  required_resolution: 'Add a scatter-rules-per-scene limit to rig-physics-scene.md section 15 with its error code, and add its validation row to runtime-format.md section 10, or remove maxItems from the schema.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 15 row Scatter rules per scene (1,024, err:export.scene_invalid reason scatter_rules); export/runtime-format.md section 10 row scatter_rules.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R7-417
+  documents: [export/rig-physics-scene.md, export/engine-interop.md]
+  description: 'rig-physics-scene.md section 4.4 declares "pole: Option<PoleDecl>, // present when links.len() >= 3", so a two-link chain never carries a pole. engine-interop.md section 5.1 item 4 gives the two-link bend rule "With a pole, P = pole.position_m - root", and the analytic two-link solver therefore has a branch that the schema cannot produce without saying whether the pole is absent or forbidden for two links.'
+  severity: low
+  subsystem: EXP
+  required_resolution: 'State in rig-physics-scene.md section 4.4 whether a two-link chain may carry a pole, and make engine-interop.md section 5.1 consistent with that answer.'
+  raised_by: final-r7-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 4.4: any chain of 2..=8 links may carry a pole (the RIG pole of rigging/ik.md); export/engine-interop.md section 5.1 item 4 says so.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R5-390
+  status: open
+  resolution_evidence: 'Export side complete: decisions/ADR-0776.md decides the u32 depth code with NO_DEPTH = 0 and raster-maps.md section 5 writes it. The status line and the depth sentence of decisions/ADR-0756.md are an edit of an existing ADR, which this fixer may not make (new ADRs only); raised for the owner as DEF-ARCH-R7-850 (which also lists the ADR-0705 loop in r7-arch.yaml, DEF-EXP-R7-705, that routes the same edit back to EXP).'
+  resolved_by: fixer-r7-exp
+  reviewed_by: ""
+- id: DEF-EXP-R2-644
+  status: open
+  resolution_evidence: 'Unchanged and not possible here: ADR-0759, ADR-0495 and ADR-0757 status lines are existing records outside the write scope; the export side is recorded by decisions/ADR-0773.md item 2. Raised as DEF-ARCH-R7-850.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: ""
+- id: DEF-EXP-R5-316
+  status: open
+  resolution_evidence: 'Unchanged: status line of ADR-0759 and revision notes of ADR-0770 and ADR-0771 are existing records outside the write scope. ADR-0777 is new and records the per-constraint revision of rule 4 of ADR-0771. Raised as DEF-ARCH-R7-850.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: ""
+- id: DEF-EXP-R5-375
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 9 rule 3 states the per-constraint order and cites physics/bodies.md section 3 (corrected from section 2); AC-EXP-048.3 and AC-EXP-048.6 already state particle_endpoint for flora chains. Rule 4 of ADR-0771 is superseded for constraints by the new decisions/ADR-0777.md. flora-env 08 section 9a still carries the section 2 citation (GRM''s file; raised in DEF-GRM-R7-851).'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R6-510
+  status: resolved
+  resolution_evidence: 'export/generated-sources.md section 3: ScatterSourceValue.placements is scatter_set(scene, art, rule) of environments/scatter-set.md section 1 in member-key order; placement content is rule.members[member] unless scene.overrides[key].content is set (override contents appended to ScatterDecl.members, ScatterSourceValue.content_overrides, limit scatter_members 4,096 in compile-pipeline.md section 7, runtime-format.md rule scatter_count and runtime-schema.md maxItems).'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R6-511
+  status: resolved
+  resolution_evidence: 'export/generated-sources.md section 3: err:scatter.placement_limit_exceeded of scatter_set is mapped to err:export.resource_limit with limit scatter_placements, value = details.count, max 1,048,576; no partial scatter source or package.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-EXP-R6-315
+  status: open
+  resolution_evidence: 'Unchanged: the five status or note changes of ADR-0146 item 14 edit existing ADRs, outside the write scope of this fixer. Raised as DEF-ARCH-R7-850.'
+  resolved_by: fixer-r7-exp
+  reviewed_by: ""
+- id: DEF-ARCH-R7-850
+  documents: [decisions/ADR-0756.md, decisions/ADR-0759.md, decisions/ADR-0495.md, decisions/ADR-0757.md, decisions/ADR-0770.md, decisions/ADR-0771.md]
+  description: 'The status lines and notes required by ADR-0146 item 14 are still missing, and export fixers may write only new ADRs: ADR-0756 superseded for its depth rule by ADR-0776; ADR-0759 superseded by ADR-0770; ADR-0495 superseded for Packed by ADR-0760; ADR-0757 consequence replaced by ADR-0773 item 1; ADR-0770 and ADR-0771 collider items revised by ADR-0772; rule 4 of ADR-0771 and item 3 of ADR-0770 (Ball) revised by the new ADR-0777. The same edit is routed back to EXP as DEF-EXP-R7-705 in r7-arch.yaml, so no owner is able to do it as the rules stand.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Either apply the status and note lines to the six ADRs (decisions owner), or permit the export fixer to edit the status lines of existing ADRs in 0750-0799 and say so in its work list; then close DEF-EXP-R5-390, DEF-EXP-R2-644, DEF-EXP-R5-316, DEF-EXP-R6-315 and DEF-EXP-R7-705.'
+  raised_by: fixer-r7-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R7-851
+  documents: [synthesis/grammars/flora-env/08-physics-wind.md]
+  description: 'Section 9a of flora-env/08-physics-wind.md cites the PHY chain expansion table as physics/bodies.md section 2; the table is in section 3 (physics/bodies.md, lines 163-164). export/rig-physics-scene.md section 9 rule 3 now cites section 3.'
+  severity: low
+  subsystem: GRM
+  required_resolution: 'Change the citation in section 9a to physics/bodies.md section 3.'
+  raised_by: fixer-r7-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

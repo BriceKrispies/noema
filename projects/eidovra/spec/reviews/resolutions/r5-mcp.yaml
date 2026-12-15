@@ -1,0 +1,41 @@
+- id: DEF-AUTO-R2-790
+  status: resolved
+  resolution_evidence: "automation/cli.md section 2, 4.6 and 9 state the ccr_ credential, cli-unauthenticated and the Human base rights minus host.*; section 4.6 now states that with no profile the only barrier to unaccepted export is the default-off --include-unaccepted flag. automation/_interfaces.md CI-AUTO-04 no longer mentions pair-host or a profile and records ADR-0811's profile consequence as withdrawn (ADR-0816 point 2). sdk.md section 2 (authority paragraph) is unchanged: in-process runs use sdk base rights and a connected client is an agent session (ADR-0817, which supersedes the SdkRun wording of the original requirement)."
+  resolved_by: conv-r5-mcp
+  reviewed_by: confirm-r5-mcp
+- id: DEF-AUTO-R3-542
+  status: resolved
+  resolution_evidence: "automation/headless.md section 2 (trust class paragraph and new Autosave table) and new REQ-AUTO-016 / AC-AUTO-016.1 / TEST-AUTO-016 (automation/tests.md): eidovra-headless acts as cli with Human trust, never as Host, arms no autosave timer, lists autosave run <project> (refused with err:permission.denied, exit 6) and autosave flush <project>. cli.md section 4.5 rows aligned; decisions/ADR-0816.md point 3 aligned. The contradicting PER sentence is raised as DEF-PER-R5-570."
+  resolved_by: conv-r5-mcp
+  reviewed_by: confirm-r5-mcp
+- id: DEF-MCP-R4-320
+  status: resolved
+  resolution_evidence: "decisions/ADR-0814.md: no identifier form of the non-existent command remains; the context and decision now say that promote composes cmd:branch.fast_forward only and never cmd:branch.merge (PER three-way merge). specval --check reports 0 errors in MCP and AUTO."
+  resolved_by: conv-r5-mcp
+  reviewed_by: confirm-r5-mcp
+- id: DEF-MCP-R4-633
+  status: resolved
+  resolution_evidence: "mcp/agent-sessions.md section 5.1 (Isolation rules list) names err:branch.library_scope and REQ-PER-118; new AC-MCP-027.3 under REQ-MCP-027 covers execute and dry-run; mcp/tests.md TEST-MCP-027 verifies it."
+  resolved_by: conv-r5-mcp
+  reviewed_by: confirm-r5-mcp
+- id: DEF-AUTO-R4-635
+  status: resolved
+  resolution_evidence: "automation/cli.md section 4.5 gains the autosave flush <project> row mapped to cmd:autosave.flush; section 4.2 spellings aligned with commands-project-document.md section 2 (project save-as <path>, project close <path> [--discard-scratch] [--confirmed]) and the eidovra versus eidovra-headless name difference is recorded with its reason. The PER side is raised as DEF-PER-R5-570."
+  resolved_by: conv-r5-mcp
+  reviewed_by: confirm-r5-mcp
+- id: DEF-MCP-R4-661
+  status: resolved
+  resolution_evidence: "mcp/agent-sessions.md section 2.4 states that after the binding is removed the stdio connection holds no authority, is not returned to the bootstrap actor and is refused with err:agent.session_required on every tool including agent_open; error table row of section 11 extended; mcp/security.md REQ-MCP-042 statement and new AC-MCP-042.3; mcp/tool-generation.md section 5 step 3; mcp/tests.md TEST-MCP-042 verifies AC-MCP-042.3."
+  resolved_by: conv-r5-mcp
+  reviewed_by: confirm-r5-mcp
+- id: DEF-PER-R5-570
+  documents: [persistence/commands-history-revision-branch.md, persistence/commands-project-document.md]
+  description: cmd:autosave.run Surfaces (line 312) says the headless host issues eidovra-headless autosave run under Host trust when its own timer fires. AUTO headless.md section 2 and REQ-AUTO-016 state that eidovra-headless arms no autosave timer and runs as cli, which is refused autosave run with err:permission.denied. The CLI forms in PER are also written eidovra autosave flush and eidovra project ... where the executable is eidovra-headless.
+  severity: medium
+  subsystem: PER
+  required_resolution: In cmd:autosave.run Surfaces remove the sentence that the headless host issues the command when its timer fires, state that the CLI form eidovra-headless autosave run <project> is refused for the cli actor with err:permission.denied, and write the CLI forms of autosave.flush and the project commands with the executable name eidovra-headless (automation/cli.md sections 1, 4.2, 4.5).
+  raised_by: conv-r5-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,32 @@
+- id: DEF-EDIT-R4-405
+  status: resolved
+  resolution_evidence: "editor/non-destructive/reconciliation.md: remap_pixel_payloads now takes sprite: Id<Sprite> and rewrites only Pixel payloads (parked included) of entries whose RenderBinding::sprite is that sprite, leaving every other payload unchanged. editor/non-destructive/_interfaces.md row RAS-2 updated to the three-argument call. editor/non-destructive/requirements-model.md AC-EDIT-010.2 extended with the two-Indexed-sprite document case (covered by TEST-EDIT-016)."
+  resolved_by: conv-r5-edit
+  reviewed_by: confirm-r5-edit
+- id: DEF-EDIT-R4-780
+  status: resolved
+  resolution_evidence: "editor/non-destructive/_interfaces.md: row SCN-1 replaced by a citation of SCN-01. editor/non-destructive/worked-example.md: header names SCN-01 and the sentence saying no SCN identifier exists is replaced by a citation. editor/non-destructive/requirements-model.md: header cites SCN-01 instead of a cross-area request."
+  resolved_by: conv-r5-edit
+  reviewed_by: confirm-r5-edit
+- id: DEF-SCN-R3-879
+  status: open
+  resolution_evidence: "EDIT side is correct and stated measurably: editor/non-destructive/reconciliation.md section 2.2 says a foot_kind change keeps every PartId and gives an empty reconciliation list, and that a scenario testing reconciliation needs a regeneration removing a part key the painted layer names, with the expected list computed as anchors present in the first inspect result and absent from the second. The defect located in reference-scenarios/SCN-01-creature-synthesis-2.md steps 16 to 20 is raised for the owner as DEF-SCN-R5-480."
+  resolved_by: conv-r5-edit
+  reviewed_by: ""
+  confirm_note: "Not gone. reference-scenarios/SCN-01-creature-synthesis-2.md step 16 still changes only body_length_m and foot_kind, which keeps every part key, so step 18 still expects an empty list and steps 19 and 20 are vacuous; REQ-SCN-105 is untested. Step 17 is fixed (KEYS_17 equals KEYS_9). Still missing: a step 16 change that removes a part key the painted layer names (or an explicit empty step 18 with steps 19 and 20 removed from REQ-SCN-105), and step 18 stated as the anchors whose part key is in the step 9 result and absent from the step 17 result. Tracked by DEF-SCN-R5-480."
+- id: DEF-SCN-R3-890
+  status: resolved
+  resolution_evidence: "EDIT side is correct: editor/non-destructive/model.md section 6 (EditAnchor::Surface requires part: PartId) and editor/non-destructive/reconciliation.md section 2.2. The placeholders in reference-scenarios/SCN-01-creature-synthesis.md step 14 are outside EDIT files and are raised for the owner as DEF-SCN-R5-480 (query naming depends on DEF-SYN-R4-510)."
+  resolved_by: conv-r5-edit
+  reviewed_by: confirm-r5-edit
+- id: DEF-SCN-R5-480
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-01-creature-synthesis-3.md]
+  description: "EDIT's reconciliation.md section 2.2 states that a foot_kind change from Paw to Hoof keeps every part key and PartId, so step 18 of SCN-01 expects an empty list and steps 19 and 20 are vacuous, leaving REQ-SCN-105 untested. Step 14 of SCN-01-creature-synthesis.md still carries the placeholders for the PartId of the trunk, the derived id of the trunk and the PartId of the foot, and step 9 does not list derived node ids and PartIds as outputs."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Change step 16 to a regeneration that removes a part key named by the painted layer, state step 18 as the anchors whose part key is in the step 9 inspect result and absent from the step 17 result, and give each expected ConflictKind (reconciliation.md section 2). Alternatively state an explicit empty list for step 18 and remove steps 19 and 20 from REQ-SCN-105. List derived node ids and PartIds as outputs of step 9 and replace the placeholders in step 14 by concrete values read from that step."
+  raised_by: conv-r5-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,25 @@
+[
+ {
+  "id": "PC-C5-1",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "source_file": "spec/persistence/history-undo.md",
+  "source_line": 54,
+  "source_text": "The `Undo` field of every command of class ProjectEdit",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [
+   "kind = ",
+   "undoable = ",
+   "`moved`",
+   "undo limit"
+  ],
+  "check": "The Undo field of every command whose Undo line names ProjectEdit states what one step restores and does not restate the class rules (revision kind, undoable flag, moved list, limit).",
+  "falsifier": "An Undo line that names ProjectEdit also states kind =, undoable =, the moved list or the undo limit.",
+  "row_id": 40946,
+  "claim_no": 3,
+  "line_regex": "^- \\*\\*Undo:\\*\\*.*ProjectEdit",
+  "target_glob": "spec/**/*.md"
+ }
+]

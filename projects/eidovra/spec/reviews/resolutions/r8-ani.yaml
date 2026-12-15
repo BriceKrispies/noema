@@ -1,0 +1,15 @@
+- id: DEF-ANI-R7-368
+  status: resolved
+  resolution_evidence: "Verified in round 8 that the document change is in place; no text change was needed by conv-r8-ani. animation/clip-commands.md cmd:clip.create_from_tag Errors lists err:clip.sprite_tag_invalid, err:clip.invalid_name, err:key.limit_exceeded (expanded sequence above 65,536 keys), err:clip.limit_exceeded (clips per document, MAX_CLIPS_PER_DOCUMENT) and err:clip.duration_invalid (expanded duration above MAX_CLIP_DURATION_US). animation/drivers.md section 5.2 (paragraph after the key-time formulas) states that the duration bound and the clip-count bound are checked before the clip is created, so a refusal creates nothing. animation/limits.md (MAX_CLIPS_PER_DOCUMENT, MAX_CLIP_DURATION_US rows) and animation/errors.md (err:clip.duration_invalid, err:clip.limit_exceeded rows) name the same codes."
+  resolved_by: conv-r8-ani
+  reviewed_by: confirm-r8-ani
+- id: DEF-ANI-R7-701
+  status: resolved
+  resolution_evidence: "animation/drivers.md section 1.1 (Evaluation, the paragraph after the StreamKey::new snippet) now gives the code of AnimError::Seed(SeedError) as err:app.invalid_stream_key with details len, citing architecture/seeds.md section 2 and ADR-0020. The old code err:seed.invalid_key and the reference to DEF-ARCH-R7-832 are removed from that paragraph. Searched animation/ for seed.invalid_key and for seed-namespace codes: no other ANI file or ANI test names the old code."
+  resolved_by: conv-r8-ani
+  reviewed_by: confirm-r8-ani
+- id: DEF-ANI-R7-810
+  status: resolved
+  resolution_evidence: "animation/retarget-onion-playback.md section 1.1 Rotation row now gives the value rule as normalize(q ⊗ δ), with δ = rest_delta(bone) read from the RetargetMap, normalize(p) = p / sqrt(p · p) and the operation order of rigging/retarget-locomotion.md section 2.1 (r_d = normalize(r_s ⊗ δ) with r_s = q). The Translation row (scale × rotate(conj(δ), v)) is unchanged. AC-ANI-049.2 is rewritten: the retargeted rotation equals normalize(q ⊗ δ) with equal f64 bit patterns of the four components, the class is exact, and the rotation equals RIG's retarget_pose rotation bit for bit (AC-RIG-051.5, TEST-RIG-025). animation/tests.md TEST-ANI-045 method now covers the bit-exact check, and AC-ANI-049.2 is removed from TEST-ANI-022 (it was verified there only by a slerp property test that does not exercise the retarget rule). animation/_interfaces.md and rigging files are unchanged: their rules already agree."
+  resolved_by: conv-r8-ani
+  reviewed_by: confirm-r8-ani

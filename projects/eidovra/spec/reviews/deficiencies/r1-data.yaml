@@ -1,0 +1,781 @@
+- id: DEF-DATA-R1-001
+  documents:
+  - data-model/references.md
+  - data-model/project-document.md
+  - data-model/validation.md
+  description: references.md section 4 step 1 keeps an imported authored id that is absent from the destination project, but nothing advances ProjectState::id_counters for that id replica. A later alloc_authored
+    with the same replica can return the same raw id, which breaks contracts section 6.2 and REQ-DATA-004. If the counter is not advanced, INV-DATA-027 fails on the imported state, so an import either silently
+    aliases ids or always fails with err:validate.import_invalid. The spec does not choose between these outcomes.
+  severity: critical
+  subsystem: DATA
+  required_resolution: Specify in references.md section 4 that import sets id_counters[r] to at least the imported counter plus one for every imported authored id of replica r, or remaps every imported
+    authored id with the import replica. State the pure algorithm and its failure code, add an acceptance criterion, and add a TEST-DATA-022 case that imports an id above the destination counter and then
+    allocates.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: references.md section 4 step 1 now advances id_counters for every kept imported authored id to max(current, counter+1) and fails with err:validate.id_exhausted for counter u64::MAX.
+    AC-DATA-022.3 added in references.md; TEST-DATA-022 method extended with import-then-allocate and overflow cases.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-002
+  documents:
+  - data-model/commands-asset.md
+  - data-model/references.md
+  description: cmd:asset.delete Algorithm step 2 checks only the R17 scene-placement referrers. R21 (ExportProfile root references to Asset, deletion policy Reject) is not checked, so deleting an asset
+    that an export profile names as a root returns Ok with a dangling reference, which contradicts REQ-DATA-020 and INV-DATA-015. The command Errors list has no export-profile referrer case.
+  severity: high
+  subsystem: DATA
+  required_resolution: Add R21 to cmd:asset.delete step 2 (collect every export profile root of the project that names the asset and return err:asset.in_use with rule R21 referrers), add the case to its
+    Errors list, and extend AC-DATA-029.2 to cover it.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: commands-asset.md cmd:asset.delete step 2 now also collects export profile roots naming the asset (R21) and returns err:asset.in_use with rule R21 referrers; Errors and AC-DATA-029.2
+    extended; references.md deletion section.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-003
+  documents:
+  - data-model/references.md
+  - environments/_interfaces.md
+  - environments/model-scene.md
+  - environments/depth-render.md
+  - environments/scatter.md
+  - environments/model-terrain-biome.md
+  description: 'references.md section 2 requires that every reference field an owner declares has a row, but the rows R-ENV-1 to R-ENV-6 that environments/_interfaces.md requests are absent: ObjectContent::Generated::instance,
+    ObjectContent::Asset::clip (Nullify), TerrainLayer::material and Biome::ground_material, Scene::lights, the Scene::atmosphere haze ramp, and ScatterRule members, biomes and exclusion rules. ENV documents
+    (model-scene.md line 69, depth-render.md line 114) cite DATA R-ENV-4 as an existing row. Scene::lights is an Id<Light> reference with no row, and R16 is conditional, so INV-DATA-015 cannot be checked
+    for these fields.'
+  severity: high
+  subsystem: DATA
+  required_resolution: 'Add a row to references.md section 2 for every ENV reference field (adopting or reconciling R-ENV-1 to R-ENV-6 with the same columns and an explicit Nullify or Reject choice for
+    each), make INV-DATA-015 refer to the complete row set, and update the ENV citations to the final row identifiers. Confirm r1: the ENV citations were not updated. environments/model-scene.md line 69,
+    environments/depth-render.md lines 125 and 215, environments/scatter.md line 51 and environments/model-terrain-biome.md line 135 still cite the R-ENV names, and environments/_interfaces.md still lists
+    R-ENV-1 to R-ENV-8 as its own rows. The required update of the ENV citations to the final row identifiers R27 to R35 is therefore not done. The alias table in references.md section 2 also covers only
+    R-ENV-1 to R-ENV-6, so R-ENV-7 (R34) and R-ENV-8 (R35) have no alias.'
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'spec/data-model/references.md section 2: ENV alias table now maps R-ENV-1 to R-ENV-8 to R27 to R35 (R-ENV-7 is R34, R-ENV-8 is R35);
+
+    rows R36 (DerivationRoot ScatterRule, rulings-r1 R3.2) and R37 (RenderSource::Scene::scene) added; R15 and R24 withdrawn (ADR-0217).
+
+    Import step 4 and the duplication rule of section 3 list R36 and R37. ENV''s citations of the aliases are ENV''s (DEF-ENV-R2-130).'
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-004
+  documents:
+  - data-model/identity.md
+  - data-model/validation.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  description: DerivationKey carries no entity-kind field and Id::derived hashes only the key (identity.md section 3.1), so a Node, Bone, Socket, Collider or any other entity derived from the same (generator_instance,
+    node_path, semantic_key, ordinal) gets the same raw id. Id equality uses raw only (identity.md section 1). INV-DATA-029 requires that no id keys two different entity maps within a project, and DATA
+    states no rule that prevents this. GRM avoids the collision only by convention (fauna/02-pipeline.md section 5 gives each emitter a stage-distinct node_path), which DATA does not require. An implementer
+    who derives a bone and a node from one key gets a conflict the spec does not resolve.
+  severity: high
+  subsystem: DATA
+  required_resolution: State in identity.md section 3 that derived ids are unique per entity kind within a project, either by hashing the entity kind (or its prefix) into the derivation or by requiring
+    the node_path to be unique per emitted kind, make that a checked rule with a test, and add an acceptance criterion that a bone, a collider and a node with the same semantic key have three distinct ids.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: identity.md section 3.1 steps 3 to 7 hash T::PREFIX into the derivation message, so Id::<T>::derived differs per entity kind (ADR-0209); REQ-DATA-003 and AC-DATA-003.3 added; TEST-DATA-039
+    verifies distinct bone, collider and node ids.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-005
+  documents:
+  - data-model/asset-node.md
+  - data-model/components.md
+  - data-model/_interfaces.md
+  - synthesis/instances-and-versioning.md
+  - domain/examples.md
+  description: asset-node.md section 1 says the effective tree is the stored tree composed with the generator output of each generator instance, but DATA never states which asset a generator instance feeds,
+    where its output root attaches, or where that link is stored. Asset has no generator field, and SYN GeneratorInstance (instances-and-versioning.md section 3) has no asset or root field. domain/examples.md
+    section 3 uses a root_asset field that no owner defines.
+  severity: high
+  subsystem: DATA
+  required_resolution: Define the link between a GeneratorInstance and the asset node its output occupies (field location, cardinality, deletion policy and remap rule as a reference row), or cite the owner
+    type that holds it. Update asset-node.md section 1 and domain/examples.md to match.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: asset-node.md section 2 adds Asset::generator_mounts (instance to stored node), with rows R25 and R26 in references.md and INV-DATA-032 in validation.md; asset-node.md section 1 names
+    the mount as the composition link; domain/examples.md section 3 uses generator_mounts and no root_asset.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-006
+  documents:
+  - data-model/operations.md
+  - data-model/commands-component.md
+  - data-model/commands-asset.md
+  - data-model/commands-node.md
+  - data-model/errors.md
+  description: operations.md section 1 step 5 says that a violation the command checks did not catch returns err:component.invalid_payload or the matching code. commands-component.md add and set step 7
+    says any failure returns its error, naming none. A Surface without Geometry on its node (INV-DATA-016), a second Skeleton in one asset, or a Skin without a Skeleton therefore has no specified error
+    code, and the same gap applies to the validate-then-no-error steps of the asset and node commands. errors.md has no mapping from each INV-DATA rule to a code, so an implementer has to choose the code.
+  severity: high
+  subsystem: DATA
+  required_resolution: 'Add a table in errors.md that maps every INV-DATA rule a command can violate to exactly one err: code and its detail keys, cite that table from operations.md section 1 step 5 and
+    from each command Errors field, and add an acceptance criterion that each mapped violation returns its code with the state unchanged.'
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: errors.md section 2.2 adds a rule-to-code table mapping every INV-DATA rule a command, decoder or import can violate to one err code and its detail keys; operations.md section 1 step
+    5 cites it; commands-component.md cross rules name err:component.invalid_payload with rule INV-DATA-016; asset-node.md section 5 rows updated.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-007
+  documents:
+  - data-model/operations.md
+  - data-model/validation.md
+  description: operations.md section 1 step 5 validates the affected asset and any reference rows the change can affect, without defining which rows or which documents. R17 and R21 make a change in one
+    document affect references held elsewhere in the project, and qry:validate.document is whole-document. The per-command validation scope, and so the cost of each command on a 65,536-node asset, is not
+    defined, and no PERF budget covers it.
+  severity: high
+  subsystem: DATA
+  required_resolution: Define for each command, or for each rule family, the exact set of entities validated after the command (the asset, the named R-rows, and any cross-document rows), state its complexity
+    in terms of the limits in limits.md, and add an acceptance criterion bounding validation time for a 65,536-node asset.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: operations.md new section 1.3 gives the validation scope of each command family with cost bounds in terms of N (asset nodes) and D (documents); AC-DATA-034.4 bounds node visits to
+    2N on a 65,536-node asset.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-008
+  documents:
+  - data-model/asset-node.md
+  - editor/non-destructive/bake.md
+  description: asset-node.md section 1 requires that the children list of every stored node holds only stored ids, and section 7 says a bake first bakes the generated ancestor chain. It does not say that
+    generated descendants are baked too. EDIT bake.md bakes the whole generated subtree (its closure rule), which DATA does not mention. Read alone, DATA would leave a baked node with children that reference
+    non-stored ids, which INV-DATA-004 and asset-node section 1 forbid.
+  severity: medium
+  subsystem: DATA
+  required_resolution: In asset-node.md section 7, state that a bake also stores every generated descendant, cite the EDIT closure rule, and add an acceptance criterion that no stored children list references
+    a non-stored id after any bake.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: asset-node.md section 7 edge case and REQ-DATA-035 with AC-DATA-035.1 state that a bake stores every generated descendant as Baked with its derived id (EDIT closure rule) and no stored
+    children list refers to a non-stored id.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-009
+  documents:
+  - data-model/commands-node.md
+  - data-model/references.md
+  - data-model/commands-component.md
+  - data-model/errors.md
+  description: node.delete step 3 rejects when a socket or bone maps to a node of the subtree, but bones are entries of a Skeleton component held on a node, and no relation from a bone to a node is defined.
+    Deleting the node that carries the Skeleton, or a node whose removal removes a bone used by Skin or Sockets, has no specified outcome. references.md R23 declares bone parents Cascade (bone subtree)
+    while R08 and R09 declare the same bones Reject, and DATA defines no bone command that applies the cascade. The precedence between the two policies is not given.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Define the bone-to-node relation (the node that holds the Skeleton), state whether node.delete may remove a Skeleton and which reject rule then applies, and give a precedence rule
+    between Cascade and Reject for bone references, with an acceptance criterion.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: references.md section 1 adds a precedence rule (a Reject row blocks the deletion before any Cascade applies) and states the bone-to-node relation (the node holding the Skeleton);
+    components.md section 2 Skeleton row; commands-node.md node.delete step 3 lists R08, R09, R10 and R26; AC-DATA-030.3 extended.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-010
+  documents:
+  - data-model/identity.md
+  - data-model/serialization.md
+  description: identity.md section 4 says the JSON form of ReplicaId is a decimal string. serialization.md section 6 says ReplicaId and u64 counters are a decimal string only above 2^53 - 1 and a JSON number
+    otherwise. Both are normative and they give different JSON for the same value.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Choose one rule and state it identically in identity.md section 4 and in the serialization.md section 6 table, and add a test vector for a replica value below 2^53.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: identity.md section 4 now cites the serialization.md section 6 rule (number up to 2^53-1, decimal string above); serialization.md section 6 table gives test vectors; recorded in ADR-0212.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-011
+  documents:
+  - data-model/validation.md
+  - data-model/asset-node.md
+  - geometry/vectors-transform.md
+  description: geometry/vectors-transform.md (Transform validity, around line 72) also requires that every translation component satisfies |t_i| <= 1e6. INV-DATA-008, REQ-DATA-013 and AC-DATA-013.1 accept
+    every finite translation, so DATA accepts transforms that GEO rejects, and TEST-DATA-013 would pass where GEO does not.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Add the GEO translation bound to INV-DATA-008, REQ-DATA-013 and AC-DATA-013.1, name its constant in limits.md, and give it a reason in err:validate.invalid_transform, or cite the
+    GEO validator as the single rule.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'GEO limits adopted exactly (ADR-0213): limits.md adds MAX_SCALE 1e8, MAX_TRANSLATION_M 1e6, ROTATION_TOLERANCE 1e-12 and sets MIN_SCALE 1e-8; validation.md INV-DATA-008; asset-node.md
+    REQ-DATA-013 and AC-DATA-013.1; errors.md TransformIssue adds ScaleTooLarge and TranslationTooLarge.'
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-012
+  documents:
+  - data-model/project-document.md
+  - architecture/contracts.md
+  description: contracts section 3 places open documents in the session layer and places only undoable authored content in the project layer. project-document.md section 1 puts open_projects, which is session
+    state and explicitly outside revisions (section 1.2), inside ProjectState, the project layer. It also puts asset_index, a derived index, in the project layer, while contracts section 3 says derived
+    data lives in the derived layer. Both placements contradict the layer table.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Move open_projects to SessionState and the asset index to a derived or session index as contracts section 3 requires, or record an ADR that amends section 3 and cite it. Update INV-DATA-024
+    and INV-DATA-030 and project-document section 1.1 to match.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: project-document.md section 1 keeps only projects and id_counters in ProjectState; the open set moves to SessionState (section 1.2, ARCH gate), and the asset index becomes the derived
+    AssetLocator (section 1.3) cached in DerivedStore (ADR-0210); validation.md INV-DATA-024 and INV-DATA-030 rewritten; data-model/_interfaces.md lists the ARCH and PER consumes.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-013
+  documents:
+  - data-model/project-document.md
+  description: project-document.md section 1.1 says asset_index is rebuilt from projects after every load and undo, and section 1.3 says every transition that adds, deletes, duplicates, imports or moves
+    an asset updates it in the same pure step. Both can hold, but an implementer cannot tell whether undo must rebuild or patch the index, and the two strategies have different costs for up to 4,096 assets
+    per document.
+  severity: low
+  subsystem: DATA
+  required_resolution: State one maintenance strategy for undo and for load, give its complexity bound, and cite it in AC-DATA-029.5.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'project-document.md section 1.3 states one strategy: the AssetLocator is never patched; it is rebuilt by build_asset_locator (O(A log A)) when its ContentHash key differs, which
+    covers load, undo and redo; AC-DATA-029.5 cites it.'
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-014
+  documents:
+  - data-model/identity.md
+  - data-model/tests.md
+  description: AC-DATA-001.4 has Verification exhaustive over 1,000,000 random 16-byte patterns. TEST-DATA-001 says exhaustive checking is infeasible and samples 2^20 boundary patterns. Exhaustive checking
+    over 2^128 values is impossible, so the AC Verification field and its sample size disagree with the test.
+  severity: low
+  subsystem: DATA
+  required_resolution: Change AC-DATA-001.4 to property verification with the stated sample size, and align TEST-DATA-001 with that AC.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: AC-DATA-001.4 in identity.md is now verification property with 1,000,000 uniform and 1,000,000 boundary samples; tests.md TEST-DATA-001 method aligned.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-015
+  documents:
+  - data-model/tests.md
+  - data-model/validation.md
+  description: INV-DATA-013, INV-DATA-022, INV-DATA-028, INV-DATA-029 and INV-DATA-030 are not named by any TEST-DATA entry. validation.md section 4 places them in the validation order, but no test verifies
+    them. INV-DATA-029 is also the rule that DEF-DATA-R1-004 shows is not sufficient for derived ids.
+  severity: medium
+  subsystem: DATA
+  required_resolution: 'Add TEST-DATA entries, or extend existing ones, so that every INV-DATA rule has a verifying test, and add an acceptance criterion for each rule that has none. Confirm r1: INV-DATA-030
+    (open set is a subset of the projects) is named by no TEST-DATA entry in data-model/tests.md. validation.md says only that it is checked by an unnamed ARCH gate test, and TEST-DATA-036 to TEST-DATA-040
+    cover INV-DATA-013, 022, 028, 029 and 032 only. Add a TEST-DATA entry for INV-DATA-030, or name the ARCH test identifier that verifies it.'
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'spec/data-model/validation.md section 4: the coverage paragraph names TEST-DATA-001 to TEST-DATA-043, INV-DATA-030 is named by
+
+    TEST-DATA-042 (new in spec/data-model/tests.md), and every INV-DATA rule (INV-DATA-001 to INV-DATA-032) appears in at least one
+
+    TEST-DATA entry of tests.md. TEST-DATA-043 (ADR-0216 stored forms) is added to tests.md.'
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-016
+  documents:
+  - data-model/prefixes.md
+  - data-model/components.md
+  - data-model/identity.md
+  description: 'components.md section 1 and ADR-0203 say component payloads are not identified entities, and identity.md section 6 says non-entity types implement no IdKind. prefixes.md still gives IdKind
+    rows to payload or value types that no stored id names: skl (Skeleton, described as payload of a Skeleton component), phb (PhysicsBody), ard (ArtDirection, held as a value in Project and Document),
+    and cpt and ikc. Those rows contradict the "no id of its own" rule and the table is not a bijection with the entities actually stored (INV-DATA-002).'
+  severity: medium
+  subsystem: DATA
+  required_resolution: For each of skl, phb, ard, cpt and ikc, decide whether it is an entity with a stored id (then state where it is stored and how it is referenced) or a payload (then remove its IdKind
+    row and prefix). Keep INV-DATA-002 and the table consistent with that decision.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: prefixes.md removes the rows for skl, phb, ard, cpt and ikc, and lists those types as payload or value types in the non-entity list; INV-DATA-002 table is now a bijection with the
+    stored entities.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-017
+  documents:
+  - data-model/serialization.md
+  - persistence/object-model.md
+  description: 'serialization.md section 4 defines ObjectKind::Document as one Document value with assets included, and ObjectKind::Asset (kind 4) as a separate object so that PER can share unchanged assets
+    between revisions. Both cannot hold: if assets are encoded inside documents they cannot be shared, and if they are separate objects the Document comment is false. object-model.md refers to documents
+    only through ObjectRef<Document>.'
+  severity: medium
+  subsystem: DATA
+  required_resolution: State whether a Document object embeds its assets or references Asset objects by ObjectRef, fix the Document and Asset ObjectKind comments, and make PER object-model.md describe the
+    same object tree.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'serialization.md section 4: ObjectKind::Document embeds its assets; ObjectKind::Asset is removed and kind 4 is reserved (ADR-0211); references.md section 6 already states revisions
+    store whole documents; PER consumer listed in data-model/_interfaces.md.'
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-018
+  documents:
+  - data-model/operations.md
+  description: qry:asset.list has Result Vec<AssetSummary>, but AssetSummary is defined nowhere in the specification. Its fields and JSON form are therefore unspecified, and the MCP and CLI output contract
+    for the query cannot be generated as REQ-DATA-034 AC-DATA-034.3 requires.
+  severity: low
+  subsystem: DATA
+  required_resolution: Define AssetSummary as a DATA type with its fields, JSON form and an acceptance criterion, or name an existing type that it equals.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: operations.md section 3 adds type:AssetSummary with its fields and JSON form; qry:asset.list result refers to it; AC-DATA-033.3 added.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-019
+  documents:
+  - data-model/project-document.md
+  - data-model/limits.md
+  - data-model/errors.md
+  - data-model/validation.md
+  description: DocumentMetadata::description has a byte bound (MAX_DOC_DESCRIPTION_BYTES), an NFC rule and a control-character rule. limits.md names INV-DATA-006 as its error, which is an invariant and
+    not a code, and errors.md has no code for a description failure. No DATA command in commands-*.md sets description, and the PER document commands that could set it do not name a code either.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Add a description error code (or a new field value of err:validate.invalid_name), list it in errors.md, name it in limits.md and in the PER command that sets description, and add
+    an acceptance criterion for the too-long and control-character cases.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: errors.md NameField adds Description and the invalid_name row covers description too_long, not_nfc and control_character; limits.md MAX_DOC_DESCRIPTION_BYTES names err:validate.invalid_name;
+    errors.md section 2.2 names the code for the PER command that writes the description.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-020
+  documents:
+  - architecture/contracts.md
+  - data-model/index.md
+  - data-model/_interfaces.md
+  - data-model/identity.md
+  description: contracts.md section 1 now says the functional core is authored as Noema definitions and emitted as Rust and WGSL (ADR-0015). Every DATA type is specified as a hand-written Rust block (for
+    example project-document.md, components.md, identity.md). DATA does not say whether those blocks are normative, are generated from Noema sources, or both, and does not describe how a Noema definition
+    maps onto the eidovra-data crate. The implementation path for the data model is therefore undefined.
+  severity: medium
+  subsystem: DATA
+  required_resolution: State in data-model/index.md which artefact is normative for each DATA type (the Rust block, the Noema source, or the generated Rust), name the Noema source location if one exists,
+    and add a rule that the generated code must match the block.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: data-model/index.md section 12.1 states that the type blocks are normative and that any Noema generator must reproduce them exactly; derived artefacts are not normative.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-021
+  documents:
+  - data-model/asset-node.md
+  - data-model/components.md
+  - data-model/operations.md
+  description: components.md section 3 and asset-node.md section 5 say that inserting a stored node with provenance Generated or Override fails with err:component.invalid_payload. No DATA command accepts
+    a provenance value (node.create always writes Authored, and Provenance is not settable), so the rule has no reachable path. The owner of the rule (which command or decode path would trigger it) is not
+    stated.
+  severity: low
+  subsystem: DATA
+  required_resolution: Name the decode or command path that can insert a stored node with a non-storable provenance, and its error code, or delete the rule and rely on INV-DATA-007 and INV-DATA-014 alone.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: asset-node.md section 5 stored-provenance row states the only reachable path (decode, err:validate.decode_failed) because no command can write another provenance (node.create and
+    asset.duplicate write Authored; component add and set refuse the Provenance key).
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DATA-R1-022
+  documents:
+  - data-model/asset-node.md
+  description: The world_transforms algorithm in asset-node.md section 4.1 step 2 returns err:node.cycle when a node is reached a second time. A node with two parents is not a cycle, and a stored tree that
+    violates INV-DATA-004 is not a cycle either, so the code and the detail node are wrong for that case.
+  severity: low
+  subsystem: DATA
+  required_resolution: Return a distinct error (or a validation issue under INV-DATA-004) for a node reached twice, and state the detail keys, so that err:node.cycle is returned only for a real cycle.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'asset-node.md section 4.1 rewritten with Enter and Exit items and an on-path set: err:node.cycle only for a real cycle, new err:node.multiple_parents (errors.md section 2) for a
+    node reached twice; AC-DATA-035.2 added.'
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DOM-R1-001
+  documents:
+  - domain/examples.md
+  - data-model/serialization.md
+  description: The worked examples are not concrete data. Ids are written as ast_…QUADRUPED, nod_…QRT_ROOT, doc_CREATURES and similar, which are not 30-byte Crockford ids. Payloads are written as strings
+    such as "<RIG Skeleton payload>", "<GEO Geometry payload>" and "<ENV ScatterRule payload>", which are not the JSON form of any Component or ENV value. AC-DOM-010.1 and TEST-DOM-010 require building
+    these documents with valid owner payloads and validating them, which cannot be done from the text.
+  severity: high
+  subsystem: DOM
+  required_resolution: 'Replace every placeholder with a valid id and a complete JSON payload for each owner type, using the owners concrete field lists, so that the quadruped, tree and forest examples
+    can be decoded and validated as written; or move the full data to a fixture file that TEST-DOM-010 loads, and reference it. Confirm r1: placeholders and omissions remain. domain/examples.md section
+    2.1 omits the other quadruped nodes (lines 111 and 112), section 2.2 omits every owner component so the owner payloads are not written, and section 4.2 gives the Scene value with no JSON form, deferring
+    its fields to ENV. The fixture file that the required resolution allows as an alternative does not exist, so the examples cannot be built and validated as written. [R3: not handled]'
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'spec/domain/examples.md rewritten: section 0 (conventions, enum JSON rule, art direction cited by name), section 0.1 (authored id
+
+    table, counter 4 dropped, row mat_0000000000000G00000000000P added for counter 22), section 0.2 (library values the examples name, with
+
+    owners), section 2.1 (doc_CREATURES complete as JSON with ast_0000000000000G000000000005 embedded, every field of Document present),
+
+    section 3.1 (doc_TREES complete JSON), section 4.1 (SceneObject JSON), section 4.2 (doc_FOREST complete JSON with the Scene, its
+
+    terrain and every ENV-owned value in the JSON form of serialization.md section 6), section 4.3 (form of the ENV values), section 5
+
+    (AC-DOM-010.1 states the validation as written). The owner component payloads (Skeleton, Geometry, PixelSurface, MaterialRef,
+
+    SkinWeights, AnimationBinding) are not restated, by design: DOM does not define owner types, and section 2.2 lists the keys and owners.
+
+    Every document of section 2 to 4 now decodes under deny_unknown_fields with no placeholder. domain/tests.md TEST-DOM-010 Method and
+
+    domain/_interfaces.md ENV and RIG rows are aligned. Library values gen_..N and mat_..P are named by id (section 0.2), and their owners
+
+    are raised (DEF-SYN-R4-332, DEF-ART-R4-331).'
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DOM-R1-002
+  documents:
+  - domain/examples.md
+  - environments/model-scene.md
+  - synthesis/instances-and-versioning.md
+  - data-model/serialization.md
+  description: The example field names do not match the owners definitions. The forest scene uses sob objects with an asset field, but SceneObject has content of type ObjectContent (Asset with asset, clip
+    and time), and also name, ground_snap, ground_offset_m, seed, visible, band_override, collider and interactive, none of which the example gives. The scene uses terrain and scatter, but Scene has terrains,
+    scatter_rules, extent and seed. The generator instance uses definition, parameters and root_asset, but GeneratorInstance has generator, version, overrides, seed and label. serialization.md section 6
+    rejects unknown and missing fields, so the examples fail to decode as written.
+  severity: high
+  subsystem: DOM
+  required_resolution: 'Rewrite the examples in section 3 and section 4 using the exact field lists of Scene, SceneObject, ObjectContent and GeneratorInstance (with their required fields), so that every
+    example decodes under deny_unknown_fields and no missing field. Confirm r1: section 4.2 still gives the Scene value only by its id, name and object placements, with no JSON and with its ENV-owned fields
+    deferred, so the Scene example does not decode under deny_unknown_fields with no missing field as the required resolution demands. The field names in sections 3.1 and 4.1 now match the owner types,
+    but the Scene example is not complete. [R3: not handled]'
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'spec/domain/examples.md section 3.1: GeneratorInstance fields are id, generator, version, overrides, seed, label, as in
+
+    synthesis/instances-and-versioning.md section 3. Section 4.1: SceneObject fields are id, name, kind, transform, ground_snap,
+
+    ground_offset_m, seed, visible, band_override, collider, interactive (kind is SceneObjectKind::Placement(ObjectContent), not content).
+
+    Section 4.2: Scene fields are id, name, extent, seed, terrains, biomes, scatter_rules, objects, object_order, overrides, climate,
+
+    atmosphere, layers, chunking, lod, wind, each present with its value, so no field is missing and none is unknown
+
+    (environments/model-scene.md section 3, type:Scene). The Scene is no longer given by id only.'
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DOM-R1-003
+  documents:
+  - domain/examples.md
+  - data-model/identity.md
+  - geometry/vectors-transform.md
+  description: The forest example gives the rotation [0, 0.3826834, 0, 0.9238795] for sob_…OAK_A. Its squared length minus one is about -8.5e-8 (length about 0.99999996), but the GEO and DATA unit-quaternion
+    tolerance is 1e-12 (INV-DATA-008). The example is therefore rejected by the validator it is meant to pass.
+  severity: high
+  subsystem: DOM
+  required_resolution: Give the rotation as an exact unit quaternion to full f64 precision (for example from a stated yaw using libm-computed components, written with enough digits that the length is within
+    1e-12), and state the computation so the value is reproducible.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: domain/examples.md section 4.1 uses the yaw quaternion (0, sin(pi/8), 0, cos(pi/8)) with 0.3826834323650898 and 0.9238795325112867, whose length is within 1e-15 of 1.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DOM-R1-004
+  documents:
+  - domain/examples.md
+  - domain/lifecycle.md
+  description: examples.md section 3 says that every node of the effective tree has provenance generated (INV-DATA-007), but the same block lists the root nod_…OAK_ROOT with provenance authored. The effective-tree
+    derived ids are also written with placeholders (node_path "…trunk", ids nod_…D_TRUNK0), so AC-DOM-010.3 cannot be checked against them.
+  severity: medium
+  subsystem: DOM
+  required_resolution: Correct the sentence to say that generated nodes have provenance generated and the root stays authored, and give the concrete node_path and derived id values so that the derived ids
+    can be recomputed by Id::derived.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: domain/examples.md section 2.1 and section 3.2 state that the root stays authored and generated nodes have provenance generated; section 3.2 writes each DerivationKey in full and
+    gives Id::derived as the derived id.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DOM-R1-005
+  documents:
+  - domain/examples.md
+  - domain/tests.md
+  - data-model/index.md
+  description: examples.md section 1 lists nine document kinds and omits Mixed. DATA DocumentKind has ten variants (AC-DATA-008.1 says 10). AC-DOM-010.2 and TEST-DOM-010 say nine kinds. The Environment
+    row also says the root has no components while its tag column names category.environment on the root.
+  severity: medium
+  subsystem: DOM
+  required_resolution: Make the kind table list all ten DocumentKind variants, change AC-DOM-010.2 and TEST-DOM-010 to ten, and resolve the Environment row so the root tag and the no-component statement
+    agree.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: domain/examples.md section 1 table lists all ten DocumentKind variants including Mixed; the Environment row has no root tag; AC-DOM-010.2 and TEST-DOM-010 now say ten kinds.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DOM-R1-006
+  documents:
+  - domain/lifecycle.md
+  - domain/tests.md
+  description: AC-DOM-001.1 and TEST-DOM-001 enumerate a ContentCategory type with seven variants, but ContentCategory is defined nowhere in the specification (grep finds it only in these two DOM files).
+    The closed classification test therefore has no type to test.
+  severity: medium
+  subsystem: DOM
+  required_resolution: Define ContentCategory in domain/lifecycle.md as a Rust enum with its seven variants, its layer, identity-kind and invalidation-rule functions, and the owner of the type, or cite
+    the contracts section 3 table as the defining source with the enum declared by its owner.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: domain/lifecycle.md section 1.1 defines ContentCategory as a seven-variant Rust enum with layer, identity_kind and invalidation functions (LayerOfCategory, IdentityKind, InvalidationRule);
+    domain/tests.md TEST-DOM-001 compares them row by row.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DOM-R1-007
+  documents:
+  - domain/lifecycle.md
+  description: Category C5 (simulation state) names its live identity as run id plus step index, and recorded runs as a content hash. No specification defines a run id type or its owner (a search of the
+    whole spec finds the term only in lifecycle.md, verification and one ADR). The identity column therefore cannot be implemented.
+  severity: medium
+  subsystem: DOM
+  required_resolution: Name the owner of the run identifier (PHY, ANI or DATA prefix table), define its type, text form and allocation, and state how the step index is combined with it in the live state.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'domain/lifecycle.md section 1.2: the live run is keyed by (Id<SimRecording>, StepIndex) and a recorded run by its ContentHash; SimRecording is PHY (contracts section 9.2, prefix
+    srn in DATA prefixes.md); owner recorded in domain/_interfaces.md.'
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DOM-R1-008
+  documents:
+  - domain/concepts.md
+  - data-model/components.md
+  - glossary.md
+  description: 'The term asset is defined twice: term:asset in data-model/components.md section 7 and term:asset-concept in domain/concepts.md section 1. spec/README.md requires every term to have one authoritative
+    definition.'
+  severity: low
+  subsystem: DOM
+  required_resolution: Keep one definition under one term identifier (the DATA definition, which owns the type) and make the concepts file reference it.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: domain/concepts.md section 1 no longer defines an asset term; it refers to term:asset in data-model/components.md section 7 (term:asset-concept removed).
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-DOM-R1-009
+  documents:
+  - domain/concepts.md
+  description: AC-DOM-011.2 requires at most 2 * ceil(log2 n) + 2 key comparisons per asset_index lookup, counted by a counting comparator. The index is an OrdMap whose comparison count is not specified
+    in the spec (imbl is named only in ADR-0009), so the bound is not a property of a stated structure and the counting hook is an implementation decision the spec does not make.
+  severity: low
+  subsystem: DOM
+  required_resolution: State the data structure and its lookup comparison bound (or change the acceptance criterion to a timing bound under PERF), and name the counting hook the test uses.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: domain/concepts.md AC-DOM-011.2 bounds the locate lookup at floor(log2 n)+1 key comparisons on a sorted AssetLocator vector (project-document.md section 1.3), replacing the unstated
+    OrdMap bound.
+  resolved_by: fix-r1-data
+  reviewed_by: confirm-r1-data
+- id: DEF-PER-R1-001
+  documents:
+  - persistence/object-model.md
+  - data-model/project-document.md
+  - data-model/serialization.md
+  description: project-document.md section 1.1 says id_counters is encoded in the ProjectRoot object (ObjectKind::ProjectRoot, PER layout). PER object-model.md defines ProjectRoot as { id, scope, documents
+    } only, with no id_counters field, and no PER object holds the state-wide counters. The authored-id counters are therefore not persisted, so after a save and reopen an allocation can reuse an id that
+    an earlier session created, which breaks REQ-DATA-001 (never reused) and INV-DATA-027.
+  severity: critical
+  subsystem: PER
+  required_resolution: Add the counter map (or a state-level root object that holds it) to the persisted layout in object-model.md, state which object holds it and how it is restored on open, and add an
+    acceptance criterion that an id allocated before save is not reissued after reopen.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'persistence/object-model.md §3.1 cites ADR-0866: ProjectRoot is {id, scope, documents, branches, id_counters}; the counter map is held in the root. ADR-0866 amends ADR-0861 clause
+    3. data-model/project-document.md §1.1 still differs and is raised as DEF-DATA-R2-732. The duplicate id of this entry in r1-data.yaml is for the coordinator to renumber.'
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-RAS-R1-001
+  documents:
+  - data-model/components.md
+  - data-model/_interfaces.md
+  - geometry/_interfaces.md
+  - geometry/surface.md
+  - raster/index.md
+  description: Component::Surface carries PixelSurface, which DATA says RAS owns (_interfaces.md Consumes, R12). No RAS document defines the type; raster/ mentions it only in index and palette prose. geometry/surface.md
+    and geometry/_interfaces.md item 3 also leave open whether PixelSurface stores its own texel counts or takes them from GEO SurfaceParam::texel_counts, which is a decision for RAS and REN. The Surface
+    component cannot be encoded until this is defined.
+  severity: high
+  subsystem: RAS
+  required_resolution: Define PixelSurface as a RAS type (fields, optional sprite reference, validation rule ids), decide that its counts come from GEO texel_counts (or state the alternative), and cite
+    the owner definition from data-model/components.md.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'New file raster/pixel-surface.md defines type:PixelSurface (Owner RAS; one field sprite: Option<Id<Sprite>>, same-document rule), with REQ-RAS-090 (AC-RAS-090.1 field set, AC-RAS-090.2
+    texel counts from GEO), REQ-RAS-091 (AC-RAS-091.1 dangling and cross-document references), INV-RAS-090. Decision: PixelSurface stores no texel count; NU and NV come from GEO SurfaceParam::texel_counts(pixels_per_metre)
+    (geometry/surface.md REQ-GEO-072), per rulings-r1 R5.10. Owner cited: data-model/components.md section 2, row Surface, and data-model/references.md R12. Also raster/_interfaces.md (Provides type list,
+    new paragraph on PixelSurface, Consumes rows for DATA Surface and GEO texel_counts) and raster/index.md (file table, section 20 table).'
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-ART-R1-029
+  documents:
+  - data-model/components.md
+  - data-model/references.md
+  - data-model/_interfaces.md
+  - export/rig-physics-scene.md
+  description: 'Component::MaterialRef carries MaterialRef, which DATA assigns to ART (_interfaces.md: MaterialRef payload struct with material: Id<Material>; R05 and R22). No ART document defines the MaterialRef
+    type; export/rig-physics-scene.md defines a different type, MaterialRefDecl, for the same purpose. The payload type of a closed component variant is therefore undefined and two candidate definitions
+    exist.'
+  severity: high
+  subsystem: ART
+  required_resolution: Define MaterialRef in rendering/art-direction as the payload of the MaterialRef component (with its fields and validation rule ids), and state whether MaterialRefDecl in the export
+    is derived from it or is a separate type.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'materials-patterns.md: type:MaterialRef (owner ART) with field material: Id<Material> and validation rule AC-ART-032.1 (target in the project library, ramp exists); cmd:material.assign
+    writes Component::MaterialRef (commands-material.md). The export''s MaterialRefDecl is stated as derived from MaterialRef and Material (name) and flat_colour (colour), not a separate ART type (materials-patterns.md
+    section MaterialRef; ADR-0427 decision 3). requirements-materials.md REQ-ART-032 with AC-ART-032.1 and AC-ART-032.2. The EXP side is raised as DEF-EXP-R2-341.'
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ASE-R1-047
+  documents:
+  - editor/pixel-editor/brushes.md
+  - rendering/art-direction/materials-patterns.md
+  - architecture/contracts.md
+  - data-model/project-document.md
+  description: 'Pattern is defined twice: type:Pattern in editor/pixel-editor/brushes.md (section line 118) and type:Pattern in rendering/art-direction/materials-patterns.md (line 105). contracts section 9.2
+    assigns Pattern to ART, and DATA Libraries::patterns holds OrdMap<Id<Pattern>, Pattern> under prefix pat. Two owners and two definitions of one library type give DATA no single payload to encode.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: Remove the ASE definition and reference the ART Pattern from brushes.md, or record an ADR that moves ownership of the type to ASE and update contracts section 9.2 and the prefix table
+    to match.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: editor/pixel-editor/brushes.md no longer defines type:Pattern; the brush copy buffer is type:BrushImage (section 2). The only type:Pattern definition in the spec is rendering/art-direction/materials-patterns.md
+    (ART, line 140), which DATA's Libraries::patterns uses. The keeper rule of rulings-r1 R6.6 is applied.
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-REN-R1-003
+  documents:
+  - rendering/camera.md
+  - data-model/references.md
+  - data-model/project-document.md
+  description: 'rendering/camera.md section 5 defines RenderBinding with camera: Camera stored inline. DATA declares Document::cameras (OrdMap<Id<Camera>, Camera>) and row R15, a RenderBinding camera reference
+    of type Id-Camera with Reject deletion. One field cannot be both an inline value and an id that the reference table checks, so the binding cannot be validated or encoded as both specifications say.'
+  severity: high
+  subsystem: REN
+  required_resolution: Choose one representation. If the binding references a camera, change the field to Id<Camera> and keep R15 and Document::cameras; if the camera is inline, remove Document::cameras
+    and R15 and state that the camera is not shared. Update rendering/camera.md and references.md together.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'rendering/camera.md section 5: the camera is inline in RenderBinding (contracts section 3.1 has no camera table; rulings R4.5 and ADR-0417 with no camera or light rows in Document).
+    Sprite references are Reject, asset references Cascade on delete (rendering/camera.md section 5 policy table). rendering/_interfaces.md Requests asks DATA to withdraw Document::cameras, row R15 and
+    the lights table (DEF-DATA-R2-310, DEF-DATA-R2-312). Duplicate DEF-REN-R1-003 id in data/r1-data.yaml is for the coordinator to renumber.'
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-004
+  documents:
+  - rendering/camera.md
+  - data-model/references.md
+  description: camera.md section 5 says that deleting a referenced asset, clip or sprite removes the binding by cascade. DATA row R14 declares RenderBinding::sprite with deletion policy Reject, so deleting
+    a sprite that a binding uses is refused in DATA and cascades in REN. The text also names a clip, but RenderBinding has no clip field, and DATA row R16 is conditional on REN declaring one.
+  severity: high
+  subsystem: REN
+  required_resolution: Make camera.md and references.md agree on the sprite policy (Reject, as R14 states, or a Cascade row), state whether a binding has a clip field, and if it does declare it with a row,
+    otherwise remove the clip cascade from camera.md section 5.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'rendering/camera.md section 5 and rendering/_interfaces.md Consumes (DATA rows): clip and scene references inside RenderSource are Reject; the sprite is Reject; the asset cascades.
+    Reference rows requested from DATA as DEF-DATA-R2-312. RenderBinding.detached_frames: OrdSet<u32> added (REN-1, camera.md section 3 undo text covers bake.raster_detach).'
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-005
+  documents:
+  - data-model/components.md
+  - data-model/serialization.md
+  - rendering/_interfaces.md
+  description: Component::RenderLayer carries a RenderLayer payload that DATA assigns to REN, but no REN document defines the type (grep of the whole spec finds RenderLayer only in data-model and domain
+    files). The component variant index and the encoding of the RenderLayer key cannot be completed.
+  severity: medium
+  subsystem: REN
+  required_resolution: Define RenderLayer in REN (its fields, validation rule ids and the depth and occlusion rules named in components.md section 2), and cite it from data-model/components.md.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'rendering/composition.md section 4 defines type:RenderLayer { order: u16 (0..=1023), casts_shadow: bool, receives_shadow: bool } with Default, and section 5 errors err:render.invalid_layer.
+    rendering/_interfaces.md Requests asks DATA to declare it in components.md section 2 (DEF-DATA-R2-311). Duplicate DEF-REN-R1-005 id in data/r1-data.yaml is for the coordinator to renumber.'
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-GRM-R1-001
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  - data-model/identity.md
+  - data-model/limits.md
+  description: fauna/01-plan-model.md section 2.1 defines a semantic key as one to twelve dot-separated local keys of [a-z][a-z0-9_]{0,31} (no hyphen, leading letter, left and right excluded as local keys)
+    with at most 128 bytes. identity.md section 3.2 and limits.md MAX_SEMANTIC_KEY_BYTES give a grammar of 1 to 64 bytes, first character [a-z0-9], then [a-z0-9._-]. DATA requires that GRM SemanticKey use
+    the identity.md grammar (_interfaces.md Consumes), so the two specifications define different sets of valid DerivationKey.semantic_key values.
+  severity: high
+  subsystem: GRM
+  required_resolution: Make the GRM grammar and its byte bound identical to identity.md section 3.2, or change identity.md and limits.md to the GRM grammar, through one agreed rule. Update the GRM SemanticKey
+    constructor and its error codes to match.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: SemanticKey is no longer defined in GRM. The type:SemanticKey heading in synthesis/grammars/fauna/01-plan-model.md was removed (ruling R3.4, owner SYN); the grammar used is the one
+    of data-model/identity.md section 3.2 (1 to 64 bytes, first character [a-z0-9]). 01 section 2.1 adds the paragraph 'Grammar of the type (ADR-0299)' and sets the bound to 64 bytes in the semantic key
+    syntax, the element rule and REQ-GRM-008; 08 section 2 row err:grm.plan_key_syntax and 08 section 3 row 'Semantic key' use 64 bytes and the identity grammar; 01 section 3.4 ExpandedSegment.key comment
+    updated. New decision ADR-0299 (decisions/ADR-0299.md). TEST-GRM-100 (10-verification.md) gains a 64 and 65 byte case.
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-RIG-R1-001
+  documents:
+  - rigging/data-structures.md
+  - architecture/contracts.md
+  - data-model/_interfaces.md
+  description: contracts section 9.2 lists BoneId among RIG types, and data-model/_interfaces.md says BoneId is an alias of Id<Bone>. rigging/data-structures.md (line 22) states that Id<Bone> is the only
+    bone id type and that there is no BoneId. The two owner documents disagree on whether the name exists.
+  severity: low
+  subsystem: RIG
+  required_resolution: Remove BoneId from contracts section 9.2 and data-model/_interfaces.md, or define it as a type alias in rigging, and make all three documents use the same name.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: rigging/data-structures.md section 4.1 defines type:BoneId as the alias pub type BoneId = Id<Bone> and says there is no second bone id type; the conventions list of section 0 states
+    the same. rigging/_interfaces.md Provides lists type:BoneId as an alias of Id<Bone>, matching data-model/_interfaces.md. contracts section 9.2 still lists BoneId, which the alias satisfies (CI-RIG-07).
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-EXP-R1-001
+  documents:
+  - export/_interfaces.md
+  - data-model/errors.md
+  description: export/_interfaces.md names the error code err:validate.dangling_reference for profiles that reference deleted sources. DATA defines err:validate.reference_dangling (errors.md section 2)
+    and does not define dangling_reference. An export implementer would look for a code that does not exist.
+  severity: low
+  subsystem: EXP
+  required_resolution: Replace err:validate.dangling_reference with err:validate.reference_dangling in export/_interfaces.md, or state where the other code is defined.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: export/_interfaces.md Consumes table row DATA and Undefined identifiers table now cite err:validate.reference_dangling (data-model/errors.md section 2), the DATA code, instead of
+    err:validate.dangling_reference. export/runtime-format.md section 9 (load rules) cites err:validate.reference_dangling. The name dangling_reference no longer appears in spec/export/.
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-ARCH-R1-004
+  documents:
+  - architecture/commands.md
+  - architecture/effects-jobs.md
+  - data-model/operations.md
+  - data-model/_interfaces.md
+  description: DATA defines ValidateCommand as an uninhabited enum because the validate namespace has only queries (operations.md section 1.2), and contracts section 9.1 assigns validate to DATA. architecture/commands.md
+    line 39 still gives Command a Validate(ValidateCommand) variant, and the question was raised as DATA contract issue 2 with no decision recorded. The Command enum shape the rest of the specification
+    relies on is therefore not settled.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Decide either that Command has no Validate variant (validate is query-only, reached through QueryRequest) or that validate has a command, and update commands.md section 1, contracts
+    section 4 and data-model/operations.md section 1.2 to match.
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: 'architecture/commands.md §1.2: validate is a query-only namespace; ValidateCommand is uninhabited and Command::Validate exists as the one-variant-per-namespace rule requires, matching
+    data-model operations.md §1.2.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-005
+  documents:
+  - architecture/contracts.md
+  - data-model/identity.md
+  description: 'contracts section 6.1 writes the derived id as BLAKE3(derive_key("eidovra.derived-id.v1"), canonical_encoding(DerivationKey)) and takes the low 127 bits. data-model/identity.md section 3.1
+    fixes a different construction: K is blake3::derive_key with empty key material, and the digest is blake3::keyed_hash(K, canonical bytes). Two readers can implement two different ids, and the conformance
+    vectors (TEST-DATA-003) depend on which one is chosen. This is DATA contract issue 1, which has no recorded resolution.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Record the exact derived-id construction in contracts section 6.1 (or in an ADR cited there) and make it identical to identity.md section 3.1, then state the conformance vector source.
+    [R3: The ARCH documents now use derive-key mode, but data-model/identity.md section 3.1 still defines the derived id with a keyed hash, so the two specifications still disagree. Blocked on DEF-DATA-R3-120,
+    which is open. Reopened until identity.md matches contracts section 6.1.] [R4: contracts.md section 6.1 still gives the derived-id construction without the entity prefix and cites no ADR, so the required
+    citation of ADR-0145 (or ADR-0214) from section 6.1 is missing; the contracts edit is DEF-ARCH-R4-325, open. identity.md 3.1 now matches ADR-0145.] [R5: contracts.md section 6.1 still gives the derived-id
+    construction without the entity prefix and cites no ADR (text unchanged, lines 230-232), so ADR-0145 is not cited. The evidence also cites ADR-0144 item 3, which is about AppState and the host snapshot
+    and does not state the construction.] [R6: contracts.md section 6.1 (lines 230-232) is unchanged: it still gives the derived-id construction without the three-byte entity prefix and cites no ADR. The
+    routing requires section 6.1 to cite ADR-0145 (or to record the construction), and ADR-0146 item 13(c) states that it cites ADR-0145, which is false of the binding text. ADR-0145 and identity.md section
+    3.1 agree, but a literal reader of section 6.1 still builds a different id. Reopened until section 6.1 cites ADR-0145 (DEF-ARCH-R6-316).]'
+  raised_by: review-r1-data
+  status: resolved
+  resolution_evidence: contracts.md section 6.1 now states the derived-id construction with the entity prefix, citing ADR-0145 and identity.md section 3.1.
+  resolved_by: principal
+  reviewed_by: coordinator-check

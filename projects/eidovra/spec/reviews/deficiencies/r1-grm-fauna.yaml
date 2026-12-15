@@ -1,0 +1,863 @@
+- id: DEF-GRM-R1-557
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/06-other-families.md
+  - synthesis/grammars/fauna/07-fictional-anatomy.md
+  - synthesis/grammars/fauna/10-verification.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: 'Ordinals restart per parent copy but the semantic key does not include the parent ordinal, so distinct copies share (key, ordinal). 01 §2.2 builds key(c) = key(P) + ''.'' + s.key with no
+    ordinal of P, and 01 §3.5 counts the ordinal ''under the same parent copy''. Any child spec under a parent with count > 1 therefore yields several copies with identical (key, ordinal) and identical
+    DerivationKey. Examples: 07 §4 radial tentacles (five tentacles each with a link child: the five children share one key and ordinal 0); 06 §3.2 with leg_pairs = 3 (the three thorax.leg.right copies
+    each have a thorax.leg.right.shin, foot and IK chain at ordinal 0), which is the default insect and ref-insect-hexapod in 10 §2. This violates REQ-GRM-008, INV-GRM-003, contracts §6.3 (ordinal is the
+    index among siblings with the same key) and flora-env 01 §5.2, which numbers ordinals over the whole output and makes a duplicate (key, ordinal) an error err:grm.semantic_key_collision that 08 §2 does
+    not define. Bone names (03 §2.1), socket, collider and IK keys inherit the duplicates although 03 §9 item 2 and export/rig-physics-scene.md (name unique within the asset) require uniqueness. TEST-GRM-013
+    would fail on ref-insect-hexapod.'
+  severity: critical
+  subsystem: GRM
+  required_resolution: 'Make each copy''s (key, ordinal) unique: either number ordinals over the whole artifact set per semantic key in creation order, as flora-env 01 §5.2 does, or put the parent copy''s
+    ordinal into the key path. Update 01 §2.2, §3.5, REQ-GRM-009 and AC-GRM-009.1, INV-GRM-003, 02 §5, and 03 §2.1 and §9 item 2 (bone names), and add err:grm.semantic_key_collision to 08 §2 with a fixture
+    so the two areas share one rule. Confirm r1: TEST-GRM-013 (10 section 6) still asserts no duplicate (key, ordinal) pair, but the adopted copy identity (01 section 2.5, INV-GRM-003, AC-GRM-008.1) allows
+    equal (key, ordinal) under different parent copies; ref-insect-hexapod has three thorax.leg.right.shin copies with ordinal 0, so the test fails as written. Restate TEST-GRM-013 to check uniqueness of
+    the copy identity (ancestor path, key, ordinal). [R2 confirm: Region names and region order are still not unique under the adopted copy identity. 04 section 6 names each region key#ordinal and says
+    the name is unique because the semantic key and the ordinal are unique (INV-GRM-003); 02 section 1 RegionRecord.name and the sort of region_id by key bytes then ordinal, and AC-GRM-056.1, rely on the
+    same pair. Since 01 section 2.5 and TEST-GRM-013 now allow a repeated (key, ordinal) under different parent copies (ref-insect-hexapod has three thorax.leg.right.shin copies with ordinal 0), two regions
+    can share a name (EXP material name) and the sort has ties. Required: name and sort regions by the copy identity (for example the expansion index or the ancestor path), and correct the uniqueness sentence
+    of 04 section 6.] [R2 confirm: Flora side is consistent, but the defect is still in the fauna grammar and the entry is not removed. synthesis/grammars/fauna/01-plan-model.md section 2.2 (key(c) at line
+    351 and the ordinal rule at line 384), section 3.5 (line 506) and the requirement at line 696 still count ordinals under the same parent copy, so copies under one parent can still share (key, ordinal).
+    The fauna-side edits named in resolution_evidence are not made. Reopen until fauna 01 section 2.2, 3.5 and TEST-GRM-013 are restated.]'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'Copy identity (ancestor path, key, ordinal) is the single uniqueness rule and is stated in synthesis/grammars/fauna/01-plan-model.md section 2.2 (new paragraph: keys are per spec,
+    uniqueness is by copy identity, names use the expansion index), section 2.5 and section 3.5 (unchanged rule, now cross-referenced), REQ-GRM-009 and AC-GRM-009.1 (unchanged, consistent), INV-GRM-003
+    (unchanged). AC-GRM-002.1 in 01 section 6 now draws from random_plan of 10 section 3. synthesis/grammars/fauna/02-pipeline.md: RegionRecord gains expansion_index and its name is key#expansion_index;
+    StageRecord sort is (stage, key bytes, ancestor path, ordinal); section 3.2 reuse keys on (stage, copy identity) instead of (stage, key, ordinal). synthesis/grammars/fauna/04-surface.md section 6 (region
+    sort and name by expansion index, uniqueness sentence corrected), REQ-GRM-056 and AC-GRM-056.1 (strict sort, distinct names). synthesis/grammars/fauna/10-verification.md TEST-GRM-013 (already asserts
+    copy identity and allows repeated key and ordinal only under different ancestor paths) and TEST-GRM-057 (names distinct on ref-insect-hexapod). Bone names (03 section 2.1, 02 section 5.1) already use
+    the expansion index and are unchanged.'
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: confirm-r3-grm-fauna
+- id: DEF-GRM-R1-002
+  documents:
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/04-surface.md
+  - geometry/mesh3.md
+  - decisions/ADR-0303.md
+  description: 02 §2.3 closes each ring with k = sides duplicating k = 0 ('so the seam has duplicated vertices'), and 04 §5.3 declares every Body part a closed Solid tube. geometry/mesh3.md REQ-GEO-033
+    states that for a Solid a coincident pair across a seam produces boundary edges and fails REQ-GEO-032 (open_boundary). ADR-0303 says a seam vertex is welded once and carries a corner UV. As specified,
+    every Body part of every creature fails GEO's Solid validation, so no artifact set can pass commit validation. The vertex formula (rings + 1)(sides + 1) + 2 and the budgets of 08 §3 are built on these
+    duplicates.
+  severity: critical
+  subsystem: GRM
+  required_resolution: 'Weld the seam: one vertex per ring position with sides vertices per ring, and carry the wrapped v parameter per triangle corner as ADR-0303 prescribes. Restate the vertex and triangle
+    counts in 02 §2.3, 02 §4.1, 08 §3 and 04 §2.1, and correct the Solid claim of 04 §5.3 and the statements of REQ-GRM-050 and AC-GRM-050.1 accordingly.'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '02 2.3 welded seam: one vertex per ring position, vertex count (rings+1)*sides+2 (3 138 at maxima) in 02 2.3, 08 3 and 04 2.1; 04 5.3 Solid claim corrected'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-003
+  documents:
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/04-surface.md
+  - synthesis/grammars/fauna/05-mammal-families.md
+  description: The ground and contact definition is internally inconsistent. 03 §3 sets ground_y = min(tail.y - contact_radius) so the lowest contact edge is at y = 0. But 03 §7.2 says a Foot target 'lies
+    on the ground plane y = 0 by §3' while IkTarget.position is the leaf tail (one radius above ground when radius > 0), and 03 §7.3 sets ContactPoint.position = tail. AC-GRM-032.1 requires the minimum
+    y of Foot contact positions within 1e-12 m of 0, and AC-GRM-070.2 requires both humanoid feet at y = 0. Both fail whenever contact_radius > 0 (Paw pad, Hoof, Tip). The foot sphere of 03 §6 (centre (L,
+    -contact_radius, 0), radius contact_radius) and the Paw pad ellipsoid of 04 §5.2 (centre (0, -pad, 0), radii pad) both reach down to tail minus twice the radius, one radius below the ground rule, so
+    the contact geometry penetrates the ground plane.
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Choose one definition of a contact point (its position at the tail, or at the lowest point of its contact primitive). Make ground_y (03 §3), IkTarget (03 §7.2), ContactPoint (03
+    §7.3), the sphere of 03 §6, the pad ellipsoid of 04 §5.2, AC-GRM-032.1 and AC-GRM-070.2 agree, and state the tolerance that each check uses. Confirm r1: 03 section 3 states that the extremity geometry
+    of 04 section 5.2 has its lowest point at -contact_radius, but the Hoof frustum''s lowest point is at -height_m (height_m = 1.2 * foot_len_m, radius_m = 0.7 * leg_radius_m; at the defaults 0.060 m against
+    0.0224 m), so a Hoof foot penetrates the ground plane in ref-quadruped-hoof. Make the Hoof lowest point -radius_m (or tie height_m to radius_m) and correct the sentence in 03 section 3; the Tarsus shank
+    (radius 0.01 * L, contact radius 0) also reaches below the tail and must be stated or fixed. [R2 confirm: The claw frusta of two extremities have no axis in 04 section 5.2: the Paw claw is at the toe
+    tip and the Tarsus claw is at (claw_len_m, 0, z_i), and neither states its direction. The lowest point of a claw, and therefore the contact radius r_c of 04 section 5.4 for Paw and Tarsus, cannot be
+    derived from the table, so AC-GRM-055.1 (lowest vertex at tail.y - r_c within 1e-12 m) cannot be checked as written. Required: state the axis of every claw frustum (for example along +X from its base)
+    and confirm that the lowest point of each Paw and Tarsus variant equals the r_c of 04 section 5.4.]'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'One contact definition, fixed in synthesis/grammars/fauna/03-articulation.md section 3 and used throughout: the contact point is the leaf tail, its contact radius r_c is the depth
+    of the lowest point of the extremity below the tail, and ground_y = min(tail.y - r_c) over Foot leaves. Consistent with IkTarget (03 section 7.2), ContactPoint (03 section 7.3), the foot sphere (03
+    section 6), AC-GRM-032.1 and AC-GRM-070.2 (unchanged, now agreeing). Changed: synthesis/grammars/fauna/04-surface.md section 5.2 (claw frusta of Paw and Tarsus given their axis, +X from the base centre;
+    Hoof axis Y with lowest point (0, -height_m, 0); Tarsus claw tip radius stated), section 5.4 (Hoof r_c = height_m equals its lowest point; Tip r_c = radius_m equals the pole; Tarsus shank and claw lowest
+    points; statement that the lowest vertex of every Foot variant equals -r_c within 1e-12 m, AC-GRM-055.1), section 5.1 (sphere, ellipsoid and capsule rings fixed by ExplicitCounts so pole vertices are
+    part of the mesh). synthesis/grammars/fauna/10-verification.md TEST-GRM-056 checks the lowest vertex against -r_c.'
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: confirm-r3-grm-fauna
+- id: DEF-GRM-R1-004
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: 01 §3.2 says mirror pairs 'share length, profile and extremity, except for the asymmetry factor of §5.4', and 01 §5.4 applies the scale_jitter draws (indices 0 and 1) to every copy. But 01
+    §5.3 derives copy_seed from 'grm.copy.' + key without the ordinal, and 01 §2.2 makes the key of a mirrored copy include '.right' or '.left'. Right and left copies therefore draw different jitter values
+    for length and radii whenever scale_jitter > 0 (default 0.02), so mirror pairs are not equal. AC-GRM-004.1 ('equal magnitude when asymmetry = 0') and the stated pair-sharing rule are not tested.
+  severity: high
+  subsystem: GRM
+  required_resolution: Derive the jitter stream of a mirror pair from the pair key (side element removed) so that the shared draws are equal, and keep side-specific draws only for the asymmetry factor as
+    01 §5.4 already does. Add an acceptance criterion that Right and Left copies have equal length and radii when asymmetry = 0 and scale_jitter > 0.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: Jitter is 0 on every ParamSpec row (05 intro, 09 1 rule 4), so no mirror-pair jitter draw exists; 01 5.3 pair_key derivation for shared draws; AC-GRM-077.1 requires jitter 0
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-005
+  documents:
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/03-articulation.md
+  description: 02 §3.1 hashes S4 as a whole-creature stage over every copy's length_m, attach, role, ik and the ground rule, and makes S5 (skinning, per copy) depend on 'the S4 hash'. Any edit to any copy
+    therefore changes the S4 hash and invalidates S5 for every copy. This contradicts 02 §3.3 ('This is the complete set of cross-entity dependencies'), 03 §4.4 which restates it, and AC-GRM-022.1 (the
+    S5 recomputation set after an edit is the edited copy, its parent and its children, and no other copy). It also defeats the incremental goal for the most expensive per-vertex stage.
+  severity: high
+  subsystem: GRM
+  required_resolution: Make S5 depend only on the rest transforms of the copy, its parent and its children, plus joint_blend_m and the ground offset when that offset changes; or change AC-GRM-022.1, 02
+    §3.3 and 03 §4.4 to state the true recomputation set, and check the stated scenario explicitly.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '02 3.1: S4 removed from the S5 hash; S5 depends on the copy''s rest transforms, parent, children, joint_blend_m and the ground offset; 03 4.4 restated'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-006
+  documents:
+  - synthesis/grammars/fauna/06-other-families.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/grammars/fauna/07-fictional-anatomy.md
+  description: 06 §3.2 gives the insect body root 'thorax' the role Thorax (Mirror None, count 1). 01 §1 REQ-GRM-017 and AC-GRM-017.1 require the single root to be a Trunk, and a root whose role is not
+    Trunk must fail with err:grm.plan_no_root; 01 §1 'Role effects' also says Trunk is the root only. As written the default insect fails S0, so ref-insect-hexapod in 10 §2 cannot be built. 07 §1 repeats
+    the Trunk-root rule.
+  severity: high
+  subsystem: GRM
+  required_resolution: Make the insect body root a Trunk (with thorax and abdomen as its children) or extend REQ-GRM-017, AC-GRM-017.1 and the 01 §1 role table to allow Thorax as a root role. Then make
+    07 §1 and 08 §2 (plan_no_root) say the same thing.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '05 2.2 and 06 3.2: insect root is Trunk, Thorax role used by no copy; 08 2 err:grm.plan_no_root'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-007
+  documents:
+  - synthesis/grammars/fauna/06-other-families.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: '06 §3.2 gives no attach t for any insect copy: its table has an ''Attach offset'' column only, while 01 §3.1 computes the attach point as (t * L_P, 0, 0) + o. The head is ''at its tip, with
+    attach offset [thorax_len_m, 0, 0]'' and so has no defined t. The antenna has ''attach t = 1.0'' and offset x = thorax_len_m, so with 01 §3.1 its base lies at 2 * thorax_len_m along the thorax, a double
+    count. The abdomen has no t either. The default insect and ref-insect-hexapod therefore have wrong or undefined attachment points.'
+  severity: high
+  subsystem: GRM
+  required_resolution: Add an explicit attach t column to the insect table for every copy that is not spread, and state x offsets consistent with 01 §3.1 (for example t = 1.0 with zero x offset). Add an
+    acceptance criterion that the head and antenna bases coincide with the thorax tip within 1e-12 m.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '06 3.2 explicit attach t for every copy: head t=1.0 offset 0; antenna t=1.0 offset [0,0,0.25 thorax_width_m]; abdomen t=0.0; AC-GRM-092.4 checks tip coincidence at 1e-12 m'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-008
+  documents:
+  - synthesis/grammars/fauna/06-other-families.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: 06 §4.2 says the right upper limb direction is (cos b, sin b cos s, sin b sin s) with b = limb_bend_deg and s = limb_splay_deg, and claims for the defaults 'a positive Z component (right
+    side) and a negative X component (backward)'. With b = -70 and s = +50 for the right copy the formula gives X = cos(-70) = +0.34 (forward) and Z = sin(-70) sin(50) = -0.72 (left side). AC-GRM-093.1
+    (positive Z, negative X) therefore fails for the default reptile, and the right limbs splay to the creature's left. The insect and fish templates use a negative splay for the right side, which gives
+    the intended sign.
+  severity: high
+  subsystem: GRM
+  required_resolution: Set the right-side splay of the fore and hind limbs to -limb_splay_deg, correct the sentence describing the direction, and restate AC-GRM-093.1 with the values the formula produces
+    for the default parameters.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 06 4.2 right splay is -limb_splay_deg; defaults give direction (0.342, -0.604, 0.720); AC-GRM-093.1 restated to these values
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-009
+  documents:
+  - synthesis/grammars/fauna/05-mammal-families.md
+  - synthesis/grammars/fauna/03-articulation.md
+  description: 05 §2.1 allows fingers = 0 (range 0 to 5), which makes the hand extremity Tip instead of Hand, and 05 §2.2 keeps IkRole::Hand on the same copy (trunk.arm.forearm.hand). 03 §7.1 says a Hand
+    leaf must have an extremity 'of kind Hand, or none' and that 'any other pairing fails with err:grm.ik_role_invalid'. A value inside the declared range therefore produces a plan that validation rejects.
+    Either the parameter range or the pairing rule is wrong.
+  severity: high
+  subsystem: GRM
+  required_resolution: Allow a Tip extremity (and state its contact radius) on a Hand IK leaf in 03 §7.1 and §7.3, or make fingers = 0 remove the IK role. Update the pairing table, and add one positive
+    and one negative fixture for it.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 03 7.1 Hand pairing admits a Tip extremity (fingers = 0 case, 05 2.1); the pairing table row is in 03 7.1
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-010
+  documents:
+  - synthesis/grammars/fauna/07-fictional-anatomy.md
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: IkRole has a Tip variant (01 §1; IkTarget.kind = Tip in 03 §7.2), and the accepted tentacle example in 07 §4 puts IkRole::Tip on a leaf whose extremity is Tip { radius_m 0.0045 }. 03 §7.1
+    gives valid pairings only for Foot and Hand and says 'Any other pairing fails with err:grm.ik_role_invalid'. The worked tentacle plan therefore fails S0, and 03 §7.1 and §7.3 give no extremity or contact
+    rule for a Tip leaf (§7.3 emits contacts only for Foot leaves).
+  severity: high
+  subsystem: GRM
+  required_resolution: Add the Tip pairing rule to 03 §7.1 (allowed extremities, and whether a Tip leaf emits a target without a contact point), state whether the 07 §4 tentacle is valid under it, and add
+    a fixture for the pairing table.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 03 7.1 adds the Tip pairing row (Tip or none, pole +1); the 07 4 tentacle is valid under it
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-011
+  documents:
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/04-surface.md
+  description: 02 §2.3 caps both end rings with a centre vertex and a triangle fan of 2 * sides triangles. 04 §2.1 says 'every triangle of 02 §2.3 belongs to exactly one cell' and that the cell count is
+    R * K, but the cap triangles lie in no ring interval [j, j+1). AC-GRM-050.1 (triangles partition into R * K pairs) and INV-GRM-008 (every triangle of a Body part belongs to exactly one cell) cannot
+    hold for any Body part, so TEST-GRM-051 would fail.
+  severity: high
+  subsystem: GRM
+  required_resolution: Define the cap cells (for example one cell per cap, or a stated rule assigning each cap triangle to the adjacent rim cell), restate the cell count and the partition, and correct AC-GRM-050.1,
+    INV-GRM-008 and TEST-GRM-051.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 04 2.1 cap triangles assigned to rim cells; cell count and partition restated; AC-GRM-050.1 and INV-GRM-008 consistent
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-012
+  documents:
+  - synthesis/grammars/fauna/04-surface.md
+  description: '04 §5.3 says ''the primitives are disjoint, so the concatenation is an orientable 2-manifold'', and REQ-GRM-054 requires closed, disjoint primitives with AC-GRM-054.3 requiring each component
+    to be a closed orientable 2-manifold under GEO REQ-GEO-032. The §5.2 constructions overlap: the Paw toe capsule starts at (0.6 pad, -0.4 pad, z_i), which lies inside the pad ellipsoid (radii 1.4, 1.0,
+    1.2 times pad); Hand fingers start at (0.5 r_f, 0, z_i) inside the palm capsule of radius 1.5 r_f; every Fan feather and every FinRays ray starts at the origin. The 1e-4 m offset per primitive in §5.1
+    does not remove these intersections, and boolean union is forbidden (ADR-0305, REQ-GEO-047), so the intersecting surfaces are not 2-manifolds.'
+  severity: high
+  subsystem: GRM
+  required_resolution: Place primitives so that they do not intersect (for example start toes and fingers on the surface of the pad or palm), or state a non-manifold class for extremities and drop AC-GRM-054.3
+    for it. Correct 04 §5.3 and REQ-GRM-054 to match.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 04 5.2 primitives start on the pad or palm surface; 04 5.3 extremities are non-manifold Surface unions of closed primitives with per-primitive closure; REQ-GRM-054 and AC-GRM-054.3
+    restated
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-013
+  documents:
+  - synthesis/grammars/fauna/04-surface.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  description: '04 §6 assigns MaterialRole values to extremity primitives (Claw for claws, Mouth for beaks, Membrane for fans and fin rays, Base for pads, toes and hooves) and says extremity primitives
+    ''belong to the region of their owner copy''. But PartMesh (02 §1) has no role field and no primitive or triangle index, and PartSurface is produced only for Body parts (02 §1: ''surface: one per Body
+    part''). Nothing records which triangles of an Extremity mesh carry which role, so EXP cannot write the material groups that REQ-GRM-056 and the brief require for extremities.'
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Add a per-primitive or per-triangle role record for Extremity parts to 02 §1 with its owner, produced by S3 (or S10), and the mapping from triangles to region and role. Add an acceptance
+    criterion that every extremity triangle has exactly one role. Confirm r1: the 04 section 6 role table gives no role for the Tarsus shank capsule (04 section 5.2), so its triangles have no defined role
+    and AC-GRM-054.4 (every extremity triangle has exactly one role) cannot be satisfied. Add the shank role to the table.'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: PartMesh.primitive_roles (one MaterialRole per triangle of an Extremity mesh, produced by S3, 04 section 5.5) is in 02 section 1 with its owner PartMesh.key and ordinal; AC-GRM-054.4
+    requires one role per triangle. Added the missing Tarsus shank row to the role table of 04 section 6 (Tarsus shank -> Base) and an explicit statement that every primitive of every variant of 04 section
+    5.2 has one row, so every triangle has exactly one role. The Hoof and Hand rows are unchanged.
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-014
+  documents:
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  - decisions/ADR-0279.md
+  - decisions/ADR-0286.md
+  description: 08 §4.2 says the readability decision 'is ADR-0279 of the flora-env grammars, applied to creatures here'. ADR-0279 requires a Readability stage that prunes non-mandatory parts below 0.5 px
+    together with their subtrees, keeps and reports parts below 2 px, and runs after Materials and before Physics and Colliders (flora-env 01 §3 stage ordering). The fauna spec instead makes readability
+    warnings only, with no pruning (08 §1, §4, ADR-0286), and builds colliders in S7 before the readability check in S11. An implementer cannot tell whether a 0.4 px limb is dropped, kept, or still gets
+    its collider.
+  severity: high
+  subsystem: GRM
+  required_resolution: Decide between warning-only and pruning for creatures. If warning-only, state that geometry, skeleton, colliders and IK are never removed by readability, and record in a new ADR that
+    ADR-0279 does not apply to fauna; if pruning, add the prune rule and the removed-part record to 02 and align the stage order with flora-env.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'ADR-0293: readability is warning-only and ADR-0279 pruning does not apply to fauna; 08 4 and 4.2 state geometry, skeleton, colliders and IK are never removed'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-015
+  documents:
+  - synthesis/grammars/fauna/05-mammal-families.md
+  - synthesis/grammars/fauna/06-other-families.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  description: 'SegmentSpec.profile is required (01 §1: 2 to 8 stations) and S2 builds a Body part for every ExpandedSegment (02 §2.3). Several templates give no profile for some segments: 05 §3.2 for trunk.neck,
+    trunk.tail, trunk.neck.head.ear (the quadruped ear) and the feet; 05 §4.2 for the biped neck, tail, arm, forearm and hand; 06 §1.2 for the bird head, neck, wing, wing hand, tail and foot; 06 §2.2 for
+    the dorsal, anal and pectoral fins and the tail; 06 §3.2 for the insect head, antenna, abdomen, femur, tibia and tarsus; 06 §4.2 for the neck, head, fore and hind limbs and feet (only the tail has a
+    profile). The worked quadruped reference cannot be built from the spec alone, and the widths that 08 §4.3 needs for its tail, neck and feet cannot be computed.'
+  severity: high
+  subsystem: GRM
+  required_resolution: Give every template segment an explicit profile (station t, ry and rz values, or a named profile constant with its formula) and add a fixture asserting that every template segment
+    has a valid profile, so S0 can validate all of them.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 05 and 06 template tables carry a Profile column with an explicit profile for every segment (R-PROF); 07 2 profile rule
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-016
+  documents:
+  - synthesis/grammars/fauna/03-articulation.md
+  - rigging/data-structures.md
+  - decisions/ADR-0552.md
+  description: 03 §2.1 and §8.1 give each bone a JointLimit 'with three axis ranges, in degrees' (flex, swing, twist), and §8.1 gives the Trunk, which is the root, ranges of -20 to 20 on every axis. RIG
+    defines JointLimit as one of Fixed, Hinge { axis, min, max } (radians), Ball { swing_y, swing_z, twist_min, twist_max } (an elliptical swing cone, ADR-0552) or Free, and states that a root bone may
+    use only Free or Fixed. The GRM table cannot be expressed in RIG's type, and its trunk row is invalid under RIG's root rule. REQ-GRM-039 (every bone carries the §8.1 row) therefore cannot be satisfied
+    as written.
+  severity: high
+  subsystem: GRM
+  required_resolution: Map each role row of 03 §8.1 to one RIG JointLimit variant in radians (Hinge for hinge-like joints, Ball where RIG allows it), state the root treatment (Fixed or Free), and correct
+    REQ-GRM-039, AC-GRM-039.1 and TEST-GRM-048. If the three-range form is wanted, record a RIG change in an ADR and in rigging/_interfaces.md.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 03 8.1 maps each role row to one RIG JointLimit (Hinge, Ball, or Fixed/Free for the root), rule R-LIMIT; REQ-GRM-039 and AC-GRM-039.1 restated in radians
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-017
+  documents:
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/03-articulation.md
+  - rigging/generation.md
+  - rigging/_interfaces.md
+  description: rigging/generation.md §1 and rigging/_interfaces.md (row GRM, 'Request') say GRM emits a SkeletonPlan (joints with RigName, parent index, forward and up vectors, and PlanLimb values with
+    chain_name, links, solver and pole_offset) and that RIG's build_skeleton creates the Skeleton. The fauna spec instead has GRM emit a finished Skeleton of Bone records (02 §1, 03 §2.1), with no forward
+    or up vector, no solver choice and no PlanLimb equivalent; 03 §7.5 defines IkChain as a RIG record that GRM fills. The two documents disagree on which side builds the skeleton and on the names (SemanticKey
+    versus RigName).
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Choose one contract. Either GRM emits SkeletonPlan and RIG builds the Skeleton (then rewrite 02 §1 and 03 §2 to name the SkeletonPlan fields and the PlanLimb of each IK chain), or
+    GRM builds the Skeleton and the RIG request is withdrawn. Either way, state the mapping from semantic keys to RigName. Confirm r1: 03 section 7.5 still maps PlanLimb.pole_offset (0.5 * L_min, range
+    (0, 10]) and says RIG requires it, but rigging/generation.md section 1.1 defines PlanLimb with chain_name, links, solver and pole (Option of PoleTarget), and _interfaces.md (CI-RIG-03) says pole_offset
+    is removed. Rewrite the PlanLimb mapping in 03 section 7.5 to the fields RIG defines (chain_name, links, solver, pole from section 7.4).'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'Adopted the RIG contract: CreatureArtifacts.articulation is the RIG SkeletonPlan (02 section 1, S4 and S8), and build_skeleton of RIG is the only constructor (rigging/generation.md
+    section 1.2). Removed the GRM fields ik_chains, ik_targets, pole_targets and contacts from CreatureArtifacts (02 section 1), and the S8 writes column of 02 section 2 now says PlanLimb.pole inside articulation.
+    03 section 2.1 maps PlanJoint fields (name, parent, head, direction, length, roll, role, side as BoneSide, ordinal, limit, limb). 03 section 7.5 replaces the invented IkChain record with the RIG PlanLimb
+    fields chain_name (RigName of the leaf joint), links (u8), solver (IkSolver) and pole (Option of PoleTarget). The mapping from semantic keys to RigName is 02 section 5.1 only (03 section 2.1 refers
+    to it). 09 section 4 row for IK chains updated. Contract issue 9 in _interfaces.md is closed.'
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-018
+  documents:
+  - synthesis/grammars/fauna/10-verification.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: '10 §3 says generated plans are ''valid by construction'' but draws every numeric field uniformly within its ParamSpec range and every enum uniformly. Cross-field rules are then violated
+    routinely: Q3 (leg_radius_m <= 0.25 min(upper)) with leg_radius uniform in [0.008, 0.12] and upper lengths in [0.04, 0.8]; likewise H1 to H4, Q1 to Q5, B1 to B4, IN1 to IN3, BI1 to BI4, FI2 and RP1
+    to RP4. For fictional plans, ''chains of 1 to 4 links'' include IK chains shorter than 2 and roles without valid pairings. The property tests and the 10,000-plan round trip (AC-GRM-002.1 ''valid CreaturePlan
+    values drawn from the generators of 10 §2''; AC-GRM-006.1, 010.1, 021.1, 141.1) either fail or silently discard invalid draws, and the spec describes neither.'
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Specify a constructive generator that draws within the cross-field rules of each family, or a rejection-sampling procedure with a stated bound and a failure rule. Say which tests
+    use valid-only plans and which deliberately use invalid ones, and align AC-GRM-002.1 and the property ACs with it. Confirm r1: 10 section 3 still draws fictional plans with chains of 1 to 4 links and
+    says generated plans are valid by construction, so an IK role on a 1-link chain or outside the 03 section 7.1 pairing table can still be generated. The rejection-sampling rule is stated only for ''those
+    families'' (H1 to H4 and the cross-field rules of 06 and 07), which does not cover the fictional draw. State the fictional draw constraints (IK only on 2 to 8 link chains with a valid role and extremity
+    pair) or extend the rejection rule to fictional plans. [R2 confirm: AC-GRM-002.1 in 01 section 6 still draws its valid plans from ''the generators of 10 section 2''. Section 2 of 10 is the reference
+    inputs and negative fixtures; the generator is 10 section 3 (random_plan, which TEST-GRM-003 uses). Required: change the reference in AC-GRM-002.1 to 10 section 3 and check the other property ACs that
+    draw plans against it.] [R3: Still open: AC-GRM-141.1 (09-library-exposure.md) draws 200 random invalid edits, but 10 section 3 says the negative fixtures of section 2 are the only invalid inputs and
+    that they are authored, not drawn, and its list of valid-only tests does not name AC-GRM-141.1. Either state in 10 section 3 that AC-GRM-141.1 deliberately draws invalid edits, or author its invalid
+    edits.]'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/fauna/10-verification.md section 3: the fictional draw is constructive by rules F1 to F10 (chain links t = 1.0 and zero offset, IK only on 2 to 4 link Limb leaves
+    with the 03 section 7.1 pairing, Wing and Antenna leaves without IK, Spread, profile, key, count and depth rules) and never rejects; the family draw keeps the rejection rule (64 attempts, index field_ordinal
+    + attempt times 1000, GeneratorExhausted, skip budget 1 percent) and drops the reference to the relations of 07, which has none (07 section 2 item 5). The generators random_plan, random_edit, random_invalid_plan
+    and random_invalid_edit are defined, with a table of every property AC and TEST that draws plans and its class (valid only or deliberately invalid). synthesis/grammars/fauna/01-plan-model.md AC-GRM-002.1
+    cites 10 section 3 (not section 2), AC-GRM-004.3, AC-GRM-006.1 and AC-GRM-010.1 name random_plan or random_edit; 02-pipeline.md AC-GRM-021.1 names random_plan and random_edit; 08-pixel-scale-validation.md
+    AC-GRM-122.1 names random_invalid_plan; 09-library-exposure.md AC-GRM-141.1 names random_invalid_edit (deliberately invalid), AC-GRM-142.1 and AC-GRM-143.1 name the valid generators; 10-verification.md
+    TEST-GRM-094, TEST-GRM-095 and TEST-GRM-096 follow. S0 step 2 (02 section 2.1) is cited for the multi-diagnostic invariant of random_invalid_plan.'
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-GRM-R1-019
+  documents:
+  - synthesis/grammars/fauna/09-library-exposure.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/instances-and-versioning.md
+  - synthesis/nodes/catalog-core.md
+  - decisions/ADR-0251.md
+  - decisions/ADR-0254.md
+  - decisions/ADR-0258.md
+  description: 'The brief (section 6) and 09 §1 require the grammars to be Eidos generator libraries whose operations are generator.* commands. The fauna pipeline is specified as one opaque job (02 §4.2:
+    ''the grammar runs as the ARCH job kind''), with its own resource limits (08 §3, fixed for schema version 1), its own diagnostic record (GrammarDiagnostic, not GenError) and its own stage hashes. It
+    does not express the stages as Eidos catalog operations with node keys, fuel classes and catalog versions (ADR-0251, ADR-0254, ADR-0258; nodes/catalog-core.md), nor as a versioned Generator definition
+    in the project library (instances-and-versioning.md). ADR-0254 requires limits that a caller may lower, which 08 §3 forbids. No ADR records the deviation.'
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Either map each stage to Eidos catalog operations with fuel classes and catalog versions, or record a new ADR that accepts a native library kind for grammars and specifies how fuel,
+    lowering of limits, node keys, diagnostics and generator versioning apply to it. Then update 09 §1 and 08 §3 to match. Confirm r1: ADR-0292 specifies fuel (one job charged to ResourceLimits) and versioning
+    only. It does not say how the lowering of limits (ADR-0254: a caller may lower a limit within its bounds, never raise it) applies to the fauna library, and 08 section 3 still fixes the budgets with
+    no caller lowering. It also does not specify node keys or diagnostics for the native library. Record those in ADR-0292 or a superseding ADR and align 08 section 3.'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'Accepted the native library form as ADR-0296 (decisions/ADR-0296.md), which extends ADR-0292 and is consistent with ADR-0015. It fixes: stages are Noema definitions of the library,
+    emitted as Rust, with no catalog version; node keys are grm.<stage> (02 section 5); fuel is one job charged to ResourceLimits (ADR-0292); callers may lower each budget of 08 section 3 per run and never
+    raise it, with err:grm.budget_exceeded at the lowered limit and err:grm.param_out_of_range for an invalid lowered value; diagnostics are GrmDiagnostic (common.md section 3), wrapped by SYN at the registry
+    boundary; versioning by GRM_GRAMMAR_VERSION (common.md section 1). Edited 08 section 3 (lowering paragraph), 09 section 1 (descriptor grammar_version u32, rules 5 to 7), 02 section 4.2 (job paragraph).
+    Consumer requirement raised as DEF-GRM-R2-192.'
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-020
+  documents:
+  - synthesis/grammars/fauna/05-mammal-families.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: 05 §2.1 gives hand_len_m as 'Finger length' and fingers as a count, but the Hand extremity (01 §1.2) also needs finger_len_m and finger_radius_m, and 05 §2.2 gives no radii for it. The biped
+    (05 §4.2) uses Hand { fingers 3 } with no lengths or radii, and Paw { toes, ... } 'with the rules of §3.2', which derive toe and claw sizes from the quadruped foot_len_m and leg_radius_m of §3.1, parameters
+    the biped table does not have in that form.
+  severity: medium
+  subsystem: GRM
+  required_resolution: State the finger length and radius formulas for the humanoid and biped hands, and the Paw formulas for the biped foot expressed in the biped's own parameters, with each value's unit.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '05 2.2 humanoid Hand: finger_len_m = hand_len_m, finger_radius_m = 0.5 limb_radius_m; 05 4.2 biped Hand and Paw radii given explicitly'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-021
+  documents:
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/grammars/fauna/10-verification.md
+  - synthesis/grammars/fauna/05-mammal-families.md
+  description: 08 §4.3 computes the readability warnings of the reference quadruped, and 10 §2 lists its expected diagnostics as 'part_below_readable for each fore leg shin and foot, each hind leg shin
+    and foot, and each toe primitive; no error'. By the same rules the upper legs (front_upper and hind_upper, whose narrowest station is 0.7 r, i.e. 1.43 px and 1.58 px) also warn, claw primitives (tip
+    radius 0.2 times toe radius, about 0.14 px) warn, and blend_below_pixel is emitted (see the next but one finding). The golden value of TEST-GRM-091 is therefore incomplete. 08 §4.3 also says the legs
+    are below pixel resolution, while 10 §5 question 4 requires the four legs to be distinguishable at 1:1 at ppm 32. The reference set is specified to fail its own rubric.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Recompute the complete diagnostic list of ref-quad-patterned from the stated rules, including blend_below_pixel, and fix the golden value. Either change the reference values (leg
+    radius or ppm) so that rubric question 4 can pass, or change question 4 to the measured values.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '10 2a expected diagnostics for ref-quad-patterned: 50 warnings (17 Body parts, 32 extremity primitives, 1 blend); 08 4.3 table recomputed; rubric question 4 reworded in 10 5'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-022
+  documents:
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: 03 §10.2 and 08 §4.1 require joint_blend_m * pixels_per_metre >= 1, but CommonParams.joint_blend_m is restricted to [0.002, 0.05] (01 §1). At the default ppm of 16 the largest allowed blend
+    gives 0.8 px and the default 0.02 gives 0.32 px, so every default family plan emits blend_below_pixel. At any ppm below 20 no in-range value avoids the warning. ref-quad-patterned (ppm 32, joint_blend
+    0.02) gives 0.64 px and also warns, which 10 §2 does not list.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Make the blend range depend on ppm (for example a lower bound of 1 / ppm), or state that the warning is expected at default inputs and list it in every affected reference's expected
+    diagnostics.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 10 2a lists blend_below_pixel for every affected reference; 03 10 item 2 and 08 4.1 state it is expected at default inputs
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-023
+  documents:
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/10-verification.md
+  - synthesis/grammars/fauna/05-mammal-families.md
+  - synthesis/grammars/fauna/06-other-families.md
+  description: 03 §5 creates eye.left and eye.right sockets 'for every Head copy with Mirror::Bilateral'. No template gives Head a Bilateral mirror (05 §2.2, 05 §3.2, 06 §1.2 and 06 §4.2 all use Mirror
+    None), so no family creates eye sockets. If a head were Bilateral, both head copies would each get both eye sockets, and the keys would be duplicated because the copy key already carries the side. TEST-GRM-042
+    checks the eye sockets of head copies, which no reference contains.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Decide where eyes come from (for example two eye sockets on a single Head copy with Mirror None), state the key and position of each, add them to at least one reference template,
+    and make TEST-GRM-042 check them.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 03 5 eye sockets on every Head copy (Mirror None, so no duplicate keys); TEST-GRM-042 checks the sockets on the default heads
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-024
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/07-fictional-anatomy.md
+  description: 01 §3.2 negates o.z and splay for the left copy but leaves bend unchanged, so a Bilateral copy with offset z = 0 and splay = 0 has identical right and left rest transforms. The 07 §3 worked
+    plan has a Bilateral mandible with offset [0, -0.005, 0] and bend -20, so its two mandibles coincide. 03 §9 item 8 claims 'no two bones have the same rest transform ... because the copies differ by
+    ordinal ... or in their side'; the side is a key difference, not a transform difference. No validation requires z > 0 for a right-side offset, although AC-GRM-004.1 assumes it, and that AC only covers
+    default parameters.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add a validation rule with an error code in 08 §2 for Bilateral specs whose right-side attach has z <= 0 or whose two copies would have identical rest transforms. Correct the 07 §3
+    mandible values, the claim in 03 §9 item 8, and AC-GRM-004.1 to state the rule for all parameters in range.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 01 3.2 rule R-MIR requires right offset z > 0 (err:grm.plan_mirror_degenerate in 08 2); 07 3 mandible offset [0, -0.005, 0.004]; TEST-GRM-103
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-025
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/03-articulation.md
+  description: 01 §1 'Role effects' puts Mandible in the chain row, but 01 §3.3 defines the chain class as {Limb, Wing, Antenna}, and INV-GRM-001 and 03 §7.1 use the same three roles, so the Mandible's
+    status is undefined. 03 §7.1 defines a chain as a path in which each copy has only one chain-class child, and gives no rule when a chain-class copy has two or more chain-class children, which 01 §3.3
+    allows.
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Make the chain class one set everywhere (include or exclude Mandible) and state the behaviour of branching chain-class subtrees: either an error code (with a limit and a fixture)
+    or a defined set of chains with their own IK and pole rules.'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '01 3.3 and INV-GRM-001: chain class is {Limb, Wing, Antenna}, Mandible is single-bone; 03 7.1 err:grm.plan_chain_branching for branching chain-class copies; TEST-GRM-102'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-026
+  documents:
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  description: 03 §3 says 'the stage record of S4 stores ground_y and which branch of the rule applied (foot or tails)'. The StageRecord type (02 §1) holds only stage, key, ordinal and input_hash, and no
+    other field carries ground_y. The value and the branch used by S4 are therefore not in CreatureArtifacts, and AC-GRM-032 cannot check them.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add the ground_y value and the branch taken to CreatureArtifacts (a named GroundRecord field, with its type), and cite it in 03 §3, or remove the sentence and state where ground_y
+    is exported.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '02 1 CreatureArtifacts.ground: GroundRecord holds ground_y and the branch taken; 03 3 cites it'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-027
+  documents:
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  description: 02 §3.1's table gives hashed inputs for S2 to S11 only. AC-GRM-020.1 requires 'at least one record for each of S1 to S11' in stage_records, and AC-GRM-125.1 (08) requires stage_records 'covering
+    S1 to S11', but no input_hash is defined for S1, and S0 produces no entity. 02 §3.2 nonetheless says the S0 and S1 outputs are compared with the previous artifacts.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add the S1 row (and the S0 row, if S0 is recorded) to the 02 §3.1 table with its hashed inputs, or state that S0 and S1 produce no stage records and correct AC-GRM-020.1 and AC-GRM-125.1.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 02 3.1 table has the S1 row; AC-GRM-020.1 and AC-GRM-125.1 consistent with the stage records
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-028
+  documents:
+  - synthesis/grammars/fauna/04-surface.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  description: '04 §3 returns ''PartSurface { key, ordinal, rings: R, sides: K, cells }'' with ''cells: Vec<MaterialRole> of length R * K'', and 02 §1 holds surface: Vec<PartSurface>. No type:PartSurface
+    definition exists (the only occurrence is the return statement), although _interfaces.md says 04 §3 defines it, and REQ-GRM-057 and TEST-GRM-058 check its fields for colour types.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add a type:PartSurface block in 04 §3 with its Rust field list, its owner, the cell index convention (index(j, k) = j * K + k) and the derived-id rule of its record.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '04 3 type block PartSurface (key, ordinal, rings, sides, cells: Vec<MaterialRole>, cell index j*K+k)'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-029
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/05-mammal-families.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/grammars/fauna/04-surface.md
+  description: PatternBinding.pattern is an Id<Pattern> (01 §1.3), and the worked set in 05 §3.4 names patterns by string ('reference-quadruped-bars'). Nothing states how a name becomes an id, and no code
+    in 08 §2 covers a binding whose pattern does not resolve. contracts §6.4 requires a dangling reference to be a validation error. 08 §5 leaves the pixel-period check to ART at pattern creation, although
+    ppm is an input that can change after binding.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add an error code for an unresolved or wrong-kind pattern reference to 08 §2 (stage, details and limit), state the name-to-id resolution rule, and state when the period bound is checked
+    for a bound pattern (at binding, at S9, or both).
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 01 1.3 rule R-PAT resolves names through ArtInputs.patterns; err:grm.plan_pattern_binding_invalid in 08 2 for unknown names and below-period bindings
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-030
+  documents:
+  - synthesis/grammars/fauna/04-surface.md
+  - synthesis/grammars/fauna/_interfaces.md
+  - rendering/art-direction/materials-patterns.md
+  description: 04 §2.2 and §3, and _interfaces.md, treat sample_pattern as infallible, returning PatternSample { delta }. ART's materials-patterns.md defines it as fn(&Pattern, [f64; 2]) -> Result<PatternSample,
+    ArtDirError>. The error path is not handled in S9, and no stage output or error code is given for a failed sample.
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Handle the Result in 04 §3: either show that every sampled point lies in ART''s domain and state the assertion, or add an error code that S9 raises with its stage and details. Update
+    04 §2.2 and _interfaces.md to the signature ART defines. Confirm r1: _interfaces.md (Consumes, ART) still lists sample_pattern as returning PatternSample { delta } with no Result, while ART''s materials-patterns.md
+    defines fn(&Pattern, [f64; 2]) -> Result<PatternSample, ArtDirError>. Update that row to the ART signature.'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '04 section 2.2 already uses the ART signature fn(&Pattern, [f64; 2]) -> Result<PatternSample, ArtDirError>, and 08 section 2 already has err:grm.pattern_sample_failed at S9 (the
+    ART error code as detail). Completed the handling: 04 section 2.3 and section 3 (SURFACE algorithm) write sample_pattern(...)? with the failure stated; 02 section 2 table S9 unchanged. _interfaces.md
+    Consumes (ART) row now gives the Result signature and the error code. 10 section 2 fixture neg-pattern-sample covers the path.'
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-031
+  documents:
+  - synthesis/grammars/fauna/04-surface.md
+  - synthesis/grammars/fauna/_interfaces.md
+  description: 04 §2.2 samples ART patterns at v in [0, circumference) with circumference = 2 pi r_max, and 04 §4.2 adds a phase of up to 1 m. Pattern samples are not required to be periodic in v (_interfaces.md
+    contract issue 6 leaves this open), and the circumference is not a multiple of any pattern period, so stripes and spots break along the seam at v = 0 and v = 1. r_max also stands in for the true ellipse
+    perimeter when ry differs from rz, which stretches patterns around non-circular sections.
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Choose a metric that wraps (for example an integer number of periods around the circumference, or sampling by angle with a periodic pattern requirement added to ART), state the perimeter
+    used for non-circular sections, and close contract issue 6 with an ART requirement. Confirm r1: contract issue 6 in _interfaces.md is still listed as open and still describes the superseded design (v
+    in [0, 2 pi r_max), no periodicity requirement), so it is not closed. The circumferential_period_m field that 04 section 2.2 (R-WRAP) requires of ART is also absent from rendering/art-direction/materials-patterns.md.
+    Close issue 6 with the R-WRAP requirement and add the period field to ART''s pattern definition, or name ART as owner in a contract issue.'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: '04 section 2.2 states rule R-WRAP: the circumferential coordinate of a cell is v_c times N times P_v, with N = round_half_even(P / P_v) whole periods, so a periodic pattern is continuous
+    across the seam; the perimeter P of a non-circular section is Ramanujan''s approximation with ry and rz at the mid station (exact for ry = rz). _interfaces.md contract issue 6 is closed by R-WRAP (not
+    left open as the superseded v in [0, 2 pi r_max) design). ART is named as owner of the missing field Pattern.circumferential_period_m through the deficiency DEF-GRM-R2-190.'
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-047
+  documents:
+  - synthesis/grammars/fauna/04-surface.md
+  - geometry/shapes.md
+  description: '04 §5.1 says each extremity primitive is ''a GEO Shape tessellated with explicit counts: capsules and spheres with sides = 8 and rings = 4 per hemisphere, frusta with sides = 8''. GEO''s
+    Tessellation (geometry/shapes.md) has no explicit side or ring count: REQ-GEO-041 derives counts from max_chord_error, clamped to min_sides 8 and max_sides 256. The fauna document depends on a mode
+    the geometry spec does not provide, and only _interfaces.md contract issue 5 mentions it.'
+  severity: medium
+  subsystem: GEO
+  required_resolution: Add an explicit-count mode to GEO's Tessellation (sides and bands given by the caller, with a requirement and an acceptance criterion), and reference it from 04 §5.1. Alternatively
+    have GRM build the primitives with its own stated counts.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'GEO side: shapes.md REQ-GEO-049 and AC-GEO-049.1/049.2 add tessellate_with_counts(shape, ExplicitCounts) for Sphere, Ellipsoid, Frustum and Capsule, with counts range-checked and
+    never clamped, and no chord criterion on that path. ADR-0320 (accepted) records the decision. GRM''s reference to these counts is raised as DEF-GRM-R2-250.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GRM-R1-032
+  documents:
+  - synthesis/grammars/fauna/10-verification.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  description: 10 §4 and AC-GRM-014.1 say the default-plan hash file 'is written once, when the library is first built, and compared on every later build'. A file written by the first build is a self-initialised
+    golden, so the first build cannot fail and the result depends on build history. That conflicts with REQ-GRM-014 (two builds produce identical default plans) and with 02 REQ-GRM-029 (no file system access
+    in the grammar). The hash values are not given anywhere in the spec.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Commit the snapshot with its hash values in the test data before the first build, make the test compare against those committed values only, and remove the write-once rule from 10
+    §4.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 10 4 snapshot is committed with values computed before the first build and is never written by a build
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-033
+  documents:
+  - synthesis/grammars/fauna/10-verification.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  description: Verification gaps. (a) 10 §2 lists six negative fixtures, but TEST-GRM-084 and AC-GRM-120.1 require one negative fixture per code of 08 §2 (about eighteen codes), and AC-GRM-040.1 requires
+    each §9 condition of 03 to be exercised by a negative fixture; none of those exist. (b) INV-GRM-002 (parents precede children), INV-GRM-009, INV-GRM-010, INV-GRM-011 and INV-GRM-012 (limits hold in
+    every artifact set) are verified by no TEST (grep of 10-verification.md finds no reference). (c) TEST-GRM-037 says it verifies INV-GRM-004, which is the complete-or-absent invariant, not a purity check.
+    (d) AC-GRM-041.2 (identical index buffers when only a joint limit differs) cannot fail, since joint limits do not enter the mesh. (e) REQ-GRM-070 says 'at every parameter set in range' but AC-GRM-070.1
+    checks only the defaults.
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Add the missing negative fixtures (one per code in 08 §2 and per 03 §9 condition), add TESTs that verify INV-GRM-002, 009, 010, 011 and 012, correct the INV mapping of TEST-GRM-037,
+    replace AC-GRM-041.2 with a check that can fail, and make REQ-GRM-070 and AC-GRM-070 agree. Confirm r1: (1) neg-extremity-65 cannot be built: a Paw has at most 1 + 2 * toes = 11 primitives (toes at
+    most 5, one claw per toe) and no extremity reaches 64, so the primitive-count branch of err:grm.plan_extremity_invalid has no fixture; use an out-of-range extremity parameter instead. (2) neg-family-invalid
+    names a template-internal rule that no template in 05 to 06 defines, so err:grm.plan_family_invalid has no trigger. (3) INV-GRM-009, 010 and 012 are mapped to TEST-GRM-100, 101 and 103, which test key
+    syntax, profiles and mirror/RigName and do not verify those invariants; INV-GRM-012 (limits hold in every artifact set) still has no test. (4) TEST-GRM-037 still lists INV-GRM-004, so the INV mapping
+    is not corrected. (5) TEST-GRM-050 still checks a joint-limit difference, not the joint_blend_m difference of AC-GRM-041.2, so the check cannot fail as the AC now states. [R2 confirm: Fixture neg-quad-q3
+    (10 section 2) sets leg_radius_m = 0.2, which is above the leg_radius_m range [0.008, 0.12] of 05 section 3. S0 therefore raises err:grm.param_out_of_range at its range step and never reaches the cross-field
+    rule Q3, so the fixture does not trigger err:grm.param_relation_violated and the one-fixture-per-code requirement of item (a) is still not met for that code. Required: use a value inside the range that
+    violates Q3 (for example leg_radius_m = 0.10 with front_upper_m = 0.21, since 0.10 is greater than 0.25 times 0.21) and state the expected code.]'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/fauna/10-verification.md section 2b: one negative fixture per code of 08 section 2 (all 22 fauna-defined codes, the 5 shared codes and the 8 neg-contract-k rows
+    for the conditions of 03 section 9) are present; neg-quad-q3 corrected to leg_radius_m = 0.10 on the 3.1 defaults, inside the range of 05 section 3 and violating Q3 (0.25 times 0.21 is 0.0525), so S0
+    reaches the relation check. neg-extremity-toes-6 covers the extremity range branch (the primitive-count branch is structural and unreachable with the ranges, as 08 section 2 states). neg-family-invalid
+    is a SYN family resolution through 09 section 1. INV mapping: TEST-GRM-105 (INV-GRM-002), TEST-GRM-106 (INV-GRM-009, 010), TEST-GRM-107 (INV-GRM-011), TEST-GRM-108 (INV-GRM-012). TEST-GRM-037 maps to
+    AC-GRM-029.1 only, not INV-GRM-004 (TEST-GRM-104 carries INV-GRM-004). AC-GRM-041.2 in synthesis/grammars/fauna/03-articulation.md replaced by a joint_blend_m check and TEST-GRM-050 tests joint_blend_m.
+    REQ-GRM-070 and AC-GRM-070.1 in 05-mammal-families.md agree (default and 500 sampled sets). TEST-GRM-057 and TEST-GRM-056 extended (see R1-557 and R1-003).'
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: confirm-r3-grm-fauna
+- id: DEF-GRM-R1-034
+  documents:
+  - synthesis/grammars/fauna/09-library-exposure.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/05-mammal-families.md
+  description: 09 §2 'Set one parameter' is defined for a numeric field only ('Replaces one numeric field'). Enum and structural family parameters, such as foot_kind in 05 §3.1 (Paw or Hoof, a visible user
+    edit), CommonParams.symmetry, and the mirror, spread and IkRole of a SegmentSpec, have no command in 09 §2. The same section says the range is checked 'of §3', but §3 is the regeneration section; the
+    range rules are in 08 §2.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add the enum and structural edits to 09 §2 with their SYN command forms, or state that they are whole-plan replacements with their undo behaviour. Correct the cross-reference to 08
+    §2.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 09 2 adds enum and structural edits as whole-value SYN updates; range checks cite 08 2
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-035
+  documents:
+  - synthesis/grammars/fauna/_interfaces.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: '_interfaces.md contract issue 1 (recorded as high there and still open) says the fauna CreaturePlan carries schema: u16 and a separate CommonParams, while flora-env 01 §1 defines GrmPlanHeader
+    { kind, grammar_version, seed, art_direction, ordinal_base }. Both fix the grammar version of a plan, and the default-plan hash of REQ-GRM-014 depends on which encoding is used. Meanwhile 01 §1 and
+    08 §2 use the fauna names.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: Resolve the header by a decision record (embed the common header, or add a Fauna kind to GrmKind), then update 01 §1, 08 §2 and the snapshot hashes in one change.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'ADR-0295: fauna CreaturePlan carries schema only and does not embed the common header; _interfaces contract issue 1 updated'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-036
+  documents:
+  - synthesis/grammars/fauna/05-mammal-families.md
+  - requirements/source-brief.md
+  - reference-scenarios
+  description: '05 §3.4 calls the patterned quadruped ''the creature of the first mandatory scenario (reference-scenarios/)''. The reference-scenarios directory is empty, so the scenario that the brief
+    (section 21, Creature synthesis: manual colouring, regeneration with reconciliation, walking test, engine export) defines is specified nowhere. No GRM requirement traces to that workflow, and the AC-GRM-074
+    criteria are not linked to any scenario identifier.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: Either write the scenario (SCN-01) or change 05 §3.4 to say the set is a GRM reference input with no scenario. Map each step of brief section 21 'Creature synthesis' to the GRM requirement
+    that covers it (09 §2 edits, 09 §3 regeneration and reconciliation, 03 §9 animatability, 03 §3 and §7 for walking, 09 §5 export).
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 05 3.4 reworded as a GRM reference input with no scenario; 09 8 maps each step of brief section 21 to GRM requirements
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-037
+  documents:
+  - synthesis/grammars/fauna/05-mammal-families.md
+  - synthesis/grammars/fauna/06-other-families.md
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: 05 intro says parameter declarations use 'name, unit, min, default, max, jitter', and flora-env 01 §2.1 defines ParamSpec with a jitter field (its jitter rule is at flora-env line 480). The
+    mammal and other-family tables and the rows of REQ-GRM-077 and REQ-GRM-140 carry name, unit, min, default and max only. So 'each ParamSpec row equals its table, row for row' (AC-GRM-140.1) cannot be
+    checked, and the jitter of every field is undefined.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add a jitter column (0 where unused) to every parameter table in 05 and 06, or drop jitter from the fauna ParamSpec use and say so. Then restate AC-GRM-077.1 and AC-GRM-140.1 against
+    the final tables.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: Jitter is 0 on every ParamSpec row by rule (05 intro, 09 1 rule 4); AC-GRM-077.1 and AC-GRM-140.1 state name, unit, min, default, max and jitter
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-038
+  documents:
+  - synthesis/grammars/fauna/09-library-exposure.md
+  - synthesis/grammars/fauna/07-fictional-anatomy.md
+  description: 09 §1 requires a default_plan for every family entry, including 'fictional' whose params are empty, but no default BodyPlan for the fictional entry is defined in 07 or 09. REQ-GRM-014 (default
+    plans are constants with stable hashes) therefore cannot cover the fictional entry.
+  severity: low
+  subsystem: GRM
+  required_resolution: Define the fictional default BodyPlan (or state that default_plan is absent for fictional and say what the descriptor returns) and include it in the default-plan snapshot.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 09 1 default_plan is Option and is None for fictional; AC-GRM-140.1 checks it
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-039
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/07-fictional-anatomy.md
+  description: 01 §1.1 defines root_pitch_deg as a value in [0.0, 90.0], but 07 §1 says it 'is required and is 0 or 90 (01 §1.1); other pitches are not allowed because the pitch selects the body axis'.
+    01 §3.1 and 03 §2.2 treat any value in range as valid.
+  severity: low
+  subsystem: GRM
+  required_resolution: Choose one rule. If only 0 and 90 are allowed, change the range in 01 §1.1 and add an error code; if intermediate pitches are allowed, delete the sentence in 07 §1.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 07 1 intermediate pitches in [0, 90] are valid; the restricting sentence is removed
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-040
+  documents:
+  - synthesis/grammars/fauna/06-other-families.md
+  description: 06 §3.3 lists IN1 to IN3, and AC-GRM-092.3 refers to 'IN4 is enforced by the range of leg_pairs', but IN4 is not defined. The leg-pair limit is an ordinary range check (err:grm.param_out_of_range),
+    not a constraint.
+  severity: low
+  subsystem: GRM
+  required_resolution: Remove the reference to IN4 from AC-GRM-092.3 and state that leg_pairs is checked by its range.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 06 AC-GRM-092.3 no longer refers to IN4; leg_pairs is checked by its range
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-041
+  documents:
+  - synthesis/grammars/fauna/01-plan-model.md
+  - synthesis/grammars/fauna/08-pixel-scale-validation.md
+  description: 01 §2.1 caps a semantic key at 12 elements and treats the side element as separate, but 01 §2.2 appends the side as an element of the key (key(c) = key(P) + '.' + s.key + '.' + side). A mirrored
+    copy at depth 11 then has 13 dot-separated elements. It is undefined whether the side counts toward the 12-element limit, and so whether err:grm.plan_key_syntax (08 §2) fires.
+  severity: low
+  subsystem: GRM
+  required_resolution: State whether the side element counts toward the 12-element and 128-byte limits, and make 01 §2.1, 01 §2.2 and 08 §2 agree, with a fixture at the boundary.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 01 2.1 side element counts toward the 12-element and 128-byte limits; err:grm.plan_key_syntax at 13 elements (fixture neg-key-12-mirrored in 10 2b)
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-042
+  documents:
+  - decisions/README.md
+  - decisions/ADR-0286.md
+  - decisions/ADR-0287.md
+  - traceability/identifiers.md
+  description: decisions/README.md has no rows for ADR-0280 to ADR-0288, which identifiers.md §1.1 requires ('listed in decisions/README.md'). ADR-0286 also says it 'defines every err:grammar.* code', which
+    contradicts the err:grm.* namespace chosen by ADR-0287 and used in 08 §2.
+  severity: low
+  subsystem: GRM
+  required_resolution: 'Add the rows for ADR-0280 to ADR-0288 to decisions/README.md, and change ''err:grammar.*'' to ''err:grm.*'' in ADR-0286 by a new superseding note or a correction under the ADR process.
+    [R3: Still open: decisions/ADR-0273.md is not listed in decisions/README.md, which traceability/identifiers.md section 1.1 requires for every ADR. The listing of ADR-0280 to ADR-0289 is correct, but
+    the new correction ADR has no row.]'
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'Verified, no edit by this author: decisions/README.md has a row for every ADR of 0250 to 0299, including ADR-0273 and ADR-0280 to ADR-0288 that the deficiency names. decisions/ADR-0273.md
+    is the correction of ADR-0286 that reads err:grammar.* as err:grm.* (its Decision states it), so ADR-0286 needs no edit and this author does not edit accepted ADRs. The err:grm.* namespace is used by
+    synthesis/grammars/common.md section 4 and by fauna 08 section 2.'
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-GRM-R1-043
+  documents:
+  - synthesis/grammars/fauna/03-articulation.md
+  description: 03 §6 gives a foot sphere collider only 'if it is greater than 0' (contact_radius), while REQ-GRM-035 states 'spheres for Foot leaves' and 03 §7.3 emits a contact point for every Foot leaf,
+    including Tarsus leaves whose contact radius is 0. A Tarsus foot therefore has a contact and no collider, which the requirement text does not say.
+  severity: low
+  subsystem: GRM
+  required_resolution: Make REQ-GRM-035 and §6 agree on whether a zero-radius Foot leaf emits a collider, and state it in the collider table.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 'REQ-GRM-035 and 03 6 agree: a Foot sphere exists only when contact_radius > 0; Tarsus leaves have a contact and no collider'
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-044
+  documents:
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/grammars/fauna/03-articulation.md
+  - contracts.md
+  description: 02 §2.3 computes rings and sides with round(...) and gives no tie rule, although contracts §10.7 requires round-half-even for f64 to integer conversion. 02 §2.3 also calls the smoothstep
+    'exact in f64 arithmetic', which the products are not; only the correctly rounded operations are exact.
+  severity: low
+  subsystem: GRM
+  required_resolution: State that round is round-half-even (contracts §10.7), and replace 'exact' with 'correctly rounded f64 operations, evaluated in the stated order'.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 02 2.3 rounding is round_half_even per contracts 10.7; smoothstep stated as correctly rounded f64 operations in the stated order
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-045
+  documents:
+  - synthesis/grammars/fauna/05-mammal-families.md
+  description: 05 §4.2 gives the biped forelimb attach offset as [0, -body_depth * 0.2, z_side(0.85) * 0.8]. Rule 3 of 05 §1 says Bilateral limb offsets are z = side_z(t), with no extra factor, and the
+    other limb rows follow it. The 0.8 factor is unexplained.
+  severity: low
+  subsystem: GRM
+  required_resolution: Either remove the 0.8 factor or state it as a named constant with its purpose, and make §1 rule 3 mention the exception.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 05 4.2 biped forelimb offset is z_side(0.85) with no 0.8 factor
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna
+- id: DEF-GRM-R1-046
+  documents:
+  - synthesis/grammars/fauna/03-articulation.md
+  description: 03 §8.1 says the joint limit row is 'selected by role and by chain position', but the Wing and Antenna rows have one row each, with no root and link split, even though Limb has two. A wing
+    or antenna link therefore gets the same limits as its root.
+  severity: low
+  subsystem: GRM
+  required_resolution: Either add root and link rows for Wing and Antenna or state that chain position does not change their limits.
+  raised_by: review-r1-grm-fauna
+  status: resolved
+  resolution_evidence: 03 8.1 states that chain position does not change Wing and Antenna limits (one row each)
+  resolved_by: fix-r1-grm-fauna
+  reviewed_by: confirm-r1-grm-fauna

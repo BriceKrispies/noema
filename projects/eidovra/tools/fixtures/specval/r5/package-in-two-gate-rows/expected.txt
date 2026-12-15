@@ -1,0 +1,3 @@
+implementation/dependency-graph.md:17: AC-VER-023.5
+implementation/dependency-graph.md:18: AC-VER-023.5
+implementation/work-packages.md:17: AC-VER-023.5

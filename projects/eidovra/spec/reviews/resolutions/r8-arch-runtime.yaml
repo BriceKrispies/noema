@@ -1,0 +1,289 @@
+- id: DEF-DATA-R7-122
+  status: resolved
+  resolution_evidence: "architecture/state-model.md: SessionState.open_projects: OrdSet<Id<Project>> added, rule S20 (members are keys of ProjectState.projects; inserted when the open pipeline completes, never during it), section 2.5; architecture/transition.md: new step 3b and section 3.1 (project gate after the precondition and before dispatch: err:project.not_found, then err:validate.project_not_open, never err:project.opening; per sub-command inside txn.apply); decisions/ADR-0090.md items 1 and 2; REQ-ARCH-160, AC-ARCH-160.1, AC-ARCH-160.2, TEST-ARCH-160 in architecture/gates-requirements.md. DATA text already cites SessionState::open_projects."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-714
+  status: resolved
+  resolution_evidence: "Same change as DEF-DATA-R7-122: architecture/state-model.md (open_projects field, S20, section 2.5), architecture/transition.md section 3.1 and the algorithm step 3b, architecture/_interfaces.md rows for PER, DATA and the gate, decisions/ADR-0090.md. The StoreBinding opening marker never grants membership, so open_projects is the single source."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-862
+  status: open
+  resolution_evidence: "architecture/queries.md section 7 (HOST_ANSWERED_QUERIES, rules H1 to H5: registered qry: identifiers without a QueryRequest variant, totality of query excludes the class, the host checks the Read right with SEC grant evaluation on a snapshot before it reads, no AppState write); REQ-ARCH-050 and REQ-ARCH-053 statements and AC-ARCH-053.1 reworded to exclude the class; decisions/ADR-0092.md item 1; REQ-ARCH-164, AC-ARCH-164.1, TEST-ARCH-164 in architecture/gates-requirements.md. The archlint comparison is raised as DEF-ARCH-R8-317."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: ""
+  confirm_note: "HOST_ANSWERED_QUERIES (queries.md section 7) holds only agent.audit, but mcp/hosting.md section 8 gives qry:agent.bridge as answered by the host (Answered by: the host, outside AppState) and it is not a QueryRequest variant. H1, the list and REQ-ARCH-164 AC-ARCH-164.1 (which says the list equals agent.audit only) must name agent.bridge too, with its right (host.user, mcp/security.md M-12), or the MCP side must be changed. Still open."
+- id: DEF-ARCH-R7-880
+  status: open
+  resolution_evidence: "Every ARCH call site now reads head_of(&state.session.persistence, branch) -> Option<RevisionRef> and compares RevisionRef.id where a RevisionId is named: architecture/transition.md section 3 (DocumentHead, branch from branch_for, ADR-0867), architecture/state-model.md (OpenDocument::is_dirty takes Option<RevisionRef>, section 2.2), architecture/commands.md (cmd:app.quit algorithm step 1), architecture/effects-jobs.md (BaseRevision comment, rule R6), architecture/_interfaces.md (PER row). ADR-0114 is superseded for the head signature and the is_dirty argument by decisions/ADR-0090.md item 3 (new number in the principal range because 0100 to 0149 is full)."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: ""
+  confirm_note: "Still open: (a) state-model.md section 1 table lists branch heads under the project layer, but PER keeps heads in PersistenceSession.heads and head_of reads the session (revisions-branches.md), BranchTable holds definitions only (ADR-0861); (b) decisions/ADR-0139.md item 3 still gives head_of(&state.project, &b.branch), and no record bearing that text carries a status note (ADR-0114 and ADR-0139 are both still plain accepted). ADR-0139 is a document the work list named and the resolution evidence does not touch. Fix the layer table and the ADR-0139 text or its status note."
+- id: DEF-ARCH-R7-881
+  status: resolved
+  resolution_evidence: "architecture/state-model.md type:OpenDocument has no undo field (fields id, branch, saved_at, view), the layer table and section 2 name PersistenceSession.undo as the only cursor home; architecture/_interfaces.md drops UndoCursor from the types consumed; architecture/state-model-requirements.md AC-ARCH-010.2 retitled; decisions/ADR-0090.md item 4."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-888
+  status: resolved
+  resolution_evidence: "architecture/transition.md new section 2.6 (Merge reads ours, theirs and the base entry, Revert reads the head entry and the chosen revision, all from state.session.persistence.revisions; the base entry of a live run is filled by the boundary's ancestry walk of ADR-0863 before the call; replay loads the same entries; one read path); architecture/runtime.md rule R8; decisions/ADR-0090.md item 5; REQ-ARCH-162, AC-ARCH-162.1, TEST-ARCH-162 in architecture/gates-requirements.md."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-960
+  status: resolved
+  resolution_evidence: "decisions/ADR-0091.md item 1 states the binding text of contracts section 8: a tick's now never changes generated, rendered, recorded, baked or exported values and changes live session state only through the owed step count of rulings-r1 R2.5, with tick_accounted as the only simulation field that records host time; the wording matches physics/sandbox-control.md section 1 (steps_owed). architecture/_interfaces.md CI-ARCH-10. contracts.md is outside the write set of this author, so folding the text into contracts.md is raised as DEF-ARCH-R8-315, as ADR-0017 did for section 9.2."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-901
+  status: open
+  resolution_evidence: "architecture/transition.md algorithm step 5c and section 2.4 (Effect egress): authorize_effects of security/grants.md section 4.1 runs after the handler and the post-transition steps, before step 6, in Execute and DryRun; a refusal is err:permission.denied with the state unchanged, no effect returned, and the AuthorizationDenied record with path effect egress; transition.md section 7 row; architecture/runtime.md rule R3b; architecture/_interfaces.md SEC row; REQ-ARCH-161, AC-ARCH-161.1, TEST-ARCH-161 in architecture/gates-requirements.md."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: ""
+  confirm_note: "Still open: runtime.md rule R3b says the AuthorizationDenied record of path effect egress is appended through the audit path of R3a, but the apply sketch in runtime.md section 2 writes nothing on the Err branch (only report_rejection and the reply). The rule and the code the document gives contradict each other. Add the audit append to the Err branch for an effect-egress refusal, or state in R3b that the append happens elsewhere."
+- id: DEF-ARCH-R7-922
+  status: resolved
+  resolution_evidence: "architecture/state-model.md type:JobRecord.running_since: Option<Timestamp> and the session timestamp rule of section 4; architecture/effects-jobs.md row L2 and cmd:job.progress (set once, to the issued_at of the starting cmd:job.progress); architecture/transition.md section 2.3 step 2a (inserted as None); architecture/queries.md qry:job.list and qry:job.get results carry it; decisions/ADR-0094.md item 3; REQ-ARCH-166, AC-ARCH-166.1, TEST-ARCH-166."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-9910
+  status: rejected
+  resolution_evidence: "Rejected as misrouted, not as wrong: tools/specval.py and its negative fixtures are outside the ARCH directory and outside the write set of every ARCH document author. The work is a tool change owned by VER, and the substance is re-raised to VER as DEF-VER-R8-320 with the required resolution unchanged."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-832
+  status: resolved
+  resolution_evidence: "Already in the documents: decisions/ADR-0020.md item 1 renamed the code to err:app.invalid_stream_key (details len) and defined the condition in architecture/seeds.md section 2 (empty, longer than 256 bytes, or containing NUL; StreamKey::new, SeedError::InvalidKey). The name err:seed.invalid_key no longer appears in any specification file, and animation/drivers.md cites no seed error code. No seed namespace exists, so contracts section 9.1 needs no row."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-706
+  status: resolved
+  resolution_evidence: "Already in the documents: decisions/ADR-0021.md (principal-range number) decides err:generator.limit_exceeded for a raised library budget and amends ADR-0296 item 4; synthesis/semantics/limits-and-fuel.md uses that one code throughout."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-870
+  status: resolved
+  resolution_evidence: "architecture/transition.md section 2.5 (Step errors are gates: a code returned by a registered post-transition step is a gate of every command and need not be repeated in each Errors line; edit.reconcile can return err:validate.id_exhausted) and architecture/commands.md section 4.1 (Gate codes of registered steps, with the list); decisions/ADR-0092.md item 5; REQ-ARCH-163, AC-ARCH-163.1, TEST-ARCH-163."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-843
+  status: resolved
+  resolution_evidence: "architecture/domain-events.md (Who may emit an Owned event): only a command of the area that owns the event's namespace; another area passes its data to an owner command. So evt:scene.trigger_entered is emitted by an ENV command that consumes the sandbox step result, not by cmd:sim.step; decisions/ADR-0092.md item 4; REQ-ARCH-167, AC-ARCH-167.1, TEST-ARCH-167. The ENV side is raised as DEF-ENV-R8-319."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-850
+  status: resolved
+  resolution_evidence: "decisions/ADR-0093.md item 6 records ADR-0756 superseded for its depth rule by ADR-0776, ADR-0759 by ADR-0770, ADR-0495 for Packed by ADR-0760, the ADR-0757 consequence replaced by ADR-0773 item 1, the collider items of ADR-0770 and ADR-0771 revised by ADR-0772, and rule 4 of ADR-0771 and item 3 of ADR-0770 revised by ADR-0777, in one record that needs no edit of the older files. The one-line status marks inside the older files are raised as DEF-ARCH-R8-316. The deficiencies named in the required resolution (DEF-EXP-R5-390, DEF-EXP-R2-644, DEF-EXP-R5-316, DEF-EXP-R6-315, DEF-EXP-R7-705) are answered by the same item."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-740
+  status: resolved
+  resolution_evidence: "architecture/commands.md section 4.2: CommandReceipt gains Geometry(GeometryReceipt), owned by GEO (geometry/commands.md section 1: None, VertexMap, VertexMaps); architecture/_interfaces.md GEO row; REQ-ARCH-168, AC-ARCH-168.1, TEST-ARCH-168."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-731
+  status: resolved
+  resolution_evidence: "decisions/ADR-0093.md item 1 records ADR-0295 as superseded by ADR-0297 for its plan-header decision. decisions/README.md is generated by tools/specval.py from the titles and lists no status column, so it needs no hand edit; ADR-0072 and ADR-0362 are already listed there. The status line inside decisions/ADR-0295.md is raised as DEF-ARCH-R8-316."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-991
+  status: resolved
+  resolution_evidence: "decisions/ADR-0093.md item 3 marks the SPIR-V-first sentence of the ADR-0015 build order as superseded in part by ADR-1115 (native backends load the same emitted WGSL through wgpu; no SPIR-V printer). ADR-1115 is kept. The status line inside decisions/ADR-0015.md is raised as DEF-ARCH-R8-316."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-865
+  status: resolved
+  resolution_evidence: "decisions/ADR-0093.md item 2 records that the checkout composition of ADR-0803 is superseded in part by ADR-0818 and rulings-r1 R4.2 (its fast-forward-only promotion stays). The status line inside decisions/ADR-0803.md is raised as DEF-ARCH-R8-316."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-866
+  status: resolved
+  resolution_evidence: "architecture/state-model.md section 2.5 (evict_actor removes last_command_per_actor and the branch_bindings, selection and sim entries of the actor, called by agent.open for each closed record it removes; replay-guard rule for a returning actor), rule S8, ACTORS_MAX row of REQ-ARCH-012 in architecture/state-model-requirements.md, AC-ARCH-012.3 (1 100 open-and-close cycles), architecture/transition.md section 2.1; decisions/ADR-0094.md item 2; TEST-ARCH-013. The MCP side is raised as DEF-MCP-R8-323."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-882
+  status: resolved
+  resolution_evidence: "architecture/domain-events.md section 7.2 confirms the six PER events as Owned events of PER (DomainEvent::Owned, no per-owner variants) with the DetailValue mapping of each payload field, and section 'Shorthand'; REQ-ARCH-167, AC-ARCH-167.1, TEST-ARCH-167. PER's shorthand wording is raised as DEF-PER-R8-322."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-871
+  status: resolved
+  resolution_evidence: "architecture/runtime.md section 1.3 defines type:RuntimeStartup { capabilities: CapabilityReport, gpu_limits: Option<GpuLimits>, derived_policy } and AppState::initial; architecture/state-model.md SessionState.startup and rule S22; architecture/_interfaces.md rows; decisions/ADR-0094.md item 1; REQ-ARCH-165, AC-ARCH-165.1, TEST-ARCH-165. The replacement of PlatformHost in rendering/gpu-architecture.md section 9 is raised to REN as DEF-REN-R8-318."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-751
+  status: resolved
+  resolution_evidence: "decisions/ADR-0093.md items 4 and 5 fold the statements of ADR-0362 items 2 and 4 into ADR-0360 (the sound flood-fill limit is a square clip of side 4 730 pixels) and ADR-0361 (RotSprite is a second f64 use in RAS). ADR-0362 is listed in decisions/README.md (generated). The status lines inside the two files are raised as DEF-ARCH-R8-316."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-902
+  status: resolved
+  resolution_evidence: "architecture/_interfaces.md SEC row corrected: authorize is step 1 and authorize_effects step 5c of transition, authorize_query(&AppState, &QueryEnvelope) is the first step of query (CI-SEC-29); architecture/queries.md section 1 (Decode refusal: a query envelope that exceeds COMMAND_JSON_DEPTH or PARSE_FUEL_MAX or breaks J1 to J7 is refused with err:app.invalid_payload, details field and limit, as a QueryError) and architecture/transition.md section 7 row; decisions/ADR-0092.md item 2."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-903
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md rule P8 (a synchronous MCP-initiated call may wait for a job of any JobKind of section 3.2; work units are summed; exceeding TOOL_FUEL_MAX ends the job with an EffectFailure), section 3.5 row for TOOL_FUEL_MAX, and the error row err:job.fuel_exhausted with details charged (int) and budget (int) in section 6; decisions/ADR-0092.md item 3; REQ-ARCH-166, AC-ARCH-166.2, TEST-ARCH-166, TEST-ARCH-086."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-952
+  status: open
+  resolution_evidence: "architecture/state-model.md section 2.4 'Registered names': TICK_SUBSCRIBERS holds anim, sim, ui.nudge_burst and ui.pending_eval in name order, UI contributes no WakeSource because its deadlines are keyed timers, and issued_at-based due times of keyed timers are scheduling under contracts section 8; architecture/commands.md TimerKey 'An id in a key' (an id enters a key as the lowercase 26-character body without prefix, so ui.eval.<body> is a valid TimerKey) and cmd:app.tick step 4. The UI side (defining the two on_tick functions and using the key form) is raised as DEF-UI-R8-324."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: ""
+  confirm_note: "Still open: transition.md section 10 still says the envelope issued_at is never used to decide anything (citing contracts section 8). Contracts section 8 names scheduling as a use of issued_at, and state-model.md section 2.4 and commands.md (cmd:app.timer_set, keyed timer due times from issued_at) depend on that. Amend the transition.md section 10 sentence to match contracts section 8."
+- id: DEF-ARCH-R7-9911
+  status: rejected
+  resolution_evidence: "Rejected as misrouted, not as wrong: the vectors token-digest.tsv and limb-hashes.tsv are written only by the conformance commands, which no document author may run, and the files and manifest hashes are outside the ARCH directory. The coordinator action is re-raised to VER as DEF-VER-R8-321."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-783
+  status: resolved
+  resolution_evidence: "architecture/state-model.md rule S21 (tool_settings is written by tool.* and by cmd:brush.delete only, the reset is not part of the undo entry, contracts section 6.4) and architecture/commands.md 'Session writes outside the namespace'; decisions/ADR-0094.md item 4."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-138
+  status: resolved
+  resolution_evidence: "decisions/ADR-0091.md item 2 amends contracts section 6.3 to pub semantic_key: SemanticKey (SYN type, rulings-r1 R3.4), recorded in an ADR as ADR-0017 does for section 9.2; architecture/_interfaces.md CI-ARCH-10. Folding the text into contracts.md is raised as DEF-ARCH-R8-315."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-712
+  status: resolved
+  resolution_evidence: "Same change as DEF-ARCH-R7-138: decisions/ADR-0091.md item 2 and architecture/_interfaces.md CI-ARCH-10."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-732
+  status: resolved
+  resolution_evidence: "decisions/README.md is generated by tools/specval.py from the ADR files, and it lists ADR-0072 (GRM_SCHEMA_VERSION denotes GRM_GRAMMAR_VERSION) with its title; no hand edit is possible or needed."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R7-891
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md section 3.5 and architecture/_interfaces.md PERF row: JOB_BYTE_BUDGET_NATIVE replaced by RENDER_BYTE_BUDGET (REN, ADR-0418), JOB_BYTE_BUDGET_BROWSER kept as the PERF browser render threshold (ADR-1079); a REN row is added to _interfaces.md Consumes."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R8-300
+  status: resolved
+  resolution_evidence: "architecture/queries.md section 1 names eidovra-core (module ui_queries) as the answering crate of every qry:ui.* query and states that the view_* functions of eidovra-view call the same functions (ADR-0022 item 2, ADR-0023)."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R8-301
+  status: resolved
+  resolution_evidence: "architecture/tests.md TEST-ARCH-001 lists the 47 member names (27 core, 14 boundary, 6 tool; ADR-0107, ADR-0023)."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R8-510
+  status: resolved
+  resolution_evidence: "architecture/transition.md section 2.2 'Owner functions': a handler may call a pure state function exported by an owner crate that its crate may depend on (crate-graph section 3), with no Command or Effect result, no transaction, errors returned unchanged, one undo entry; cmd:bake.raster_detach (ADR-0520) is the cited use; REQ-ARCH-169, AC-ARCH-169.1, TEST-ARCH-169 in architecture/gates-requirements.md cover that the call form is allowed and that a handler-to-handler dispatch is not."
+  resolved_by: conv-r8-arch-runtime
+  reviewed_by: confirm-r8-arch-runtime
+- id: DEF-ARCH-R8-315
+  documents: [architecture/contracts.md, decisions/ADR-0091.md]
+  description: ADR-0091 states the binding text of contracts section 8 (what a tick's now may change) and of section 6.3 (DerivationKey::semantic_key is SemanticKey). contracts.md is not an area file, so its text still reads the old sentence and SmolStr.
+  severity: low
+  subsystem: ARCH
+  required_resolution: The principal architect edits contracts.md section 8 (first bullet, last sentence) and section 6.3 to the wording of ADR-0091 items 1 and 2.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R8-316
+  documents: [decisions/ADR-0015.md, decisions/ADR-0295.md, decisions/ADR-0360.md, decisions/ADR-0361.md, decisions/ADR-0495.md, decisions/ADR-0756.md, decisions/ADR-0757.md, decisions/ADR-0759.md, decisions/ADR-0770.md, decisions/ADR-0771.md, decisions/ADR-0803.md, decisions/ADR-0093.md]
+  description: ADR-0093 records the supersessions of these records, but their own status lines still read plain accepted, and ARCH may not edit ADR files outside its range.
+  severity: low
+  subsystem: ARCH
+  required_resolution: The principal architect adds to each listed record the status note that ADR-0093 gives (for ADR-0295 the status superseded by ADR-0297), editing no other text.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R8-317
+  documents: [architecture/archlint.md, architecture/queries.md, architecture/gates-requirements.md]
+  description: ARCH-LINT-019 compares QueryRequest with every qry identifier of the registry, which now includes the host-answered class of queries.md section 7. ARCH-LINT-022 checks the closed event vocabulary but not that the emitting command belongs to the area of the event namespace (domain-events.md, ADR-0092 item 4, AC-ARCH-167.1).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: In archlint.md make ARCH-LINT-019 compare QueryRequest with the qry identifiers minus HOST_ANSWERED_QUERIES, and extend ARCH-LINT-022 to report an evt row whose emitting command is of another area than the event namespace, each with a fixture pair.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R8-318
+  documents: [rendering/gpu-architecture.md]
+  description: Section 9 and the Placement line of type:GpuLimits still name PlatformHost, which is not a type of the specification. The start-up input of the runtime is RuntimeStartup (architecture/runtime.md section 1.3, ADR-0094), which carries the CapabilityReport and the GpuLimits together.
+  severity: medium
+  subsystem: REN
+  required_resolution: Replace PlatformHost in rendering/gpu-architecture.md section 9 (and the Placement line of type:GpuLimits) with the start-up input RuntimeStartup of architecture/runtime.md section 1.3.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R8-319
+  documents: [environments/interaction-physics.md, environments/_interfaces.md, physics/commands.md]
+  description: interaction-physics.md section 1.1 names cmd:sim.step (PHY) as the emitter of evt:scene.trigger_entered. Under domain-events.md (ADR-0092 item 4) an Owned event is emitted only by a command of the area that owns its namespace, and scene belongs to ENV.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Name an ENV command that consumes the sandbox step result (the TriggerEntered entries PHY returns) and emits evt:scene.trigger_entered, and say that cmd:sim.step emits nothing of the scene namespace; PHY lists the entries in its step result if it does not already.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R8-320
+  documents: [tools/specval.py, verification/traceability.md, verification/tests.md]
+  description: REQ-VER-023 specifies four validator rules in AC-VER-023.1 to AC-VER-023.4, run by TEST-VER-069 (rejection of backtick-quoted identifier fragments, area-scoped reporting of cross-area and duplicate definitions, per-area unnamed AC and INV, Errors against Returned-by agreement in both directions). tools/specval.py implements none of them and no negative fixture set exists. Re-raised from DEF-ARCH-R7-9910, which was misrouted to ARCH.
+  severity: high
+  subsystem: VER
+  required_resolution: Implement the four checks in tools/specval.py, each with its negative fixture set as AC-VER-023.1 to AC-VER-023.4 state, report every seeded defect at its file and line, and confirm that the committed tree reports zero errors from these checks.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R8-321
+  documents: [verification/test-data.md, synthesis/instances-and-versioning.md, mcp/security.md]
+  description: The generated vector files vectors/token-digest.tsv (TEST-MCP-031) and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH, TEST-SYN-095) are specified in verification/test-data.md section 1 but do not exist, because only the conformance commands write them and no document author may run them. synthesis/instances-and-versioning.md section 9.1 still has two bracketed stand-ins and mcp/security.md section 4.2 cites no digest. Re-raised from DEF-ARCH-R7-9911, which was misrouted to ARCH.
+  severity: medium
+  subsystem: VER
+  required_resolution: The coordinator runs the two conformance commands once, commits both files with their provenance entries and manifest hashes, and reports the values to SYN (section 9.1) and MCP (security.md section 4.2).
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R8-322
+  documents: [persistence/commands-project-document.md, persistence/_interfaces.md, persistence/store-api.md]
+  description: ADR-0090 makes SessionState.open_projects the one source of the fact that a project is open, written by PER's project commands. PER's command text does not say that cmd:project.new and the completion of cmd:project.open insert the member and that the close commands remove it, and persistence/_interfaces.md writes the events as DomainEvent::ProjectOpened and the like, while ARCH carries them as DomainEvent::Owned (domain-events.md section 7.2).
+  severity: medium
+  subsystem: PER
+  required_resolution: State in the commands of the project and document lifecycle that the member of open_projects is inserted when the open pipeline completes and removed on close, with S20 of state-model.md cited; write the six events as Owned events (namespace and name as domain-events.md section 7.2 gives) in persistence/_interfaces.md; keep err:project.opening for the commands that open or load, as the gate never returns it.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R8-323
+  documents: [mcp/agent-sessions.md, mcp/_interfaces.md]
+  description: ADR-0094 item 2 defines evict_actor, which removes the actor entries of closed session records. The agent.open handler text (agent-sessions.md section 3.4 and the open algorithm) does not call it, and AC-MCP-038.2 counts 1002 actors without eviction.
+  severity: medium
+  subsystem: MCP
+  required_resolution: In agent.open, call evict_actor (architecture/state-model.md section 2.5) for the actor of each closed record it removes; restate AC-MCP-038.2 so that the number of cycles is not bounded by ACTORS_MAX; record in the first-envelope text that an evicted actor that returns starts a new replay window.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R8-324
+  documents: [frontend/workspaces/index.md, frontend/workspaces/procedural-synthesis.md]
+  description: The workspace documents name the tick subscriber ui.pending_eval, but not the subscriber that carries the pending arrow nudge (ui.nudge_burst, registered in architecture/state-model.md section 2.4), and they write the timer key ui.eval.<instance id> without the id form that a TimerKey admits (lowercase, commands.md TimerKey).
+  severity: low
+  subsystem: UI
+  required_resolution: Name the subscriber ui.nudge_burst in frontend/workspaces/index.md and define the on_tick of both subscribers and the deadline fields they read; write the key as ui.eval. followed by the 26-character lowercase body of the instance id.
+  raised_by: conv-r8-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

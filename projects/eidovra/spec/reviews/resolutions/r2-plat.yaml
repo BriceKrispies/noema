@@ -1,0 +1,164 @@
+- id: DEF-PLAT-R1-001
+  status: resolved
+  resolution_evidence: >-
+    types.md section 2 defines type:FileWriteRequest (destination FileToken, overwrite, files of FileWriteEntry with relative_path, bytes and sha256), its validate rules, type:FileWriteOutput and FileWriteRecord, and adds FilePickRequest::PickDirectory and FilePickOutput::Directory for the folder token that export/compile-pipeline.md section 8 names. boundary-adapters.md section 3.3 adds FileAdapter::write that runs validate and the EXP write protocol. errors.md adds err:platform.directory_pick_unsupported. Rulings R2.6 cited.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-101
+  status: resolved
+  resolution_evidence: >-
+    Ruling R5.2 accepted: presentation needs one GPU adapter; a software adapter (WARP through DX12, llvmpipe or lavapipe through GL or Vulkan) is accepted and is requested with force_fallback_adapter when no hardware adapter exists. New ADR-0917 records the change to contracts section 13 and keeps ADR-0909 (refusal at start with err:platform.gpu_unavailable before any window or canvas on both hosts). Changed: native-host.md section 3 (backend bullets), browser-host.md section 3 (adapter paragraph), capability-matrix.md CAP-PLAT-GPU and CAP-PLAT-GPU-LINEAR rows and section 3.1, errors.md gpu_unavailable row, types.md CapabilityReport.gpu_adapter and GpuAdapterKind, index.md section 14. The browser cannot draw without a WebGPU or WebGL2 adapter, and the native and browser hosts now give the same answer.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-113
+  status: resolved
+  resolution_evidence: >-
+    ADR-0918 replaces the native save: sync_all on the temporary file (flush is never used), then MoveFileExW with MOVEFILE_REPLACE_EXISTING and MOVEFILE_WRITE_THROUGH on Windows through the windows crate (technology-baseline.md section 2.2, =0.101.0; boundary crate eidovra-platform-native only, ADR-0120 row), or rename followed by a directory sync on POSIX. native-host.md section 5.4 rewritten to cite pack-format section 4 and layouts section 1; boundary-adapters.md section 4 updated; the export staging folder uses the same calls. Failure injection remains TEST-PLAT-038. The Windows statement without write-through is withdrawn.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-116
+  status: resolved
+  resolution_evidence: >-
+    build-packaging.md section 1: the headless row is crate eidovra-cli with output eidovra-headless (its only binary target, automation/cli.md section 1); the pairing row states that eidovra-host is packaged next to eidovra and eidovra-headless and is the only pairing server; the MCP in-process row states that eidovra-app-native and eidovra-headless serve MCP without pairing (native-host.md section 9.2). build-packaging.md section 6 now lists eidovra-host in the Linux tarball (with eidovra, eidovra-headless and build-manifest.json) and in the macOS bundle, and renames the headless executable on Windows.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-142
+  status: resolved
+  resolution_evidence: >-
+    native-host.md section 11 adds the native Run.step_budget of 16 (the default of types.md section 7), the rule that Progress is recorded every 16 job steps, and the exclusion of JobRecord.progress from the state hash (ADR-1109 section 1 hashes only the project layer). conformance.md section 3 is replaced by the ADR-1109 definition and states the cadence on both hosts; requirements.md AC-PLAT-014.7 and TEST-PLAT-045 verify the cadence on the native pool and a worker. Rulings R2.10 cited.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-500
+  status: resolved
+  resolution_evidence: >-
+    types.md section 5: PointerSample now has phase (new type PointerPhase: Down, Move, Up, Cancel), tilt (degrees, each in [-90, 90]) and eraser (bool); PointerSample::new takes them and clamps or zeroes them. TiltSource is new and PressureSource gains the native and browser variants. PointerSourceInfo gains tilt. native-host.md sections 4.3 and 4.4 give the binding per OS (Windows WM_POINTER, macOS NSEvent, Linux XInput2 and zwp_tablet_v2) and the phase mapping of winit and pointer events. browser-host.md section 8.1 and 8.2 give the DOM mapping of phase, tilt and button 5 or buttons bit 32. ADR-0916 records the decision (rulings R5.4 and R5.5). capability-matrix.md CAP-PLAT-PEN-ERASER is the row that reports an unreported eraser end as Degraded; CAP-PLAT-PEN-TILT is added for tilt.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-501
+  status: resolved
+  resolution_evidence: >-
+    capability-matrix.md section 3 carries the CAP-PLAT-SCREEN-READER row with native states (Available on Windows and macOS, Degraded on Linux), browser state Degraded (rulings R7.11, ADR-0979), and the message text, and section 3.1 lists the row in the headless profile. The row existed in round 1 but without the states and message the test TEST-UI-618 needs. The UI screen-readers document has no section 4.2 that carries this message, so UI is asked for it in DEF-UI-R2-706.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-801
+  status: resolved
+  resolution_evidence: >-
+    technology-baseline.md section 2.2a (moved to platforms/tool-pins.md section 1.1, which holds the verified facts) pins every VER tool named in test-kinds-tooling.md section 2 at an exact version with MSRV and creation date read on 2026-12-07: proptest =1.12.0, insta =1.49.0, libfuzzer-sys =0.4.13, cargo-fuzz =0.13.2, egui_kittest =0.38.0, wasm-bindgen-test =0.3.80, wasm-pack =0.15.1, chromedriver =158.0.8127.107, geckodriver =0.37.1, jsonschema =0.65.0, cargo-vet =0.10.3, cargo-deny =0.22.3, cargo-llvm-cov =0.9.4, cargo-mutants =27.1.0. The nightly toolchain is pinned to nightly-2026-12-07 (manifest of that date read). The crate-graph rows the pins depend on are raised in DEF-ARCH-R2-700 and cross-referenced to DEF-ARCH-R1-801.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-802
+  status: resolved
+  resolution_evidence: >-
+    platforms/tool-pins.md section 2 names the reference runner: its role in conformance section 4, its operating system floor, native GPU backends, browser and toolchain facts, and it states that the CPU, memory, GPU and core rows are the normative rows of performance/hardware.md classes (PERF owns them; PLAT does not choose hardware). technology-baseline.md section 2.4 points to it. The physical inventory that maps the runner to class HW-A is a PERF item, raised as DEF-PERF-R2-707.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-ARCH-R2-700
+  documents: [platforms/technology-baseline.md, architecture/crate-graph.md]
+  description: ADR-0916 binds the Linux pen through x11rb (version 0.14.0, MSRV 1.68) for XInput2 and through wayland-protocols (version 0.32.13, MSRV 1.86) for zwp_tablet_v2. Neither crate has an allow-list row in crate-graph section 4, so under that section they are forbidden in every class. The windows and objc2-app-kit rows exist (ADR-0120).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add allow-list rows for x11rb =0.14.0 and wayland-protocols =0.32.13, boundary class, used only by eidovra-platform-native, and state their cross-check with the wayland-client version that winit resolves.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-701
+  documents: [architecture/crate-graph.md, architecture/archlint.md, automation/cli.md]
+  description: The binary of crate eidovra-cli is named eidovra-cli in crate-graph section 2 and in the ARCH-LINT-001 list of bin targets, while rulings R7.4 and automation/cli.md name the headless executable eidovra-headless. PLAT now uses eidovra-headless.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Align crate-graph section 2 and ARCH-LINT-001 with eidovra-headless as the binary name of crate eidovra-cli.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-702
+  documents: [architecture/effects-jobs.md]
+  description: effects-jobs.md section 3.3 does not state the progress cadence. Rulings R2.10 accepted 16 job steps on every host, with progress excluded from the state hash (ADR-1109), and platforms/native-host.md section 11 and browser-host.md section 7.5 now state it.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Reference the cadence of 16 steps and the exclusion of JobRecord.progress from state_hash in effects-jobs.md section 3.3.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-703
+  documents: [export/compile-pipeline.md, export/_interfaces.md]
+  description: compile-pipeline.md section 8 routes the ExportDestination BrowserStorage through Effect::WriteFiles and calls it the PLAT storage adapter. Storage belongs to PER (crate eidovra-store-opfs and the StoreRequest path). FileWriteRequest carries only a directory FileToken, so a BrowserStorage write cannot be expressed in it.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Route BrowserStorage destinations through PER's StoreRequest (or an EXP-owned command that issues store requests), and keep Effect::WriteFiles for directory tokens only.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R2-704
+  documents: [editor/pixel-editor/index.md, editor/pixel-editor/tools/stroke-model.md]
+  description: Rulings R5.4 and R5.5 make PointerSample the one pointer sample type, with phase, tilt (degrees) and eraser. ASE's stroke point, to be renamed StrokeSample, carries pressure and position only, so pen tilt and the eraser end cannot reach a stroke.
+  severity: high
+  subsystem: ASE
+  required_resolution: StrokeSample carries the PointerPhase, the tilt pair and the eraser flag from PointerSample (types.md section 5), and the stroke model uses the eraser end as the erase tool when eraser is true.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-705
+  documents: [frontend/index.md]
+  description: egui's pointer events carry no tilt and no eraser end. PLAT now produces PointerSample for strokes from its own canvas listeners in the browser (browser-host.md section 8.1) and from the native pen bindings (native-host.md section 4.3). The UI consumes the PointerSample stream, not egui's pointer events, for strokes.
+  severity: high
+  subsystem: UI
+  required_resolution: UI consumes PointerSource and the PointerSample stream for stroke input, uses egui pointer events for widgets only, and shows the three pen capability rows (CAP-PLAT-PEN, CAP-PLAT-PEN-TILT, CAP-PLAT-PEN-ERASER) in Diagnostics.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-706
+  documents: [frontend/accessibility/screen-readers.md]
+  description: capability-matrix.md CAP-PLAT-SCREEN-READER now carries the message "Screen reader support is limited on this platform. Keyboard operation is unaffected." and cites screen-readers.md section 4.2 as the place UI states it. screen-readers.md has no section 4.2 and no degradation message, so TEST-UI-618 has nothing to check against.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the degraded-state message of CAP-PLAT-SCREEN-READER to screen-readers.md as a section (4.2 or the section UI chooses), using the text of capability-matrix.md, and cite it from the row.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R2-707
+  documents: [performance/hardware.md, platforms/tool-pins.md]
+  description: platforms/tool-pins.md section 2 names the reference runner by its role and platform facts and states that its CPU, memory, GPU and core rows are the normative rows of the reference classes. No inventory maps a physical machine to class HW-A, HW-B, HW-C-GPU or HW-C-GL, so no run can prove its class.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Record the physical reference runner as an inventory entry that names the machine's rows of hardware.md section 2 (CPU, memory, GPU, cores, OS), and the class it realizes, and state it in tool-pins.md section 2.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R2-708
+  documents: [persistence/pack-format.md, persistence/layouts.md]
+  description: ADR-0918 meets the Windows write-through rule of pack-format section 4 with MoveFileExW and MOVEFILE_WRITE_THROUGH, so PER need not accept a weaker Windows rule (Contract issue C-PLAT-07, second part). pack-format section 4 does not cite ADR-0918 or state that the rule is met on Windows.
+  severity: low
+  subsystem: PER
+  required_resolution: Cite ADR-0918 from pack-format.md section 4 and confirm that the recovery rule of PER holds with the write-through Windows replacement.
+  raised_by: integ-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R2-960
+  documents: [platforms/_interfaces.md, platforms/technology-baseline.md]
+  description: Ruling R1.3 removed the glam pin from technology-baseline section 2.2 and says GEO defines its own f64 types, but PLAT still names the removed pin and the old conflict. _interfaces.md line 27 (Provides to GEO) says the glam pin =0.34.3 is in technology-baseline section 2.2 and that TEST-PLAT-002 covers it. _interfaces.md line 46 names the glam pin for SYN, GEO and RAS. The C-PLAT-01 section (lines 82 to 86) still reports the glam conflict as open and recommends glam. technology-baseline.md section 7 (line 240) says crate-graph section 4 must gain a glam row. The header of technology-baseline.md and the C-PLAT-01 row of the issue table say the pin was removed.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Remove the glam pin from the Provides row for GEO and from the SYN, GEO and RAS row in platforms/_interfaces.md. Replace the C-PLAT-01 body with its resolution by R1.3 (GEO defines its own f64 types, ADR-0109, no glam in any class). Delete the glam clause of technology-baseline.md section 7. Keep glam out of the allow-list and cite rulings-r1 R1.3 for the removal.
+  raised_by: confirm-r2-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

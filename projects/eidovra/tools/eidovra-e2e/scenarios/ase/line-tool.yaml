@@ -1,0 +1,23 @@
+id: line-tool
+title: Choose the Line tool on the strip and drag from one pixel to another
+primary: [cap:ase.part-a.line]
+driver: intent
+needs: ["@tool-strip/tool[label='Line']", "@palettes/swatch[label='Index 3']", "@viewport/canvas"]
+screen: 1920x1080
+seed: 105
+start: startup
+intent: |
+  click @tool-strip/tool[label='Line']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 4,6 20,10
+checks:
+  - id: line
+    kind: canvas
+    canvas: 60000
+    proves: [cap:ase.part-a.line]
+    because: a line from the press pixel to the release pixel is the set of pixels of the Bresenham line (ALG-BRESENHAM), in the foreground colour
+    assert:
+      - exactly: {oracle: line, from: [4, 6], to: [20, 10], rgba: "333333ff"}
+mutants:
+  - {id: no-gesture, delete: [3], fails: [line]}
+  - {id: moved-endpoint, replace: {3: "stroke @viewport/canvas 4,6 20,11"}, fails: [line]}

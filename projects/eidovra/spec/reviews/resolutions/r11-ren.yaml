@@ -1,0 +1,226 @@
+- id: DEF-REN-R11-220
+  documents: ["rendering/pipeline.md", "rendering/pipeline-gather.md"]
+  description: |
+    S1 PoseDeform needs three values that no input carries. pipeline.md section 1 says RenderInputs is "the explicit, already-loaded data the request refers to ... Nothing else is read", and RenderInputs (pipeline.md section 2) has the fields effective, scenes, overlays, art, materials and previous only. The boundary resolution rule (pipeline.md section 2) lists assets, scenes, overlays, art and materials only. Yet RenderSource::Asset names a Pose by content hash (`pose: Option<ContentHash>, // RIG Pose value, by content hash`) and a clip (`clip: Option<Id<Clip>>, // ANI clip, sampled at time`), and pipeline-gather.md section 4 says "A physics recording (PHY SimRecording) is applied after skinning when the source requests it." RenderSource has no field that requests a recording, and no field of RenderInputs carries a Clip, a Pose or a SimRecording. An implementation of S1 cannot obtain these values from the stated inputs, and REN "never fetches a missing value".
+  severity: critical
+  subsystem: REN
+  required_resolution: Add to RenderInputs (and to the boundary resolution rule, with a source_not_found reason for each) the Clip value, the Pose value of the request hash and the SimRecording value; add to RenderSource::Asset the recording selection that pipeline-gather.md section 4 presupposes, or delete that sentence; state the reason values of err:render.source_not_found that the new inputs use.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "pipeline.md section 2: RenderInputs gains clips, poses and recordings; the boundary resolution rule and the source_not_found row of section 8 gain reasons clip, pose and recording; RenderSource::Asset gains recording. pipeline-gather.md section 4 (S1) and step 5 read them. camera.md section 5 BindingSource gains recording."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-221
+  documents: ["rendering/lighting-shadows.md", "rendering/pipeline-gather.md", "rendering/rasterization.md"]
+  description: |
+    Shadow casters are removed by the view-slab cull, so shadows that fall into the view from outside it are never drawn. pipeline-gather.md section 3 step 4 says "Then keep only objects whose world AABB ... intersects the view slab", and only gathered instances reach S6. lighting-shadows.md section 2.2 builds the shadow grid from "every posed triangle of the gathered instances, pipeline.md section 3; in v1 every instance casts", and rasterization.md section 1.4 defines casters as "every triangle of every instance". An object left of the view whose shadow falls on a visible receiver therefore casts nothing, and the shadow on screen depends on where the view is placed. No text states this as a limitation. The brief (source-brief.md section 7) requires shadows and occlusion.
+  severity: high
+  subsystem: REN
+  required_resolution: Decide and state the shadow-caster set. If shadows must be view-independent, build the shadow map from all scene objects of the band selection (before the view-slab cull) and state the grid bounds rule for them, with an acceptance criterion that an off-view caster shades an on-view receiver. If the cull is kept on purpose, state it as a documented limitation with an acceptance criterion that pins it.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "The cull is kept off the shadow path. pipeline-gather.md step 4 gathers every non-Light object and sets GatheredInstance.in_view; S1 poses every gathered instance; rasterization.md section 1.4 limits in_view=false instances to casters. lighting-shadows.md section 2.2 builds the grid from all gathered instances. New AC-REN-031.4 (lighting-shadows.md section 7), verified by TEST-REN-031."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-222
+  documents: ["rendering/pipeline.md", "rendering/lighting-shadows.md", "rendering/rasterization.md"]
+  description: |
+    The byte plan that the job checks before any allocation omits the shadow map and the posed geometry, and it cannot be computed from the request as stated. pipeline.md section 12 says "Before S0 allocates, the planned bytes of a render are computed from the request as P = W*H*B_pix + F*B_frag + channels + R", and the formula has no shadow-map term. lighting-shadows.md section 10 says "Shadow map memory: 4 * W_s * H_s bytes, at most 4096^2 * 4 = 64 MiB ... It is included in the byte plan of pipeline.md section 12." The grid size W_s and H_s comes from posed casters (lighting-shadows.md section 2.2), which exist only after S1 and S2. R = 40V + 32P + 16C + 24I (rasterization.md section 1.4) counts V, P, C and I of the S3 output, not of the request. The f64 posed geometry of S1 (PosedVertex) is not counted at all. A render with shadows can therefore allocate up to 64 MiB outside P, and the 1 GiB native limit of pipeline.md section 7 is not enforced for the largest view with shadows (976 MiB plus 64 MiB exceeds 1 GiB).
+  severity: high
+  subsystem: REN
+  required_resolution: State the byte-plan formula with every allocated term (shadow map, PosedGeometry, GatheredScene, RasterScene, FragmentLists), state which inputs each term reads, and state at which point the check runs relative to S1 to S3. Correct the statement in lighting-shadows.md section 10 to match, and add an acceptance criterion for a shadowed render at the largest view.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "pipeline.md section 12 rewritten: the plan P is computed in S0 before S1 allocates, from V, T, I, Pa, F, W*H and channels, with terms B_pix, B_shade, B_col, Ch, F*B_frag, SH (shadow-map bound, 4*4096*4096 when shadows), G = 80V + 12T, R and Q. lighting-shadows.md section 10 states SH. Largest-view numbers recomputed (889 192 448 bytes; 956 301 312 with shadows). New AC-REN-011.7 (pipeline-requirements.md section 2), verified by TEST-REN-011."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-223
+  documents: ["rendering/pipeline.md", "rendering/band-steps.md", "rendering/output-outlines-transparency.md", "rendering/pipeline-requirements.md"]
+  description: |
+    The stage-count rules contradict the band decomposition of the job. INV-REN-012 says "A render executes S0 to S12 once each, in RenderStage::ALL order", and AC-REN-010.1 requires that "a render of the reference scene ref-scene-basic invokes each stage exactly once ... as recorded by the test harness's stage-entry counter". band-steps.md section 1 runs "S4, S5, S7, S8, S9, S10 and the tier-4 overlay" once per band k, so for ref-scene-basic (128 rows, two bands) S4 is entered twice. band-steps.md section 2 also says "S8 is called on that window of width by (rows + apron) samples", while output-outlines-transparency.md section 3 says S8 "calls the ART pass outline_pass(...) once over the whole buffer", and lighting-shadows.md section 5 says "calls outline_pass once". The outline pass is therefore called once per band in one document and once per frame in two others.
+  severity: high
+  subsystem: REN
+  required_resolution: Choose one rule. Either state that the stage-entry counter counts stage entries per band and per frame with an exact count formula, and restate INV-REN-012 and AC-REN-010.1 to match, or make S4 to S10 run once over the frame and restate band-steps.md section 1 and section 2. For the outline pass, state the call count and the window it reads, and make lighting-shadows.md section 5 and output-outlines-transparency.md section 3 agree with band-steps.md section 2.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "Choice: the band decomposition stands, so the counts are per band. pipeline-requirements.md INV-REN-012 and AC-REN-010.1 state the per-band entries (S4, S5, S7 to S10 entered NB times). band-steps.md section 1 adds the Stage entries paragraph. The outline pass is one call per band step on the band window: lighting-shadows.md section 5 and output-outlines-transparency.md section 3 are changed to agree with band-steps.md section 2."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-224
+  documents: ["rendering/pipeline.md", "rendering/output-outlines-transparency.md"]
+  description: |
+    The declared input of stage S5 does not contain what S5 needs. The stage table in pipeline.md section 1 gives S5 Fragments the input "RasterScene" and the output "FragmentLists (flat, unshaded)". output-outlines-transparency.md section 4.2 step 2 says that the count pass must "test visibility (section 4.4)", and section 4.4 defines visible(f, p) as "not covered(p) or depth(p) < f.depth", where covered(p) and depth(p) are the opaque winner of S4. The G-buffer of S4 is therefore an input of S5. pipeline.md section 1 requires each stage to be "a pure function of its declared input" (REQ-REN-010), so S5 as declared cannot be built.
+  severity: high
+  subsystem: REN
+  required_resolution: Add GBuffer to the declared input of S5 in the pipeline.md section 1 table, and state the ordering S4 before S5 in the text that defines S5, or move the visibility test to S9 and state that S5 counts all samples.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "pipeline.md section 1 table: S5 input is RasterScene and GBuffer (S4 of the same band step); output-outlines-transparency.md section 4.2 states that S5 runs after S4 and reads the G-buffer rows of its band."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-225
+  documents: ["rendering/output-outlines-transparency.md", "rendering/lighting-shadows.md"]
+  description: |
+    The Fragment record does not hold what S9 needs to shade a fragment. output-outlines-transparency.md section 4.3 says each fragment is shaded with "the fragment's material and asset, its decoded integer normal, its integer depth and view distance", and "surface_metric_q is the rest-pose metric of the fragment's winner". The Fragment struct in section 4.1 has the fields depth, key, material, alpha, index and texel only. It has no asset, no normal and no metric (texel is the integer anchor of metric >> 8, which cannot give surface_metric_q with its fractional bits). The phrase "the fragment's winner" is not defined for a fragment, which has no opaque winner. ShadeInput.asset and ShadeInput.normal (lighting-shadows.md section 3.2) therefore have no source for fragments, and AC-REN-043.3 cannot be built.
+  severity: high
+  subsystem: REN
+  required_resolution: Add to Fragment (or to the S5 output) the asset id, the integer normal and the surface_metric_q of the fragment's own triangle at the sample point, state how each is computed in S5, and replace "the fragment's winner" with the defined source. Update the byte coefficient B_frag = 24 (pipeline.md section 12) and the Fragment size statement if the record grows.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "output-outlines-transparency.md section 4.1: Fragment stores the primitive ordinal instead of the draw key, 16 bytes; section 4.2 fill order, section 4.3 inputs (instance, asset, normal and metric of its own primitive at the pixel centre, rasterization.md section 3 Fragments paragraph) and section 4.6 ties are restated. pipeline.md section 12 B_frag = 16; AC-REN-011.4 (pipeline-requirements.md) gives the size of Fragment."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-226
+  documents: ["rendering/pipeline.md", "rendering/composition.md", "rendering/rasterization.md"]
+  description: |
+    The size limit of a PartSurface render contradicts itself. pipeline.md section 7 check 1 says "width and height each in 1..=4096" with err:render.invalid_view, and composition.md section 3 says "ViewSpec.width and height are the part's texel counts NU and NV ..., at most 4096 each". The limit table of pipeline.md section 7 says "Surface texels per part (NU, NV) | 65 535 | surface_texels", and rasterization.md section 4.4 says "NU and NV must be <= 65535; a part with larger counts is err:render.limit_exceeded (limit = surface_texels)". Because check 1 runs first, a part with NU = 5000 is refused as invalid_view, and the surface_texels limit can never be reached above 4096. The texel count is NU = texel_counts(ppm) of GEO and grows with ppm (up to 256) and with part size, so a valid asset can have NU above 4096.
+  severity: high
+  subsystem: REN
+  required_resolution: Choose one bound for NU and NV of RenderMode::PartSurface. Either exempt PartSurface from check 1 and keep the 65 535 surface_texels limit with its own check, or keep the 4096 bound and state the error for larger parts as invalid_view with reason part_surface_view. Make pipeline.md section 7, composition.md section 3 and rasterization.md section 4.4 agree, and add an acceptance criterion at the boundary value.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "pipeline.md section 7 check 1 and its limits table: PartSurface NU and NV are bounded by 65535 (err:render.limit_exceeded, limit surface_texels); the 4096 bound stays for View only. composition.md section 3 aligned. New AC-REN-011.8 (pipeline-requirements.md section 2), verified by TEST-REN-011."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-227
+  documents: ["rendering/commands.md", "rendering/pipeline.md"]
+  description: |
+    qry:render.inspect_pixel cannot be answered from the stored RenderOutput it reads. commands.md section 1 defines PixelInspection with anchor: SurfaceAnchor ("(instance, part, rest-pose texel)"), depth: u32, part: u16 and material: u16. pipeline.md section 6 defines RenderOutput without a metric channel and without an object or instance channel. The anchor texel needs the rest-pose metric, and the instance needs the object channel, and neither is stored. ChannelSet (pipeline.md section 2) makes DEPTH, PART and MATERIAL opt-in, and REQ-REN-014 says unrequested channels are absent. The qry:render.inspect_pixel Errors field lists only "err:render.cache_miss" and "err:render.out_of_bounds", so a render stored without DEPTH, PART or MATERIAL has no defined reply.
+  severity: high
+  subsystem: REN
+  required_resolution: State where the instance and the rest-pose texel of a pixel come from for a stored render (add an opt-in channel with the anchor, or store them in the shading buffer), and state the reply when a requested channel was not stored, with a new err:render code listed in the Errors field of qry:render.inspect_pixel.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "pipeline.md section 2: ChannelSet gains ANCHOR (bit 7, ALL = 0xFF) and RenderOutput gains anchor; section 12 counts it; band-steps.md BandOutput gains anchor. commands.md PixelInspection.anchor is Option and the query needs DEPTH, PART, MATERIAL and ANCHOR; err:render.channel_absent is defined in commands.md section 4 and listed in the Errors field of qry:render.inspect_pixel; AC-REN-060.2 (commands.md section 5), verified by TEST-REN-060."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-228
+  documents: ["rendering/commands.md", "rendering/camera.md"]
+  description: |
+    The shadows flag of a render binding is not stored. commands.md section 1 defines RenderBindingValue as "Payload of render.binding_create and render.binding_update: a RenderBinding without its id", and its field list contains "pub shadows: bool, // RenderRequest.shadows". camera.md section 5 defines RenderBinding with the fields id, sprite, source, camera, frame_range, output and detached_frames, and no shadows field. Once stored, the binding cannot supply RenderRequest.shadows to cmd:render.canonical, to the request hash or to the chain of frame hashes (camera.md section 5.1), so the render that a stored binding describes is not determined by the stored value.
+  severity: high
+  subsystem: REN
+  required_resolution: |
+    Add a shadows field of type bool to RenderBinding in camera.md section 5 (and to the reference and validation rows of DATA that describe it), or remove the field from RenderBindingValue and state the flag's source. Make the statement that RenderBindingValue is a RenderBinding without its id true.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "camera.md section 5: RenderBinding gains shadows: bool. commands.md section 1: RenderBindingValue comment fixed to a RenderBinding without its id and detached_frames. The DATA rows that describe the field are raised as DEF-DATA-R11-760."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-229
+  documents: ["rendering/composition.md", "rendering/gpu-capabilities.md", "rendering/gpu-architecture.md", "rendering/gpu-shaders.md"]
+  description: |
+    Tier 3 surface edits and the tier 4 pixel overlay have no GPU treatment, so a GPU preview of an edited binding shows the unedited image. composition.md section 2.3 applies the Material, Ramp and ShadingBias surface edits, and section 2.4 overwrites the colour buffer with the Active pixel entries "After S10 Compose". gpu-capabilities.md section 2 lists features A to I, and none of them covers these edits or the overlay. gpu-architecture.md section 4 defines ShadingRuleFlags with the five flags temporal_input, dither_or_pattern, outline, haze and blend_material only, and PreviewRequest has no overlay or surface-edit field. gpu-capabilities.md section 2 rule 2 presents a whole view canonically when a feature that changes the image is Canonical, and REQ-REN-072 requires each GPU feature to equal canonical output or be presented canonically. gpu-shaders.md section 5 nevertheless states that the band "equals the ART base band for every covered pixel of every request".
+  severity: high
+  subsystem: REN
+  required_resolution: Add a feature row (or a ShadingRuleFlags flag) for surface edits and for the pixel overlay, with its mode rule and its presentation rule under gpu-capabilities.md section 8, so that any binding with such an edit is presented from canonical output (P1). Add the matching acceptance criterion, and correct the claim in gpu-shaders.md section 5.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "gpu-capabilities.md section 2: feature J (surface edits and pixel overlay) with mode Canonical when surface_edit or pixel_overlay is set; section 8 rule P1 includes J; new AC-REN-080.2 (verified by TEST-REN-080). gpu-architecture.md section 4: ShadingRuleFlags gains surface_edit and pixel_overlay, FeatureModes gains edits. gpu-shaders.md section 5: the base-band claim is limited to requests whose feature J mode is Gpu."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-230
+  documents: ["rendering/composition.md", "rendering/pipeline-gather.md", "rendering/rasterization.md"]
+  description: |
+    A per-texel Material surface edit has no place in the pipeline. composition.md section 2.3 gives the rule for SurfaceAttr::Material as "the texels of the region take the material index of RenderInputs.materials" and names the stage "S0 (GatheredPart.material)". GatheredPart.material is one value per part ("material: u16 // material index into RenderInputs.materials"), and Primitive.material in rasterization.md section 1.4 is also one value per triangle. The winner's material in the G-buffer (rasterization.md section 4.1) is therefore per part, and no stage states where a per-texel material is read, how it changes S4 winner selection, or how the G-buffer material channel is filled for the region.
+  severity: high
+  subsystem: REN
+  required_resolution: Define where a per-texel material is read (for example as a per-texel index in the surface region used by S4 or S7), state which G-buffer and GPU channel carries it, and add an acceptance criterion with a region that takes a second material. If Material edits are to be refused or limited to per-part effect, state that rule in composition.md section 2.3 with its error.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "composition.md section 2.3: a Material edit applies per part (its region must cover every texel), replacing GatheredPart.material; the G-buffer holds one material per part; section 5 adds err:render.material_region; new AC-REN-015.3 (composition.md section 6), verified by TEST-REN-015. EDIT's store-time refusal is raised as DEF-EDIT-R11-761."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R11-231
+  documents: ["rendering/testing.md", "rendering/output-outlines-transparency.md"]
+  description: |
+    The reference scene that AC-REN-045.1 depends on cannot be built from its text. testing.md section 3 gives ref-scene-temporal as "Its normal is rotated about the x axis by theta_f in frame f, where theta_f = asin(s_f - 0) with the shading value s_f = 0.5 + 0.015 * sin(2 pi f / 50) (ambient 0, to_light = (0, 1, 0))". The base normal is not stated. With to_light = (0, 1, 0) and ambient 0 the shading value is the diffuse term max(0, n . L) = n_y. If the base normal is (0, 1, 0), rotation about x by theta gives n_y = cos(theta), so theta = asin(s_f) gives n_y = sqrt(1 - s_f^2), not s_f (for example 0.866 for s_f = 0.5). If the base normal is (0, 0, 1), the value is n_y = -sin(theta), which needs the opposite sign. AC-REN-045.1 relies on the band switching at the threshold 0.5 over 1 000 frames, so the digests of the scene depend on which base normal and which rotation sign were meant.
+  severity: high
+  subsystem: REN
+  required_resolution: State the base normal, the rotation axis direction and sign, and the formula that makes the shading value equal s_f, and check the stated s_f range against the threshold. Give the exact normal vector of frame f or the function that yields it, so that the scene and its golden digests are reproducible.
+  raised_by: final-r11-ren
+  status: resolved
+  resolution_evidence: "testing.md section 3 ref-scene-temporal: base normal (0, 0, 1); frame f normal n_f = (0, s_f, sqrt(1 - s_f^2)) (base rotated about x by -asin(s_f)), so n_f . to_light = s_f exactly; the plane spans (1, 0, 0) and (0, sqrt(1 - s_f^2), -s_f). output-outlines-transparency.md AC-REN-045.1 refers to the normals n_f."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-DATA-R11-760
+  documents: ["rendering/camera.md", "rendering/commands.md"]
+  description: "RenderBinding now stores shadows (bool), and BindingSource::Asset holds recording (Option of ContentHash) (camera.md sections 5 and 5.3). The DATA reference and validation rows for RenderBinding (R15 of data-model/references.md) and for BindingSource do not list these fields, so the request of a stored binding is not fully determined by the stored value until they do."
+  severity: medium
+  subsystem: DATA
+  required_resolution: "Add shadows and the recording reference to the DATA rows that describe RenderBinding and BindingSource, and state that a recording hash is a derived-store reference pinned while referenced (contracts section 3)."
+  raised_by: fixer-r11-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EDIT-R11-761
+  documents: ["rendering/composition.md"]
+  description: "composition.md section 2.3 says that EDIT refuses a Material surface edit whose region does not cover every texel of its part, and REN refuses it in S0 with err:render.material_region. The store-time check and its error code are not defined in editor/non-destructive."
+  severity: medium
+  subsystem: EDIT
+  required_resolution: "Define the store-time refusal of a partial Material surface region in editor/non-destructive, with its error code and an acceptance criterion. REN's S0 refusal remains as the second check."
+  raised_by: fixer-r11-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RIG-R11-762
+  documents: ["rendering/pipeline.md", "rendering/pipeline-gather.md"]
+  description: "The boundary rule (pipeline.md section 2) gathers RenderInputs.poses, keyed by the content hash of a RIG Pose value, through the boundary, but no RIG query or command returns a Pose value by content hash."
+  severity: medium
+  subsystem: RIG
+  required_resolution: "Provide a query that returns a Pose value for a content hash, with the reason values it can return, so the boundary can insert it into RenderInputs.poses."
+  raised_by: fixer-r11-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ANI-R11-763
+  documents: ["rendering/pipeline.md", "rendering/pipeline-gather.md"]
+  description: "RenderInputs.clips (pipeline.md section 2) is gathered by the boundary by clip id, but no ANI query returns a Clip value by id."
+  severity: medium
+  subsystem: ANI
+  required_resolution: "Provide a query that returns a Clip value by id, with the reason values it can return, so the boundary can insert it into RenderInputs.clips."
+  raised_by: fixer-r11-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R11-764
+  documents: ["rendering/pipeline.md", "rendering/pipeline-gather.md"]
+  description: "RenderSource::Asset.recording is a content hash of a PHY SimRecording applied after skinning (pipeline-gather.md section 4), and the boundary gathers RenderInputs.recordings through the boundary, but no PHY query returns a SimRecording by content hash."
+  severity: medium
+  subsystem: PHY
+  required_resolution: "Provide a query that returns a SimRecording value by content hash, with the reason values it can return, so the boundary can insert it into RenderInputs.recordings."
+  raised_by: fixer-r11-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-765
+  documents: ["implementation/work-packages.md", "rendering/band-steps.md"]
+  description: "specval reports four errors that sit in the work-package file and the rendering gate: REQ-REN-026 (band-steps.md) is in no WP Requirements field; TEST-REN-090 and TEST-REN-091 (WP-09) and TEST-REN-092 (WP-10) verify criteria of their work package but are not in its Completion gate (AC-VER-023.5). Gates of WP-09 also stop at TEST-REN-065."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Add REQ-REN-026 to the WP-09 Requirements field; add TEST-REN-090, TEST-REN-091 to WP-09 and TEST-REN-092 to WP-10 completion gates; add the tests of REQ-REN-010 to REQ-REN-090 that WP-09 does not gate."
+  raised_by: fixer-r11-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R7-226
+  status: resolved
+  resolution_evidence: "gpu-shaders.md section 5: ShadeUniform receiver_map is array<vec4<i32>, 6> (96 bytes, twelve i64 coefficients), fields at offsets 96 to 160 and total 192 bytes; section 7 states 16 bytes of padding. gpu-capabilities.md section 3 and AC-REN-077.3 (gpu-architecture.md) state 192 bytes. Verified in this round; no edit needed."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R7-233
+  status: resolved
+  resolution_evidence: "composition.md section 3: PartSurface applies no back-face test (rasterization.md section 1.3 step 1 excludes it), ViewSpec.projection is DEFAULT_PROJECTION with origin (0, 0) and target_depth 0.0, checked for equality by pipeline.md section 7 check 3 (ValidRequest comment and ViewSpec comment state this); AC-REN-011.6 (pipeline-requirements.md) names requests P0 and P3. Verified in this round; no edit needed."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren
+- id: DEF-REN-R9-420
+  status: resolved
+  resolution_evidence: "decisions/ADR-0426.md decision item 2 already carries the parenthesized linear-light formula s = a + ((((32768 - a) * d) + 16384) >> 15) and d = clamp(((dot + 4096) >> 13), 0, 32768), matching pixel-rules.md shade_value and gpu-shaders.md section 5 step 5. Verified in this round; ADR-0426 is outside this fixer's write scope, so no edit was made."
+  resolved_by: fixer-r11-ren
+  reviewed_by: verify-r11-ren

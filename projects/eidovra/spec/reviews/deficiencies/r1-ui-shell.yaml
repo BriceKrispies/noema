@@ -1,0 +1,466 @@
+- id: DEF-UI-R1-600
+  documents:
+  - frontend/application-shell/index.md
+  - frontend/application-shell/types.md
+  - frontend/application-shell/commands-queries.md
+  description: The shell documents contain corrupted identifiers in the Surfaces lists (for example a fragment written as the text '``i:men' inside a surface table). specval --check --area UI does not flag
+    them, so they pass validation while naming no real identifier.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Repair every corrupted identifier in application-shell, replace each with a canonical ui:, cmd:, qry: or panel: id defined in traceability/identifiers.md, and add a specval check
+    that rejects backtick-quoted fragments in identifier positions.'
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'Grep of frontend/application-shell/**/*.md and frontend/index.md finds no backtick-quoted fragment in an identifier position; every identifier there is canonical (ui:, cmd:, qry:,
+    err:, type:, panel: or term: form). The specval check that rejects such fragments is raised as DEF-VER-R2-858 for the verification owner (tools/ is outside this area).'
+  resolved_by: integ-r2-ui-shell
+  reviewed_by: confirm-r2-ui-shell
+- id: DEF-UI-R1-601
+  documents:
+  - frontend/application-shell/index.md
+  - decisions/ADR-0992.md
+  - decisions/ADR-0991.md
+  - frontend/application-shell/workspaces-presets.md
+  description: ShellLimits in the shell types and index does not agree with ADR-0992 (collapse order) and ADR-0991 (layout preferences). The limits used for the collapse order differ from the values the
+    ADRs set, so the shell and the ADRs can each be implemented and both claim conformance.
+  severity: high
+  subsystem: UI
+  required_resolution: Make ShellLimits values match ADR-0992 and ADR-0991 exactly, or amend the ADR through a new ADR; state one source of truth for each limit and cite it from both documents.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'ShellLimits now equal ADR-0992 (SIDE_DOCK_MIN_W 200, SIDE_DOCK_STEP_W 40, BOTTOM_DOCK_MIN_H 120, VIEWPORT_MIN_W 480, VIEWPORT_MIN_H 320, STATUS_BAR_H 24, TAB_STRIP_H 24, SPLITTER_W
+    5) and ADR-0994 (PRESETS_PER_WORKSPACE_MAX 8, PRESETS_TOTAL_MAX 32, PRESET_NAME_MAX_SCALARS 40, PRESET_RECORD_MAX_BYTES 16384): frontend/application-shell/types.md section 9 and index.md section 15.
+    New decisions/ADR-0994.md supersedes ADR-0991 (decisions/ADR-0991.md status set to superseded). types.md section 9 names itself as the single source of these values.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-602
+  documents:
+  - frontend/application-shell/focus-and-keyboard.md
+  - decisions/ADR-0957.md
+  - accessibility/keyboard-focus.md
+  description: The Escape order in focus-and-keyboard.md does not match ADR-0957 (focus regions and Escape order). The shell lists a different precedence for dismissing a palette, a modal, a fullscreen
+    document and a focus region, so one Escape press has two valid outcomes depending on the document read.
+  severity: high
+  subsystem: UI
+  required_resolution: Write the Escape precedence once, in the order ADR-0957 defines, and make focus-and-keyboard.md and accessibility/keyboard-focus.md sections 6 to 8 cite that order without restating
+    a different one.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/focus-and-keyboard.md §6 (''Escape order (ADR-0957)'') is the single statement of the order: palette, topmost modal, open menu or popup, FullscreenMode::Canvas,
+    then gesture cancel. Cross-references that cite it without restating it: documents-and-fullscreen.md (Canvas exit), dialogs-notifications-progress.md (modal Escape), command-palette.md (palette Escape),
+    docking.md §8.1 (gesture Escape). The ''focus region'' item named in the deficiency is not in ADR-0957 and is not in §6.'
+  resolved_by: integ-r2-ui-shell
+  reviewed_by: confirm-r2-ui-shell
+- id: DEF-UI-R1-603
+  documents:
+  - frontend/application-shell/focus-and-keyboard.md
+  - platforms/browser-host.md
+  - decisions/ADR-0903.md
+  description: The shell binds chords and F11 that platforms/browser-host.md section 9.1 reserves for the browser, and the shell does not list the alternatives that ADR-0903 requires. A shell chord that
+    the browser host reserves can never fire on the browser platform.
+  severity: high
+  subsystem: UI
+  required_resolution: Remove every chord and F11 binding that section 9.1 reserves, give each a listed alternative that matches ADR-0903, and add a check that the shell keymap does not intersect the reserved-chord
+    list.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: frontend/application-shell/menus-predicates.md section 4.2 lists every chord of platforms/browser-host.md section 9.1 with its browser alternative or 'not bound'. F11 is not bound
+    in the browser profile (focus-and-keyboard.md section 5; menus-file-edit-view-image-layer-select.md, ui:menu.view.window_fullscreen). Mod+Alt+P and Mod+Alt+F are reserved and not bound because version
+    1 has no print, find or export-preview command. New AC-UI-025.2 (keymap disjoint from the reserved list) and TEST-UI-124 in testing.md.
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-604
+  documents:
+  - frontend/application-shell/menus-predicates.md
+  - frontend/application-shell/command-palette.md
+  - decisions/ADR-0970.md
+  - decisions/ADR-0985.md
+  description: menus-predicates.md and command-palette.md name different sources for enabled state. command-palette.md line 90 relies on the predicate 'always_enabled' for every version 1 command, but menus-predicates.md
+    and ADR-0970 require each menu predicate to read a named AppState or MenuContext field. The two documents disagree on whether a palette entry evaluates a predicate at all.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define one predicate evaluation path for menus and the palette, state whether always_enabled is a real predicate in the table or a shorthand, and cite ADR-0970 for the rule.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'One predicate path: menus-predicates.md section 1 rule 6 and section 2 define ui:predicate.always as a real row (expression true). command-palette.md section 4.1 now evaluates the
+    same rows and no longer names an always_enabled predicate. Header of menus-predicates.md cites the rule of ADR-0985 (the copy of ADR-0970).'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-605
+  documents:
+  - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+  - frontend/application-shell/commands-queries.md
+  - frontend/application-shell/menus-sprite-generate-geometry-rig.md
+  description: The shell declares several command surfaces in more than one menu document with different identifiers for the same action, so one user action is reachable through two canonical identifiers.
+    ADR-0970 requires exactly one canonical command identifier per menu item.
+  severity: medium
+  subsystem: UI
+  required_resolution: Keep one canonical identifier per action, list it in the MenuSpec table once, and remove the duplicate surface from the other menu documents.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'One canonical row per action: ui:menu.select.all kept (ui:menu.edit.select_all removed); ui:menu.tools.new_brush kept with Mod+B moved to it (ui:menu.edit.new_brush removed); ui:menu.view.grid
+    kept (ui:menu.sprite.grid removed); ui:menu.view.onion kept (ui:menu.sprite.onion and ui:menu.animation.onion removed); ui:menu.scene.new kept (ui:menu.file.new_scene removed). Edited menus-file-edit-view-image-layer-select.md,
+    menus-sprite-generate-geometry-rig.md, menus-animation-physics-scene.md, menus-tools-window-settings-help.md.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-606
+  documents:
+  - frontend/application-shell/commands-queries.md
+  - frontend/persistence/commands-project-document.md
+  - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+  description: 'The shell uses command and query identifiers that are not defined anywhere: cmd:project.create, cmd:project.revert, cmd:document.activate and qry:document.dirty are referenced in the shell
+    documents but absent from the persistence command document and from traceability/identifiers.md. qry:history.state is referenced the same way. specval reports these as undefined.'
+  severity: high
+  subsystem: UI
+  required_resolution: Define each identifier in the owning namespace document (persistence for project commands, the shell for document activation and dirty state) or replace the reference with an existing
+    identifier, and make specval pass for these names.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'Undefined references replaced in application-shell: cmd:project.create to cmd:project.new (PER); cmd:document.activate to cmd:workspace.select_tab plus cmd:ui.focus_set (documents-and-fullscreen.md
+    section 1); qry:document.dirty to the dirty field of qry:document.head (PER); qry:history.state to qry:history.list (PER); cmd:project.revert removed with its menu row (ui:menu.file.revert), with PER
+    decisions listed in _interfaces.md section 1. specval --check --area UI reports no error in application-shell.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-607
+  documents:
+  - frontend/workspaces/_interfaces.md
+  - frontend/workspaces/animation.md
+  - frontend/workspaces/art-direction.md
+  - frontend/workspaces/geometry-editing.md
+  - frontend/workspaces/scene-composition.md
+  - frontend/application-shell/panel-registry.md
+  description: 'The workspace documents reference 45 identifiers in the ui:panel.* family that are not defined in the panel registry or in traceability/identifiers.md. The panel registry is the place that
+    should define them. Counts from the specval run: 16 in workspaces/_interfaces.md and 2 to 5 in each of ten other workspace documents.'
+  severity: high
+  subsystem: UI
+  required_resolution: Add every ui:panel.* id that a workspace uses to panel-registry.md with its context row, or change the workspace to use a registered id. Re-run specval --check --area UI and require
+    zero undefined ui:panel references.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'frontend/workspaces/ rename pass: every ui:panel reference in the workspace documents uses a registry row name (panel-registry.md section 1 and the section 1.2 rename table); export
+    panel sub-elements use ui:panel.export_settings.<section> (export-compilation.md, scene-composition.md). Remaining registry-name gaps in workspace documents are carried by DEF-UI-R2-851 (owned by the
+    panels and shell integrators).'
+  resolved_by: integ-r2-ui-workspaces
+  reviewed_by: confirm-r2-ui-workspaces
+- id: DEF-UI-R1-608
+  documents:
+  - frontend/workspaces/_interfaces.md
+  - frontend/application-shell/workspaces-presets.md
+  - decisions/ADR-0990.md
+  - decisions/ADR-0973.md
+  description: The workspace documents reference cmd:workspace.activate and cmd:workspace.save_preset, which the shell does not define, and preset identifiers that do not follow the ui:ws.* form in ADR-0990.
+    ADR-0973 says presets are built-in constants, but a workspace document describes saving a preset as a command. The built-in set and the command set cannot both be true.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Define the workspace commands once in the shell command table, rename preset ids to the ui:ws.* form in ADR-0990, and state that built-in presets are constants with no save command,
+    or amend ADR-0973 through a new ADR. Confirm r1: the workspace documents still call commands the shell does not define. frontend/workspaces/_interfaces.md section 1 and frontend/workspaces/index.md
+    line 103 (D-1) use cmd:workspace.switch, cmd:workspace.reset, cmd:workspace.save_as and cmd:workspace.delete, while commands-queries.md section 2 defines cmd:workspace.activate, cmd:workspace.reset_layout,
+    cmd:workspace.save_preset and cmd:workspace.delete_preset, and no shell document defines the workspace-document names. frontend/workspaces/index.md lines 227 and 228 and _interfaces.md section 4 item
+    10 still set user workspaces to 64 and names to 48 scalar values, which contradict ShellLimits (PRESETS_TOTAL_MAX 32, PRESET_NAME_MAX_SCALARS 40, ADR-0994). The workspace documents also cite ADR-0995
+    for presets, but ADR-0995 is a camera-pan decision. The names and limits must be identical across both areas.'
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: frontend/workspaces/_interfaces.md section 1 consumes cmd:workspace.activate, save_preset, delete_preset and reset_layout by shell name; section 1.1 maps the old names; index.md section
+    6 uses ui:ws.user.<template>.<slug> ids and ShellLimits (PRESETS_PER_WORKSPACE_MAX 8, PRESETS_TOTAL_MAX 32, PRESET_NAME_MAX_SCALARS 40, PRESET_RECORD_MAX_BYTES 16384, ADR-0973, ADR-0990, ADR-0994).
+    errors.md preset row restated.
+  resolved_by: integ-r2-ui-workspaces
+  reviewed_by: confirm-r2-ui-workspaces
+- id: DEF-UI-R1-609
+  documents:
+  - frontend/application-shell/docking.md
+  - frontend/application-shell/types.md
+  - decisions/ADR-0901.md
+  description: The DockTree type stores its node map in a closed OrdMap, so a node added by a later phase cannot be expressed without changing the type. ADR-0901 places DockTree behind a UI-owned model,
+    which should allow new node kinds without a breaking change to the type.
+  severity: medium
+  subsystem: UI
+  required_resolution: Make the node map open for extension (or justify the closed form in the ADR), and state the migration rule for persisted layouts when a node kind is added.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'docking.md section 1.1 (Schema evolution) closes the node kinds and fields of DockTree for schema 1, and states the migration rule: a new kind changes LAYOUT_SCHEMA_VERSION and needs
+    a workspaces-presets.md section 5.3 migration; newer files are not loaded (step 3); unparseable trees follow step 4.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-610
+  documents:
+  - frontend/application-shell/docking.md
+  - frontend/application-shell/index.md
+  description: AC-UI-036.1 in docking.md cannot be satisfied as written. Its precondition and its expected result contradict the split allocation rule in index.md, where first = floor(L * p / 1000) and
+    second = L - first - SPLITTER_HIT, clamped. For some extents the clamp makes the expected result impossible.
+  severity: medium
+  subsystem: UI
+  required_resolution: Restate AC-UI-036.1 so that its expected result follows from the clamp, state the clamp outcome for the minimum extent, and add the boundary case to the allocation corpus.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: docking.md AC-UI-036.1 restated (recorded place, else nearest surviving ancestor; promoted siblings excluded from equality) and tested by TEST-UI-037. AC-UI-032.1 restated with SPLITTER_W
+    and the minimum-extent clamp (first equals min(m1, avail) when avail is below m1 plus m2), with boundary extents in the corpus. index.md section 11 formula now matches docking.md section 5.2.
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-611
+  documents:
+  - frontend/application-shell/docking.md
+  - frontend/application-shell/types.md
+  description: 'AC-UI-035.1 in docking.md is unsatisfiable: it requires a hit zone of SPLITTER_HIT on both sides of a splitter while types.md sets SPLITTER_HIT = 6.0 as the total hit width. The acceptance
+    criterion and the constant describe different geometry.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Define SPLITTER_HIT as one total width or as a per-side width, use one meaning in the allocation formula, the hit test and AC-UI-035.1, and cite the single definition.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: SPLITTER_W (5 points, the gap) and SPLITTER_HIT (6 points, total hit width centred on the gap) are both defined in types.md section 9. docking.md sections 5.1 and 5.2 use SPLITTER_W;
+    section 8.2 and new AC-UI-032.3 define the hit zone. The cited AC-UI-035.1 of docking.md is a strip-size criterion without hit-zone text; the hit-zone rule is now in AC-UI-032.3.
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-612
+  documents:
+  - frontend/application-shell/docking.md
+  - frontend/application-shell/commands-queries.md
+  description: Moving a whole group of panels between dock nodes is described in the gesture section but has no command. The shell therefore has no committed operation for the group move, and ADR-0956 requires
+    every gesture to commit exactly one command on release.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a group-move command to the shell command table with its payload and its single commit on release, and cite it from the docking gesture section.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: cmd:workspace.group_move added (commands-queries.md section 2; payload group and target); algorithm docking.md section 4.9; drag state machine docking.md section 8.1 and view-models.md
+    section 4 commit it on release (ADR-0956).
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-613
+  documents:
+  - frontend/application-shell/types.md
+  - frontend/application-shell/window-and-chrome.md
+  - frontend/application-shell/workspaces-presets.md
+  description: FloatRect is used for floating panel and window geometry, but the persistence rule for it is not stated. It is not clear whether a floating rectangle is saved in layouts (ADR-0991 preferences)
+    or recomputed on start-up, and a saved rectangle can point off-screen after a monitor change.
+  severity: low
+  subsystem: UI
+  required_resolution: 'State whether FloatRect persists, in which preference key, and the clamp applied when the saved rectangle lies outside the current display. Confirm r1: docking.md section 10a and
+    workspaces-presets.md section 5.1 say a modified built-in workspace''s live tree is stored in the preference document under layouts, but the Preferences type (types.md section 2) has no layouts field;
+    layouts is a field of UiState (types.md section 1), which is not part of Preferences. Name the preference key that holds a modified built-in tree, or state that such trees are not persisted.'
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/docking.md §1 type:FloatingWindow and §10a: FloatRect persists only inside DockTree (floating windows and ClosedSlot), so it is stored in the layout of
+    its workspace; a user preset''s tree is in Preferences::user_workspaces, and a modified built-in tree is in Preferences::builtin_layouts (frontend/application-shell/types.md §2, new field). On load
+    and on every reconciliation each rect passes clamp_rect (docking.md §7.1) against the current workspace size, so an off-screen rect after a monitor change moves inside. workspaces-presets.md §5.1 names
+    builtin_layouts as the key.'
+  resolved_by: integ-r2-ui-shell
+  reviewed_by: confirm-r2-ui-shell
+- id: DEF-UI-R1-614
+  documents:
+  - frontend/application-shell/dialogs-notifications-progress.md
+  - decisions/ADR-0972.md
+  - frontend/application-shell/view-models.md
+  description: Notification expiry in dialogs-notifications-progress.md is based on a base time that is not a Tick-based Timestamp. ADR-0972 requires notifications and modals to take their time from Tick,
+    and contracts section 8 forbids wall-clock reads in pure view-model functions.
+  severity: high
+  subsystem: UI
+  required_resolution: Use the Tick-based Timestamp from qry:app.status (or the equivalent) as the notification base, and remove any wall-clock or frame-count base from the notification and modal rules.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'dialogs-notifications-progress.md section 2.1: expires_at = clock_seen + duration, where clock_seen is the last Tick applied (ADR-0972); issued_at only fills created_at; clock_seen
+    None gives expires_at None. AC-UI-080.1 restated on clock_seen. view-models.md reads no clock.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-615
+  documents:
+  - frontend/application-shell/dialogs-notifications-progress.md
+  - architecture/effects-jobs.md
+  - architecture/diagnostics.md
+  description: Progress notifications need a job start time and a show_progress flag, but the job record in architecture/effects-jobs.md has no start time field and no show_progress field. The shell cannot
+    compute an elapsed time or decide whether to show progress from the architecture's job record.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add the job start Timestamp and the show_progress flag to the job record in effects-jobs.md, or remove the shell's dependence on them and state the source of progress.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md §2 and effects-jobs.md §3: JobRecord fields defined with the job table, and the job table limits linked from effects-jobs.md §6.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-UI-R1-616
+  documents:
+  - frontend/application-shell/types.md
+  - frontend/application-shell/commands-queries.md
+  - frontend/application-shell/view-models.md
+  description: 'Field names and types differ between the shell types and the command and query tables: a field named in a command payload is absent from the type it names, and a query return type lists
+    a field the type does not have. Code generated from the two would not compile.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Reconcile each command payload and query return with the type definitions in types.md, one field name and one type per item, and state the generation source for both.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'Names and types reconciled to types.md (the single source of field names and types, stated in commands-queries.md): cmd:workspace.resize_split {split, permille} (docking.md 4.3);
+    cmd:panel.open placement (docking.md 4.6); cmd:ui.modal_close outcome ModalOutcome with Cancel; cmd:ui.notify_post Notification fields; cmd:prefs.set PreferenceChange (types.md section 2); qry:ui.menu_state
+    {menu: MenuId} with type:MenuId added to types.md section 5; status bar and keymap results cite types.md sections 7 and 3.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-617
+  documents:
+  - frontend/application-shell/commands-queries.md
+  - frontend/application-shell/_interfaces.md
+  - frontend/application-shell/index.md
+  description: Several error codes returned by shell commands are used but not declared in the error-code table of the shell interface document. A caller that matches on a declared code cannot handle the
+    undeclared ones.
+  severity: medium
+  subsystem: UI
+  required_resolution: Declare every error code the shell returns in the interface error table with its trigger, and make commands-queries.md reference only declared codes.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: Every error code the shell documents return is a row of commands-queries.md section 6 (err:workspace.layout_panel_unknown added; err:workspace.layout_too_large and err:workspace.limit_reached
+    corrected to the ADR-0994 limits; err:ui.notification_invalid corrected). Refusals owned by PER (err:project.unsaved_changes, err:document.unsaved_changes, err:document.already_open) are named in _interfaces.md;
+    err:app.unsaved_changes was removed.
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-618
+  documents:
+  - frontend/application-shell/command-palette.md
+  - architecture/effects-jobs.md
+  - architecture/commands.md
+  - architecture/contracts.md
+  description: The command palette is described as producing an Effect for some commands, which makes the palette an owner of Effects. Contracts section 5 gives Effect ownership to the document and job
+    layers, so the palette may only dispatch a command and must not create an Effect itself.
+  severity: high
+  subsystem: UI
+  required_resolution: State that the palette only dispatches commands, and move Effect creation to the command's owning layer, citing contracts section 5.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: command-palette.md introduction and section 4.1 state that the palette dispatches commands only and creates no Effect; effects are created by the owning command's transition (contracts
+    section 5).
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-619
+  documents:
+  - frontend/application-shell/command-palette.md
+  - decisions/ADR-0971.md
+  description: The palette fuzzy-match scoring is described differently from ADR-0971, which defines fuzzy matching as a subsequence score. The shell text does not specify tie-breaking order, so two valid
+    implementations rank the same results differently and the acceptance criteria cannot pin one order.
+  severity: medium
+  subsystem: UI
+  required_resolution: Restate the scoring as ADR-0971 defines it as a subsequence score, add a deterministic tie-break order, and add an acceptance criterion that fixes the order for a stated corpus.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'command-palette.md section 3 restated as ADR-0971 orders results: disabled, entry score, recency, title bytes, identifier (recency is not summed into the score). AC-UI-062.3 gives
+    a fixed four-entry corpus and its exact order; TEST-UI-125 runs it.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-620
+  documents:
+  - decisions/ADR-0968.md
+  - decisions/ADR-0983.md
+  - decisions/ADR-0969.md
+  - decisions/ADR-0984.md
+  - decisions/ADR-0970.md
+  - decisions/ADR-0985.md
+  description: 'Three pairs of UI ADRs carry the same decision under two numbers: ADR-0968 and ADR-0983 (shell layers), ADR-0969 and ADR-0984 (window chrome), and ADR-0970 and ADR-0985 (menu structure).
+    The texts differ in wording and in consequences, so the shell cannot cite one decision of record. Separately, DEF-UI-R1-001 and -002 are each used by two files (r1-ren.yaml and r1-plat.yaml), so the
+    deficiency ids are not unique.'
+  severity: medium
+  subsystem: SPEC
+  required_resolution: 'Mark one ADR of each pair as superseded by the other with a pointer, merge the wording, and update every citation. Rename the duplicate deficiency ids in r1-ren.yaml and r1-plat.yaml
+    so every DEF id is unique across spec/reviews/deficiencies. [R4: Reopened. The entry itself says it records routing only and that the defect is not closed. Its ADR pairs and duplicate DEF ids remain
+    open as DEF-UI-R4-300 and DEF-UI-R4-301, so status resolved is wrong for this entry.] [R5: Reopened. The defect is not gone: the duplicate ADR pairs and the duplicate DEF-UI-R1-001/002 ids are still
+    in the spec, and the rejection only moves them. DEF-UI-R4-300 and DEF-UI-R4-301 are open in reviews/deficiencies/r4-integration.yaml, so this entry can close as a duplicate of them once they are resolved,
+    but "rejected" is not a fix.]'
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'No ARCH file holds the defect. The UI-owned changes are in place: decisions/ADR-0968.md, ADR-0969.md and ADR-0970.md carry Status superseded with a Superseded by pointer to decisions/ADR-0983.md,
+    ADR-0984.md and ADR-0985.md (DEF-UI-R4-300, resolved by conv-r5-ui-shell), and a scan of all id fields of reviews/deficiencies/*.yaml finds no duplicate DEF id (DEF-UI-R4-301). Closed here as resolved
+    by those changes.'
+  resolved_by: conv-r6-arch-graph
+  reviewed_by: confirm-r6-arch-graph
+- id: DEF-UI-R1-621
+  documents:
+  - frontend/application-shell/testing.md
+  - traceability/identifiers.md
+  - frontend/application-shell/index.md
+  description: The shell testing document gives no golden-image set for the shell layouts, so the visual acceptance of docking, chrome and the palette has no fixed reference. The TEST-UI identifiers for
+    the shell do not cover INV-UI-003, INV-UI-005 or INV-UI-009.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define a golden-image set for the shell with one image per documented layout and per window size, and add a TEST-UI identifier that covers each of INV-UI-003, INV-UI-005 and INV-UI-009.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'testing.md section 3 adds TEST-UI-120 (golden-image set: one image per documented layout at 1024x640, 1366x768 and 1920x1080 in native and browser hosts), TEST-UI-121 (INV-UI-003),
+    TEST-UI-122 (INV-UI-005) and TEST-UI-123 (INV-UI-009). TEST-UI-032, -037, -124, -125 and -126 cover the other criteria added here.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-622
+  documents:
+  - frontend/application-shell/window-and-chrome.md
+  - decisions/ADR-0984.md
+  - decisions/ADR-0969.md
+  description: window-and-chrome.md states the window chrome in a way that conflicts with the menu bar rule. The text gives OS decorations and an egui menu bar in one place and an alternative chrome in
+    another, so the menu bar's presence is not settled. ADR-0984 fixes the egui menu bar.
+  severity: medium
+  subsystem: UI
+  required_resolution: State one chrome model that matches ADR-0984 (OS decorations with an egui menu bar) and remove the alternative description.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'window-and-chrome.md section 4 states one chrome model (ADR-0984): operating-system decorations on native, the egui menu bar on both hosts, and no alternative chrome. Only ADR-0984
+    is cited by the shell.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-623
+  documents:
+  - frontend/application-shell/documents-and-fullscreen.md
+  - frontend/application-shell/focus-and-keyboard.md
+  description: The fullscreen section uses the term Escape-in-fullscreen for a behaviour that the focus section defines under a different name. The two terms refer to one key path, so an implementer cannot
+    tell whether they describe one behaviour or two.
+  severity: low
+  subsystem: UI
+  required_resolution: Choose one term, define it once in the glossary or the focus section, and use it in both documents.
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'One term for the behaviour: canvas fullscreen (FullscreenMode::Canvas), defined in documents-and-fullscreen.md section 4 and used with focus-and-keyboard.md section 6. The term ''Escape-in-fullscreen''
+    is not used in any shell document.'
+  resolved_by: fix-r1-ui-shell
+  reviewed_by: confirm-r1-ui-shell
+- id: DEF-UI-R1-624
+  documents:
+  - frontend/application-shell/index.md
+  - architecture/crate-graph.md
+  description: The index describes eidovra-ui-model as holding the palette search, the view-model functions and the preferences, while the crate graph lists those responsibilities differently. A reader
+    cannot tell which crate owns the palette search.
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Align the eidovra-ui-model description in index.md with the crate graph entry, and list each responsibility in one crate only. [R4: Reopened. crate-graph 2.1 is now correct, but
+    frontend/application-shell/index.md still says eidovra-ui-model holds the palette search and the view-model functions, and this deficiency requires that description to be aligned. That change is open
+    as DEF-UI-R4-302, so the reader''s problem persists.]'
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md section 2.1: eidovra-ui-model row states it holds no palette search and no AppState function; eidovra-view row states it is the only owner of the palette
+    search; each responsibility is in one crate only. The index.md alignment is raised in the UI shell area as DEF-UI-R4-302 (routed to the UI shell round-5 list).'
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: confirm-r5-arch-graph
+- id: DEF-UI-R1-625
+  documents:
+  - frontend/application-shell/dialogs-notifications-progress.md
+  - frontend/application-shell/commands-queries.md
+  - architecture/queries.md
+  description: The shell and the persistence layer disagree on whether a dirty document blocks a close with a force or a discard. The shell offers both a force-close and a discard path, while the persistence
+    rule permits only a discard after confirmation, so a force path can drop unsaved edits without the confirmation the persistence rule requires.
+  severity: medium
+  subsystem: PER
+  required_resolution: 'Remove the force-close path from the shell, or make it require the same confirmation as a discard, and cite the persistence rule for both. [R2 confirm: persistence/commands-project-document.md
+    REQ-PER-056 statement (around line 353) still reads project.close without force, which contradicts ADR-0869 (no force flag) and AC-PER-056.1 (confirmed). Reword the statement to without confirmed, so
+    the shell and persistence rule agree.] [R3: Still open: frontend/application-shell/window-and-chrome.md section 2.2 has cmd:app.quit with force = true on Discard, and the resolution''s search missed
+    it (it searched only dialogs-notifications-progress.md and commands-queries.md). The discard sits behind a confirmation dialog, but no shell text cites the persistence rule for it (ADR-0869, REQ-PER-056),
+    and ''force'' is the flag ADR-0869 removed. Make Discard issue the confirmed discard path (confirmed = true) and cite ADR-0869 and REQ-PER-056 for it.] [R4: Reopened. The persistence side is fixed (REQ-PER-056
+    and ADR-0869 have no force flag). The shell still contradicts it: frontend/application-shell/window-and-chrome.md section 2.2 (line 52) issues cmd:app.quit with force = true on Discard, so the disagreement
+    the deficiency describes is still in the spec. Still missing: the Discard path in window-and-chrome.md, tracked as DEF-UI-R4-634 (open).] [R5: Reopened by confirm-r5-per. The persistence side is settled
+    (REQ-PER-056 and AC-PER-056.1 have no force text), and window-and-chrome.md section 2.2 (lines 51-54) now makes Discard the confirmed path citing ADR-0869 and REQ-PER-056. But frontend/panels/project-explorer.md
+    still issues cmd:document.close with a force flag: line 50 (Context > Close, { document, force }) and line 140 (Discard, { document, force: true }), with force: false on the Save row (line 139) and
+    in the criterion (line 149). ADR-0869 removed force from document.close, so that discard is not the confirmed path and is the force-close path the deficiency describes. Still missing: project-explorer.md
+    Discard issues cmd:document.close with confirmed: true behind the confirmation dialog and no force on any close, citing ADR-0869 and REQ-PER-056. DEF-UI-R4-634 can close on the window-and-chrome.md
+    text once this is done.] [R6: Still missing: frontend/panels/project-explorer.md still issues cmd:document.close with a force field (line 50 Context > Close { document, force }, line 140 Discard { document,
+    force: true }, line 139 Save force: false, criterion line 149). That is the force-close path the deficiency describes. Open as DEF-UI-R6-570. The persistence side and window-and-chrome.md section 2.2
+    are fixed.] [R7: attempted: PER side: persistence/commands-project-document.md REQ-PER-056 and the shell close paths section name no force flag and cite ADR-0869 for Discard (confirmed = true after
+    the dialog); persistence/closed-documents.md and _interfaces.md CI-PER-02 consistent. The shell side is not PER''s: frontend/panels/project-explorer.md still carries force (tracked as DEF-UI-R6-570,
+    open).]'
+  raised_by: review-r1-ui-shell
+  status: resolved
+  resolution_evidence: 'PER side: persistence/commands-project-document.md REQ-PER-056 statement and the Shell close paths section use confirmed and no force flag (ADR-0869); cmd:document.close and cmd:project.close
+    payloads carry no force; the remaining force on cmd:document.close in frontend/panels/project-explorer.md is the shell''s and is tracked as DEF-UI-R6-570. The only PER force flag is cmd:project.save_as
+    overwrite (REQ-PER-053), which is unrelated to unsaved changes.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per

@@ -1,0 +1,5 @@
+- id: DEF-PHY-R9-510
+  status: resolved
+  resolution_evidence: "physics/forces-fields.md section 5.1 gains a Cell convention paragraph: cell (ix, iz) is the square [origin + (ix, iz) · cell_size, origin + (ix + 1, iz + 1) · cell_size], the field covers exactly [origin, origin + dims · cell_size] on the XZ plane, origin is its minimum corner, and every per-cell value (vegetation d and v, water eta and eta_v) sits at the cell centre origin + (ix + 0.5, iz + 0.5) · cell_size, never at a corner; section 6 (W_c) is kept as the reference formula. physics/queries.md section 2.1 (qry:sim.field_sample, bilinear sampling) is changed to the same placement: c = (p − origin) / cell_size − (0.5, 0.5), so cell (ix, iz) holds its value at c = (ix, iz), which removes the half-cell offset the corner-based formula would otherwise introduce for every water and vegetation sample. environments/interaction-physics.md is not changed by PHY; its section 5 statement that PHY cell values sit at cell centres is now true."
+  resolved_by: conv-r10-phy
+  reviewed_by: confirm-r10-phy

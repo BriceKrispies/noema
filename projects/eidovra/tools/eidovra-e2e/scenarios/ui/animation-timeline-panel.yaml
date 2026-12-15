@@ -1,0 +1,55 @@
+id: animation-timeline-panel
+title: Add a layer, draw two cels over three frames, delete one cel, and select the other
+primary: [cap:ui.panel.animation-timeline]
+also: []
+driver: intent
+needs: ["@tool-strip/tool[label='Pencil']", "@palettes/swatch[label='Index 3']", "@viewport/canvas", "@timeline/layer[1]/cel[1]"]
+screen: 1920x1080
+seed: 131
+start: startup
+unrun: true
+requires_host: [view-dump]
+# the timeline rows are listed top first, so the new layer is row 0; only a frame that has a cel draws a cel node (no empty-cell rings), so after the Delete the one remaining cel is the first
+intent: |
+  key Shift+N
+  click @tool-strip/tool[label='Pencil']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 4,4 8,6 12,6 16,10
+  key Alt+N
+  stroke @viewport/canvas 4,20 8,22 12,22 16,26
+  key Alt+N
+  click @timeline/layer[1]/cel[1]
+  key Delete
+  click @timeline/layer[1]/cel[1]
+checks:
+  - id: new-layer-row
+    kind: view
+    proves: [cap:ui.panel.animation-timeline]
+    because: Shift+N adds a layer, so the timeline draws a second layer row, whose eye button carries id 40002
+    assert:
+      - exists: "@timeline/layer[2]/eye"
+  - id: new-frame-label
+    kind: view
+    proves: [cap:ui.panel.animation-timeline]
+    because: two Alt+N presses give three frames, and every frame cell of the header is numbered at the default 24-point zoom step, so the label 3 is drawn
+    assert:
+      - text: "3"
+  - id: delete-removes-cel
+    kind: view
+    proves: [cap:ui.panel.animation-timeline]
+    because: with the cel of frame 1 selected, the Delete key removes that cel, so the layer row draws one cel node, the cel of frame 2, where it drew two
+    assert:
+      - exists: "@timeline/layer[1]/cel[1]"
+      - absent: "@timeline/layer[1]/cel[2]"
+  - id: replace-cel-selected
+    kind: view
+    proves: [cap:ui.panel.animation-timeline]
+    because: a click on the remaining cel (frame 2) makes that cel the primary selected item, which is the selection of the Cel target; the view shows the primary selection only
+    assert:
+      - selected: "@timeline/layer[1]/cel[1]"
+mutants:
+  - {id: no-gesture, delete: [1, 5, 7, 8, 9, 10], fails: [new-layer-row, new-frame-label, delete-removes-cel, replace-cel-selected]}
+  - {id: no-new-layer, delete: [1], fails: [new-layer-row]}
+  - {id: no-second-frame, delete: [7], fails: [new-frame-label]}
+  - {id: no-delete, delete: [9], fails: [delete-removes-cel]}
+  - {id: no-reselect, delete: [10], fails: [replace-cel-selected]}

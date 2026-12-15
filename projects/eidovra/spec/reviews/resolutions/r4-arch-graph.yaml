@@ -1,0 +1,105 @@
+# Round 4 convergence, label conv-r4-arch-graph. Scope: ARCH files architecture/crate-graph.md, architecture/archlint.md, architecture/enforcement-lints.md, new ADR-0143 (ADR range 0100 to 0149), this resolutions file. Resolutions of the six ARCH-assigned deficiencies on the round-4 work list, and new deficiencies for other owners numbered from 300.
+- id: DEF-ARCH-R3-120
+  status: open
+  confirm_note: "Reopened. crate-graph 3.2 does not match runtime.md 6.1 step 2: step 2 passes &HostSnapshot to the frame function and says the frame names AppState and eidovra_view items only, but no allowed row of crate-graph lets eidovra-ui name HostSnapshot (DEF-ARCH-R4-301, high, open). The required confirmation that crate-graph 3.2 matches runtime.md 6.1 step 2 therefore fails. The eidovra_view edge in ARCH-LINT-010, the named fixture and the eidovra-ui row are confirmed."
+  resolution_evidence: "architecture/archlint.md ARCH-LINT-010 allows eidovra_view (with eidovra_model, eidovra_ui_model, eidovra_design and eidovra_gpu) and the core items named in crate-graph 3.2 eidovra-ui row. archlint.md 4.1 adds the named fixture ARCH-LINT-010/named-view-passing (view_* path accepted). architecture/crate-graph.md 3.2 eidovra-ui row and the new paragraph 'Runtime read path (runtime.md 6.1 step 2)' confirm the read path of runtime.md 6.1 step 2. The HostSnapshot placement gap found while confirming is raised as DEF-ARCH-R4-301 and is not closed by this entry."
+  resolved_by: conv-r4-arch-graph
+  reviewed_by: ""
+- id: DEF-ARCH-R1-115
+  status: open
+  confirm_note: "Reopened. AC-ARCH-003.2 (crate-graph 7) still says the wrappers of the forbidden crates name only boundary crates and eidovra-archlint or nothing, but deny.toml now names proptest as the wrapper of rand, rand as the wrapper of rand_core, and rand_core as a wrapper of getrandom (ADR-0143). REQ-ARCH-003 does not reflect these routes, so the spec contradicts itself. ADR-0143 also cites crate-graph 4.1, which does not exist (the forbidden list is enforcement-lints 4.1). The egui-wgpu and miniz_oxide wrapper fixes and the per-class paragraph are confirmed."
+  resolution_evidence: "architecture/enforcement-lints.md 5 deny.toml regenerated from crate-graph 4: egui-wgpu wrappers are eframe, eidovra-ui, eidovra-app-native, eidovra-app-web (wgpu rows unchanged: eidovra-gpu, egui-wgpu, eframe); eframe keeps eidovra-ui; miniz_oxide wrappers are eidovra-export, png, flate2 (gif removed, not routed by 4); rand wrappers proptest and rand_core wrappers rand (transitive tool route, ADR-0143); getrandom adds rand_core; wasm-bindgen drops eidovra-conformance (not named by 4); web-sys and js-sys gain their named wasm routes; tokio wrappers rmcp (tokio row present in crate-graph 4). Per-class paragraph of 5 rewritten for core, boundary and tool rows. crate-graph 4 miniz_oxide, getrandom and proptest rows name the routes. decisions/ADR-0143.md records the png route and the proptest route. The resolved-graph check (cargo deny check bans) remains with the stack verification."
+  resolved_by: conv-r4-arch-graph
+  reviewed_by: ""
+- id: DEF-ARCH-R3-121
+  status: open
+  confirm_note: "Reopened. The five fixtures and the 61 count in AC-ARCH-120.1 are confirmed. But tests.md TEST-ARCH-120 still says 56 fixtures, which contradicts AC-ARCH-120.1, and TEST-ARCH-121 does not list the named fixture directories, which this deficiency requires. The open DEF-ARCH-R4-300 tracks that work, but this deficiency's required listing is not done."
+  resolution_evidence: "architecture/archlint.md 4.1 Named case fixtures adds five fixtures with expected diagnostics: ARCH-LINT-021/devdep-violating (core crate dev-dependency on eidovra-runtime, one diagnostic), ARCH-LINT-021/devdep-passing (dev-dependency on eidovra-seed), ARCH-LINT-002/no-source-violating (boundary crate eidovra-jobs without source key, one diagnostic), ARCH-LINT-002/no-source-passing (source trusted), and the ARCH-LINT-010/named-view-passing fixture. AC-ARCH-120.1 counts 61 fixtures (56 rule pairs and 5 named). The listing in TEST-ARCH-121 and the count in TEST-ARCH-120 live in architecture/tests.md, which this round does not write; the update is raised as DEF-ARCH-R4-300."
+  resolved_by: conv-r4-arch-graph
+  reviewed_by: ""
+- id: DEF-UI-R1-620
+  status: open
+  confirm_note: "Reopened. The entry itself says it records routing only and that the defect is not closed. Its ADR pairs and duplicate DEF ids remain open as DEF-UI-R4-300 and DEF-UI-R4-301, so status resolved is wrong for this entry."
+  resolution_evidence: "No ARCH document is cited by this deficiency: all six ADRs (0968, 0969, 0970, 0983, 0984, 0985) are UI decisions and the duplicate ids are in reviews/deficiencies/r1-ren.yaml and r1-plat.yaml. Nothing in architecture/crate-graph.md, archlint.md or enforcement-lints.md changed for it. The change belongs to the UI owner and is raised as DEF-UI-R4-300 (ADR pairs) and DEF-UI-R4-301 (duplicate DEF ids). This entry records routing only; the defect is not closed until those are resolved."
+  resolved_by: conv-r4-arch-graph
+  reviewed_by: ""
+- id: DEF-UI-R1-624
+  status: open
+  confirm_note: "Reopened. crate-graph 2.1 is now correct, but frontend/application-shell/index.md still says eidovra-ui-model holds the palette search and the view-model functions, and this deficiency requires that description to be aligned. That change is open as DEF-UI-R4-302, so the reader's problem persists."
+  resolution_evidence: "architecture/crate-graph.md 2.1: eidovra-ui-model lists UiState, DockTree, WorkspaceLayout, ViewportState, Preferences and Notification, and states it holds no palette search; eidovra-view lists the palette search as the only owner. Each responsibility is listed in one crate only. The UI description in frontend/application-shell/index.md is UI's file and is not changed here; it is raised as DEF-UI-R4-302, so the index still needs its alignment."
+  resolved_by: conv-r4-arch-graph
+  reviewed_by: ""
+- id: DEF-ARCH-R2-107
+  status: open
+  confirm_note: "Reopened. The required result is a generated index that lists the 0100 to 0149 range after regeneration. decisions/README.md has rows for ADR-0100, ADR-0140, ADR-0141 and ADR-0142 but none for ADR-0143, ADR-0145 to ADR-0149, which exist as files. Nothing was regenerated, so the claim that the index already covers the range is wrong."
+  resolution_evidence: "decisions/README.md already lists ADR-0100 through ADR-0142 (for example the rows for ADR-0100 and ADR-0142), so the ARCH range is in the generated index. ADR-0143 was added by this round at spec/decisions/ADR-0143.md; the generated index picks it up on the next run of tools/specval.py without edit."
+  resolved_by: conv-r4-arch-graph
+  reviewed_by: ""
+- id: DEF-ARCH-R4-300
+  documents:
+  - architecture/tests.md
+  - architecture/archlint.md
+  description: archlint.md 5 (AC-ARCH-120.1) now defines 61 self-test fixtures, the 56 rule pairs and the 5 named fixtures of archlint.md 4.1. tests.md TEST-ARCH-120 still says 56 fixtures, and TEST-ARCH-121 does not list the named fixture directories (DEF-ARCH-R3-121 asked for that listing).
+  severity: low
+  subsystem: ARCH
+  required_resolution: Change the TEST-ARCH-120 Method to 61 fixtures (56 rule pairs and the 5 named fixtures of archlint.md 4.1), and change TEST-ARCH-121 so it compares the fixture directories with the rule IDs and with the named fixture directories of archlint.md 4.1.
+  raised_by: conv-r4-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R4-301
+  documents:
+  - architecture/crate-graph.md
+  - architecture/runtime.md
+  description: runtime.md 6.1 step 2 passes &HostSnapshot to the UI frame function, so eidovra-ui must name type:HostSnapshot. No allowed row of crate-graph yields it. eidovra-model has no dependencies, eidovra-ui-model may not depend on eidovra-security or on the crates of its field types, and crate-graph gives no crate for FrameTimings (PERF) or PairingStatus (SEC). The read path of runtime.md 6.1 therefore cannot be implemented under crate-graph 3.2 as written.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Place type:HostSnapshot and its field types in crates that eidovra-ui may name (eidovra-model or eidovra-ui-model), with the new edges added to crate-graph 3.1 and 3.2 and the ARCH-LINT-010 list, or give the frame a view-model input that eidovra-view builds from the snapshot. Then remove the open-placement paragraph of crate-graph 3.2 that names this entry.
+  raised_by: conv-r4-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-300
+  documents:
+  - decisions/ADR-0968.md
+  - decisions/ADR-0983.md
+  - decisions/ADR-0969.md
+  - decisions/ADR-0984.md
+  - decisions/ADR-0970.md
+  - decisions/ADR-0985.md
+  description: Three pairs of UI ADRs record the same decision under two numbers, with differing wording and consequences (shell layers 0968 and 0983, window chrome 0969 and 0984, menu structure 0970 and 0985). The shell cannot cite one decision of record.
+  severity: medium
+  subsystem: UI
+  required_resolution: In each pair mark one ADR superseded by the other with a pointer, merge the wording into the surviving ADR, and update every citation of the superseded number.
+  raised_by: conv-r4-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-301
+  documents:
+  - reviews/deficiencies/r1-ren.yaml
+  - reviews/deficiencies/r1-plat.yaml
+  description: The deficiency ids DEF-UI-R1-001 and DEF-UI-R1-002 are each used by two files (r1-ren.yaml and r1-plat.yaml), so the ids are not unique across spec/reviews/deficiencies.
+  severity: medium
+  subsystem: UI
+  required_resolution: Rename the duplicate ids in one of the two files so that every DEF id is unique across spec/reviews/deficiencies, and update any resolution file that cites the renamed ids.
+  raised_by: conv-r4-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-302
+  documents:
+  - frontend/application-shell/index.md
+  description: The index describes eidovra-ui-model as holding the palette search, the view-model functions and the preferences. crate-graph 2.1 places the palette search and the view functions in eidovra-view, and lists the ui-model responsibilities differently, so a reader cannot tell which crate owns the palette search.
+  severity: low
+  subsystem: UI
+  required_resolution: Align the eidovra-ui-model description in index.md with crate-graph 2.1 (UiState, DockTree, WorkspaceLayout, ViewportState, Preferences, Notification, and the presentation of the selection), move the palette search and the view functions to eidovra-view, and list each responsibility in one crate only.
+  raised_by: conv-r4-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

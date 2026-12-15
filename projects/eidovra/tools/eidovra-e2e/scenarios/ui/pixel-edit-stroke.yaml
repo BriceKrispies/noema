@@ -1,0 +1,37 @@
+id: pixel-edit-stroke
+title: Two pencil strokes, Ctrl+Z removes only the last one, and an arrow key with no selection moves nothing
+primary: [cap:ui.workspace.pixel-edit]
+driver: intent
+needs: ["@tool-strip/tool[label='Pencil']", "@palettes/swatch[label='Index 3']", "@viewport/canvas"]
+screen: 1920x1080
+seed: 131
+start: startup
+unrun: true
+intent: |
+  # pencil and the dark grey swatch, stroke A (upper band), stroke B (lower band), undo once, then one arrow with nothing selected
+  click @tool-strip/tool[label='Pencil']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 4,4 16,10
+  stroke @viewport/canvas 4,20 16,20
+  key ctrl+z
+  key ArrowRight
+checks:
+  - id: undo-removes-last-stroke-only
+    kind: canvas
+    canvas: 60000
+    proves: [cap:ui.workspace.pixel-edit]
+    because: Ctrl+Z from Idle undoes one history entry, which is the whole second stroke (the lower band), so the upper stroke remains and nothing is left in the lower band; the oracle is the rule that one stroke is one entry (pixel-edit.md section 8, one history entry per release)
+    assert:
+      - set: [{at: [4, 4], rgba: "333333ff"}, {at: [16, 10], rgba: "333333ff"}]
+      - blank: {outside: [0, 0, 31, 12]}
+  - id: arrow-without-selection-changes-nothing
+    kind: canvas
+    canvas: 60000
+    proves: [cap:ui.workspace.pixel-edit]
+    because: an arrow key with no selection builds no command, so the remaining stroke keeps its press and release pixels in place (pixel-edit.md section 9); the pixel result is shown, the history entry is not observed by this check
+    assert:
+      - set: [{at: [4, 4], rgba: "333333ff"}, {at: [16, 10], rgba: "333333ff"}]
+mutants:
+  - {id: no-gesture, delete: [3, 4], fails: [undo-removes-last-stroke-only, arrow-without-selection-changes-nothing]}
+  - {id: no-undo, delete: [5], fails: [undo-removes-last-stroke-only]}
+  - {id: select-all-then-arrow, replace: {5: "key ctrl+a"}, fails: [arrow-without-selection-changes-nothing, undo-removes-last-stroke-only]}

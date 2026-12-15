@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">
+<!-- Material and palette workspace (ui:ws.material_palette). Rectangles: material-palette.md section 2 (1920x1080). Callouts: mockups/index.md section 3.8. Chrome colours: mockups/index.md section 1. Palette swatches are artwork (section 1). -->
+<rect x="0" y="0" width="1920" height="1080" fill="#1B1D21"/>
+<!-- Menu bar 0 to 24 -->
+<rect x="0" y="0" width="1920" height="24" fill="#22252A"/>
+<g fill="#E6E8EB"><text x="12" y="16">File</text><text x="48" y="16">Edit</text><text x="88" y="16">View</text><text x="126" y="16">Image</text><text x="176" y="16">Layer</text><text x="220" y="16">Select</text><text x="266" y="16">Sprite</text><text x="312" y="16">Generate</text><text x="370" y="16">Geometry</text><text x="438" y="16">Rig</text><text x="474" y="16">Animation</text><text x="536" y="16">Physics</text><text x="600" y="16">Scene</text><text x="644" y="16">Tools</text><text x="686" y="16">Window</text><text x="736" y="16">Settings</text><text x="796" y="16">Help</text></g>
+<!-- Tool-options bar 24 to 56 -->
+<rect x="0" y="24" width="1920" height="32" fill="#2A2E35"/>
+<rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
+<g fill="#2F343C" stroke="#3A404A"><rect x="84" y="30" width="220" height="20"/><rect x="1100" y="30" width="100" height="20"/></g>
+<g fill="#E6E8EB"><text x="92" y="44">Palette: Main (43 of 256)</text><text x="1110" y="44">Sort</text></g>
+<!-- Tool strip 0 to 40, y 56 to 1056 -->
+<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
+<g fill="#2F343C"><rect x="8" y="64" width="24" height="24"/><rect x="8" y="96" width="24" height="24"/><rect x="8" y="128" width="24" height="24"/><rect x="8" y="160" width="24" height="24"/><rect x="8" y="192" width="24" height="24"/><rect x="8" y="224" width="24" height="24"/><rect x="8" y="256" width="24" height="24"/><rect x="8" y="296" width="24" height="24"/><rect x="8" y="328" width="24" height="24"/><rect x="8" y="360" width="24" height="24"/><rect x="8" y="392" width="24" height="24"/><rect x="8" y="424" width="24" height="24"/><rect x="8" y="456" width="24" height="24"/><rect x="8" y="488" width="24" height="24"/><rect x="8" y="520" width="24" height="24"/><rect x="8" y="552" width="24" height="24"/><rect x="8" y="584" width="24" height="24"/><rect x="8" y="616" width="24" height="24"/><rect x="8" y="648" width="24" height="24"/><rect x="8" y="688" width="24" height="24"/><rect x="8" y="720" width="24" height="24"/><rect x="8" y="752" width="24" height="24"/><rect x="8" y="784" width="24" height="24"/></g>
+<!-- Left group 40, 56, 280, 560: Palettes and Palette usage -->
+<rect x="40" y="56" width="280" height="560" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="57" width="278" height="23" fill="#2A2E35"/>
+<rect x="41" y="57" width="80" height="22" fill="#22252A"/><rect x="41" y="77" width="80" height="2" fill="#3D8BD9"/>
+<text x="52" y="73" fill="#E6E8EB">Palettes</text><text x="131" y="73" fill="#A3A9B3">Palette usage</text>
+<!-- Palette grid, index order (artwork) -->
+<g>
+<rect x="60" y="90" width="28" height="28" fill="#2E4F6B"/><rect x="92" y="90" width="28" height="28" fill="#3E7B5C"/><rect x="124" y="90" width="28" height="28" fill="#6FA66B"/><rect x="156" y="90" width="28" height="28" fill="#A9C27A"/><rect x="188" y="90" width="28" height="28" fill="#8A5A3B"/><rect x="220" y="90" width="28" height="28" fill="#C9A37A"/><rect x="252" y="90" width="28" height="28" fill="#E0C27A"/><rect x="284" y="90" width="20" height="28" fill="#1B1D21"/>
+<rect x="60" y="122" width="28" height="28" fill="#5B3A29"/><rect x="92" y="122" width="28" height="28" fill="#7A4E7A"/><rect x="124" y="122" width="28" height="28" fill="#D65F5F"/><rect x="156" y="122" width="28" height="28" fill="#F2F2F2"/><rect x="188" y="122" width="28" height="28" fill="#3D8BD9"/><rect x="220" y="122" width="28" height="28" fill="#2A2E35"/><rect x="252" y="122" width="28" height="28" fill="#B59AD6"/><rect x="284" y="122" width="20" height="28" fill="#6E7E8C"/>
+<rect x="60" y="154" width="28" height="28" fill="#C9A37A"/><rect x="92" y="154" width="28" height="28" fill="#E0C27A"/><rect x="124" y="154" width="28" height="28" fill="#6FA66B"/><rect x="156" y="154" width="28" height="28" fill="#3E7B5C"/>
+</g>
+<text x="60" y="214" fill="#A3A9B3">Entries 1 to 17 of 43 shown</text>
+<text x="60" y="250" fill="#E6E8EB">Index 17   #C9A37A</text>
+<!-- Left group 40, 621, 280, 435: Materials and Asset browser -->
+<rect x="40" y="621" width="280" height="435" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="622" width="278" height="23" fill="#2A2E35"/>
+<rect x="41" y="622" width="87" height="22" fill="#22252A"/><rect x="41" y="642" width="87" height="2" fill="#3D8BD9"/>
+<text x="52" y="638" fill="#E6E8EB">Materials</text><text x="136" y="638" fill="#A3A9B3">Asset browser</text>
+<text x="56" y="680" fill="#A3A9B3">Bark  Leaf  Stone</text>
+<!-- DOC group 325, 56, 1250, 695 -->
+<rect x="325" y="56" width="1250" height="695" fill="#16181C" stroke="#3A404A"/>
+<rect x="326" y="57" width="1248" height="23" fill="#2A2E35"/>
+<rect x="326" y="57" width="90" height="22" fill="#22252A"/><rect x="326" y="77" width="90" height="2" fill="#3D8BD9"/>
+<text x="338" y="73" fill="#E6E8EB">Viewport</text>
+<ellipse cx="760" cy="360" rx="120" ry="120" fill="#3E7B5C"/>
+<ellipse cx="740" cy="330" rx="40" ry="30" fill="#6FA66B"/>
+<!-- Pattern editor group 325, 756, 1250, 300 -->
+<rect x="325" y="756" width="1250" height="300" fill="#22252A" stroke="#3A404A"/>
+<rect x="326" y="757" width="1248" height="23" fill="#2A2E35"/>
+<rect x="326" y="757" width="122" height="22" fill="#22252A"/><rect x="326" y="777" width="122" height="2" fill="#3D8BD9"/>
+<text x="338" y="773" fill="#E6E8EB">Pattern editor</text><text x="450" y="773" fill="#A3A9B3">Log</text>
+<g fill="#2F343C" stroke="#3A404A"><rect x="360" y="810" width="160" height="160"/></g>
+<g fill="#6FA66B"><rect x="360" y="810" width="40" height="40"/><rect x="440" y="850" width="40" height="40"/></g>
+<!-- Right group 1580, 56, 340, 500: Properties and Selection properties -->
+<rect x="1580" y="56" width="340" height="500" fill="#22252A" stroke="#3A404A"/>
+<rect x="1581" y="57" width="338" height="23" fill="#2A2E35"/>
+<rect x="1581" y="57" width="94" height="22" fill="#22252A"/><rect x="1581" y="77" width="94" height="2" fill="#3D8BD9"/>
+<text x="1592" y="73" fill="#E6E8EB">Properties</text><text x="1679" y="73" fill="#A3A9B3">Selection properties</text>
+<g fill="#A3A9B3"><text x="1596" y="108">Index 17</text><text x="1596" y="130">Colour #C9A37A</text><text x="1596" y="152">Contrast with index 0: 4.1</text></g>
+<!-- Right group 1580, 561, 340, 495: Palette remap and Revision history -->
+<rect x="1580" y="561" width="340" height="495" fill="#22252A" stroke="#3A404A"/>
+<rect x="1581" y="562" width="338" height="23" fill="#2A2E35"/>
+<rect x="1581" y="562" width="115" height="22" fill="#22252A"/><rect x="1581" y="582" width="115" height="2" fill="#3D8BD9"/>
+<text x="1592" y="578" fill="#E6E8EB">Palette remap</text><text x="1698" y="578" fill="#A3A9B3">Revision history</text>
+<g fill="#A3A9B3"><text x="1596" y="610">Old 17 to new 16 (Remove)</text><text x="1596" y="632">Old 18 to new 17</text></g>
+<!-- Status bar 1056 to 1080 -->
+<rect x="0" y="1056" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">contrast pairs 12 of 903 pass   entries 43   palette Main</text>
+<!-- Callouts -->
+<g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
+<circle cx="336" cy="44" r="10" fill="#E0A23B"/><text x="336" y="48">1</text>
+<circle cx="300" cy="120" r="10" fill="#E0A23B"/><text x="300" y="124">2</text>
+<circle cx="200" cy="68" r="10" fill="#E0A23B"/><text x="200" y="72">3</text>
+<circle cx="260" cy="250" r="10" fill="#E0A23B"/><text x="260" y="254">4</text>
+<circle cx="100" cy="633" r="10" fill="#E0A23B"/><text x="100" y="637">5</text>
+<circle cx="860" cy="330" r="10" fill="#E0A23B"/><text x="860" y="334">6</text>
+<circle cx="420" cy="768" r="10" fill="#E0A23B"/><text x="420" y="772">7</text>
+<circle cx="1680" cy="573" r="10" fill="#E0A23B"/><text x="1680" y="577">8</text>
+<circle cx="1880" cy="120" r="10" fill="#E0A23B"/><text x="1880" y="124">9</text>
+<circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
+</g>
+</svg>

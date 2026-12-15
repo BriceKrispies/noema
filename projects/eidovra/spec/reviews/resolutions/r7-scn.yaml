@@ -1,0 +1,132 @@
+- id: DEF-SCN-R7-640
+  documents: "spec/reference-scenarios/SCN-06-cross-platform-2.md (AC-SCN-602.1, AC-SCN-604.4); spec/reference-scenarios/SCN-06-cross-platform.md (expected result 5, step 22)"
+  description: "Hop numbering conflicts for the step 21 reopen. AC-SCN-602.1 says the state hash after step 21 is 'hop 3' and expected result 5 says 'hop 3 (native reopen, step 21)'. AC-SCN-604.4 says the file opened at step 21 'yields the state hash of hop 2', and step 22 says the native state hash of this hop 'equals hop 2 of c13'. The same state is therefore assigned to two different c13 hops, so the conformance check of AC-SCN-602.1 cannot be satisfied by one expected.json entry in an unambiguous way."
+  severity: high
+  subsystem: scenarios
+  required_resolution: "Decide whether step 21 is hop 2 or hop 3 of c13-cross-host-move. Make AC-SCN-602.1, AC-SCN-604.4, expected result 5 and step 22 name the same hop, and make c13 hold a distinct entry for each hop that the scenario checks."
+  raised_by: final-r7-scn
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform-2.md AC-SCN-602.1 (one c13 entry per hop: hop1, hop2, hop3; hop 3 is step 21 and holds the same value as hop 2), AC-SCN-604.4 (step 21 yields the state hash of hop 3), the golden-image test method of AC-SCN-604.4; SCN-06-cross-platform.md step 22 and expected result 5 name hop 3 for step 21. Raised DEF-PLAT-R7-970 for the c13 record."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R7-641
+  documents: "spec/reference-scenarios/SCN-03-environment-synthesis-2.md (step 30); spec/architecture/commands or rendering/commands.md (cmd:render.binding_create)"
+  description: "Step 30 ('Creates the render binding that shows the whole scene, all bands, in the sprite') is written with a payload of the form {\"value\":{\"sprite\":...}} and no document field. The command definition of cmd:render.binding_create takes { document: Id<Document>, value: RenderBindingValue }, so the scenario's canonical command does not match the contract's payload and is refused as written."
+  severity: high
+  subsystem: scenarios
+  required_resolution: "Add the document field to the step 30 payload, with the document id of the scene, and check every other cmd:render.* call in SCN-03 and SCN-04 against its command definition for the same omission."
+  raised_by: final-r7-scn
+  status: resolved
+  resolution_evidence: "SCN-03-environment-synthesis-2.md step 30: cmd:render.binding_create now carries document doc_0000000000000G000000000003 and a BindingSource (scene, bands, no time); cmd:image.create_derived_layer runs first (camera.md 5.4 rule 3); step 31 and the second cmd:render.canonical carry document. Same fixes in SCN-01-creature-synthesis.md step 11 (BindingSource, derived layer step), SCN-01-creature-synthesis-2.md step 27 (BindingSource), SCN-05-autonomous-mcp-3.md step 9 (document, derived layer items, no time) and step 10 (document in render.canonical). SCN-04 holds no cmd:render.* call."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R7-642
+  documents: "spec/reference-scenarios/SCN-03-environment-synthesis-2.md (step 29); spec/architecture or formats definition of PixelRatio"
+  description: "Step 29 sets \"pixel_ratio\":{\"numerator\":1,\"denominator\":1}. The contract type is pub struct PixelRatio { pub x: u8, pub y: u8 }, which is the same shape used by the SCN-06 step 3 payload {\"x\":1,\"y\":1}. The numerator/denominator form does not deserialize into PixelRatio, so the sprite creation fails validation."
+  severity: high
+  subsystem: scenarios
+  required_resolution: "Change step 29 to the {x, y} form with u8 values and check all SCN files for the same field name with the numerator/denominator shape."
+  raised_by: final-r7-scn
+  status: resolved
+  resolution_evidence: "SCN-03-environment-synthesis-2.md step 29: pixel_ratio is {x:1,y:1}. No other scenario file holds numerator or denominator (searched all SCN files)."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R7-643
+  documents: "spec/reference-scenarios/SCN-04-traditional-pixel-art-3.md (draw payloads, around lines 83 to 121); spec/reference-scenarios/SCN-04-traditional-pixel-art.md (step 8, line 54); spec/reference-scenarios/SCN-06-cross-platform.md (step 5 target and colour); serialization section 6"
+  description: "SCN-04 writes payload variant keys in PascalCase: target {\"Cel\":{...}} and colour {\"Indexed\":1}. SCN-06 writes the same variants as {\"cel\":...} and {\"rgba\":...}. Serialization section 6 requires one-key object payload variants in the contract's snake_case form. The two scenarios therefore encode the same StrokeInput and colour differently, and at least one of them is not the wire form."
+  severity: high
+  subsystem: scenarios
+  required_resolution: "Rewrite every PascalCase variant key in SCN-04 to the section 6 form, and add a check that every JSON payload in SCN-01 to SCN-06 uses only the section 6 variant spelling."
+  raised_by: final-r7-scn
+  status: open
+  resolution_evidence: "All SCN files: PascalCase variant keys and unit-variant values rewritten to the section 6 snake_case form (cel, indexed, built_in, round, source, layer, none, json_hash, m32, runtime_package, scatter_rule, generated, placement, and the rest; display names, RB and H1 kept). SCN-01-coverage-index.md section 'Wire-form check for all scenario payloads' states the check over SCN-01 to SCN-06."
+  resolved_by: fixer-r7-scn
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r7-scn. The rewrite to snake_case is done in SCN-01, SCN-03, SCN-04, SCN-05 and SCN-06 payloads, but SCN-02-interactive-vegetation-2.md (step 22 criterion, line 219) still writes the export physics value as \"Primitives\" (PascalCase). The contract spelling is \"primitives\", as SCN-02-interactive-vegetation-3.md step 21 uses. The check claimed in SCN-01-coverage-index.md (no PascalCase in any payload) therefore does not hold. Also SCN-05-autonomous-mcp-3.md step 16 writes { Asset: ... } as a scope variant in Rust notation; that one is a nit, not a wire payload."
+
+- id: DEF-SCN-R7-644
+  documents: "spec/reference-scenarios/SCN-03-environment-synthesis-3.md (AC-SCN-307.1, line 123); spec/reference-scenarios/SCN-03-environment-synthesis-2.md (step 28, line 21)"
+  description: "Step 28 sets the far band haze to a 'three-level ramp shift' with no name, while the acceptance criterion AC-SCN-307.1 requires the haze of band far to be {near_m 60.0, far_m 200.0, levels 3, haze_ramp haze_far}. The name haze_far appears only in the criterion, so the step cannot be checked against the criterion unless the name is fixed by the step."
+  severity: medium
+  subsystem: scenarios
+  required_resolution: "State the haze_ramp identifier in step 28 (or change the criterion to the name the step sets) so that the step and the criterion name the same value."
+  raised_by: final-r7-scn
+  status: resolved
+  resolution_evidence: "SCN-03-environment-synthesis-2.md step 28 names the ramp haze-sky in the action text; AC-SCN-307.1 in SCN-03-environment-synthesis-3.md now reads haze_ramp haze-sky, the name in the step 28 payload and in precondition 7."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R7-645
+  documents: "spec/reference-scenarios/SCN-05-autonomous-mcp.md, SCN-05-autonomous-mcp-2.md, SCN-05-autonomous-mcp-3.md (step 4 and mount steps)"
+  description: "No SCN-05 file contains a cmd:asset.create step (grep for 'asset.create' returns 0 matches in all three files), yet the scenario mounts a generator instance at a stored asset node with cmd:generator.instance_mount, which takes an asset id as input. The asset that the mount addresses is never created or mounted by the scenario, so the scenario cannot reach its mount step from its stated preconditions."
+  severity: medium
+  subsystem: scenarios
+  required_resolution: "Add the asset creation step with its command and returned id before the mount step, or name the precondition that supplies the asset id, and check the MCP tool names used for it."
+  raised_by: final-r7-scn
+  status: resolved
+  resolution_evidence: "SCN-05-autonomous-mcp-3.md new step 6a: a batch of asset_create (cmd:asset.create) for ast_01HZ7QA1B2C3D4E5F6G7H8J9K0 to K2 with the root nodes of P8, then generator_instance_mount (cmd:generator.instance_mount) of the three instances; SCN-05-autonomous-mcp.md P8 and the row list name step 6a. The scenario had no mount step before; it now has this one, with error codes taken from synthesis/libraries-and-mounts.md."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R7-646
+  documents: "spec/reference-scenarios/SCN-01-creature-synthesis-2.md (steps 30 to 32); spec/reference-scenarios/SCN-01-creature-synthesis-3.md (lines 228 and 252)"
+  description: "Steps 31 and 32 take request_hash from 'step 30', and the acceptance criteria compare request_hash across runs. Step 30 is a cmd:export.compile call whose output and request_hash provenance are not defined in the step, so the value that steps 31 and 32 consume has no stated source. The reproducibility check of SCN-01-creature-synthesis-3 therefore rests on a value whose derivation is not specified."
+  severity: medium
+  subsystem: scenarios
+  required_resolution: "State which field of the step 30 result is the request_hash, and state how it is derived from the profile and the compile inputs, so the value in steps 31 and 32 is determined by the contract."
+  raised_by: final-r7-scn
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 30 result: request_hash is the request_hash field of the result, ContentHash::of(canonical_encode(&ExportRequest)) with profile, sorted ResolvedSource entries and EXPORTER_VERSION (export/compile-pipeline.md 3.1); AC-SCN-108.1 in SCN-01-creature-synthesis-3.md cites that derivation."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R4-511
+  status: resolved
+  resolution_evidence: "Already satisfied in the files and re-checked: SCN-01 step 9 lists N_TRUNK, N_FOOT, N_FOOT_EXT, RAW_* and PartIds as outputs (selector: emitter field, PM-MAP); step 14 uses them in three entries; step 16 removes the toe surfaces, step 18 expects PartRemoved for entry 3, steps 19 and 20 are non-vacuous; reconciliation.md 2.2 now says an anchor on a surface the new extremity lacks is PartRemoved, matching SCN-01; DEF-GRM-R6-705 is resolved in r7-grm (04-surface.md 5.2 raw values)."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R5-480
+  status: resolved
+  resolution_evidence: "Same evidence as DEF-SCN-R4-511: step 16 removes toe surfaces named by colour entry 3, step 18 is computed from the step 9 and 17 results with ConflictKind::PartRemoved, no placeholders remain in step 14."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R6-480
+  status: resolved
+  resolution_evidence: "Same evidence as DEF-SCN-R4-511: SCN-01-creature-synthesis-2.md steps 18 to 20 and AC-SCN-105.1 and AC-SCN-105.2 test a real PartRemoved conflict, its Reanchor and an idempotent reconcile."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R6-526
+  status: resolved
+  resolution_evidence: "ui:panel.export_settings.<name> replaced by ui:control.export_settings.<name> in every SCN file (add_profile, compile, package, write)."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-SCN-R6-495
+  status: resolved
+  resolution_evidence: "SCN-02-interactive-vegetation-3.md rows 15 to 18 name SessionState.sim of the envelope actor (sim.init inserts, sim.reset keeps and rebuilds, sim.step and the recording jobs replace the SimSession, sim.record_stop removes recording); row 17 now states the replacement and that no step issues sim.stop; SCN-02-interactive-vegetation.md precondition 5 names the empty entry."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-GRM-R6-375
+  status: resolved
+  resolution_evidence: "All library generator ids in SCN-01 to SCN-03 are the native ids of synthesis/libraries-and-mounts.md section 2 (Tree 02, Bush 03, Grass 04, Flower 05, Rock 08, WaterBody 0A, FxParticle 0D, FxAtmosphere 0E, Fauna 01); the SCN-05 generator id gen_01HZ7QG0... was replaced by the native Fauna id gen_00000000000000000000000001 in SCN-05-autonomous-mcp.md P4 and SCN-05-autonomous-mcp-3.md step 4. No non-native gen_ id remains."
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+
+- id: DEF-PLAT-R7-970
+  documents: "spec/platforms/conformance.md (section 2.1, pair c13-cross-host-move)"
+  description: "SCN-06 (AC-SCN-602.1, AC-SCN-604.4) now checks three hops of c13-cross-host-move: hop 1 (native save, step 8), hop 2 (browser save, step 18) and hop 3 (native reopen of the browser file, step 21). Hop 3 must hold its own expected.json entry, with the same state hash as hop 2, and the file hash entry for cross-platform-demo-browser.eidovra."
+  severity: medium
+  subsystem: platforms
+  required_resolution: "State in platforms/conformance.md section 2.1 that expected.json of c13-cross-host-move holds the entries hop1, hop2 and hop3 (hop3 equal to hop2 in value) and the SHA-256 entries of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra."
+  raised_by: fixer-r7-scn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

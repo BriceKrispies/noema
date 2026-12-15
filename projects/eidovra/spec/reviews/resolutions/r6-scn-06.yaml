@@ -1,0 +1,5 @@
+- id: DEF-SCN-R5-603
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-06-cross-platform.md, step 12 (the err:store.locked sentence now cites the cmd:project.import Errors row in persistence/commands-project-document.md, and the quota and locked codes cite that command) and step 18 (the err:store.locked item states that nothing is written and the binding and saved heads are unchanged, as the cmd:project.save_as Errors row states; the closing sentence cites the cmd:project.save_as Errors in persistence/commands-project-document.md). No sentence in steps 12 or 18 says that err:store.locked, err:platform.storage_quota_exceeded or err:platform.storage_unavailable is outside the Errors lists. The owner lists carry the codes: persistence/commands-project-document.md cmd:project.import Errors (err:store.locked for an Opfs source, err:platform.storage_quota_exceeded for the scratch copy) and cmd:project.save_as Errors (err:store.locked, err:platform.storage_quota_exceeded, err:platform.storage_unavailable).'
+  resolved_by: conv-r6-scn-06
+  reviewed_by: confirm-r6-scn-06

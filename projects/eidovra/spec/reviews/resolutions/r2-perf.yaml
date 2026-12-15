@@ -1,0 +1,163 @@
+- id: DEF-PERF-R1-004
+  status: resolved
+  resolution_evidence: >-
+    performance/techniques-incremental.md section 4: the table now lists all thirteen JobKind variants of
+    architecture/effects-jobs.md section 3.2 with a counted unit, the counter that counts it and a reference input.
+    ScatterTile and TerrainBuild keep the ADR-1068 units (ENV scatter candidate, terrain sample). The other eleven kinds
+    get units in the new decisions/ADR-1070.md. The "ARCH variant pending" wording is removed. AC-PERF-045.1 criterion
+    names the thirteen variants, the reference inputs WL-FOR-M, WL-FOR-L and the terrain build of WL-FOR-M, and cites
+    ADR-1068 and ADR-1070. performance/workloads.md section 3 adds WL-RIG-AUTO, WL-ANI-BAKE and WL-ANI-CURVE, and the
+    WorkloadFamily enum gains Rig and Animation. performance/budgets.md section 2 states that the closed JobKind list of
+    effects-jobs.md section 3.2 governs JOB_STEP_BUDGET_UNITS. ARCH side: effects-jobs.md section 3.2 defines
+    ScatterTile and TerrainBuild (rulings R2.7), so the ENV Contract issue 1 is closed by that ARCH change and ADR-1068.
+    performance/_interfaces.md Consumes rows updated.
+  resolved_by: integ-r2-perf
+  reviewed_by: confirm-r2-perf
+- id: DEF-PERF-R1-016
+  status: resolved
+  resolution_evidence: >-
+    performance/measurement.md REQ-PERF-063 and AC-PERF-063.1 name every module that takes a stamp or reads a clock:
+    the eidovra-bench harness; the event-delivery timing modules of eidovra-platform-native and eidovra-platform-web
+    (t0); the input-translation module of eidovra-ui (t1); the dispatch loop and wake-up adapter of eidovra-runtime
+    (t2, taken immediately after the preview query returns); and the timing module of eidovra-gpu (t3, and t4 at the
+    return of present). performance/input-to-photon.md section 1 states that stamps are written only to the stamp record
+    that the eidovra-bench harness holds, never to AppState, a Command or an Effect (contracts section 8), and that stamp
+    code is compiled only under feature perf-stamps, which only the harness build enables, so a release build has zero
+    stamp reads.
+  resolved_by: integ-r2-perf
+  reviewed_by: confirm-r2-perf
+- id: DEF-RIG-R2-760
+  documents: [performance/techniques-incremental.md, decisions/ADR-1070.md, performance/workloads.md, decisions/ADR-0564.md]
+  description: >-
+    ADR-1070 gives RigAutoWeights (architecture/effects-jobs.md section 3.2) the unit one vertex and bone pair whose
+    geodesic falloff weight is evaluated, and the reference input WL-RIG-AUTO (one mesh of MAX_MESH_VERTICES vertices
+    and a 64-bone chain). The rigging documents name no step counter for cmd:skin.auto_weights and do not state whether
+    MAX_MESH_VERTICES, with RIG_JOB_VERTEX_THRESHOLD (ADR-0564), admits that input.
+  severity: medium
+  subsystem: RIG
+  required_resolution: >-
+    RIG names the step counter of RigAutoWeights as the unit of ADR-1070, states that its steps are at most 2^20 units
+    (JOB_STEP_BUDGET_UNITS), and confirms that a skin.auto_weights job on a mesh of MAX_MESH_VERTICES vertices is admitted.
+    If it is not, RIG names the largest admitted vertex count, and WL-RIG-AUTO is changed to that count by a PERF change.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ANI-R2-761
+  documents: [performance/techniques-incremental.md, decisions/ADR-1070.md, performance/workloads.md, animation/limits.md, animation/drivers.md, animation/curves.md]
+  description: >-
+    ADR-1070 gives AnimBake the unit one key sample evaluated at one bake time of one channel, and CurveSimplify the unit
+    one key point examined by the reduction. The animation documents name neither counter. WL-ANI-BAKE is the largest
+    bake request (MAX_BAKE_SAMPLES = 1 000 000 samples), but at commit the keys written are bounded by
+    MAX_KEYS_PER_CHANNEL (animation/limits.md, DEF-ANI-R1-021), and the document does not say whether a bake of
+    1 000 000 samples without reduction is admitted at commit.
+  severity: medium
+  subsystem: ANI
+  required_resolution: >-
+    ANI names the step counters of AnimBake and CurveSimplify as the units of ADR-1070 and states the step bound each
+    uses. ANI states the largest bake and reduction request that both the request bounds and the key-count bounds admit.
+    PERF then sets WL-ANI-BAKE and WL-ANI-CURVE to those values, with the same formula.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R2-762
+  documents: [performance/techniques-incremental.md, decisions/ADR-1070.md, persistence/diff-merge.md]
+  description: >-
+    ADR-1070 gives RevisionRenderDiff (architecture/effects-jobs.md section 3.2) the unit one pixel of the two canonical
+    renders compared. persistence/diff-merge.md section 4 describes the job but names no counter and no step size.
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    PER names the diff counter of RevisionRenderDiff as the unit of ADR-1070, states that each step is at most 2^20
+    units, and confirms that the reference input WL-CAN-VIEW (a pair of 1920 by 1080 renders) is one of its admitted inputs.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-763
+  documents: [performance/techniques-incremental.md, decisions/ADR-1070.md, frontend/viewport/manipulation.md]
+  description: >-
+    ADR-1070 gives PixelDiffCount (architecture/effects-jobs.md section 3.2) the unit one pixel of the two RenderOutput
+    buffers compared. frontend/viewport/manipulation.md section 6 names the job but gives no counter and no step size.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    UI names the comparison counter of PixelDiffCount as the unit of ADR-1070 and states its step bound of at most 2^20
+    units per step, with the same counter used by the status line of manipulation.md section 6.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ART-R2-764
+  documents: [performance/techniques-incremental.md, decisions/ADR-1070.md, rendering/art-direction/constraints-metrics.md]
+  description: >-
+    ADR-1070 gives ArtConstraintCheck (architecture/effects-jobs.md section 3.2) the unit one pixel of the render checked
+    against one constraint. constraints-metrics.md states that the check runs as an ArtConstraintCheck job but names no
+    counter and no step size.
+  severity: medium
+  subsystem: ART
+  required_resolution: >-
+    ART names the constraint counter of ArtConstraintCheck as the unit of ADR-1070, states the per-step bound of at most
+    2^20 units, and confirms the reference input WL-CAN-VIEW.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R2-765
+  documents: [editor/pixel-editor/tools/stroke-model.md, performance/_interfaces.md, performance/input-to-photon.md, architecture/effects-jobs.md]
+  description: >-
+    stroke-model.md section 6 limits the serialised stroke request body to 16 MiB. Rulings R2.11 limit one command
+    envelope to 4 MiB, and only a stored revision record holding several commands may reach 16 MiB. The stroke command
+    (cmd:draw.stroke) is one envelope, so its bound conflicts with R2.11. Separately, input-to-photon.md section 2.1 needs
+    an incremental qry:draw.preview of a new segment for strokes longer than 1000 points, and ASE does not define it.
+  severity: high
+  subsystem: ASE
+  required_resolution: >-
+    ASE conforms the stroke payload bound of stroke-model.md section 6 to the 4 MiB command envelope of R2.11 (a stroke of
+    10 000 points fits), and states the cap per envelope. ASE either defines the incremental preview of a new segment
+    against the previous preview, or confirms that the 1000-point restriction of AC-PERF-051.3 is the largest preview it
+    supports.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-766
+  documents: [architecture/contracts.md, decisions/ADR-1066.md, performance/_interfaces.md]
+  description: >-
+    ADR-1066 says contracts section 9.2 gains a PERF row listing the types of performance/ (BudgetConstant, HardwareClass,
+    WorkloadManifest, ReferenceWorkload, MemoryAccount, ReductionTree, FlattenedTileKey, RunRecord, BenchmarkSummary,
+    Verdict). The amended contracts.md section 9.2 has no PERF row, so these types have no owner row in the contract that
+    section 17 rule 1 relies on.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    The principal adds the PERF row to contracts section 9.2 as ADR-1066 records, with the types of performance/. This is a
+    contracts change, so it is routed to the principal architect and is not made by PERF.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R2-767
+  documents: [rendering/index.md, rendering/gpu-architecture.md, performance/techniques-gpu.md]
+  description: >-
+    rendering/index.md line 135 gives the instance record as 112 bytes. gpu-architecture.md sections 4 and 10 define the
+    UploadKind::Instances record as 16 bytes for a translation-only instance, which is the value PERF now uses
+    (performance/techniques-gpu.md section 1, AC-PERF-025.2).
+  severity: medium
+  subsystem: REN
+  required_resolution: >-
+    REN corrects rendering/index.md line 135 to the 16-byte record of gpu-architecture.md section 10, and searches its
+    documents for any other 112-byte instance record.
+  raised_by: integ-r2-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

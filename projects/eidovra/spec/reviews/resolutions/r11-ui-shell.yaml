@@ -1,0 +1,189 @@
+- id: DEF-UI-R11-540
+  documents: [frontend/application-shell/types.md, frontend/application-shell/docking.md, frontend/application-shell/focus-and-keyboard.md, frontend/workspaces/index.md]
+  description: |
+    The workspace collapse needs an overlay that the shell does not model. frontend/workspaces/index.md section 10, step 2 (line 151), says a secondary tab group "becomes a 24-point icon rail" and "The rail's panel opens as an overlay of the dock width (section 18)". Section 18 (line 263) says "Clicking an icon rail opens its panel as an overlay of the dock width; a second click on the same rail, or Escape, closes it", and line 262 says Escape "returns focus to the region it was opened from". Line 161 says a side dock "becomes an overlay instead of a split". The shell documents define no overlay: the Escape order of frontend/application-shell/focus-and-keyboard.md section 6 has five items and none is a rail or dock overlay; FocusRegion (focus-and-keyboard.md section 1, types.md section 1) has no overlay region; the shell's UiState and layout types define no overlay state. An implementer cannot build the rail overlay, its focus return or its Escape rank from the shell documents.
+  severity: critical
+  subsystem: UI
+  required_resolution: Define the overlay in the shell: its state in UiState (owner, layout, dismissal), a FocusRegion variant, its precedence in the Escape order of focus-and-keyboard.md section 6, the commands that open and close it, and the rail rendering in docking.md. Cite these from workspaces/index.md sections 10 and 18.
+  raised_by: final-r11-ui-shell
+  status: resolved
+  resolution_evidence: "Added UiState.rail_overlay: Option<RailOverlay>, type:RailOverlay and FocusRegion::RailOverlay(NodeId) in application-shell/types.md; cmd:ui.rail_overlay_set (open, close, return focus, cleared by dock_move, group_move, panel.close and workspace.activate) in commands-queries.md section 1; rank 4 in the Escape order and the F6 region in focus-and-keyboard.md sections 2 and 6 (AC-UI-093.1 now 6 targets, 64 combinations; TEST-UI-126 updated); rail strip, overlay rectangle, focus and stale-overlay rule in the new application-shell/docking-layout.md section 10b (docking.md section 10b points to it); AC-UI-035.3 added to docking-requirements.md and TEST-UI-148; ADR-0074. The workspaces side is raised as DEF-UI-R11-920."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R11-541
+  documents: [frontend/application-shell/docking.md, frontend/application-shell/types-constants.md, frontend/workspaces/index.md]
+  description: |
+    The viewport floor is stated as a workspace rule but not as a shell allocation rule. types-constants.md (line 23) says "the viewport never shrinks below this (ADR-0992)" for VIEWPORT_MIN_W 480, and workspaces/index.md section 10 (line 161) says "A step never reduces the viewport below 480×320 points". docking.md section 5.4 says only "The allocation of §5.2 applies to the workspace at its actual size, which is never below the minimum", and section 5.2 clamps against min_extent (SIDE_DOCK_MIN_W 200, BOTTOM_DOCK_MIN_H 120), which does not include the viewport. Applying docking.md §5.2 alone to a preset at the 1024 x 640 window minimum can therefore give a viewport below 480 x 320, and the shell has no statement that the workspace collapse of workspaces/index.md section 10 runs before the allocation. The workspace tables (for example workspaces/pixel-edit.md line 30, viewport 550 x 411) show the intended result, but the shell's layout function does not state how it is reached.
+  severity: high
+  subsystem: UI
+  required_resolution: State in docking.md section 5 the layout function the runtime calls at each window size (the workspaces section 10 collapse steps, then the section 5.2 allocation, with the overlay fallback of DEF-UI-R11-540), and make section 5.4 cite it. Alternatively make section 5.2 enforce VIEWPORT_MIN_W and VIEWPORT_MIN_H. Add an acceptance criterion that checks the viewport rectangle of every preset at 1024 x 640 against the floor.
+  raised_by: final-r11-ui-shell
+  status: open
+  resolution_evidence: "New application-shell/docking-layout.md section 5.5 defines layout(tree, window, metrics) -> LayoutResult: work area, then the collapse of workspaces/index.md section 10, then the section 5.2 allocation, then a floor step that turns docks into rails until the viewport is at least VIEWPORT_MIN_W x VIEWPORT_MIN_H; docking.md section 5.4 cites it; ViewTransient.workspace_size carries the window (view-models.md section 6). AC-UI-050.6 (workspaces-presets.md) checks the viewport of every preset at 1024 x 640, 1366 x 768 and 1920 x 1080 plus 200 generated trees; added to TEST-UI-128; AC-UI-050.4 now names the layout function."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-ui-shell. docking-layout.md section 5.5 says window is the work-area size (line 31; view-models.md section 6 workspace_size says the same), but its step 1 of the same section subtracts the tool strip, menu bar, context bar and status bar from window, and AC-UI-050.6 in workspaces-presets.md passes the raw window sizes 1024 x 640, 1366 x 768 and 1920 x 1080. An implementer cannot tell which size to pass, and passing the work area would give a different viewport. State one meaning of the parameter in the signature comment, in step 1, in view-models.md section 6 and in AC-UI-050.6."
+- id: DEF-UI-R11-542
+  documents: [frontend/components/structure.md, frontend/application-shell/docking.md, frontend/design-system/tokens.md]
+  description: |
+    Two minimum rules govern the same splitter drag. components/structure.md section 5 says "Each side keeps at least splitter_min_pane (96 pt) (tokens.md section 6). A drag that would violate the minimum stops at the minimum"; AC-UI-213.1 stops a pane "at exactly 96 pt"; section 17 defines split(b, start, end, m) with a midpoint when the container is below 2m. docking.md section 5.1 defines min_extent (SIDE_DOCK_MIN_W 200 for a horizontal tab group, BOTTOM_DOCK_MIN_H 120 for a vertical one, summed across same-axis splits) and section 5.2 clamps with clamp(p, m1, avail - m2), falling back to min(m1, avail) when avail < m1 + m2. A splitter in a side dock therefore stops at 96 pt under the component rule and at 200 pt under the shell rule, and the two small-container rules place the boundary differently. tokens.md (line 346) gives splitter_min_pane as "No split child shrinks below this", which the shell does not read.
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one minimum rule and one clamp for shell splitters in docking.md section 5, state whether splitter_min_pane applies to them, and make structure.md sections 5 and 17 and AC-UI-213.1 and AC-UI-213.3 cite that rule.
+  raised_by: final-r11-ui-shell
+  status: open
+  resolution_evidence: "One clamp for every splitter in docking-layout.md section 5.2a (first = clamp(p, m1, avail - m2) when avail >= m1 + m2, else min(m1, avail)); dock-tree splitters use min_extent and SPLITTER_W, panel-body splitters use splitter_min_pane and a gap of 0, and splitter_min_pane never applies to a dock splitter. components/structure.md sections 5 and 17 and AC-UI-213.1 and AC-UI-213.3 cite it (the midpoint rule is removed); design-system/tokens.md row 'Minimum pane size inside a split' states the scope; AC-UI-032.4 added to docking-requirements.md and TEST-UI-032."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-ui-shell. components/structure.md section 11 (Edge cases, line 520) still says a splitter in a container narrower than two minimum panes is at the midpoint (section 17). Section 17 now cites the one clamp of docking-layout.md section 5.2a, which places the first child at min(m1, avail) and has no midpoint rule, so the two rules still place a panel-body splitter differently. Replace the edge case by a citation of that clamp."
+- id: DEF-UI-R11-543
+  documents: [frontend/components/structure.md, frontend/application-shell/docking.md, frontend/application-shell/testing-coverage.md]
+  description: |
+    The keyboard behaviour of a tab strip is defined two ways. components/structure.md (line 194) says "Left and Right move focus between tabs (roving focus) and do not activate; Enter or Space activates. Home and End move focus to ...". docking.md (line 367) says "with the group focused, ArrowLeft and ArrowRight select the previous and next tab, Home and End select first and last". Moving focus without activating and selecting a tab produce different active tabs, and the active tab changes the viewport and the panels. TEST-UI-146 in application-shell/testing-coverage.md (line 53, "Tab overflow list and keyboard navigation") covers this keyboard behaviour, so its procedure cannot be written against both rules.
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one behaviour for arrow, Home and End keys on a tab strip, state whether activation goes through cmd:workspace.select_tab in that path, and align docking.md section 6, structure.md section 4 and the procedure of TEST-UI-146.
+  raised_by: final-r11-ui-shell
+  status: resolved
+  resolution_evidence: "One rule, manual activation: arrows, Home and End move only the roving focus (UiTransient.tab_focus, new field in view-models.md section 6), Enter or Space issue one cmd:workspace.select_tab, Ctrl+Tab and Ctrl+Shift+Tab issue one each. Changed docking.md section 6, components/structure.md section 4, AC-UI-033.2 in docking-requirements.md and the procedure of TEST-UI-146 in testing-coverage.md. The workspaces text (section 18 Tabs) is raised as DEF-UI-R11-922."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R11-544
+  documents: [frontend/application-shell/focus-and-keyboard.md, frontend/workspaces/index.md]
+  description: |
+    The F6 region order differs between the two documents. focus-and-keyboard.md section 2 orders the regions as "1. MenuBar, 2. ToolStrip, 3. ContextBar, 4. The dock groups in tree order ..., 5. StatusBar". AC-UI-091.1 requires every F6 step to equal "the §2 order". workspaces/index.md (line 260) gives "menu bar, tool-options bar, left tool strip, viewport, then dock groups in tree order ..., then the status bar", and criteria AC-UI-655.1 ("Region cycle") checks that order. The tool strip and the context bar are swapped, and the viewport is placed ahead of the dock groups, so the two acceptance criteria cannot both hold.
+  severity: high
+  subsystem: UI
+  required_resolution: Keep one F6 order, state it once in focus-and-keyboard.md section 2, make workspaces/index.md section 18 cite it (or correct the workspace order), and align AC-UI-655.1 with the result.
+  raised_by: final-r11-ui-shell
+  status: open
+  resolution_evidence: "focus-and-keyboard.md section 2 now states that it is the one F6 order (tool strip before context bar, viewport is the Document region inside the dock groups, not a separate item) and that workspaces/index.md cites it; AC-UI-091.1 unchanged and consistent. The workspaces order and AC-UI-655.1 are raised as DEF-UI-R11-922."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-ui-shell. focus-and-keyboard.md section 2 now gives one F6 order, but workspaces/index.md section 18 (line 260) and criteria AC-UI-655.1 still give the other order (viewport before dock groups, tool-options bar before the tool strip reversed), so AC-UI-091.1 and AC-UI-655.1 still cannot both hold. Routing the workspace side to DEF-UI-R11-922 (open) leaves the contradiction in the spec. Keep this open until section 18 and AC-UI-655.1 cite focus-and-keyboard.md section 2."
+- id: DEF-UI-R11-545
+  documents: [frontend/application-shell/workspaces-presets.md, frontend/application-shell/window-and-chrome.md, frontend/workspaces/index.md]
+  description: |
+    The response to an invalid saved layout is specified three ways. workspaces-presets.md (line 239, section 5.3 step 4) says that a file whose tree violates INV-UI-001 to INV-UI-008 "is renamed to preferences.corrupt-<unix-ms>.json (not deleted), the defaults are used, and an Error notification names the renamed file"; REQ-UI-054 (line 346) and AC-UI-054.1 (line 351) build on this. workspaces/index.md (line 126, section 9 step 5) says "A tree that fails validation at load is replaced by the default tree of its workspace, one diagnostic is recorded (cmd:diag.record), and the document is not changed", and line 136 gives the Invalid state an "immediate fallback to Default in the same frame". window-and-chrome.md (line 62) says "a corrupt file falls back to the built-in constants". One trigger therefore either renames the preference file with an Error notification, or replaces only the workspace tree with a diagnostic, or falls back to built-in constants.
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one load-failure behaviour (file rename with notification, or per-workspace fallback with a diagnostic), state it in workspaces-presets.md section 5.3, workspaces/index.md sections 9 and 10, and window-and-chrome.md startup step 1, and align AC-UI-054.1 with it.
+  raised_by: final-r11-ui-shell
+  status: open
+  resolution_evidence: "One behaviour: the preference file is the unit of validity. workspaces-presets.md section 5.3 step 4 now states rename to preferences.corrupt-<unix-ms>.json, defaults for every workspace, Error notification, no cmd:diag.record, no per-workspace fallback, and that Invalid is left in the same load; window-and-chrome.md section 2.3 step 1 states the same; AC-UI-054.1 rewritten (also covers the unknown-panel repair with err:workspace.layout_panel_unknown). workspaces/index.md sections 9 and 10 are raised as DEF-UI-R11-921."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-ui-shell. The shell files (workspaces-presets.md section 5.3 step 4, window-and-chrome.md section 2.3 step 1, AC-UI-054.1) now agree on rename, defaults and notification. frontend/workspaces/index.md section 9 step 5 (line 126) still says a failing tree is replaced by the default tree of its workspace with one cmd:diag.record, and section 10 (line 136) gives the Invalid state an immediate fallback to Default. The three-way contradiction remains in the spec. Keep open until DEF-UI-R11-921 is resolved."
+- id: DEF-UI-R11-546
+  documents: [frontend/application-shell/types.md, frontend/application-shell/commands-queries.md, frontend/application-shell/workspaces-presets.md]
+  description: |
+    The import command produces an origin that the type does not have. types.md (line 626) defines "pub enum WorkspaceOrigin { BuiltIn, User }". commands-queries.md (line 228, cmd:workspace.import) gives the result as "a user preset added with origin `Imported`, not made active", and workspaces-presets.md (line 268) says "a user preset creation with origin `Imported`". The preset record carries WorkspaceOrigin (workspaces-presets.md line 17, types.md line 621), so an imported preset has no representable origin.
+  severity: high
+  subsystem: UI
+  required_resolution: Add an Imported variant to WorkspaceOrigin in types.md with its meaning in the stored form, or state in the import command that an imported preset is stored with origin User. Align the three citations.
+  raised_by: final-r11-ui-shell
+  status: resolved
+  resolution_evidence: "Chose the second option: an imported preset is stored with origin User. commands-queries.md cmd:workspace.import result, workspaces-presets.md section 6.3 and the comment on WorkspaceOrigin in types.md say so; no Imported variant exists."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R11-547
+  documents: [frontend/application-shell/types.md, frontend/application-shell/commands-queries.md, frontend/design-system/_interfaces.md, frontend/design-system/color.md, frontend/design-system/tokens.md]
+  description: |
+    The density preference that the design system requires is missing from the shell. design-system/_interfaces.md (lines 32 to 34) requests from UI "a preference for theme with values Dark and Light, a preference for density with values Compact and Standard". color.md REQ-DS-010 and AC-DS-010.1 require that the default Preferences value "produces ThemeId::Dark and DensityMode::Compact", and tokens.md (line 163) makes Compact the default density. The shell's Preferences (types.md line 190) has theme of type ThemeSetting (System, Light, Dark, types.md line 221) and show_status_bar (line 194), and no density field. No PreferenceChange variant (types.md line 266) and no cmd:prefs.set surface (commands-queries.md line 266) sets density. types-constants.md (line 65) says the density-dependent fields "take the value of the active density", and no shell type names where that value comes from. AC-DS-010.1 cannot be tested against the shell's Preferences.
+  severity: high
+  subsystem: UI
+  required_resolution: Add a density preference of type DensityMode with default Compact to Preferences, add its PreferenceChange variant and cmd:prefs.set surface, state the default ThemeSetting so that it matches REQ-DS-010, and state how the shell selects the ThemeTokens value for each frame.
+  raised_by: final-r11-ui-shell
+  status: resolved
+  resolution_evidence: "types.md: Preferences.density: DensityMode (default Compact), PreferenceChange::Density, new section 2.1 with Preferences::default() (theme Dark, density Compact) and the rule that picks theme_tokens(theme_id, density) at start and on each change, System resolved by the host colour-scheme report; commands-queries.md cmd:prefs.set surfaces the Density choice in the Preferences dialog, cmd:prefs.reset lists the fields of each PrefGroup; AC-UI-101.1 covers Density and the defaults."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R11-548
+  documents: [frontend/application-shell/view-models.md, frontend/application-shell/menus-predicates.md, frontend/application-shell/types.md]
+  description: |
+    The source of two menu facts is stated in two ways. view-models.md section 3.2 gives the source of status_bar_shown and tool_strip_shown as "UiState::workspace layout flags of the active workspace". menus-predicates.md section 2 says "status_bar_shown and tool_strip_shown are the Preferences values, copied into MenuContext". types.md (lines 194 and the Preferences struct at line 190) defines Preferences.show_status_bar and Preferences.show_tool_strip, and window-and-chrome.md (line 28) reads Preferences::show_tool_strip and show_status_bar. No UiState field or layout type in the shell carries either flag. The source named in view-models.md section 3.2 is a field that does not exist, and the choice decides whether the flag is persisted and whether it is per workspace.
+  severity: high
+  subsystem: UI
+  required_resolution: Name Preferences::show_status_bar and Preferences::show_tool_strip as the sources in view-models.md section 3.2 and remove the UiState wording, or move both flags to a documented layout type and update menus-predicates.md and the cmd:prefs.set surface to match.
+  raised_by: final-r11-ui-shell
+  status: resolved
+  resolution_evidence: "view-models.md section 3.2 names Preferences::show_status_bar and Preferences::show_tool_strip as the sources (global, persisted, not per workspace) and removes the UiState wording; types.md Preferences comments state it; matches menus-predicates.md section 2."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R11-549
+  documents: [frontend/application-shell/commands-queries.md, frontend/application-shell/workspaces-presets.md, frontend/application-shell/panel-registry.md]
+  description: |
+    Closing the viewport tab has no defined outcome. workspaces-presets.md (lines 50 to 54) says the Document group "is the only group that holds" document tabs and that the viewport is "the group's content tab", and line 177 says the Document group "is never closed". The command that closes a panel, cmd:panel.close (commands-queries.md section 3), lists only err:panel.not_open and err:panel.not_in_layout, and panel-registry.md section 1.1 refuses only cmd:panel.open on the viewport (err:panel.not_dockable). No refusal is stated for cmd:panel.close on ui:panel.viewport, so the rule that the Document group is never closed can be broken by a close command.
+  severity: high
+  subsystem: UI
+  required_resolution: Refuse cmd:panel.close on ui:panel.viewport with a named error (for example err:panel.not_dockable or a new err:panel.not_closable), list that error in the cmd:panel.close Errors field, and state in workspaces-presets.md that the viewport tab is not closable. Check cmd:workspace.dock_move for the same case.
+  raised_by: final-r11-ui-shell
+  status: resolved
+  resolution_evidence: "cmd:panel.close and cmd:workspace.dock_move refuse ui:panel.viewport with err:panel.not_dockable (checked first): commands-queries.md Errors fields and the error row, docking.md sections 4.2, 4.5 and 13, panel-registry.md section 1.1, workspaces-presets.md section 2.0; AC-UI-121.2 now covers open, close and dock_move in all 12 presets. cmd:workspace.group_move moves the Document group whole and keeps the viewport in it."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R9-645
+  status: open
+  resolution_evidence: "view-models.md section 6 defines ColourDrag, CurveDrag, TimelineKeyMove, TimelineRect, ColumnResize and RowDrag with release commands in section 6.1. Round-11 fixes for the reopened points: (1) the CurveDrag row says a key snaps time to whole frames unless Alt is held and a tangent handle has no snapping, as numeric-and-curves.md section 3.3 states; (2) AC-UI-110.3 now draws 100 changing and 100 unchanged or cancelled sequences per variant, with 1 command for a changing release (0 for ColumnResize) and 0 otherwise; (3) the keyboard column resize writes UiTransient.column_widths directly with no gesture and no command (view-models.md section 6.1, structure.md section 3.2 and AC-UI-211.5). The components files cite the variant names (controls.md section 8, numeric-and-curves.md sections 3.3 and 4.2, structure.md sections 2.5 and 3.2, index.md section 10)."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-ui-shell. view-models.md section 6.1 and structure.md section 3.2 say the committed column width is stored in UiTransient.column_widths and that no pure view function reads it, yet structure.md section 3.2 requires the table to be drawn at that width. ViewTransient (view-models.md section 6), the only transient input of the view functions, does not carry column_widths. The view model cannot describe the table layout, which ADR-0015 requires (the UI is a pure function from AppState to a typed view model). Add column_widths to ViewTransient, or move the committed widths to a documented UiState or layout type, and update section 6.1 and structure.md section 3.2 to match."
+- id: DEF-UI-R7-942
+  status: resolved
+  resolution_evidence: "The UiTransient gesture wording is replaced by UiState.interaction and the PanelGesture variant names in components/index.md (sections 10 and 11), controls.md section 8 (ColourDrag) and numeric-and-curves.md section 1.4 (FieldScrub), 3.3 (CurveDrag) and 4.2 (TimelineKeyMove, TimelineRect); structure.md cites RowDrag and ColumnResize. No components file names UiTransient for a gesture."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R9-480
+  status: resolved
+  resolution_evidence: "panel-registry-edit-controls.md section 4 defines ui:control.viewport.override_gizmo_commit, ui:control.surface_inspector.override_entry_create (both cmd:override.entry_add) and ui:control.surface_inspector.override_entry_value (cmd:override.entry_set), and REQ-UI-148 and TEST-UI-169 cover them (16 controls). Round-11 fix for the reopened point: the gizmo row now names the viewport Dragging state of UiState.interaction with its ManipulationKind (interactions/state-machines.md sections 1.2 and 1.3, release is row 12) and says that it is not a PanelGesture variant. The EDIT Surfaces fields cite these identifiers already (editor/non-destructive/overrides-commands.md lines 178 and 199)."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R9-690
+  status: resolved
+  resolution_evidence: "application-shell/types.md section 1 type:UiState declares nudge_burst, nudge_due, pending_eval and eval_due with exact Rust types, defaults None or empty, session-only persistence and the note that they are presentation of workspace jobs and commits (R10.1); the workspace documents cite that declaration. Unchanged in round 11."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-DS-R8-691
+  status: resolved
+  resolution_evidence: "components/index.md, controls.md and numeric-and-curves.md name UiState.interaction with PanelGesture::FieldScrub, ColourDrag, CurveDrag, TimelineKeyMove and TimelineRect; the rectangle selection row 'Drag across cells' of numeric-and-curves.md section 4.2 names PanelGesture::TimelineRect (variant of view-models.md section 6, release is one cmd:selection.set) and the key move row names TimelineKeyMove. DEF-UI-R9-645 is resolved, so the citations no longer wait on it."
+  resolved_by: fixer-r11-ui-shell
+  reviewed_by: verify-r11-ui-shell
+- id: DEF-UI-R11-920
+  documents: [frontend/workspaces/index.md, frontend/workspaces/criteria.md]
+  description: |
+    The shell now defines the rail overlay and the layout function (application-shell/docking-layout.md sections 5.5 and 10b, ADR-0074). workspaces/index.md section 10 step 2 and section 18 describe rails and an overlay without citing them: 'opens as an overlay of the dock width (section 18)', 'that dock becomes an overlay instead of a split', and the Escape item 'floating-panel overlay'. A floating window is not an overlay, and Escape ranks the rail overlay at item 4 of focus-and-keyboard.md section 6.
+  severity: high
+  subsystem: UI
+  required_resolution: |
+    Cite docking-layout.md section 10b from section 10 step 2 and section 18 (Escape, Activation of a rail), say that rails of one dock share one 24-point strip, cite docking-layout.md section 5.5 step 4 for the viewport floor sentence of section 10, and remove 'floating-panel overlay' from the Escape item.
+  raised_by: fixer-r11-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R11-921
+  documents: [frontend/workspaces/index.md]
+  description: |
+    workspaces/index.md section 9 step 5 says a tree that fails validation at load is replaced by the default tree of its workspace with one cmd:diag.record, and section 10 gives the Invalid state an immediate fallback to Default. The shell rule (workspaces-presets.md section 5.3 step 4, window-and-chrome.md section 2.3 step 1, DEF-UI-R11-545) renames the preference file, uses the defaults for every workspace and posts an Error notification, with no diagnostic record.
+  severity: high
+  subsystem: UI
+  required_resolution: |
+    Replace section 9 step 5 and the Invalid row of section 10 by a citation of workspaces-presets.md section 5.3 step 4 and state that Invalid is left in the same load because the defaults are used.
+  raised_by: fixer-r11-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R11-922
+  documents: [frontend/workspaces/index.md, frontend/workspaces/criteria.md]
+  description: |
+    workspaces/index.md section 18 gives the F6 order as menu bar, tool-options bar, left tool strip, viewport, dock groups, status bar, and AC-UI-655.1 checks it; the shell order (focus-and-keyboard.md section 2, DEF-UI-R11-544) is menu bar, tool strip, context bar, dock groups (the viewport is inside the Document group), status bar. Section 18 also says arrow keys move between tabs, while the shell moves only the roving focus and activates with Enter or Space (docking.md section 6, DEF-UI-R11-543), and it lists Escape and panel close without the viewport refusal of DEF-UI-R11-549.
+  severity: high
+  subsystem: UI
+  required_resolution: |
+    Replace the focus order sentence by a citation of focus-and-keyboard.md section 2 and align AC-UI-655.1 with it, rewrite the Tabs bullet to the roving-focus rule of docking.md section 6, and add that cmd:panel.close refuses ui:panel.viewport with err:panel.not_dockable.
+  raised_by: fixer-r11-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

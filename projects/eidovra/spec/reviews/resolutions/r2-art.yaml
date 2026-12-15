@@ -1,0 +1,119 @@
+- id: DEF-ART-R1-001
+  status: resolved
+  resolution_evidence: "Zoom model fixed at zoom 1 (ADR-0414, ADR-0421 cited). rendering/art-direction/reference-golden.md: RefView has no zoom field and every golden is at zoom 1 (INV-ART-009); constraints-metrics.md: CheckContext has no zoom field, every check at zoom 1; requirements-pixels.md AC-ART-014.2: feature admission has no zoom parameter and is evaluated at zoom 1; model.md public interface row feature_admitted is fn(f64, f64, &DetailDensity) without zoom; testing.md TEST-ART-023 checks zoom independence; commands-artdir.md cmd:artdir.check_render refuses a request zoom other than 1 (path zoom). The call site of feature_admitted in ENV is raised as DEF-ENV-R2-344."
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-002
+  status: open
+  confirm_note: "ADR-0423 and the ART documents are aligned, but the required alignment of the non-ART documents in this change set is not done: frontend/panels/art-direction.md AC-UI-421.1 still expects 0.5 to send one artdir.set_pixels_per_metre command, frontend/workspaces/art-direction.md REQ-UI-752 and AC-UI-752.1 still use the old scale refusal, and export/runtime-format.md still declares pixels_per_metre with exclusiveMinimum 0. These are only listed as DEF-UI-R2-340 and DEF-EXP-R2-341 (open), and the deficiency required them to be aligned in this change set."
+  resolution_evidence: "ADR-0423 is the recorded refinement of contracts 7.1 for the art direction value (accepted, range 1.0 to 256.0 inclusive, NaN or infinity to err:artdir.non_finite, finite outside to err:artdir.field_out_of_range with path pixels_per_metre). ART documents agree: model.md ArtDirection field comment, requirements-model.md AC-ART-002.1, commands-artdir.md cmd:artdir.set_pixels_per_metre, errors.md field_out_of_range row (states that it is the only code for a refused value). The non-ART documents that still contradict ADR-0423 (UI AC-UI-421.1 and UI-752, EXP runtime-format schema) are raised as DEF-UI-R2-340 and DEF-EXP-R2-341."
+  resolved_by: integ-r2-art
+  reviewed_by: ""
+- id: DEF-ART-R1-006
+  status: open
+  confirm_note: "The ART-side command, two-step behaviour, report store and errors are present, but the other half is missing: frontend/workspaces/art-direction.md has no Check render action (cmd:artdir.check_render) and its metrics read qry:artdir.report without the not checked state (raised only as DEF-UI-R2-340, open). ArtConstraintCheck is still absent from JobKind in architecture/effects-jobs.md section 3.2 (raised only as DEF-ARCH-R2-346, open), although this entry required the job and its EffectResult path to be aligned."
+  resolution_evidence: "commands-artdir.md cmd:artdir.check_render is a two-step command: a stored RenderRequest without a buffer gives a CanonicalRender job (JobKind::CanonicalRender, REN), and a stored buffer gives an ArtConstraintCheck job whose result is stored under render_hash; the command is refused with err:artdir.buffer_not_found only when no request is stored. qry:artdir.report returns ReportNotFound until the check has completed (AC-ART-022.5). constraints-metrics.md Interaction behaviour shows the not checked state. errors.md buffer_not_found wording updated. The UI workspace and panel alignment is raised as DEF-UI-R2-340; the job kind ArtConstraintCheck in ARCH as DEF-ARCH-R2-346."
+  resolved_by: integ-r2-art
+  reviewed_by: ""
+- id: DEF-ART-R1-009
+  status: resolved
+  resolution_evidence: "ADR-0427 decision 1: a palette index names a slot, cmd:artdir.set_palette returns no index map, and slot i keeps its index. commands-artdir.md cmd:artdir.set_palette gains an Index identity paragraph. requirements-model.md REQ-ART-034 with AC-ART-034.1 (index stability) and AC-ART-034.2 (view equals source). model.md type:ArtDirectionView and the function art_direction_view give EDIT its named input (also closes DEF-EDIT-R1-033 on the ART side). _interfaces.md Provides To EDIT names the stability rule as the answer to row ART-1. Test TEST-ART-042. The EDIT row change is raised as DEF-EDIT-R2-343."
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-024
+  status: resolved
+  resolution_evidence: "pixel-rules.md: ShadeInput field surface_metric_q is the only surface quantity of the per-pixel rules; the boundary function metric_fixed (Boundary values section) gives floor(256 * metric * pixels_per_metre), and the dither anchor is surface_metric_q >> 8, which equals floor(surface_metric * pixels_per_metre) (ADR-0423, ADR-0426). The source is qry:geometry.surface_metric, named in _interfaces.md Consumes from GEO. requirements-pixels.md AC-ART-019.4 states that REN passes the GEO metric unchanged through metric_fixed and that no rest-pose texel index enters a dither or pattern decision; testing.md TEST-ART-043 checks it. The REN side (rendering/lighting-shadows.md, rasterization.md section 4.4) is raised as DEF-REN-R2-342."
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-026
+  status: resolved
+  resolution_evidence: "pixel-rules.md: quantize has the explicit parameter list quantize(e, metric_q, dither_on, w, k, prev); the pixels-per-metre dependency is carried inside metric_q by the boundary function, so no pixels_per_metre parameter is read by the procedure. The outline procedure computes colour before the mark is applied (outline_pixel). requirements-model.md AC-ART-002.3 states its tolerance as a dimensionless ratio (height divided by width of the ground square image), not as a pixel unit. The no-pattern delta rule is stated once in the Shading procedure notes of pixel-rules.md and referenced from model.md shade_pixel row."
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-029
+  status: resolved
+  resolution_evidence: "materials-patterns.md: type:MaterialRef (owner ART) with field material: Id<Material> and validation rule AC-ART-032.1 (target in the project library, ramp exists); cmd:material.assign writes Component::MaterialRef (commands-material.md). The export's MaterialRefDecl is stated as derived from MaterialRef and Material (name) and flat_colour (colour), not a separate ART type (materials-patterns.md section MaterialRef; ADR-0427 decision 3). requirements-materials.md REQ-ART-032 with AC-ART-032.1 and AC-ART-032.2. The EXP side is raised as DEF-EXP-R2-341."
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-EDIT-R1-033
+  status: resolved
+  resolution_evidence: "ART side: model.md defines type:ArtDirectionView (palette, ramps with steps, band_count, materials to ramp) and the pure function art_direction_view; cmd:artdir.set_palette returns no index map (commands-artdir.md, Index identity; ADR-0427); PaletteIndexMap is therefore not an ART output. The lists of cmd:palette.sort are RAS's and are not changed here. The EDIT interface update (naming ArtDirectionView as the input of effective_asset and reconcile_document, and the stability rule as the ART-1 answer) is raised as DEF-EDIT-R2-343."
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-UI-R2-340
+  documents: [frontend/workspaces/art-direction.md, frontend/workspaces/_interfaces.md, frontend/panels/art-direction.md]
+  description: "The workspace and panel documents still use err:artdir.invalid_scale, which ART does not define, and test pixels_per_metre against the old scale refusal. AC-UI-421.1 still expects 0.5 to send one artdir.set_pixels_per_metre command, which ART refuses. The constraint panel does not use the not checked state of qry:artdir.report and does not offer cmd:artdir.check_render in its two-step form."
+  severity: high
+  subsystem: UI
+  required_resolution: "Accept pixels_per_metre in [1.0, 256.0] (ADR-0423). Refuse a finite value outside with err:artdir.field_out_of_range (path pixels_per_metre) and NaN or infinity with err:artdir.non_finite, and replace every err:artdir.invalid_scale with the field_out_of_range code. Show the not checked state when qry:artdir.report returns report_not_found, and offer cmd:artdir.check_render (rendering/art-direction/commands-artdir.md, Behaviour). Confirm that specval reports no undefined artdir code in these files."
+  raised_by: integ-r2-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-341
+  documents: [export/runtime-format.md, export/rig-physics-scene.md]
+  description: "runtime-format.md declares pixels_per_metre with exclusiveMinimum 0, while ADR-0423 accepts 1.0 to 256.0. rig-physics-scene.md defines MaterialRefDecl as its own type for the material reference of an asset, while ART now defines MaterialRef as the payload of Component::MaterialRef and derives the flat colour and the name from Material (ADR-0427)."
+  severity: high
+  subsystem: EXP
+  required_resolution: "Declare pixels_per_metre as a number in [1.0, 256.0] (ADR-0423). Define MaterialRefDecl as derived from ART's MaterialRef and Material (index assigned by EXP, name from Material::name, colour from flat_colour) and name the ART identifiers it uses (materials-patterns.md). Use VER's GoldenManifestEntry for the golden manifest where the export refers to it."
+  raised_by: integ-r2-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R2-342
+  documents: [rendering/lighting-shadows.md, rendering/rasterization.md, rendering/gpu-shaders.md]
+  description: "The ShadeInput that REN builds (lighting-shadows.md section 3.2) still uses f64 fields: normal as a unit vector, surface_metric as [f64; 2], view_distance_m and depth as f64. ART's per-pixel rules after the quantization boundary are integer (ADR-0016, ADR-0426). REN has no statement that the surface lattice passes qry:geometry.surface_metric unchanged through metric_fixed, and rasterization.md section 4.4 keys a texel anchor that must not be a dither anchor. The check_render path also needs REN to store the RenderRequest and to run CanonicalRender as a job."
+  severity: high
+  subsystem: REN
+  required_resolution: "Build ShadeInput with the fields of rendering/art-direction/pixel-rules.md: normal as Q14 integers of the world unit normal, surface_metric_q = metric_fixed(qry:geometry.surface_metric, pixels_per_metre), view_distance_q in 1/256 metre saturated at 2^24 - 1, depth in 1/256 metre saturated to [0, 2^30). State that dither and pattern use only surface_metric_q (AC-ART-019.4, TEST-ART-043). Store the RenderRequest under its hash so that cmd:artdir.check_render can read it, and run CanonicalRender for it. Do not band on luminance (ADR-0424)."
+  raised_by: integ-r2-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EDIT-R2-343
+  documents: [editor/non-destructive/_interfaces.md, editor/non-destructive/reconciliation.md, editor/non-destructive/precedence.md]
+  description: "Row ART-1 of editor/non-destructive/_interfaces.md still requires cmd:artdir.set_palette to return the PaletteIndexMap it applied and to run remap_pixel_payloads, and DEF-EDIT-R1-033 names ArtDirectionView as an undefined input. ART now answers with index stability (INV-ART-011, REQ-ART-034, ADR-0427) and defines ArtDirectionView (model.md)."
+  severity: high
+  subsystem: EDIT
+  required_resolution: "Change row ART-1 to the stability rule: set_palette returns no index map, and override payloads that store palette indices need no remap. Name ArtDirectionView (rendering/art-direction/model.md) as the input type of effective_asset and reconcile_document. Remove the remap step, or state that it applies only to a palette removal that ART refuses, and cite REQ-ART-034 and TEST-ART-042."
+  raised_by: integ-r2-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R2-344
+  documents: [environments/index.md, environments/_interfaces.md]
+  description: "ENV's scatter must call ART's feature admission predicate, which is now feature_admitted(diameter_m, ppm, cfg) evaluated at zoom 1 with no zoom parameter (REQ-ART-014.2). Any ENV text that passes a view zoom to the predicate, or that admits features per view, contradicts ART."
+  severity: medium
+  subsystem: ENV
+  required_resolution: "Call feature_admitted at zoom 1 for every candidate feature (or state that the scatter of a scene is the same at every zoom), and do not pass a zoom value. Cite REQ-ART-014.2 and TEST-ART-023."
+  raised_by: integ-r2-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R2-345
+  documents: [verification/types.md, verification/golden-snapshot-subjective.md]
+  description: "ART references VER's GoldenManifestEntry and ReviewRecord (rulings-r1 R8, ADR-0427). The VER types lack what ART needs: the golden revision history and the art direction hash of a golden (ART keeps these in GoldenRevision, keyed by GoldenKey), and the five subjective rubric questions R1 to R5 of ART's constraints-metrics.md, which are not RubricItem variants."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Add the five rubric items R1 to R5 (silhouette detail, creatures, layering, palette, dither) to RubricItem, or name the mapping. Either add the golden revision history and the art direction hash to GoldenManifestEntry, or state that they are kept by ART's GoldenRevision store keyed by GoldenKey. Confirm that a review record with two reviewers and an optional third follows the review rule of constraints-metrics.md."
+  raised_by: integ-r2-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-346
+  documents: [architecture/effects-jobs.md, architecture/_interfaces.md]
+  description: "JobKind (effects-jobs.md section 3.2) does not yet contain ArtConstraintCheck, which cmd:artdir.check_render returns as an Effect::Job (input a ShadeBuffer content hash and a CheckContext, output a ConstraintReport). This is the open request of DEF-ARCH-R1-003 that ART still needs; rulings-r1 R2.7 lists the other job kinds but not this one."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Add ArtConstraintCheck to JobKind, owned by ART, with the canonical input and output of rendering/art-direction/commands-artdir.md and constraints-metrics.md, and name the EffectResult that returns the ConstraintReport to the core."
+  raised_by: integ-r2-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

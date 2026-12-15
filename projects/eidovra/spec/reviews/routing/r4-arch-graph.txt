@@ -1,0 +1,51 @@
+Round-4 convergence work list for 'arch-graph' (area ARCH; files architecture/crate-graph.md, architecture/archlint.md, architecture/enforcement-lints.md).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (6), most severe first
+- DEF-ARCH-R3-120 [high] docs=['architecture/archlint.md', 'architecture/crate-graph.md', 'architecture/runtime.md']: ARCH-LINT-010 (archlint.md, the rule row at line 55) allows only eidovra_model, eidovra_ui_model, eidovra_design and eidovra_gpu from non-core paths, so the view read path of runtime.md §6.1 (eidovra-ui calls eidovra_view::view_*) is rejected by the lint. crate-graph §3.2 requires that edge. || REQUIRED: Add eidovra_view to the allowed non-core paths of ARCH-LINT-010 and to the fixture table of archlint.md, and confirm crate-graph §3.2 matches runtime.md §6.1 step 2.
+- DEF-ARCH-R1-115 [medium] docs=['architecture/enforcement-lints.md', 'architecture/crate-graph.md']: enforcement-lints section 5 deny.toml wrappers disagree with crate-graph section 4. eframe is allowed in eidovra-ui by section 4, but its wrappers list only eidovra-app-native and eidovra-app-web, so cargo deny rejects eidovra-ui. wgpu is allowed only in eidovra-gpu by section 4, but its wrappers also list eidovra-app-native and eidovra-app-web. getrandom and tokio are named with wrappers although section 4 has no row for them (and any unlisted crate is forbidden). The brief requires cargo-deny bans per crate class, but deny.toml is per crate only and has no per-class rule. || REQUIRED: Generate deny.toml from crate-graph section 4 so that the wrappers equal the section 4 allowed classes, add the eframe wrapper for eidovra-ui, remove wrappers for crates without a section 4 row, and add per-class rules (core, boundary, tool) as the brief requires. Confirm r1: enforcement-lints.md section 5 still gives tokio a wrapper list [rmcp], but crate-graph section 4 has no tokio row, so its wrapper list must be empty or a section 4 row must be added by ADR. [R3: Still not resolved: enforcement-lints.md §5 deny.toml wrapper lists do not equal crate-graph §4 as the resolution claims. (1) egui-wgpu has wrappers [eframe] only, but crate-graph §4 allows egui-wgpu in eidovra-ui and eidovra-app-native and eidovra-app-web, so cargo deny would reject a permitted direct dependency. (2) miniz_oxide wrappers name png and gif, which §4 does not route (§4 says core eidovra-export only, and the per-class paragraph lists only eframe, winit, egui-wgpu, web-sys, js-sys and tokio under rmcp as third-party routes). Fix: egui-wgpu wrappers to [eframe, eidovra-ui, eidovra-app-native, eidovra-app-web]; miniz_oxide wrappers to [eidovra-export] plus only the third-party routes §4 names, or record the png route in §4 by ADR.]
+- DEF-UI-R1-620 [medium] docs=['decisions/ADR-0968.md', 'decisions/ADR-0983.md', 'decisions/ADR-0969.md', 'decisions/ADR-0984.md', 'decisions/ADR-0970.md', 'decisions/ADR-0985.md']: Three pairs of UI ADRs carry the same decision under two numbers: ADR-0968 and ADR-0983 (shell layers), ADR-0969 and ADR-0984 (window chrome), and ADR-0970 and ADR-0985 (menu structure). The texts differ in wording and in consequences, so the shell cannot cite one decision of record. Separately, DEF-UI-R1-001 and -002 are each used by two files (r1-ren.yaml and r1-plat.yaml), so the deficiency ids are not unique. || REQUIRED: Mark one ADR of each pair as superseded by the other with a pointer, merge the wording, and update every citation. Rename the duplicate deficiency ids in r1-ren.yaml and r1-plat.yaml so every DEF id is unique across spec/reviews/deficiencies.
+- DEF-UI-R1-624 [low] docs=['frontend/application-shell/index.md', 'architecture/crate-graph.md']: The index describes eidovra-ui-model as holding the palette search, the view-model functions and the preferences, while the crate graph lists those responsibilities differently. A reader cannot tell which crate owns the palette search. || REQUIRED: Align the eidovra-ui-model description in index.md with the crate graph entry, and list each responsibility in one crate only.
+- DEF-ARCH-R2-107 [low] docs=['decisions/README.md', 'tools/specval.py']: The generated ADR index lists ADR-0001 to ADR-0099 but not the ADR-0100 range that the architecture area depends on, so readers cannot find the ARCH decisions from the index. || REQUIRED: The generator lists every ADR file, including the 0100 to 0149 range, and the index is regenerated.
+- DEF-ARCH-R3-121 [low] docs=['architecture/archlint.md', 'architecture/crate-graph.md']: The archlint fixture table has no fixtures for ARCH-LINT-021 applied to dev-dependencies of a core crate, nor for a manifest without the [package.metadata.eidovra] source key (crate-graph §1.1 and §3.4). The rules now apply to them. || REQUIRED: Add a violating and a passing fixture for each of the two cases to the archlint fixture table, with their expected diagnostics, and list them in TEST-ARCH-121.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel-editor/structure/errors.md:133, editor/pixel-editor/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

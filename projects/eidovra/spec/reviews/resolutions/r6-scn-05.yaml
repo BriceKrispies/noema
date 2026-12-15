@@ -1,0 +1,5 @@
+- id: DEF-SCN-R4-526
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-05-autonomous-mcp-2.md TEST-SCN-504 Method now restricts the step 12 check to creature-01 and creature-03: the RigIssue list of qry:rig.validate in step 12 holds no issue with rule ik_unreached_at_rest (rigging/pixels-validation.md section 4.1), creature-02 not asserted. The same Method asserts the step 13 qry:rig.evaluate IkReport.reached values at the rest pose and gait samples of steps 0 and 600 for creature-01 and creature-03, with no JointLimitStatus violated, matching AC-SCN-504.2. Step 12 and step 13 wording in reference-scenarios/SCN-05-autonomous-mcp-3.md unchanged (already names the rule and the rig.evaluate check). Validator: python tools/specval.py --check --area SCN reports 0 errors."
+  resolved_by: conv-r6-scn-05
+  reviewed_by: confirm-r6-scn-05

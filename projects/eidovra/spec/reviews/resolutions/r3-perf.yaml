@@ -1,0 +1,64 @@
+- id: DEF-PERF-R2-612
+  status: resolved
+  resolution_evidence: "performance/budgets-scale.md section 9 (new): REQ-PERF-053 with AC-PERF-053.1 (cmd:scatter.override_set 5 ms p95 and cmd:scatter.bake_tile of the largest tile 50 ms p95, WL-FOR-M, HW-A), AC-PERF-053.2 (cmd:terrain.set_heights of a 64 x 64 rectangle 50 ms p95 including the recomputed accepted sets, HW-A), AC-PERF-053.3 (qry:scene.layer_plan 5 ms p95 with view, HW-A), AC-PERF-053.4 (qry:terrain.sample and qry:biome.evaluate 0.1 ms p95 per call, HW-A). Index row REQ-PERF-053 in performance/budgets.md section 4; TEST-PERF-045 in performance/tests.md; criteria set by ADR-1072 (decision 1). The ENV reference table is ENV's change, raised as DEF-ENV-R3-562."
+  resolved_by: conv-r3-perf
+  reviewed_by: confirm-r3-perf
+- id: DEF-PERF-R2-737
+  status: resolved
+  resolution_evidence: "performance/budgets.md section 3: two adopted rows (PER persistence/pack-format.md AC-PER-015.3 to REQ-PERF-065; PER persistence/history-undo.md AC-PER-045.2 to REQ-PERF-066), both on class HW-A. New REQ-PERF-065 with AC-PERF-065.1 (open of WL-PACK-A, 3000 ms, p95 of 20 runs, TEST-PERF-042) and REQ-PERF-066 with AC-PERF-066.1 (History step of WL-OPEN-HIST, 3000 ms, p95 of 20 runs) and AC-PERF-066.2 (objects read at most DAG_WALK_MAX + 2 x 100 x 1 per document, exact, TEST-PERF-043). Workloads WL-PACK-A and WL-OPEN-HIST added to performance/workloads.md section 3. AC-PERF-030.1 and AC-PERF-030.2 counts changed to 13 adopted rows, 12 mapped. Index rows in budgets.md section 4; ADR-1072 (decision 2)."
+  resolved_by: conv-r3-perf
+  reviewed_by: confirm-r3-perf
+- id: DEF-PERF-R2-707
+  status: resolved
+  resolution_evidence: "performance/hardware.md section 3a (new): type:RunnerInventoryEntry and the entry RUN-REF-1 for the physical reference runner of platforms/tool-pins.md section 2; named_rows is the full HW-A column (CPU, memory, storage, GPU, display, OS); class HW-A is realized only when a stored probe record equals every named row (AC-PERF-001.1, AC-PERF-001.2). The HW-A OS row of section 3 changed from Windows 11 x64 or Linux to Windows 10 build 19045 or later, or Windows 11, both x64, or Linux with Vulkan, because the runner recorded in tool-pins section 2 runs Windows 10 build 19045 (ADR-1071). The sentence of tool-pins.md section 2 that points at this deficiency is PLAT's and is raised as DEF-PLAT-R3-561. Physical values of the runner are not stated in the specification; they are the probe record captured on the runner."
+  resolved_by: conv-r3-perf
+  reviewed_by: confirm-r3-perf
+- id: R9.4
+  status: open
+  confirm_note: "Not gone: performance/techniques-gpu.md section 4 and AC-PERF-054.1 to 054.5 cover only the three G1 visibility passes of canonical features. ADR-0429 and rendering/gpu-shaders.md sections 3 and 4 (accepted, REN) also run the G2 shadow dispatch cs_shadow_depth_max (feature C) over winner buffers. PERF states no budget, per-pass timer or gpu_bytes count for G2 or its buffers (performance/memory.md AC-PERF-025.1 counts only the 8 x W x H visibility buffers), and DEF-PERF-R3-264 (low, open, PERF) is still unanswered. Add the G2 pass, its buffers and its timer to the techniques-gpu section 4 text, the AC-PERF-054 set and AC-PERF-025.1."
+  resolution_evidence: "Ruling R9.4 (exact GPU visibility), PERF part. performance/techniques-gpu.md section 4: the bullet that said no technique uses compute or storage buffers is replaced by the three-pass visibility path, the Degraded fallback on WebGL2 and the overlay exemption; new REQ-PERF-054 with AC-PERF-054.1 (winner equality, replay), AC-PERF-054.2 (8 x W x H visibility bytes, 16 588 800 at WL-VIEW, exact), AC-PERF-054.3 (no depth-stencil state on canonical pipelines, static analysis), AC-PERF-054.4 (frame criteria AC-PERF-014.1 to 014.3 hold with the passes active), AC-PERF-054.5 (HW-C-GL fallback under the same frame criteria, no exclusion); TEST-PERF-044 in performance/tests.md; section 9 limits sentence in techniques-gpu.md; performance/memory.md AC-PERF-025.1 counts the visibility buffers and the WebGL2 note; performance/_interfaces.md Consumes row for REN; ADR-1073."
+  resolved_by: conv-r3-perf
+  reviewed_by: ""
+- id: DEF-ARCH-R3-560
+  documents:
+  - performance/_interfaces.md
+  - performance/measurement.md
+  - frontend/panels/performance-profiling.md
+  - frontend/panels/_interfaces.md
+  description: "The frame-time window query that the performance panel and CR-4 request from PERF cannot be defined in performance/: contracts section 9.1 allocates no namespace to PERF, and a query may be defined only in its namespace owner's directory. The reference is an undefined identifier in frontend/panels/_interfaces.md line 120 and frontend/panels/performance-profiling.md line 34. PERF has defined the window entry type (type:FrameSample, measurement.md section 3) and the constant PERF_WINDOW_FRAMES = 3600 (budgets.md section 2)."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Decide by ADR where the frame-window query lives: allocate the perf namespace to PERF in contracts section 9.1, or assign the query to another owner's namespace (for example UI's panel namespace). The owner then defines it with Satisfies, Parameters, Result (a list of FrameSample), Errors, and the panel reference resolves."
+  raised_by: conv-r3-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R3-561
+  documents:
+  - platforms/tool-pins.md
+  - performance/hardware.md
+  description: "platforms/tool-pins.md section 2 says the inventory that maps the physical reference runner to class HW-A is raised as DEF-PERF-R2-707. That inventory now exists: performance/hardware.md section 3a records the runner as RUN-REF-1 (type:RunnerInventoryEntry), and the HW-A OS row admits Windows 10 build 19045 (ADR-1071). The sentence in tool-pins.md section 2 still points at a deficiency rather than at the entry."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "In platforms/tool-pins.md section 2, replace the sentence that names DEF-PERF-R2-707 with a reference to performance/hardware.md section 3a, the entry RUN-REF-1, and a statement that the runner realizes class HW-A only when its stored probe record equals every HW-A row."
+  raised_by: conv-r3-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R3-562
+  documents:
+  - environments/performance.md
+  description: "environments/performance.md section 3 says six ENV quantities (cmd:scatter.override_set, cmd:scatter.bake_tile, cmd:terrain.set_heights, qry:scene.layer_plan, qry:terrain.sample, qry:biome.evaluate) have no PERF criterion and carry no time budget until PERF adds one (DEF-ENV-R2-612). PERF has added REQ-PERF-053 with AC-PERF-053.1 to AC-PERF-053.4 (performance/budgets-scale.md section 9, ADR-1072), so the table rows and the paragraph are stale."
+  severity: medium
+  subsystem: ENV
+  required_resolution: "Add table rows to section 3 that map each of the six quantities to AC-PERF-053.1 to AC-PERF-053.4 on WL-FOR-M and HW-A, and delete the paragraph that says they carry no time budget."
+  raised_by: conv-r3-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R2-910
+  status: open
+  confirm_note: "not handled"

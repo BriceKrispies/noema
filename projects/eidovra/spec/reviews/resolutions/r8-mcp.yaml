@@ -1,0 +1,74 @@
+- id: DEF-MCP-R7-420
+  status: resolved
+  resolution_evidence: "MCP side conforms to security/capabilities.md section 3.1 and rule G8b. mcp/security.md section 1 (reserved actor `bootstrap`, trust none, no grants, only cmd:agent.open under G8b, no write.agent or write.branch grant), section 4.2 (Discovery token actor `bootstrap`, one name), mcp/agent-sessions.md sections 3.1 and 8 steps 0 to 7 (one command, the branch `agent/...` created inside cmd:agent.open), the Close payload and AgentCommand::Close now agree (`session` host-filled), mcp/tool-generation.md section 3.3 row `replica` (the new session's replica, the bootstrap actor has none), AC-MCP-042.1 (agent_open succeeds on a fresh host and creates its branch and session in one transition, with a profile absent from GrantPolicy refused). The SEC statement that G8b authorizes the branch creation is the open entry DEF-SEC-R7-860, and the SCN-05 step 2 text is DEF-SCN-R8-602."
+  resolved_by: conv-r8-mcp
+  reviewed_by: confirm-r8-mcp
+- id: DEF-MCP-R7-421
+  status: resolved
+  resolution_evidence: "REN renamed the command to cmd:render.request_preview (generated tool render_request_preview, rendering/commands.md). MCP: mcp/generic-tools.md section 7 (tool name note), mcp/tool-generation.md section 2.3 and new AC-MCP-012.4 (22 lint fixtures: a generated name equal to any of the eleven generic names fails MCP-LINT-004, a different word passes), mcp/tests.md TEST-MCP-047 (now verifies AC-MCP-012.4), mcp/_interfaces.md REN row. The three validator errors on cmd:render.preview in mcp/ are removed."
+  resolved_by: conv-r8-mcp
+  reviewed_by: confirm-r8-mcp
+- id: DEF-MCP-R7-432
+  status: resolved
+  resolution_evidence: "DATA defined type:NormalisedContentHash and NormalisedContentHash::of(state, project, replica) (data-model/identity-normalised.md, REQ-DATA-036, ADR-0221). mcp/agent-sessions.md section 7.2 cites it and states which replica each side uses; AC-MCP-043.2 is rewritten with two measurable checks (two replays from replicas R2 and R3 onto the same moved target, and a replay whose target move changed no hashed content compared with the original); mcp/_interfaces.md DATA row replaced and the open request row removed. mcp/resources.md section 1.2 now cites REN's request hash (blake3::hash of the canonical encoding of type:RenderRequest, CanonicalRenderPlan.hashes) instead of an undefined hash."
+  resolved_by: conv-r8-mcp
+  reviewed_by: confirm-r8-mcp
+- id: DEF-MCP-R7-433
+  status: open
+  resolution_evidence: "mcp/security.md section 3.2 now names the store (the host preferences file preferences.json of platforms/native-host.md section 10, whose non-secret keys SEC lists in security/audit-and-secrets.md section 3), the key `mcp.allow_destructive` (JSON boolean), the default false, the load rule (read at host start before the listener binds, and again after a human save), the validation rule (only the literals true and false are accepted; any other value or a refused file reads as false, with one Effect::Log record) and its host-wide scope. AC-MCP-048.1 tests six file states. mcp/_interfaces.md PLAT row and request table updated. The PLAT and SEC table entries are raised as DEF-SEC-R8-601 and the existing DEF-PLAT-R7-864."
+  resolved_by: conv-r8-mcp
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r8-mcp. mcp/security.md section 3.2 names the store as preferences.json, but platforms/native-host.md section 10.2 (DEF-PLAT-R7-864, resolved) places mcp.allow_destructive in host-config.json, which it states is separate from preferences.json. The two documents disagree on the store, so the location is not single. Still missing: security.md section 3.2 must cite platforms/native-host.md section 10.2 and name host-config.json; the SEC table row of DEF-SEC-R8-601 is still open and is a separate item."
+- id: DEF-MCP-R7-434
+  status: resolved
+  resolution_evidence: "mcp/worked-session.md is rewritten as the MCP-side map of SCN-05: section 2 has one row for each of steps 1 to 22 and 6a (tool, MCP requirements, MCP tests), section 3 one row for each failure row F1 to F9, section 4 records the SCN-05 differences, and the withdrawn names (ik.set_chain_length, ik.target_out_of_reach, material.set_pattern_contrast, generator.set_parameter, rig.skeleton, creatures/creature-01.glb) no longer appear. New REQ-MCP-051, AC-MCP-051.1 and TEST-MCP-064 verify the one-to-one mapping. mcp/_interfaces.md (SCN rows and Round 8 table) and mcp/index.md section 20 name SCN-05 as the single acceptance source; the statement that no scenario file exists is removed. automation: TEST-AUTO-014 verifies AC-AUTO-017.1, now stated over the steps 4 to 20 of SCN-05 (automation/headless.md REQ-AUTO-017, automation/tests.md, automation/index.md, automation/_interfaces.md). SCN-05 step 2 and its preconditions still describe the old bootstrap actor: DEF-SCN-R8-602."
+  resolved_by: conv-r8-mcp
+  reviewed_by: confirm-r8-mcp
+- id: DEF-AUTO-R7-886
+  status: resolved
+  resolution_evidence: "automation/cli.md section 4.5: the rows `autosave probe` and `autosave recover` are removed and replaced by a row stating that project open <path> (cmd:project.open with mode ReadWrite) is the CLI route to the Keep action, with its exit codes; automation/headless.md section 2: the table lists only autosave run and autosave flush, REQ-AUTO-016 and AC-AUTO-016.1 are rewritten (probe and recover are unknown subcommands, exit 1; project open recovers at the last committed heads). mcp/security.md section 2.2 rows for autosave_recover and autosave_probe no longer cite a CLI form."
+  resolved_by: conv-r8-mcp
+  reviewed_by: confirm-r8-mcp
+- id: DEF-MCP-R7-898
+  status: resolved
+  resolution_evidence: "mcp/hosting.md new section 1.1 (the host counts the sub-commands of every cmd:txn.apply envelope, bound UI_INLINE_TXN_COMMANDS_MAX = 100, and routes more than 100 to the headless runtime path, never to the native frame loop); the fixed sentence ends the description of txn_apply (mcp/tool-generation.md section 7, new AC-MCP-015.2) and of txn_execute (mcp/generic-tools.md section 2, new AC-MCP-020.3). TEST-MCP-015 and TEST-MCP-050 verify them. How the native app drives its runtime outside the frame loop is raised as DEF-ARCH-R8-600."
+  resolved_by: conv-r8-mcp
+  reviewed_by: confirm-r8-mcp
+- id: DEF-AUTO-R7-877
+  status: resolved
+  resolution_evidence: "automation/cli.md section 1 new row `Output destination`: --out registers one destination token with the headless Files adapter before the first command (render: a PNG file or -; export: the directory), WriteFiles to an unregistered token returns err:platform.file_handle_expired, writes nothing and exits 4. New AC-AUTO-011.4 in automation/headless.md verified by TEST-AUTO-011 (automation/tests.md)."
+  resolved_by: conv-r8-mcp
+  reviewed_by: confirm-r8-mcp
+- id: DEF-ARCH-R8-600
+  documents: [mcp/hosting.md, architecture/runtime.md, performance/budgets-interactive.md]
+  description: "mcp/hosting.md section 1.1 routes a cmd:txn.apply envelope of more than UI_INLINE_TXN_COMMANDS_MAX (100) sub-commands away from the native frame loop (ADR-1081, AC-PERF-014.5 (c)). The native app has one runtime, and no ARCH or UI document defines a turn that the native app runs outside the frame loop, and no JobKind carries a transaction. MCP states the count, the routing decision and the sentence in the tool description, but the mechanism that applies the envelope off the frame loop is undefined."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "ARCH, with UI, defines how the native app applies a transaction of more than 100 sub-commands outside the frame loop (a runtime turn scheduled off the frame, or a job), keeping the single-writer order of runtime.md rule R1, and states it in runtime.md. MCP hosting.md section 1.1 then cites that definition."
+  raised_by: conv-r8-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R8-601
+  documents: [security/audit-and-secrets.md, mcp/security.md]
+  description: "mcp/security.md section 3.2 stores the host preference mcp.allow_destructive (JSON boolean, default false) in preferences.json, but the preference table of security/audit-and-secrets.md section 3 lists only pairing.origins, pairing.port, pairing.token_ttl_ms, export.root and policy, and its load validation names no rule for a boolean key."
+  severity: medium
+  subsystem: SEC
+  required_resolution: "SEC adds the row `mcp.allow_destructive` (Rust field, unit and type: boolean, default false) to the table of audit-and-secrets.md section 3, states that a value that is not a JSON boolean reads as false, and records a change of the key as a security event."
+  raised_by: conv-r8-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R8-602
+  documents: [reference-scenarios/SCN-05-autonomous-mcp.md, reference-scenarios/SCN-05-autonomous-mcp-3.md, mcp/worked-session.md]
+  description: "SCN-05 step 2 builds one transaction under the bootstrap actor (cmd:branch.create then cmd:agent.open), and the actors list and precondition P1 name a bootstrap actor `mcp-boot-<R_boot>` with write.agent and write.branch. Under ADR-0818, security/capabilities.md section 3.1 and rule G8b, agent_open is one command under the reserved actor `bootstrap` (trust none, no grants), and cmd:agent.open creates the agent branch in its own transition. The step also lists err:branch.name_exists as a result of a separate branch.create."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "SCN conforms step 2 (command column, state transition column), the actors list and P1 to agent-sessions.md sections 3.1 and 8 and security.md section 1: one cmd:agent.open envelope under actor `bootstrap`, no mcp-boot actor, no separate cmd:branch.create."
+  raised_by: conv-r8-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

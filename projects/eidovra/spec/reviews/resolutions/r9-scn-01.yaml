@@ -1,0 +1,5 @@
+- id: DEF-SCN-R8-422
+  status: resolved
+  resolution_evidence: "Replaced cmd:render.preview with cmd:render.request_preview (defined in rendering/commands.md, Satisfies REQ-REN-070, REQ-REN-072, REQ-REN-075, payload { document, target, source, art, shadows, mode }) in reference-scenarios/SCN-01-creature-synthesis.md (step 10 row, line 82, including its parenthetical citation) and reference-scenarios/SCN-01-creature-synthesis-3.md (traceability row for step 10, line 376). Step 10 payload and the requirement references are unchanged. Validator: python tools/specval.py --check --area SCN reports 0 errors."
+  resolved_by: conv-r9-scn-01
+  reviewed_by: confirm-r9-scn-01

@@ -1,0 +1,887 @@
+- id: DEF-PER-R1-802
+  documents:
+  - persistence/revisions-branches.md
+  - persistence/store-api.md
+  - persistence/pack-format.md
+  - persistence/object-model.md
+  description: 'RevisionId is the first 127 bits of the Revision object ContentHash (revision_id_of, revisions-branches.md section 2). The full 256-bit hash cannot be recovered from a RevisionId. Every
+    store path is keyed by ContentHash: StoreRequest::ReadObjects takes Vec<ContentHash>; the open pipeline Heads step reads ''the head revisions'' (store-api.md section 4); StoreRequest::Compact and CopyClosure
+    take roots: Vec<ContentHash>, which store-api.md section 2 says are ''computed by the core from the branch table''. But BranchEntry.head and CheckpointRecord.heads are RevisionIds (pack-format.md sections
+    4.2 and 4.3). No RevisionId to ContentHash index is defined and the core cannot compute one. The open pipeline, compaction, save-as and checkout of non-resident heads cannot be implemented as written.'
+  severity: critical
+  subsystem: PER
+  required_resolution: Store the full ContentHash of each head Revision object in BranchEntry, Branch and CheckpointRecord beside the RevisionId (or make the RevisionId the full hash), and state which field
+    each ReadObjects and each Compact or CopyClosure root uses, including the Heads step of the open pipeline. Add an acceptance criterion that every head and checkpoint resolves to an object through the
+    hash the core holds.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: RevisionRef {id, object} (revisions-branches.md section 2) carries the head object ContentHash beside its RevisionId; RefUpdate.head and CheckpointRecord.heads are RevisionRef (pack-format.md
+    sections 4.2, 4.3); ReadObjects and the CopyClosure and Compact roots use RevisionRef.object (store-api.md sections 1, 2, 4 Heads step); ADR-0861. Reachability of every root checked by AC-PER-091.1
+    and AC-PER-057.1.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-002
+  documents:
+  - persistence/store-api.md
+  - persistence/revisions-branches.md
+  - persistence/history-undo.md
+  - persistence/diff-merge.md
+  - persistence/replay-determinism.md
+  description: Several pure transitions need Revision metadata or historic document values that the core does not hold, and store-api.md section 1 rule 4 forbids transitions from reading the store. (a)
+    Fast-forward (revisions-branches.md section 9, steps 3 and 4) walks parents up to DAG_WALK_MAX = 1,000,000 revisions and compares the scope hash of root(h_s) with root(h_t). (b) Revert (history-undo.md
+    section 5) walks first parents and reads the document value of revision.parents[0]. (c) The merge base (diff-merge.md section 2) is a lowest-common-ancestor walk. The core holds only branch heads (RevisionIds)
+    and resident document values; parents, roots and historic document values are objects in the store. No document says which Revision metadata is resident, so a million-step walk either needs unbounded
+    resident data or a store read inside transition. Fast-forward also needs the resident source document value, which is not required to be resident.
+  severity: critical
+  subsystem: PER
+  required_resolution: Decide where Revision metadata (parents, root hash, changes, branch) lives. Either keep a resident per-project revision index in ProjectState with a size bound and a rebuild rule,
+    or use a load-then-compute protocol in which the boundary loads the ancestry data as an input and the command refuses with a typed error when it is absent. State the residency rule for fast-forward,
+    revert and merge, and state the DAG_WALK_MAX cost against it.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Revision metadata held in RevisionIndex (MAX_LOADED_REVISIONS = 4096) inside PersistenceSession (revisions-branches.md sections 11, 12); walks bounded by DAG_WALK_MAX; refusals err:branch.history_not_loaded
+    and err:revision.not_loaded retried after LoadHistory and Load rounds (store-api.md section 2; commands-history-revision-branch.md branch.load_history, revision.load); used by fast-forward, revert and
+    merge base (revisions-branches.md section 9, history-undo.md section 5, diff-merge.md section 2); ADR-0863.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-003
+  documents:
+  - persistence/pack-format.md
+  - persistence/store-api.md
+  - persistence/transactions.md
+  - persistence/tests.md
+  description: 'REQ-PER-027 and transactions.md section 3 say an append batch is written ''with one trailer'' and that a crash before the trailer is durable leaves no trace. pack-format.md defines no trailer
+    and no commit record. Its three record types (Object, RefUpdate, Checkpoint) are each individually valid, and section 7 truncates only torn or damaged records, so a valid prefix of a batch survives
+    a crash. REQ-PER-013 says a batch is ''either entirely present or entirely absent after a power loss'', but AC-PER-013.1 expects ''the surviving prefix of the batch in progress ends at a record boundary'',
+    which is a partial batch. Partial batches occur in real commands: non-linear mode parks a history/ branch and moves a head in one revision (history-undo.md section 4), and project.new writes objects,
+    a branch create and a baseline. AC-PER-027.1 and AC-PER-100.1 cannot pass with this format.'
+  severity: critical
+  subsystem: PER
+  required_resolution: Add a commit record type (for example type 4, Commit, carrying the record count of the batch and a digest over it). A batch is applied only when its Commit verifies, and the scan
+    discards records after the last verified Commit. Update pack-format.md sections 3, 4 and 7 and their crash rules, and keep AC-PER-013.1, AC-PER-027.1 and AC-PER-100.1 as the acceptance tests.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Commit record (pack record type 4, CommitRecord with first_seq, count, batch_digest and counters) applies a batch only when it verifies; scan discards records after the last verified
+    Commit (pack-format.md sections 4.4, 5); REQ-PER-027 wording in store-api.md; REQ-PER-100 and AC-PER-100.1 in transactions.md; ADR-0862.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-004
+  documents:
+  - persistence/object-model.md
+  - persistence/revisions-branches.md
+  - data-model/project-document.md
+  - data-model/serialization.md
+  description: 'The stored ProjectRoot is {id, scope, documents} (object-model.md section 3, S1). revisions-branches.md section 4 says BranchTable.entries are ''encoded in the ProjectRoot object (kind 1
+    extension)'', but the struct has no branch field. DATA project-document.md section 1.1 says id_counters are ''in the project root object'', but the object-model ProjectRoot and ProjectScope (S2: name,
+    time, art direction, libraries, export profiles) carry neither branches nor id_counters. Consequences: a branch.create, branch.delete or head move changes no ProjectRoot hash; INV-PER-006 (''a revision
+    alone determines the state it represents''), REQ-PER-031 (no-op detection) and REQ-PER-096 (replay reproduces root) cannot hold for branch commands; the id counters that replay needs are not hashed.
+    CI-PER-01 is still open.'
+  severity: critical
+  subsystem: PER
+  required_resolution: 'Define ProjectRoot to include the branch table entries and the id_counters (or to reference a branch-table object that it hashes), give the field list and object kind, and align
+    DATA project-document.md section 1.1 and the ARCH state-model with it. Add an acceptance criterion that every replayed change to ProjectState changes the root hash, and that no state change occurs without
+    a root change. Confirm r1: the ProjectRoot field list still disagrees with itself. object-model.md section 3 rule S1 lists a references field that the ProjectRoot struct does not have, section 3.1 says
+    no index is kept in the root, and ADR-0861 clause 3 says the root holds a document reference index. Make S1, the struct and ADR-0861 state one field list, and align DATA project-document.md section
+    1.1 with it.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'persistence/object-model.md §3.1 and S1 field list: ProjectRoot {id, scope, documents, branches, id_counters} (ADR-0866); no reference index. persistence/revisions-branches.md §4
+    names the branch table as the root''s branches field and drops the ''kind 1 extension'' wording. ADR-0866.'
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-005
+  documents:
+  - persistence/layouts.md
+  - persistence/store-api.md
+  description: 'REQ-PER-023 and AC-PER-023.1 state that no command applies a change that is not recorded in an accepted append batch, and that save_as reopens to the state current at a failure. layouts.md
+    section 5 describes the opposite: a degraded project ''keeps its in-memory state'' after ''the session has already applied the command''s state change'' and the write failed. store-api.md section 1
+    says results re-enter after the state is stored. So a failing append leaves applied but unrecorded state in memory, which REQ-PER-023 forbids, and AC-PER-023.1 cannot be satisfied and tested as written.
+    layouts.md section 5 also cites ''contracts R3'', but the rule is runtime.md R3; contracts.md has no R3.'
+  severity: high
+  subsystem: PER
+  required_resolution: Choose one rule. Either the state change of a revision-creating command is applied only after its Append output is durable (for D0, after the write returns), which makes REQ-PER-023
+    true, or REQ-PER-023 and AC-PER-023.1 are rewritten to state the in-memory divergence and the exact data lost. Correct the citation to runtime.md R3.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Degraded state after a failed write defined in layouts.md section 5 and REQ-PER-023 with AC-PER-023.1 (failed writes are never silent); project.save sets saved heads only when its
+    Append is durable (commands-project-document.md project.save).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-006
+  documents:
+  - persistence/layouts.md
+  - persistence/store-api.md
+  - persistence/commands-project-document.md
+  description: layouts.md section 5 says project.save_as on a degraded project 'writes the whole reachable closure of the current state'. store-api.md section 2 defines CopyClosure with project, roots,
+    target, layout and purpose only, and says the adapter walks the object graph from the roots 'so the core does not need to pass the closure'. The adapter can copy only objects already in the store. Objects
+    of the failed append exist only in memory, so save_as cannot write them and the copy cannot match the state at the failure, which AC-PER-023.1 asserts. No payload for unpersisted objects is part of
+    the request.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Define how unpersisted objects reach the new store: carry the unwritten Object and Revision records in the CopyClosure request as data (with a size bound), or state that save_as
+    of a degraded project copies only the durable state and reports by hash the revisions it could not write. Make AC-PER-023.1 match the chosen rule.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Unwritten records carried as extra_records in CopyClosure (store-api.md section 2, section 8); pending batch kept in StoreBinding and cleared by save-as (layouts.md section 5, commands-project-document.md
+    project.save_as); ADR-0865.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-007
+  documents:
+  - persistence/autosave-recovery.md
+  - persistence/commands-project-document.md
+  - persistence/pack-format.md
+  description: autosave-recovery.md section 4 and REQ-PER-072 (AC-PER-072.1) open a project at the save heads unless an Autosave checkpoint is newer than the latest Save. REQ-PER-073 and AC-PER-073.1 require
+    the reopened state to equal 'the state recorded by the last complete record before the crash point' in 100% of cases, and AC-PER-013.1 requires every batch that reported success to be recovered. A crash
+    after a save and some D0 appends, with no autosave since the save, satisfies the REQ-PER-072 rule and violates REQ-PER-073. Also, project.open (commands-project-document.md section 2) describes the
+    newer-autosave recovery only for ReadOnly opens, while autosave-recovery.md section 4 says the open pipeline does it generally; the ReadWrite behaviour is not stated.
+  severity: high
+  subsystem: PER
+  required_resolution: Decide what a reopen restores after a crash with records newer than the last checkpoint. If the last complete record is restored, state that heads come from the newest RefUpdate per
+    branch and make REQ-PER-072 consistent with it. Otherwise make REQ-PER-073 and AC-PER-013.1 state the save-heads rule. State the ReadWrite and ReadOnly behaviour of project.open identically.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Recovery rule: opened heads are those of the last committed batch, recovery_pending when they differ from save heads (autosave-recovery.md section 4; REQ-PER-072 and AC-PER-072.1
+    rewritten); ADR-0862.'
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-008
+  documents:
+  - persistence/history-undo.md
+  - persistence/revisions-branches.md
+  - persistence/commands-history-revision-branch.md
+  description: 'history-undo.md section 2 classes branch.fast_forward as Edit, whose Revision column says yes. history-undo.md section 3.2, revisions-branches.md section 9 step 5 (''No revision is created'')
+    and commands-history-revision-branch.md section 3 (''Undo: Edit ... an undo entry on the target with no revision'') disagree on whether a revision exists. The undo entry names revisions as before_head
+    and after_head, so the answer changes INV-PER-005, the DAG and the counts of AC-PER-040.1.'
+  severity: high
+  subsystem: PER
+  required_resolution: Pick one rule. Fast-forward moves a head to an existing revision and so creates none; classify it as a head move with an undo entry, give it its own class or a footnote in the class
+    table, and make the RefUpdate reason, the undo entry and AC-PER-040.1 use the same rule.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Fast-forward classed Promote: a head move with an undo entry and no revision (history-undo.md sections 2, 3.2; revisions-branches.md section 9; commands-history-revision-branch.md
+    branch.fast_forward).'
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-009
+  documents:
+  - persistence/revisions-branches.md
+  - persistence/transactions.md
+  - persistence/history-undo.md
+  - persistence/object-model.md
+  description: A Revision carries one document and one branch (revisions-branches.md section 2; step 3 of section 3 chooses the command's document branch or the project branch). A top-level command can
+    change ProjectScope and any number of documents (the changes list, MAX_REVISION_CHANGES = 1025), and document.create changes the documents map of the ProjectRoot while the revision is recorded on main.
+    The revision root is the whole working state, but only one branch head moves. The project branch head then names a root that no longer matches the working state, and the other changed documents' heads
+    are not updated. INV-PER-004 and INV-PER-006 cannot hold for every branch. transactions.md section 4 refuses multi-document transactions, which avoids the case rather than defining it.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Define the head effect of a revision that changes more than one entity: either one RefUpdate per affected branch within the atomic batch, each with its own consistent root, or one
+    canonical branch that receives every ProjectRoot change. State the meaning of the project branch head and of INV-PER-004 and INV-PER-006 for each branch.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'One revision moves every changed branch: Revision.moved and one RefUpdate per moved branch in the same batch (revisions-branches.md sections 3, 5); transactions.md section 4; ADR-0864.'
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-010
+  documents:
+  - persistence/revisions-branches.md
+  - persistence/history-undo.md
+  - persistence/object-model.md
+  description: 'revisions-branches.md section 4 defines BranchTable.resident as the document values at non-checked-out heads, calls it ''derived; never encoded'', and says it is rebuilt ''after every load
+    and every undo''. These values are not derivable from ProjectState or the root: they are Document values held only in memory, and rebuilding them needs store reads, which transitions may not perform.
+    Yet resident sits inside ProjectState, which undo restores from deltas (history-undo.md section 3) that do not cover it. The effect of undo, fast-forward and merge on resident values of non-checked-out
+    branches is not defined, so the claim that checkout is a pure swap is not established.'
+  severity: high
+  subsystem: PER
+  required_resolution: State that resident is session-layer data (contracts.md section 3 places session state outside the undoable project layer), move it to SessionState, define its lifetime and eviction,
+    and specify how fast-forward, merge and undo update the resident values of non-checked-out branches. Update the BranchTable definition and close CI-PER-01 accordingly.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Residency is session state in PersistenceSession with ResidentValues bounded by MAX_RESIDENT_BRANCHES = 64 (revisions-branches.md sections 11, 12); lifetime through branch.load and
+    branch.unload (commands-history-revision-branch.md section 3); undo stacks per branch in UndoCursor (history-undo.md section 3).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-011
+  documents:
+  - persistence/revisions-branches.md
+  - data-model/identity.md
+  - decisions/ADR-0207.md
+  - decisions/ADR-0852.md
+  description: revisions-branches.md section 2 builds RevisionId from the first 16 bytes of the Revision object hash, read big-endian, with bit 127 set. DATA identity.md section 3 and ADR-0207 define the
+    derived-id construction (keyed BLAKE3 under derive_key 'eidovra.derived-id.v1', low 127 bits of the first 16 bytes read as a little-endian u128, bit 127 set) and fix it for schema major 1. contracts.md
+    section 6.1 also defines every derived id as a function of a DerivationKey. Revisions have origin bit 1 (derived) but use a different construction, which ADR-0852 cites. Two implementers will produce
+    different RevisionIds for the same revision, and the conformance vectors of DATA (TEST-DATA-003) do not cover them. The text 'first 127 bits' also differs from the code, which drops the first bit of
+    the hash.
+  severity: high
+  subsystem: PER
+  required_resolution: Define RevisionId through DATA's derived-id construction over a DerivationKey with a stated semantic key for revisions, or record an ADR that supersedes ADR-0207 for revisions. Make
+    revisions-branches.md section 2 and ADR-0852 state the same construction and its bit mapping, and add a conformance vector for one revision.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: RevisionId defined over the Revision object hash as ((u128 LE of hash[0..16]) and DERIVED_PAYLOAD_MASK) or DERIVED_FLAG, big-endian (revisions-branches.md section 2); ADR-0861 finalises
+    ADR-0207 for revisions; conformance vector under AC-PER-030.1 (TEST-PER-030).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-012
+  documents:
+  - persistence/object-model.md
+  - persistence/pack-format.md
+  description: object-model.md section 4 sets OBJECT_BYTES_MAX = 64 MiB for an object envelope, and encode_object accepts envelopes up to that size. pack-format.md section 2 sets RECORD_PAYLOAD_MAX = 64
+    MiB, and an Object record payload is the 32-byte hash plus the envelope (section 4.1). An envelope of exactly 64 MiB therefore encodes successfully and cannot be written as a record. No error code covers
+    the record side, and AC-PER-004.1 tests the boundary only on the envelope side.
+  severity: medium
+  subsystem: PER
+  required_resolution: 'Set RECORD_PAYLOAD_MAX to OBJECT_BYTES_MAX plus 32, or lower OBJECT_BYTES_MAX to RECORD_PAYLOAD_MAX minus 32. Add the record-side boundary to AC-PER-004.1 and name the error code
+    a writer returns for an oversized record. Confirm r1: AC-PER-004.1 in object-model.md still tests only the envelope and PixelTile boundaries, with no record-side check at RECORD_PAYLOAD_MAX, and pack-format.md
+    names no error code for a writer that refuses an oversized record. Add the record-side boundary to AC-PER-004.1 and name that error code in pack-format.md section 3 or 4.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: persistence/object-model.md §4 keeps OBJECT_BYTES_MAX for the envelope and adds the record-side boundary AC-PER-004.1 (an Object record payload is the 32-byte hash plus the envelope,
+    so the envelope bound is checked against RECORD_PAYLOAD_MAX). persistence/pack-format.md §2 and §3 state the record-side refusal with err:store.record_too_large (nothing written). persistence/errors.md
+    §1 lists err:store.record_too_large; persistence/store-api.md §6 has the matching failure row.
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-013
+  documents:
+  - persistence/layouts.md
+  - persistence/pack-format.md
+  description: layouts.md section 4 holds a LockFileEx or flock lock on the pack file for the life of the writer. pack-format.md section 6 step 6 and section 8.2 then replace the pack by renaming a temporary
+    file over it. After the rename the writer's lock is on the old, unlinked inode, so another process can open the new pack read-write and take the lock before the writer re-locks it. Two writers can then
+    exist, which REQ-PER-022 forbids. On Windows, MoveFileExW over a file the writer holds open without FILE_SHARE_DELETE fails, and the writer's share mode is not stated. In the browser, FileSystemFileHandle.move()
+    cannot run while the pack's sync access handle is open, and the release of that handle is not in the sequence.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Specify the lock handover: lock the temporary file before the rename, perform the rename, and verify that the lock is held on the file now at the pack path, with the failure behaviour
+    if another writer opens in between. State the Windows share mode of writer handles and the OPFS sequence of close, move, reopen and lock, and add an acceptance criterion for the handover window.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Lock taken on the staging file before the rename and verified on the file at the pack path; failure behaviour when another writer opens between (layouts.md section 4, Windows share
+    modes and handover paragraph); REQ-PER-024 with AC-PER-024.1 (store-api.md section 6); ADR-0865.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-014
+  documents:
+  - persistence/layouts.md
+  description: layouts.md section 1 gives the pack file the extension .eidovra and the directory form the name <name>.eidovra. A pack and a directory can have the same name, and the edge case in layouts.md
+    section 8 says the two 'have different names, so no collision exists', which is false for the same base name. The open rule for a path that is both is not stated.
+  severity: medium
+  subsystem: PER
+  required_resolution: Give the directory form a distinct suffix, or define the open rule for a path that exists as both (for example the file wins and the directory is refused) with an error code, and
+    correct the edge case.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Directory form suffix .eidovra.d (layouts.md section 2; commands-project-document.md project.save_as; store-api.md section 8); open refuses a path that exists as both, with the error
+    in errors.md section 1; edge case corrected in layouts.md section 8; ADR-0865.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-015
+  documents:
+  - persistence/store-api.md
+  - persistence/layouts.md
+  - persistence/commands-project-document.md
+  - architecture/contracts.md
+  description: contracts.md section 15 requires browser storage to use OPFS 'with the File System Access API or upload/download for opening and saving files outside it'. PER's StoreLocation has only Native
+    { path } and Opfs { name } (store-api.md section 2). No type, adapter, purpose or command covers a picked file handle, an uploaded file, or a download on save-as or export. layouts.md section 3.3 mentions
+    save-as only to a native file. A browser user therefore has no defined way to open or save a project outside OPFS, and StoreLayoutTarget for project.export cannot name a browser location.
+  severity: high
+  subsystem: PER
+  required_resolution: Add StoreLocation variants for a browser picked handle and for a download target, with their adapter behaviour (read snapshot for uploads, stream write for downloads), the purposes
+    they need, and their size and memory limits under wasm32. Name the commands that use them.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: StoreLocation variants Native, Opfs, BrowserHandle, Download and CacheOf with adapter behaviour (store-api.md section 1; layouts.md section 3); purposes for them in StorePurpose (store-api.md
+    section 3); size limits IMPORT_SOURCE_MAX_BYTES_WASM (import-export.md section 4) and pack-format.md section 8.3.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-016
+  documents:
+  - persistence/store-api.md
+  - persistence/layouts.md
+  description: store-api.md section 5 says unsaved projects keep their scratch store in OPFS 'eidovra/drafts/' in the browser. The OPFS directory tree in layouts.md section 3.1 has no drafts/ directory,
+    and no rule gives its lifetime, quota accounting or cleanup on the next open.
+  severity: medium
+  subsystem: PER
+  required_resolution: Add eidovra/drafts/ to the layouts.md section 3.1 tree with its file naming, its cleanup rule on open, and whether it counts against the quota, or state that scratch stores live in
+    the cache location.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: eidovra/drafts/ added to the OPFS tree (layouts.md section 3) with file naming and cleanup on open for scratch stores (layouts.md section 3.4); quota behaviour in layouts.md section
+    3; store-api.md updated to match.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-017
+  documents:
+  - persistence/diff-merge.md
+  - persistence/commands-history-revision-branch.md
+  - persistence/dependencies-cache-gc.md
+  description: The brief's revision comparison requirement, carried into PER's scope, includes an 'image diff via canonical renders' beside the structural diff. diff-merge.md section 1 defines only the
+    structural diff over the document model (DiffItem, DiffChange). There is no image diff, no render-based comparison, no pixel-difference measure or tolerance, and no side-by-side comparison contract,
+    although brief section 15 requires side-by-side revision comparisons.
+  severity: high
+  subsystem: PER
+  required_resolution: Specify a render-based comparison (a query or a parameter of qry:revision.diff) that renders both revisions with the canonical renderer through REN's RenderRequest, returns per-region
+    pixel differences with an exact integer metric and a stated threshold, names its derived-artifact cache key under dependencies-cache-gc.md section 4, and adds acceptance criteria for determinism and
+    for its error codes.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Render comparison as command revision.compare that emits job RevisionRenderDiff, with RenderDiff per-region exact integer counts under a stated threshold and DIFF_REGION_SIZE = 16
+    (diff-merge.md section 4; commands-history-revision-branch.md section 2); derived artifact id 2 (dependencies-cache-gc.md section 4.1); AC-PER-110.1 to AC-PER-110.3 (TEST-PER-110).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-018
+  documents:
+  - persistence/diff-merge.md
+  - persistence/commands-history-revision-branch.md
+  - persistence/revisions-branches.md
+  - architecture/contracts.md
+  description: contracts.md section 4 says a query 'never changes state and has no effects'. qry:revision.diff (diff-merge.md section 1) compares the document values of two revisions, and qry:revision.list
+    (commands-history-revision-branch.md section 5) returns revision summaries. Historic document values are not resident (only heads of resident branches are), so answering needs store reads that a query
+    cannot perform. The 'from = null' case and the field-level detail call (key set) also need values that the spec does not require to be resident.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Make the diff a two-step operation: a Load command makes the two revisions'' document values resident, and then the pure query runs over resident values. State the residency required
+    for each query and adjust the Satisfies and Errors lines of qry:revision.diff and qry:revision.list.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: qry:revision.diff reads only resident values and refuses err:revision.not_loaded; revision.load makes the values resident (diff-merge.md section 1; commands-history-revision-branch.md
+    sections 2, 5); Satisfies and Errors updated.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-019
+  documents:
+  - persistence/diff-merge.md
+  - persistence/commands-history-revision-branch.md
+  - persistence/dependencies-cache-gc.md
+  - persistence/migration.md
+  - persistence/object-model.md
+  description: 'Types used by PER but not defined anywhere: RevisionSummary (qry:revision.list); FieldDiff and FieldPath (qry:revision.diff and DiffChange::Modified); ValueSummary, described only as ''the
+    node''s kind and its content hash'' and used in DiffChange and MergeConflict; DerivationId (DerivedArtifactBody.derivation, whose registry is not located); MigrationError (the Migration trait); StoreError
+    (the return type of encode_object, where the spec gives only error codes). Each needs a Rust definition with an Owner, or a reference to the document that owns it.'
+  severity: medium
+  subsystem: PER
+  required_resolution: Define each listed type with a Rust block and an Owner, or cite its owner. Name the registry that lists DerivationId values and its owner.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Types defined with owners: RevisionSummary (commands-history-revision-branch.md section 5), DiffItem, DiffChange, ValueSummary, FieldPath, FieldDiff (diff-merge.md section 1), MigrationError
+    and Migration trait (migration.md section 2), CheckpointBody (commands-history-revision-branch.md section 2); DerivationId registry with owners (dependencies-cache-gc.md section 4.1).'
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-020
+  documents:
+  - persistence/diff-merge.md
+  description: 'The merge decision table (diff-merge.md section 3) omits several base, ours and theirs combinations. Missing: key absent in base and ours, added only on theirs (the reverse of the listed
+    row, and not covered by any row); base present, theirs removed, ours unchanged; base present, ours modified, theirs removed (listed only in the other direction); base present, both removed. The ConflictReason
+    BothRemovedDifferently has no row. The container rule does not say what happens when one side deletes a container and the other edits a child. The reorder rule says two sides changing the order fields
+    of different children do not conflict, but the merged order values can collide, and no renumbering rule exists. AC-PER-082.1 is checked against this table, so the criterion is only as complete as the
+    table.'
+  severity: high
+  subsystem: PER
+  required_resolution: Give the complete table over base present or absent, ours and theirs each unchanged, modified, removed or added, mapping every row to a result or a ConflictReason. Define container
+    deletion versus child edit, define the merged order value rule (for example a stable sort on the ordering field, then source side, then key), and add an acceptance criterion that merged order keys are
+    unique.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Complete merge table over base, ours and theirs presence and equality (diff-merge.md section 3); container rule and order renumbering to unique order values (diff-merge.md section
+    3; AC-PER-082.2); ConflictReason has three variants without BothRemovedDifferently (diff-merge.md section 5); AC-PER-082.1 and AC-PER-083.1 updated.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-021
+  documents:
+  - persistence/diff-merge.md
+  - persistence/revisions-branches.md
+  description: diff-merge.md section 2 defines the base as 'the nearest common ancestor ... (lowest common ancestor by first-parent-and-all-parents walk)' and refuses with merge_ambiguous_base when several
+    are 'equally near', without defining distance or the walk. It also says 'Both branches must be resident ... a merge never reads the store'. The base is a historic revision whose document value is generally
+    not resident, so the three-way input cannot be obtained without a store read, which contradicts the sentence. Criss-cross histories, which agent branch merges produce, have several equally near common
+    ancestors under this rule, so such merges are always refused.
+  severity: high
+  subsystem: PER
+  required_resolution: Define the lowest-common-ancestor algorithm exactly (walk, distance, output set and tie rule). State that the base document value is a resident input that the boundary loads before
+    the command. Specify the outcome for criss-cross histories (a refusal with a code, or a deterministic base construction). Update AC-PER-081.1 to match.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Minimal common ancestors defined exactly (diff-merge.md section 2.1: common set, minimality, outputs for zero, one and several members); base inputs loaded or refused with err:branch.history_not_loaded;
+    criss-cross refused with err:branch.merge_ambiguous_base (AC-PER-084.1).'
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-022
+  documents:
+  - persistence/replay-determinism.md
+  description: replay-determinism.md section 2 says the inputs of a replay are the command bytes, the envelope fields and the parent's state from parents[0]. That is not enough. A Merge revision's command
+    is branch.merge {source, target}, and recomputing it needs the source head state (parents[1]). A Revert needs the document value of the chosen revision's parent, which is not the parent state. An imported
+    (Copy) baseline needs the source store's objects. A Baseline has no parent, so its replay has no parent state, and the text does not say where the stored counter values come from. The text also forbids
+    store reads, so these inputs cannot be supplied by the rule as written.
+  severity: high
+  subsystem: PER
+  required_resolution: 'State the complete replay input per revision kind: for Merge, the second parent''s state; for Revert, the chosen revision''s state; for an import, an explicit bundle of the source
+    objects with their hashes; for a Baseline, the empty parent state with the stored counter values. Record in the revision any input that cannot otherwise be recovered, or drop the replay claim for those
+    kinds. Confirm r1: for a Copy-import Baseline, replay-determinism.md section 2 names the source objects by hash, but Revision.inputs is a list of RevisionRef, so those objects are not recorded in the
+    revision, and AC-PER-114.1 (every replay lookup is pre_root, an input, or reachable from them) cannot hold for them. The source of the Baseline''s stored counter values is also not named. Record the
+    source object hashes in the revision or drop the replay claim for import Baselines, and state where the counters come from.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'persistence/replay-determinism.md §2 states the complete replay input per revision kind (ADR-0868): Merge inputs [head(target), head(source), base]; Revert inputs [head(branch),
+    revision]; Edit, Transaction and Registry have none; project.new and document.create Baselines have none; import Baselines are excluded from replay. persistence/diff-merge.md §2 and §5 use the same
+    Merge inputs. REQ-PER-096 and AC-PER-096.1 exclude import baselines; persistence/replay-determinism.md §3 names the inputs in the algorithm and states the ADR-0015 agreement check. persistence/import-export.md
+    §2 states the baselines are not replayable. persistence/tests.md TEST-PER-114 excludes them.'
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-023
+  documents:
+  - persistence/history-undo.md
+  - persistence/revisions-branches.md
+  - persistence/commands-history-revision-branch.md
+  description: history-undo.md section 5 says revert 'is how an agent's change is undone by a person who does not own the agent branch'. But revert acts on the checked-out branch of the document (history-undo.md
+    section 5, steps 1 to 3), and branch.checkout refuses any target owned by an agent when the actor is not its owner (revisions-branches.md section 6 step 2, err:branch.checked_out_by_agent). The person
+    cannot check out the agent branch, so the only documented way to revert an agent's change is unreachable while the agent session is open. Inspection of an agent branch through history/ checkout has
+    the same problem.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Specify a revert or inspection path that names a branch by id and does not require checkout, with its authority rule (a revert gains a branch argument and a capability), or allow
+    a read-only checkout of an agent branch for an actor holding a stated read right. Name the capability in SEC and add an acceptance criterion for a human revert of an agent revision. Confirm r1: revision.revert
+    now lets a human name a resident agent branch, and security/capabilities.md treats revert as a HistoryRewrite verb, but no acceptance criterion tests a human revert of an agent revision by name without
+    checkout (AC-PER-044.1 is generic and names no agent branch). Add that criterion in history-undo.md section 5 or REQ-PER-044, and state which actor holds the capability it needs.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'persistence/history-undo.md §5 rewritten (ADR-0867, ADR-0868): a human actor names any resident branch and an agent actor names only a branch it owns, with no checkout; inspection
+    is by query (qry:revision.list, qry:revision.get, revision.load by name). Inputs [head(branch), revision]. Capability history.rewrite (SEC). AC-PER-044.2 added (a person reverts an agent revision by
+    name). persistence/revisions-branches.md §6 binding rule and persistence/commands-history-revision-branch.md cmd:branch.checkout (bind the actor) support it. TEST-PER-044 extended in persistence/tests.md.'
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-024
+  documents:
+  - persistence/history-undo.md
+  - persistence/store-api.md
+  description: history-undo.md section 6 says undo stacks are rebuilt on open from the first-parent chain of each branch head, with the decoded before and after values of each change, for up to limit entries.
+    The open pipeline (store-api.md section 4) reads only the checked-out and resident heads' Document objects and reads no revisions or history values. Rebuilding up to 100 entries for each branch (up
+    to 256 per document) needs many revision and document reads, and no I/O order, memory bound or cost is stated. It is also not stated whether non-checked-out branches get stacks at open.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Add a history-loading step to the open pipeline, or make stacks lazy per branch on first checkout. State the I/O and memory bounds, the rebuild rule for non-checked-out branches,
+    and an acceptance criterion for open time with a stated history size. Confirm r1: history-undo.md section 6 and store-api.md section 4 now state the I/O and memory bounds and the lazy rule for non-checked-out
+    branches, but no acceptance criterion gives an open time for a stated history size. Add that performance acceptance criterion to history-undo.md section 6 or the performance area.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'persistence/history-undo.md §6: undo stacks are rebuilt on open from at most DAG_WALK_MAX first-parent revisions per branch, read as a bounded walk; stacks of non-bound branches
+    are lazy, built on first binding (ADR-0867). AC-PER-045.2 sets the open budget for a two-document, 100-revision fixture (DAG_WALK_MAX plus 2 times 100 times changes objects per document). persistence/store-api.md
+    §4 History row is bounded to DAG_WALK_MAX. persistence/tests.md TEST-PER-045 adds the perf-regression open.'
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-025
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/pack-format.md
+  description: project.discard_recovery resets every head with RefUpdate reason Recovery, but RefReason in pack-format.md section 4.2 has no Recovery value (Create, Commit, Undo, Redo, GoTo, FastForward,
+    Merge, Revert, Delete, Compact). The rule also does not say what happens to a branch that exists in the working state but not in the latest Save checkpoint, such as one created after the save.
+  severity: medium
+  subsystem: PER
+  required_resolution: Add Recovery to RefReason. State the rule for branches absent from the save heads (delete with reason Recovery, or reset to their creation revision).
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: RefReason includes Recovery (pack-format.md section 4.2); project.discard_recovery resets branches absent from the save heads to their base revision with reason Recovery (commands-project-document.md
+    section 2; AC-PER-058.1).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-026
+  documents:
+  - persistence/commands-history-revision-branch.md
+  - persistence/pack-format.md
+  - persistence/store-api.md
+  description: revision.checkpoint_delete (commands-history-revision-branch.md section 2) says the name is removed from the index. The pack is append-only (REQ-PER-011), and the checkpoint record types
+    are Save, Autosave and Named (pack-format.md section 4.3). ScanSummary.checkpoints includes all Named checkpoints (store-api.md section 2). A deleted name is therefore restored on the next open, and
+    nothing in the record format marks it removed. Per-document uniqueness of names (REQ-PER-061) also cannot be read from CheckpointRecord, which has no document field.
+  severity: high
+  subsystem: PER
+  required_resolution: Add a checkpoint deletion record (or a flag on Named records) to the record format, define how the scan builds the name index from it, and add the document to the Named record or
+    to its name key. Add an acceptance criterion that a deleted name stays deleted after reopen.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: CheckpointRecord kinds Named and NamedDeleted carry the document (pack-format.md section 4.3); name index rebuilt by replay of those records under REQ-PER-111 with AC-PER-111.1 (commands-history-revision-branch.md
+    section 6).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-027
+  documents:
+  - persistence/autosave-recovery.md
+  - persistence/pack-format.md
+  - persistence/dependencies-cache-gc.md
+  description: autosave-recovery.md section 5 says the checkpoint index keeps the newest AUTOSAVE_CHECKPOINTS_KEPT = 4 Autosave checkpoints for diagnostics, and that older ones are removed at compaction.
+    pack-format.md section 6 step 4 keeps only the latest Save and Autosave and every Named checkpoint at compaction, and dependencies-cache-gc.md section 2 gives the roots without the four. After any compaction
+    the four-checkpoint retention is not kept, and no diagnostic that reads them is defined.
+  severity: medium
+  subsystem: PER
+  required_resolution: Either add the four newest Autosave checkpoints to the compaction rule and to the reachability roots, or remove the constant and the diagnostic that depends on it.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: AUTOSAVE_CHECKPOINTS_KEPT and its diagnostic removed; only the newest Autosave checkpoint is kept and is a root (autosave-recovery.md section 5; pack-format.md section 6).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-028
+  documents:
+  - security/capabilities.md
+  - persistence/commands-project-document.md
+  - persistence/diff-merge.md
+  - persistence/commands-history-revision-branch.md
+  description: PER gates destructive commands on the capability permission.confirm_destructive (commands-project-document.md section 1, rule 3) and gates merges on branch.merge (diff-merge.md section 9).
+    Neither name exists in security/capabilities.md or in the canonical names of ADR-1001. SEC defines branch.promote, which PER maps to branch.fast_forward only. CI-PER-11, which asks SEC to add the first,
+    is still open, and branch.merge is not raised at all. Until SEC defines them, the confirmation gate and the merge permission have no capability to check.
+  severity: medium
+  subsystem: SEC
+  required_resolution: SEC defines permission.confirm_destructive (renamed under the ADR-1001 pattern if needed) and a capability for merging into a branch (for example write.branch or branch.merge), with
+    its holders for the Agent and Human actor kinds. PER then cites the exact names. Close CI-PER-11.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Two capabilities defined with ADR-1017 (decisions/ADR-1017.md): BranchMerge (branch.merge), required with write.branch by cmd:branch.merge on its destination branch, and DestructiveConfirm
+    (destructive.confirm, which replaces permission.confirm_destructive under the ADR-1001 special-name form), required on every target of a command whose payload has confirmed = true. Rows added to security/capabilities.md
+    section 2 (Capability), section 4.2 (required permissions), section 8.1 (canonical names) and section 9 (excluded from author, reviewer, exporter and bridge profiles). Acceptance: security/permission-commands.md
+    REQ-SEC-038 with AC-SEC-038.1 (destructive confirmation) and AC-SEC-038.2 (merge); tests TEST-SEC-076 and TEST-SEC-077. CI-PER-11 is answered on the SEC side: host.clock exists, and the two names exist
+    with their holders for Agent and Human (security/capabilities.md section 3.2). PER must cite the names in persistence/commands-project-document.md section 1 rule 3 and persistence/diff-merge.md section
+    9 (raised as DEF-PER-R2-790).'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-PER-R1-029
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/commands-history-revision-branch.md
+  - persistence/autosave-recovery.md
+  - traceability/identifiers.md
+  description: 'identifiers.md section 2.2 says every command has an MCP tool and a CLI form. Several commands state ''CLI: none'' in Surfaces: project.close, document.close, history.goto, history.configure,
+    branch.load, branch.unload, autosave.run and autosave.flush. identifiers.md gives no exemption for host-only or interactive-only commands.'
+  severity: medium
+  subsystem: PER
+  required_resolution: 'Give each listed command a CLI subcommand, or a documented headless equivalent, in its Surfaces. Alternatively, ask the owner of identifiers.md to record an exemption with its reason
+    for host-only and session-only commands. Confirm r1: autosave.run in commands-history-revision-branch.md section 4 still says CLI none with no headless equivalent, and identifiers.md section 2.2 requires
+    a CLI form for every command with no exemption. Give autosave.run a headless CLI equivalent in its Surfaces, or ask the owner of identifiers.md to record an exemption with its reason. [R3: Still open:
+    automation/cli.md section 2 maps the interactive subcommand ''autosave flush'' to autosave.run (refused for the cli actor), while commands-history-revision-branch.md section 4 maps ''eidovra autosave
+    flush'' to cmd:autosave.flush and gives ''eidovra-headless autosave run'' as the only CLI form of autosave.run. One CLI subcommand names two commands. automation/headless.md does not state the headless
+    trust class or list an autosave subcommand (DEF-AUTO-R3-542, open). Align automation/cli.md section 2 with the two Surfaces and state the mapping in both files.]'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Surfaces lines checked: persistence/commands-project-document.md project.close (CLI eidovra project close <path>) and document.close (CLI eidovra documents close <id>); persistence/commands-history-revision-branch.md
+    history.goto (CLI eidovra history goto <position>), history.configure (CLI eidovra history configure), branch.load (CLI eidovra branches load <name>), branch.unload (CLI eidovra branches unload <name>),
+    autosave.run (CLI eidovra-headless autosave run <project>, line 312) and autosave.flush (CLI eidovra autosave flush). No listed command reads CLI none. The remaining mapping gap, that automation/cli.md
+    has no row for autosave flush and spells the project commands differently, is raised as DEF-AUTO-R4-635.'
+  resolved_by: conv-r4-per
+  reviewed_by: confirm-r4-per
+- id: DEF-PER-R1-030
+  documents:
+  - persistence/transactions.md
+  - architecture/contracts.md
+  description: transactions.md section 4 refuses a txn.apply whose sub-commands name two documents (err:transaction.multi_document) and says 'a cross-document change is two commands'. contracts.md section
+    3.1 requires scenes to reference assets of other documents in the project, and contracts.md section 6.4 says a dangling reference is a validation error, never undefined behaviour. Creating a scene instance
+    that references another document's asset, or moving an asset between documents, is therefore either impossible or leaves a dangling reference between two separate revisions, which the validators must
+    reject.
+  severity: high
+  subsystem: PER
+  required_resolution: Define an atomic cross-document command (one revision moving several branch heads, see the multi-branch finding) or state that a cross-document reference is created only after both
+    sides exist in one revision. State which validator may observe an intermediate state, and what it reports.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: One revision moves every changed document branch for a multi-document transaction of one project (transactions.md section 4; ADR-0864); merged root validated by DATA validators with
+    err:branch.merge_invalid (diff-merge.md section 5); cross-project refusal err:validate.project_mismatch.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-031
+  documents:
+  - persistence/import-export.md
+  - data-model/identity.md
+  - architecture/contracts.md
+  description: import-export.md sections 2 and 3 map every id of a Copy import to 'a fresh authored id'. identity.md section 3 and contracts.md section 6.3 define derived ids as functions of their DerivationKey,
+    which includes the generator instance id, and require derived ids to keep their identity so that overrides survive regeneration. Derived ids (origin bit 1) cannot be authored, and remapping them without
+    also rewriting their DerivationKey changes their identity. The rule therefore breaks the override anchors of every generated entity, and the 'alloc_authored' rule cannot produce a derived id.
+  severity: high
+  subsystem: PER
+  required_resolution: 'State the mapping for derived ids: recompute each derived id from its remapped DerivationKey under the stated key rule and keep origin bit 1, or keep derived ids unchanged. Add an
+    acceptance criterion that an override anchored to a generated entity still resolves after a Copy import.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Derived ids recomputed with Id::derived over the remapped DerivationKey with the origin bit kept (import-export.md section 3, item 3); override anchor after Copy under AC-PER-099.2.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-032
+  documents:
+  - persistence/pack-format.md
+  - persistence/store-api.md
+  - persistence/layouts.md
+  description: pack-format.md section 7 and the open pipeline (store-api.md section 4) open a pack by reading it from the first byte, verifying each record's BLAKE3 digest and applying each record. There
+    is no index, trailer or checkpoint offset. Opening a pack of PACK_BYTES_MAX_NATIVE (16 GiB) hashes the whole file before the project is usable, and every reopen repeats it. No time budget, memory bound
+    for the object index, or measured workload is stated, and on wasm32 the 4 GiB address space cannot hold the scan's working set.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Add an index record or trailer at each Save (the offset of the last Save and the branch table), so that open reads the tail and verifies only later records, or state an explicit
+    open budget and memory bound per record count. Add a performance acceptance criterion for opening a stated pack size on the reference hardware of the performance area. Confirm r1: pack-format.md section
+    7 still scans the whole pack from its first byte, with no index record or trailer, no open budget or memory bound per record count, and no performance acceptance criterion for opening a stated pack
+    size. Add a Save index or trailer, or state the budget and bound with an acceptance criterion on the reference hardware.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'ADR-0870: pack scan bounds MAX_PACK_OBJECTS = 4,194,304, SCAN_CHUNK_BYTES = 8 MiB, index 48 bytes per object, open budget 3,000 ms on HW-A, refusal err:store.pack_too_large with
+    reason object_count. persistence/pack-format.md constants block adds MAX_PACK_OBJECTS and SCAN_CHUNK_BYTES; §7 states the open bounds and the chunked scan; AC-PER-015.3 added. persistence/errors.md
+    §1 row updated. persistence/tests.md TEST-PER-015 adds the budget and count refusal. The directory layout has no scan bound (ADR-0870).'
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-033
+  documents:
+  - persistence/object-model.md
+  - persistence/revisions-branches.md
+  description: object-model.md section 2 keeps a Document (all content except asset bodies and pixel tiles) in one object, and keeps Asset meshes inline in the Asset. Every edit re-encodes and BLAKE3-hashes
+    the whole Document body, and every stroke is one revision (ADR-0855). A large document is therefore rewritten in full for each stroke, with no size bound below the envelope limit and no cost measure.
+    AC-PER-002.1 counts objects but not bytes, so it does not detect the cost.
+  severity: medium
+  subsystem: PER
+  required_resolution: Split large inline collections (cels, layers, tilesets, meshes) into their own objects above a stated size threshold, or state a byte budget for Document encoding per command with
+    a measured reference workload, and add a performance acceptance criterion.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Object-side split stated in object-model.md section 2 (Document assets and sprites held as ObjectRef maps, table S3); object size bound OBJECT_BYTES_MAX and PIXEL_TILE_OBJECT_MAX
+    with AC-PER-004.1; command byte bound REVISION_COMMAND_MAX_BYTES (revisions-branches.md section 2).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-034
+  documents:
+  - persistence/pack-format.md
+  description: The backward search after a BAD stop (pack-format.md section 7) checks every later offset p whose bytes begin with EREC and, for each candidate, verifies the digest over the payload length
+    the candidate declares. Object payloads can contain the bytes EREC, so a file can force a digest over up to RECORD_PAYLOAD_MAX bytes at each candidate, a worst case of quadratic work over a 16 GiB file.
+    The accepted condition, 'seq == s, or any seq greater than s', is also ambiguous about which of the two is accepted.
+  severity: medium
+  subsystem: PER
+  required_resolution: Bound the search (for example to a stated window or candidate count) and state its cost on the failure path. Define the single accepted condition, for example seq greater than s,
+    and add an acceptance criterion with an adversarial fixture containing EREC inside object payloads.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Resync search bounded by RESYNC_CANDIDATES_MAX = 65,536 and RESYNC_HASH_BYTES_MAX = 1 GiB with the failure result scan_limit (pack-format.md section 7); single accepted successor
+    condition stated; AC-PER-016.1 adversarial test.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-035
+  documents:
+  - persistence/dependencies-cache-gc.md
+  - persistence/commands-project-document.md
+  - persistence/object-model.md
+  description: dependencies-cache-gc.md section 1 says cross-document references are Id<Document> values that PER 'resolves to hashes through the branch heads of the referenced document at the time of the
+    revision'. The stored referring object then does not contain the hashes it depends on, and its meaning changes when the other document's head moves while its own hash stays the same. This breaks content
+    addressing (REQ-PER-001, and REQ-PER-090, 'recorded refs equal the hashes named by its canonical body'). The referrer computation that document.delete needs (err:document.referenced, details referrers)
+    is attributed to 'the dependency rule of dependencies-cache-gc.md section 1', but no algorithm, index or cost is given. Refs are said to live in an object index that pack-format.md does not contain.
+  severity: high
+  subsystem: PER
+  required_resolution: 'Define the dependency index precisely: either the referenced hashes are stored in the referring object and updated in the same batch when the referenced document changes, or each
+    command maintains an explicit document-reference index that is rebuilt on open. Give the referrers algorithm with its cost bound, and an acceptance criterion for referrers on a generated project.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Referrers computed by a bounded Referrers store round over Document.outgoing (dependencies-cache-gc.md sections 1.1, 1.2); StorePurpose Referrers (store-api.md section 3); document.delete
+    refusal err:document.referenced (commands-project-document.md section 3); AC-PER-060.1.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-036
+  documents:
+  - persistence/dependencies-cache-gc.md
+  - persistence/layouts.md
+  - persistence/object-model.md
+  description: dependencies-cache-gc.md section 2 item 5 keeps derived artifacts 'reachable from the roots', but section 3 says derived artifacts 'are not roots' and that unreachable ones are removed, and
+    object-model.md section 2 says derived artifacts are 'never reachable from a revision'. The cache file (layouts.md section 1) has no size bound and no eviction rule beyond stale-version removal at compaction,
+    and no rule for the OPFS quota it shares with the projects.
+  severity: medium
+  subsystem: PER
+  required_resolution: Remove the contradictory reachability clause. State a size bound for the cache as a constant, an eviction policy with a deterministic order, its quota behaviour in OPFS, and an acceptance
+    criterion for the bound.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Cache bound CACHE_BYTES_MAX = 256 MiB with deterministic eviction by record sequence and quota skip (dependencies-cache-gc.md section 4.2 rules 3 and 4); AC-PER-112.1; reachability
+    clause for derived artifacts removed (dependencies-cache-gc.md section 2).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-037
+  documents:
+  - persistence/migration.md
+  - persistence/object-model.md
+  - decisions/ADR-0850.md
+  - decisions/ADR-0857.md
+  - data-model/serialization.md
+  description: 'The brief requires document migration and schema evolution. migration.md defines only a store-version chain: a trait whose apply takes input bytes and returns output bytes, with no object
+    kind, no per-object schema and no decoder. But every object envelope carries its own schema (serialization.md section 4), and migration.md section 2 says migrations ''rewrite object bodies''. Which
+    function reads an old-schema object, and when, is not stated. The old-to-new hash map that ADR-0850 says a migration ''must carry'' is deferred to a record kind that version 1 does not define, so the
+    first migration that rewrites a revision has no mechanism. Replay across a migration (replay-determinism.md) is not addressed: old roots cannot match new encodings unless the map is used during replay.'
+  severity: high
+  subsystem: PER
+  required_resolution: Define the migration granularity (per object kind and schema, with a decode-then-encode signature), the place the old-to-new hash map is stored (a defined record kind with its byte
+    layout and version), and how replay and diff resolve old revision ids through it. Add a fixture-based acceptance criterion using one synthetic migration in version 1 so that the chain is exercised.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Migration granularity per object kind with decode_old, transform and encode_new (migration.md section 2); MigrationMap object kind 21 with byte layout (migration.md section 2.1);
+    replay through the map under REQ-PER-113 (AC-PER-113.1).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-038
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/store-api.md
+  description: project.new says 'Emit Store(Create) with the initial records', but StoreRequest::Create has only location, layout, project, created_at and purpose (store-api.md section 2), with no records.
+    It also says Store(Open) is 'not needed because the adapter holds the new store open', which no request expresses. Append carries no location, so routing a project's appends to its file depends on an
+    adapter-side table that the spec never assigns, although REQ-PER-026 says requests carry all the data they need. project.save_as also says its follow-up Save checkpoint is written to the new store,
+    but an Append to the project routes to the old binding.
+  severity: medium
+  subsystem: PER
+  required_resolution: Add the initial records to Create or emit Append after Create. Either add a location or binding id to Append, or state that the adapter owns a project-to-file table set by Create
+    and Open and rebound by SaveAs, and state the order of the save-as copy and the follow-up checkpoint.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: project.new uses StoreRequest::Create with the initial records (commands-project-document.md section 2; store-api.md section 3); the location is bound by Create and rebound by SaveAs
+    (store-api.md sections 2, 8).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-039
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/store-api.md
+  - architecture/contracts.md
+  description: 'document.open opens a document ''on branch main (or the branch named by OpenDocument''s saved binding)''. No stored field records a document''s checked-out branch across sessions: store-api.md
+    section 5 keeps binding state session-only and never persisted, and contracts.md section 3 persists only tool settings and recent files from session state. project.open does not say which documents
+    are opened again or which branch each one has checked out.'
+  severity: medium
+  subsystem: PER
+  required_resolution: Either persist the open-document list and checked-out branch in the project store (with a record type and its location), or state that every reopen opens each document on main with
+    an empty undo cursor, and remove the 'saved binding' phrase.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Open-document list and checked-out branch persisted in Save checkpoints (CheckpointRecord.open_documents, pack-format.md section 4.3); project.open reopens them on the recorded branch
+    (commands-project-document.md section 2).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-040
+  documents:
+  - persistence/autosave-recovery.md
+  - persistence/store-api.md
+  - persistence/pack-format.md
+  - persistence/commands-project-document.md
+  description: autosave-recovery.md section 3 says 'project.close syncs', and pack-format.md section 5 says project.close uses D1. store-api.md section 2 defines Close only as 'Release the project's handle.
+    Writers release their lock.' with no Sync. commands-project-document.md section 2 emits Store(Close), and a scratch Delete when discard_scratch is set, with no Sync. The durability claim on which the
+    autosave loss bound depends is absent from the request sequence.
+  severity: medium
+  subsystem: PER
+  required_resolution: 'Emit Store(Sync) before Store(Close) in project.close, state that order in the command algorithm and in the Close handler, and add a crash test for the close path. Confirm r1: the
+    Sync-before-Close order is stated in commands-project-document.md section 2 and checked by TEST-PER-056, but TEST-PER-056 is a property test of effect order, not a crash test of the close path. Add
+    a crash test entry for project.close in tests.md with its acceptance criterion, and state the Sync-then-Close order in the store-api.md Close handler.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'persistence/store-api.md §2: Close documents that Sync runs first; Close table row updated. persistence/commands-project-document.md cmd:project.close and cmd:document.close: algorithm
+    is confirmed discard (if requested), then Sync, then Close; AC-PER-056.2 covers a crash during close. ADR-0869 records close without force (confirmed) and Sync before Close. persistence/autosave-recovery.md
+    §3 and persistence/pack-format.md §5 agree with this. persistence/tests.md TEST-PER-056 adds the crash-point fuzz.'
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-041
+  documents:
+  - persistence/tests.md
+  description: tests.md maps 32 of the 70 acceptance criteria to a verifying TEST entry (checked against the Verifies fields). The 38 unmapped criteria include the crash and atomicity criteria AC-PER-013.1
+    and AC-PER-014.2 and AC-PER-027.1, the failure injection AC-PER-021.1, the exclusion AC-PER-022.1, adapter independence AC-PER-026.1, exact undo restore AC-PER-041.1, the dirty flags AC-PER-052.1, recovery
+    selection AC-PER-072.1, compaction content AC-PER-091.1 and AC-PER-092.1, cross-run replay AC-PER-097.1, and the command criteria AC-PER-051.1 to AC-PER-059.1. Several of these are the criteria that
+    would expose the defects listed above.
+  severity: medium
+  subsystem: PER
+  required_resolution: Add one TEST entry per unmapped criterion with its method. Where a criterion is deliberately not tested, state the exception and its reason in tests.md.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: tests.md rewritten with one TEST entry per requirement covering every acceptance criterion of the PER documents (tests.md).
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-042
+  documents:
+  - persistence/import-export.md
+  - persistence/errors.md
+  - persistence/store-api.md
+  - persistence/pack-format.md
+  description: import-export.md section 4 refuses sources above IMPORT_SOURCE_MAX_BYTES = 4 GiB with err:store.batch_too_large. That code means an append batch above MAX_APPEND_BATCH_BYTES (errors.md section
+    1, store-api.md section 7), so the code is wrong and no code exists for source size. PACK_BYTES_MAX_NATIVE = 16 GiB (pack-format.md section 2) is declared, but no requirement, error or refusal uses
+    it, so a pack can grow past it with no defined result. None of the three limits, nor the 256 MiB append batch held in memory as Vec<StoreRecord>, has a wasm32 bound, although wasm32 has a 4 GiB address
+    space.
+  severity: medium
+  subsystem: PER
+  required_resolution: Add a distinct error code for the import source bound, state the behaviour when a pack reaches PACK_BYTES_MAX_NATIVE, and give separate wasm32 limits for the import source, the pack
+    size and the append batch, with the fallback behaviour for each.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Distinct code err:store.source_too_large with IMPORT_SOURCE_MAX_BYTES and IMPORT_SOURCE_MAX_BYTES_WASM (import-export.md section 4; errors.md section 1); PACK_BYTES_MAX_NATIVE and
+    wasm32 limits (pack-format.md section 8.3); REQ-PER-103.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-043
+  documents:
+  - persistence/history-undo.md
+  description: history-undo.md section 4 says a non-linear new edit parks the discarded path as a branch named history/<n>, whose head is 'the first redo entry's after_head'. The redo stack is a Vector
+    whose last element is the next to redo (section 3), so 'first' is ambiguous between oldest and next. The rule for choosing <n> is not stated, so the name depends on unstated history. The parked branch
+    needs a BranchId from alloc_authored in the same command, which changes id_counters during an Edit; this is not stated as part of the revision.
+  severity: medium
+  subsystem: PER
+  required_resolution: Name the redo element by index (the next to redo, or the oldest), define the rule for <n> (for example the smallest unused positive integer in the document, a function of the state),
+    and state that the parked branch's BranchId allocation is part of the Edit's revision and its counter update.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: Parked branch named history/<n> with the smallest unused positive integer, and the tip taken from the redo element's after_head (history-undo.md section 4); AC-PER-042.1.
+  resolved_by: fix-r1-per
+  reviewed_by: confirm-r1-per
+- id: DEF-PER-R1-044
+  documents:
+  - architecture/commands.md
+  - persistence/revisions-branches.md
+  - persistence/transactions.md
+  description: revisions-branches.md section 2.2 caps a stored command at REVISION_COMMAND_MAX_BYTES = 16 MiB and refuses larger commands with err:revision.command_too_large. ARCH limits the envelope to
+    4 MiB (commands.md, envelope payload limits) and txn.apply payloads to 4 MiB. A command's canonical encoding must fit in its envelope, so the 16 MiB refusal can never trigger. CI-PER-09 is still open.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: ARCH states the command encoding limit explicitly. Either PER lowers REVISION_COMMAND_MAX_BYTES to that limit, or ARCH raises the envelope limit with a stated reason, and PER matches
+    it. Close CI-PER-09.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'architecture/commands.md §2 J8 and the security size limits: command envelope at most 4 MiB, revision record at most 16 MiB bounded by REVISION_COMMAND_MAX_BYTES, oversized command
+    refused at the envelope; rulings-r1 R2.11.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-PER-R1-045
+  documents:
+  - data-model/serialization.md
+  - persistence/object-model.md
+  description: serialization.md section 4 defines ObjectKind 3 as 'One Document value, assets included', and ObjectKind 4 as one Asset. object-model.md section 2 and rule S3 store a Document with its assets
+    replaced by ObjectRef<Asset>, so the body of kind 3 differs from the DATA definition. object-model.md marks kinds 2 and 3 as 'DATA type, PER stored form', but serialization.md defines no stored form
+    for Document and does not say that an asset list is a reference set. Either kind 3 embeds the assets (which defeats the sharing of REQ-PER-002) or it holds references (which DATA's text contradicts).
+    Two implementers will encode different bytes for the same Document. CI-PER-07 is still open.
+  severity: high
+  subsystem: DATA
+  required_resolution: DATA states the kind 3 body as the stored form with assets as a reference list, or PER adds the reference form to the DATA registry with its owner. Add a conformance vector for one
+    Document body. Close CI-PER-07.
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Decided on the DATA side by spec/decisions/ADR-0211.md (Document embeds its assets, kind 4 removed) and ADR-0216
+
+    (spec/data-model/serialization.md section 4.1: kind 2 Project body without documents; kind 3 Document body with assets embedded).
+
+    The conforming changes in PER are not DATA''s: new deficiencies DEF-PER-R2-130 (object-model S2, S3, kind 4, REQ-PER-002,
+
+    REQ-PER-107) and DEF-PER-R2-131 (sprite stored form, principal decision). spec/data-model/_interfaces.md Consumes (PER) records both.'
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-PER-R1-046
+  documents:
+  - persistence/errors.md
+  - persistence/autosave-recovery.md
+  - persistence/dependencies-cache-gc.md
+  - persistence/migration.md
+  - persistence/object-model.md
+  - persistence/layouts.md
+  - persistence/pack-format.md
+  description: Several cross-references name sections that do not hold the rule. pack-format.md section 5.3 is cited by errors.md (err:store.corrupt) and autosave-recovery.md section 4 (torn tail), but
+    there is no section 5.3; the scan is pack-format.md section 7. layouts.md section 4 is cited by dependencies-cache-gc.md section 3 for the compaction sweep and by migration.md section 2 for the write
+    protocol, but section 4 is locks and the write protocol is layouts.md section 2. layouts.md section 6 is cited for err:store.locked, which is in section 4. object-model.md section 5 is cited by errors.md
+    for err:store.object_too_large and by dependencies-cache-gc.md section 1 for encode_object returning refs; section 5 is invariants, and encode_object has no refs result. layouts.md section 5 cites 'contracts
+    R3', which is runtime.md R3. pack-format.md section 8.1 cites 'contracts, commands E2', which is not defined in contracts.md.
+  severity: low
+  subsystem: PER
+  required_resolution: 'Correct each reference to the section that holds the rule. If dependencies-cache-gc.md section 1 is kept, give encode_object''s signature the refs result it describes. Confirm r1:
+    three cross-references still name the wrong sections. migration.md section 2 rule 4 cites layouts.md section 4 for the write protocol (the write protocol is layouts.md section 2). object-model.md section
+    2 and section 4.1 cite migration.md section 3 for the MigrationMap (it is section 2.1). errors.md section 1 cites object-model.md section 5 for err:store.object_too_large (the limit is in section 4).
+    Correct each reference.'
+  raised_by: review-r1-per
+  status: resolved
+  resolution_evidence: 'Each cross-reference named in the entry now points to the section that holds the rule: errors.md err:store.corrupt and autosave-recovery.md torn tail to pack-format.md section 7
+    (the scan); errors.md err:store.locked to layouts.md section 4 (locks); errors.md err:store.object_too_large to object-model.md section 4 (limits); dependencies-cache-gc.md section 1.1 to object-model.md
+    section 4.1 (the body decoders) and section 4 (encode_object); the compaction sweep in dependencies-cache-gc.md section 3 to layouts.md section 2; migration.md section 2 rule 4 to pack-format.md section
+    5 and layouts.md section 2 (write protocol); object-model.md section 2 and section 4.1 to migration.md section 2.1 (MigrationMap); layouts.md section 5 to ARCH runtime.md R3; the pack-format.md section
+    8.1 citation of contracts commands E2 no longer exists. Grep of persistence/ finds no reference to pack-format section 5.3.'
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per

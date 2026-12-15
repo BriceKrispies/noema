@@ -1,0 +1,20 @@
+- id: DEF-PLAT-R2-822
+  status: resolved
+  resolution_evidence: "platforms/technology-baseline.md section 2.1, nightly row: nightly-2026-12-07 with the verified cargo-fuzz run --sanitizer facts (default address; values address, leak, memory, thread, none) and the cargo-llvm-cov --branch nightly-only fact, and the component name llvm-tools marked not verified with TEST-PLAT-001 as its check. platforms/index.md section 9 line 107 (State hash for conformance) changed to reference state_hash of ADR-1109 section 1 over the project layer only, not restated (was BLAKE3 of project and session layers, which contradicted conformance section 3). platforms/requirements.md AC-PLAT-023.1 criterion changed from BLAKE3 of canonical AppState to state_hash of ADR-1109 section 1 (project layer). platforms/conformance.md section 3 (line 41) already references state_hash and undo_hash of ADR-1109 by name without a formula; grep of platforms/ finds no restated hash formula."
+  resolved_by: conv-r5-plat
+  reviewed_by: confirm-r5-plat
+- id: DEF-PLAT-R4-324
+  status: resolved
+  resolution_evidence: "platforms/requirements.md AC-PLAT-018.2 criterion states the browser 99th-percentile lateness bound of 10 ms, matching architecture/runtime.md section 5 and AC-ARCH-073.2 (checked by grep; no 16 ms bound remains in platforms/). platforms/conformance.md TEST-PLAT-022 method changed to name both bounds (2 ms for AC-PLAT-018.1, 10 ms for AC-PLAT-018.2), 100 ms arming, 1000 wakes per host and zero early deliveries, so the test checks the same numbers as the criteria."
+  resolved_by: conv-r5-plat
+  reviewed_by: confirm-r5-plat
+- id: DEF-PLAT-R4-600
+  status: resolved
+  resolution_evidence: "platforms/technology-baseline.md section 2.2: new bold paragraph 'No HTTP client is pinned' after the crates table. It states that no HTTP client crate is pinned, that the SDK Streamable HTTP transport is therefore not built, that the only remote SDK transport is the stdio child process of eidovra-headless mcp --stdio (ADR-0817 point 2, automation/sdk.md section 2), and that an HTTP client enters only as a section 2.2 row plus a crate-graph section 4 row by ADR. Consistent with the crate allow-list rule in the same section. The crate-graph row remains ARCH's (DEF-ARCH-R4-601)."
+  resolved_by: conv-r5-plat
+  reviewed_by: confirm-r5-plat
+- id: DEF-PLAT-R4-638
+  status: resolved
+  resolution_evidence: "platforms/types.md section 2, type:FileToken block: added the attribute #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)] above pub struct FileToken(pub u64); and a sentence stating that FileToken is the key of StoreLocation::BrowserHandle (persistence/store-api.md section 2, type:StoreLocation), whose derives Clone, Debug, PartialEq, Eq, PartialOrd, Ord and Hash the FileToken derives satisfy."
+  resolved_by: conv-r5-plat
+  reviewed_by: confirm-r5-plat

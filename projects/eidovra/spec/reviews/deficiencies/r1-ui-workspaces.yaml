@@ -1,0 +1,1046 @@
+- id: DEF-UI-R1-650
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/_interfaces.md
+  - frontend/application-shell/commands-queries.md
+  - frontend/application-shell/docking.md
+  description: The workspace area names shell commands that the shell does not define. index.md section 7 and _interfaces.md section 1 require cmd:workspace.activate, cmd:workspace.save_preset, cmd:workspace.delete_preset,
+    cmd:workspace.reset_layout and qry:workspace.current, and also name cmd:panel.float, cmd:panel.dock, cmd:panel.focus and cmd:viewport.zoom. commands-queries.md defines cmd:workspace.switch, save_as,
+    delete, reset, select_tab, export and import, and cmd:panel.open, close and set_collapsed. The float, dock, focus and viewport.zoom identifiers are defined nowhere, and the validator reports every one
+    of these names as undefined. Two owners therefore disagree on the names and meanings of the commands that every workspace's Window menu and walkthrough invokes.
+  severity: critical
+  subsystem: UI
+  required_resolution: 'Make the application shell the single owner of cmd:workspace.* and cmd:panel.*. Adopt one name per operation (activate or switch, save_preset or save_as, delete_preset or delete,
+    reset_layout or reset), give each the payload, result, errors and undo fields that identifiers.md section 4 requires, define or remove panel.float, panel.dock, panel.focus and viewport.zoom, and rename
+    every reference in frontend/workspaces/ so that specval --check reports no undefined command. Confirm r1: the shell still defines cmd:workspace.activate, save_preset, delete_preset and reset_layout,
+    cmd:panel.float, panel.dock and panel.focus (commands-queries.md, _interfaces.md section 1, workspaces-presets.md, menus-tools-window-settings-help.md, menus-predicates.md still use them), and specval
+    --check --area UI still reports undefined cmd:workspace.switch, reset, save_as, delete, and cmd:light.* references, so the rename is not done.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'frontend/workspaces/ consumers use shell names only: cmd:workspace.{activate, save_preset, delete_preset, reset_layout, dock_move} and cmd:panel.{open, close, set_collapsed} per
+    application-shell/commands-queries.md; cmd:panel.float, cmd:panel.dock and cmd:panel.focus no longer appear in frontend/workspaces/ or frontend/mockups/ (grep). cmd:viewport.set_zoom is the viewport
+    owner''s name (_interfaces.md section 1).'
+  resolved_by: integ-r2-ui-workspaces
+  reviewed_by: confirm-r2-ui-workspaces
+- id: DEF-UI-R1-651
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/pixel-edit.md
+  - frontend/application-shell/workspaces-presets.md
+  description: There are two authoritative definitions of the twelve default layouts. workspaces-presets.md section 2 defines preset(id) as a DockTree for each id (pixel, synthesis, variations, geometry,
+    rigging, animation, physics, materials, scene, art-direction, export, mcp). Each of these contains a DOC group and the status bar, for example pixel = H[0.18 V[layer_hierarchy, palettes], 0.62 V[DOC,
+    frames_cels], 0.20 V[properties, brushes]]. index.md section 6 and the workspace documents define WorkspaceTemplate.default_layout with different panels, different splits and no DOC group. pixel-edit.md
+    section 2, for example, is H[a=260, b=*] with layers and tilesets, a timeline and no frames_cels. Both claim to be the default that INV-UI-651 and AC-UI-651.1 test, so an implementer cannot know which
+    tree opens.
+  severity: critical
+  subsystem: UI
+  required_resolution: 'Keep one definition of each default tree. Either the workspace documents are the only source and workspaces-presets.md section 2 refers to them, or the reverse. Reconcile the ids
+    (pixel versus ui:ws.pixel_edit), the panel sets and the DOC group, and state the chosen source once in the shell and once in index.md. Confirm r1: application-shell/workspaces-presets.md section 2 still
+    gives full DockTree definitions of the twelve presets (with DOC groups and panel sets that differ from the workspace documents) and does not defer to frontend/workspaces, so two default trees still
+    exist. [R2 confirm: workspaces-presets.md §2 now defers each arrangement to frontend/workspaces, but the paragraph after its table still states ''Every preset''s tree contains the Document group (DOC)
+    in its root''s subtree, and that group is never closed''. workspaces/index.md D-6 (lines 320 and 333) says workspace trees contain no DOC leaf, so two default-tree rules still exist. Remove that paragraph
+    from workspaces-presets.md §2 and restate the DOC rule only in workspaces/index.md.] [R2 confirm: round-2 attempted: Not closed here: the paragraph of frontend/application-shell/workspaces-presets.md
+    §2 stating the Document group rule is in a shell document (owner integ-r2-ui-shell). The workspace side restates the DOC rule only in index.md §9 and D-6, which is consistent.] [R3: workspaces-presets.md
+    section 2 (the Document group paragraph, the Document group rule in section 2.1, and AC-UI-050.1) still says every preset tree contains the DOC group, which contradicts index.md section 21 and D-6.
+    That is DEF-UI-R3-700 (open, critical), so the two default-tree rules are not reconciled yet.] [R4: not handled] [R5: Reopened. frontend/workspaces/export-compilation.md section 2 still restates a default
+    arrangement that differs from preset(export_compilation) in application-shell/workspaces-presets.md section 2.0b. It puts the package section as a second content tab of the DOC group, shows a validate
+    section in the lower centre group and says ui:panel.jobs is not placed. The preset holds DOC[ui:panel.viewport] and Tabs[ui:panel.jobs, ui:panel.performance] in the lower centre group and Tabs[ui:panel.export_settings]
+    on the right. That is a second definition of one default tree (R10.3, D-1, D-6), and the export rectangle rows follow it. The other eleven section 2 trees match their presets. Stale text: _interfaces.md
+    item 16 and the export section still say the preset writes dotted ui:panel.export_settings.* tabs, which the presets file no longer does.]'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'One default tree per workspace, owned by application-shell/workspaces-presets.md section 2.0b (preset(id), rulings-r1 R10.3). frontend/workspaces/export-compilation.md section 2
+    no longer restates a different arrangement: its groups now equal preset(export_compilation) (DOC holds only ui:panel.viewport; lower centre group Tabs[ui:panel.jobs, ui:panel.performance]; right dock
+    Tabs[ui:panel.export_settings] above Tabs[ui:panel.log]); the package and validate sections are named only as ui:control.export_settings.package and ui:control.export_settings.validate, controls inside
+    ui:panel.export_settings and never tabs; the rectangle rows, section 5 component tree and the H-minimal sentence follow. frontend/workspaces/_interfaces.md section 1.1 (jobs placement) and contract
+    item 16 (no open point on the export_settings spelling) are corrected. The other eleven documents were checked against section 2.0b and match. index.md section 21, D-1 and D-6 and shared-rules.md D-6
+    state the DOC group once as the group holding ui:panel.viewport.'
+  resolved_by: conv-r6-ui-workspaces
+  reviewed_by: confirm-r6-ui-workspaces
+- id: DEF-UI-R1-652
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/_interfaces.md
+  - frontend/application-shell/docking.md
+  - frontend/application-shell/types.md
+  description: The split representation the workspaces use cannot be produced by the shell's DockTree. index.md sections 9 and 11 and every workspace tree use fixed-point sizes such as H[a=260, b=*], with
+    fixed sizes in [120, 4096] points, and the rectangles are tested to 0 points. docking.md section 2 and INV-UI-006 store a split as permille in 50 to 950, and docking.md section 5.2 computes first =
+    floor(avail * p / 1000). No rule converts a fixed-point size to a permille, and _interfaces.md section 4 item 1 still lists the fixed-size child as an open contract issue for the shell owner. The rectangles
+    of index.md section 5 cannot be derived from the shell's allocation at the required precision.
+  severity: critical
+  subsystem: UI
+  required_resolution: 'Choose one split representation for DockTree: fixed point, permille, or both with a stated conversion. If permille is kept, define the conversion and rounding rule that yields the
+    rectangle tables exactly at 1920x1080, 1366x768 and 1024x640, and restate the workspace tables from it. Close _interfaces.md contract issues 1 to 3 with a shell edit or an ADR. Confirm r1: application-shell/docking.md
+    still stores every split as permille with first = floor(avail * p / 1000) (INV-UI-006) and defines no SplitSize::Fixed or SplitSize::Remainder, so the shell''s DockTree does not yet hold the fixed sizes
+    that ADR-0998 and the workspace tables require. [R2 confirm: round-2 attempted: Not closed: the rectangle tables in index.md (1920 x 1080 and 1366 x 768 rows) follow the FirstFixed/SecondFixed rules
+    of docking.md §1 and §5.2, but the workspace-side restatement of duplicate shell limits is still open under DEF-UI-R2-852.]'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/docking.md §1 type:SplitNode now holds size: SplitSize, with variants FirstFixed(u16), SecondFixed(u16) (120..=4096 points; the other child is the Remainder,
+    ADR-0998) and Permille(u16) (50..=950, user drags). §5.2 gives the allocation for each variant, and fixed sizes are whole points. INV-UI-006 and §4.2 (Edge and Root use Permille(500)), §4.3 (resize_split
+    commits Permille) and §5.3 are restated. The rectangle tables of the workspace documents follow from these rules (DEF-UI-R2-852).'
+  resolved_by: integ-r2-ui-shell
+  reviewed_by: confirm-r2-ui-shell
+- id: DEF-UI-R1-653
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/_interfaces.md
+  - frontend/panels/index.md
+  - frontend/panels/diagnostics.md
+  - frontend/panels/performance-profiling.md
+  - frontend/panels/export-settings.md
+  description: 'Thirty-seven ui:panel identifiers that the workspace trees place are defined by no panel document, and the validator reports each as undefined. Examples are ui:panel.ramps, ui:panel.reference_scenes,
+    ui:panel.sim_timeline, ui:panel.lights, ui:panel.agent_sessions and ui:panel.variation_set. The panels owner defines different names for some of the same panels: Diagnostics is ui:panel.log in diagnostics.md
+    while the workspaces use ui:panel.diagnostics; ui:panel.perf where the workspaces use performance; ui:panel.physics where they use physics_parameters; ui:panel.transform where they use transform_inspector;
+    ui:panel.curves where they use animation_curves; and ui:panel.export and ui:panel.export.* where they use export_settings and export_targets. ui:panel.jobs is defined as a tab of ui:panel.perf, but
+    the procedural, export and MCP trees place it as a top-level tab. INV-UI-652 (every named panel exists) cannot pass.'
+  severity: critical
+  subsystem: UI
+  required_resolution: 'Make the panel registry the single source of panel ids. Either rename the workspace references to the registered ids, or have the panels owner register each of the 37 ids with its
+    document. Resolve Diagnostics (log or diagnostics), jobs (tab of perf or top-level) and the export.* family in both directions, then rerun specval --check until no ui:panel reference is undefined. Confirm
+    r1: specval --check still reports undefined ui:panel.explorer, ui:panel.graph, ui:panel.hierarchy, ui:panel.ik, ui:panel.joint_limits, ui:panel.scatter and ui:panel.source (frontend/workspaces/_interfaces.md
+    line 25), so no ui:panel reference may remain undefined is not met; the panels owner has not registered them. [R2 confirm: Not confirmed. (1) specval --check reports 32 ''defined 2 times'' errors, one
+    per ui:panel id in the panel files (for example ui:panel.timeline at frontend/panels/animation-timeline.md:7 and frontend/application-shell/panel-registry.md:32; ui:panel.jobs at performance-profiling.md:43).
+    The registry says a panel directory never defines its identifier, so each panel file must reference the id rather than define it. (2) ui:panel.log (diagnostics.md) and ui:panel.diagnostics both remain
+    registry rows, so Diagnostics has two ids (DEF-UI-R2-913 open). (3) The panel count is 30 in common.md section 1 (ALL is [30]) but 29 in frontend/panels/index.md (intro) and in _interfaces.md Provides.
+    (4) Registry rows with no PanelKind variant or panel file (ui:panel.preview, ui:panel.color, ui:panel.tool_options and others) are still unregistered by the panels owner (DEF-UI-R2-915 open).] [R2 confirm:
+    round-2 attempted: Not verified in this pass: the workspace criteria cite ShellLimits names, but the R1 text of this deficiency was not re-read; left open for the coordinator.] [R3: procedural-synthesis.md
+    line 23 and export-compilation.md line 23 still say the Jobs view is the Jobs tab of ui:panel.performance, while the registry row ui:panel.jobs and panels/common.md make it a top-level panel. mockups/index.md
+    items 7 and 6 also say Jobs tab. The jobs placement named by this deficiency is still in conflict.]'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'Every ui:panel reference in frontend/workspaces/*.md and frontend/mockups/index.md is a registry row of frontend/application-shell/panel-registry.md section 1 (set comparison; no
+    sub-element ids remain). Jobs is the top-level registry row ui:panel.jobs: frontend/workspaces/procedural-synthesis.md (tree, Jobs text, components, rail text), frontend/workspaces/export-compilation.md
+    (tree, components, Jobs text), frontend/workspaces/skeletal-rigging.md (components, auto-weights text) and frontend/workspaces/mcp-activity.md now place ui:panel.jobs; ui:panel.performance is not placed
+    by those trees. Export package and validate sub-element ids are replaced by name in frontend/workspaces/export-compilation.md (task tools and components) and frontend/workspaces/_interfaces.md section
+    1; the sub-element id form itself is raised as DEF-UI-R4-751. frontend/workspaces/_interfaces.md section 1.1 applies no rename (R10.4). frontend/mockups/index.md items for procedural synthesis and export-compilation
+    say Jobs panel (ui:panel.jobs). specval --check --area UI reports 0 errors in these files.'
+  resolved_by: conv-r4-ui-workspaces
+  reviewed_by: confirm-r4-ui-workspaces
+- id: DEF-UI-R1-654
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/pixel-edit.md
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/skeletal-rigging.md
+  description: 'The responsive rule does not say which arrangement applies at the 1366x768 reference size. index.md section 10 says the collapse applies when W is compact or H is short or minimal. The height
+    768 is in the short band (720 to 899), and the work-area height 688 is in the minimal band. Each step applies while its condition persists, so at 1366x768 all four steps would apply: side docks shrink
+    to 200, secondary groups become rails, and bottom docks shrink to 120. Every workspace nevertheless prints a 1366x768 table with side docks at 260 to 360 wide and tab groups intact. The document also
+    does not say whether W and H are the window size or the work-area size, which changes the band at this size (768 is short for the window, 688 is minimal for the work area).'
+  severity: critical
+  subsystem: UI
+  required_resolution: State whether the breakpoints use window size or work-area size, and state for each collapse step the size at which it applies. Then either derive the 1366x768 tables from the collapse
+    steps, or state that 1366x768 is a fixed override arrangement that the collapse does not produce, and mark each override as required by finding DEF-UI-R1-657.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: ADR-0999 added; index.md section 10 and each workspace document state that the 1366x768 size applies no collapse step. Each 1366x768 table is derived from the default tree on the
+    1326x688 work area. index.md step 3 has a floor-driven trigger so the viewport stays at least 320 high.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-655
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/_interfaces.md
+  - frontend/application-shell/types.md
+  - frontend/application-shell/docking.md
+  description: 'The shell and the workspace area give different values for the same layout constants. types.md ShellLimits sets STATUS_BAR_H 22 (index.md section 15: 24), TAB_STRIP_H 26 (24), SPLITTER_HIT
+    6 (5), MIN_PANEL_W 180 (200), COLLAPSED_STRIP_W 40 (index.md section 10 rail: 24), FLOAT_MIN 200 x 160 (index.md section 15: 200 x 120), DOCK_MAX_DEPTH 24 and DOCK_MAX_NODES 256 (index.md section 9:
+    depth 12 and 48 panels). The floating default is 360 x 280 in docking.md sections 4 and 8 but 320 x 240 in index.md section 15. The drop band is DROP_EDGE_FRACTION 250 permille clamped to 24 to 96 points
+    in types.md, but a fixed 48-point band in index.md section 18. An implementer cannot reproduce the rectangle tables of index.md section 5 from the shell''s constants.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Remove each duplicate constant from one document and have that document refer to the other. Use one value for each of the metrics listed, restate the workspace tables from those
+    values, and make the depth, panel and panel-count limits identical in index.md section 9 and the shell. Confirm r1: application-shell/types.md ShellLimits still sets SPLITTER_HIT 6, FLOAT_MIN_H 160,
+    DOCK_MAX_DEPTH 24, COLLAPSED_STRIP_W 40 and DROP_EDGE_FRACTION_PERMILLE 250 with DROP_EDGE_MIN 24 and DROP_EDGE_MAX 96, against index.md section 15 and section 9 values, and docking.md sections 4, 5.4
+    and 8 are unchanged; the duplicate constants were deferred, not removed. [R2 confirm: types.md ShellLimits now sets STATUS_BAR_H 24, but window-and-chrome.md still says the status bar is 22 points high
+    at lines 103, 199 and 204 (STATUS_BAR_H = 22). Make those lines use STATUS_BAR_H and cite types.md ShellLimits instead of a number.] [R2 confirm: round-2 attempted: Not closed: index.md section 9 rule
+    3 and section 15 use ShellLimits names, but the duplicate value 48 x 24 for the floated-panel clamp (index.md line 203) and the 48-point drop band remain to be checked against ShellLimits; carried by
+    DEF-UI-R2-852.]'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: frontend/workspaces/index.md section 15 names every shell metric by its ShellLimits constant (TOOL_STRIP_W, COLLAPSED_STRIP_W, SIDE_DOCK_MIN_W, BOTTOM_DOCK_MIN_H, VIEWPORT_MIN_W/H,
+    SPLITTER_W, DROP_EDGE_FRACTION_PERMILLE, DROP_EDGE_MIN/MAX, DOCK_MAX_DEPTH 24, DOCK_MAX_TABS_PER_GROUP 32, DOCK_MAX_NODES 256, DOCK_MAX_FLOATING 16, PRESET constants) or by its ShellMetrics accessor
+    (menu_bar_h, status_bar_h, tab_strip_h, splitter_hit 8, float_default_w/h 280 x 320, float_min_w/h 160 x 120). The old literals SPLITTER_HIT 6, FLOAT 360 x 280 and 200 x 160, and DOCK depth 12 are removed
+    from index.md sections 9, 14, 15, 18 and from _interfaces.md section 3. The density-dependent bar heights and the reference density are raised as DEF-UI-R3-701; the 48 x 24 visible minimum of the section
+    14 clamp is listed as a workspace value and raised as DEF-UI-R3-703.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R1-656
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/application-shell/docking.md
+  description: Browser behaviour below the minimum window size is specified twice, differently. index.md section 14 says the browser canvas scrolls under a page with min-width 1024px and min-height 640px
+    so that the layout keeps its size. docking.md section 5.4 says that when the page is smaller than 1024 x 640 the workspace shows a centred message ('Enlarge the window to at least 1024 x 640 points')
+    and no panel is interactive. Both cannot hold. AC-UI-658.1 tests only the native window and the canvas size and says nothing about this case.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Choose one browser rule (scroll under a page minimum, or message and lock), state it with the same wording in index.md section 14 and docking.md section 5.4, and add a ui-interaction
+    acceptance criterion for the browser case that names the observable result. Confirm r1: application-shell/docking.md lines 338 to 339 still state the centred ''Enlarge the window to at least 1024 x
+    640 points'' message with no interactive panel, contradicting index.md section 14 and ADR-0999 (page scrolls); the duplicate statement was not removed.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: frontend/workspaces/index.md section 15 and criteria.md REQ-UI-658 (AC-UI-658.2) state the browser rule of ADR-0999 (canvas keeps workspace size, page scrolls below 1024 x 640, no
+    replacing message); AC-UI-602.3 in frontend/accessibility/requirements.md covers every workspace.
+  resolved_by: integ-r2-ui-workspaces
+  reviewed_by: confirm-r2-ui-workspaces
+- id: DEF-UI-R1-657
+  documents:
+  - frontend/workspaces/pixel-edit.md
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/asset-variations.md
+  - frontend/workspaces/geometry-editing.md
+  - frontend/workspaces/animation.md
+  - frontend/workspaces/physics-experimentation.md
+  - frontend/workspaces/material-palette.md
+  - frontend/workspaces/scene-composition.md
+  - frontend/workspaces/art-direction.md
+  - frontend/workspaces/export-compilation.md
+  - frontend/workspaces/mcp-activity.md
+  description: 'The 1366x768 tables do not come from the default trees, and most of the differences are not declared. Only the pixel-edit timeline (200, marked override), and the left columns of skeletal-rigging
+    and art-direction, are declared. Undeclared: pixel-edit left column 600 to 360; procedural right column 600 to 360 and graph row 260 to 200; asset-variations right column 520 to 360 and sheet 300 to
+    240; geometry-editing right column 420 to 340 and diagnostics row 220 to 180; animation timeline 400 to 340 and right column 500 to 340; physics left column 560 to 360, timeline 240 to 200 and right
+    column 480 to 340; material-palette left column 560 to 360, pattern row 300 to 260 and right column 500 to 340; scene-composition left column 460 to 360, scatter row 240 to 200 and right column 480
+    to 340; art-direction right column 460 to 340 and reference row 280 to 240; export-compilation left column 480 to 360, validate row 280 to 240 and right column 520 to 340; mcp-activity left column 480
+    to 360, agent-changes row 320 to 260 and right column 500 to 340. pixel-edit section 2 says the 1366 rectangles are taken from the same split, which is false for its left column. An implementer cannot
+    derive these tables from the stated trees.'
+  severity: high
+  subsystem: UI
+  required_resolution: Give each workspace document a declared 1366x768 DockTree in the layout notation, with each override listed with its reason, or state one generic rule that produces the table from
+    the default tree. Remove the sentence 'taken from the same split' where it is not true.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: Every 1366x768 table in the twelve workspace documents is derived from the default tree on the 1326x688 work area, with the rule stated in each section 2. Undeclared differences removed.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-658
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/asset-variations.md
+  - frontend/workspaces/animation.md
+  - frontend/workspaces/geometry-editing.md
+  - frontend/workspaces/export-compilation.md
+  - frontend/workspaces/pixel-edit.md
+  description: 'The compact-width rules contradict the index collapse order. index.md section 10 step 2 turns only non-first tab groups of a dock side into rails, and step 1 shrinks side docks to 200 before
+    anything else. Several documents turn the first group of a side dock into a rail: procedural-synthesis.md section 10 (project explorer), asset-variations.md section 10 (asset browser), animation.md
+    section 10 (asset browser), geometry-editing.md section 10 (document hierarchy and asset browser) and export-compilation.md section 10 (document hierarchy). All of these groups are the first group of
+    the left dock. pixel-edit.md section 10 makes the tilesets tab, which is a tab inside the first group, a rail, and reduces the side docks to 200 and 260 (a 60-point step, not the 40-point step of step
+    1). procedural-synthesis.md, asset-variations.md, animation.md, geometry-editing.md and export-compilation.md say that the parameter, set, layers or settings column ''stays'' at 340, 320, 320, 340 and
+    360 points, which step 1 does not allow at compact width.'
+  severity: high
+  subsystem: UI
+  required_resolution: Restate the compact rule of each affected document as the index steps applied in order, naming the panel that moves at each step, and delete the rail and 'stays' statements that step
+    1 and step 2 do not permit. Where a different compact arrangement is wanted, change the index rule first and then the documents.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'index.md section 10 step 2 applies only to non-first groups of a side dock. The 1024x640 tables follow that order: steps 1, 2 and 4 for W compact, step 3 for H minimal.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-659
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/pixel-edit.md
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/asset-variations.md
+  - frontend/workspaces/geometry-editing.md
+  - frontend/workspaces/animation.md
+  - frontend/workspaces/physics-experimentation.md
+  - frontend/workspaces/material-palette.md
+  - frontend/workspaces/scene-composition.md
+  - frontend/workspaces/art-direction.md
+  - frontend/workspaces/export-compilation.md
+  - frontend/workspaces/skeletal-rigging.md
+  - frontend/workspaces/mcp-activity.md
+  description: 'The ''short'' rules in the workspace documents set bottom-row heights that appear in no step of index.md section 10. Step 3 shrinks bottom docks to 120 and applies only when the window is
+    below the required height. index.md defines ''short'' by window height (720 to 899), yet each document says ''at 1920 wide'', where the reference height is 1080 (tall), so the rule never fires at the
+    size it names. The values used are: pixel-edit 200, procedural-synthesis 200, asset-variations 200, geometry-editing 180, animation 340, physics-experimentation 200, scene-composition 200, material-palette
+    260, art-direction 240, export-compilation 240, skeletal-rigging 180, mcp-activity 260. The 1366x768 tables use these values with no collapse rule that produces them.'
+  severity: high
+  subsystem: UI
+  required_resolution: Replace each 'short' sentence with the index step that produces the value, or add the value and its band to index.md section 10. State the window size at which each document's short
+    arrangement is shown in its golden image.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: Bottom-row heights in the short rules equal index.md step 3 (120 points) or its floor-driven trigger; no workspace document states a bottom height outside section 10.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-660
+  documents:
+  - frontend/workspaces/pixel-edit.md
+  description: pixel-edit.md section 10 computes the 1024x640 arrangement with the left column at 260 and the right column at 300, and decides that the right column must overlay. Its own compact rule in
+    the same section reduces the left column to 200 and the right to 260. With those values the viewport is 984 - 200 - 5 - 260 - 5 = 514 points wide, which is above the 480-point floor, so no overlay is
+    needed. The compact rule and the minimum-window paragraph therefore give different arrangements at the same 1024 width, and the stated overlay outcome (viewport 719 points wide) is not the output of
+    the compact rule.
+  severity: high
+  subsystem: UI
+  required_resolution: Apply the stated compact rule to the minimum window and restate the outcome (viewport width and whether any overlay exists), or change the compact rule so that it produces the overlay
+    outcome. Add the 1024x640 arrangement as rows of the rectangle table.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: pixel-edit.md section 10 recomputed at 1024x640 from index.md steps 1 to 4 (splitters 264 to 269, 819 to 824, 491 to 496; rails at 40 and 1000); the right column is no longer special-cased.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-661
+  documents:
+  - frontend/workspaces/skeletal-rigging.md
+  description: The 1920x1080 default tree does not match the rectangle table. Section 2 gives the middle column as V[a=*, b=180] (diagnostics row 180 high), but the table gives the diagnostics row 200 high
+    (y 856, height 200) and the viewport height 795. The right column is V[a=340, b=*] (top group 340 high), but the table gives properties 520 high (1580, 56, 340, 520) and skin weights 475 high from y
+    581. The 1366x768 override is declared, but the 1920x1080 tree and table cannot both be true, so AC-UI-700.1 (every rectangle equal to section 2 within 0 points) fails for this workspace.
+  severity: high
+  subsystem: UI
+  required_resolution: Correct whichever of the tree or the table is wrong so that they agree at 1920x1080, recompute the affected rectangles, and correct the short-height statement in section 10, which
+    says the diagnostics row is 180 at 1920 wide.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: skeletal-rigging.md tree and its 1920x1080 table recomputed from the tree; the diagnostics and property rows follow from the tree sizes and no table row disagrees with it.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-662
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/errors.md
+  - frontend/application-shell/workspaces-presets.md
+  - frontend/application-shell/commands-queries.md
+  description: The preset limits and error codes for the same operations are defined twice. index.md section 15 allows 32 user presets in total and 8 per workspace, refuses the 33rd with err:workspace.preset_limit_reached,
+    and reserves the names Default and Factory (err:workspace.reserved_preset). workspaces-presets.md allows WORKSPACE_MAX_USER = 64 user workspaces, refuses a 65th with err:workspace.limit_reached, refuses
+    a name equal to a built-in id with err:workspace.name_taken, and also uses err:workspace.not_builtin, builtin_readonly, name_invalid, ratio_out_of_range and invalid_target, none of which errors.md defines.
+    The two sets of err:workspace codes for the same condition differ (preset_name_invalid against name_invalid, for example).
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one limit set and one error-code set for presets, record the decision once in the shell, and make errors.md and the shell's error table list the same codes with the same triggers,
+    surfaces and command owners.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: Decision D-4 in index.md (no separate ADR) fixes presets as shell user workspaces; WORKSPACE_USER_MAX 64 total with no per-workspace limit; errors are the shell codes of errors.md
+    section 1. No preset error codes remain in the workspace area. Changed index.md section 15 and errors.md.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-663
+  documents:
+  - frontend/mockups/index.md
+  - frontend/design-system/color.md
+  - frontend/design-system/index.md
+  description: 'None of the twelve colour values of mockups/index.md section 1 equals a design-system token. Section 1 says they are ''the dark theme values of the design system (../design-system/index.md)'',
+    but design-system/index.md contains no colour values. The values are in color.md section 2.1, which gives app_background #1B1D21 (mockups #1B1C20), panel #22252A (#26272C), text_primary #E6E8EB (#D7D9DE),
+    text_secondary #A3A9B3 (#8A8F9A), accent #3D8BD9 (#4C8DFF), selection_bg #1F4470 (#2B4670), divider #3A404A (#3C3E46), viewport_checker_a #2E3238 and viewport_checker_b #383D45 (mockups #2A2B31 and
+    #33343B), warning #E0A23B (#E0A526) and error #F2766B (#E5534B). AC-UI-781.2 requires equality for each value, so it fails for all twelve, and the mockups do not show the intended final appearance.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Replace the twelve mockup values with the color.md dark-theme tokens they stand for, point mockups/index.md section 1 at color.md rather than index.md, and map the tab strip and
+    title bar value #2D2E34 to a named token or remove it. Then rerun the colour checks of AC-UI-781.1 and AC-UI-781.2 over the twelve SVGs.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'mockups/index.md section 1 rewritten: each chrome role names its color.md section 2.1 token and uses that token value (for example app_background #1B1D21, panel #22252A, text_primary
+    #E6E8EB, accent #3D8BD9). Control fill has no token; the hover value is used and recorded as _interfaces.md section 4 item 5.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-664
+  documents:
+  - frontend/mockups/mcp-activity.svg
+  - frontend/workspaces/mcp-activity.md
+  - frontend/mockups/index.md
+  description: 'The MCP mockup shows a control ''Show secrets: off (***)'' in its filter bar, and callout 2 names it secret display. mcp-activity.md section 6 and REQ-UI-772 say secret arguments are displayed
+    as *** and never in clear text. The workspace has no reveal control, no capability that gates one, and no rule for one. A visible toggle that can reveal secrets is either an unspecified behaviour or
+    a contradiction of REQ-UI-772.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Remove the toggle from the mockup and from callout 2, or specify it fully: its name, the capability that gates it (ADR-0804), the audit record it creates, and the rule that the default
+    is off and not persisted. Add an acceptance criterion for the chosen behaviour.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'mcp-activity.md section 7.1: no reveal control; secret fields shown as *** at any depth; no show-secrets toggle. mcp-activity.svg Show secrets control replaced by a redaction notice
+    (text only). Callout 2 redrawn in mockups/index.md section 3.12.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-665
+  documents:
+  - frontend/mockups/mcp-activity.svg
+  - frontend/mockups/index.md
+  - frontend/workspaces/mcp-activity.md
+  description: 'The MCP mockup arranges tabs that the workspace document does not define: Sessions, Filters, Operations, Branches, Details and Approvals. mcp-activity.md section 2 places agent_sessions,
+    mcp, jobs, log, agent_changes, revision_history, properties, agent_permissions and diagnostics. The promote control sits in a Branches tab in the mockup but in agent_changes in the document. The mockup''s
+    Filters and Details tabs have no panel id. mockups/index.md section 3.12 numbers callouts 3, 7 and 9 against these tabs. AC-UI-770.2 (the golden image matches the SVG) cannot be satisfied by both.'
+  severity: high
+  subsystem: UI
+  required_resolution: Redraw mockups/mcp-activity.svg from the section 2 tree with the registered panel ids and display titles and renumber callouts 3, 5, 7 and 9 to match. Or change section 2 to the mockup's
+    tabs, with their ui:panel ids and rectangles.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: mcp-activity.svg tab labels now match the panels of mcp-activity.md section 2 (Agent sessions, MCP operations, Viewport, Agent changes, Revision history, Properties). Callouts 3,
+    7 and 9 updated in mockups/index.md section 3.12.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-666
+  documents:
+  - frontend/mockups/art-direction.svg
+  - frontend/workspaces/art-direction.md
+  - frontend/mockups/index.md
+  description: The art direction mockup shows an 'Outline width (locked)' control in the tool area and an 'Outline width' property row with the value '1 px (locked)' in Properties. art-direction.md REQ-UI-753
+    says the outline section has no width field, and AC-UI-753.1 requires that no control in that section has a label containing 'width'. Callout 9 in mockups/index.md section 3.10 names the same control
+    as the outline width locked to 1 px. The intended appearance and the acceptance criterion contradict each other.
+  severity: high
+  subsystem: UI
+  required_resolution: Remove the width label and control from the mockup and from callout 9, and show the fixed one-pixel rule as text in the policy row under a name that does not contain 'width'. Or change
+    REQ-UI-753 to allow a read-only display, and state the chosen wording in the document.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'art-direction.md REQ-UI-753: outline policy is read-only text one pixel, fixed. art-direction.svg Outline width (locked) and Outline width rows replaced by Outline policy text. Callout
+    9 updated in mockups/index.md section 3.10.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-667
+  documents:
+  - frontend/workspaces/export-compilation.md
+  description: The unaccepted-source behaviour is contradictory. Section 7.3 says a source that is not accepted 'is included only when the actor holds the export.unaccepted capability', which describes
+    an exclusion. REQ-UI-765 and AC-UI-765.1 say that without the capability, Compile 'emits err:permission.denied for that source and no package', which describes a failure. Under the first reading the
+    compile succeeds without the source. Under the second it fails. The acceptance test fixes the second and the prose describes the first. The walkthrough shows neither.
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one behaviour, state it in the same words in section 7.3 and REQ-UI-765, and state what the manifest, the status bar and the error display show in that case (package absent
+    or package without the source, and which error code is shown).
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'export-compilation.md section 7.3 and REQ-UI-765: an unaccepted source without export.unaccepted is refused with err:permission.denied and no package is produced; with the human
+    session''s inline Confirm it is included with an unaccepted flag in the manifest. Display stated in section 7.3.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-EXP-R1-668
+  documents:
+  - frontend/workspaces/export-compilation.md
+  - export/compile-pipeline.md
+  description: Write atomicity is specified only for the native staging protocol. REQ-UI-764 and the failure path of section 6 rely on a staging folder, verification and a rename into place, and section
+    11 gives only the native method. In the browser the destination is a File System Access handle or a download (section 7.4, REQ-UI-766). Neither gives a directory rename or a rollback of a partly written
+    set of files. The browser write protocol, the rollback guarantee and the status shown when the browser cannot guarantee atomicity are unspecified, although REQ-UI-764 is stated for every host.
+  severity: high
+  subsystem: EXP
+  required_resolution: Specify the browser write protocol in section 11 (for example one archive download, or per-file writes with an explicit partial-failure state and error code), state which REQ-UI-764
+    guarantees hold on each host, and add an acceptance criterion for the browser case. EXP owns the write effect, so the effect contract belongs in export/.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 8, cmd:export.write: the native host keeps the staging-and-rename protocol (atomic). The browser write protocol is specified: the Origin Private
+    File System and File System Access API cannot rename a directory (file move only, MDN and Chromium intent), so the adapter writes each file through createWritable and close, verifies SHA-256 per file,
+    and on failure removes what this command created or reports err:export.write_partial (details written, failed). The result carries atomic (bool); overwrite on the browser is reported as write_partial.
+    Error table section 10 lists err:export.write_partial. export/compile-requirements.md REQ-EXP-003 is restated per host with AC-EXP-003.2 (browser fault injection); TEST-EXP-003 verifies both. The UI
+    section 11 cross-reference and the REQ-UI-764 host statements are raised as DEF-UI-R2-643.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-UI-R1-669
+  documents:
+  - frontend/workspaces/skeletal-rigging.md
+  - frontend/workspaces/errors.md
+  - decisions/ADR-0554.md
+  description: The Keep skin fixed gate covers only Set bind pose. section 6 gates a bind-pose change on a skinned asset, but the rest-edit paths on the same asset are not gated. The 'Rest bone field commit'
+    (cmd:bone.update, section 8) and the bone-head drag (section 6, cmd:bone.update or cmd:node.set_transform) both change a bone's rest transform, which ADR-0554 treats as a rest change on a skinned skeleton.
+    errors.md defines err:workspace.skinned_rest_change as raised when a bind-pose change on a skinned asset is requested without Keep skin fixed. A user can therefore change the rest pose of a skinned
+    asset through Rest edit mode with no gate, and nothing says whether that edit keeps the bind world transforms.
+  severity: high
+  subsystem: UI
+  required_resolution: State which rest-edit commands fall under the Keep skin fixed rule. Apply the same pre-check, error and toggle to them, and state the effect on the bind world transforms when the
+    flag is off (refused) and when it is on (kept, with the flag in the payload). Add acceptance criteria for the rest-edit paths.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'skeletal-rigging.md section 6.1: the Keep skin fixed gate covers every rest-edit path (cmd:rig.set_bind_pose, cmd:bone.update head, tail and roll, cmd:node.set_transform on a bone
+    head) with err:workspace.skinned_rest_change.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-670
+  documents:
+  - frontend/workspaces/physics-experimentation.md
+  - architecture/contracts.md
+  - decisions/ADR-0602.md
+  - decisions/ADR-0604.md
+  description: 'Several physics controls emit commands per host frame or per pointer move: section 8 lists ''sim.apply_force per frame while held'', ''sim.drag_attachment per move'' and ''sim.move_collider
+    per move''. ADR-0602 says the step count is the only time variable and that requests are recorded with the steps, and contracts.md section 8 says simulation advances only through step commands. The
+    workspace does not say how a per-frame or per-move request is converted to a step index. A recording made at one frame rate therefore cannot be replayed reliably at another, and REQ-UI-726 can report
+    divergence for reasons outside the sandbox.'
+  severity: high
+  subsystem: UI
+  required_resolution: Specify that each such request is applied at a stated step index (for example the next step after the request's Tick), that the step index is part of the recorded input, and that
+    a held key or drag emits its requests on the step grid and not per host frame. Add the rule to section 7.1 and to the recording description, and add a replay acceptance criterion run at two frame rates.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'physics-experimentation.md sections 7.4 and 8: held keys, drags and the Push impulse are sampled once per sandbox step boundary, never per host frame or pointer move; requests are
+    pure Effect::Job batches (section 7.1).'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-671
+  documents:
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/geometry-editing.md
+  - frontend/workspaces/scene-composition.md
+  - architecture/contracts.md
+  description: Workspace behaviour depends on wall-clock intervals with no timer or tick mechanism. procedural-synthesis.md section 7 commits a dirty parameter 'after 250 ms without further commits' for
+    auto-evaluate, and geometry-editing.md section 9 commits arrow nudges 'after 500 ms without arrow input'. contracts.md section 8 says periodic behaviour works only through Effect::Timer and Command::Tick,
+    and that scheduling decisions are made by the core from explicit Tick commands. Neither document names the timer request, the tick that closes the debounce, or the state field that holds the pending
+    input. scene-composition.md section 9, by contrast, commits nudges only on the next non-arrow key, so the same interaction has three different commit rules across workspaces.
+  severity: high
+  subsystem: UI
+  required_resolution: For each debounce, state the Timer request, the Tick command that closes it and the state field that holds the pending input. Use one commit rule for arrow nudges across geometry-editing,
+    scene-composition and pixel-edit, or state the difference and its reason.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'scene-composition.md section 9: the arrow nudge commits once after the 500 ms burst timer (Effect::Timer, decision D-5). procedural-synthesis.md section 7: the pending_eval debounce
+    uses Effect::Timer and Command::Tick.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-672
+  documents:
+  - frontend/workspaces/asset-variations.md
+  - decisions/ADR-0256.md
+  description: 'Three variation-set behaviours are unspecified. (1) Section 6 has the transition ''Dirty to Regenerate or auto-generate'', but no auto-generate setting, trigger or delay is defined in sections
+    3, 7 or 8. (2) Materialized marks are not defined for changes that remove them: lowering the count below a materialized index k, changing the base instance, or deleting the set. cmd:variation.update
+    and cmd:variation.delete are listed with one-entry undo and no statement of what happens to materialized instances. (3) Section 7.3 does not cover Materialize on a member that is not yet computed, while
+    section 9 allows it only for computed cells, so the rule for a click on an uncomputed cell is unstated.'
+  severity: high
+  subsystem: UI
+  required_resolution: Define the auto-generate setting (name, default, trigger, and whether it uses Effect::Timer). For each of the three cases, state whether materialized instances and marks are kept,
+    removed or refused, citing the ADR-0256 rule, and add an acceptance criterion for each.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'asset-variations.md: no auto-generate setting; Dirty leads to Regenerate only by user action; section 7.4 marks (outside-count row, delete keeps instances with one undo); section
+    7.6 member overrides through cmd:conflict.*; REQ-UI-689 keeps instances on set changes.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-673
+  documents:
+  - frontend/workspaces/scene-composition.md
+  description: REQ-UI-747 requires that placement, transform, delete and rule edits are reachable by keyboard, but the workspace defines no keyboard placement. section 9 covers only the Q/W/E/R modes, nudging,
+    Delete and tab order. Placement is defined only as a drag from the asset browser (section 6). AC-UI-747.1 tests select, nudge, duplicate and delete, but not placement. A keyboard-only user cannot add
+    an object, so this must requirement cannot be met as written.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Specify keyboard placement: the asset chosen in the browser or hierarchy, the key that starts placement and where the ghost starts, the ghost movement keys, the commit and cancel
+    keys, and the snap rule. Add placement to the walkthrough and to AC-UI-747.1.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'scene-composition.md section 7.4 and section 9: keyboard placement with P, arrow keys in grid steps, Enter commits one cmd:scene.object_add, Escape cancels. AC-UI-747.1 and AC-UI-747.2
+    test it.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-ANI-R1-674
+  documents:
+  - frontend/workspaces/animation.md
+  - decisions/ADR-0657.md
+  - decisions/ADR-0652.md
+  description: 'Playback at the end of a clip is unspecified. Section 3 has a loop toggle and section 7.1 advances the playhead on ticks, but nothing says what happens at the clip end for each loop mode
+    (stop, hold or wrap), how the playhead wraps, whether events fire across a wrap, or whether a wrap counts as a forward crossing. ADR-0657 says events fire per loop cycle for Loop, which the document
+    does not repeat. Also unspecified: the advance for a tick gap much larger than 16 ms (ADR-0657 says late ticks move the playhead further, and the document sets no cap), and playback when the clip is
+    replaced while playing.'
+  severity: high
+  subsystem: ANI
+  required_resolution: 'Add a playback table with one row per loop mode for clip end, playhead wrap, event firing across a wrap, and the late-tick rule with its cap. Cite ADR-0657 and add acceptance criteria
+    for the wrap and for a late tick. [R2 confirm: AC-ANI-015.1 in time.md contradicts the new late-tick cap. One tick of 4000 ms from playhead 0 at speed 1000 advances only 1000 ms under time.md section
+    5.1 and ADR-0668, so the criterion''s advance to 4,000,000 microseconds and its 8 fired events no longer hold (the cap gives 1,000,000 microseconds and 2 events). Rewrite AC-ANI-015.1 with ticks of
+    at most 1000 ms each, or with a sequence of ticks, then reconfirm.]'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: time.md section 5.3 (clip end, wrap and late ticks; ADR-0657, ADR-0668, ADR-0670) is the playback table with one row per loop mode for clip end, playhead wrap, events across a wrap
+    and the late-tick cap, plus rows for a target change while playing (refused with err:anim.playback_busy) and for layer-clip, state-clip or driver edits while playing. time.md AC-ANI-015.1 is rewritten
+    with four ticks of 1000 ms, so the late-tick cap (AC-ANI-014.3) and the wrap list both hold. New acceptance criteria time.md AC-ANI-013.3 (target change refused while playing) and AC-ANI-013.4 (edits
+    keep the playhead). anim-commands.md cmd:anim.play lists err:anim.playback_busy; errors.md defines err:anim.playback_busy. New ADR-0670 records the rule. TEST-ANI-051 verifies AC-ANI-013.3, AC-ANI-013.4,
+    AC-ANI-014.3, AC-ANI-015.1 and AC-ANI-015.3. The frontend workspace document is raised as DEF-UI-R3-442.
+  resolved_by: conv-r3-ani
+  reviewed_by: confirm-r3-ani
+- id: DEF-UI-R1-675
+  documents:
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/asset-variations.md
+  - frontend/workspaces/index.md
+  - requirements/source-brief.md
+  description: Brief section 21 (creature synthesis) requires a user to 'regenerate its anatomy, reconcile the modifications' after manual edits. No workspace provides a conflict or reconciliation surface.
+    None of the twelve documents names a conflict panel, a conflict command or a reconcile action, and the procedural-synthesis walkthrough stops at showing the output. The EDIT conflicts are therefore
+    reachable from no workspace, so this step of a mandatory reference scenario cannot be followed to its end without unspecified interface behaviour (brief section 23).
+  severity: high
+  subsystem: UI
+  required_resolution: 'Name the conflict surface in the workspace that regenerates (procedural-synthesis, and asset-variations for member overrides): the panel id, the list of conflicts, the resolution
+    choices and their commands, the default placement and the keyboard path. Extend the procedural-synthesis walkthrough to cover regenerate, conflict and reconcile, and add an acceptance criterion for
+    it.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'procedural-synthesis.md section 7.1: cmd:conflict.reconcile, keep, discard, reanchor and bake define how manual edits are reconciled after regeneration. Regenerate removed from the
+    workspace (see DEF-680).'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-676
+  documents:
+  - frontend/workspaces/physics-experimentation.md
+  - decisions/ADR-0602.md
+  description: Solver settings are edited live, but their effects are not described. Section 4 says step rate (30 to 1000, default 120) and substeps (1 to 16, default 4) are changed by sim.set_config (session).
+    ADR-0602 says a change of step_rate or substeps rebuilds the simulation at step zero. The workspace does not say so, and does not say whether a change discards a recording. Section 4 also places solver
+    settings among physics.* document commands, so it is unclear whether they are document or session values. The Stale state is used in REQ-UI-723 and in the walkthrough but is missing from the section
+    6 state diagram, and the diagram does not say what Init, Stop or Reset do while Recording.
+  severity: medium
+  subsystem: UI
+  required_resolution: State in section 4 whether step rate and substeps are document or session values, and that a change rebuilds the sandbox at step zero (and whether that discards a recording). Add
+    Stale, Replay and Recording transitions to section 6, including Init, Stop and Reset while recording.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'physics-experimentation.md sections 1 and 4: step rate (30 to 1000, default 120) and substeps (1 to 16, default 4) are sandbox configuration through sim.set_config, which rebuilds
+    at step 0; their effects are the fixed step and the substep count (ADR-0602).'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-677
+  documents:
+  - frontend/workspaces/physics-experimentation.md
+  - architecture/contracts.md
+  description: 'Two execution details are unspecified. In the browser one frame runs at most 8 steps, but the document does not say what happens to steps owed beyond that budget: whether the simulation
+    falls behind the Play clock, drops ticks or catches up, and whether the step count in REQ-UI-727 then depends on frame rate. Natively, section 11 runs steps ''on the sandbox thread'', but contracts.md
+    section 14 defines compute as pure job steps run by a jobs adapter, and a live sandbox that owns session state on its own thread is not a job and is not defined by any contract.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'State the backlog policy in section 7.1 (for example: ticks run in order, no requested step is dropped, and at most 8 run per frame) with an acceptance criterion. State how the sandbox
+    is hosted under contracts.md section 14 (as a job run in batches, or as an effect with a named owner) and who owns the session state.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'physics-experimentation.md: steps owed beyond the 8 per frame browser limit are carried by the play clock to later frames and are not dropped; the criterion states never more than
+    8 per frame.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-678
+  documents:
+  - frontend/workspaces/procedural-synthesis.md
+  - architecture/contracts.md
+  description: The seed dice button sets 'a new seed value through generator.instance_set_seed' with no stated source. contracts.md section 12 allows OS entropy only in a boundary, which turns it into data
+    before it enters the core. The workspace does not say where the new seed is drawn, whether it is derived from a stream, or whether the chosen value is recorded in the undo entry.
+  severity: medium
+  subsystem: UI
+  required_resolution: Specify that the dice draws the seed in the boundary (from OS entropy or from a session counter), passes it as the payload of instance_set_seed, and records it in the one undo entry.
+    Add an acceptance criterion that the core receives the value and never draws it.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'procedural-synthesis.md section 8.1: the seed dice draws from OS entropy only at the workspace boundary, once per press, and writes the value through cmd:generator.instance_set_seed
+    (contracts section 12).'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-679
+  documents:
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/asset-variations.md
+  - frontend/workspaces/art-direction.md
+  description: Job concurrency is unspecified. procedural-synthesis.md section 6 says that a parameter committed while a job runs does not cancel that job, that the old result is discarded later, and that
+    a new job starts. With auto-evaluate the new job starts after 250 ms. Nothing caps the number of jobs in flight, orders them, or says whether a superseded job is cancelled. Under a steady edit stream
+    this queues jobs whose results are never shown, which is a performance hazard. asset-variations and art-direction have the same gap for regenerate and golden regeneration.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Define one job policy for workspace jobs: at most one active job per instance or document, a superseded job is cancelled with cmd:job.cancel when a new one is queued, and a stated
+    queue-depth bound. State the policy once in index.md and refer to it from each document. Confirm r1: no single workspace job policy exists in index.md (at most one active job per instance or document,
+    superseded job cancelled with cmd:job.cancel, stated queue-depth bound); procedural-synthesis.md section 6 says the running job is not cancelled, and asset-variations.md and art-direction.md still state
+    no bound. [R2 confirm: round-2 attempted: Not verified in this pass; left open for the coordinator.]'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'One job policy is stated once in frontend/workspaces/index.md section 18 ("Job policy": one running job and one pending input per target, cmd:job.cancel on supersession, at most
+    one queued request per target, WS_JOBS_IN_FLIGHT_MAX = 4 across targets, unchanged input not issued). frontend/workspaces/procedural-synthesis.md section 6 and section 7, asset-variations.md section
+    7.5 and art-direction.md section 6 (Golden regenerate) refer to it and state no separate rule.'
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R1-680
+  documents:
+  - frontend/workspaces/procedural-synthesis.md
+  description: Three controls have no distinct behaviour. 'Regenerate (evaluate with the current seed)' and Evaluate both map to cmd:generator.evaluate (section 8), with the same undo and no stated difference.
+    The Measure viewport tool (section 3) has no command and no result. Moving a node in the graph editor changes the stored layout of the canvas, but the spec does not say whether a node position is document
+    state (undoable, persisted) or session state, and the event table has no node-move row.
+  severity: medium
+  subsystem: UI
+  required_resolution: Remove Regenerate or define it as a distinct command with its payload. Add a row for Measure (a command, or a session-only tool with its displayed result). State where node positions
+    are stored, with the undo and persistence rule.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'procedural-synthesis.md: the separate Regenerate control is removed. Evaluate is the only evaluate control (cmd:generator.evaluate); Cancel is cmd:job.cancel.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-681
+  documents:
+  - frontend/mockups/index.md
+  - frontend/mockups/pixel-edit.svg
+  - frontend/mockups/animation.svg
+  - frontend/mockups/physics-experimentation.svg
+  - frontend/mockups/mcp-activity.svg
+  - frontend/mockups/procedural-synthesis.svg
+  description: 'Chrome uses colours outside the twelve values that mockups/index.md section 1 says are the only colours in any SVG. Examples: the tool strip rect fill #22232A (pixel-edit, animation, physics-experimentation,
+    mcp-activity), the viewport backdrop #1F2026, the callout numerals #101114 and the control and tab outlines #4C5260 (animation, mcp-activity, procedural-synthesis). This fails the closed-set test of
+    AC-UI-781.1 independently of the token mismatch in DEF-UI-R1-663.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace each chrome colour outside the twelve-value set with one of the twelve values, or add the missing roles to section 1 with their design-system tokens. State in section 1 which
+    role each value takes.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: All chrome in the twelve SVGs recoloured to color.md tokens (mockups/index.md section 1). The tool strip, viewport backdrop and callout numerals use the sunken token; sample artwork
+    is excluded from the rule.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-682
+  documents:
+  - frontend/mockups/index.md
+  - frontend/mockups/pixel-edit.svg
+  - frontend/mockups/procedural-synthesis.svg
+  - frontend/mockups/asset-variations.svg
+  - frontend/mockups/skeletal-rigging.svg
+  - frontend/mockups/material-palette.svg
+  description: 'mockups/index.md section 2 says callout 10 is always the status bar of the workspace. Callout 10 is the status bar in the other mockups but not in these five: pixel editing marks the menu
+    bar Window entry (section 3.1), procedural synthesis the Bake instance action (3.2), asset variations the contact-sheet cell (3.3), skeletal rigging the left column width (3.5) and material and palette
+    the Properties of the selected entry (3.8).'
+  severity: medium
+  subsystem: UI
+  required_resolution: Renumber each of the five mockups so that callout 10 is the status bar and the other callouts keep their subjects, or drop the convention from section 2 and state the change there.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'mockups/index.md sections 2 and 3: callout 10 is the status bar in all twelve SVGs. In pixel-edit, procedural-synthesis, asset-variations, skeletal-rigging and material-palette the
+    displaced callout is renumbered 9 and the status bar callout is 10.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-683
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/skeletal-rigging.md
+  - frontend/workspaces/material-palette.md
+  - frontend/workspaces/export-compilation.md
+  - frontend/workspaces/errors.md
+  description: Modal dialogs are used in three workspaces after index.md section 13 says that no workspace error is shown as a modal dialog. skeletal-rigging.md section 6 says the refusal 'dialog offers
+    enabling Keep skin fixed'. material-palette.md section 7.2 says removal is refused unless the user chooses a remap 'in the dialog'. export-compilation.md section 7.3 asks for confirmation in a 'Compile
+    dialog'. errors.md says the same skinned-rest refusal is 'Inline with a toggle'. The surface for each choice is therefore inconsistent.
+  severity: medium
+  subsystem: UI
+  required_resolution: Decide which of these surfaces are inline and which are modal, add the dialog exceptions and the shell's modal rule to index.md section 13 (or make the surfaces inline), and make
+    the three documents and errors.md state the same surface.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'Modal dialogs removed: skeletal-rigging, material-palette and export-compilation use inline choices (Ask confirmation state, inline Confirm for the unaccepted source, inline Promote
+    reason). Scene and art direction have none.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-684
+  documents:
+  - frontend/workspaces/pixel-edit.md
+  description: 'The tool strip lists 23 buttons, not the 24 that REQ-UI-661, AC-UI-661.1, section 6 (''ToolButton x 24'') and AC-UI-669.1 require. Counting section 3: Move, Rectangle select, Ellipse select,
+    Lasso, Polygon, Magic wand and Select by colour (7); Pencil, Eraser, Brush, Spray, Paint bucket, Gradient, Line, Rectangle shape, Ellipse shape, Blur, Jumble and Eyedropper (12); Slice, Tile draw, Pan
+    and Zoom (4). Tile draw appears only when the active layer is a tilemap, so the strip has a different count depending on the active layer, and the spec does not say whether the button is hidden, disabled
+    or reflows the strip.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Correct the count or add the missing button, specify how the conditional Tile draw button appears (hidden or disabled, and whether it occupies a slot), and restate AC-UI-661.1 and
+    AC-UI-669.1 for both states.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'pixel-edit.md section 3, section 6 and REQ-UI-661 with AC-UI-661.1: Tile draw always occupies its slot after Slice (disabled unless the active layer is a tilemap), so the strip has
+    24 buttons in both states.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-685
+  documents:
+  - frontend/workspaces/pixel-edit.md
+  description: Several input states are unspecified. (1) Arrow keys move the selection (section 9), but there is no rule for an empty selection, or for a paint tool being armed. (2) The state diagram has
+    no Pressing to Committing transition for a press and release with no movement (a single-pixel dot). (3) Space pan, Ctrl+Z and Escape during Stroking are not covered beyond Escape. (4) The walkthrough
+    uses F3 for onion skin and cmd:frame.stop, but F3 does not appear in section 9 and cmd:frame.stop does not appear in section 8.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the empty-selection rule, the single-point transition, the behaviour of Space, Ctrl+Z and Escape during Stroking, the F3 binding (with the keymap reference under ADR-0497), and
+    the frame.stop row in the event table.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'pixel-edit.md section 9 and the AC-UI-662 series: arrow keys with no selection do nothing; with a paint tool armed and no selection the arrows move the cursor only; Space and Ctrl+Z
+    are ignored during Pressing and Stroking.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-686
+  documents:
+  - frontend/workspaces/geometry-editing.md
+  - decisions/ADR-0302.md
+  description: The subdivision count is stated two ways. Section 7.2 and walkthrough step 4 say cmd:geometry.subdivide 'doubles' the triangle count. REQ-UI-696 and its acceptance criterion require 4T triangles
+    after one step, and ADR-0302 uses loop subdivision, where each triangle splits into four.
+  severity: medium
+  subsystem: UI
+  required_resolution: Change 'doubles' in section 7.2 and walkthrough step 4 to 'multiplies the triangle count by four', so that they match REQ-UI-696 and ADR-0302.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'geometry-editing.md section 7: cmd:geometry.subdivide multiplies the triangle count by four per step, matching REQ-UI-696 and AC-UI-696.1.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-687
+  documents:
+  - frontend/workspaces/geometry-editing.md
+  description: Several modes and tools have no behaviour. Section 3 offers select modes vertex, edge, triangle and part, but sections 4 and 7 define only vertex and triangle selection, with no edge or part
+    behaviour. Add triangle, Extrude, box select, the Symmetry X, Y and Z toggles and cmd:geometry.bake_shape have no state diagram, no payload rule and no walkthrough. Move, Rotate and Scale are both gizmo
+    modes in the tool-options bar and separate tools in the tool strip, and G, R and S switch 'gizmo modes' (section 9). The Extrude rule ('the delta from the gizmo drag') does not define the direction
+    of the extrusion or which vertices are created.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define the edge and part selection behaviour, give Add triangle and Extrude their own state diagram and payload rule (direction and created vertices), define the scope of the symmetry
+    toggles, describe bake_shape, and make Move, Rotate and Scale one representation (tool or gizmo mode), not both.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'geometry-editing.md section 4: selection defined for vertex, edge, triangle and part modes; Add triangle state machine, extrude direction and distance rules, symmetry scope and bake_shape
+    defined.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-688
+  documents:
+  - frontend/workspaces/material-palette.md
+  description: Four cases are open. (a) Palette Move (cmd:palette.move, section 8) has no control in sections 3 or 4 and no gesture in section 6. (b) REQ-UI-732 and AC-UI-732.1 require the remap panel to
+    show 256 rows for each index-moving operation, but a palette holds 1 to 256 entries and the panel is not sized to the count. (c) The status bar's contrast check for pattern pairs (section 3) has no
+    metric, threshold or source, and the mockup shows 'contrast pairs ok 12 of 12'. (d) Import (section 7.2) has no failure behaviour for an unreadable file, more than 256 entries or a malformed entry.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a control and gesture for Move or drop it from section 8. Size the remap table to the entry count. Name the contrast metric, threshold and owner, or remove the status item. Define
+    Import's failure behaviour and its error code.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'material-palette.md: Move gesture (cell drag, cmd:palette.move) and keyboard Move in sections 3 and 6; remap choice inline without a dialog; contrast metric WCAG 2.2 at least 3:1
+    in section 7.4; import failures inline in section 7.5.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-689
+  documents:
+  - frontend/workspaces/art-direction.md
+  description: Golden hashes are used as stored state, but the command is marked derived. REQ-UI-755 requires a cancelled regeneration to keep every previous golden hash, and the reference-scene rows show
+    a pass or fail mark against the previous hash. Section 8 gives cmd:artdir.golden_regenerate 'none (derived)' for undo. Either the golden hash is project data, in which case regenerate needs an undo
+    entry and a stated storage location, or it is derived, in which case the pass mark has no reference to compare against after regeneration.
+  severity: medium
+  subsystem: UI
+  required_resolution: State whether the golden hash is authored project data (then give regenerate an undo entry and say where it is stored) or derived (then state the reference that the pass mark compares
+    against). Make REQ-UI-755 and the section 8 row agree.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'art-direction.md sections 6 and 7.5: golden hashes are project data written only by cmd:artdir.golden_regenerate on job completion as one history entry; undo restores them; a cancelled
+    job writes nothing (REQ-UI-755; AC-UI-755.1 and AC-UI-755.2).'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-690
+  documents:
+  - frontend/workspaces/art-direction.md
+  - decisions/ADR-0410.md
+  description: 'The projection panel is named but not specified. Section 4 says it sets ''the axonometric family parameters (ADR-0410, 2:1 dimetric default). Fields are rational: the ground and vertical
+    parameters.'' It does not name the fields, their units, bounds, validation or the error for an invalid value, and no acceptance criterion checks them. ADR-0410 defines the parameter family, but the
+    workspace must list the controls for the surface to be implementable.'
+  severity: medium
+  subsystem: UI
+  required_resolution: List each projection control with its name, type, bounds and default taken from ADR-0410, its validation error code, and an acceptance criterion that a value outside the bounds is
+    refused before a command is built.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'art-direction.md section 4: projection controls named with field, type, bounds and defaults from ADR-0410 (Dimetric2to1 defaults 1, 0.5, -1, 0.5 and vertical 1); invalid values refused
+    with the REN invalid-projection code before a command (AC-UI-752.2).'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-691
+  documents:
+  - frontend/workspaces/mcp-activity.md
+  description: The main task has no state diagram, and the Promote rule is worded two ways. Section 6 contains only types, although the main task of the workspace is Promote. There is no state for an agent
+    that disconnects while its session is shown. Promote enablement is 'target head is an ancestor of the source' in section 3, but 'target head equals expected head and is an ancestor' in section 7.3 and
+    REQ-UI-773. The disabled reason 'target has diverged' is also used for equal-but-not-ancestor and for target-moved-since-shown, which are different situations.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a state diagram for Promote (idle, checking, enabled, disabled with reason, promoting, done) and for host connection (connected, disconnected, paired). Use one enablement rule
+    in both places, and give each disabled reason its own text and error code.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'mcp-activity.md section 7.3: state diagram Disabled(reason), Enabled, Promoting, Promoted, PromoteFailed; one enablement rule (connected, session open, expected head, ancestor, branch.promote
+    capability); section 7.5 host connection states; AC-UI-773.1.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-692
+  documents:
+  - frontend/workspaces/mcp-activity.md
+  - decisions/ADR-0804.md
+  description: Several list and security details are unspecified. args_summary is limited to 200 characters, but the truncation marker and rule are not defined. Secret redaction is defined for top-level
+    fields only, so nested secret values are not covered. The page size is 'the next 100' in REQ-UI-771, but section 7.1 gives no page size. Promote is a branch promotion, which ADR-0804 names as its own
+    capability (branch.promote), but section 7.3 does not say that the workspace action requires it or what happens without it.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define the truncation marker, the redaction of nested values, the page size, and the capability check for Promote and Close citing ADR-0804.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'mcp-activity.md sections 6 and 7.1: args_truncated and the 200-character cut with an ellipsis marker; nested secret redaction at any depth; pages of 100 with a drop marker at 500
+    rows; AC-UI-771.2, AC-UI-772.1 and AC-UI-772.2.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-693
+  documents:
+  - frontend/workspaces/export-compilation.md
+  description: The Ask overwrite policy has no state. Section 7.2 says 'Ask shows the list of existing files and waits', but the section 6 state diagram has no awaiting-confirmation state and no transition
+    for confirm or cancel. The state after an Ask is dismissed, the precondition for Write (a Compiled package for the current request hash), and the behaviour of Write during Compiling are not stated.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add an AwaitingConfirmation state with its confirm and dismiss transitions, state the Write precondition, and state whether Write is disabled or queued during Compiling.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'export-compilation.md section 6: AwaitingConfirmation state with Confirm (to Writing) and Dismiss (to Compiled); Write precondition stated; Write disabled during Compiling; AC-UI-763.3.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-694
+  documents:
+  - frontend/workspaces/animation.md
+  description: Several parameters are undefined. 'Key pose samples the session pose at the playhead for every channel of the target bones' does not say which bones are the targets. The bake tolerance default
+    is 'the value tolerance of the owner' with no number, although contracts.md section 17 item 5 requires every tolerance to be stated. Curve simplify is a job 'for long curves' with no threshold. Left
+    and Right 'step by one key time' does not say whether that is the next key or one frame, while the toolbar says 'key unit'.
+  severity: medium
+  subsystem: UI
+  required_resolution: Name the target bones (the selected bones or the rig's pose targets), give the bake default as a number and say where it is defined, give the simplify threshold as a number, and define
+    Left and Right as either the next key time or one frame.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'animation.md section 6 and the bake section: Key pose covers every bone of the bound skeleton (the pose targets) in one entry; bake defaults are time tolerance 0 us and value tolerance
+    1e-4 in the channel unit, set by this workspace.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-695
+  documents:
+  - frontend/workspaces/index.md
+  description: AC-UI-655.1 requires that 'twelve presses of F6 visit every region present in the workspace exactly once'. That holds only if every workspace has exactly twelve focus regions. The regions
+    present differ by workspace (the bottom dock or the tool strip may be absent or collapsed), and section 18 says a region with nothing focusable is skipped. The count of twelve is therefore not a property
+    of the workspaces, and the criterion cannot be checked for a workspace with a different count.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Restate the criterion as: repeated F6 presses visit each present region once, in the section 18 order, and return to the viewport after N presses, where N is the number of present
+    regions. Give the region count of each workspace in its document.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'index.md section 18 and AC: N presses of F6 visit each region present in the workspace exactly once and return to the viewport, N being the number of present regions. The fixed count
+    of twelve is removed.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-696
+  documents:
+  - frontend/workspaces/index.md
+  - requirements/source-brief.md
+  description: The workspace documents have no accessibility section, although brief section 14 requires accessibility requirements for every significant interface and exact mouse, keyboard, stylus, trackpad
+    and touch behaviour. The workspace area covers focus and keyboard only. There is no statement of accessible names and roles for controls, of focus visibility beyond the focus ring token, of reduced-motion
+    behaviour, or of touch and trackpad behaviour. Stylus pressure appears only in pixel-edit section 11.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a shared accessibility section to index.md covering names and roles, focus visibility with the design-system focus_ring token, the contrast reference, reduced motion, and touch
+    and trackpad rules, plus a per-workspace statement of differences with acceptance criteria.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: Accessibility sections in all twelve workspace documents (section 15 in each) covering names and roles, keyboard, text alternatives and reduced motion; index.md section 18 gives the
+    shared accessibility rules.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-697
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/_interfaces.md
+  - frontend/workspaces/material-palette.md
+  - frontend/workspaces/animation.md
+  - frontend/workspaces/physics-experimentation.md
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/art-direction.md
+  - frontend/workspaces/export-compilation.md
+  - frontend/workspaces/scene-composition.md
+  - frontend/workspaces/pixel-edit.md
+  - frontend/mockups/index.md
+  description: 'The validator reports these identifiers, which the workspace area uses, as undefined: err:palette.index_in_use, err:palette.full, err:anim.already_keyed, err:sim.running, err:generator.parse_error,
+    err:variation.already_materialized, err:artdir.invalid_scale, err:export.unaccepted, err:branch.not_ancestor, cmd:light.create, cmd:light.update, cmd:light.delete and ui:menu.file.export_as. Acceptance
+    criteria such as AC-UI-733.1, AC-UI-674.1 and AC-UI-765.1 assert these codes, so they test codes that have no definition.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Each namespace owner defines its codes and commands in its own documents: RAS for palette, ANI for anim and animstate, PHY for sim, SYN for generator and variation, ART for artdir,
+    EXP for export, PER for branch, REN for light, and the shell for ui:menu.file.export_as. Until then the workspace documents must not cite them. Rerun specval --check --area UI and confirm that no undefined
+    reference remains in these files. Confirm r1: specval --check --area UI still reports undefined references from these files (for example err:palette.index_in_use, err:palette.full, err:anim.already_keyed,
+    err:sim.running, err:generator.parse_error, err:variation.already_materialized, err:artdir.invalid_scale, err:branch.not_ancestor, cmd:light.create, cmd:light.update, cmd:light.delete, ui:menu.file.export_as
+    in frontend/workspaces/_interfaces.md, animation.md, physics-experimentation.md, scene-composition.md, mockups/index.md), and the resolution''s own rule that the workspace documents must not cite them
+    is not met. [R2 confirm: round-2 attempted: Not verified in this pass; left open for the coordinator.]'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'specval --check --area UI reports no undefined reference in frontend/workspaces/ or frontend/mockups/. The codes the deficiency named are either removed or defined by their owners:
+    cmd:light.create, cmd:light.update and cmd:light.delete no longer appear (R9.1 light edits are cmd:scene.object_* and cmd:artdir.set_light; the event table of frontend/workspaces/scene-composition.md
+    and _interfaces.md items 8 and 15); ui:menu.file.export_as is defined in frontend/application-shell/menus-file-edit-view-image-layer-select.md; err:anim.already_keyed is defined in animation/errors.md
+    section 2 (cited by frontend/workspaces/animation.md); err:artdir.field_out_of_range and err:artdir.non_finite replace err:artdir.invalid_scale (art-direction.md); err:sim.running and err:sim.replay_diverged
+    are PHY codes cited by physics-experimentation.md; err:export.unaccepted_source and err:export.destination_exists are EXP codes cited by export-compilation.md.'
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R1-698
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/_interfaces.md
+  - decisions/ADR-0951.md
+  - decisions/ADR-0952.md
+  description: Two decision citations in the consumed-items lists name the wrong ADR. index.md section 5 and _interfaces.md section 1 cite ADR-0951 as 'window chrome', but ADR-0951 records the typography
+    decision (Inter and JetBrains Mono). index.md section 5 cites ADR-0952 as 'menus', but ADR-0952 records the density-mode decision. Menus as static data are ADR-0985. A reader who follows these citations
+    reaches unrelated decisions.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Correct the citations: window chrome to the ADR that application-shell/window-and-chrome.md records, density to ADR-0952, and menus to ADR-0985.'
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: index.md section 5 and _interfaces.md section 1 cite ADR-0984 for window chrome, ADR-0952 for density and ADR-0985 for menus. ADR-0951 (typography) is no longer cited for chrome.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-699
+  documents:
+  - frontend/mockups/material-palette.svg
+  - frontend/workspaces/material-palette.md
+  description: The material and palette mockup is internally inconsistent. Its palette header and status line say the palette has 34 entries ('palette 34 of 256'), yet its remap table shows 'old 40 -> new
+    41 pixels 212' and 'old 41 -> new 42' for entries that a 34-entry palette does not have. The walkthrough's cell 40 example also assumes at least 41 entries. Sample values are illustrative under mockups/index.md
+    section 2, but this sample contradicts the remap rule it illustrates.
+  severity: low
+  subsystem: UI
+  required_resolution: Make the sample palette at least 41 entries, or change the remap sample to indices that exist, and keep the counts consistent across the SVG, the walkthrough and the status line.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: material-palette.svg palette count changed to 43 entries in the header and status line, consistent with the remap rows (old 40 to new 41, old 41 to new 42), which are below 43.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-700
+  documents:
+  - frontend/mockups/index.md
+  - frontend/workspaces/export-compilation.md
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/animation.md
+  - frontend/workspaces/scene-composition.md
+  description: 'Small naming inconsistencies. mockups/index.md says each SVG is named after the workspace id without its prefix (for example pixel_edit), but the files are named with hyphens (pixel-edit.svg).
+    The export mockup labels the selector ''Preset'' and its tab ''Presets'' where export-compilation.md says Profile. The procedural mockup''s callout 7 says ''progress and cost'' where the document says
+    fuel. Several toolbar entries name commands without the cmd: prefix (for example anim.play in animation.md section 3 and scene.object_add in scene-composition.md section 3), which identifiers.md section
+    2.2 does not accept as identifiers.'
+  severity: low
+  subsystem: UI
+  required_resolution: State the file naming actually used in mockups/index.md, use Profile throughout the export mockup, use fuel in the procedural callout, and write each toolbar command as cmd:<namespace>.<verb>.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'mockups/index.md: file names are hyphenated (pixel-edit.svg) and the rule is stated; export mockup labels changed to Profile and Profiles; the fuel term matches the status bar definition
+    in procedural-synthesis.md section 6.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-701
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/pixel-edit.md
+  description: Rectangle tolerances disagree. AC-UI-651.2 accepts 'within 1 point on each edge' for each golden rectangle, while each workspace's AC-x.1 (for example AC-UI-660.1) requires 'within 0 points
+    on every edge' for the same rectangles. Two tolerances on one test leave the pass condition unclear.
+  severity: low
+  subsystem: UI
+  required_resolution: Keep one tolerance, 0 points since the rectangles are integers, state it once in index.md section 11, and have each acceptance criterion refer to it.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: index.md AC-UI-651.2 tolerance is 0 points on every edge, matching the 0-point AC-UI-x.1 tests of each workspace document.
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-702
+  documents:
+  - frontend/workspaces/physics-experimentation.md
+  description: The keyboard push rule has no direction and uses a term that is not defined. Section 9 says 'Arrow keys with a body selected in Push mode apply a fixed impulse of 0.1 N·s per press', but
+    Push is a tool in the tool strip (section 3), not a mode. The impulse direction for each arrow key (world X and Z, or the view plane) is not given.
+  severity: low
+  subsystem: UI
+  required_resolution: Name the tool or mode once, map each arrow key to a direction in the world frame of contracts.md section 7.2, and state that the impulse is applied on the step grid (see DEF-UI-R1-670).
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'physics-experimentation.md section 9: Push arrows have fixed directions (Left -X, Right +X, Up -Z, Down +Z) and a fixed impulse of 0.1 N s per press; Push is a tool in the tool strip
+    and the arrows apply it while the tool is armed.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces
+- id: DEF-UI-R1-703
+  documents:
+  - frontend/workspaces/scene-composition.md
+  description: AC-UI-745.1 compares a canonical render 'with each depth band selected' against a render 'with no band selected'. Depth band selection is a viewport display setting and is not an input to
+    the canonical render (section 7.3 says canonical output is unchanged), so the test passes by construction and does not check that the depth view leaves a canonical export unchanged.
+  severity: low
+  subsystem: UI
+  required_resolution: State the test as an export or canonical render request produced before and after the view change, compared byte for byte with its request hash, rather than a render chosen by viewport
+    state.
+  raised_by: review-r1-ui-workspaces
+  status: resolved
+  resolution_evidence: 'scene-composition.md AC-UI-745.1: compares the canonical export or render request hash and the output bytes before and after the depth band and LOD view change; the depth band is
+    a display setting, so the request hash is the comparison key.'
+  resolved_by: fix-r1-ui-workspaces
+  reviewed_by: confirm-r1-ui-workspaces

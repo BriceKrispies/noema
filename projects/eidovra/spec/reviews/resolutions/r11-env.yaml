@@ -1,0 +1,131 @@
+- id: DEF-ENV-R11-380
+  documents: [environments/model-scene.md, environments/spatial-lod.md, environments/queries.md, environments/scatter-set.md]
+  description: >-
+    Scatter members are required in every instance set and visible set, but the functions that compute them have no way to obtain them. model-scene.md section 3 (type:InstanceSet, Construction) states that `fn instance_sets(scene: &Scene, view: &ViewSpec, band: &SmolStr) -> Vec<InstanceSet>` is "the only signature of this function". spatial-lod.md section 1 says the SpatialIndex is "Derived value, rebuilt from the scene", yet its scatter cells are "inserted per tile from the final-stage results", and spatial-lod.md section 5.1 calls `index(scene)`, which is defined nowhere. A final-stage placement exists only after scatter.md section 4.7 feature admission, which takes the ArtDirection (`art.pixels_per_metre`, `art.detail`), and it needs the derived tile results. Neither `instance_sets`, `visible_instances(index, view, bands, policy)`, `spatial_build`, nor the `qry:scene.visible` and `qry:scene.instance_sets` parameters in queries.md carry the art direction or the tile results. queries.md gives `qry:scene.instance_sets` a Result of `Vec<InstanceSet>` with no QueryOutcome wrapper and no Pending case, and the Query rules state Pending only generically. An implementer cannot derive the member set that AC-ENV-073.1 (brute-force visible set) and REQ-ENV-074 require from the stated signatures, and cannot decide what an instance-set query returns when a tile result is absent from the derived store.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    State the complete input list of spatial_build, visible_instances, instance_sets and the two queries, including the effective ArtDirection and how the final-stage placements are obtained (computed by scatter_set, or read by key from the derived store). Give instance_sets and qry:scene.visible a defined Pending or error behaviour for absent tile results, wrapped in QueryOutcome as queries.md defines it, and name the errors returned. Correct the statement that the index is rebuilt from the scene alone. Add the matching acceptance criterion or test naming those inputs.
+  raised_by: final-r11-env
+  status: open
+  resolution_evidence: "spatial-lod.md section 1 (SpatialIndex gains placed and PlacedObject; section 1.2 spatial_build(scene, art, finals) with its complete inputs; section 1.3 FinalTiles and final_tiles, which returns Pending with the first missing tile request; the index is no longer rebuilt from the scene alone); spatial-lod.md section 5.1 instance_sets(scene, art, finals, view, band) returning Result of Vec InstanceSet; model-scene.md section 3 InstanceSet construction; queries.md qry:scene.visible and qry:scene.instance_sets return QueryOutcome with Pending and the error codes named; scatter.md section 4 inputs point to incremental.md section 4.1."
+  resolved_by: fixer-r11-env
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-env. Verified fixed: instance_sets and qry:scene.visible are QueryOutcome with Pending and error codes; the index is no longer rebuilt from the scene alone (spatial_build takes scene, art, finals). Still open: (1) qry:scene.visible in queries.md says the index is built by spatial_build from final_tiles but never states the effective ArtDirection that spatial_build and final_tiles(scene, art, store) require, although the required resolution asks for the effective ArtDirection of both queries. (2) No acceptance criterion or test names the inputs of spatial_build, instance_sets or qry:scene.visible or checks their Pending and error behaviour: AC-ENV-073.1, TEST-ENV-031 and TEST-ENV-034 do not name them, and TEST-ENV-117 covers only final_tiles. (3) Same class, not named in the defect: queries.md qry:scene.inspect_object, qry:scatter.preview_tile and qry:scatter.override_status state Pending but their Result is unwrapped (ObjectInspection, TileResult, Vec), not QueryOutcome as queries.md defines it.
+- id: DEF-ENV-R11-381
+  documents: [environments/scatter.md, environments/incremental.md, environments/queries.md, architecture/effects-jobs.md]
+  description: >-
+    The ScatterTile job has no defined input, although every ScatterTile result depends on one. architecture/effects-jobs.md section 3.2 lists `ScatterTile` with owner ENV, and architecture/_interfaces.md asks ENV for "JobKind::ScatterTile and JobKind::TerrainBuild input and output bytes". ENV defines the TerrainBuild input (`pub struct TerrainBuildInput { pub terrain: Terrain, pub grid: HeightField }`, model-terrain-biome.md section 6.1) but no ScatterTile input type, nor its canonical bytes. scatter.md section 4 lists the inputs of `scatter_tile(rule, tile, scene, art)` as the rule, seed, rectangle, terrain, grid, climate, biomes and art direction. Section 4.6 requires the Final stage to read the accepted sets of the eight neighbours, which are the outputs of other tile jobs, yet no input carries them (by value or by ContentHash) and no dependency order between the Accepted and Final requests is stated. Without this, a Pending result from qry:scatter.preview_tile (queries.md) or a RegenPlan cannot be turned into a JobRequest (JobRequest.input is a JobInput, effects-jobs.md section 2), so the scatter pipeline cannot be built as specified.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Define ScatterTile's input type per stage (Candidates, Accepted, Final) with its canonical encoding and its ContentHash, including the scatter inputs above and, for the Final stage, the neighbour Accepted results or their hashes. State the order in which the stage jobs are requested and how a Pending query names them. Name the output type of each stage by the TileResult of incremental.md section 4 and align scatter.md section 3, which currently names a different type, TileRuleResult. Add the job-input layout to the byte-layout section of incremental.md, and give the acceptance criterion or test that checks the encoding.
+  raised_by: final-r11-env
+  status: resolved
+  resolution_evidence: "incremental.md section 4.1 ScatterTile job input: enum ScatterTileInput with Candidates, Accepted and Final variants, AcceptedRuleFields, FinalRuleFields, NeighbourAccepted and FeatureAdmissionInput; the canonical bytes are the job input and the TileKey hash; request order Candidates, Accepted, Final with Pending naming the first missing request; incremental.md section 9 gains the Final input layout row; scatter.md section 3 TileRuleResult replaced by TileResult (incremental section 4); tests.md TEST-ENV-117 extended with the encoding and request-order check."
+  resolved_by: fixer-r11-env
+  reviewed_by: verify-r11-env
+- id: DEF-ENV-R11-382
+  documents: [environments/model-terrain-biome.md, environments/model-scene.md, environments/queries.md, environments/commands-terrain-biome.md]
+  description: >-
+    The grid of a generated terrain has no defined producer, and the two places that describe it contradict each other. model-terrain-biome.md section 2 (TerrainSource::Generated comment) says "The grid is a derived value (derived store, built by `JobKind::TerrainBuild`)". Section 6.1 defines `TerrainBuildInput { terrain, grid: HeightField }` as the input of that job and describes the job as turning "a Terrain into the sample tables" with "the heights (already a grid)". A job whose input contains the grid cannot be the job that builds it. model-scene.md (ObjectContent::Generated) says "ENV never evaluates the generator; it reads the instance's output through SYN queries", and no SYN query or job named in ENV yields a HeightField for a generated terrain. queries.md (qry:terrain.sample and qry:biome.evaluate) returns Pending "with the TerrainBuild request of the terrain when ... its derived grid is absent", which cannot be formed because the request's input grid is the value that is absent. AC-ENV-022.1 (ENV grid equal to the GRM HeightGrid sample for sample) therefore has no producing path, so the Generated terrain source cannot be built from the specification.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Name the producer of the Generated grid (the SYN generator-evaluation output read through a named SYN query or job, with its Pending behaviour), and state the job chain for a Generated terrain: producer first, then TerrainBuild with the grid as input. Correct the sentence of model-terrain-biome.md section 1 that says TerrainBuild builds the grid, and align the Pending wording in queries.md and the input description in section 6.1. Name the acceptance criterion or test that exercises the chain.
+  raised_by: final-r11-env
+  status: resolved
+  resolution_evidence: "model-terrain-biome.md section 2 (TerrainSource::Generated: the grid is the SYN generator output read by qry:generator.output, not stored and not a TerrainBuild output), section 3.1 (biome_at comment and Generated rule), section 6.1 (TerrainBuild takes Terrain and grid; job chain cmd:generator.evaluate, qry:generator.output, then TerrainBuild); queries.md qry:terrain.sample and qry:biome.evaluate (Pending only for an absent TerrainBuild result; err:generator.output_not_available and err:generator.instance_not_found added); requirements-terrain-biome.md AC-ENV-030.2 and its statement; tests.md TEST-ENV-116 method covers the three-way chain."
+  resolved_by: fixer-r11-env
+  reviewed_by: verify-r11-env
+- id: DEF-ENV-R11-383
+  documents: [environments/spatial-lod.md, environments/model-scene.md, environments/queries.md, environments/requirements-model.md]
+  description: >-
+    The instance transform of an authored ground-snapped object contradicts the effective-height rule. model-scene.md section 3 (Effective height of a ground-snapped object) states that the effective height is "evaluated when instance sets and spatial cells are built", and REQ-ENV-013 says a terrain change "changes its instance set". queries.md (qry:scene.inspect_object) gives the effective transform with "translation.y is the effective height". spatial-lod.md section 5.1 instead states "The transform of an authored object is its `transform`", which is the stored translation.y. A renderer built from section 5.1 would draw every ground-snapped object at its stored height, while AC-ENV-013.1 and AC-ENV-013.2 require the effective height in the instance sets, and section 1.1 of the same file uses the effective height for bounds. The two statements produce different canonical pixels for the same scene.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Rewrite spatial-lod.md section 5.1 so that an authored instance transform is the object transform with translation.y replaced by the effective height of model-scene.md (for ground_snap true with a covering terrain, otherwise the stored value), and say that the same value is used for instance sets, bounds and the transform in qry:scene.inspect_object. Name the acceptance criterion that compares an instance transform with the effective height bit for bit.
+  raised_by: final-r11-env
+  status: resolved
+  resolution_evidence: "spatial-lod.md section 5.1 (an authored instance transform is its transform with translation.y replaced by effective_height, the same value used for bounds and for qry:scene.inspect_object; members are grounded); spatial-lod.md section 1.2 (placed carries the effective height); requirements-model.md AC-ENV-013.1 criterion extended to every instance transform, bit for bit."
+  resolved_by: fixer-r11-env
+  reviewed_by: verify-r11-env
+- id: DEF-ENV-R11-384
+  documents: [environments/tests.md, environments/requirements-incremental.md, environments/scatter.md, implementation/dependency-edges.md, verification/test-data.md]
+  description: >-
+    The frozen expected value of the member-fingerprint conformance check is not produced by any scheduled gate, so AC-ENV-064.4 cannot be verified from the specification. requirements-incremental.md AC-ENV-064.4 requires the fingerprint to equal `<V-ENV-FINGERPRINT>` for the fixed inputs, and tests.md TEST-ENV-119 says the value is written by `conformance vectors env-fingerprint` into `vectors/env-fingerprint.tsv`, "verification/test-data.md §1". rulings-r1 R13.1 requires that generating and freezing each vector be part of the completion gate of the work package that implements the producing function, and that the implementation dependency graph list it there. implementation/dependency-edges.md section "Generated vectors in the gates (rulings-r1 R13.1)" lists only `vectors/limb-hashes.tsv` and `vectors/token-digest.tsv`. verification/test-data.md section 1 (Data locations, which AC-VER-012.1 requires to list every data file) does not list `vectors/env-fingerprint.tsv` either. The fingerprint is therefore a placeholder with no producing work package and no gate.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Add a row for `vectors/env-fingerprint.tsv` (producing command `conformance vectors env-fingerprint`, producing function the MemberFingerprint of scatter.md section 6.1) to the generated-vectors table of implementation/dependency-edges.md, under the work package that implements the fingerprint, and list the file in verification/test-data.md section 1. Correct the reference in TEST-ENV-119 so that it points to the list where the file is defined.
+  raised_by: final-r11-env
+  status: open
+  resolution_evidence: "ENV side: tests.md TEST-ENV-119 now names the generated-vectors table of implementation/dependency-edges.md as the list that records the generation of vectors/env-fingerprint.tsv, instead of verification/test-data.md section 1. The two rows that must hold the file are outside environments/ and are raised as DEF-IMPL-R11-840 and DEF-VER-R11-841. Status stays open until they land."
+  resolved_by: fixer-r11-env
+  reviewed_by: ""
+- id: DEF-ENV-R7-391
+  status: resolved
+  resolution_evidence: "scatter.md section 6.1 gives the exact 24-byte material M (LE64 of nz(x), LE64 of nz(z), LE64 of the instance seed), the context string and the -0.0 rule; tests.md TEST-ENV-119 names the vector <V-ENV-FINGERPRINT>, its file and its generating command under rulings-r1 R13.1."
+  resolved_by: fixer-r11-env
+  reviewed_by: verify-r11-env
+- id: DEF-ENV-R7-840
+  status: resolved
+  resolution_evidence: "Per rulings-r1 R13.1 the 16-byte output is a computed vector and is not hand-written: tests.md TEST-ENV-119 names <V-ENV-FINGERPRINT>, the file vectors/env-fingerprint.tsv and the command conformance vectors env-fingerprint, and scatter.md section 6.1 gives the inputs. The generation row is raised as DEF-IMPL-R11-840."
+  resolved_by: fixer-r11-env
+  reviewed_by: verify-r11-env
+- id: DEF-ENV-R8-319
+  status: resolved
+  resolution_evidence: "interaction-physics.md section 1.1 and the Trigger volumes row of its section 6 name cmd:scene.report_triggers as the only emitter of evt:scene.trigger_entered; the PHY sandbox supplies TriggerEntry entries and emits no scene event (verified unchanged in this round)."
+  resolved_by: fixer-r11-env
+  reviewed_by: verify-r11-env
+- id: DEF-ENV-R8-375
+  status: resolved
+  resolution_evidence: "ENV half: interaction-physics.md section 5 maps dims to samples minus one, cell_size to the sample spacing, origin to the minimum corner, so dims times cell_size equals the grid extent. PHY half: DEF-PHY-R9-510 resolved in reviews/resolutions/r10-phy.yaml (physics/forces-fields.md section 5.1, Cell convention, cell centres)."
+  resolved_by: fixer-r11-env
+  reviewed_by: verify-r11-env
+- id: DEF-IMPL-R11-840
+  documents: [implementation/dependency-edges.md, environments/tests.md]
+  description: >-
+    The generated-vectors table of implementation/dependency-edges.md lists vectors/limb-hashes.tsv and vectors/token-digest.tsv only.
+    vectors/env-fingerprint.tsv, read by TEST-ENV-119 and produced by the command conformance vectors env-fingerprint from the MemberFingerprint of
+    scatter.md section 6.1, has no row, so it has no producing work package and no completion gate (rulings-r1 R13.1).
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Add a row for vectors/env-fingerprint.tsv with its producing command and producing function under the work package that implements
+    MemberFingerprint, and put the generation in that work package completion gate.
+  raised_by: fixer-r11-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R11-841
+  documents: [verification/test-data.md, environments/tests.md]
+  description: >-
+    verification/test-data.md section 1 (data locations, which AC-VER-012.1 requires to list every data file) does not list
+    vectors/env-fingerprint.tsv, which TEST-ENV-119 reads.
+  severity: medium
+  subsystem: VER
+  required_resolution: >-
+    List vectors/env-fingerprint.tsv in section 1 with its producing command and the test that reads it.
+  raised_by: fixer-r11-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-842
+  documents: [implementation/work-packages-2.md, environments/tests.md]
+  description: >-
+    The validator reports under AC-VER-023.5 (work-packages-2.md line 11) that TEST-ENV-127 verifies AC-ENV-006.2 of WP-17,
+    but TEST-ENV-127 is not in WP-17 completion gate. The error predates round 11 and is not in environments/.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add TEST-ENV-127 to step 3 of the completion gate of WP-17, or move the test to the work package that owns it.
+  raised_by: fixer-r11-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,131 @@
+- id: DEF-SEC-R2-670
+  status: resolved
+  resolution_evidence: |-
+    spec/security/filesystem-scope.md REQ-SEC-015: Statement carries the one exception (the user-named output path of a cli run, automation/cli.md section 9), with the rules that still apply (atomic, no link at the final component, reserved names refused, ExportWritten with the path class) and the statement that no other actor, including sdk, has it. New AC-SEC-015.5 (CLI exception, cites the rule of AC-AUTO-011.3; refusal with err:permission.path_refused for links and reserved names; ExportWritten path class). spec/security/threat-model.md TH-20 amended to name the cli exception and REQ-SEC-015 (AC-SEC-015.5). spec/security/tests.md TEST-SEC-078 (Verifies AC-SEC-015.5) and the REQ-SEC-015 coverage row. spec/security/filesystem-scope.md section 5 cites TEST-SEC-078.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-673
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 1 item 5: query takes QueryEnvelope { actor, request } and calls authorize_query inside the core (rulings-r1 R2.2, ADR-1018); the host edge may refuse early only with the same decision, citing MCP tool-generation.md section 5 step 8. spec/security/capabilities.md section 7 restated the same way. spec/security/capability-requirements.md REQ-SEC-006 Statement restated (core call; edge early refusal with the same decision; tool-generation.md section 5 step 8 cross-reference).
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-735
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 4.2: cmd:branch.merge row states that a merge writes the destination branch, Write(branch) (the namespace right, PER diff-merge.md section 9) and BranchMerge are both checked on the destination, whose target resolution (section 4.3) must lie inside the grant scope (ADR-1017). The confirmed row states that only Host and Human actors may set confirmed, that an Agent setting it is refused whatever it holds (grants.md G10), and names the registry. spec/security/grants.md section 2 new rule G10 and section 4 authorize step 2 (agent envelope with confirmed = true refused with err:permission.denied). Record in spec/decisions/ADR-1019.md (decision items 3 and 4).
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-969
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 3.1: after the connection table, SdkRun is the connection of the eidovra-sdk crate (AUTO, architecture/crate-graph.md) with the CLI credential, CliVerified is the CLI run, and the eidovra-bench tool crate is not a connection (submits no envelope, holds no capability, its clock read is outside transition, authorize and every capability check); host.clock stays Host-only; cli and sdk hold no host.* capability. spec/security/index.md section 7 interface row for eidovra-sdk and eidovra-bench. spec/security/grants.md section 7 new AC-SEC-004.4 (benchmark crate is not a connection; static-analysis). spec/security/tests.md TEST-SEC-079 (Verifies AC-SEC-004.4) and REQ-SEC-004 coverage row.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-820
+  status: resolved
+  resolution_evidence: |-
+    spec/security/untrusted-input.md section 1: new rows U15 to U20 (the six format readers BMP, TGA, ICO, JPEG, PCX, FLI and FLC, entry points as other-formats.md sections 3.1 to 5) and U21 (JSON-RPC frames of the MCP stdio transport, entry point of fuzz_mcp_frame, fuzzing.md section 2.2). spec/security/untrusted-input.md section 4 intro: names the target list of verification/fuzzing.md section 2; the sanitizer is AddressSanitizer (fuzzing.md section 10); the undefined-behaviour sanitizer claim removed, with the reference to fuzzing.md section 10 and rule P1. The section 4 table names the 23 decoder targets of fuzzing.md section 2.1 and fuzz_mcp_frame with the same names and the oracle text of fuzzing.md (entry point column added). Count changed from 17 to 24 in the table note and in AC-SEC-023.1.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-ARCH-R2-106
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 7: names eidovra-core module authz for authorize, authorize_query and required_permissions (ADR-0130), and keeps the data types (Capability, CapabilityGrant, Permission, PermissionState) in eidovra-security (rulings-r1 R1.1).
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-ARCH-R2-108
+  status: resolved
+  resolution_evidence: |-
+    spec/security/audit-and-secrets.md section 2.1 (type:SecurityAuditRecord, type:AuditPayload, type:SecurityEvent are the defined record types, unchanged) and the new paragraph "Write key": the record is written with Effect::Store as StoreRequest::AppendAudit { record: SecurityAuditRecord } to StoreLocation::Audit (the audit directory of rule A1), synchronously (A5), before the new state is stored (runtime.md section 2, rule R3a; A7). The request and location variants belong to PER and are raised as DEF-PER-R3-580.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-671
+  status: resolved
+  resolution_evidence: |-
+    Already in the text before this round: no file of spec/security/ names cmd:agent.audit_append (grep), capabilities.md section 4.2 has no command row for it, and spec/security/_interfaces.md states there is no audit-append command (ADR-0810, ADR-1018). The host audit write is now defined as the Effect::Store write key of spec/security/audit-and-secrets.md section 2.1 (Write key). HostAudit is kept as the reserved Host-only capability of capabilities.md section 2 (ADR-1017). The residual reference in spec/decisions/ADR-1018.md line 10 is outside this area's write scope and is raised as DEF-SEC-R3-582.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-672
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 2, type:Namespace: syntax [a-z][a-z0-9]{0,31} (no underscore), citing MCP-LINT-001 (spec/mcp/tool-generation.md) and rulings-r1 R7.1 and ADR-0800; Namespace::new refuses an underscore or any other non-matching text with err:permission.invalid_name.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-674
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 4.2 (cmd:agent.open row) and section 9 (author note): an agent with Write(agent) may close its own session; opening is restricted at the MCP layer to the bootstrap actor (ADR-0814, REQ-MCP-042); the core rule G8 still bounds any open that reaches transition. spec/decisions/ADR-1019.md (new, status accepted) records the SEC side of the narrowing and leaves ADR-1002 unchanged. AC-SEC-005.2 and AC-SEC-006.1 stay as written: both are core checks and remain consistent.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-857
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 9, new bullet "UI grants": read grants Read(ui), Read(workspace), Read(panel), Read(viewport), Read(selection), Read(prefs); write grants Write(ui), Write(workspace), Write(panel), Write(viewport), Write(selection), Write(prefs); held by Host and Human as base rights; author holds all twelve, reviewer the six reads, exporter as author, bridge as author minus Write(agent). Cited for frontend/application-shell/commands-queries.md section 5 (the UI area must add the citation: DEF-UI-R3-583).
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-SEC-R2-460
+  status: resolved
+  resolution_evidence: |-
+    spec/security/untrusted-input.md rule P9: a skip is allowed when the chunk does not change the output, or changes it only as a warned, reported loss; a reported loss is a skip (counted in the import report, with its warning), not a refusal; the closed classification is editor/pixel-editor/formats/png-gif.md section 2.3 (PNG) and png-gif.md section 4.4 (GIF), and the chunks refused there (cICP, mDCv, cLLi, sTER) are refused under this rule.
+  resolved_by: conv-r3-sec
+  reviewed_by: confirm-r3-sec
+- id: DEF-PER-R3-580
+  documents: [spec/persistence/store-api.md, spec/security/audit-and-secrets.md]
+  description: The security audit chain is written with Effect::Store (runtime.md section 2, rule R3a), but StoreRequest has no variant for an audit append and StoreLocation has no audit location, so the write named in audit-and-secrets.md section 2.1 (Write key) has no PER definition.
+  severity: medium
+  subsystem: PER
+  required_resolution: |-
+    Add the variant StoreRequest::AppendAudit with the field record of type SecurityAuditRecord, and the location
+    StoreLocation::Audit (the private audit directory of audit-and-secrets.md rule A1, not a project store), to
+    persistence/store-api.md. Give the result (the record hash or an error), a StorePurpose for it, and the statement that an
+    audit append is never part of an undo group. Name the variants in the owner's Rust block.
+  raised_by: conv-r3-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-581
+  documents: [spec/verification/fuzzing.md]
+  description: fuzzing.md section 2.1 says rows 1 to 17 are the entry points of SEC section 1 (U1 to U14), and section 2.2 asks SEC to register the stdio frame. SEC now registers U15 to U20 (format readers) and U21 (stdio frame, fuzz_mcp_frame), so the row count and the U-range statement are out of date.
+  severity: low
+  subsystem: VER
+  required_resolution: Update the paragraph after the section 2.1 table to name U1 to U21 of spec/security/untrusted-input.md section 1 (rows 18 to 23 are U15 to U20), and change the section 2.2 sentence on fuzz_mcp_frame to state that SEC registers it as U21. The target count (29) does not change.
+  raised_by: conv-r3-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R3-582
+  documents: [spec/decisions/ADR-1018.md, spec/decisions/README.md, spec/decisions/ADR-1019.md]
+  description: ADR-1018 line 10 names cmd:agent.audit_append, which no owner defines (ADR-0810 has the host write audit entries). The validator reports it as an undefined reference. ADR-1019 is accepted but has no row in decisions/README.md, which lists every ADR. Both files are in spec/decisions/, which the security area may not write.
+  severity: medium
+  subsystem: SEC
+  required_resolution: In ADR-1018 replace the reference to cmd:agent.audit_append with the host audit write of ADR-0810 and audit-and-secrets.md section 2.1 (Write key). Add a row for ADR-1019 (Agent opens are narrowed at the MCP layer, closes stay with the agent, and confirmation is a trust rule) to decisions/README.md. Run the validator; it must report no error in ADR-1018.
+  raised_by: conv-r3-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-583
+  documents: [spec/frontend/application-shell/commands-queries.md, spec/security/capabilities.md]
+  description: The shell's queries (qry:ui.*, qry:workspace.*, qry:panel.list, qry:prefs.get) and commands need read and write grants that spec/security/capabilities.md section 9 now names (UI grants). commands-queries.md section 5 does not cite them yet.
+  severity: low
+  subsystem: UI
+  required_resolution: In frontend/application-shell/commands-queries.md section 5, cite capabilities.md section 9 (UI grants) for each shell query's Read grant and each shell command's Write grant, and state which profiles hold them.
+  raised_by: conv-r3-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-AUTO-R3-584
+  documents: [spec/automation/cli.md, spec/security/filesystem-scope.md]
+  description: automation/cli.md section 9 cites a rule that needed SEC's amendment of REQ-SEC-015 and TH-20. That amendment and the criterion it cites (AC-SEC-015.5) now exist, but cli.md does not cite the SEC criterion.
+  severity: low
+  subsystem: AUTO
+  required_resolution: In automation/cli.md section 9, cite AC-SEC-015.5 (spec/security/filesystem-scope.md) as the SEC side of the CLI exception, and replace the "needs SEC's amendment" wording with the citation.
+  raised_by: conv-r3-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

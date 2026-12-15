@@ -1,0 +1,167 @@
+- id: DEF-VER-R2-858
+  status: open
+  confirm_note: "Still missing: no negative fixture set exists (tools/fixtures is absent), and tools/specval.py has no fragment check for the eff and term heading forms or for the type Result field position named in validator-fixtures.md section 2 (its position regex covers Satisfies, Verifies, Errors, Requirements, Depends on, Surfaces only). Tool work is DEF-IMPL-R9-616 (open). Also validator-fixtures.md section 2 puts a Verifies field on a requirement, which identifiers.md section 4 does not list for REQ, contrary to its own rule."
+  resolution_evidence: >-
+    AC-VER-023.1 is implemented in tools/specval.py (fragment check, committed tree reports zero). Fixtures: verification/validator-fixtures.md section 2 specifies all 24. Fixture reading and the eff and term heading forms of the tool are raised to IMPL as DEF-IMPL-R9-616.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R6-346
+  status: open
+  confirm_note: "Still missing: no vector files exist (no vectors directory; verification/test-data.md section 1 only describes them), and synthesis/instances-and-versioning.md section 9.1 still carries the bracketed stand-ins for V-LIMB-SEM and V-LIMB-GRAPH. The run is DEF-IMPL-R9-617 (open)."
+  resolution_evidence: >-
+    The VER side is complete and unchanged this round: verification/test-data.md section 1 specifies vectors/token-digest.tsv and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH from the corrected synthesis/instances-and-versioning.md section 9 source), their generating commands, provenance and manifest rule. The 64-character values exist only after a run of the conformance harness, which no document author may run; the run is raised as a coordinator step to IMPL as DEF-IMPL-R9-617.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R7-990
+  status: open
+  confirm_note: "Still missing: tools/specval.py has no plan integrity check; no code implements the seven steps of TEST-IMPL-001 (AC-VER-023.5) and no seven-fixture set exists. Owner work is DEF-IMPL-R9-616 (open)."
+  resolution_evidence: >-
+    The VER side is complete: AC-VER-023.5 in verification/traceability.md, TEST-VER-069 in verification/tests.md and verification/validator-fixtures.md section 6 (seven fixtures). The seven steps in tools/specval.py and the Method sentence of TEST-IMPL-001 are raised to IMPL as DEF-IMPL-R9-616.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R8-320
+  status: open
+  confirm_note: "Still missing: tools/specval.py implements none of AC-VER-023.4 (restated) or AC-VER-023.5, only a global duplicate check for AC-VER-023.2, and no negative fixture sets exist. Owner work is DEF-IMPL-R9-616 (open)."
+  resolution_evidence: >-
+    The VER side is complete: REQ-VER-023 and AC-VER-023.1 to AC-VER-023.5 in verification/traceability.md, TEST-VER-069 in verification/tests.md and the fixture sets of verification/validator-fixtures.md sections 2 to 6. AC-VER-023.4 is restated per ruling R12.1 (dangling Errors codes and orphaned err: codes; no Returned-by column) in traceability.md, validator-fixtures.md section 5 and TEST-VER-069. The code for AC-VER-023.2, the restated AC-VER-023.4, AC-VER-023.5 and the fixture runner is in tools/specval.py, outside the VER write set; raised to IMPL as DEF-IMPL-R9-616.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-370
+  status: open
+  confirm_note: "Still missing: the area-scoped cross-area check does not run. In tools/specval.py main() the --area filter keeps only errors starting with the owner path or containing -AREA-, so the 'defined N times' report for a type defined in two areas is dropped for both areas. No two-area Pattern fixture exists (tools/fixtures absent). Owner work is DEF-IMPL-R9-616 (open)."
+  resolution_evidence: >-
+    AC-VER-023.2 in verification/traceability.md, TEST-VER-069 in verification/tests.md and verification/validator-fixtures.md section 3 (Pattern in two areas, requirement in a foreign area, heading twice, term row and heading, clean whole tree). Ruling R12.1 states the check as enforced as before; the tool code is raised to IMPL as DEF-IMPL-R9-616.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-372
+  status: open
+  confirm_note: "Still missing: tools/specval.py has no Errors field check in either direction (AC-VER-023.4 as restated by R12.1) and no fixture exists. Owner work is DEF-IMPL-R9-616 (open)."
+  resolution_evidence: >-
+    Restated per ruling R12.1: verification/traceability.md AC-VER-023.4 and the statement of REQ-VER-023 now specify the one-directional check (every code in an Errors field resolves to a defined err: identifier; every defined err: code is named by an Errors field, acceptance criterion or test); verification/validator-fixtures.md section 5 rewritten to twenty fixtures plus three edge cases; verification/tests.md TEST-VER-069 Method updated. The Returned-by column is no longer required by any VER text. Tool code raised to IMPL as DEF-IMPL-R9-616.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-160
+  status: open
+  confirm_note: "Still missing: the two vectors V-LIMB-SEM and V-LIMB-GRAPH are not recorded (no vectors directory, no conformance store), and synthesis/instances-and-versioning.md section 9.1 is unchanged. The run is DEF-IMPL-R9-617 (open)."
+  resolution_evidence: >-
+    The VER side is complete and unchanged this round: verification/test-data.md section 1 specifies vectors/token-digest.tsv and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH from the corrected synthesis/instances-and-versioning.md section 9 source), their generating commands, provenance and manifest rule. The 64-character values exist only after a run of the conformance harness, which no document author may run; the run is raised as a coordinator step to IMPL as DEF-IMPL-R9-617.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-601
+  status: open
+  confirm_note: "Still missing: tools/specval.py lacks the checks of AC-VER-023.2, AC-VER-023.4 and AC-VER-023.5, lacks the AC-VER-023.1 fixture set, and tools/fixtures is absent. The umbrella stays open until DEF-IMPL-R9-616 (open) is implemented; the resolution's claim that AC-VER-023.3 is implemented is accurate, but that does not close the umbrella."
+  resolution_evidence: >-
+    Umbrella of DEF-VER-R2-858, DEF-VER-R2-370, DEF-VER-R2-371 and DEF-VER-R2-372. AC-VER-023.1 and AC-VER-023.3 are implemented and the committed tree reports zero errors from them (python tools/specval.py --check --area VER reports 0 errors). The specification and all five fixture sets are complete in verification/traceability.md and verification/validator-fixtures.md; the remaining tool code and fixture runner are raised to IMPL as DEF-IMPL-R9-616.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R7-720
+  status: open
+  confirm_note: "Still missing: V-LIMB-SEM and V-LIMB-GRAPH are not computed or recorded in vectors/limb-hashes.tsv (the file does not exist), and the stand-ins in synthesis/instances-and-versioning.md section 9.1 remain. The run is DEF-IMPL-R9-617 (open)."
+  resolution_evidence: >-
+    The VER side is complete and unchanged this round: verification/test-data.md section 1 specifies vectors/token-digest.tsv and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH from the corrected synthesis/instances-and-versioning.md section 9 source), their generating commands, provenance and manifest rule. The 64-character values exist only after a run of the conformance harness, which no document author may run; the run is raised as a coordinator step to IMPL as DEF-IMPL-R9-617.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R8-321
+  status: open
+  confirm_note: "Still missing: vectors/token-digest.tsv and vectors/limb-hashes.tsv do not exist, synthesis/instances-and-versioning.md section 9.1 keeps its stand-ins, and mcp/security.md section 4.2 cites no digest. The coordinator run is DEF-IMPL-R9-617 (open)."
+  resolution_evidence: >-
+    The VER side is complete and unchanged this round: verification/test-data.md section 1 specifies vectors/token-digest.tsv and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH from the corrected synthesis/instances-and-versioning.md section 9 source), their generating commands, provenance and manifest rule. The 64-character values exist only after a run of the conformance harness, which no document author may run; the run is raised as a coordinator step to IMPL as DEF-IMPL-R9-617. The values are reported to SYN (section 9.1) and MCP (security.md section 4.2) by that run.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R8-331
+  status: open
+  confirm_note: "Still missing: traceability/registry.json has no user_authored key on any type entry (its matches are inside requirement text), and traceability/identifiers.md has no section 8 text for the key. The change is held by DEF-ARCH-R9-615 (open)."
+  resolution_evidence: >-
+    Not a verification document change: the registry generator is tools/specval.py and the key documentation is traceability/identifiers.md section 8, owned by the principal. The VER side needs nothing, because TEST-SEC-062 is SEC's test. Raised to the principal as DEF-ARCH-R9-615 with the exact extension (user_authored list per type entry, documented in identifiers.md section 8).
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-681
+  status: open
+  confirm_note: "Still missing: vectors/token-digest.tsv does not exist, so no reference digest is recorded for TEST-MCP-031 and mcp/security.md section 4.2 cites none. The run is DEF-IMPL-R9-617 (open)."
+  resolution_evidence: >-
+    The VER side is complete and unchanged this round: verification/test-data.md section 1 specifies vectors/token-digest.tsv and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH from the corrected synthesis/instances-and-versioning.md section 9 source), their generating commands, provenance and manifest rule. The 64-character values exist only after a run of the conformance harness, which no document author may run; the run is raised as a coordinator step to IMPL as DEF-IMPL-R9-617.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-602
+  status: open
+  confirm_note: "Still missing: vectors/token-digest.tsv does not exist and has no provenance entry or manifest hash. The coordinator run is DEF-IMPL-R9-617 (open)."
+  resolution_evidence: >-
+    The VER side is complete and unchanged this round: verification/test-data.md section 1 specifies vectors/token-digest.tsv and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH from the corrected synthesis/instances-and-versioning.md section 9 source), their generating commands, provenance and manifest rule. The 64-character values exist only after a run of the conformance harness, which no document author may run; the run is raised as a coordinator step to IMPL as DEF-IMPL-R9-617.
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R7-875
+  status: open
+  confirm_note: "Still missing: traceability/identifiers.md has no CAP-PLAT form in section 1 or 2.2, so CAP-PLAT-* rows cannot be registered. The change is held by DEF-ARCH-R9-618 (open)."
+  resolution_evidence: >-
+    identifiers.md is not a VER file, and each side deferred to the other in round 8. The change now has a named owner: raised to the principal as DEF-ARCH-R9-618 with the exact text required (CAP-PLAT form, owner directory platforms/, table-row definition rule, in identifiers.md sections 1 and 2.2).
+  resolved_by: conv-r9-ver
+  reviewed_by: ""
+
+- id: DEF-ARCH-R9-615
+  documents: [tools/specval.py, traceability/identifiers.md, data-model/annotations.md]
+  description: >-
+    The registry generator does not record field annotations (DEF-VER-R8-331). data-model/annotations.md section 2 defines the key user_authored per type, but traceability/registry.json has no such key, so TEST-SEC-062 has nothing to read.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Extend the registry generation so that every type entry carries the user_authored list extracted by the rule of data-model/annotations.md section 2 (field names in declaration order, tuple fields by position), and document the key in traceability/identifiers.md section 8.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R9-616
+  documents: [tools/specval.py, verification/validator-fixtures.md, verification/traceability.md]
+  description: >-
+    tools/specval.py implements AC-VER-023.1 and AC-VER-023.3 only. Not implemented: AC-VER-023.2 (area-scoped report of definitions in another area and of duplicate headings), AC-VER-023.4 as restated by ruling R12.1 (dangling Errors codes and orphaned err: codes), AC-VER-023.5 (the seven steps of TEST-IMPL-001), the eff and term heading forms of AC-VER-023.1, and the runner that reads the fixtures of validator-fixtures.md and compares each report with expected.txt. Supersedes DEF-IMPL-R8-675 and DEF-IMPL-R8-676 in scope.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Implement the checks and the fixture runner in tools/specval.py as AC-VER-023.1 to AC-VER-023.5 and validator-fixtures.md sections 2 to 6 state, commit the fixtures under tools/fixtures/specval/ with a manifest of hashes, report every seeded defect at its line, confirm zero reports on the committed tree, and change the Method sentence of TEST-IMPL-001 to name that code.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R9-617
+  documents: [verification/test-data.md, synthesis/instances-and-versioning.md, mcp/security.md]
+  description: >-
+    The generated vector files vectors/token-digest.tsv (TEST-MCP-031) and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH, TEST-SYN-095) do not exist. They are specified in verification/test-data.md section 1 but are produced only by running the conformance harness; no document author may run programs. synthesis/instances-and-versioning.md section 9.1 keeps two bracketed stand-ins and mcp/security.md section 4.2 cites no digest.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    The coordinator runs conformance vectors token-digest and conformance vectors limb-hashes once on the stack tip, commits both files with provenance entries and manifest hashes, and reports the three token digests to MCP (security.md section 4.2) and the two ContentHash values to SYN (section 9.1). Supersedes DEF-IMPL-R8-677 in scope.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R9-618
+  documents: [traceability/identifiers.md, platforms/capabilities.md]
+  description: >-
+    identifiers.md has no CAP-PLAT identifier form, so CAP-PLAT-* row identifiers cannot be registered or checked (DEF-PLAT-R7-460, DEF-VER-R7-875). Each side deferred to the other in round 8 and no owner held the change.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Add the CAP-PLAT form to identifiers.md sections 1 and 2.2 with owner directory platforms/ and the table-row definition rule of section 3.2, and extend the generator and validator to register it.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

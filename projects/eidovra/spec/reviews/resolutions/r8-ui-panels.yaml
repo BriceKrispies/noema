@@ -1,0 +1,27 @@
+- id: DEF-UI-R7-925
+  status: resolved
+  resolution_evidence: "spec/frontend/panels/common.md section 1 (type:PanelKind): the enum has 64 variants, the last of which is Terrain = ui:panel.terrain (terrain.md), and `impl PanelKind` declares `pub const ALL: [PanelKind; 64]` in declaration order. Counted by script: 64 variants. Unchanged this round; the stale statement in application-shell/panel-registry.md section 1 that ALL holds 63 is raised as DEF-UI-R8-705."
+  resolved_by: conv-r8-ui-panels
+  reviewed_by: confirm-r8-ui-panels
+- id: DEF-UI-R8-705
+  documents: [frontend/application-shell/panel-registry.md, frontend/panels/common.md]
+  description: The panel registry text after its table says that PanelKind::ALL holds 63 variants and that ui:panel.terrain has no variant yet, citing DEF-UI-R7-925. panels/common.md section 1 now has PanelKind::Terrain and PanelKind::ALL of 64 entries, so the registry statement is false.
+  severity: low
+  subsystem: UI
+  required_resolution: In frontend/application-shell/panel-registry.md section 1 (the paragraph after the table, which counts 65 rows), state that PanelKind::ALL holds 64 variants including Terrain (ui:panel.terrain), and drop the sentence that the 64th row has no variant.
+  raised_by: conv-r8-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R8-706
+  documents: [frontend/viewport/commands.md, frontend/application-shell/menus-animation-physics-scene.md]
+  description: Two UI documents name cmd:render.preview (viewport/commands.md line 359, the viewport command table; application-shell/menus-animation-physics-scene.md line 82, the ui:menu.scene.render row). No such command is defined. REN's interactive preview command is cmd:render.request_preview (rendering/commands.md section at line 285), and cmd:render.preview is retired (mcp/tool-generation.md section 2.3). The validator reports both as reference to undefined cmd:render.preview. panels/render-bindings.md was corrected in this round to cmd:render.request_preview.
+  severity: medium
+  subsystem: UI
+  required_resolution: In frontend/viewport/commands.md and frontend/application-shell/menus-animation-physics-scene.md, replace cmd:render.preview with cmd:render.request_preview and keep the payload fields named in those rows; the validator then reports no undefined reference from these two files.
+  raised_by: conv-r8-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

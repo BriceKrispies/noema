@@ -1,0 +1,45 @@
+- id: DEF-SCN-R4-345
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-01-creature-synthesis.md: step 8 no longer carries mount_under and passes the native fauna id gen_00000000000000000000000001 (step 6 notes it from qry:generator.list, libraries-and-mounts.md sections 2 and 3); new step 8a issues cmd:generator.instance_mount with { document, instance, asset, node } (libraries-and-mounts.md section 5, REQ-SYN-037); steps 9 and 17 read qry:generator.artifacts and qry:generator.parts instead of qry:generator.inspect (which reads the Eidos graph). SCN-01-creature-synthesis-3.md: AC-SCN-101.1, AC-SCN-101.2, AC-SCN-101.3 and TEST-SCN-101 cite qry:generator.artifacts; traceability rows 6, 8a, 9, 17 list REQ-SYN-037, REQ-SYN-038, REQ-SYN-039, REQ-SYN-040."
+  resolved_by: conv-r5-scn-01
+  reviewed_by: confirm-r5-scn-01
+- id: DEF-SCN-R4-511
+  status: open
+  confirm_note: "Step 9 selects 'the Body row' of trunk.leg_hind.right.shin.foot, but GeneratedPartRow (synthesis/generated-parts.md section 2) carries only node, key, emitter, ordinal and surfaces, with no body or extremity field. DEF-GRM-R5-750 (open) says the Body and Extremity parts share one key, so the foot row, N_FOOT and its PartId cannot be selected from the query result. Name the selecting field once GRM defines the mapping, and state it in steps 9, 14 and 17 and in AC-SCN-104.1."
+  resolution_evidence: "reference-scenarios/SCN-01-creature-synthesis.md step 9 lists the outputs N_TRUNK, N_FOOT (derived node ids by seeds-and-keys.md section 5 from the rows of qry:generator.parts), their PartId(0) values and KEYS_9; step 14 uses N_TRUNK/PartId(0) and N_FOOT/PartId(0) with no placeholder; step 17 states the 18 segment keys unchanged across Paw and Hoof and that both nodes keep their ids. SCN-01-creature-synthesis-2.md: step 16 keeps every part key, so step 18 states the empty expected list computed from the parts of steps 9 and 17 (anchors present in step 9 and absent in step 17) with the reconciliation.md section 2 resolution argument and the stretch bound; step 19 issues no resolve command; step 20 states Reconciled { changed: false, conflicts_opened: 0, conflicts_closed: 0 }. SCN-01-creature-synthesis-3.md: REQ-SCN-105, AC-SCN-105.1 and AC-SCN-105.2 restated to the computed set and the idempotent receipt, AC-SCN-104.1 and AC-SCN-104.2 name N_TRUNK and N_FOOT, TEST-SCN-105 and traceability rows 14, 19 updated. The non-empty resolution path stays with EDIT (REQ-EDIT-013, REQ-EDIT-014)."
+  resolved_by: conv-r5-scn-01
+  reviewed_by: ""
+- id: DEF-SCN-R4-525
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-01-creature-synthesis-2.md step 25: the full GaitSpec literal for preset Walk (duty 0.75, cycle_steps 60, step_rate 60, stride 0.5, step_height 0.04, bob 0.01, heading +X, step_threshold 0.002), four legs with chain ids, phases i/4 and rest_offset defined as the end effector at Pose::rest() from qry:rig.evaluate (retarget-locomotion.md section 3.2; the earlier subtraction of the trunk translation is removed), chain ids derived by rigging/generation.md section 1.2, four qry:pose.locomotion calls at steps 0, 15, 30 and 45, the channels C_FR, C_FL, C_HR, C_HL (step 24 names them), no Translation and no Weight channel, and the entries of each cmd:anim.key_pose by the table of retarget-locomotion.md section 4.5 (four per call). SCN-01-creature-synthesis-3.md: AC-SCN-106.1 and AC-SCN-106.2 corrected to those values."
+  resolved_by: conv-r5-scn-01
+  reviewed_by: confirm-r5-scn-01
+- id: DEF-SCN-R5-346
+  status: open
+  confirm_note: "Same gap as DEF-SCN-R4-511: the foot anchor's row (the 'Body row' of trunk.leg_hind.right.shin.foot) is not selectable from GeneratedPartRow while DEF-GRM-R5-750 is open, because the Body and Extremity rows share key, emitter and ordinal. Restate the selector in steps 9 and 14 once GRM defines it."
+  resolution_evidence: "reference-scenarios/SCN-01-creature-synthesis.md steps 9 and 14: qry:generator.parts with { document, instance, output: None } is in the step 9 query column; the row with key trunk and the Body row with key trunk.leg_hind.right.shin.foot give node and surfaces[0].part for the two EditAnchor::Surface anchors of step 14; SCN-01-creature-synthesis-3.md traceability rows 9, 14 and 17 list REQ-SYN-040."
+  resolved_by: conv-r5-scn-01
+  reviewed_by: ""
+- id: DEF-SCN-R3-800
+  status: open
+  confirm_note: "SCN-05-autonomous-mcp.md Expected result now runnable (steps 14 and 15 use cmd:artdir.set_pattern_tune), but reference-scenarios/SCN-01-coverage-index.md section 'Open dependencies' still says those steps are Blocked and cites DEF-SCN-R4-630 as carrying it. Restate that section to the current SCN-05 text and reconcile DEF-SCN-R4-630 (still open in reviews/deficiencies/r4-integration.yaml). The step coverage audit is a table; its step references to SCN-02 to SCN-06 were checked only for existence."
+  resolution_evidence: "The six scenarios SCN-01 to SCN-06 are defined with Actors, Preconditions, Steps and Expected result; python tools/specval.py --check --area SCN reports 0 errors, including the SCN-04 step 3 panel reference (closed by conv-r5-scn-04 as DEF-SCN-R4-720). New file reference-scenarios/SCN-01-coverage-index.md audits SCN-01 to SCN-06 against each clause of source-brief section 21 by step number. The Blocked result of SCN-05 and the stripe-duty carrier are carried by DEF-SCN-R4-630 and DEF-ART-R4-631 in the SCN-05 author's register, named in the coverage index."
+  resolved_by: conv-r5-scn-01
+  reviewed_by: ""
+- id: DEF-SCN-R2-679
+  status: open
+  confirm_note: "Rejection rationale is stale: SCN-05-autonomous-mcp.md Expected result now names cmd:artdir.set_pattern_tune for steps 14 and 15, so the 'Blocked' state the rationale cites is no longer in the file. Restate resolution_evidence against the current SCN-05 text and resolve it as a definition with a runnable expected result, or give a rationale that matches the file."
+  resolution_evidence: "SCN-05 is defined (reference-scenarios/SCN-05-autonomous-mcp.md, headings with Actors, Preconditions, Steps and Expected result), and the validator reports no undefined SCN-05 reference. The remaining point of the R4 note, that the Expected result is Blocked because steps 14 and 15 name a library command refused from an agent envelope, is a change to SCN-05 files, which this author may not edit; it is carried by DEF-SCN-R4-630, routed to the SCN-05 author, and recorded in reference-scenarios/SCN-01-coverage-index.md section Open dependencies."
+  resolved_by: conv-r5-scn-01
+  reviewed_by: ""
+- id: DEF-GRM-R5-750
+  documents: [synthesis/grammars/common.md, synthesis/grammars/fauna/02-pipeline.md, synthesis/generated-parts.md]
+  description: common.md section 6 rule 2 says the single output parts of the fauna library is the PartMesh list, and PartMesh (fauna 02 section 1) has key, ordinal and kind (Body or Extremity). Nothing maps a PartMesh to a GenPart (key, emitter, ordinal). A foot segment yields a Body part and an Extremity part under the same semantic key, so the rows of qry:generator.parts for trunk.leg_hind.right.shin.foot cannot be told apart, and a Surface anchor (EDIT) cannot name one of them. SCN-01 step 9 selects the Body row.
+  severity: high
+  subsystem: GRM
+  required_resolution: In common.md section 6 or fauna 09 section 4, define the mapping from each PartMesh to a GenPart, with the emitter and the ordinal (or a key suffix) that separate the Body and the Extremity of one segment copy, and state that the Body row has ordinal 0 of its key. Add an acceptance criterion that checks the mapping on the reference input ref-quad-patterned.
+  raised_by: conv-r5-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

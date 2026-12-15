@@ -1,0 +1,32 @@
+# Round-9 convergence resolutions, area DS (author conv-r9-ds).
+# Scope: spec/frontend/design-system/ and spec/frontend/components/ only.
+# reviewed_by is left empty for the reviewer. Three new deficiencies are not raised; one new
+# deficiency is raised for the UI area (DEF-UI-R9-645), naming the panel gesture variants the
+# components need that PanelGesture (application-shell/view-models.md section 6) does not define.
+- id: DEF-DS-R8-690
+  status: resolved
+  resolution_evidence: "frontend/design-system/color.md section 5 (bullet 'Shown exactly when keyboard modality is set'), frontend/design-system/tokens.md section 10 (Focus indicator paragraph) and frontend/design-system/_interfaces.md (Consumes table, row UI keyboard_modality) now name UiState.keyboard_modality (frontend/application-shell/types.md section 1, default false, session-only) and not UiTransient::keyboard_modality. The writer is named as cmd:ui.focus_set { region, via }: via Keyboard sets the flag, via Pointer clears it (frontend/application-shell/focus-and-keyboard.md section 7; frontend/accessibility/keyboard-focus.md section 5; ADR-0024 item 1). AC-DS-013.3 and TEST-DS-011 wording is unchanged because the criterion is the same."
+  resolved_by: conv-r9-ds
+  reviewed_by: confirm-r9-ds
+- id: DEF-DS-R8-691
+  status: open
+  resolution_evidence: "frontend/components/numeric-and-curves.md section 1.4 (drag bullets) now holds the field scrub as InteractionState::Panel { gesture: PanelGesture::FieldScrub { field, start, preview } } in UiState.interaction (application-shell/view-models.md section 6; interactions/state-machines.md section 1.3; rulings-r1 R11.1), with start equal to v0; the intro paragraph (before section 1) and section 1.4 name UiState.interaction; section 3.3 (curve key drag) and section 4.2 (timeline key move) name UiState.interaction and DEF-UI-R9-645; section 2.3 is unchanged because the slider preview is the FieldScrub of section 1.4. frontend/components/index.md section 8 (gesture preview paragraph), section 10 (state transitions) and section 15 (resource constraints) name UiState.interaction and no longer UiTransient. frontend/components/controls.md section 8 (colour square and bar drag) names UiState.interaction and the colour-picker PanelGesture variant requested as DEF-UI-R9-645, because PanelGesture has no colour variant. frontend/components/structure.md sections 2.5 (tree drag), 4 (tab reorder), 5 (splitter drag) and 12 (drag preview cap) name UiState.interaction; section 3.2 (column resize) names UiState.interaction and DEF-UI-R9-645 for its state. The commit stays one command on release in every case."
+  resolved_by: conv-r9-ds
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r9-ds. The placement wording is fixed for the field scrub, the splitter, the tab and tree drags and the column resize, but numeric-and-curves.md section 4.2 row 'Drag across cells' (the timeline rectangle selection) names no UiState.interaction state, although the resolution evidence says section 4.2 does and DEF-UI-R9-645 lists that gesture. Add the rectangle-selection preview to UiState.interaction and cite DEF-UI-R9-645 in that row. The colour square and bar drag, the curve and timeline key drags and the tree and column gestures still cite PanelGesture variants that do not yet exist; they stay tied to DEF-UI-R9-645, which is open."
+- id: DEF-UI-R9-645
+  documents:
+  - frontend/application-shell/view-models.md
+  - frontend/interactions/state-machines.md
+  - frontend/components/controls.md
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/structure.md
+  description: "PanelGesture (view-models.md section 6) defines only Pressed, DockDrag, Splitter, FieldScrub and TerrainStroke. The components documents place five further drags in UiState.interaction as a panel gesture (InteractionState::Panel, rulings-r1 R11.1), but no variant exists for them: the colour square and bar drag (controls.md section 8), the curve key and tangent drag (numeric-and-curves.md section 3.3), the timeline key move and the timeline rectangle selection (numeric-and-curves.md section 4.2), the table column resize (structure.md section 3.2) and the tree row drag (structure.md section 2.5). Without a variant the state of these gestures has no defined home and an implementer must choose one."
+  severity: high
+  subsystem: UI
+  required_resolution: Add to PanelGesture one variant per gesture above (or one variant with a kind field), each with the payload that its preview needs and the release command it issues, and state in view-models.md section 6 that the release command is the only dispatch. Then the components documents may cite the variant names; until then they cite DEF-UI-R9-645.
+  raised_by: conv-r9-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

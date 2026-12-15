@@ -1,0 +1,54 @@
+- id: DEF-EXP-R5-390
+  status: open
+  resolution_evidence: "New decisions/ADR-0776.md (accepted) decides that the depth channel is the REN depth code DC as u32 little-endian with NO_DEPTH = 0 (ADR-0432, ADR-0016, export/raster-maps.md section 5) and replaces the signed i32 depth sentence of ADR-0756; every other ADR-0756 rule is restated as unchanged. export/raster-maps.md and export/runtime-format.md already carry only the unsigned code (no signed variant). The status line of ADR-0756 is outside the export area and is raised as DEF-ARCH-R6-525."
+  resolved_by: conv-r6-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: decisions/ADR-0756.md is still status accepted and its Decision and Consequences still decide a signed i32 depth with NO_DEPTH = i32::MIN, with no supersession pointer to ADR-0776. The required resolution (amend or supersede ADR-0756 and remove the signed variant) is not done; the change is the decisions owner's under DEF-ARCH-R6-525, which is open. The export files and ADR-0776 are consistent with each other (u32 DC, NO_DEPTH = 0). Confirm when ADR-0756 is marked superseded for its depth rule by ADR-0776 and its signed sentence is removed or marked superseded."
+- id: DEF-EXP-R5-690
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md: the Surfaces lines of cmd:export.profile_create, profile_update, profile_delete, compile, write, profile_list, profile_get, package and validate now name ui:control.export_settings.add_profile, targets and sources, delete_profile, compile, write, profiles, targets, package and validate; no ui:panel.export_settings.<name> remains in export/ (the panel id ui:panel.export_settings itself is no longer cited as a surface)."
+  resolved_by: conv-r6-exp
+  reviewed_by: confirm-r6-exp
+- id: DEF-EXP-R5-669
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md Surfaces lines use the ui:control.export_settings.* identifiers defined in frontend/panels/export-settings.md. The scenario rows are the scenario owner's files and are raised as DEF-SCN-R6-526."
+  resolved_by: conv-r6-exp
+  reviewed_by: confirm-r6-exp
+- id: DEF-EXP-R5-375
+  status: open
+  resolution_evidence: "export/rig-physics-scene.md section 9 rule 3 states that the constraints of a BeamChain or ParticleChain body are taken in PHY expansion order (physics/bodies.md section 2: Distance per segment, Bending per interior particle triple, Anchor if Pinned), authored constraints first in listed order, then each chain body in body order. AC-EXP-048.3 is restated: every flora chain output reports particle_endpoint (never Bending or Anchor, matching flora-env 08 section 9a and AC-GRM-568.2), Bending or Anchor are reported only for authored constraints taken before any chain body. AC-EXP-048.6 states the particle_endpoint outcome for flora chain outputs."
+  resolved_by: conv-r6-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: (1) Rule 4 of decisions/ADR-0771.md (an EXP-range ADR that ADR-0772 says stands on precedence, and which the export area can supersede) orders refusals across the whole description: all non-Distance/Hinge variant names first, then particle_endpoint, then compliance, then hinge_axes. Read that way a beam chain, whose Bending constraints are present, reports Bending, which contradicts rig-physics-scene.md section 9 rule 3 (per constraint, in PHY expansion order), AC-EXP-048.3 and AC-EXP-048.6 (particle_endpoint). ADR-0771 rule 4 must be superseded or restated as per-constraint order. (2) The PHY expansion table is cited as physics/bodies.md section 2 in rig-physics-scene.md section 9 rule 3; the table is in section 3 (physics/bodies.md lines 163-164), so the citation must name section 3. flora-env 08 section 9a carries the same wrong citation but is GRM's to fix."
+- id: DEF-EXP-R2-644
+  status: open
+  resolution_evidence: "The export side is complete and unchanged (decisions/ADR-0773.md item 2 records the supersession of ADR-0759 by ADR-0770 and of ADR-0495 for Packed by ADR-0760; ADR-0757 stands on the writer-verified key set). The status lines and notes of ADR-0759, ADR-0495 and ADR-0757 are outside the export area and cannot be changed by EXP; the owner action is raised again as DEF-ARCH-R6-525."
+  resolved_by: conv-r6-exp
+  reviewed_by: ""
+- id: DEF-EXP-R5-316
+  status: open
+  resolution_evidence: "No export file holds the required change: the status line of ADR-0759 and the revision notes on ADR-0770 and ADR-0771 are decisions-owner edits. The revision is recorded in the Decision text of decisions/ADR-0772.md. decisions/README.md already lists ADR-0772 and ADR-0773; ADR-0776 is new. Raised for the owner as DEF-ARCH-R6-525."
+  resolved_by: conv-r6-exp
+  reviewed_by: ""
+- id: DEF-ARCH-R6-525
+  documents: [decisions/ADR-0756.md, decisions/ADR-0759.md, decisions/ADR-0495.md, decisions/ADR-0757.md, decisions/ADR-0770.md, decisions/ADR-0771.md, decisions/README.md]
+  description: "EXP cannot edit existing ADRs. ADR-0756 still decides a signed i32 depth with NO_DEPTH = i32::MIN, replaced by decisions/ADR-0776.md (u32 depth code, NO_DEPTH = 0). ADR-0759 (superseded by ADR-0770) and ADR-0495 (superseded for Packed by ADR-0760) read accepted with no supersession note. ADR-0757 Consequences says the key set must be verified by fixture before the AC can pass, which ADR-0773 item 1 replaces. ADR-0770 and ADR-0771 carry no note that ADR-0772 revises their collider items. decisions/README.md does not list ADR-0774, ADR-0775 and ADR-0776."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Set ADR-0756 to superseded for its depth rule by ADR-0776 (status and note), set ADR-0759 to superseded by ADR-0770 and ADR-0495 superseded for Packed by ADR-0760, add to ADR-0757 a note that its consequence is replaced by ADR-0773 item 1, add the revision note (collider items revised by ADR-0772) to ADR-0770 and ADR-0771, and list ADR-0774, ADR-0775 and ADR-0776 in decisions/README.md."
+  raised_by: conv-r6-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R6-526
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-02-interactive-vegetation-3.md]
+  description: "The scenario rows name ui:panel.export_settings.add_profile, .compile, .package and .write, which are withdrawn (rulings-r1 R10.4). frontend/panels/export-settings.md defines the controls as ui:control.export_settings.<name>, and export/compile-pipeline.md now cites those ids."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Replace each ui:panel.export_settings.<name> in SCN-01 and SCN-02 with ui:control.export_settings.<name>."
+  raised_by: conv-r6-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

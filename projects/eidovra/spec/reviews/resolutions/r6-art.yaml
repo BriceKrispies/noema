@@ -1,0 +1,37 @@
+- id: DEF-ART-R1-006
+  status: resolved
+  resolution_evidence: "The ART side is complete and unchanged this round (cmd:artdir.check_render, the report store, qry:artdir.report with err:artdir.report_not_found, ArtConstraintCheck in JobKind, constraints-metrics.md Interaction behaviour). The one remaining gap named by R5 is the constraint panel documents, which are UI files: frontend/panels/art-metrics.md has no not-checked state text. That gap is raised to its owner as DEF-UI-R6-405 with the exact state text and acceptance criterion, so this entry no longer depends on an ART change. rendering/art-direction/commands-artdir.md qry:artdir.report Not-checked state remains the single definition."
+  resolved_by: conv-r6-art
+  reviewed_by: confirm-r6-art
+- id: DEF-ART-R5-690
+  status: resolved
+  resolution_evidence: "Defined qry:artdir.golden_status in rendering/art-direction/commands-artdir.md (Parameters document: Id<Document>; Result Vec<GoldenStatus> ordered by GoldenKey; errors err:artdir.document_not_found; surfaces MCP, CLI, UI golden line). Added type:GoldenStatus and GoldenMatchState (Match, Differs, NotRendered) in rendering/art-direction/reference-golden.md. Added AC-ART-024.4 to REQ-ART-024 in requirements-constraints.md, extended TEST-ART-022 in testing.md to verify it, and listed the query in _interfaces.md (To UI). The UI panel replacement is raised as DEF-UI-R6-406."
+  resolved_by: conv-r6-art
+  reviewed_by: confirm-r6-art
+- id: DEF-ART-R4-750
+  status: resolved
+  resolution_evidence: "decisions/ADR-0434.md point 3 no longer lets a scene object light supply the shadow direction; it states that the shadow pass casts only along LightConvention.to_light (ADR-0417 point 3, REQ-REN-030) and that scene object lights serve the editor overlay only. decisions/ADR-0417.md point 3 now names qry:artdir.key_light as the key light query (not withdrawn) and SceneObjectKind::Light for further lights; its Consequences no longer say that further lights are unsupported. specval --check --area ART reports 0 errors."
+  resolved_by: conv-r6-art
+  reviewed_by: confirm-r6-art
+- id: DEF-UI-R6-405
+  documents: [frontend/panels/art-metrics.md, frontend/panels/art-direction.md]
+  description: "frontend/panels/art-metrics.md (ui:panel.art_metrics) has the states 'No render yet' and 'Report stale' but no state for a render hash with no stored report, which qry:artdir.report answers with err:artdir.report_not_found (rendering/art-direction/commands-artdir.md, qry:artdir.report Not-checked state; constraints-metrics.md Interaction behaviour). frontend/panels/art-direction.md delegates the metrics to that panel without stating the state."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Add to the States table of frontend/panels/art-metrics.md a state 'Not checked' shown when qry:artdir.report returns err:artdir.report_not_found for the render shown: text 'Not checked. Check render to compute the metrics.', no metric row, no pass or fail mark, and the action Check render issuing cmd:artdir.check_render (twice, as frontend/workspaces/art-direction.md section 7.4 states). Add an acceptance criterion with exact counts of rows and marks, and make art-direction.md refer to it."
+  raised_by: conv-r6-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R6-406
+  documents: [frontend/panels/art-direction.md, frontend/panels/_interfaces.md]
+  description: "frontend/panels/art-direction.md (Data source) and C-13 of frontend/panels/_interfaces.md describe the golden state query as not yet defined and name it without an identifier prefix. ART now defines it as qry:artdir.golden_status (rendering/art-direction/commands-artdir.md) with type:GoldenStatus (reference-golden.md) and AC-ART-024.4."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Replace the 'does not exist yet' wording with the citation qry:artdir.golden_status, its parameter document: Id<Document> and its Vec<GoldenStatus> result with states Match, Differs and NotRendered; the golden line reads 'N of M golden images match' with N the Match count and M the row count, and a NotRendered row counts as not matching. Update C-13 of panels/_interfaces.md and add a requirement or acceptance criterion with exact counts."
+  raised_by: conv-r6-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

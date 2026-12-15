@@ -1,0 +1,89 @@
+- id: DEF-GEO-R2-490
+  status: resolved
+  resolution_evidence: >-
+    vectors-transform.md: new REQ-GEO-007 (exact TRS decomposition) with AC-GEO-007.1 (every Some reproduces its input
+    in canonical bits), AC-GEO-007.2 (exhaustive exact TRS set of 3456 cases decomposes), AC-GEO-007.3 (shear and
+    non-uniform scale under rotation return None). Affine3::decompose_exact(m: &Affine3) -> Option of Transform is added
+    to type:Affine3 with its Algorithm (fixed sign patterns, Shepperd quaternion from the columns, bit-exact check through
+    Affine3::from_transform, Transform::validate). tests.md TEST-GEO-007 verifies AC-GEO-007.1 to AC-GEO-007.3. index.md
+    file map and public function list updated. editor/non-destructive/bake.md section 4.1 calls this function unchanged.
+    A TRS-representable matrix may still give None, so the bake stores Affine, which is exact; that wording is raised for
+    EDIT as DEF-EDIT-R3-220.
+  resolved_by: conv-r3-geo
+  reviewed_by: confirm-r3-geo
+- id: DEF-GEO-R2-130
+  status: resolved
+  resolution_evidence: >-
+    vectors-transform.md: new REQ-GEO-009 and AC-GEO-009.1 fix the JSON element and field order. Vec2 is an array [x, y],
+    Vec3 [x, y, z], Quat [x, y, z, w], Mat3 an object with key cols holding three Vec3 arrays in column order, Affine3 an
+    object with keys m and t, Transform an object with keys translation, rotation and scale. The round trip and the
+    strictness are stated by AC-GEO-009.1 and tested by TEST-GEO-009 (tests.md). GEO_EPS_DET is defined in tolerances.md
+    (value 1e-30); vectors-transform.md now states it under Errors used in this file, with its use by Affine validity
+    (data-model/asset-node.md, ADR-0215). The DATA table lacks a Mat3 row; raised for DATA as DEF-DATA-R3-220.
+  resolved_by: conv-r3-geo
+  reviewed_by: confirm-r3-geo
+- id: DEF-GEO-R2-163
+  status: open
+  confirm_note: "errors.md section 1 (err:geometry.radius_invalid, line 18) says a tube radius or a radius profile sample outside [SHAPE_DIM_MIN, SHAPE_DIM_MAX] returns radius_invalid. REQ-GEO-055 accepts Lathe x = 0 at the first or last point and any x in [0, SHAPE_DIM_MAX], and AC-GEO-055.1 accepts x = 0 at the first point. For a Lathe, x = 0 is the normal Solid case, so an implementer following errors.md and one following REQ-GEO-055 reach different results. errors.md must scope radius_invalid for the Lathe (x in [0, SHAPE_DIM_MAX]) or cite shapes.md REQ-GEO-055. Also the trigger should say whether 0 < x < SHAPE_DIM_MIN is accepted for a Lathe; the spec currently accepts it under REQ-GEO-055 and rejects it under errors.md."
+  resolution_evidence: >-
+    shapes.md: type:Shape gains Lathe with profile of type Polyline2 (curves.md, ADR-0309). REQ-GEO-055 defines validity
+    (open profile, finite coordinates, |y| at most SHAPE_DIM_MAX, at least two cleaned points, 0 at most x at most
+    SHAPE_DIM_MAX, axis points only at the ends, largest radius R positive), the side count by the REQ-GEO-041 rule applied
+    to R (limit_exceeded above max_sides), the vertex and triangle layout with the winding rule, the corner UV rule, the
+    single part 0 with a Periodic surface of extent (2 pi R, L), and the class rule. AC-GEO-055.1 (validity boundaries,
+    exact), AC-GEO-055.2 (counts, classes, check_mesh, exact), AC-GEO-055.3 (parts and UVs, approximate). REQ-GEO-040
+    validity and class text, AC-GEO-040.2, the error table, the resource constraints and the edge cases of shapes.md name
+    the Lathe. surface.md defaults table has its row. tests.md TEST-GEO-055. index.md file map updated. SYN's profile type
+    is raised for SYN as DEF-SYN-R3-220.
+  resolved_by: conv-r3-geo
+  reviewed_by: ""
+- id: DEF-SYN-R3-220
+  documents: [synthesis/nodes/shape-and-topology.md, geometry/shapes.md]
+  description: >-
+    The lathe row of shape-and-topology.md section 2 and section 1.2 name the profile type as Polyline. GEO's planar
+    polyline is Polyline2 (curves.md, ADR-0309), and GEO now defines Shape::Lathe with a Polyline2 profile in REQ-GEO-055,
+    which fixes the counts, layout, winding, parts, UVs and class of the revolution. SYN's lathe row must name Polyline2
+    and cite REQ-GEO-055 for the tessellation instead of describing a revolution of its own.
+  severity: medium
+  subsystem: SYN
+  required_resolution: >-
+    Change the lathe signature and section 1.2 to a Polyline2 profile, cite Shape::Lathe and REQ-GEO-055
+    (geometry/shapes.md) for counts, layout and orientation, and keep only the argument checks that SYN performs before
+    the call.
+  raised_by: conv-r3-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EDIT-R3-220
+  documents: [editor/non-destructive/bake.md, geometry/vectors-transform.md]
+  description: >-
+    bake.md section 4.1 states that Affine3::decompose_exact returns None when no Transform reproduces M exactly. GEO's
+    procedure (REQ-GEO-007, algorithm under type:Affine3) is a bounded candidate search computed by rounding, so it can
+    return None for a matrix that some Transform does reproduce. The storage rule stays exact (the bake then writes Affine),
+    but the stated meaning of None is stronger than the function guarantees.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    In section 4.1 define None as the procedure of REQ-GEO-007 finding no reproducing Transform, and state that the bake
+    then stores NodeTransform::Affine so that the result stays exact; or cite a stronger GEO criterion once one exists.
+  raised_by: conv-r3-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R3-220
+  documents: [data-model/serialization.md, geometry/vectors-transform.md]
+  description: >-
+    The JSON form table of serialization.md section 6 gives the GEO forms of Vec2, Vec3, Quat, Transform and Affine3, but
+    not Mat3, which the Affine3 field m uses. GEO now defines the Mat3 form in vectors-transform.md REQ-GEO-009: an object
+    with key cols holding three Vec3 arrays in column order.
+  severity: low
+  subsystem: DATA
+  required_resolution: >-
+    Add a Mat3 row to the section 6 table that cites geometry/vectors-transform.md REQ-GEO-009.
+  raised_by: conv-r3-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

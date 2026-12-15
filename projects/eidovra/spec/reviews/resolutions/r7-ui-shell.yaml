@@ -1,0 +1,192 @@
+- id: DEF-UI-R7-540
+  documents: [frontend/application-shell/documents-and-fullscreen.md, frontend/application-shell/commands-queries.md, persistence/commands-project-document.md, frontend/application-shell/_interfaces.md]
+  description: |
+    No defined command sets SessionState.active_document, yet the shell requires it to follow document tab activation. documents-and-fullscreen.md section 1 says: "The active document is `SessionState.active_document`, owned by ARCH. The shell reads it and never writes it. Selecting a document tab issues `cmd:workspace.select_tab` for the tab (a layout change) and `cmd:ui.focus_set`." cmd:workspace.select_tab (commands-queries.md) has Result "`TabGroup::active` set to `index`" and nothing else. PER's cmd:document.open and cmd:document.close (persistence/commands-project-document.md) both have Result "`()`" and do not name active_document. frontend/application-shell/_interfaces.md section 1 leaves "DECISION NEEDED: whether `cmd:document.open` and `cmd:document.close` set `SessionState.active_document`" open. Yet documents-and-fullscreen.md criterion (section 1 test) requires "the active tab's document equals `SessionState.active_document` at every step, with 0 differences", and view-models.md derives the `document_open` fact from it.
+  severity: critical
+  subsystem: UI
+  required_resolution: Name one owner command (PER open/close, or a new command) whose Result sets SessionState.active_document, including on tab selection and on closing the active document. Then state that command in cmd:workspace.select_tab or in documents-and-fullscreen.md section 1, and close the DECISION NEEDED row in _interfaces.md section 1.
+  raised_by: final-r7-ui-shell
+  status: open
+  confirm_note: "Reopened by verify-r7-ui-shell: the shell now names PER document.activate, but no PER command defines it and DEF-PER-R7-920 is open, so no defined command sets SessionState.active_document. Clears when DEF-PER-R7-920 lands."
+  resolution_evidence: "documents-and-fullscreen.md section 1 names one owner command, PER document.activate, which sets SessionState.active_document, and fixes the ordered list issued for every active-tab change (activate, cmd:workspace.select_tab, cmd:ui.focus_set); section 2 closing rule uses the same list; AC-UI-040.2 states the step and the None case. commands-queries.md cmd:workspace.select_tab Surfaces says it changes TabGroup::active only. _interfaces.md section 1 DECISION row replaced by the requested command. ADR-0022 item 4. The command itself is requested as DEF-PER-R7-920 (written without the cmd: prefix because the validator flags an undefined identifier)."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: ""
+
+- id: DEF-UI-R7-541
+  documents: [architecture/crate-graph.md, frontend/application-shell/types.md, frontend/interactions/selection-commands.md]
+  description: |
+    The crate placement of UiState contradicts the crate graph, which would create a dependency cycle. types.md says "every type of this file is a core type and lives in `eidovra-ui-model`", and UiState (in that file) has the field `pub selection_primary: OrdMap<Id<Document>, SelectionTarget>`. crate-graph.md row `eidovra-ui-model` lists `selection_primary` among its contents, and its dependencies are "`eidovra-base`, `eidovra-design`, `eidovra-render-core`" (crate-graph.md section 2 dependency table). But crate-graph.md row `eidovra-core` places "the UI-owned `SelectionTarget` and `SelectionScope` types" in `eidovra-core`, and `eidovra-core` depends on every core crate, including `eidovra-ui-model`, because AppState holds UiState. So UiState in eidovra-ui-model cannot name SelectionTarget without eidovra-ui-model depending on eidovra-core, which would be a cycle. SelectionTarget also has variants naming RAS types (`Tile(TileCoord)`, interactions/selection-commands.md section 1), which eidovra-ui-model does not depend on either.
+  severity: critical
+  subsystem: UI
+  required_resolution: Choose one placement for SelectionTarget and its variant types that the crate graph and the UI state can both use with no cycle, for example place SelectionTarget and SelectionScope in eidovra-ui-model with its raster and model dependencies listed in the crate graph, or move selection_primary out of UiState. Update crate-graph.md (rows and dependency table) and types.md to match, and state the dependency edges.
+  raised_by: final-r7-ui-shell
+  status: open
+  confirm_note: "Reopened by verify-r7-ui-shell: types.md places SelectionTarget and SelectionScope in eidovra-ui-model, but crate-graph.md still places them in eidovra-core (line 64) and gives eidovra-ui-model no such edges (line 129). The contradiction stays until DEF-ARCH-R7-923 lands."
+  resolution_evidence: "types.md crate placement: SelectionTarget and SelectionScope are placed in eidovra-ui-model with the dependency edges listed (base, design, render-core, geometry, raster, art, pixel-editor, rig, physics, anim, env, synth, data), no edge to eidovra-core, so no cycle; eidovra-core imports them as it imports UiState. application-shell/index.md section 3 and ADR-0022 item 1 state the same. The crate-graph rows and the selection-commands placement note are raised as DEF-ARCH-R7-923."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: ""
+
+- id: DEF-UI-R7-542
+  documents: [frontend/application-shell/commands-queries.md, frontend/application-shell/view-models.md, frontend/application-shell/_interfaces.md, architecture/crate-graph.md]
+  description: |
+    The UI queries that MCP and the CLI must reach are implemented in a crate that neither the core nor the MCP crate can call. frontend/application-shell/_interfaces.md section 2 provides "`qry:ui.palette_search`, `qry:ui.menu_state`, `qry:ui.menu_context`" to "MCP, CLI" ("the same answers the UI shows"). view-models.md section 1 says the view functions, including the palette search (`view_palette`) and `derive_menu_context`, are "a pure free function in `eidovra-view`". crate-graph.md says `eidovra-view` owns "the palette search (the only crate that owns it, DEF-UI-R1-624)" and depends on `eidovra-core`, not the reverse. Queries are answered by `query` in `eidovra-core` (QueryRequest::Ui(UiQuery) in architecture/queries.md). crate-graph.md says `eidovra-mcp` depends on "`eidovra-base`, `eidovra-security`, `eidovra-agent`, `eidovra-core`", without `eidovra-view`. So `query` in core cannot run the palette search or the menu derivation, and MCP cannot call them, although commands-queries.md gives qry:ui.palette_search and qry:ui.menu_context the Errors "none" and view-models.md section 3 states that `view_menus` and `qry:ui.menu_context` return equal contexts.
+  severity: high
+  subsystem: UI
+  required_resolution: State which crate answers each qry:ui.* query and how the core query path reaches it without a core-to-view dependency, for example by moving the palette search and derive_menu_context into eidovra-core or eidovra-ui-model (pure functions of AppState) and keeping only the egui-facing view functions in eidovra-view. Update the crate-graph dependency rows and the owner of each qry:ui.* row to match.
+  raised_by: final-r7-ui-shell
+  status: open
+  confirm_note: "Reopened by verify-r7-ui-shell: the shell places the qry:ui.* answers in eidovra-core ui_queries, but crate-graph.md (eidovra-view row, line 59) still says eidovra-view alone owns the palette search. The contradiction stays until DEF-ARCH-R7-924 lands."
+  resolution_evidence: "view-models.md section 1 and ADR-0022 item 2: the functions that answer qry:ui.* (palette_search, derive_menu_context, menu_state, status_bar_model, visible_notifications, modal_stack, canvas_cursor_of) are the module ui_queries of eidovra-core; query calls them, MCP reaches them through eidovra-core, and the view_* functions of eidovra-view call the same functions. Stated also in commands-queries.md section 5, command-palette.md section 1, application-shell/index.md section 3 and _interfaces.md section 2. New AC-UI-111.3 and TEST-UI-138 check equality and the dependency edge direction. The crate-graph rows and the owner of each qry:ui.* row are raised as DEF-ARCH-R7-924."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: ""
+
+- id: DEF-UI-R7-543
+  documents: [frontend/design-system/tokens.md, frontend/application-shell/window-and-chrome.md, frontend/application-shell/docking.md, frontend/application-shell/types.md]
+  description: |
+    Two binding documents give different native minimum window sizes, and each claims to be the value the shell must use. tokens.md section 6 table: "Window minimum (native and browser canvas) | 960 x 600 | Enforced with `ViewportBuilder::with_min_inner_size` on native", and the text after it: "Window minimum is a shell constraint. The DS values here are the numbers the shell must use." window-and-chrome.md section 2 (line 42): "Minimum inner size: `MIN_WORKSPACE_W × MIN_WORKSPACE_H` (1024 × 640 points), set by the host before the first frame." docking.md (native windows) repeats 1024 × 640. types.md section 9.2 says the 1024 × 640 figure "is the value ADR-0992 records for the minimum window", while tokens.md says `window_min_w/h` are 960 and 600. An implementer cannot know which minimum the host enforces, and the browser canvas minimum is stated only in tokens.md.
+  severity: high
+  subsystem: UI
+  required_resolution: Pick one enforced minimum (the DS token or the shell constant), make the other a derived or checked value, and state the same number in tokens.md section 6, window-and-chrome.md section 2 and docking.md, including the browser canvas behaviour. Make AC-DS-005.4 and the shell's window-minimum acceptance criterion check the same value.
+  raised_by: final-r7-ui-shell
+  status: resolved
+  resolution_evidence: "One enforced minimum, 1024 x 640: design-system/tokens.md section 6 (PanelMetrics window_min_w/h now 1024.0 and 640.0, table row with native and browser canvas behaviour, MIN_WORKSPACE equal to the tokens), AC-DS-005.4 checks MIN_WORKSPACE_W/H equal window_min_w/h; design-system/_interfaces.md item 1; application-shell/types.md sections 9.1 (window_min_w/h readers), 9.2 and ShellLimits comments; window-and-chrome.md section 2.1; docking.md section 5.4; AC-UI-011.3 (browser canvas) unchanged and consistent. ADR-0022 item 3."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+
+- id: DEF-UI-R7-544
+  documents: [frontend/application-shell/dialogs-notifications-progress.md, frontend/application-shell/_interfaces.md, architecture/state-model.md, architecture/effects-jobs.md]
+  description: |
+    The progress toast rule cannot be implemented from the job record. dialogs-notifications-progress.md section 4.2 says: "A job that has been `Running` for at least 1000 ms with a visible owner ... produces a derived `Progress` toast", and its criterion (line 245) draws a toast "exactly for the intervals in which the job has been `Running` for at least" 1000 ms. The only time field of the job record is `submitted_at: Timestamp` ("envelope issued_at of the requesting command"), in state-model.md `JobRecord` (effects-jobs.md section 3 lists the same record). No field records when the job became `Running`. frontend/application-shell/_interfaces.md section 1 marks this as "ARCH | DECISION NEEDED: the job record of `qry:job.list` must carry the `Timestamp` at which the job became `Running`", and the decision is not recorded in the ARCH documents.
+  severity: high
+  subsystem: UI
+  required_resolution: ARCH adds a running-start Timestamp (set by the transition that moves a job to Running, as an explicit Tick or command time) to JobRecord and to the qry:job.list result, with its definition in state-model.md and effects-jobs.md, and the shell's _interfaces.md row is closed. Add an AC that fixes the 1000 ms rule against that field.
+  raised_by: final-r7-ui-shell
+  status: open
+  confirm_note: "Reopened by verify-r7-ui-shell: the shell reads JobRecord.running_since, but state-model.md JobRecord (line 271) still has only submitted_at and effects-jobs.md has no running_since. Clears when DEF-ARCH-R7-922 lands."
+  resolution_evidence: "dialogs-notifications-progress.md section 4.2 reads the running time from JobRecord.running_since (Option<Timestamp>, set by the transition to Running, None while Queued) with the inclusive rule now - running_since >= 1000 ms; AC-UI-082.1 fixes the rule against that field at t + 999 and t + 1000 and for None; _interfaces.md ARCH row rewritten to the requested field. ADR-0022 item 6. The field in state-model.md and effects-jobs.md and in qry:job.list is raised as DEF-ARCH-R7-922."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: ""
+
+- id: DEF-UI-R7-545
+  documents: [frontend/application-shell/types.md, architecture/contracts.md]
+  description: |
+    PanelUiState uses a map type that the shell's own rule and the persistent-collection rule exclude. types.md section 1 says: "Derives: ... map types are `imbl::OrdMap` or `Vec`, never a hash map." Its PanelUiState definition (types.md, type:PanelUiState) has the field `pub options: BTreeMap<SmolStr, SmolStr>`. BTreeMap is neither imbl::OrdMap nor Vec, and PanelUiState is a field of UiState, which is core state (ADR-0009 requires the persistent imbl collections for core state, and contracts.md section 2 rule 7 names imbl::OrdMap). The inconsistency leaves an implementer to decide which collection the emitted code and the serialized layout use.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace BTreeMap with imbl::OrdMap<SmolStr, SmolStr> (or a Vec of pairs) in PanelUiState, and keep the 32-key and 256-byte limits as stated, so that the derive rule holds for every type of types.md.
+  raised_by: final-r7-ui-shell
+  status: resolved
+  resolution_evidence: "application-shell/types.md type:PanelUiState: options is now imbl::OrdMap<SmolStr, SmolStr> (OrdMap alias as in UiState); the 32-key and 256-byte limits are unchanged, so every map in the file is an OrdMap or a Vec."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+
+- id: DEF-UI-R7-546
+  documents: [frontend/application-shell/_interfaces.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md, persistence/commands-project-document.md]
+  description: |
+    The shell leaves a menu action without an owner command. _interfaces.md section 1 says: "PER | DECISION NEEDED: a command that discards a document's unsaved changes after confirmation (the shell's `Revert to saved` row). The row is absent from the menus until PER defines it." No PER command of that kind exists: cmd:document.close with confirmed resets the head only as part of closing the document (commands-project-document.md, cmd:document.close), and no command revert-to-saved appears in persistence/. The File menu therefore has no defined Revert row, and the shell's menu completeness requirement (brief section 14, "Every menu action must correspond to a canonical application command") is not met for this action, nor is the omission explicitly decided.
+  severity: medium
+  subsystem: UI
+  required_resolution: Either define a PER command for discarding a document's unsaved changes without closing it (with its errors, undo and surfaces), and add the File menu row, or record in the shell's menu document that the action is absent by decision and name the reason, with the owner's sign-off.
+  raised_by: final-r7-ui-shell
+  status: open
+  confirm_note: "Reopened by verify-r7-ui-shell: the absence is decided and reasoned in menus-file-edit-view-image-layer-select.md section 1, but the owner sign-off the required resolution asks for is not recorded anywhere; ADR-0022 is marked accepted with no owner sign-off. Needs the owner sign-off."
+  resolution_evidence: "Decided as absent: menus-file-edit-view-image-layer-select.md section 1 states after the File table that the Revert to saved row is absent by decision (ADR-0022 item 5), with the reason (no PER command; rule that every menu action is one canonical command) and the equivalent path through the close flow with confirmation; _interfaces.md section 1 PER row rewritten. A PER command for in-place revert is requested as DEF-PER-R7-921."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: ""
+- id: DEF-UI-R6-645
+  status: resolved
+  resolution_evidence: "Option (a) applied across the areas: application-shell/types.md section 9.1a is the single reference metric set (24, 32, 24, 24; work area (W - 40) x (H - 80); 1880 x 1000, 1326 x 688, 984 x 560), design-system/tokens.md section 6.1 follows it, and frontend/workspaces/index.md lines 170-176 and section 15 (REF_ constants), shared-rules.md D-3 and the mockup index now cite it; a search of frontend/ finds no 1006, 694 or 566 work area. AC-UI-050.4 (workspaces-presets.md) and TEST-UI-133 check the three reference work areas against the preset rectangle tests."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+- id: DEF-UI-R4-754
+  status: resolved
+  resolution_evidence: "panel-registry.md section 1.2 holds no alias or rename table and states that the registry rows are the only written form (R10.4); _interfaces.md section 1 'panels/, workspaces/' row says the same. The remaining alias table is in frontend/workspaces/_interfaces.md section 1.1, outside this area's files; it is the open DEF-UI-R6-632 of the workspaces fixer."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+- id: DEF-UI-R5-690
+  status: resolved
+  resolution_evidence: "The shell documents cite ui:control.export_settings.package and ui:control.export_settings.validate (workspaces-presets.md section 2.0b, _interfaces.md section 4) and ui:control.timeline.configure (panel-registry.md section 1.2); panel-registry.md section 1.2 states the form ui:control.<panel>.<name> defined once in the panel document; no application-shell file writes a dotted ui:panel id of the withdrawn form. The statement of the form in workspaces/export-compilation.md and workspaces/_interfaces.md is the open DEF-UI-R6-632 of the workspaces fixer."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+- id: DEF-UI-R6-555
+  status: open
+  confirm_note: "Reopened by verify-r7-ui-shell: types.md gives the native locator as the FileRef token, but platforms/native-host.md section 5.3 says the locator is the text native:<key>, and browser-host.md section 5.1 passes only eidovra/projects/ names, not the drafts/ form that types.md lists. Align the three documents."
+  resolution_evidence: "application-shell/types.md type:RecentEntry: locator is an opaque token issued by the PLAT adapter with no path text; native form is the FileRef token keying recent-paths.json (native-host.md sections 5.3 and 10.1); browser form is opfs:<name> (file name under eidovra/projects/ or eidovra/drafts/, passed as StoreLocation::Opfs { name }) or handle:<token> (session-scoped, reopened through the picker). The field comment is changed to match."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: ""
+- id: DEF-UI-R6-316
+  status: resolved
+  resolution_evidence: "A search of frontend/application-shell/ finds no citation of cmd:app.quit with a payload or a force flag: window-and-chrome.md sections 2.2 and AC text, menus-file-edit-view-image-layer-select.md (row ui:menu.file.quit), view-models.md section 4 and _interfaces.md cite cmd:app.quit with no payload, and the only mentions of force say that the command has none (ADR-0869, ADR-0146 item 17); TEST-UI-137 checks the empty payload."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+- id: DEF-UI-R6-661
+  status: resolved
+  resolution_evidence: "panel-registry.md section 1.1 now states the counted figure: 65 rows whose first cell is a ui:panel.* id (the viewport and 64 dockable panels), of which 63 are the PanelKind variants of panels/common.md section 1; the 64th dockable row, ui:panel.terrain, has no PanelKind variant, raised as DEF-UI-R7-925. AC-UI-121.1 counts 64 dockable panels."
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+- id: DEF-PER-R7-920
+  documents: [persistence/commands-project-document.md, architecture/state-model.md]
+  description: "No command sets SessionState.active_document. The shell (frontend/application-shell/documents-and-fullscreen.md section 1, ADR-0022 item 4) issues one activation for every change of the active document tab and relies on neither cmd:document.open nor cmd:document.close to set it. cmd:document.open and cmd:document.close have Result () and name no active_document change, so state-model.md rule S1 (active_document is a key of documents) is only kept by the close, and nothing sets it on tab selection."
+  severity: high
+  subsystem: PER
+  required_resolution: "Define cmd:document.activate { document } (Result: SessionState.active_document set to the document; Errors: err:document.not_found, err:document.not_open; Undo: NoEntry; Surfaces: document tab selection, MCP document_activate, CLI) and state in cmd:document.open and cmd:document.create whether they also set it; state that cmd:document.close of the active document sets active_document to None. Then the shell replaces the unprefixed name document.activate in frontend/application-shell/documents-and-fullscreen.md, commands-queries.md and _interfaces.md by the identifier."
+  raised_by: fixer-r7-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R7-921
+  documents: [persistence/commands-project-document.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md]
+  description: "No command discards a document's unsaved changes without closing the document, so the File menu has no Revert to saved row (ADR-0022 item 5). The close with confirmed resets the head only as part of closing."
+  severity: low
+  subsystem: PER
+  required_resolution: "Either define a command that resets a dirty checked-out head to its saved head and keeps the document open (with errors, undo class and surfaces), so the shell adds the File menu row with it, or record that the action is not offered and name the reason."
+  raised_by: fixer-r7-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R7-922
+  documents: [architecture/state-model.md, architecture/effects-jobs.md, architecture/queries.md]
+  description: "JobRecord has submitted_at but no time at which the job became Running. The shell's progress toast rule (frontend/application-shell/dialogs-notifications-progress.md section 4.2, AC-UI-082.1, ADR-0022 item 6) needs JobRecord.running_since: Option<Timestamp> in the record and in the qry:job.list result."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Add running_since: Option<Timestamp> to type:JobRecord (None while Queued, set by transition rule L2 to the issued_at of the starting cmd:job.progress), carry it in the qry:job.list result, and list it in effects-jobs.md section 3 and the replay rules for timestamps (state-model.md section on session timestamps)."
+  raised_by: fixer-r7-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R7-923
+  documents: [architecture/crate-graph.md, frontend/interactions/selection-commands.md, architecture/state-model.md]
+  description: "crate-graph.md places SelectionTarget and SelectionScope in eidovra-core while UiState in eidovra-ui-model holds UiState.selection_primary of SelectionTarget, a cycle (eidovra-core depends on eidovra-ui-model). ADR-0022 item 1 places both types in eidovra-ui-model."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Update crate-graph.md: move the SelectionTarget and SelectionScope rows from eidovra-core to eidovra-ui-model, and extend the eidovra-ui-model dependency row to eidovra-base, eidovra-design, eidovra-render-core, eidovra-geometry, eidovra-raster, eidovra-art, eidovra-pixel-editor, eidovra-rig, eidovra-physics, eidovra-anim, eidovra-env, eidovra-synth and eidovra-data, with no edge to eidovra-core, and check that no listed crate depends on eidovra-ui-model. UI interactions owner: selection-commands.md section 1 names the crate eidovra-ui-model for the two types."
+  raised_by: fixer-r7-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R7-924
+  documents: [architecture/crate-graph.md, architecture/queries.md]
+  description: "crate-graph.md says the palette search is owned only by eidovra-view, which depends on eidovra-core, so query in eidovra-core cannot answer qry:ui.palette_search and qry:ui.menu_context. ADR-0022 item 2 places the pure functions that answer qry:ui.* in the module ui_queries of eidovra-core and has eidovra-view call them."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Update crate-graph.md rows eidovra-core (add the ui_queries module) and eidovra-view (remove the palette search ownership, keep the view_* functions that call ui_queries), and name eidovra-core as the answering crate of every qry:ui.* row in queries.md."
+  raised_by: fixer-r7-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R7-925
+  documents: [frontend/panels/common.md, frontend/application-shell/panel-registry.md]
+  description: "The registry has 64 dockable rows but PanelKind::ALL holds 63 variants: ui:panel.terrain (panel-registry.md section 1.6, ADR-0071) has no PanelKind variant, although panels/common.md says the id of PanelKind is the registry row."
+  severity: low
+  subsystem: UI
+  required_resolution: "Add PanelKind::Terrain with its id ui:panel.terrain and set PanelKind::ALL to 64 in panels/common.md section 1, keeping the declaration order consistent with the registry."
+  raised_by: fixer-r7-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

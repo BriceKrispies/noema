@@ -1,0 +1,787 @@
+- id: DEF-ANI-R1-001
+  documents:
+  - animation/references.md
+  - animation/drivers.md
+  - animation/model.md
+  - architecture/contracts.md
+  - architecture/incremental-computation.md
+  description: 'drivers.md section 2 and model.md section 1 make ChannelDriver::Recorded an authored field that holds only a ContentHash of a PHY SimRecording in the derived store. references.md section
+    1 notes say the recording is ''never removed by a deletion'', and drivers.md section 2 makes a missing recording an error (err:anim.recording_unavailable). contracts.md section 3 says derived data is
+    ''never treated as source'' and the derived store is an optional cache, and incremental-computation.md section 4 evicts derived entries least-recently-used once the 1 GiB native budget (ADR-1055) is
+    exceeded. Once evicted, the authored clip has no recoverable source: no rule re-derives the recording from its PHY inputs (ADR-0604 keeps those inputs), no rule copies the recording into the project,
+    and no pinning rule exists. Failure scenario: A document with a physics-recorded channel is saved; unrelated derived work fills the store; the entry is evicted. On reopening, qry:anim.evaluate returns
+    err:anim.recording_unavailable for every frame, the physics layer is silent and every bake fails, although the author changed nothing.'
+  severity: critical
+  subsystem: ANI
+  required_resolution: 'Decide, with PHY and ARCH, how a recorded driver''s source survives eviction: either store the recording''s canonical inputs (initial state, timed inputs, SimConfig) as project data
+    and define deterministic re-simulation as the regeneration path, or make recordings referenced by a document project data that is never evicted. State the choice in references.md section 1 notes and
+    drivers.md section 2, and add an acceptance criterion that evicts the store and checks that evaluated values are unchanged.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'Decision ADR-0660 (new): a Recorded driver''s SimRecording is a pinned project object, never read from the derived store; clip.set_driver and anim.layer_add/layer_set refuse unpinned
+    recordings with err:anim.recording_not_pinned. Changed: drivers.md sec 2 and 2.1 (recording read from project store), references.md A14 and the note on the recording reference, errors.md (new err:anim.recording_not_pinned),
+    AC-ANI-042.3 (evict derived store, values bit-identical) and AC-ANI-042.4, R-ANI-14 in tests.md, _interfaces.md Consumes (PER pinning, PHY pin command) and contract issue CI-ANI-07 for contracts sec
+    3.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-002
+  documents:
+  - animation/curves.md
+  - animation/limits.md
+  description: 'curves.md section 2.2 fixes EPS_X = 1e-7 us and states that the returned s ''always satisfies |x(s) - tau| <= EPS_X'' (accuracy paragraph, lines 73 to 75). AC-ANI-019.1 requires the maximum
+    residual over segments with Delta up to 3.6e9 us to be at most 1e-7 us. But x(s) is evaluated in f64 from terms of magnitude Delta, so its rounding error is a few units in the last place of Delta. The
+    ulp at 2^29 us (about 537 s) is about 1.19e-7 us, so for any segment longer than roughly nine minutes the test |f| <= EPS_X cannot succeed; the solver then falls through to 64 bisection steps and returns
+    (lo + hi) / 2 with a residual above the stated bound. The 2^-64 interval-width argument bounds the width of s, not the rounded residual. Clip durations up to 3.6e9 us (model.md TimeUs) make the case
+    reachable. Failure scenario: A 600 s Bezier segment is evaluated; the residual test never passes and the result has residual about 1.5e-7 us. AC-ANI-019.1 fails for a correct implementation, and implementers
+    must pick a larger or relative tolerance that the spec does not state.'
+  severity: high
+  subsystem: ANI
+  required_resolution: State the residual bound as a function of Delta (for example max(EPS_X, k * ulp(Delta))) or give a formulation whose error does not grow with Delta; update the accuracy paragraph
+    of curves.md section 2.2, the constants table in curves.md section 8, limits.md section 2 and AC-ANI-019.1. Define the returned value and an error or flag when the loop ends without meeting the bound,
+    instead of returning silently.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'ADR-0662 (new) supersedes the tolerance clause of ADR-0653: tol(D) = max(EPS_X, TOL_REL * D), TOL_REL = 2^-46. curves.md sec 2.2 (algorithm returns err:curve.solve_unconverged instead
+    of a silent value; accuracy paragraph rewritten), sec 2.1 (dt as TimeUs), sec 8 constants table; limits.md sec 2; errors.md (err:curve.solve_unconverged); AC-ANI-019.1 and AC-ANI-019.2 now use tol(D)
+    and include 9+ minute segments.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-003
+  documents:
+  - animation/queries.md
+  - animation/retarget-onion-playback.md
+  - animation/state-machine.md
+  - decisions/ADR-0656.md
+  description: 'queries.md section 2 (qry:anim.evaluate, Binding target) evaluates the base machine with the playback runtime''s current state when a playback exists, and statically at the entry state otherwise.
+    The time argument drives only the layers. retarget-onion-playback.md section 2.1 builds each OnionPose at time_k = p + k * step and requires its output to be the same function as qry:anim.evaluate (REQ-ANI-051,
+    AC-ANI-051.1). For machine-driven channels every ghost therefore shows the same current machine pose. Earlier and later machine states cannot be reached, because state-machine.md section 4 steps forward
+    only from the current runtime and ADR-0656 accepts that output depends on command history. Skeletal onion skinning for a state-machine-driven asset, which brief section 12 requires, shows no motion
+    for those channels. Failure scenario: A walk cycle driven by a state machine; qry:anim.onion with before 2 and after 2 returns five poses whose machine-driven channel values are identical, so the ghosts
+    show no motion for the legs.'
+  severity: high
+  subsystem: ANI
+  required_resolution: 'Define onion evaluation for machine-driven targets: either evaluate each ghost from a copy of the runtime stepped to that time (state the bounded cost and determinism rule), or state
+    that machine targets show the current pose in ghosts and add an acceptance criterion for it. Record the decision in ADR-0656 or a superseding ADR and align the wording of REQ-ANI-051.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'ADR-0663 (new): forward ghosts chain one machine step per ghost from the playback runtime; backward ghosts hold the current state at max(0, state_time + k*step), with the limitation
+    stated. retarget-onion-playback.md sec 2.3 (new, normative), REQ-ANI-051 AC-ANI-051.1 narrowed to bindings without machine channels, AC-ANI-051.3 (new); queries.md qry:anim.onion text.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-004
+  documents:
+  - animation/time.md
+  - animation/model.md
+  - animation/queries.md
+  description: 'time.md section 5.2 defines event firing only for a clip target (''For a clip target with duration D and loop mode''). A Binding target advances its playhead, steps its machines, and plays
+    each layer''s clip at the layer''s speed and offset (time.md section 3.1), yet no rule says which events fire, at which clip time, under which loop mode, or whether events of a clip layer fire at all.
+    Section 5.1 says events fire ''with the section 5.2 rules'' for bindings, which section 5.2 does not define. Section 6 maps binding step times ''with the layer offset and speed'' with no inverse of
+    the floor mapping of layer_time and no loop folding. evt:anim.event_fired carries clip and time, which have no defined meaning for a binding. Failure scenario: A binding plays a clip with an event at
+    500 ms through a layer with speed 2000 permille and offset 100 ms. The spec does not say whether the event fires, at which playhead time, or once or once per loop.'
+  severity: high
+  subsystem: ANI
+  required_resolution: 'Add a normative binding event rule to time.md section 5.2: for each enabled clip layer, the firing set is the image of (p0, p1] under the layer''s time mapping with its loop mode
+    applied; define the emitted payload (layer, clip, event, clip time). Define binding step times as the inverse images of key times through layer_time with a stated rounding rule. Add acceptance criteria
+    for both.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: time.md sec 5.2 now has a PingPong rule and a Once rule, and a Binding rule per enabled Clip layer (unwrapped clip time c(p)=layer_time(p), firing playhead p* = ceil((m-offset)*1000/speed),
+    payload layer/clip_time), ordered by (p*, layer index, time, id); sec 9 event payload changed to playhead, clip_time and layer; sec 6 binding step candidates defined. Added AC-ANI-015.2 (binding and
+    ping-pong firing with worked values) and AC-ANI-016.2 (binding stepping).
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-005
+  documents:
+  - animation/clip-commands.md
+  - animation/model.md
+  - animation/tests.md
+  - animation/drivers.md
+  description: 'ProceduralDriver (drivers.md section 1) has only Sine and Noise (Scalar) and Components (Vec3). Quat targets (NodeTransform and BoneTransform Rotation), Color, Bool, Int and Frame targets
+    have no procedural driver, so procedural rotation or colour animation cannot be expressed. RecordedDriver (drivers.md section 2) has only Scalar and Vec3 forms, so a physics-recorded body rotation (Quat)
+    cannot be driven, which brief section 11 (rigid and articulated bodies) needs. clip-commands.md cmd:clip.set_driver refers to ''a Quat target with a procedural or recorded driver of the wrong shape''
+    and to ''Vec3 targets need Components or Vec3'' and ''scalar targets need Scalar'', naming variants that exist in no enum. No validation rule in tests.md section 2 checks a clip channel''s driver shape
+    against its target kind; R-ANI-09 covers only layer sources. Failure scenario: A user sets a procedural wobble on a bone''s rotation. set_driver has no defined valid form for a Quat target, so the implementer
+    must invent a rotation driver family and its error code.'
+  severity: high
+  subsystem: ANI
+  required_resolution: 'Add a driver-to-target compatibility table for every ValueKind: for Quat, a defined procedural rotation form (for example axis-angle or three component drivers with a stated composition
+    order and normalisation rule) and a recorded Quat form, or an explicit refusal; for Bool, Int and Frame, step drivers or an explicit refusal. Correct the variant names in clip-commands.md, and add a
+    clip-level validation rule that checks each channel''s driver shape against its target kind.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'model.md: new ''Driver shape per value kind'' table (Scalar, Vec3, Quat, Color, Bool/Int/Frame) with Euler and Quat recorded forms; ADR-0667 (new). drivers.md sec 1 (ProceduralDriver::Euler)
+    and sec 1.2 (Euler composition), sec 2 (RecordedDriver::Quat). clip-commands.md cmd:clip.set_driver names err:clip.driver_kind_mismatch (new, errors.md) and drops the nonexistent variant names. Rule
+    R-ANI-13 (tests.md sec 2); AC-ANI-003.2 (exhaustive 21 cases).'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-006
+  documents:
+  - animation/model.md
+  - animation/index.md
+  - decisions/ADR-0650.md
+  - animation/_interfaces.md
+  description: 'Brief section 12 requires ''Morphing and deformation'' to be unified with the other animation kinds. model.md REQ-ANI-001 and the index list morph weights as an animation kind, but the only
+    morph definition is the grammar comment on ChannelParamName: ''"morph:<name>" is the morph weight form''. No ChannelTarget variant, owner descriptor, value rule, range, existence check or owner area
+    defines morph targets. _interfaces.md names no morph owner, and ADR-0650 lists morph among the unified kinds but defines no morph target. The grammar [a-z][a-z0-9_.:]* also lets the morph prefix be
+    combined with arbitrary names. Failure scenario: An author keys a weight named morph:smile. ANI accepts the name by grammar, no owner checks that the morph exists or its range, and the output for a
+    weight outside [0, 1] is undefined.'
+  severity: high
+  subsystem: ANI
+  required_resolution: Name the owner of morph targets (RIG, or a DATA component descriptor), define the morph descriptor (kind, range, existence check and its error code), and state whether morph weights
+    are ComponentParameter targets with a descriptor or a dedicated ChannelTarget variant (which requires an ADR, since the variant set is closed). Add acceptance criteria and the owner row in _interfaces.md.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'model.md ''Morph weights'' section: a morph weight is ComponentParameter with param ''morph:<name>'', owner DATA component descriptor (kind Scalar, range [0,1]); ANI validates grammar
+    and kind; errors err:clip.target_invalid and err:key.value_invalid reason outside_descriptor_range. ADR-0667 (new). _interfaces.md Consumes row for DATA ParamDescriptor; AC-ANI-004.3 added. No new ChannelTarget
+    variant.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-007
+  documents:
+  - architecture/contracts.md
+  - animation/drivers.md
+  - animation/curves.md
+  - animation/anim-commands.md
+  - animation/limits.md
+  description: 'contracts.md section 14 requires expensive pure work (generator evaluation, renders, simulation, compilation, validation) to run as a job through Effect::Job, whereas a command runs inside
+    transition(). anim.bake (drivers.md section 3.3) samples every channel at up to MAX_BAKE_SAMPLES = 1,000,000 times with f64 driver evaluation and writes all keys in one synchronous command, and a clip
+    may hold 1,024 channels (limits.md), so one command can evaluate on the order of 1e9 driver values. curve.simplify (curves.md section 6) is O(n^2), about 6.7e7 evaluations at 8,192 keys, also synchronous.
+    Neither is a JobKind, and neither defines resumable steps. Failure scenario: A user bakes a one-hour clip at 1000 Hz on 20 channels. transition() runs for tens of seconds on the UI thread and the editor
+    stops responding until it returns.'
+  severity: high
+  subsystem: ANI
+  required_resolution: Make anim.bake and curve.simplify job kinds with step(JobState) and counted work units (ADR-1054), returning a job handle and applying the result through Command::EffectResult; or
+    cap the synchronous work with a stated measured budget. Add the job kinds to the ARCH JobKind list and an acceptance criterion for the budget.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'Decision ADR-0664 (new): cmd:anim.bake and cmd:curve.simplify emit Effect::Job (JobKind AnimBake, CurveSimplify) and return a JobId; new commands cmd:anim.bake_commit and cmd:curve.simplify_commit
+    apply the derived result as one undo step; new errors err:anim.bake_stale and err:anim.job_result_missing (errors.md). drivers.md sec 3.1, 3.3 (command gate, job steps, commit steps), new type:BakeOutput
+    (sec 3.4); curves.md sec 6 and new type:SimplifyOutput (sec 6.1); MAX_BAKE_WORK and MAX_REDUCE_SAMPLES in limits.md; _interfaces.md ARCH JobKind row; CI-ANI-07; AC-ANI-043.3.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-008
+  documents:
+  - animation/drivers.md
+  - animation/anim-commands.md
+  - animation/_interfaces.md
+  - decisions/ADR-0659.md
+  description: 'BakeStage::AfterIk (drivers.md section 3.1 and 3.3 step 2) samples the final output''s value for the channel target at each t_j, which requires the output of the whole binding pipeline including
+    IK (blending.md section 1 class 4) and, for machine targets, a machine runtime. cmd:anim.bake''s payload (anim-commands.md section 2) is { project, document, clip, spec } and names no asset, binding
+    or playback. A clip is a document object that several bindings may reference (REQ-ANI-002), so the binding to evaluate is undefined. The time base (which playback''s runtime, and the machine state at
+    each t_j) is also undefined. The only listed error for AfterIk is err:anim.rest_missing. Failure scenario: A clip is referenced by layers of two assets. The user bakes with AfterIk. The implementer
+    cannot tell which asset''s IK solve to use or which machine state to sample at each t_j.'
+  severity: high
+  subsystem: ANI
+  required_resolution: Add the asset (binding) to the Bake command payload for stage AfterIk, define the AfterIk sample as a stateless evaluation of that binding's pipeline at each clip time t_j with the
+    machine runtime rule of queries.md, and list the error for an asset without an IK chain driving the target.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'drivers.md sec 3.1: BakeStage::AfterIk { asset: Id<Asset> } names the binding; AfterIk evaluates statically (queries.md sec 2) and needs a chain or class 0 to 3 driving the target,
+    else err:anim.bake_invalid reason ik_target_absent. anim-commands.md cmd:anim.bake payload and cmd:anim.bake_commit; AC-ANI-043.5 added.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-009
+  documents:
+  - animation/clip-commands.md
+  - animation/anim-commands.md
+  - animation/tests.md
+  - animation/state-machine.md
+  - animation/errors.md
+  description: 'clip-commands.md section 1 step 7 says a violation the command did not catch ''is a defect and returns the matching code with the state unchanged''. But cmd:clip.set_timing (clip-commands.md
+    section 3) can shrink a clip below an AnimState.cycle_offset or below an AtTime(t) exit of a transition whose source is that clip, and its errors list only keys and events. cmd:animstate.set_state (anim-commands.md
+    section 6) changes a state''s clip, speed and cycle_offset, with no exit-time or transition re-check, so an invalid machine can be stored. R-ANI-10 (tests.md section 2) checks entry, clip existence,
+    references, names and sizes but not cycle offsets or exit times against durations. Failure scenario: A state with cycle_offset 900 ms uses a 1 s clip. clip.set_timing shrinks the clip to 500 ms and
+    returns Ok. The machine now violates the cycle-offset range and the validator reports a defect that the command should have refused.'
+  severity: high
+  subsystem: ANI
+  required_resolution: Make clip.set_timing refuse, with a named error and details, when any referencing state's cycle_offset or any AtTime exit in a transition from such a state would fall outside the
+    new duration. Make animstate.set_state and set_transition check exit and cycle rules against current durations. Add the codes to errors.md, the refusal to the Errors fields, and the cycle and exit checks
+    to R-ANI-10.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: clip-commands.md cmd:clip.set_timing refuses with err:clip.duration_below_reference (new) when a state's cycle_offset or an AtTime exit of a transition from such a state lies beyond
+    the new duration; anim-commands.md cmd:animstate.set_state re-checks AtTime exits against the new clip (err:animstate.exit_time_invalid) and cycle_offset; tests.md R-ANI-10 extended with cycle offsets
+    and AtTime exits; AC-ANI-002.3 (new) and TEST-ANI-049.
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-010
+  documents:
+  - animation/model.md
+  - animation/blending.md
+  - animation/time.md
+  description: 'AnimationBinding.machines (model.md section 1) may hold any number of AnimStateMachine values, and time.md section 5.1 steps every machine of a playing binding at every tick, with a MachineRuntime
+    kept per machine. Only base is evaluated (blending.md section 1, class 0), and LayerSource has only Clip, Procedural and Physics, so no pipeline class or query reads a non-base machine. Non-base machines
+    are stepped at 60 Hz and their output is never used, yet they are validated and count against limits. Failure scenario: A user creates a second machine that is not the base. It plays and steps on every
+    tick, consumes time, and changes no output.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Either state that only the base machine is stepped and evaluated and that other machines are inert authoring data, or define a source class through which machine output reaches layers.
+    Make time.md section 5.1 and AnimPlayback.machines match the choice.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'ADR-0666 (new) supersedes the per-machine clause of ADR-0656: only the base machine is stepped and evaluated; AnimPlayback.machines has at most one entry. time.md sec 4 and sec 5.1,
+    model.md AnimationBinding comment, state-machine.md sec 1 (Initialisation), AC-ANI-040.2 (new).'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-011
+  documents:
+  - animation/anim-commands.md
+  - animation/state-machine.md
+  - animation/time.md
+  description: 'state-machine.md section 4 sets rt.state_time to states[C.to].cycle_offset when a transition is taken, so a state''s local time on entry is its cycle offset. anim-commands.md cmd:anim.stop
+    says every machine runtime ''is reset to its entry state at time 0'', which ignores cycle_offset. No text says how a MachineRuntime is created when a binding playback first starts (initial current,
+    state_time, fade, and values taken from StateParam.default); time.md section 4 says only that values exist ''until set''. Failure scenario: An entry state has cycle_offset 2 s. After the first play
+    the state time is 0 under one rule and 2 s under another, so an AtTime(1 s) exit is taken at different moments depending on which occurred.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Define MachineRuntime initialisation once in state-machine.md section 1 (current = entry, state_time = entry cycle_offset, fade = None, values = declared defaults), and make anim.play,
+    anim.stop and animstate.set_base refer to that definition.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: state-machine.md sec 1 defines MachineRuntime::initial (current = entry, state_acc = 0, no fade, declared defaults) as the only initialisation; anim.play creates it when absent, anim.stop
+    replaces it (anim-commands.md cmd:anim.stop text), animstate.set_base and clear_base remove it. Local time is state_time = cycle_offset + floor(state_acc/1000) for every case, so the cycle_offset on
+    entry is the single rule.
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-012
+  documents:
+  - animation/state-machine.md
+  description: 'state-machine.md section 4 step 1 advances state_time by floor(delta * speed / 1000) on every step, so a state''s local time is the sum of per-tick floored increments. Section 6 computes
+    the from-side of a crossfade in one expression, from_time + floor(elapsed * speed / 1000). For the same total playhead advance, these two rules give different local times depending on how the advance
+    was split into ticks, because each floor discards a fraction of a microsecond per tick. AtTime and AtEnd exits compare these values, so the transition step can depend on tick granularity. AC-ANI-036.2
+    tests only replay of one tick sequence and cannot detect this. Failure scenario: At speed 333 permille, 1000 ticks of 1 ms and one tick of 1000 ms give different state_time values, so an AtTime exit
+    at 333999 us is taken on one run and not on the other.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Keep state_time as an exact accumulator (for example a remainder carried in MachineRuntime) so that its value depends only on the total advance, and use the same expression for the
+    crossfade from-side. Add an acceptance criterion showing that state_time for equal total advance is independent of tick partition.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: state-machine.md sec 1 replaces state_time with an exact accumulator state_acc (µs x 1000, advanced by Δ x speed); state_time is derived as cycle_offset + floor_div(state_acc, 1000);
+    Fade carries from_base and from_acc (sec 1 and sec 4 step 1-2, sec 6). ADR-0666 (new). AC-ANI-036.3 (new) checks tick partition independence.
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-013
+  documents:
+  - animation/state-machine.md
+  description: 'state-machine.md step 5 sets rt.fade := Some(Fade { from: rt.current, ... }) for a newly taken transition, which discards any fade in progress. The earlier fade''s source side is lost and
+    the output jumps when the new transition interrupts it. The spec does not say whether a transition may be taken during a fade, whether the new fade''s from-side is the blended output or the pre-fade
+    state, or whether a self transition (TransitionKey with from equal to to) is allowed; the key type permits it and step 5 resets state_time to cycle_offset. Failure scenario: A 2 s crossfade from A to
+    B is interrupted at 0.5 s by a trigger that starts a transition B to C. The output jumps from the blended pose to B''s pose at that moment.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: 'Specify interruption: either forbid a transition while a fade is active (add a step-4 rule and an error), or start the new fade from the current blended output and say how that value
+    is kept. Specify self transitions as allowed with stated semantics or refused with a named error code.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'state-machine.md sec 4.1 (new eligibility rules): no transition is eligible while a fade is active, so the source side of a fade is never discarded; a trigger stays pending until
+    then. Self transitions are refused with err:animstate.self_transition (errors.md, anim-commands.md cmd:animstate.set_transition). ADR-0666 (new). AC-ANI-039.3 (new).'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-014
+  documents:
+  - animation/time.md
+  - animation/anim-commands.md
+  description: 'time.md section 5.1 sets state Stopped and finished true when a Once clip reaches its end, leaving the playhead at D. time.md section 4 says finished is ''cleared by play or seek'', and
+    cmd:anim.play does not say whether it resets the playhead. After a Once clip finishes, anim.play resumes at D, the next tick again satisfies p1 >= D and stops, and the user cannot replay without stop
+    or seek. For a Binding target, anim.play with the playhead at MAX_PLAYHEAD_US fails with err:anim.playback_time_invalid, and no reset is offered. Failure scenario: A one-shot clip finishes. The user
+    presses play. Nothing happens and no error is shown.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: State whether anim.play restarts from 0 when a Once clip is finished, and define the reset for a Binding at MAX_PLAYHEAD_US. Add an acceptance criterion for each.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'time.md sec 8 restart rule: anim.play on a finished Once clip, or at MAX_PLAYHEAD_US, restarts at 0 and replaces the base runtime with MachineRuntime::initial; anim-commands.md cmd:anim.play
+    no longer returns err:anim.playback_time_invalid for these cases. AC-ANI-013.2 (new).'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-015
+  documents:
+  - animation/anim-commands.md
+  - animation/time.md
+  - animation/_interfaces.md
+  description: 'cmd:animstate.set_param (anim-commands.md section 6) says that when no playback of the asset exists, ''the value is stored as the default for the next playback''. No type or field holds
+    such values. AnimPlayback (time.md section 4) has one target and one machines map, and SessionState.animation is OrdMap<Id<Document>, AnimPlayback> (_interfaces.md, CI-ANI-05 open). The storage location,
+    its lifetime, and whether anim.stop (which resets runtimes to StateParam.default) clears it are unspecified, so this is state outside the declared session model. Failure scenario: The user sets speed
+    to 2.0 with no playback running, then presses play. The spec does not say whether the playback uses 2.0 or the declared default.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Add a pending-values field to the session model (AnimPlayback or a per-document record), define its lifetime and its interaction with anim.stop, and list it in time.md section 4 and
+    _interfaces.md.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: anim-commands.md cmd:animstate.set_param is refused with err:animstate.playback_missing (new, errors.md) when no playback of the asset exists; no pending-value storage is introduced,
+    so no new session field is needed. ADR-0666 (new). AC-ANI-035.2 (new).
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-016
+  documents:
+  - animation/blending.md
+  - animation/model.md
+  - animation/curves.md
+  - animation/queries.md
+  description: 'model.md documents ChannelValue::Color as ''encoded 0.0 ..= 255.0 per channel'', and key.insert refuses colours outside 0..=255 (clip-commands.md, errors.md). But blending.md section 2 says
+    each blend formula ''is not clamped'', Bezier colour segments overshoot (ADR-0653: overshoot ''is documented, not clamped''), and additive colour can exceed the range. AnimOutput is an OrdMap of ChannelValue,
+    so an evaluated colour can violate the stored range. The same happens to IkTarget::Weight: blending.md section 8 says ''a chain with a Weight value outside [0, 1] is never produced (the key validator
+    refuses it)'', yet a Bezier or additive evaluation of a weight can exceed 1 with every stored key valid. Failure scenario: A Bezier colour key overshoots to 262 on one channel. AnimOutput carries 262,
+    and RIG or export receives a colour that the spec says cannot occur.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Decide per kind whether evaluated outputs are clamped (Color to 0..=255, IK Weight to [0, 1]) or rejected, state the rule in blending.md section 2 and curves.md section 2.3, and add
+    acceptance criteria. If clamping, say whether it happens after blending and that f64 colours are not rounded by the contracts section 10 rule 7 rule.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'Clamp rule: Colour and IK weight segment and blend outputs are clamped to [0,255] and [0,1] after each blend step (curves.md sec 2.3 ''Output clamping''; blending.md sec 2 and sec
+    8 updated). Scalar and Vec3 are not clamped. ADR-0662 (new). AC-ANI-027.3 (new).'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-017
+  documents:
+  - animation/model.md
+  - animation/time.md
+  - animation/curves.md
+  description: 'time.md section 1 rule 3 says ''Timeline time is never a floating-point value in the document'', and REQ-ANI-010 says a key, event or playhead value ''is never stored as a float''. model.md
+    TangentHandle stores dt as f64 as a time offset in microseconds, and Free handles are stored in the key (model.md section 1; curves.md section 2.1 computes the control point from it). A timeline quantity
+    is therefore stored as f64 in the document, which contradicts both rules, and its canonical encoding is not defined. Failure scenario: A Free handle written on two platforms is serialised with different
+    f64 text, so two equal documents have different canonical encodings and different content hashes.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Store handle dt as an integer TimeUs with a stated rounding rule when the handle is entered, or amend REQ-ANI-010 and time.md rule 3 to exempt handle offsets and define their canonical
+    encoding. Add an acceptance criterion for canonical round-trip of a Free handle.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: model.md TangentHandle.dt is now TimeUs (integer microseconds, rounded half-even on entry); curves.md sec 2.1 converts with f64(dt). AC-ANI-020.3 (new) checks canonical round trip
+    of Free handles.
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-018
+  documents:
+  - animation/retarget-onion-playback.md
+  - animation/_interfaces.md
+  description: 'retarget-onion-playback.md section 1 defines RetargetMap as four pure functions (map_bone, map_node, rest_delta, scale). The IkTarget row of section 1.1 and the RIG row of _interfaces.md
+    use map_chain, which is not in that list and is not defined or referenced to RIG''s definition. Failure scenario: An implementer of clip.retarget for an IK-driven asset cannot find the signature of
+    map_chain or its None behaviour in ANI''s text.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: 'Add map_chain(source: Id<IkChain>) -> Option<Id<IkChain>> to the section 1 list, with its None behaviour, and cite RIG''s definition.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'retarget-onion-playback.md sec 1: map_chain(source: Id<IkChain>) -> Option<Id<IkChain>> added to the RetargetMap function list with its None behaviour (unmapped target, sec 1.2);
+    the RIG definition is referenced in _interfaces.md Consumes.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-019
+  documents:
+  - animation/clip-commands.md
+  - animation/retarget-onion-playback.md
+  - animation/errors.md
+  description: 'retarget-onion-playback.md section 1.2 and REQ-ANI-050 say a mapped target missing from the destination asset under Reject fails with err:clip.retarget_unmapped. cmd:clip.retarget (clip-commands.md
+    section 3) lists err:clip.target_invalid for ''a mapped target not in the destination asset'' and uses err:clip.retarget_unmapped only for unmapped channels. Section 1.2 and AC-ANI-050.1 also say Drop
+    ''returns the number of omitted channels'', but the command''s Result is Id<Clip> only. Failure scenario: A retarget with Drop returns only the new clip id, so the caller cannot report the omitted count
+    that AC-ANI-050.1 requires; a Reject retarget returns a different code from the one REQ-ANI-050 names.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Choose one code for the destination-missing case and list it in section 1.2, REQ-ANI-050 and clip-commands.md. Change the Result of cmd:clip.retarget to carry the Id<Clip> and the
+    omitted-channel count, and update errors.md.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'clip-commands.md cmd:clip.retarget: Result is RetargetResult { clip, omitted }; errors are err:clip.retarget_unmapped with reason (unmapped, destination_missing, driver_not_keys)
+    under Reject and Drop, and err:clip.target_invalid is removed from this command; retarget-onion-playback.md sec 1.2 aligned.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-020
+  documents:
+  - animation/retarget-onion-playback.md
+  description: 'REQ-ANI-050 says clip.retarget ''never silently keeps a target that the destination asset does not contain''. Section 1.1 keeps SpriteFrame, SpriteLayerProperty, MaterialParameter and GeneratorParameter
+    targets ''unchanged'' (''a retarget does not map sprites or materials''). Under section 1.2 those targets are not in the destination asset, so Reject would refuse them, and under Drop they would be
+    omitted. The text gives two different outcomes for the same channels. Failure scenario: A clip with a sprite-frame channel is retargeted with Reject. Section 1.1 says the channel is kept; section 1.2
+    says the command fails.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: State whether document-level targets (sprite, material, generator) are in the destination's scope. If they are, make them subject to the unmapped policy; if not, exclude them explicitly
+    from REQ-ANI-050 and section 1.2 and add an acceptance criterion.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'retarget-onion-playback.md sec 1 ''Document-level targets'': sprite, sprite layer, material and generator targets are document-level, kept unchanged, and exempt from the unmapped
+    policy. AC-ANI-050.2 (new).'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-021
+  documents:
+  - animation/anim-commands.md
+  - animation/limits.md
+  - animation/errors.md
+  - animation/clip-commands.md
+  description: 'limits.md section 1 and errors.md section 1 define err:key.limit_exceeded for keys per channel and keys per clip, and cmd:key.insert uses that code. cmd:anim.key_pose (anim-commands.md section
+    4) returns err:clip.limit_exceeded for keys per clip, and cmd:anim.bake returns err:clip.limit_exceeded for keys per channel or per clip. err:clip.limit_exceeded is also used for MAX_CHANNELS_PER_LAYER.
+    The same limit therefore has two codes depending on the command. Failure scenario: An MCP client that branches on err:key.limit_exceeded for key insertion receives err:clip.limit_exceeded from key_pose
+    and bake for the same condition.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: 'Return err:key.limit_exceeded for every key-count limit in anim.key_pose and anim.bake, list it in their Errors fields, and keep err:clip.limit_exceeded for clip-level counts only.
+    Confirm r1: the fix does not give one code for the import case. AC-ANI-043.4 says clip.import_baked key-count refusals return err:key.limit_exceeded in every case, but limits.md (MAX_IMPORT_KEYS, 65,536
+    samples in total) and clip-commands.md (cmd:clip.import_baked) return err:anim.bake_limit_exceeded for the same over-total refusal. Choose one code for MAX_IMPORT_KEYS and make limits.md, clip-commands.md
+    and AC-ANI-043.4 agree. Also state whether the anim.bake sample limit MAX_BAKE_SAMPLES (1,000,000 samples per channel) is a key-count limit, since the required resolution names anim.bake and drivers.md
+    section 3.3 returns err:anim.bake_limit_exceeded for it.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'limits.md section 1: MAX_IMPORT_KEYS is a key-count limit enforced by clip.import_baked with err:key.limit_exceeded. MAX_BAKE_SAMPLES, MAX_REDUCE_SAMPLES and MAX_BAKE_WORK are request
+    bounds of anim.bake (err:anim.bake_limit_exceeded); the keys written at commit are bounded by MAX_KEYS_PER_CHANNEL and MAX_KEYS_PER_CLIP, refused with err:key.limit_exceeded from cmd:anim.bake_commit
+    (drivers.md section 3.3 gate 1 note). clip-commands.md section 3 cmd:clip.import_baked lists err:key.limit_exceeded for MAX_IMPORT_KEYS and no longer lists err:anim.bake_limit_exceeded for it. anim-commands.md
+    section 4 cmd:anim.key_pose and cmd:anim.bake_commit list err:key.limit_exceeded for every key count. drivers.md AC-ANI-043.4 and limits.md agree. err:clip.limit_exceeded is used only for clip-level
+    counts; MAX_CHANNELS_PER_LAYER uses err:anim.layer_channel_limit_exceeded. errors.md section 2 anim.bake_limit_exceeded row states that key counts are not this code.'
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-ANI-R1-022
+  documents:
+  - animation/limits.md
+  - animation/errors.md
+  - animation/drivers.md
+  - animation/anim-commands.md
+  description: 'limits.md section 1 lists MAX_SIMPLIFY_POINTS as enforced by ''curve.simplify, anim.bake with reduction'' with err:curve.simplify_limit. errors.md (err:anim.bake_limit_exceeded: ''above
+    8,192 with reduction''), drivers.md section 3.3 step 1 and AC-ANI-043.2 use err:anim.bake_limit_exceeded for the same case. anim-commands.md cmd:anim.bake says err:curve.simplify_limit is ''never returned''.
+    limits.md also lists MAX_TAG_EXPANSION_KEYS = 65,536 separately from MAX_KEYS_PER_CHANNEL with the same value and a different code. Failure scenario: A bake with reduction and 8193 samples returns err:curve.simplify_limit
+    by the limits table and err:anim.bake_limit_exceeded by drivers.md, so a conformance test cannot pass both.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Make anim.bake with reduction return only err:anim.bake_limit_exceeded and correct the enforced-by column of limits.md. Either define MAX_TAG_EXPANSION_KEYS as an alias of MAX_KEYS_PER_CHANNEL
+    with one code or remove it.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: anim.bake with reduction refuses with err:anim.bake_limit_exceeded only (MAX_REDUCE_SAMPLES 8,192 in limits.md); err:curve.simplify_limit belongs to curve.simplify only (limits.md
+    enforced-by column). MAX_TAG_EXPANSION_KEYS removed as a duplicate of MAX_KEYS_PER_CHANNEL (limits.md sec 1).
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-023
+  documents:
+  - animation/model.md
+  - animation/tests.md
+  - traceability/identifiers.md
+  description: 'AC-ANI-009.1 (model.md lines 403 to 407) has Verification: inspection, but its Criterion is that validate.document reports zero references lacking a row on a corpus of 200 generated documents,
+    which is a behaviour check. identifiers.md section 5 allows inspection ''only for requirements about documents or process, never for behaviour''. TEST-ANI-009 repeats the mismatch in its Method. Failure
+    scenario: The validator accepts the AC as an inspection and the 200-document corpus is never run, so a missing reference policy is not detected.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Change the Verification of AC-ANI-009.1 to property or integration and the Method of TEST-ANI-009 to match; keep a separate inspection AC for the table's completeness against references.md
+    if wanted.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: AC-ANI-009.1 Verification changed to integration (model.md); TEST-ANI-009 method changed to integration (tests.md).
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-024
+  documents:
+  - decisions/ADR-0658.md
+  - animation/drivers.md
+  description: 'ADR-0658 says a ping-pong tag ''becomes one cycle ... with loop mode Loop'' and that a repeat count r >= 1 plays F once for r = 1 and floor(r/2) cycles plus a trailing F for odd r. drivers.md
+    section 5.1 says that for repeat 1 to 4 the clip is not a loop: ''A non-loop clip uses LoopMode::Once''. The ADR says the ping-pong clip is Loop for every repeat value, and the drivers table says Once
+    for every non-zero repeat. Failure scenario: A ping-pong tag with repeat 2 converted to a clip is Loop under the ADR and Once under drivers.md; playback past the end differs.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Make ADR-0658 and drivers.md section 5.1 state the same loop mode for each (direction, repeat) pair, and add the mode to the AC-ANI-046.1 table.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'ADR-0661 (new) supersedes the loop-mode clause of ADR-0658: repeat 0 gives Loop, repeat r>=1 gives Once, for all four directions. drivers.md sec 5.1 loop-mode text aligned; AC-ANI-046.1
+    checks loop mode in its 20 cases.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-025
+  documents:
+  - animation/time.md
+  description: 'time.md section 5.2 defines the Loop firing moments as m = n * D + e, but for PingPong it says only that ''forward passes fire'' and that forward passes are the segments where u <= D. It
+    gives no moment formula for an event in a ping-pong pass, so it is undefined whether an event at 0 or at D fires at the turning points, whether an event fires when u equals D exactly, and in which order
+    events of one turn fire. Failure scenario: A ping-pong clip with an event at 0 and playback that crosses the turning point at D: an implementation fires it at the turn, another fires it on the next
+    forward pass, and both satisfy the spec.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Give the PingPong firing moments as an explicit formula in terms of the same (m, time, id) ordering, including boundary inclusion at 0 and D, and add an acceptance criterion with
+    a worked list as in AC-ANI-015.1.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'time.md sec 5.2 PingPong rule: forward passes [n*2D, n*2D + D]; event at e fires at m = n*2D + e for 0 <= e <= D, both ends included; turning-point ordering by (m, time, id). AC-ANI-015.2
+    (c) (new) gives the worked check.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-026
+  documents:
+  - animation/clip-commands.md
+  - animation/curves.md
+  - animation/drivers.md
+  description: 'curves.md section 2.3 bounds a Free handle to its segment (out.dt in [0, Delta], in.dt in [-Delta, 0]), so the bound depends on the time of the neighbouring key. cmd:key.insert checks only
+    the new key''s tangents and does not say what happens to the previous key''s Free outgoing handle, which governs the segment that the insert splits; its Errors list includes err:curve.handle_out_of_range
+    but the Algorithm never invokes it for the neighbour. cmd:key.delete merges two segments and the surviving Free handles then govern longer segments with no stated effect. Pose keying (drivers.md section
+    4) inserts keys through the same rule. Failure scenario: A key with a Free outgoing handle of 800 us in a 1000 us segment. A key inserted at 300 us makes that handle exceed its new 300 us segment. The
+    spec does not say whether the insert is refused, the handle is clamped, or the handle is kept.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: 'Specify for key.insert, key.delete, key.move, anim.key_pose and curve.scale_time whether a neighbouring Free handle is refused, clamped (with the clamp rule), or preserved, and add
+    acceptance criteria for each. Confirm r1: anim.key_pose is still not covered. It inserts keys that split segments (drivers.md section 4), but its algorithm, the neighbour rule of curves.md section 2.3
+    (which names key.insert, key.move and curve.scale_time only) and AC-ANI-018.2 do not say whether a neighbouring Free handle is refused, clamped or preserved. State that in drivers.md section 4 and add
+    it to AC-ANI-018.2.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'curves.md section 2.3 neighbour rule now has a Free handle policy table per command (key.insert, anim.key_pose insert and replace, key.move, curve.scale_time, key.delete, curve.simplify_commit,
+    anim.bake_commit): refused with err:curve.handle_out_of_range or preserved, never clamped. drivers.md section 4 states that inserting a key by anim.key_pose applies the neighbour rule to the whole command
+    and that replacing a value changes no handle. clip-commands.md cmd:key.insert algorithm names the previous outgoing, next incoming and new key handles; cmd:key.delete algorithm states that surviving
+    handles are preserved. anim-commands.md cmd:anim.key_pose errors list err:curve.handle_out_of_range. curves.md AC-ANI-018.2 adds the anim.key_pose cases.'
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-ANI-R1-027
+  documents:
+  - animation/time.md
+  description: 'time.md section 5.1 says the first tick after play makes no advance (base = now). AC-ANI-015.1 expects the playhead to go from 0 to 4,000,000 us ''in one tick'' and fire eight events. A
+    single tick after play produces no advance, so this AC cannot be produced as written. AC-ANI-014.2 handles the base tick explicitly. Also, anim.play carries now (anim-commands.md), but time.md section
+    8 does not say whether that value is the base for the first tick, so the first interval is ambiguous. Failure scenario: A test implementer follows AC-ANI-015.1 literally, sends one tick after play,
+    observes playhead 0, and cannot reproduce the listed events.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Rewrite AC-ANI-015.1 to send a base tick first, and state in time.md section 5.1 and section 8 whether the play's now is the base of the first tick.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'time.md sec 5.1 and sec 8: anim.play sets last_tick = Some(now), so the base of the first tick is the play time; AC-ANI-014.2 and AC-ANI-015.1 rewritten to send a play at now = 0
+    and then ticks as described (the single-tick case is now valid).'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-028
+  documents:
+  - decisions/ADR-0659.md
+  - animation/queries.md
+  - requirements/source-brief.md
+  description: 'Brief section 12 requires baking to keys or sprite frames. ADR-0659 and queries.md section 4 give only qry:anim.frame_plan (sample times and millisecond durations) and say that frames and
+    cels are created by ASE commands issued by the caller. No command turns a procedural, recorded or IK channel into sprite frames, and the plan is not undoable as one step. ADR-0659 consequences claim
+    ''Bakes are one undo step'', which does not hold for the frame path. Failure scenario: A user wants to convert a physics recording into a sprite sheet. The plan is available, but rendering and frame
+    creation are a multi-command sequence with several undo steps and no link back to the clip.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Either add a frame-bake command whose effects are the frame and cel commands as one transaction (with the rendered frames referenced by content hash), or record in ADR-0659 and the
+    brief mapping that sprite baking is a caller workflow with no single undo step, and add a reference scenario for it in section 21 coverage.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'ADR-0665 (new) refines ADR-0659: frame baking is a caller workflow with one undo step per ASE command; the one-undo-step consequence applies to cmd:anim.bake_commit only. queries.md
+    qry:anim.frame_plan text. The reference-scenario steps remain with SCN.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-029
+  documents:
+  - physics/index.md
+  - physics/commands.md
+  - decisions/ADR-0608.md
+  - animation/_interfaces.md
+  description: 'PHY''s sim.bake produces BakedChannels stored in the derived store, and ADR-0608 and physics/index.md say that writing them into a clip is an ANI command. ANI''s _interfaces.md Consumes
+    lists only SimRecording, and no ANI command accepts BakedChannels. Bringing a bake into a clip therefore requires one key.insert per sample by the caller, with no defined mapping from BakedChannels
+    fields to ChannelTarget and ChannelValue. Failure scenario: A bake of 20 channels at 240 Hz for 10 s is inserted sample by sample through key.insert, producing thousands of undo steps or one non-atomic
+    batch with no defined mapping.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Add an ANI command (for example clip.import_baked) that takes a BakedChannels content hash and a target mapping, is one undo step, and refuses channels that already hold keys, and
+    list BakedChannels in _interfaces.md Consumes with its field mapping.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: clip-commands.md new cmd:clip.import_baked with payload BakedBinding (target, track, components) mapping BakedChannels (ADR-0608) to channels; one undo step, bounded by MAX_IMPORT_KEYS
+    (limits.md), refusing channels that already hold keys. _interfaces.md Consumes row for PHY BakedChannels; AC-ANI-044.2 (new); errors reuse err:anim.bake_invalid, err:anim.bake_limit_exceeded.
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-030
+  documents:
+  - animation/drivers.md
+  - animation/time.md
+  description: 'time.md section 3.2 says Procedural and Recorded drivers are functions of absolute seconds of the binding playhead and ''do not loop''. drivers.md section 1.1 uses the clip-local time for
+    a Procedural channel inside a clip, and section 2.1 defines the recording time as p_us + offset for an unspecified p_us. A Recorded driver can be a channel of a Clip (evaluated at clip time, or in a
+    Clip layer at layer time), a channel of a layer (absolute playhead), and a baked source (drivers.md section 3.3 step 2, at clip time t_j). The time base for each of these is not stated. Failure scenario:
+    A recorded channel in a Clip used by a Clip layer with speed 500 permille: the implementer cannot tell whether the recording is read at clip time, layer time or the playhead.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: 'Define, for each place a driver can live (clip channel, procedural layer, physics layer, bake source), which time value p_us is used, and state it in drivers.md section 2.1 and time.md
+    section 3.2. Confirm r1: time.md section 3.2 is unchanged and still says that procedural and recorded drivers are functions of the absolute playhead of the binding and do not loop. That contradicts
+    drivers.md section 1.1 and section 2.1, where a clip channel uses clip local time t'' (so a procedural channel of a Loop clip repeats with the clip). Rewrite time.md section 3.2 to point to the per-placement
+    time base of drivers.md section 2.1.'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: time.md section 3.2 (retitled Time base of procedural and physics values) no longer says that all procedural and recorded drivers are functions of absolute seconds; it gives the absolute
+    playhead for procedural and physics layers and the clip-local time for clip channels, and points to drivers.md section 2.1. drivers.md section 2.1 now has a placement table giving p_us for a clip channel
+    as a Clip target, through a Clip layer and inside a machine state, for a procedural layer, for a physics layer and for a bake (t_j). drivers.md section 1.1 refers to that table. drivers.md AC-ANI-042.5
+    already tests the time base by placement.
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-ANI-R1-031
+  documents:
+  - animation/curves.md
+  - animation/tests.md
+  description: 'curves.md section 5 uses the shortest-arc rule, which negates b when the dot product is negative. Then the value at s = 1 is -b, not b, and quaternion sign is significant in ChannelValue::Quat
+    (model.md). AC-ANI-022.2 accepts ''up to sign flip'' while REQ-ANI-022 says the endpoints are exact. The stored key value is unaffected, but blended output at the segment end equals a different ChannelValue
+    than the key. Failure scenario: A test compares the output at s = 1 with the key value under PartialEq and fails for a sign-flipped pair, although the rotation is the same.'
+  severity: low
+  subsystem: ANI
+  required_resolution: Specify whether the output at s = 1 is the key value (keep b's sign) or the shortest-arc equivalent, and make REQ-ANI-022 and AC-ANI-022.2 use that rule.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'AC-ANI-022.2 and REQ-ANI-022 (curves.md sec 5): s = 0 returns a exactly; s = 1 returns q equal to b or -b bitwise (the shortest-arc sign), both the same rotation. The sign rule is
+    stated, not changed.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-032
+  documents:
+  - animation/model.md
+  description: 'model.md ChannelTarget::SpriteFrame has the comment ''ASE: frame index as frame id, step only'', which uses ''frame index'' and ''frame id'' for one thing. The value is Frame(Id<Frame>)
+    (ChannelValue), and drivers.md 5.2 uses frame ids, so the comment is misleading about what a key stores. Failure scenario: An implementer stores the 0-based index of the frame in frame_order as the
+    key value, and the validator (R-ANI-05) rejects it.'
+  severity: low
+  subsystem: ANI
+  required_resolution: Replace the comment with 'the key value is the frame id (Id<Frame>) of a frame of the sprite'.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'model.md SpriteFrame comment: key values are frame ids (Id<Frame>) of the sprite; step only. The ChannelValue::Frame comment is aligned.'
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ANI-R1-033
+  documents:
+  - animation/time.md
+  - animation/model.md
+  description: 'time.md section 1 rule 2 says the playback speed is applied with the integer rule of section 3.1, but section 3.1 is the layer_time floor rule and section 5.1 uses a different expression
+    (dms * speed_permille). The cross-reference points to the wrong rule. Failure scenario: a reader cannot tell from rule 2 which expression is normative for the playhead.'
+  severity: low
+  subsystem: ANI
+  required_resolution: Make rule 2 cite section 5.1 as the normative playhead rule, and cite 3.1 only for layers.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: time.md sec 1 rule 2 now cites sec 5.1 as the normative playhead rule and cites sec 3.1 for layers only.
+  resolved_by: fix-r1-ani
+  reviewed_by: confirm-r1-ani
+- id: DEF-ARCH-R1-501
+  documents:
+  - animation/time.md
+  - animation/_interfaces.md
+  - architecture/effects-jobs.md
+  - architecture/commands.md
+  - architecture/contracts.md
+  description: 'ANI depends on ARCH behaviour that ARCH does not define. time.md section 8 says anim.play emits WakeAt(now + 16 ms) ''when no other playback needs an earlier wake'', and the armed wake is
+    ''the minimum over all playing playbacks'' computed by ARCH from ANI''s next_wake. anim.pause and anim.stop emit Cancel when no other playback plays. _interfaces.md expects ARCH to call on_tick(session,
+    now) and to store SessionState.animation. But effects-jobs.md section 1.3 defines TimerRequest as only WakeAt and Cancel, says that only one wake is armed at a time and that a WakeAt replaces the previous
+    wake, and commands.md (timer handling, the armed_wake recomputation) recomputes armed_wake from ARCH''s own timers. No next_wake, on_tick or animation field exists in ARCH or in contracts.md section
+    3 (CI-ANI-04 and CI-ANI-05 are open). Under ARCH''s rule, Cancel from anim.pause would clear an autosave wake, and WakeAt from anim.play would replace it. Failure scenario: Autosave has armed WakeAt(t
+    + 30 s). The user presses play and then pause within that interval. The Cancel from pause clears the autosave wake and autosave does not run until another command arrives.'
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'ARCH defines how several subsystems contribute wake requests (keyed by owner, armed wake = minimum, a contribution withdrawn by its owner), defines the dispatch of on_tick to session
+    subsystems, and adds the animation field to contracts.md section 3 and the ARCH session type list. ANI then withdraws its own contribution in pause and stop instead of emitting Cancel. Resolve CI-ANI-04
+    and CI-ANI-05 in an ADR. [R3: The evidence cites ADR-0135 for CI-ANI-04 and CI-ANI-05, but ADR-0135 is the synth-render crate decision and does not resolve them. state-model.md sections 2.1 (S12), 2.4,
+    transition.md 2.3 step 1, effects-jobs.md 1.3 and runtime.md 5 cite ADR-0135 for the wake contract too. No ADR records that decision (ADR-0116 and ADR-0121 cover part of it). The contracts section 3
+    animation field is still missing (DEF-ARCH-R3-122, open). Cite a real decision record or write one, and correct the citations.]'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0149.md (new): owner-named WakeSource contributions, armed wake = minimum, withdrawal by state change (anim.pause and anim.stop emit no TimerRequest), TICK_SUBSCRIBERS
+    dispatched by name, and the SessionState.animation and sim fields recorded as the amendment of contracts section 3; ADR-0148.md item 5. Wrong ADR-0135 citations replaced by ADR-0149 in architecture/state-model.md
+    (S12, 2.4, REQ-ARCH-126), transition.md 2.3 step 1, effects-jobs.md 1.3, runtime.md 5 and _interfaces.md (CI-ARCH-08, CI-ANI-04). architecture/state-model.md 2 SessionState lists animation and sim.
+    ANI and contracts follow-ups raised as DEF-ANI-R4-315 and DEF-ARCH-R4-325.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R1-502
+  documents:
+  - architecture/contracts.md
+  - animation/time.md
+  - animation/_interfaces.md
+  description: 'contracts.md section 8 says wall-clock time never changes a generated, rendered, simulated or exported result, and that playback works through Tick commands. ANI''s playhead is advanced
+    by tick timestamps (time.md section 5.1), so the playhead and every value evaluated at it depend on the tick sequence. CI-ANI-01 asks for an exemption for session playback, and no ADR or contract change
+    has resolved it, so the determinism claim of REQ-ANI-014 and REQ-ANI-017 rests on an unresolved contract conflict. Failure scenario: Two sessions replay the same document with different tick timings;
+    the playhead differs, and the spec has no authority that says whether that is allowed.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Decide CI-ANI-01 by ADR: either amend contracts.md section 8 to state that session playback state is a function of the recorded tick sequence and is not a result, or make ANI''s
+    playhead a pure function of tick count. Record the decision in contracts.md. [R3: The evidence, state-model.md section 4 and CI-ARCH-09 cite ADR-0136, which records test crate rows and not playback.
+    The playback decision is ADR-0657. Contracts section 8 has not been amended (DEF-ARCH-R3-122, open). Correct the citation and record the amendment.]'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: contracts.md section 8 states the playback exemption (rulings R2.5, ADR-0017).
+  resolved_by: principal
+  reviewed_by: coordinator-check
+- id: DEF-RIG-R1-503
+  documents:
+  - animation/_interfaces.md
+  - animation/retarget-onion-playback.md
+  - animation/model.md
+  description: 'spec/animation/_interfaces.md uses type:BoneId and type:RetargetMap, and specval --check --area ANI reports ''ERROR animation/_interfaces.md:29: reference to undefined type:RetargetMap''
+    and ''ERROR animation/_interfaces.md:30: reference to undefined type:BoneId''. Both are RIG types (contracts.md section 9.2 lists BoneId for RIG). The ANI text also depends on RetargetMap''s functions
+    (retarget-onion-playback.md section 1). The validator does not pass for the ANI area. Failure scenario: python tools/specval.py --check --area ANI fails, so the ANI part is not complete under identifiers.md
+    section 8.'
+  severity: medium
+  subsystem: RIG
+  required_resolution: RIG defines type:BoneId and type:RetargetMap with the functions ANI consumes (map_bone, map_node, map_chain, rest_delta, scale), or ANI's _interfaces.md is changed to a reference
+    RIG has defined. specval --check --area ANI must pass.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: rigging/retarget-locomotion.md section 1.2 defines type:RetargetMap with new, map_bone, map_node, map_chain, rest_delta and scale; rigging/data-structures.md section 4.1 defines type:BoneId
+    as alias. rigging/transform-fk.md section 5 defines solve_ik and rigging/retarget-locomotion.md section 1.4 defines rest_value, both listed in rigging/_interfaces.md Provides for ANI. Running python
+    tools/specval.py --check --area ANI no longer reports the RetargetMap or BoneId references (its remaining error is type:TagDirection, outside RIG). Adoption of the ANI side is raised as DEF-ANI-R2-520.
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-ASE-R1-504
+  documents:
+  - animation/_interfaces.md
+  - animation/drivers.md
+  description: 'spec/animation/_interfaces.md uses type:TagDirection, and specval --check --area ANI reports ''ERROR animation/_interfaces.md:34: reference to undefined type:TagDirection''. drivers.md section
+    5.1 depends on the four tag directions and the repeat semantics of the ASE Tags chunk (references.md section 3.1). The ASE area must define the type or ANI must reference the defined name. Failure scenario:
+    The tag direction enum that clip.create_from_tag consumes has no owner definition, so the ANI expansion table cannot be bound to a type.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: ASE defines type:TagDirection (Forward, Reverse, PingPong, PingPongReverse, matching the Tags chunk byte values) and Tag::repeat, or ANI's _interfaces.md is changed to the name ASE
+    defines. specval --check --area ANI passes.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'No part-A edit was needed in this round. python tools/specval.py --check --area ANI reports 0 errors, so the reference to type:TagDirection in animation/_interfaces.md resolves.
+    The definitions are in editor/pixel-editor/structure/types.md: type:Tag with field repeat: u16 (0 = unbounded, n = n plays), and enum TagDirection { Forward, Reverse, PingPong, PingPongReverse } whose order
+    follows the Tags chunk codes 0 to 3 (structure/tags.md section 2).'
+  resolved_by: conv-r3-ase-a
+  reviewed_by: confirm-r3-ase-a
+- id: DEF-SYN-R1-505
+  documents:
+  - animation/_interfaces.md
+  - animation/model.md
+  description: 'spec/animation/_interfaces.md uses type:GeneratorInstance, and specval --check --area ANI reports ''ERROR animation/_interfaces.md:38: reference to undefined type:GeneratorInstance''. contracts.md
+    section 9.2 assigns GeneratorInstance to SYN, and ANI''s GeneratorParameter target and reference A08 depend on it (references.md section 1). The type and its parameter descriptors must be defined by
+    SYN. Failure scenario: A GeneratorParameter channel cannot be validated because the descriptor type it names is not defined by its owner.'
+  severity: medium
+  subsystem: SYN
+  required_resolution: SYN defines type:GeneratorInstance with its parameter descriptor (kind and range) and GenNodeKey as the contracts section 9.2 assignment requires, or ANI's _interfaces.md uses the
+    name SYN defines. specval --check --area ANI passes.
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'spec/synthesis/instances-and-versioning.md: new heading type:GeneratorInstance (section 3, with Owner and the rust block) and new
+
+    heading type:GenParamDescriptor with the kind mapping (section 2.4: GenParamKind Scalar, Int, Bool, Str; Str is not animatable,
+
+    so ANI refuses it with err:clip.target_invalid). spec/synthesis/language/graph-model.md section 2: new heading type:GenNodeKey
+
+    with its canonical encoding (postcard string). spec/synthesis/_interfaces.md Provides lists both for ANI. The validator no longer
+
+    reports reference to undefined type:GeneratorInstance in animation/_interfaces.md.'
+  resolved_by: integ-r2-syn
+  reviewed_by: confirm-r2-syn
+- id: DEF-ASE-R1-506
+  documents:
+  - decisions/ADR-0466.md
+  - animation/drivers.md
+  - animation/time.md
+  - editor/pixel-editor/timeline/index.md
+  - architecture/contracts.md
+  description: 'ADR-0466 and the ASE timeline say sprite playback and onion skin are ASE session state, with the shown frame given by the pure query qry:frame.playback_at and a tag as the loop section.
+    ANI also defines playback of sprite-tag clips through PlaybackTarget::Clip, anim.play, anim.seek and the loop modes of drivers.md section 5. Two playback models cover the same tags, and contracts.md
+    section 17 rule 2 forbids a second representation of a concept with an owner. The two definitions of loop and play-once behaviour can diverge. Failure scenario: A tag is played in the ASE timeline and
+    in an ANI clip preview; the two show different frames at the same time for a ping-pong tag with repeat 2.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Choose one owner for sprite-tag playback. Either ASE''s qry:frame.playback_at consumes ANI''s clip timing and mapping (drivers.md section 5, time.md section 2) or ANI''s PlaybackTarget::Clip
+    is removed for sprite-tag clips. Amend ADR-0466 or record a superseding ADR and make the two frame sequences identical by a shared acceptance test. [R2 confirm: Not removed. (1) ADR-0484 on disk (decisions/ADR-0484.md)
+    is ''Sprite sheet packing and sheet export belong to the export compiler'', not a sprite-tag playback decision; the playback decision cited as ADR-0484 in timeline/playback.md, structure/tags.md, structure/_interfaces.md
+    and parity/part-c.md has no ADR file, and the number is claimed by two decisions (sheets/index.md, structure/index.md). ADR-0466 has no amendment note for the sprite-tag sequence. (2) The shared acceptance
+    test the deficiency requires is not present: no ANI test or AC cites AC-ASE-531.2 (grep of animation/*.md), and DEF-ANI-R2-433 is open. (3) The sprite-tag sequence is consistent in text (timeline/playback.md
+    section 3.1 and drivers.md section 5.1 table), but the decision that makes it binding is not recorded. Needed: record the playback decision in its own ADR file with a number not claimed elsewhere, state
+    it supersedes ADR-0463''s repeat rule and amends ADR-0466, and cite that number in every ASE file that now cites ADR-0484 for playback.]'
+  raised_by: review-r1-ani
+  status: resolved
+  resolution_evidence: 'New decisions/ADR-0488.md (accepted; the number 0488 is free in the ASE range 0450 to 0499, as 0486 and 0487 are part B): the played sequence of a sprite tag with repeat r >= 1 is
+    ANI''s S_r table (animation/drivers.md section 5.1); the timeline, qry:frame.playback_at and any ANI clip of the same tag use it; the repeat count is the file format''s pass count; ADR-0488 supersedes
+    the repeat sentence of ADR-0463 and amends ADR-0466 for bounded tags. timeline/playback.md (header and section 3.1), structure/tags.md section 3, timeline/index.md, structure/index.md, structure/_interfaces.md
+    and parity/part-c.md cite ADR-0488 in place of ADR-0484, which is the sheet decision (decisions/ADR-0484.md). The shared acceptance test is AC-ASE-531.2 (timeline/playback.md section 6); its ANI side
+    is already DEF-ANI-R2-433 (open, not duplicated); the ADR-0463 and ADR-0466 note edits are raised as DEF-ASE-R3-342.'
+  resolved_by: conv-r3-ase-c
+  reviewed_by: confirm-r3-ase-c

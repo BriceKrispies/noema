@@ -1,0 +1,158 @@
+- id: DEF-DATA-R11-120
+  documents: [data-model/validation.md, data-model/identity.md, synthesis/libraries-and-mounts.md, data-model/operations.md]
+  description: "Built-in generator ids (replica 0) are rejected by the validation rules INV-DATA-027 and INV-DATA-028, although identity.md section 1.2 and INV-DATA-001 make them valid. validation.md INV-DATA-028 reads: 'Every replica that appears in an authored id or as a key of id_counters is a valid ReplicaId (value 1 ..= REPLICA_MAX).' INV-DATA-027 reads: 'For every authored id present in the state with replica r and counter c, c < id_counters[r].' identity.md section 1.2 makes the id of a native generator replica 0 with counter 1 ..= NATIVE_ID_COUNTER_MAX, and synthesis/libraries-and-mounts.md N1 places the fourteen native libraries in the project library with 'their replica is 0'. A GeneratorInstance refers to them through R18. For such an id, INV-DATA-028 fires (replica 0 is not a valid ReplicaId) and INV-DATA-027 fires (id_counters[0] is absent, so c < 0 never holds). validate.document, validate.project (operations.md section 3, which lists INV-DATA-027 and INV-DATA-028) and the per-command validation of validation.md section 4 would then reject every project that uses a native generator. REQ-DOM-010 and AC-DOM-010.1 require zero errors for such examples."
+  severity: critical
+  subsystem: DATA
+  required_resolution: "Exempt built-in ids from INV-DATA-027 and INV-DATA-028 in the same way INV-DATA-001 exempts them: replica 0 is valid only for Id<Generator> with counter 1 ..= NATIVE_ID_COUNTER_MAX and for the evaluation instance (counter 0 of Id<GeneratorInstance>), and built-in ids are never counted against id_counters. State the rule in validation.md, operations.md section 3 and identity.md section 1.2, and add an acceptance criterion (with a TEST naming it) that a document using a native generator reports zero INV-DATA-027 and INV-DATA-028 issues."
+  raised_by: final-r11-data
+  status: resolved
+  resolution_evidence: "data-model/validation.md INV-DATA-027 and INV-DATA-028 statements now exempt built-in ids (replica 0 valid only inside a built-in id; key 0 of id_counters invalid); data-model/identity.md section 1.2 new bullet 'Validation exemption (DEF-DATA-R11-120)' and new AC-DATA-001.7 (zero INV-DATA-027 and INV-DATA-028 issues for documents using the native generators and the evaluation instance); data-model/operations.md section 3 (INV-DATA-027, INV-DATA-028 rule text); data-model/tests.md TEST-DATA-001 (now verifies AC-DATA-001.7, INV-DATA-027, INV-DATA-028) and TEST-DATA-038 method (replica 0 accepted only in built-in ids). synthesis/libraries-and-mounts.md is unchanged and needs no change."
+  resolved_by: fixer-r11-data
+  reviewed_by: verify-r11-data
+
+- id: DEF-DATA-R11-121
+  documents: [data-model/index.md, data-model/commands-asset.md, animation/time.md]
+  description: "The signature of a DATA command contradicts the asset.delete algorithm. data-model/index.md section 8 reads: 'Each command is a pure function (ProjectState, CommandEnvelope payload) -> Result<ProjectState, ModelError>.' commands-asset.md cmd:asset.delete step 2 requires the command to call ANI's check playback_refers_to_asset(session, document, asset) and to read 'SessionState::animation of the same AppState'; AC-DATA-029.7 requires that 'equal session state' holds after a refusal. A ProjectState-only function cannot evaluate this refusal, and the refusal must come before every other refusal. animation/time.md names the same function with a different first parameter ('playback_refers_to_asset(state, document, asset)'). An implementer cannot tell whether the DATA command receives AppState, SessionState or a pre-computed boolean."
+  severity: high
+  subsystem: DATA
+  required_resolution: "State the input of every DATA command that needs session data (at least asset.delete): the whole AppState as passed by the ARCH transition, or a named session argument. Make index.md section 8 and commands-asset.md step 2 agree, and align the parameter name and type of playback_refers_to_asset with animation/time.md section 4."
+  raised_by: final-r11-data
+  status: open
+  resolution_evidence: "data-model/index.md section 8 now gives cmd:asset.delete the signature (ProjectState, &SessionState, CommandEnvelope payload) -> Result<ProjectState, ModelError>, where &SessionState is the session of the AppState that the ARCH transition passes to the project-open gate. data-model/commands-asset.md step 2 names the argument and the check playback_refers_to_asset(session: &SessionState, document: Id<Document>, asset: Id<Asset>) -> bool, the signature data-model/_interfaces.md already records. animation/time.md section 4 must adopt the same parameter name and type: raised as DEF-ANI-R11-711 (ANI owner). The ARCH dispatch of the second input: raised as DEF-ARCH-R11-713."
+  resolved_by: fixer-r11-data
+  reviewed_by: ""
+  confirm_note: "Reopened. The DATA side is consistent (index.md section 8 and commands-asset.md step 2 agree on (session: &SessionState, document, asset)), but animation/time.md section 4 still declares playback_refers_to_asset(state, document, asset). The defect text names that mismatch and it remains. Depends on DEF-ANI-R11-711 (open) and DEF-ARCH-R11-713 (open)."
+
+- id: DEF-DATA-R11-122
+  documents: [data-model/components.md, data-model/commands-component.md, data-model/errors.md]
+  description: "PhysicsDefaults is said to change only through PHY commands, but the component commands accept it. components.md section 2 reads: 'Changed only through cmd:physics.material_set and cmd:physics.force_default_set (PHY).' commands-component.md 'Common checks' refuses only the keys Provenance and Semantic ('A command naming either key returns err:component.key_not_settable'). cmd:component.add, cmd:component.set and cmd:component.remove therefore accept a PhysicsDefaults payload, and no listed error or rule states what happens when PhysicsDefaults is added to a non-root node, removed, or replaced outside PHY's commands. INV-DATA-016's one-per-asset and root-only rule is only reached through the generic phrase 'the asset must satisfy INV-DATA-016' in commands-component.md, with no error code named for PhysicsDefaults."
+  severity: high
+  subsystem: DATA
+  required_resolution: "Decide and state the behaviour of component.add, component.set and component.remove for the key PhysicsDefaults: either refuse it with a named code (for example err:component.key_not_settable, which errors.md describes as system-managed keys) and extend the key-settability rule to name PhysicsDefaults, or explicitly allow it and remove the 'changed only through PHY commands' sentence. In both cases name the code returned for a PhysicsDefaults on a non-root node and add an acceptance criterion."
+  raised_by: final-r11-data
+  status: resolved
+  resolution_evidence: "data-model/commands-component.md 'Common checks' Key settability bullet: PhysicsDefaults is refused by component.add, component.set and component.remove with err:component.key_not_settable (key), on a root node and on any other node, after the gates and node lookup. Algorithm steps: cmd:component.add step 2 and cmd:component.remove step 1 name PhysicsDefaults; cmd:component.set now runs step 2 (it previously omitted the settability check, so Provenance and Semantic were not refused by set either). AC-DATA-031.3 covers PhysicsDefaults on root and non-root nodes. data-model/components.md section 2 PhysicsDefaults row names the refusal. data-model/errors.md err:component.key_not_settable row names PhysicsDefaults. The PHY commands that write the key: stated in the PHY area as DEF-PHY-R11-716."
+  resolved_by: fixer-r11-data
+  reviewed_by: verify-r11-data
+
+- id: DEF-DATA-R11-123
+  documents: [data-model/components.md, data-model/commands-component.md, data-model/errors.md, rendering/composition.md]
+  description: "Two error codes are given for one RenderLayer rejection. components.md section 2 reads: 'order is checked when stored: a value outside 0..=1023 is err:render.invalid_layer (composition.md section 5).' rendering/composition.md section 5 (table row 113) says err:render.invalid_layer is raised by the 'node store (DATA validation of the RenderLayer payload)'. But commands-component.md 'Owner validation' returns every owner-validator issue in err:component.invalid_payload with details.issues, and errors.md section 2.2 maps INV-DATA-012 (owner validator) to that code. err:render.invalid_layer appears in no Errors field of the component.* or node.* commands and in no row of errors.md. An implementer cannot tell whether component.add of a RenderLayer with order 2000 returns err:render.invalid_layer or err:component.invalid_payload."
+  severity: high
+  subsystem: DATA
+  required_resolution: "Choose one code for an out-of-range RenderLayer order and state it in components.md section 2, commands-component.md (Errors of component.add and component.set) and errors.md section 2.2. If err:render.invalid_layer is kept, add it to the Errors fields and to the rule-to-code table, and state its details; REN's composition.md section 5 must then cite the same row."
+  raised_by: final-r11-data
+  status: open
+  resolution_evidence: "Chosen code: err:component.invalid_payload with details.issues (one entry {rule, severity, message}), the code that commands-component.md 'Owner validation' and errors.md section 2.2 (INV-DATA-012) already use for owner-validator issues. data-model/components.md section 2 RenderLayer row states this and that err:render.invalid_layer is not used for the rejection. commands-component.md component.add and component.set Errors fields already list err:component.invalid_payload, so they are unchanged. errors.md has no render.invalid_layer row, so none is added. rendering/composition.md section 5 row 113 still names err:render.invalid_layer and must change to the same code: raised as DEF-REN-R11-712 (REN owner)."
+  resolved_by: fixer-r11-data
+  reviewed_by: ""
+  confirm_note: "Reopened. The DATA side is consistent (components.md section 2 and errors.md name err:component.invalid_payload). rendering/composition.md section 5 row 113 and lines 102 and 194 still name err:render.invalid_layer, so the two documents still name different codes for the same rejection. Depends on DEF-REN-R11-712 (open)."
+
+- id: DEF-DATA-R11-124
+  documents: [data-model/annotations.md, data-model/asset-node.md, data-model/operations.md, data-model/project-document.md]
+  description: "REQ-DATA-037 and AC-DATA-037.1 contradict each other for user-typed names. annotations.md section 1 says the annotation covers 'names that a user types'. REQ-DATA-037 reads: 'Every DATA field that carries user-authored free text has the #[user_authored] attribute in its type definition.' AC-DATA-037.1 requires that the registry lists 'exactly the six fields of section 3 ... and lists no other DATA field.' The fields Asset::name and Node::name (asset-node.md sections 2 and 3, typed AssetName and NodeName), Project::name and Document metadata name (project-document.md), and AssetSummary::name (operations.md section 3) hold user-typed text, but their types carry no annotation. The registry form of annotations.md section 2 is per type, so the result types Asset, Node and AssetSummary (agent-visible, returned by qry:asset.get, qry:node.get and qry:asset.list) show an empty user_authored list. The SEC check of TEST-SEC-062 is keyed to these annotations, so agent-visible names would pass it unflagged."
+  severity: high
+  subsystem: DATA
+  required_resolution: "Either annotate every DATA field whose type holds user-typed text (Asset.name, Node.name, Project.name, Document metadata name, AssetSummary.name) and update the six-field list and AC-DATA-037.1 accordingly, or state explicitly that a field inherits the annotation of its newtype and make the registry rule of annotations.md section 2 report inherited annotations on the containing type. Align REQ-DATA-037 with whichever rule is chosen."
+  raised_by: final-r11-data
+  status: open
+  resolution_evidence: "Chosen rule: inherited annotations. data-model/annotations.md section 2 new paragraph 'Inherited annotations (DEF-DATA-R11-124)': a field typed by an annotated newtype of section 3 (ProjectName, DocumentName, AssetName, NodeName) is listed under its containing type's user_authored key, in declaration order, without changing the containing definition; the rule covers result types and payloads. AC-DATA-037.1 rewritten: the attribute is on exactly the six section 3 fields, and the registry lists equal the expected sets (the six plus every field typed by the four newtypes), listing Asset.name, Node.name, Project.name, AssetSummary.name and DocumentMetadata.name. REQ-DATA-037 statement unchanged and consistent. data-model/tests.md TEST-DATA-045 method compares against the AC-DATA-037.1 set. The extraction tool change is raised as DEF-VER-R11-710; the TEST-SEC-062 consumer check is raised as DEF-SEC-R11-715."
+  resolved_by: fixer-r11-data
+  reviewed_by: ""
+  confirm_note: "Reopened. The inherited-annotation rule is stated in annotations.md section 2, but REQ-DATA-037 is not aligned with it as the defect required. Its statement still requires the attribute in the field's own type definition and the registry to list the annotated fields of each type, while AC-DATA-037.1 and the inherited paragraph list Asset.name, Node.name, Project.name, AssetSummary.name and DocumentMetadata.name, which carry no attribute of their containing type. The REQ must say that a field typed by an annotated newtype counts as annotated. Registry tool change is open as DEF-VER-R11-710."
+
+- id: DEF-DOM-R11-125
+  documents: [domain/lifecycle.md, architecture/contracts.md, architecture/rulings-r1.md]
+  description: "REQ-DOM-005 forbids the simulation transitions that the binding contract permits. lifecycle.md REQ-DOM-005 reads: 'A simulation's state changes only by explicit step commands.' Section 2.5 reads 'Each explicit step advances the state by one step index (contracts section 8: time advances only through steps).' contracts.md section 8 names three sources of advance: 'explicit step commands, jobs that carry a count, or the core's conversion of tick times into an owed step count for the live sandbox.' rulings-r1.md R2.5 adopts the tick-to-owed-steps conversion as core logic (steps_owed = f(now, last_tick, step_rate)) and says PHY's live sandbox is stepped by that count. A DOM-level reading forbids the live sandbox from advancing on Tick commands, and the sentence cites contracts section 8 for a rule that section does not state."
+  severity: high
+  subsystem: DOM
+  required_resolution: "Rewrite REQ-DOM-005 and lifecycle.md section 2.5 to match contracts section 8 as amended by rulings-r1 R2.5: the live state advances only by a step count from an explicit step command, a job that carries a count, or the core's owed-step conversion of tick times (live sandbox only), and recorded runs store counts, never times. Correct the cited section and keep AC-DOM-005.2 (no wall-clock dependence) as the check that tick times reach the simulation only through the owed count."
+  raised_by: final-r11-data
+  status: resolved
+  resolution_evidence: "domain/lifecycle.md REQ-DOM-005 title and statement now name the three sources of a step count (explicit step command, job carrying a count, core's owed-step conversion for the live physics sandbox) and cite contracts section 8 as amended by rulings-r1 R2.5; lifecycle.md section 2.5 Creation rewritten with the same three sources, the rule that tick times reach the simulation in no other form, and recorded runs storing counts, never times. AC-DOM-005.2 extended with a check that 1,000 live sandbox runs with random Tick sequences equal the same counts delivered as explicit steps, so the owed-count path is the only one. domain/tests.md AC-DOM-005.2 method updated to match."
+  resolved_by: fixer-r11-data
+  reviewed_by: verify-r11-data
+
+- id: DEF-VER-R11-710
+  documents: [data-model/annotations.md, tools/specval.py, traceability/identifiers.md]
+  description: "The registry extraction rule of annotations.md section 2 records only fields annotated in their own type definition. Under the inherited-annotation rule (annotations.md section 2, DEF-DATA-R11-124) the registry's user_authored key must also list each field typed by an annotated newtype (ProjectName, DocumentName, AssetName, NodeName) in its containing type. Without the change the registry differs from AC-DATA-037.1 and TEST-SEC-062 cannot see agent-visible names."
+  severity: high
+  subsystem: VER
+  required_resolution: "Extend the registry extraction of the validator so that user_authored lists include fields typed by an annotated newtype, in declaration order, and add a fixture under tools/fixtures/specval/ for a containing type. Run AC-DATA-037.1 against the result."
+  raised_by: fixer-r11-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ANI-R11-711
+  documents: [animation/time.md, data-model/commands-asset.md, data-model/_interfaces.md]
+  description: "animation/time.md section 4 declares playback_refers_to_asset(state, document, asset) with an untyped first parameter named state. DATA now calls it as playback_refers_to_asset(session: &SessionState, document: Id<Document>, asset: Id<Asset>) -> bool (commands-asset.md step 2, index.md section 8, DEF-DATA-R11-121). The two signatures differ in parameter name and type."
+  severity: high
+  subsystem: ANI
+  required_resolution: "Change animation/time.md section 4 to state the signature playback_refers_to_asset(session: &SessionState, document: Id<Document>, asset: Id<Asset>) -> bool, and the same parameter form for playback_refers_to_clip, and keep the reading of SessionState::animation for that document."
+  raised_by: fixer-r11-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-REN-R11-712
+  documents: [rendering/composition.md, data-model/components.md]
+  description: "rendering/composition.md section 5 (table row 113) assigns err:render.invalid_layer to the node store's DATA validation of the RenderLayer payload. DATA now returns err:component.invalid_payload with details.issues for an order outside 0..=1023 (components.md section 2, DEF-DATA-R11-123), because owner-validator issues use that code (errors.md section 2.2, INV-DATA-012). The two documents name different codes for the same rejection, and err:render.invalid_layer appears in no DATA Errors field."
+  severity: high
+  subsystem: REN
+  required_resolution: "Change composition.md section 5 row 113 to err:component.invalid_payload with the issue rule id that REN's validator reports for the order range, and state that rule id in composition.md so that components.md can cite it. Remove err:render.invalid_layer from the registry of REN error codes, or keep it only for a path that is not a DATA store."
+  raised_by: fixer-r11-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R11-713
+  documents: [architecture/transition.md, architecture/commands.md, data-model/index.md]
+  description: "cmd:asset.delete is a pure function of (ProjectState, &SessionState, CommandEnvelope payload) (data-model/index.md section 8, DEF-DATA-R11-121), because its playback refusal reads SessionState::animation before every other refusal. The ARCH transition and command dispatch do not yet state that a DATA command receives the SessionState of the same AppState."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "State in the transition or command dispatch that the DATA asset.delete handler receives the &SessionState of the AppState that the project-open gate reads, and that no other DATA command receives session data. Confirm the argument form in architecture/commands.md."
+  raised_by: fixer-r11-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-714
+  documents: [implementation/work-packages.md, data-model/identity-normalised.md, data-model/annotations.md]
+  description: "The validator reports REQ-DATA-036 (data-model/identity-normalised.md:84) and REQ-DATA-037 (data-model/annotations.md:60) as listed in no Requirements field of a work package (AC-VER-023.5). The DATA work package Requirements field in implementation/work-packages.md does not list them."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Add REQ-DATA-036 and REQ-DATA-037 to the Requirements field of the DATA work package in implementation/work-packages.md, and re-run tools/specval.py --check --area DATA with zero AC-VER-023.5 errors."
+  raised_by: fixer-r11-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SEC-R11-715
+  documents: [security/threat-model.md, data-model/annotations.md]
+  description: "TEST-SEC-062 compares the user_authored key of each agent-visible result type with the fields typed UntrustedText. Name fields of agent-visible results (Asset.name, Node.name, AssetSummary.name, Project.name, DocumentMetadata.name) are typed with the annotated newtypes AssetName, NodeName, ProjectName and DocumentName, not UntrustedText, so the comparison as written does not state whether they are covered. DATA now lists them under user_authored (annotations.md section 2, DEF-DATA-R11-124)."
+  severity: high
+  subsystem: SEC
+  required_resolution: "State in security/threat-model.md and TEST-SEC-062 that the comparison uses the user_authored key of the registry, which includes inherited fields, so that a name field of an agent-visible result without the annotation fails the test. The check must fail for an unannotated name field."
+  raised_by: fixer-r11-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PHY-R11-716
+  documents: [physics/_interfaces.md, data-model/components.md, data-model/commands-component.md]
+  description: "components.md section 2 says PhysicsDefaults is changed only through cmd:physics.material_set and cmd:physics.force_default_set. DATA now refuses the key in the generic component commands with err:component.key_not_settable (DEF-DATA-R11-122). PHY's section does not state that these two commands are the only writers and that they write the component through DATA's shared owner validation."
+  severity: medium
+  subsystem: PHY
+  required_resolution: "State in the PHY area that cmd:physics.material_set and cmd:physics.force_default_set are the only writers of the PhysicsDefaults component, that they validate the payload through DATA's owner validator, and that they change it only on the root node of an asset."
+  raised_by: fixer-r11-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

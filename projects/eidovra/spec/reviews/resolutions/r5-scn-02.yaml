@@ -1,0 +1,88 @@
+# Round-5 convergence resolutions for area SCN, author conv-r5-scn-02 (files SCN-02-*).
+- id: DEF-SCN-R4-586
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-3.md steps 21 and 22 rewritten: step 22 (a) compiles with physics_enabled true and expects err:export.constraint_unsupported with kind particle_endpoint and no package; (b) cmd:generator.instance_set_params physics_enabled false on gin_...03, gin_...04, gin_...05; (c) compile succeeds with empty PhysicsDecl for the three. reference-scenarios/SCN-02-interactive-vegetation-2.md AC-SCN-211.1 (refusal) and new AC-SCN-211.5 (empty PhysicsDecl, character body kept), REQ-SCN-211 statement says exported vegetation physics is limited to rigid colliders and triggers; reference-scenarios/SCN-02-interactive-vegetation.md Expected result states the same.
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-SCN-R4-346
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation.md library table and steps 4, 6, 7 use the native ids gen_00000000000000000000000002 (Tree), ...03 (Bush), ...04 (Grass) of synthesis/libraries-and-mounts.md section 2; precondition 3 cites the native ids and the descriptor names of synthesis/grammars/common.md section 1 (names flora.tree, flora.bush, flora.grass confirmed there). SCN-03 side raised as DEF-SCN-R5-766.
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-SCN-R3-911
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-2.md AC-SCN-211.4 rewritten: counts per object by source_id (not by file name), excluding erf.json and the character, terrain and scene files; formula sum over meshes of (2+u+j+w) plus textures for each instance (export/generated-sources.md section 2), exactly 2 entries for the scatter rule sct_...06, four AssetDecl in order, one ScatterDecl with count equal to the preview_tile sum. reference-scenarios/SCN-02-interactive-vegetation-3.md step 21 lists generators and scatters sources (DEF-EXP-R4-795 is answered by export/generated-sources.md). The water level field disagreement of the R3 note does not apply: step 2 of reference-scenarios/SCN-02-interactive-vegetation.md sets water_level_m null and the scenario has no water, so no err:scene.water_level_mismatch path is exercised. Mesh body kinds of flora parts raised as DEF-GRM-R5-765.
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-SCN-R4-512
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-3.md step 15 sentence now states: the character is the one rigid body, the tree and the bush are beam chains (particles and constraints, no body), matching the derivation below the table (bodies = 1).
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-SCN-R4-572
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation.md step 11 cites ui:menu.scene.wind (Wind form, opens the Wind zones section of ui:panel.scene_settings) with cmd:scene.set_wind and the same values; the deficiency reference and the list of ui:panel.properties are removed. SCN-03 step 26 already cites ui:menu.scene.wind and belongs to the scn-03 author.
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-SCN-R4-375
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation.md library table, precondition 3 and steps 4, 6, 7 use the native ids of synthesis/libraries-and-mounts.md section 2, which supersede the ids of flora-env 01 section 1.4 (libraries-and-mounts.md states one id per GrmKind in every project). The stale table of flora-env 01 section 1.4 raised as DEF-GRM-R5-767; SCN-03 as DEF-SCN-R5-766.
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-SCN-R4-376
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-3.md step 22 (b) sets physics_enabled false with cmd:generator.instance_set_params on the three instances (ids named), expects empty physics and colliders outputs, and states the export outcome; step 22 (a) states the refusal before the switch. reference-scenarios/SCN-02-interactive-vegetation-2.md AC-SCN-211.1 and AC-SCN-211.5.
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-SCN-R4-543
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-2.md REQ-SCN-207 statement names the ColliderId whose collider is col_00000000000ZN000000000000B (capsule of character object sob_...0C), instance copied from qry:sim.colliders of step 15, per physics/sandbox-control.md section 2.1.
+  resolved_by: conv-r5-scn-02
+  reviewed_by: confirm-r5-scn-02
+- id: DEF-GRM-R5-765
+  documents: [synthesis/grammars/flora-env/01-common-model.md, export/generated-sources.md, reference-scenarios/SCN-02-interactive-vegetation-2.md]
+  description: >-
+    The flora output parts are GrmPart values with PartGeometry variants Polyline, Point, Ring3, Mesh and Box (flora-env 01 section 4), while the descriptor output type is GenType::Parts whose bodies are SYN PartBody (Mesh, Shape, Curve, Raster, Empty). No document states which PartBody a Polyline or Point part of the tree, bush and grass takes. export/generated-sources.md section 2 exports Shape and Mesh bodies and refuses Curve with err:export.generated_unsupported, so AC-SCN-211.4 (tree, bush and grass in the package) holds only if the flora polylines have an exported body.
+  severity: high
+  subsystem: GRM
+  required_resolution: >-
+    State in flora-env 01 (or grammars/common.md) the PartBody variant of every PartGeometry variant of the flora kinds, and whether the tree, bush and grass outputs are exportable under generated-sources.md section 2. If a polyline is a Curve, EXP and GRM agree on a tessellation to Mesh or Shape so that SCN-02 step 22 (c) compiles.
+  raised_by: conv-r5-scn-02
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SCN-R5-766
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, synthesis/libraries-and-mounts.md]
+  description: >-
+    SCN-03 names library generator ids gen_01HZY3A5K2H4TA7XY1BP6CV9QJ and the following ids for flora.tree, flora.bush, flora.grass, flora.water_body, flora.fog and flora.particles. Under synthesis/libraries-and-mounts.md section 2 each native library has one id per GrmKind (Tree gen_00000000000000000000000002, Bush ...03, Grass ...04, WaterBody ...0A, FxParticle ...0D, FxAtmosphere ...0E). SCN-02 now uses the native ids.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Replace each library generator id of SCN-03 (table, preconditions, steps and every derived reference) with the native id of its GrmKind and cite libraries-and-mounts.md section 2.
+  raised_by: conv-r5-scn-02
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-GRM-R5-767
+  documents: [synthesis/grammars/flora-env/01-common-model.md, synthesis/libraries-and-mounts.md]
+  description: >-
+    The table of flora-env 01 section 1.4 lists library ids gen_01HZY3A5K2H4TA7XY1BP6CV9QJ (flora.tree) to gen_01HZY3ACT9R2AH5EF8JW4KC7YS (flora.particles). libraries-and-mounts.md section 2 fixes the ids of the native libraries as gen_ followed by the GrmKind position (Tree ...02), so the two tables disagree and a shipped library would have two ids.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    Replace the id column of flora-env 01 section 1.4 with the native ids of libraries-and-mounts.md section 2, or cite that section instead of repeating ids.
+  raised_by: conv-r5-scn-02
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

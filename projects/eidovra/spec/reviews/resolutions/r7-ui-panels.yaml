@@ -1,0 +1,178 @@
+- id: DEF-UI-R7-560
+  documents: [frontend/panels/transform-inspector.md, architecture/rulings-r1.md, data-model/commands-node.md, data-model/asset-node.md]
+  description: >-
+    The transform inspector covers only the Trs form of a node transform. Its description reads "Shows and edits the `Transform` (GEO: translation, unit quaternion rotation, non-uniform scale) of the selected node or scene object", and its Controls rows send `cmd:node.set_transform` "with the translation", "with the quaternion of the rule above" and "with scale". Rulings R4.7 says stored nodes carry `NodeTransform`, either `Trs(Transform)` or `Affine(Affine3)`, and a bake writes `Affine` when the result does not decompose exactly. `cmd:node.set_transform` takes `transform: NodeTransform`, not a single field. The panel file never mentions `Affine`, `Trs` or a non-decomposable node. An implementer cannot tell what the panel shows for an Affine node (read-only, decomposed with loss, or hidden), whether a field edit on such a node is refused, or what full payload a single-field edit sends. The text "with the translation" is therefore not a complete `NodeTransform` payload.
+  severity: high
+  subsystem: UI
+  required_resolution: "Add a rule to transform-inspector.md for each NodeTransform variant: Trs nodes edit as now, with the payload stated as the full NodeTransform::Trs value; Affine nodes show the matrix or a read-only decomposition, with the fields that are refused and the err code shown; and an AC for each variant (including an Affine node with shear) that names the envelope and the displayed text."
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "transform-inspector.md: new section 'Affine nodes' (read-only matrix m, editable t, Rotation, Scale, ratio lock and Paste disabled with reason text, Reset sends NodeTransform::IDENTITY); Controls rows now state the full NodeTransform::Trs or ::Affine payload; REQ-UI-464 with AC-UI-464.1 (Affine node with shear, matrix rows, payload) and AC-UI-464.2 (Trs payload, err:validate.invalid_transform translation_too_large); TEST-UI-464; index.md row updated."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-561
+  documents: [frontend/panels/common.md, frontend/panels/recovery.md, frontend/panels/diagnostics.md, frontend/panels/generation-parameters.md, frontend/panels/palettes.md, frontend/panels/transform-inspector.md, frontend/panels/properties-inspector.md, frontend/panels/lights.md]
+  description: >-
+    Several context-menu and control entries are clipboard copies that are neither a command nor a local action. common.md section 6 requires that each entry is "mapped to exactly one `cmd:` identifier or to one local action named in the file", and `ContextMenuEntry` is `command: Option<CommandId>` with `local: Option<LocalAction>`. The `LocalAction` enum has no clipboard variant, and rule text says local actions are "view changes" that "send no command". Examples: recovery.md "Context menu: Recover; Discard…; Copy project name; Copy location."; diagnostics.md row "Copy record | local (clipboard via PLAT)"; generation-parameters.md row "Copy seed | local (clipboard via PLAT) | always"; palettes.md row "Copy hex | Local: writes the hex text through `Effect::Clipboard` (no command)"; transform-inspector.md row "Copy / Paste"; properties-inspector.md "Copy value, Paste value". lights.md "On the key light: Show in art direction." has no `cmd:` and no named local action either. An entry with both fields None is representable by the type but is not allowed by section 6, and the panel files do not say how it is built or enabled. REQ-UI-306 cannot be checked for these entries.
+  severity: high
+  subsystem: UI
+  required_resolution: Add a LocalAction variant (for example CopyText and an OpenPanel target for Show in art direction) to common.md section 6 that names the Effect::Clipboard request it produces, or map each copy entry to a named command. State in common.md that such an entry sends no envelope, and add its enable rule and an AC to REQ-UI-306 that resolves every entry to one of these forms.
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "common.md section 6: ContextMenuEntry has exactly one of command and local; LocalAction gains CopyText(SmolStr), SetFilter(SmolStr), PasteText beside OpenPanel; rules state CopyText returns one eff:Clipboard (ClipboardRequest::WriteText), no local action sends an envelope, and a naming rule maps every 'Copy <thing>', 'Show in <panel>' and 'Paste' entry. Entries made explicit in recovery.md, diagnostics.md, generation-parameters.md, palettes.md, properties-inspector.md, lights.md, joint-constraints.md, art-metrics.md, document-overrides.md, palette-usage.md, physics-bodies.md, brushes.md, art-direction.md, pattern-editor.md, transform-inspector.md, render-bindings.md. common-requirements.md: AC-UI-306.2 (every entry of the 64 panels is a command or a LocalAction, CopyText and OpenPanel effects), TEST-UI-306 verifies it."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-562
+  documents: [frontend/panels/joint-constraints.md, frontend/panels/index.md, frontend/panels/animation-timeline.md, frontend/panels/art-direction.md, frontend/panels/properties-inspector.md, frontend/panels/physics-parameters.md, frontend/panels/performance-profiling.md, frontend/panels/project-explorer.md]
+  description: >-
+    index.md section 19 states: "Every REQ block in the table of §7 has one `TEST-UI-NNN` per requirement". joint-constraints.md defines REQ-UI-365, REQ-UI-366, REQ-UI-367, REQ-UI-368 and REQ-UI-369 with ACs AC-UI-365.1 to AC-UI-369.1, but contains no `### TEST-UI-` heading and no `**Verifies:**` line, so none of these requirements has a test. Other panel files also have ACs that no TEST names in `Verifies`: AC-UI-400.3 (animation-timeline.md, defined at line 168; the TEST-UI-400 Verifies line names only AC-UI-400.1 and 400.2), AC-UI-422.2 (art-direction.md), AC-UI-345.2 (properties-inspector.md), AC-UI-375.2 (physics-parameters.md), AC-UI-444.2 (performance-profiling.md), AC-UI-317.2 and AC-UI-318.2 (project-explorer.md), and AC-UI-367.2 (joint-constraints.md). The brief (section 23) requires that every requirement has verifiable acceptance criteria and that the frontend is verifiable; a requirement without a test has no defined verification run.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add one TEST-UI heading per REQ in joint-constraints.md (REQ-UI-365 to 369) with Verifies and Method fields, and add a Verifies line naming every AC listed above in its file's TEST entries, or state in index.md section 19 which ACs are verified by a shared test.
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "joint-constraints.md: TEST-UI-365 to TEST-UI-369 added (Verifies AC-UI-365.1 to 369.1 including AC-UI-367.2). Verifies lines extended: animation-timeline.md TEST-UI-400 (AC-UI-400.3), art-direction.md TEST-UI-422 (AC-UI-422.2), properties-inspector.md TEST-UI-345 (AC-UI-345.2), physics-parameters.md TEST-UI-375 (AC-UI-375.2), performance-profiling.md TEST-UI-444 (AC-UI-444.2), project-explorer.md TEST-UI-317 (AC-UI-317.2) and TEST-UI-318 (AC-UI-318.2). common-requirements.md: TEST-UI-303, 305, 308 now name AC-UI-303.2, 305.2, 308.2. A scripted scan of the directory finds zero ACs without a Verifies entry and zero REQs without a TEST."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-563
+  documents: [frontend/panels/common-requirements.md, frontend/panels/common.md, frontend/panels/index.md]
+  description: >-
+    REQ-UI-301, REQ-UI-455 and REQ-UI-308 state that they apply to every panel: "A user action that changes content sends exactly one `CommandEnvelope`", "Every panel implements the shared keys of §7", and "No panel holds a selection of its own". Their acceptance criteria name a subset of the panels. AC-UI-301.1 names "each control in the 29 panels", AC-UI-455.1 names "29 panels × 9 keys", and AC-UI-308.2 names twenty-one selection kinds. The panel kinds number 63 (common.md section 1, `PanelKind::ALL: [PanelKind; 63]`). index.md says the panels added after the first thirty use a second table of 33 rows (agent-sessions to recovery), and no AC or TEST covers those 33 files for the shared rules. The shared key rules of section 7 apply to them by statement only, so an implementer cannot tell which test establishes conformance for, for example, `ui:panel.render_bindings` or `ui:panel.lights`.
+  severity: medium
+  subsystem: UI
+  required_resolution: State in common-requirements.md which panels each shared AC covers. Either extend AC-UI-301.1 and AC-UI-455.1 to all 63 PanelKind values (with the matching TEST-UI rows), or define the 29-panel subset as the scope of these rules and give each second-table panel an explicit cross-reference that names the shared AC that covers it.
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "common-requirements.md section 12: a Scope paragraph states every shared requirement applies to every value of PanelKind::ALL (64: 30 panels of the first table and 34 of the second table of index.md section 7) through parametrised tests; AC-UI-301.1 and AC-UI-455.1 now name the 64 PanelKind::ALL panels; AC-UI-306.2 added over the 64 panels."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-564
+  documents: [frontend/panels/diagnostics.md, architecture/diagnostics.md, frontend/panels/_interfaces.md]
+  description: >-
+    diagnostics.md states: "A record is new when its `sequence` is greater than the highest sequence already announced (DEF-UI-R1-349; `sequence` is a field of the diagnostic record that ARCH adds, requested in `_interfaces.md` C-4)." ARCH already defines the field. architecture/diagnostics.md line 22 reads "pub seq: u64, // strictly increasing, assigned when appended", and the ring invariant at line 145 uses the sequence numbers under that name. The panel therefore depends on a field that ARCH does not add, under a name that does not exist in the diagnostics record. The C-4 request in _interfaces.md is still listed as open. The new-record rule of the diagnostics live region cannot be implemented against the type as written.
+  severity: medium
+  subsystem: UI
+  required_resolution: Change diagnostics.md and the C-4 row of _interfaces.md to use the ARCH field name `seq` (DiagRecord), mark the request as satisfied by architecture/diagnostics.md, and state the comparison rule in terms of that field.
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "diagnostics.md REQ-UI-439 and AC-UI-439.1 use the ARCH field seq of type:DiagRecord (strictly increasing, REQ-ARCH-094) with exact values (seq 41 to 50, trim of seq 1 to 6, seq 51); _interfaces.md C-4 states the field exists and no request is open."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-565
+  documents: [frontend/panels/_interfaces.md, rendering/art-direction/commands-artdir.md]
+  description: >-
+    _interfaces.md row C-13 says the golden state query `artdir.golden_status` is "(ART, requested as DEF-ART-R5-690, not yet defined)". The query is defined in rendering/art-direction/commands-artdir.md section "qry:artdir.golden_status — Read the golden match state of a document's reference views", and art-direction.md uses it. The consumed-identifier table therefore records a dependency as open when it is closed, and the request is not withdrawn. A reader following the table would conclude that the golden line of the art direction panel cannot be built.
+  severity: low
+  subsystem: UI
+  required_resolution: Update the C-13 row to cite the ART definition of qry:artdir.golden_status and mark DEF-ART-R5-690 as resolved in the table.
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "_interfaces.md C-13 cites qry:artdir.golden_status as defined in rendering/art-direction/commands-artdir.md with its parameter and result, and states DEF-ART-R5-690 is resolved."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-566
+  documents: [frontend/panels/_interfaces.md, frontend/panels/index.md, frontend/panels/recovery.md, frontend/panels/agent-sessions.md]
+  description: >-
+    _interfaces.md "Provides" states that the panel identifier range is "300 to 499 of the UI numeric range", but the panel files number their requirements outside that range: agent-sessions.md uses REQ-UI-800 and 801, the second-table files use 802 to 864, and recovery.md uses REQ-UI-874 and REQ-UI-145. index.md section 7 gives these blocks as the REQ block of each panel. Two references are also inconsistent with each other: recovery.md says REQ-UI-145 is "defined with the registry row, `application-shell/panel-registry.md` §1.5", which is outside this directory, while index.md lists it as a block of this area. The stated range is therefore not the one in use, and an implementer or a later numbering author cannot tell whether REQ-UI-800 to 874 are allocated to this area.
+  severity: low
+  subsystem: UI
+  required_resolution: Correct the identifier range sentence in _interfaces.md to the ranges actually allocated (300 to 499 and 800 to 874 with 145 in the shell), and state in recovery.md that REQ-UI-145 is defined by the shell file, or move its definition into this directory.
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "_interfaces.md: the identifier-range sentence now reads 300 to 499 and 800 to 899, with REQ-UI-145 and REQ-UI-146 defined by application-shell/panel-registry.md; recovery.md already states REQ-UI-145 is defined with the registry row (panel-registry.md section 1.5) and index.md lists it as '145 (shell), 874' and terrain as '146 (shell), 875-876'."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-567
+  documents: [frontend/panels/common-requirements.md, frontend/panels/common.md]
+  description: >-
+    AC-UI-455.1 states "a test sends each key of §7 to each panel kind ... with zero mismatches across 29 panels × 9 keys". The key table of common.md section 7 has eight rows (Tab / Shift+Tab; Ctrl+Tab; Escape; Shift+F10, Menu; F2; Delete; Enter; Up, Down, Home, End). The count of keys in the AC and the number of rows in the table disagree, so the matrix the test must cover (keys times panels) is not fixed by the text.
+  severity: low
+  subsystem: UI
+  required_resolution: Make the key count in AC-UI-455.1 equal to the number of keys the section 7 table defines (or state the key list explicitly in the AC), and state the panel count consistently with DEF-UI-R7-563.
+  raised_by: final-r7-ui-panels
+  status: resolved
+  resolution_evidence: "common-requirements.md AC-UI-455.1 states the 13 keys explicitly (Tab, Shift+Tab, Ctrl+Tab, Escape, Shift+F10, Menu, F2, Delete, Enter, Up, Down, Home, End; 64 x 13 = 832 cells), says how they map to the eight rows of the common.md section 7 table, and counts panels as PanelKind::ALL (64), consistent with DEF-UI-R7-563."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R4-696
+  status: resolved
+  resolution_evidence: "terrain.md written for ui:panel.terrain (layout, data source, payloads, states, context menu, keyboard, accessibility, REQ-UI-875, REQ-UI-876, TEST-UI-875, TEST-UI-876); PanelKind::Terrain added to common.md section 1 and PanelKind::ALL is [PanelKind; 64]; index.md lists terrain.md and states 64 panel kinds; recovery.md, preview.md, scene-settings.md and depth-layers.md already exist. Registry count: 64 dockable rows equal 64 PanelKind variants. The shell side (turn registry section 1.6 into a see row) is DEF-UI-R7-930."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R5-540
+  status: resolved
+  resolution_evidence: "scene-settings.md: focus rule of the zone list (None when empty or on open, Add zone focuses the new last row, Remove focuses the row now at the index, a refusal focuses the named row, Down and Up from None); AC-UI-870.1 rewritten to name rows A, B and C, the row whose speed is edited (row 3), the row removed (row 1) and the exact wind list sent. scene-hierarchy.md already says the Wind zones group opens the ui:panel.scene_settings section (line 65 and 68)."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R5-409
+  status: resolved
+  resolution_evidence: "pattern-editor.md Data source: qry:material.sample_pattern parameters stated (origin [0,0], width and height 24, step [1/ppm, 1/ppm] metres with ppm the pixels_per_metre of the project art direction; 0.0625 m at 16) and the preview source per scope (Library samples the library pattern; This document sends the active document); AC-UI-831.1 asserts the parameters. The ART side (document parameter missing from the query list in commands-material.md) is raised as DEF-ART-R7-931. The scope control, Use library pattern, mapping and AC-UI-873.1 were already present."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R6-315
+  status: open
+  confirm_note: "Reopened by verify-r7-ui-panels: ADR-0986 still has Status accepted and ADR-0961 is not yet re-pointed at ADR-0146 item 9 in decisions/ (the outstanding half of this item is DEF-UI-R7-932, open). The panel-side removal of LocalKind from _interfaces.md is correct."
+  resolution_evidence: "_interfaces.md: LocalKind and local selection removed (CR-2 text now says no panel keeps a local selection, rulings-r1 R11.2, ADR-0146 item 9); the ADR-0986 sentences now say superseded by ADR-0146 item 9. ADR-0961 already cites ADR-0146 item 9, ADR-0148 and R11.2. The status line of ADR-0986 is in decisions/, outside this fixer's write scope, and is raised as DEF-UI-R7-932."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: ""
+- id: DEF-UI-R6-405
+  status: resolved
+  resolution_evidence: "art-metrics.md already has the state Not checked (text 'Not checked. Check render to measure this render.', footer 'not checked', no row, no mark, Check render enabled and sent twice), REQ-UI-871 with AC-UI-871.1 (zero metric rows, zero marks) and AC-UI-871.2, TEST-UI-871; art-direction.md Constraints section and REQ-UI-872 refer to it. This round added the copy and open-panel context menu entries as local actions. Nothing further was missing."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R6-406
+  status: resolved
+  resolution_evidence: "art-direction.md: Data source cites qry:artdir.golden_status with document: Id<Document> and Vec<GoldenStatus> (Match, Differs, NotRendered); REQ-UI-424 now reads 'N of M golden images match' with N the Match count and M the row count (NotRendered and Differs count as not matching) and a mismatch line with D; AC-UI-424.1 gives exact lines for (Match x3), (Match, Differs, Differs), (Match, NotRendered) and zero rows; layout line updated; _interfaces.md C-13 updated (DEF-UI-R7-565)."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R6-570
+  status: resolved
+  resolution_evidence: "project-explorer.md: Context Close, Save and Discard rows and AC-UI-317.2 use cmd:document.close { document, confirmed }: Close and Save send no confirmed true, Discard sends confirmed true only from the destructive prompt; no force field remains; ADR-0869 and REQ-PER-056 cited; TEST-UI-317 verifies AC-UI-317.2."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R6-631
+  status: resolved
+  resolution_evidence: "terrain.md and PanelKind::Terrain written (see DEF-UI-R4-696); recovery.md and PanelKind::Recovery already existed; common.md PanelKind::ALL updated to 64; index.md lists both documents. terrain.md defines no registry identifier a second time (as recovery.md); converting panel-registry.md section 1.6 into a see row is raised as DEF-UI-R7-930."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R6-675
+  status: resolved
+  resolution_evidence: "render-bindings.md Controls: every payload carries document (the document of the focused binding or the target document), binding_update sends { document, id, value } with the whole RenderBindingValue and no detached_frames, binding_delete { document, id }, canonical { document, binding, frames: None }; add sends cmd:txn.apply of cmd:image.create_derived_layer then binding_create when the sprite has no derived layer; AC-UI-856.1 and AC-UI-857.1 state the exact payloads."
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R7-930
+  documents: [frontend/application-shell/panel-registry.md, frontend/panels/terrain.md]
+  description: >-
+    The registry row ui:panel.terrain and the controls table of panel-registry.md section 1.6 still say the panel document is owed. frontend/panels/terrain.md now exists (panel kind Terrain, layout, exact payloads, states, keyboard, REQ-UI-875 and REQ-UI-876) and, like recovery.md, defines none of the registry identifiers a second time. The registry still describes the file as owed (DEF-UI-R6-631) and REQ-UI-146 still says controls are defined there until the file is written.
+  severity: low
+  subsystem: UI
+  required_resolution: In panel-registry.md replace the row of ui:panel.terrain by a see row naming frontend/panels/terrain.md, remove the sentence that the document is owed, and state that the control rows of section 1.6 remain the definitions of the ui:control identifiers while terrain.md states payloads and states; or move the control table into terrain.md and make section 1.6 a see row.
+  raised_by: fixer-r7-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ART-R7-931
+  documents: [rendering/art-direction/commands-material.md, rendering/art-direction/pattern-tunes.md, frontend/panels/pattern-editor.md]
+  description: >-
+    qry:material.sample_pattern in commands-material.md has the parameters pattern, origin, step, width, height and no document, while pattern-tunes.md says the query samples with a document scope through effective_pattern. The pattern editor in scope This document must preview the tuned pattern and cannot obtain it from the query as listed. The panel now sends the active document as an additional parameter and states the metric step 1 / pixels_per_metre.
+  severity: medium
+  subsystem: ART
+  required_resolution: "Add the optional parameter document: Option<Id<Document>> to qry:material.sample_pattern in commands-material.md (Some applies effective_pattern with the art direction in force for that document, None samples the library pattern; err:artdir.document_not_found for an unknown document), with an AC for a tuned and an untuned sample, or state in pattern-tunes.md that the query has no document scope and name the query the editor must use for a tuned preview."
+  raised_by: fixer-r7-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R7-932
+  documents: [decisions/ADR-0986.md, decisions/ADR-0961.md, frontend/panels/_interfaces.md]
+  description: >-
+    ADR-0986 still has Status accepted and its decision (a labelled local selection for ten kinds, LocalKind). ADR-0146 item 9 and rulings-r1 R11.2 supersede the whole of it, and ADR-0146 item 9 says the status lines of ADR-0961 and ADR-0986 name that item. The files are in decisions/, outside the write scope of the panels fixer; panels/_interfaces.md now cites the supersession and no longer mentions LocalKind.
+  severity: medium
+  subsystem: UI
+  required_resolution: "Set the Status of ADR-0986 to superseded with a line 'Superseded by: ADR-0146 item 9 and rulings-r1 R11.2', and make the superseded-in-part note of ADR-0961 consistent with it; the principal or the register owner of decisions/ makes the change."
+  raised_by: fixer-r7-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

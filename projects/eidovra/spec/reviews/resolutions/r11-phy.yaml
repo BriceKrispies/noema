@@ -1,0 +1,177 @@
+- id: DEF-PHY-R11-340
+  documents: [physics/sim-state.md, physics/bodies.md, physics/models.md, physics/sandbox-control.md, physics/queries.md, physics/requirements-models.md]
+  description: |-
+    Anchor targets of DeformableMesh pins are never created by the build, so a cloth or other deformable mesh with pins cannot be built from the specification. physics/bodies.md section 3 table: "`DeformableMesh` | 0 | one per vertex | `Distance` per unique edge; `Dihedral` per interior edge; `Anchor` per pin". physics/models.md section 5: "`DeformableSpec::pins` holds the attached vertices (for example the top row of a cloak), each an `Anchor` with `alpha = 0`." physics/sim-state.md section 4.2 step 7: "`anchor_targets` has one entry per `Anchor` constraint: first one per `RootSpec::Pinned` root in body build order, then one per authored `Anchor` in constraint Id order." Pins of DeformableMesh (and Point pins, which have no particle to hold) therefore have no target_index, no target entry and no AnchorRef. The only AnchorRef variant that could name them, `AnchorRef::PinnedRoot { node, pin_index }` (physics/sandbox-control.md section 2, described as "The pinned root target of a PinSpec"), is never produced by step 7, yet physics/queries.md section 2 (qry:sim.body) relies on it. requirements-models.md AC for DeformableMesh pins ("its pinned vertices stay fixed") has no build rule that makes it true.
+  severity: high
+  subsystem: PHY
+  required_resolution: |-
+    Add to sim-state.md section 4.2 step 7 the creation of one anchor target per DeformableMesh pin (PinSpec::Vertex maps to its particle, PinSpec::Point to a defined particle or an explicit refusal), with the AnchorRef variant produced for each, the position of these entries in the target order, and the rank and origin of the generated Anchor in solver.md section 3. Remove or use AnchorRef::PinnedRoot consistently in sandbox-control.md section 2 and queries.md section 2. Add an acceptance criterion and test that a pinned cloth vertex stays at its build position bit for bit after N steps and that qry:sim.body lists its AnchorRef.
+  raised_by: final-r11-phy
+  status: resolved
+  resolution_evidence: "Changed physics/sim-state.md section 4.2 step 7 (group (b): one target per DeformableMesh pin in body and pins order; PinSpec::Point and duplicate vertex pins refused with err:physics.invalid_parameter, path pins[k]; anchor_ids entry AnchorRef::DeformablePin); physics/sandbox-control.md section 2 (AnchorRef::PinnedRoot replaced by AnchorRef::DeformablePin { node, pin_index }); physics/bodies.md sections 2 and 7 (DeformableSpec::pins, PinSpec::Point, validation rows); physics/solver.md section 3 (rank Anchor, origin generated, id key of generated Anchors); physics/queries.md qry:sim.body; physics/models.md section 5; physics/requirements-models.md AC-PHY-029.3 (new); physics/tests-r11.md TEST-PHY-157 (new); decisions/ADR-0626.md (new)."
+  resolved_by: fixer-r11-phy
+  reviewed_by: verify-r11-phy
+- id: DEF-PHY-R11-341
+  documents: [physics/sandbox-control.md, physics/commands.md, physics/_interfaces.md, physics/requirements-sandbox.md, architecture/commands.md, contracts.md]
+  description: |-
+    The unit and source of the tick time, and the time used by sim.play, are contradictory or undefined. physics/sandbox-control.md section 1: "`now_us` is the host's `now` converted to microseconds by the adapter; the conversion is exact integer arithmetic on the host side, and the core receives an `i128`." physics/_interfaces.md item 7 says the opposite: "The adapter converts no time and issues no step count." The shared contract is `Command::App(AppCommand::Tick { now })` with `Tick { now: Timestamp }` (architecture/commands.md, Tick variant) and `Timestamp(i64)` in Unix epoch milliseconds (contracts.md section 8). The subscriber receives the clamped Timestamp (architecture/state-model.md, TickSubscriber on_tick). The play time has no source: physics/commands.md section 3 gives `cmd:sim.play` the payload `SimScopeArgs {}` (no time), yet says "sets `TickAccount::tick_accounted` to `now_us · step_rate` at the play time", and requirements-sandbox.md AC-PHY-055.3 runs "`sim.play` at `now = 4 × 10^12` µs". The envelope issued_at is metadata under contracts.md section 8, so it is not a stated input to playback state.
+  severity: high
+  subsystem: PHY
+  required_resolution: |-
+    State one unit for the core tick input (the Timestamp in milliseconds, converted to microseconds by exact integer multiplication inside the core, or a microsecond value carried by the command, with the choice recorded in ADR-0616 and contracts.md section 8), and delete the adapter conversion sentence in sandbox-control.md section 1 or the opposite sentence in _interfaces.md item 7. Define the time that sim.play uses (for example a now field in SimScopeArgs for play, recorded as a command argument so replays never read a clock), update commands.md section 3 and the AC-PHY-055.3 and tests-r7 cases to name that field, and state the tick_accounted value after sim.init.
+  raised_by: final-r11-phy
+  status: open
+  resolution_evidence: "Core unit fixed as Timestamp milliseconds with now_us = now times 1000 inside the core, adapter conversion sentence deleted: physics/sandbox-control.md section 1 (steps_owed, now_us, sim.play time, sim.init sets tick_accounted to 0); physics/commands.md (SimPlayArgs { now }, Play(SimPlayArgs), cmd:sim.play payload and text); physics/requirements-sandbox.md AC-PHY-055.3 (now = 4 x 10^9 ms); physics/tests-r7.md TEST-PHY-143; physics/_interfaces.md item 7 already states no adapter conversion and is unchanged; decisions/ADR-0624.md (new) records the unit. Recording in ADR-0616 and contracts section 8 is raised as DEF-ARCH-R11-821 because those files are outside physics."
+  resolved_by: fixer-r11-phy
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-phy. physics/sandbox-control.md section 1, the bullet on sim.init, still says 'The first tick after play therefore owes floor(0 / 1e6) = 0 steps', which reads as tick_accounted being 0 after play. Play sets tick_accounted to now_us times step_rate from the recorded SimPlayArgs (commands.md cmd:sim.play, ADR-0624). Rewrite that sentence to name the play value."
+- id: DEF-PHY-R11-342
+  documents: [physics/colliders.md, physics/solver.md, physics/sim-state.md]
+  description: |-
+    Trigger overlaps are defined by a step of the pipeline that does not exist. physics/colliders.md section 2 rule 5: "Its overlap is the narrow-phase separation `s < 0` computed on the positions at the end of the step (`solver.md` §1 step 6)." physics/solver.md section 1 lists step 6 as "Breaking (`constraints.md` §4), events, step counter `n+1`, state hash (`determinism.md` §4)", with no narrow phase, no overlap test and no use of end-of-step positions. Step 4 runs the narrow phase only on step-start positions ("on the step-start positions"). physics/sim-state.md section 3 emits TriggerEntered "when a (trigger collider, body) pair enters or leaves `trigger_overlaps` at a step boundary", without saying which positions define the set. An implementer cannot decide whether TriggerEntered at step n+1 is computed from end-of-step-n positions, from step-start positions of step n+1, or with particle proxies moved by the substeps, and the answer changes the recorded events and the state hash.
+  severity: high
+  subsystem: PHY
+  required_resolution: |-
+    Add a named pass to solver.md section 1 that computes the trigger overlap set after the last substep (or states that the step-start pass is used), defining which proxies and body positions are tested and the order of the pass relative to breaking and events. Make colliders.md section 2 rule 5 cite that pass. Add an acceptance criterion that a body crossing a trigger produces TriggerEntered at the step named by the rule.
+  raised_by: final-r11-phy
+  status: resolved
+  resolution_evidence: "Named pass added: physics/solver.md section 1 step 5c (trigger pass on end-of-step poses, events step n+1, before breaking), with the event-step sentence in physics/sim-state.md section 3; physics/colliders.md section 2 rule 5 now cites step 5c and states the trigger candidate rule (rule 3 does not apply; a Static other body is never tested); physics/requirements-model.md AC-PHY-007.5 (new); physics/tests-r11.md TEST-PHY-160 (new)."
+  resolved_by: fixer-r11-phy
+  reviewed_by: verify-r11-phy
+- id: DEF-PHY-R11-343
+  documents: [physics/bodies.md, physics/solver.md, physics/sim-state.md, physics/models.md, physics/commands.md]
+  description: |-
+    A kinematic rigid body has no defined pose, so a multi-collider kinematic body (the character of the bush scenario) cannot be placed consistently. physics/bodies.md section 1 MotionType: "`Kinematic`: Position set by a sandbox command or by a `Driven` root (§3.4), not by the solver." No sandbox command sets the position of a rigid body: sim.move_collider addresses one collider by ColliderId, and sim.set_driver is refused for any body that is not a Driven root (`err:sim.body_not_driven`). physics/sim-state.md section 4.2 step 4 makes each collider's pose its own: "`target` replaces the owner's pose for that collider". physics/solver.md section 2 says kinematic entities "keep their target position", but RigidState (physics/bodies.md section 3.2) has no target field. physics/models.md section 4 says the character "is one `Kinematic` body whose colliders are `Capsule`s (legs, torso)" and that "its transform is set each step from the sandbox `sim.move_collider` input", which would give each capsule an independent target. The body's centre of mass, the contact arms of its colliders (physics/colliders.md section 5.0, arm_a and arm_b) and the body velocity used for friction and restitution (solver.md sections 5.2 and 5.3) therefore have no defined value.
+  severity: high
+  subsystem: PHY
+  required_resolution: |-
+    Define the pose of a kinematic rigid body: either one body-level target input (a new SimInput and sim command, or a rule that the body pose is derived from its colliders' targets), with the body velocity computed from successive targets as for Driven roots, and the contact arms and friction reference computed from it. Correct the MotionType comment and the models.md section 4 sentence to match, and add a test for a two-collider kinematic body moved for 600 steps.
+  raised_by: final-r11-phy
+  status: resolved
+  resolution_evidence: "Kinematic pose defined: physics/bodies.md section 1 MotionType Kinematic comment, section 3.2 kinematic velocity rule; physics/sim-state.md section 2 (ColliderState::target removed), section 4.2 step 4 (body transform transform composed with local inverse), section 5 (SetColliderTarget semantics, one per body per step); physics/solver.md section 1 steps 1 and 2 and section 2 exclusions (steps 4, 6, 7); physics/models.md section 4; physics/commands.md cmd:sim.move_collider; physics/determinism.md (hash field list); physics/requirements-models.md AC-PHY-028.3 (new); physics/tests-r11.md TEST-PHY-158 (new); decisions/ADR-0625.md (new). Viewport and scenario texts that describe moving a character collider are raised as DEF-UI-R11-823 and DEF-SCN-R11-824."
+  resolved_by: fixer-r11-phy
+  reviewed_by: verify-r11-phy
+- id: DEF-PHY-R11-344
+  documents: [physics/bodies.md, physics/sim-state.md, physics/colliders.md, physics/solver.md]
+  description: |-
+    The relation between a rigid body's state and the node space its colliders are placed in is undefined. physics/bodies.md section 2 says of `BodyKind::Rigid`: "One rigid body: the node's position and orientation, inertia from its colliders (§4)." physics/bodies.md section 3.2 defines RigidState with "`position: Vec3`, // centre of mass, world metres" and "`orientation: Quat`, // unit quaternion, world from body", where the body frame is the principal frame of section 4.2 rule 3 ("the eigenvectors define the body frame"). physics/sim-state.md section 4.2 step 4 places each collider at "body transform `∘ local`", and physics/colliders.md section 1 defines `Collider::local` as "collider space -> owner space (node or bone local)". No text gives the body transform as a function of RigidState, nor the initial RigidState (position and orientation) from `NodePhysics::world` (physics/sim-state.md section 4.2 step 2: "Each expansion yields rigid states"). The centre of mass is an offset from the node origin and the principal frame is a rotation from the node frame, so the two readings of "body transform" place every collider differently.
+  severity: high
+  subsystem: PHY
+  required_resolution: |-
+    Define the body transform as a formula: the node-to-body transform built from the centre of mass offset and the principal rotation P, the initial RigidState computed from NodePhysics::world by that formula, and the collider world pose from RigidState and Collider::local. State the same mapping for articulated bones (bodies.md section 5 already uses P). Add an acceptance criterion that a rigid box with an off-centre collider has its collider at the node-world position at build, bit for bit.
+  raised_by: final-r11-phy
+  status: open
+  resolution_evidence: "Body frame formula added: physics/bodies.md section 3.5 (N = (c, P), B = W composed with N, collider local N inverse composed with Collider::local, articulated bone frame (head, rest) with N_b, accuracy statement), section 4.2 rule 3 (eigenvalue order, det P = +1); physics/sim-state.md section 4.1 (RestBone::rest, unit scale rule on NodePhysics::world), section 4.2 steps 2 and 4; physics/requirements-model.md AC-PHY-004.3 (new, bit for bit for one box collider, scale refusal); physics/tests-r11.md TEST-PHY-159 (new); decisions/ADR-0625.md (new)."
+  resolved_by: fixer-r11-phy
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-phy. physics/bodies.md section 2, BodyKind::Rigid comment, still says 'the node's position and orientation'. RigidState::position is the centre of mass and orientation the body frame, placed by section 3.5. Change the comment to the placement of section 3.5 (centre of mass B.translation and principal orientation B.rotation)."
+- id: DEF-PHY-R11-345
+  documents: [physics/recording-modes.md, physics/bodies.md, data-model/asset-node.md, animation/model.md]
+  description: |-
+    Baked channel values have no defined frame, so a bake cannot be written into a node or bone channel correctly. physics/recording-modes.md section 4.2 selection rules: "It bakes `Translation` and `Rotation` of that body, with target `BakeTarget::Node(owner)` for `Rigid` and `Anchored` bodies", and the BakeSelection comment says "`Translation` (centre of mass)". The body values are world-space centre of mass and orientation in the principal frame (physics/bodies.md section 3.2). The contracts that receive them store local transforms: data-model/asset-node.md line 78 says "Local transform in parent space (`type:NodeTransform`...)", and animation/model.md section on `ChannelTarget::NodeTransform` writes `TransformPart` values into it. Section 4.3 bakes chain particles as "Translation = particle `i` position", again in world space, into `BakeTarget::Bone`. Nothing converts world centre-of-mass and principal-frame values into the parent-space node transform, and nothing says whether a bone channel is in bone-local or parent space. An implementer must choose the conversion, and the choice changes every baked clip.
+  severity: high
+  subsystem: PHY
+  required_resolution: |-
+    State the frame of each BakedChannel value per BakeTarget (parent-space local, rest-relative, or world), and give the conversion from body state (centre of mass and principal-frame orientation) to that frame, including the inverse of the node transform and the node-origin offset. Make the same statement for bone targets with RIG's BonePart convention and for chain particles. Add a numerical acceptance criterion: baking a rigid body that is then replayed through the node channel reproduces the body's world centre of mass within 1e-9 m.
+  raised_by: final-r11-phy
+  status: open
+  resolution_evidence: "Frames stated per BakeTarget: physics/recording-modes.md section 4.2 (BakeSelection comment), new section 4.2a (node values L = W_p inverse composed with W_n in parent space; bone values BonePose relative to L_rest, RIG convention; W_p the simulated parent frame), section 4.3 (chain rules restated, polyline mapped by W_p inverse, tail value defined); physics/requirements-models.md AC-PHY-039.4 (frame) and AC-PHY-039.5 (new numerical replay criterion); physics/tests-r7.md TEST-PHY-146 (method); physics/tests-r11.md TEST-PHY-161 (new); decisions/ADR-0627.md (new). The animation side is raised as DEF-ANI-R11-822 because animation/model.md is outside physics."
+  resolved_by: fixer-r11-phy
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-phy. physics/recording-modes.md section 4.2a defines W_p as 'the parent node's body frame when it has a body'. In bodies.md section 3.5 'body frame' is N, a node-space frame, not a world transform, so the sentence cannot name W_p. Name the parent's simulated world body transform B there, as ADR-0627 does."
+- id: DEF-PHY-R9-510
+  status: resolved
+  resolution_evidence: "Verified present, no edit this round: physics/forces-fields.md section 5.1 Cell convention and per-value placement bullet (cell (ix, iz) covers origin + (ix, iz) cell_size to origin + (ix + 1, iz + 1) cell_size; every value at the cell centre origin + (ix + 0.5, iz + 0.5) cell_size; field covers the rectangle origin to origin + dims cell_size); section 6 W_c uses that placement; physics/queries.md section 2.1 samples with the same coordinate c = (p - origin) / cell_size - (0.5, 0.5)."
+  resolved_by: fixer-r11-phy
+  reviewed_by: verify-r11-phy
+- id: DEF-IMPL-R11-820
+  documents: [implementation/work-packages.md, physics/requirements-r8.md, physics/tests-r8.md, physics/tests-r11.md]
+  description: |-
+    The validator reports the following in files this area does not own. implementation/work-packages.md line 127 (WP-15 completion gate): TEST-PHY-151 to TEST-PHY-156 and the new TEST-PHY-157 to TEST-PHY-161 verify acceptance criteria of REQ-PHY-050, 052, 057, 059, 060, 029, 028, 004, 007 and 039, all owned by WP-15, but are not in its Completion gate (AC-VER-023.5). physics/requirements-r8.md lines 6 and 37: REQ-PHY-069 and REQ-PHY-070 are listed in no Requirements field of a work package (AC-VER-023.5, step 1). Both are local gaps with an obvious single resolution.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: |-
+    Add TEST-PHY-151 to TEST-PHY-161 to the Completion gate of WP-15, or move the REQ and TEST rows to the work package that owns them, and add REQ-PHY-069 and REQ-PHY-070 to the Requirements field of a work package. Then python tools/specval.py --check reports no AC-VER-023.5 error for PHY.
+  raised_by: fixer-r11-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-821
+  documents: [decisions/ADR-0616.md, decisions/README.md, architecture/contracts.md]
+  description: |-
+    ADR-0616 states the unit of the tick time implicitly as microseconds (now_us), while the command carries Timestamp in milliseconds (contracts section 8). The unit is now fixed by physics/sandbox-control.md section 1 and by ADR-0624 (now_us = now times 1000 inside the core; sim.play carries its own now). ADR-0624, ADR-0625, ADR-0626 and ADR-0627 are accepted PHY records that are not yet listed in decisions/README.md, and ADR-0616 has no pointer to ADR-0624. These files are outside spec/physics and were not edited by the PHY fixer.
+  severity: low
+  subsystem: ARCH
+  required_resolution: |-
+    Add ADR-0624 to ADR-0627 to decisions/README.md. Add to ADR-0616 a one-line amendment note that the unit of now is Timestamp milliseconds converted to microseconds in the core (ADR-0624). Add a cross-reference from contracts section 8 to ADR-0624 for the sim.play time argument. Then python tools/specval.py --check reports no error for these records.
+  raised_by: fixer-r11-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ANI-R11-822
+  documents: [animation/model.md, physics/recording-modes.md, physics/bodies.md]
+  description: |-
+    Physics baked channels are now defined in specific frames (physics/recording-modes.md section 4.2a, ADR-0627): a BakeTarget::Node value is the parent-space local transform of the node in the simulated parent pose (Translation is the node origin, not the centre of mass), and a BakeTarget::Bone value is a BonePose relative to the bone's rest value (RIG convention). animation/model.md does not yet state that Recorded or baked channel values are read in these frames.
+  severity: medium
+  subsystem: ANI
+  required_resolution: |-
+    State in animation/model.md that a baked channel value for NodeTransform is a parent-space local transform and for BoneTransform a BonePose, exactly as physics/recording-modes.md section 4.2a defines, and add an acceptance criterion that a baked node replays to the simulated centre of mass (AC-PHY-039.5 of physics).
+  raised_by: fixer-r11-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R11-823
+  documents: [frontend/viewport/manipulation.md, frontend/workspaces/physics-experimentation.md]
+  description: |-
+    A collider of a Kinematic rigid body is moved by sim.move_collider, and the body pose moves so that the addressed collider lands at the given transform, with every other collider of the body following (physics/sim-state.md section 4.2 step 4, ADR-0625). The collider gizmo preview in manipulation.md section 3.4 describes moving only that collider, so the preview of the other colliders and of the body is not described.
+  severity: low
+  subsystem: UI
+  required_resolution: |-
+    In manipulation.md section 3.4 and physics-experimentation.md, state that the Move collider preview of a collider of a Kinematic body shows the whole body moving with its colliders, as the command does.
+  raised_by: fixer-r11-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R11-824
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, reference-scenarios/SCN-02-interactive-vegetation-3.md]
+  description: |-
+    SCN-02 describes the character as placed by ten sim.move_collider inputs at the stated transforms, without naming the collider addressed. Under physics/sim-state.md section 4.2 step 4 and ADR-0625 the transform is the world transform of the addressed collider and the body pose is derived from it.
+  severity: low
+  subsystem: SCN
+  required_resolution: |-
+    In SCN-02 (steps 13 and 17, AC-SCN-207.x) name the ColliderId addressed by each sim.move_collider input and state that its transform is the addressed collider's world transform, so the scenario's expected character position is the body pose derived by the rule.
+  raised_by: fixer-r11-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R11-825
+  documents: [environments/interaction-physics.md, physics/colliders.md, physics/solver.md]
+  description: |-
+    Trigger events are now produced by a named pass (physics/solver.md section 1 step 5c) on the end-of-step poses, with step = n+1, and a trigger is never tested against a Static body (physics/colliders.md section 2 rule 5). environments/interaction-physics.md does not state the step at which a trigger entry is reported or that Static bodies are excluded.
+  severity: low
+  subsystem: ENV
+  required_resolution: |-
+    In environments/interaction-physics.md section 2 (TriggerSpec) and section 6, cite physics/solver.md step 5c for the reporting step and state that trigger volumes do not detect Static bodies.
+  raised_by: fixer-r11-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R11-826
+  documents: [physics/commands.md]
+  description: |-
+    physics/commands.md is 38 KB (about 38,400 bytes after this round's edits), above the about-30-KB file size guidance. It was already above it before round 11. This round's edits (SimPlayArgs, the sim.move_collider rule) added about 600 bytes and did not split it.
+  severity: low
+  subsystem: PHY
+  required_resolution: |-
+    Split the sandbox command section (commands.md section 3, cmd:sim.*) into physics/commands-sandbox.md and leave the authored-physics commands in commands.md, with each file under about 30 KB. Update the links of physics/index.md, traceability and the cross references to commands.md section 3 in the same change, then python tools/specval.py --check reports no change in PHY errors.
+  raised_by: fixer-r11-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,74 @@
+# Ledger WG-6729: `app.view` for the pixel_edit workspace as formula blocks producing `std.ui` frames
+
+Blocks added (each beside the text it restates): colours `design-system/color.md` section 2 (`theme.dark.*`); type scale, spacing and metrics `design-system/tokens.md` sections 3.2, 4, 5 (`ds.size.*`,
+`ds.space.*`, `ds.*`); `build_style` `design-system/egui-mapping.md` sections 2.2, 3.2 and 7 (`ds.text_style`, `ds.widget_visuals`, `ds.style`); constants `application-shell/types-constants.md` section 9.1a
+(`shell.*`); split allocation `application-shell/docking-layout.md` section 5.2a (`dock.*`); `preset(pixel_edit)` geometry `application-shell/workspaces-presets.md` section 2.0b (`preset.pixel_edit.*`);
+region table, tool strip and tool-options bar `workspaces/pixel-edit.md` sections 2 and 3 (`ws.pixel_edit.*`); window size and title `application-shell/window-and-chrome.md` section 2 (`view.window_*`, `view.title`);
+status segments `application-shell/panel-registry.md` section 2 (`ui.statusbar.app_text`, `ui.statusbar.mcp_text`); menus `application-shell/menus-*.md` (`menu.*`) and `menus-predicates.md` sections 2 and 6
+(`menu.pred.*`, `menu.tool_checked`, `menu.workspace_checked`); the view functions and `app.view` `application-shell/view-models.md` section 1 (`view.*`, `app.view`).
+
+Floats: every float is a literal of the table it restates (stroke widths, sizes, spacing); no float operation occurs, so the float rule (ADR-1160) fixes nothing here. All geometry is integer points.
+
+## Questions for the coordinator
+
+Q1 and Q2 were decided by the owner on 2026-12-11 and are applied; the others stay open.
+
+- **Q1. Where does the window size live?** Owner decision, 2026-12-11: `app.view :: app_state -> i32 -> i32 -> ui.frame`; the logical width and height in points are inputs of the call. The state never holds a size
+  and there is no resize command. Applied: `view.window_w`, `view.window_h` and the 1440 x 900 interim are removed, and `W` and `H` are threaded from `app.view` through `view.nodes` and the functions below it.
+- **Q2. Where do theme, density and UI scale come from?** Owner decision, 2026-12-11: `UiState` gets `prefs: Preferences`, persisted (`application-shell/types.md`, ADR-1162, which cites REQ-DS-020, `tokens.md` and
+  `egui-mapping.md`); its initial value is `preferences.default` (dark, Compact, 100, the defaults of `types.md` section 2.1). Applied: `ds.theme_id`, `ds.is_compact` and `ds.scale` read `prefs(ui(State))`; `ds.style`,
+  `ds.text_style`, `ds.widget_visuals`, the colours (`theme.<token>(T)` over `theme.dark.*` and `theme.light.*`) and the chip height read them. `System` is `Dark` (the host's colour-scheme report is not part of the state).
+  The layout keeps the reference metric set at scale 1: the scale multiplies the style's lengths and text sizes (`egui-mapping.md` section 1.1), not the region rectangles.
+- **Q3. Gaps of the `std.ui` library that make the specification's frame inexact (public interface of the standard library).** (a) `std.ui.Font` has two families, no weight: `TextStyle::Button` is Inter Medium and
+  `TextStyle::Heading` Inter SemiBold in `egui-mapping.md` section 2.2, and `body_strong` labels (active tab) the same; (b) `std.ui.Style.menu_margin` is one number, `egui-mapping.md` section 5 gives two
+  (8 horizontal, 4 vertical Compact), and `item_spacing`, `button_padding` are two-component but `window_margin` is one: the horizontal value is taken for `menu_margin`; (c) no text measure exists, so
+  anything the specification sizes by its text (tab width "label width plus 16", status segment widths, option control widths) cannot be computed; the view uses 8 points per label byte; (d) `Button` and the
+  others carry no icon, and the tool icons (`ui:icon.tool.*`) have no node. Options: extend the library (a weight, a measure primitive, an icon node) or accept the readings below.
+- **Q4. Event ids.** A `Button`, `MenuBar` entry reports `Click(id)` and `MenuPick(id)`; the specification does not number them. The view assigns tool-strip slot `K` the id `100 + K`, tool-options control `C` the
+  id `200 + C`, and the `n`-th entry of menu `m` (`m` = 0 File .. 16 Help) the id `1000 * (m + 1) + n`. The `app.step` definitions that handle these events must use the same numbers: an interface shared with the
+  `app.step` work, to be fixed once (a table in `application-shell/commands-queries.md` would be its home).
+- **Q5. `derive_menu_context` has no definition.** `view-models.md` section 3.2 lists the sources of the `MenuContext` fields in prose only. Only three predicates (`always`, `project_open`, `document_open`) and three more
+  that read a plain field (`canvas_fullscreen`, `window_fullscreen`, `mcp_connected`) are definitions here; the other 40 are `false`, so every row gated by them is shown disabled. A block for each source (the selection of a
+  layer, a frame, a cel; history heads; clipboard; simulation state; log level; the preferences) is the work that turns the rows on.
+
+## Decided from the text
+
+| Point | Choice | Basis |
+|---|---|---|
+| Theme `System` | `Dark` | `types.md` section 2.1 ("`Dark` when the host reports nothing") |
+| Panels' bodies | Not drawn: each group shows its surface, border, tab strip and tabs; the viewport body is a `sunken` fill. The contents of the layers, palettes, timeline and properties panels and the canvas are the subject of the panel documents (`frontend/panels/`, `viewport/`) | the sources named by the task are the shell's (view-models section 1, docking, presets, menus, DS); the panels' view functions are not in the list |
+| Workspace other than pixel_edit | The view draws `preset(pixel_edit)` whatever `workspace(ui(State))` is; the saved tree in `UiState.layouts` is not read | a generic allocation of an arbitrary `DockTree` needs a recursive function over it, which the translator cannot express (recursion over a sum type through `case` and array folds); the task is "for the pixel_edit workspace" |
+| Collapse (`workspaces/index.md` section 10) | Not applied: the definitions are exact for windows of width at least 1280 and height at least 720 (no step applies); below, the 1024 x 640 column of the region table is not reproduced | the task's worked example is 1920 x 1080 (and 1366 x 768, also step-free); the collapse is a tree rewrite with rails and overlays |
+| Splitters | Not drawn as nodes: the 5-point gaps between groups show the `app_background` fill | `docking.md` section 12 says egui_dock draws the dock; the frame has no splitter node; hover and drag lines are `accent` only in gestures (`egui-mapping.md` section 4 item 11) |
+| Surface colours | Menu bar `panel`, context bar `raised` with a 1-point `divider` line on its last row, tool strip `sunken`, status bar `panel`, window `app_background` | the mockup colours `#22252A`, `#2A2E35`, `#16181C`, `#22252A`, `#1B1D21` are these tokens (`color.md` section 2.1); `color.md` section 3 says surfaces not listed use the hierarchy |
+| Tool button size and pitch | 24 x 24 at pitch 32 (`ds.control_slot_h`, `ds.space.m`), 8 points of margin, 8 more per separator | the mockup (slots at y 64..256, 296..648, 688..784); `window-and-chrome.md` section 7 says 32 x 32 with 4 points between (the 40-point strip would leave 4 points each side): the two disagree, the mockup is the design reference of the golden (`pixel-edit.md` AC-UI-660.2) and its numbers follow the tokens |
+| Tool count | 23 slots | `pixel-edit.md` section 3 and AC-UI-661.1; the component tree of section 6 says `ToolButton x 24`, a stale count |
+| Tool button fill | `control_fill` at rest, `selection_bg` when active, `disabled_bg` with a `divider` border when disabled | `color.md` section 3 (rows "Workspace tool button", "Selected row", "Disabled"); no `control_border` outline at rest, as in the mockup (section 3 says the border is `control_border`) |
+| Tool button content | Empty text, accessible label the menu-entry name; the name written in `pixel-edit.md` section 3 for the three slots no `ToolId` has (Ellipse select, Select by colour, Brush) | section 15 ("name of its menu entry"); `std.ui` has no icon node (Q3d); the mockup draws blank squares |
+| Slot to `ToolId` | Pan is `Hand`; Rectangle select is `RectangularMarquee`; Rectangle shape and Ellipse shape are `Rectangle` and `Ellipse`; `Curve`, `FilledRectangle`, `FilledEllipse`, `Contour` have no slot and select none | `menus-tools-window-settings-help.md` section 1 (labels, "second press of `U`" for the filled forms); `qry:tool.list` order is the declaration order |
+| Tile draw enabled | `false` always | `pixel-edit.md` section 3 ("enabled only when the active layer is a tilemap") needs the active layer; the specification has no function for it (the layer selection is a session value of ASE); the mockup shows it disabled |
+| Tab width | `clamp(8 * label bytes + 16, 96, 200)` | `chrome.md` section 5.1 ("label width plus 16, minimum 96, maximum 200"); label width cannot be measured (Q3c); the mockup draws 80, 90 and 130 which the minimum of 96 contradicts, the rule is followed |
+| Tab and strip colours | Active tab `panel`, inactive tab and the rest of the strip `sunken`, 1-point top edge `accent` on the active tab, 1-point `divider` at the right of each tab | `chrome.md` sections 5.1 and 5.2; the mockup draws a `raised` strip and a 2-point accent edge at the bottom of the active tab: the prose is followed |
+| Document group strip | One tab titled `Viewport` | the mockup; `workspaces-presets.md` section 2.0 says the strip shows the open documents and is empty with none: the document names are not readable (a field of `DocumentMetadata` behind the head revision) |
+| Viewport body | `sunken` fill | the mockup (`#16181C`); the empty state is the viewport document's (`viewport/`) and `viewport_checker_*` are for the canvas backdrop (`color.md` section 6) |
+| Tool-options bar content | The tool name, then for the Pencil only the four controls of the mockup (`Brush 1 px`, `Ink`, `Symmetry X`, `Pixel-perfect`: widths 120, 60, 72, 84, gap `ds.space.l`, height `ds.compact.control_visual_h`, 6 points from the top); other tools show only the name | `pixel-edit.md` section 3 lists the options of all tools but `panel-registry.md` section 3.2 says which control shows "when the active tool uses a brush", "paints", ... without classifying the tools; the values shown (size 1, ink, symmetry axis) are not read from the tool settings (`ToolSettings` is ASE's, deep); the widths are those of the mockup |
+| Context bar vs density | Reference set: 32 points (not the Compact 28) | `types-constants.md` section 9.1a: the layout tables and goldens use `REF_CONTEXT_BAR_H` 32 |
+| Status bar | Fixed slots: application segment (12, 120 wide), tool segment (144, 300 wide), selection (right, 240 wide) and MCP (right, 120 wide) segments, `small` style, `text_secondary`; the document, cursor and jobs segments and the tool's modifier hint are omitted; the selection segment is always `No selection`; the application segment has the rows 1 and 4 of its text table only | `panel-registry.md` section 2. The mockup draws one monospace string (`x 512  y 296   sel 0 x 0 ...`) that is not the segment list of the registry (the pixel-edit.md section 3 list and the registry differ: the registry is the one with ids and text tables). Omitted segments need the document name, the pointer, `array.filter` over jobs (translator gap), `mask_active`. Rows 2 and 3 need `array.any` and `project_dirty` |
+| Counts as text | `view.decimal` (two decimal digits, domain `0..99`) | no integer-to-text builtin exists; the count is at most `AGENT_SESSIONS_MAX` = 64 |
+| Menu order and titles | The 17 headers in the order of `menus-file-edit-view-image-layer-select.md` section 0 and `window-and-chrome.md` section 5 | the two lists are equal |
+| Submenu children | `open_recent` 1 row (`reopen_closed`), `zoom_levels` the run of `zoom_level_*` rows, `tiled_mode` 4, `theme` 3, `log_level` 5; `Tools > Tool`, `Window > Panels`, `Window > Workspaces` are the generated rows | the specification gives no explicit parent for the rows that follow a submenu header; the counts are those its text states ("last row of the Open recent submenu", "the six levels", "the four rows of the Tiled mode submenu") and the rows' ids and labels |
+| Generated rows | Tools: one per `ToolId` in declaration order, label of its `ui:tool.*` row, chord of that row, enabled `document_open`; Panels: every registry row (65, the viewport included, as `qry:panel.list` returns the registry), always enabled, never checked; Workspaces: the 12 display names | `menus-predicates.md` section 6; the generated rows' enabled states are not stated: `always` for panels and workspaces, the tool rows' own `Enabled` cell (`document_open`) for tools |
+| Chord text | The native chord as written (`Mod+N`); browser alternatives dropped; `Mod` is not mapped to `Ctrl`/`Cmd` | `menus-predicates.md` section 4.1 (the rows show the chord of the active profile); `KeymapProfile` and the platform are not in `AppState`; `chrome.md` section 3 maps `Mod` at draw time |
+| Predicates without a source | `false` for 40 of 46 (Q5) | `view-models.md` section 3.2 names sources in prose only |
+| `Label` | `Label(first byte, rest)` is written out per label | `std.ui.Label` is "not empty by construction"; the translator has no string slice |
+| Text vertical position | `Center` in the rectangle of the row, no baseline | the mockup baselines are 4 points below the row centre for 12-point text; centring is the reading `egui` text placement gives and a baseline needs the font metrics the view cannot read |
+| Window title | `Eidovra` | `window-and-chrome.md` section 2.1 with no project; with a project the name is behind `PersistenceSession` (not read) |
+| `selection_overlay` | `Color(61, 139, 217, 230)` straight alpha | `color.md` section 2.2 (alpha 0xE6); `std.ui.Color` is straight alpha, `Color32` premultiplied |
+| `Clip` | Not used | no region needs clipping when the labels fit; the tab label "longer labels end in an ellipsis" is the host's |
+
+## Translator gaps met (nothing worked around with a different meaning)
+
+- A list literal outside `case` (`tr.list-literal`); a node array is built with `array.tabulate` and an index chain, and `view.cat` is `array.concat` written out with `array.tabulate`, `array.len`, `array.at`.
+- `array.concat`, `array.filter`, `array.any`, `array.fold`, `array.sort` (`tr.array-higher-order` or unknown function): the existing `saving` and `qry:app.status` blocks stay holes; none is reached from `app.view`.
+- A two-argument `array.tabulate(N, F)` (the form `palette.default` uses) is `spec.call-arity`; the three-argument form `array.tabulate(N, I, Term)` is used.
+- No string slice, no integer-to-text: see "Label" and "Counts as text".

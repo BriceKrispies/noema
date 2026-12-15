@@ -1,0 +1,323 @@
+- id: DEF-PHY-R7-340
+  documents: [physics/encoding.md, physics/sim-state.md, physics/recording-modes.md, physics/determinism.md]
+  description: |
+    The canonical encoding table in encoding.md section 2 does not match the Rust structs it encodes, so the hashes of SimConfig, SimRecording, BakedChannels and PhysicalDescription cannot be built from it. Row `0x05` SimConfig lists `gravity: Vec3; gravity_scale: f64; seed: Seed` and does not list `self_collide_joints`, but sim-state.md section 1 declares `step_rate`, `substeps`, `solver_iterations`, `max_speed`, `force_fields`, `displacement_fields` and `self_collide_joints`, and no gravity, gravity_scale or seed field. Row `0x02` SimRecording lists `steps: u64` and `inputs: Vec<(u64, Vec<SimInput>)>` and omits `format_version`, `run`, `end_step`, `events`, `frames` and `hash`, while recording-modes.md section 2 declares `inputs: Vec<TimedInput>`, `events: Vec<TimedEvent>`, `frames: Option<PositionFrames>` and `end_step`. Row `0x03` BakedChannels lists `selection: BakeSelection` and channel fields `key_count`, `times_us`, `values`, while recording-modes.md section 4.2 declares `selection_hash: ContentHash` and `BakedChannel { target, property, keys: Vec<BakedKey> }`. Row `0x04` PhysicalDescription lists `PhysicalBody` and `PhysicalCollider` rows, while recording-modes.md section 5 declares `BodyDescription` and `ColliderDescription` and also `solver`, `force_fields` and `displacement_fields`, which the row omits.
+  severity: critical
+  subsystem: PHY
+  required_resolution: |
+    Regenerate every row of encoding.md section 2 from the Rust declarations in sim-state.md, recording-modes.md, forces-fields.md and queries.md: field names, declaration order and types. Remove the gravity, gravity_scale and seed fields from the SimConfig row. Add an acceptance criterion that compares each struct's field list with its row, and a test ID that verifies it.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "encoding.md section 2 rows 0x01 to 0x07 regenerated from the Rust declarations; SimConfig row has no gravity, gravity_scale or seed; sim-jobs.md section 2 defines StepOutput and RecordingBuilder; AC-PHY-058.2 added in requirements-sandbox.md with TEST-PHY-140 in tests-r7.md"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-341
+  documents: [physics/encoding.md, physics/sim-state.md, physics/determinism.md]
+  description: |
+    The SimState row of the encoding table and the state-hash text disagree with the struct. sim-state.md section 2 declares `ConstraintState.lambda: f64` ("multiplier of the current substep (scalar constraints)"), but encoding.md section 2 row `0x01` says "each with `lambda: Vec3`, `max_force: f64`, `alive: bool`". The same row omits the ConstraintState fields `kind`, `break_force`, `damping` and `rest_difference`. determinism.md section 4 says the hash covers "`colliders` (every field, including the authored id `source`)", but ColliderState in sim-state.md section 2 has no `source` or id field; its fields are `shape`, `role`, `layer`, `mask`, `material`, `follows`, `local`, `base_world` and `target`. An implementer cannot tell which scalar or vector type and which field set the state hash of constraints and colliders covers.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    List every ConstraintState and ColliderState field of sim-state.md section 2 in the SimState row, with lambda as f64. Remove the `source` reference from determinism.md section 4, or add that field to ColliderState.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "encoding.md row 0x01 lists ConstraintState with lambda f64 and the ColliderState fields; determinism.md section 4 drops the source field and lists the ColliderState fields and collider_ids"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-342
+  documents: [physics/recording-modes.md, physics/requirements-models.md, physics/tests.md, physics/forces-fields.md, physics/performance.md]
+  description: |
+    The preview fidelity tolerance contradicts the binding integer pipeline. recording-modes.md section 6 says "the GPU's sampled values must agree with the canonical field values within `1e-3` m for displacement and `1e-3` m for water height", and AC-PHY-037.3 in requirements-models.md is an absolute tolerance of `1e-3` m, verified by TEST-PHY-052. The binding rules say the opposite. contracts.md section 13 says GPU output "equals canonical output bit for bit (ADR-0016)", ADR-0016 says "tolerance-based acceptance criteria for GPU output are replaced by exact ones", forces-fields.md section 5.2 says "no tolerance applies to previews", and performance.md section 7 says "with no tolerance (ADR-0619, recording-modes.md section 6)". recording-modes.md section 6 cites the same AC, so it is self-contradicting as well.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Replace the 1e-3 m tolerance in recording-modes.md section 6 and in AC-PHY-037.3 with the exact-equality criterion of contracts.md section 13 and ADR-0016 (bit equality of the sampled values after the quantization boundary), with class `exact`. Update TEST-PHY-052 to the same exact comparison, and remove the sentence that routes non-agreeing previews to canonical values unless that fallback is stated as a missing-capability case only.
+  raised_by: final-r7-phy
+  status: open
+  resolution_evidence: "recording-modes.md section 6, AC-PHY-037.3 in requirements-models.md (class exact, ADR-0016 quantization boundary) and TEST-PHY-052 in tests.md; the canonical fallback is stated as missing capability only"
+  resolved_by: fixer-r7-phy
+  reviewed_by: ""
+  confirm_note: 'Reopened: the REQ-PHY-037 statement in requirements-models.md still says previews agree with canonical values ''within the tolerance of recording-modes.md section 6'', which section 6 no longer states (exact, no tolerance, ADR-0016). The REN row of physics/_interfaces.md still reads ''preview tolerance''. Replace both with exact bit equality after the quantization boundary.'
+
+- id: DEF-PHY-R7-343
+  documents: [physics/colliders.md]
+  description: |
+    The contact point rule of the generic convex narrow phase uses the wrong side of each shape. colliders.md section 4.1 states that the normal `n` points "from b toward a", and section 4.1 gives the plane rule as the support of the convex shape in direction `−normal`, which is the deepest point into the plane. Section 5.1 step 2 then says "The **deepest point** is `p0 = support_B(−n)` for the B side (the point of B furthest into A along `−n`)", and step 3 uses `support_B(−n + ε·t)`, with the midpoint of `support_A(n)`. Under the stated convention, B's deepest point into A is `support_B(+n)` and A's deepest point into B is `support_A(−n)`. The rule as written picks the far faces of both shapes, so the contact points of Capsule, Cylinder, Ellipsoid, ConvexHull and Box pairs would lie at distance from the penetration region.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Correct the signs in colliders.md section 5.1 steps 2 and 3 to the convention of section 4.1, so that the deepest point of B is `support_B(+n)` and that of A is `support_A(−n)`, and state the sign of each tangent offset. Add an acceptance criterion with a worked two-box penetration case whose expected contact point is given exactly.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "colliders.md section 5.1 steps 2 and 3 use support_B(+n), support_A(-n) and the sign of each tangent offset; worked two-box case added as AC-PHY-010.5 in requirements-model.md with TEST-PHY-141"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-344
+  documents: [physics/colliders.md, physics/solver.md, physics/models.md, physics/sim-state.md]
+  description: |
+    The solver assumes that every manifold pair has positive total inverse mass, and that assumption is false. solver.md section 5.1 says "(`w_a + w_b > 0` holds for every manifold pair, §2 of colliders)", and it divides by that sum with no guard. colliders.md section 2 rule 3 excludes only pairs where "Not both bodies are non-dynamic", and that test is made on bodies, not on particles. Particle proxies have `inv_mass` set to "`0.0` for kinematic or pinned particles" (bodies.md section 3.1), and the driven root particle is "kinematic" (bodies.md section 2, RootSpec::Driven). A pinned or driven particle of a Dynamic chain therefore pairs with a `Plane` or `Heightfield` on a Static owner, or with a Kinematic body, and both weights are zero. Division by zero makes the correction NaN or infinite, which sim-state.md section 6 and determinism.md section 5 forbid.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    State the admission rule for particle proxies in colliders.md section 2 with the particle's own inverse mass (a pinned or driven particle with zero inverse mass is non-dynamic for this rule), so that a pair with `w_a + w_b == 0` is never admitted. Alternatively define the contact correction when the denominator is exactly zero (no correction, counted as a degenerate projection). Add an acceptance criterion for a pinned particle on a Static plane.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "colliders.md section 2 rule 3 admits a pair only when the inverse-mass sum is positive, using particle inv_mass; solver.md section 5.1 cites it; AC-PHY-007.4 in requirements-model.md with TEST-PHY-142"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-345
+  documents: [physics/commands.md, physics/sandbox-control.md, physics/sim-state.md]
+  description: |
+    The initial value of the tick accounting anchor is stated in two incompatible ways. sandbox-control.md section 1 says "`tick_accounted` ... is reset to `now_us · step_rate` (rounded down) when `sim.play` starts", and the paragraph states that `now_us` is "microseconds since an arbitrary fixed origin supplied by the host". commands.md section 3 (`cmd:sim.play`) says "sets `TickAccount::tick_accounted` to zero at the play time", and the struct comment in sandbox-control.md section 1 says "initially 0 at play". With a zero anchor and a host clock origin far from play time, the first tick computes `steps_owed = floor((now · step_rate − 0) / 1e6)`, which is clamped to `MAX_STEPS_PER_COMMAND` (36000 steps). Starting a simulation would then run up to five simulated minutes on the first tick. The same ambiguity applies to a `sim.set_config` rebuild while Running, which resets `SimState.tick_accounted` (sim-state.md section 2) and is not addressed by sandbox-control.md.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Choose one rule and state it identically in commands.md section 3, sandbox-control.md section 1 and the TickAccount comment: the anchor at play is `now_us · step_rate` (rounded down), so the first tick owes zero steps. State the value of `tick_accounted` after a rebuild while Running, and add an acceptance criterion where the first tick after `sim.play` runs zero steps at a large host time.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "sandbox-control.md section 1, commands.md sim.play and the sim-state.md tick_accounted comment set the anchor to now_us times step_rate; rebuilds keep tick_accounted; AC-PHY-055.3 in requirements-sandbox.md with TEST-PHY-143"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-346
+  documents: [physics/errors.md, physics/sandbox-control.md, physics/sim-state.md]
+  description: |
+    PhysError cannot represent every code of its own catalogue, so `PhysError::code()` (one variant per code, exhaustive, errors.md section 1) cannot be written. (1) `err:physics.encoding_invalid` (errors.md section 2.1) has no variant. (2) `err:sim.running` (errors.md section 2.2, required by REQ-PHY-057) has no variant. (3) `PhysError::LimitExceeded` serves both `err:physics.limit_exceeded` and `err:sim.limit_exceeded`, so one code cannot be returned. (4) sandbox-control.md section 2 types the details of `err:sim.body_not_found` as the BodyId and of `err:sim.anchor_not_found` as the AnchorRef, but PhysError carries `SimBodyNotFound { body: BodyRef }` and `AnchorNotFound { target: u32 }`.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Add variants `EncodingInvalid { reason }` and `Running` to PhysError with their codes. Split LimitExceeded into a build-time and a run-time variant, mapped to `err:physics.limit_exceeded` and `err:sim.limit_exceeded`. Type the details of `SimBodyNotFound` as BodyId and of `AnchorNotFound` as AnchorRef, or state a second variant for each identifier form. Make errors.md section 2 and the enum agree code by code.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "errors.md section 1 PhysError: EncodingInvalid, Running and SimLimitExceeded added; LimitExceeded is build time; BodyNotFound takes node; SimBodyNotFound (BodyId), SimBodyRefNotFound (BodyRef) and AnchorNotFound (AnchorRef); section 2 details and the mapping note updated"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-347
+  documents: [physics/encoding.md, physics/sim-jobs.md, physics/performance.md, architecture/effects-jobs.md]
+  description: |
+    The SimRun job boundary has no canonical byte encoding. architecture/effects-jobs.md section 3.2 requires each owner to name "the owner of the job's input and output canonical bytes", and contracts.md section 14 says the browser pool "exchanges job inputs and outputs as canonical bytes". encoding.md section 2 defines no encoding for the SimRun input (`SimJob` with `start_hash`, `steps`, `captured_inputs: Vec<SimInput>` and `recording: Option<RecordingBuilder>`), for `StepOutput { state, events, recording }`, or for `ReplayResult`. sim-jobs.md section 2 defines these as in-memory values only. `RecordingBuilder` is described in commands.md section 1.4 only as "the fields other than `hash`", with no type definition. A Web Worker or a cache key for a Step job therefore cannot be built from the specification.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Add to encoding.md section 2 one row per SimRun input variant (Step, Replay, Bake) and per output (StepOutput, ReplayResult), each with a tag, a format version and a hash domain. Define RecordingBuilder as a type with its fields in declaration order. State which of these bytes form the job cache key under effects-jobs.md section 3.2.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "encoding.md section 2 rows 0x08 to 0x0D for the SimRun inputs, outputs and RecordingBuilder, with the job cache key rule; sim-jobs.md section 2 defines StepOutput and RecordingBuilder in Rust; covered by AC-PHY-058.2 and TEST-PHY-140"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-348
+  documents: [physics/bodies.md, physics/requirements-model.md, physics/requirements-convergence.md, physics/colliders.md, physics/sim-state.md]
+  description: |
+    A BeamChain with no bending compliance is valid by one rule and invalid by another. bodies.md section 2 defines `ChainSpec.bending_compliance: Option<f64>` with "`None`: derived from the material for `BeamChain`", and section 6.1 derives it from `youngs_modulus` and `radius`, which always exist. The acceptance criteria say the opposite: AC-PHY-004.2 in requirements-model.md requires that "`BeamChain` with `bending_compliance = None` and no material bending default produces `err:physics.invalid_parameter`", and AC-PHY-066.2 in requirements-convergence.md repeats it. PhysicalMaterial (forces-fields.md section 1) has no bending default, so the condition "no material bending default" names a field that does not exist and the refusal is never triggered by any defined rule. bodies.md section 7 also lists "`BeamChain` without bending" as an error without saying which input it means.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Decide whether a BeamChain with `bending_compliance = None` is valid (derived from E and r, as bodies.md section 2 and 6.1 state) or refused. Make bodies.md section 2, section 6.1, section 7, AC-PHY-004.2 and AC-PHY-066.2 agree with that decision. Remove the phrase "no material bending default" if no such default is added to PhysicalMaterial.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "bodies.md section 2 and section 7 row: BeamChain with bending_compliance None derives the value by section 6.1 and is valid; refusal only for a present non-finite or non-positive value; AC-PHY-004.2 and AC-PHY-066.2 updated; TEST-PHY-006 and TEST-PHY-133 updated"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-349
+  documents: [physics/requirements-sandbox.md, physics/requirements-extensions.md, physics/tests.md, physics/sandbox-control.md, physics/sim-state.md]
+  description: |
+    AC-PHY-046.2 requires a refusal that the specification does not define and that contradicts scene instancing. It says "Two `InstanceBuild` entries that name the same owner node are refused with `err:physics.collider_owner_not_found` or `err:physics.collider_invalid_shape` as `sim-state.md` §4.4 states". sim-state.md section 4.4 states no such rule. sandbox-control.md section 2.1 says "Two instances of one asset share their `Id<Collider>` values", so two instances of one asset name the same owner nodes, and the refusal would forbid placing one asset twice in a scene.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Delete the owner-collision refusal from AC-PHY-046.2 and TEST-PHY-108, and replace it with the acceptance criterion that two instances of one asset build with distinct ColliderId values (instance index set) and no refusal. If a different refusal is wanted (for example two instances with one `instance` index), define it in sim-state.md section 4.4 with its own error code.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "AC-PHY-046.2 in requirements-extensions.md requires distinct ColliderId values (instance Some(0) and Some(1)) with no refusal; TEST-PHY-108 method updated in tests.md"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-350
+  documents: [physics/requirements-sandbox.md, physics/tests.md, physics/sim-state.md, physics/commands.md]
+  description: |
+    The joint acceptance criterion and the golden scene G8 require a torque input that the sandbox does not define. AC-PHY-051.2 says "A child driven by a constant torque about its bone-local Y axis, with `swing_y = 0.6` and `swing_z = 0.4`", and TEST-PHY-116 says "driven by a fixed torque". The sandbox input enum in sim-state.md section 5 (`SimInput`) has `ApplyForce { body, force, steps }` and `ApplyImpulse { body, impulse, at }`, and no torque variant. forces-fields.md section 4 and solver.md section 2 step 1 state that field and applied forces "produce no torque" and that "`τ_b` is zero for forces". A constant force at the centre of mass cannot produce a torque, so the criterion cannot be run as written, and no command in commands.md section 3 applies a torque.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Either add a `SimInput::ApplyTorque` variant and a `sim.apply_torque` command with validation, step rule, recording and surfaces, or rewrite AC-PHY-051.2 and TEST-PHY-116 to use an input the sandbox defines.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "AC-PHY-051.2 in requirements-sandbox.md uses gravity acting on an off-centre centre of mass (no torque input); TEST-PHY-116 method updated in tests.md"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-351
+  documents: [physics/colliders.md, physics/sim-state.md, physics/_interfaces.md]
+  description: |
+    The collider placement transform may carry a scale, and no rule says whether that is valid or how it acts. `Collider.local: Transform` (colliders.md section 1) is a GEO `Transform`, and GEO's Transform allows non-uniform scale (geometry/vectors-transform.md: "Negative scale components are allowed"). The support functions of colliders.md section 4.2 (for example "Sphere: `c + r · d / |d|`") and the volumes of section 4.1 of bodies.md assume a rigid placement. physics/_interfaces.md, Contract issue 5, says "collider scale is rejected, `colliders.md` §1", but colliders.md has no such sentence (no occurrence of "scale" in colliders.md). Without the rule an implementer must decide whether a scaled sphere is a sphere or an ellipsoid, and what the bounding box and the mass of a scaled collider are.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    State in colliders.md section 1 that `Collider.local` must have unit scale (with a validation error code, for example `err:physics.collider_invalid_shape` with path `local`) or define the effect of scale on each shape, the bounding box of section 3.1 and the volume of bodies.md section 4.1. Add the rule to the validation table of colliders.md section 7 and to an acceptance criterion.
+  raised_by: final-r7-phy
+  status: open
+  resolution_evidence: "colliders.md section 1 placement scale rule with the refusal of each input form, section 7 row; AC-PHY-006.3 in requirements-model.md with TEST-PHY-144"
+  resolved_by: fixer-r7-phy
+  reviewed_by: ""
+  confirm_note: 'Reopened: colliders.md section 1 says sim.move_collider refuses a non-unit placement scale with err:physics.invalid_parameter (path transform), but cmd:sim.move_collider in commands.md lists no such code among its Errors. Add err:physics.invalid_parameter (path transform) to that command''s error list.'
+
+- id: DEF-PHY-R7-352
+  documents: [physics/sandbox-control.md, physics/sim-state.md, physics/queries.md, physics/bodies.md]
+  description: |
+    The identity of the anchor target of a Pinned chain root is not defined. sim-state.md section 4.2 step 7 makes "first one per `RootSpec::Pinned` root" an entry of `anchor_targets`, and `anchor_ids` must be parallel to it. AnchorRef has `Constraint(Id<Constraint>)`, which needs an authored Id that a generated anchor lacks, and `PinnedRoot { node, pin_index }`, documented as "the pinned root target of a `PinSpec`". A RootSpec::Pinned root is not a PinSpec, so no AnchorRef identifies its target, and queries.md `qry:sim.body` cannot list it.
+  severity: high
+  subsystem: PHY
+  required_resolution: |
+    Define the AnchorRef of a RootSpec::Pinned root, either as a third AnchorRef variant (for example `RootPinned { node }`) with its meaning and its `err:sim.anchor_not_found` rule, or by giving the root an authored PinSpec. Update sandbox-control.md section 2 (AnchorRef and the `anchor_ids` note), queries.md `qry:sim.body` and sim-state.md section 4.2 step 7 to the same identity. Add an acceptance criterion that every anchor_targets entry has exactly one AnchorRef.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "sandbox-control.md section 2 AnchorRef::RootPinned { node } added; sim-state.md section 4.2 step 7 identity rule for anchor_ids; queries.md BodyView anchors sentence; AC-PHY-052.3 in requirements-sandbox.md with TEST-PHY-145"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-353
+  documents: [physics/recording-modes.md, physics/commands.md, physics/queries.md]
+  description: |
+    The lookup order for stored recordings and bakes is stated in two incompatible ways. recording-modes.md section 2.4 says: "Lookup order of `replay`, `bake`, `sim.load_recording` and `qry:sim.recording_info`: `derived`, then the project store. If neither holds the hash, the result is `err:sim.recording_inactive`." But commands.md section 3 gives `err:sim.recording_inactive` for `sim.replay` "when the hash is not in `derived`", and for `sim.bake` "hash not in `derived`", and queries.md section 2 gives it for `qry:sim.recording_info` "hash not in `derived`". recording-modes.md section 2.4 and commands.md section 2 (`cmd:sim.record_stop`) also state that the project store is the persistent home and `derived` is only a cache that may be evicted (contracts.md section 3). A recording whose cached copy was evicted would be refused by the command text and found by the section 2.4 rule.
+  severity: medium
+  subsystem: PHY
+  required_resolution: |
+    Make commands.md `sim.replay` and `sim.bake` and queries.md `qry:sim.recording_info` cite the lookup order of recording-modes.md section 2.4 (derived, then the project store), and change their error details to say "neither derived nor the project store".
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "commands.md sim.replay and sim.bake errors, queries.md qry:sim.recording_info errors and errors.md err:sim.recording_inactive cite the lookup order of recording-modes.md section 2.4 (derived, then the project store)"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-354
+  documents: [physics/encoding.md, physics/queries.md, physics/recording-modes.md]
+  description: |
+    The listing type `RecordingEntry` has different enumerations in its encoding row and in its query definition. encoding.md section 2 row `0x06` gives `kind: RecordingKind` as "(`0` Recording, `1` Baked)" and `stored: StoreLocation` as "(`0` Local, `1` Export, with a `path: String`)". queries.md section 2 (`qry:sim.recordings`) defines `RecordingKind { Recording, Baked { recording: ContentHash, selection_hash: ContentHash } }` and `StoreLocation { Object, Derived, Both }`. The variants, the payloads and the names differ, so the listing cannot be encoded as its query returns it, and the `path` variant of the encoding has no counterpart in the query.
+  severity: medium
+  subsystem: PHY
+  required_resolution: |
+    Make the encoding row `0x06` match the `RecordingEntry`, `RecordingKind` and `StoreLocation` definitions of queries.md section 2 (or move those definitions to one place and reference them from both), and state whether row `0x06` is hashed.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "encoding.md row 0x06 matches RecordingEntry, RecordingKind (0 Recording, 1 Baked) and StoreLocation (0 Object, 1 Derived, 2 Both) of queries.md section 2; row is listing only, not hashed"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-355
+  documents: [physics/queries.md, physics/solver.md, physics/sim-state.md]
+  description: |
+    `qry:sim.diagnostics` cannot report the degenerate-projection counter that the solver says it reports. solver.md section 6 says: "Each skip increments `Diagnostics::degenerate_projections` (`sim-state.md` §2), so a skipped projection is visible in the state hash and in `qry:sim.diagnostics`." The struct `Diagnostics` has `degenerate_projections` (sim-state.md section 2), but the result type `DiagnosticsView` in queries.md section 1 has only `speed_clamps`, `tunnel_risk`, `constraint_breaks`, `penetration_clipped`, `max_speed`, `max_substep_displacement` and `smallest_radius`. The counter is therefore not visible through the query.
+  severity: medium
+  subsystem: PHY
+  required_resolution: |
+    Add `degenerate_projections: u64` to `DiagnosticsView` in queries.md section 1, with its meaning, and add it to the `qry:sim.diagnostics` description.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "queries.md DiagnosticsView has degenerate_projections u64; qry:sim.diagnostics result text updated"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-356
+  documents: [physics/sim-state.md, physics/commands.md, physics/queries.md]
+  description: |
+    The displacement fields have no defined input or command for changing them, and the two sources disagree. sim-state.md section 1 says that `displacement_fields` "(which are also settable through `SimInput`)". The enum `SimInput` in sim-state.md section 5 has no variant that sets displacement fields (it has `SetForceFields`, `FieldPoke` and `SetDriverTarget`, and no `SetDisplacementFields`). commands.md `cmd:sim.set_config` says "A change of only `force_fields` or `displacement_fields` is equivalent to `sim.set_force_fields` for fields", but `cmd:sim.set_force_fields` takes `SetForceFieldsArgs { fields: Vec<ForceField> }` and changes force fields only. The rebuild rule for displacement-field changes ("rebuilds the fields' state only when the field count or dimensions change") is therefore reachable only through `sim.set_config`, which the same paragraph says rebuilds the simulation. An implementer cannot know whether a displacement field can be changed without a rebuild, nor which input records the change.
+  severity: medium
+  subsystem: PHY
+  required_resolution: |
+    State one path for displacement-field changes: either a `SimInput` variant and a `sim.set_displacement_fields` command (with payload, errors, undo, recording and surfaces), or a statement that only `sim.set_config` changes them, with the rebuild rule. Make sim-state.md section 1, sim-state.md section 5 and commands.md section 3 agree with that choice.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "sim-state.md section 1 and commands.md sim.set_config: displacement fields change only through sim.set_config (no SimInput variant), with the rebuild rule stated"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-357
+  documents: [physics/recording-modes.md]
+  description: |
+    The bake target of a `ChainSource::Polyline` chain is not defined. recording-modes.md section 4.3 says "A `ChainSource::Polyline` chain bakes translations only", and section 4.2 defines `BakeTarget` as `Node(Id<Node>)` or `Bone(Id<Bone>)` only. A Polyline chain has no bones, and section 4.2's selection rule covers only "Each index of `chains` names a chain body (`BodyOrigin::Chain`) and bakes by §4.3". Section 4.3 gives a bone target only for `ChainSource::Bones` chains. The target of the translations of a Polyline chain is therefore not stated (the owner node would be the obvious choice, but it is not written).
+  severity: medium
+  subsystem: PHY
+  required_resolution: |
+    State in recording-modes.md section 4.3 that the translations of a Polyline chain bake to `BakeTarget::Node(owner)` of the chain's node, and add a case to the bake criterion (AC-PHY-039.1 or a new AC) for a Polyline chain.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "recording-modes.md section 4.3 Polyline bake: one Translation channel with target BakeTarget::Node(owner) and the mean of particle positions; AC-PHY-039.4 in requirements-models.md with TEST-PHY-146"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-358
+  documents: [physics/queries.md, physics/_interfaces.md]
+  description: |
+    The query result enums that the core dispatch names are not defined by PHY. architecture/queries.md section 2 lists `Physics(PhysicsQueryResult)` and `Sim(SimQueryResult)` in the result enum. physics/queries.md defines the arguments of each query (`PhysicsQuery`, `SimQuery`) and the result of each query individually, but neither `PhysicsQueryResult` nor `SimQueryResult` is defined in any PHY document (a search of spec/physics finds no occurrence of `QueryResult`). contracts.md section 9.2 says that a type is defined only by its owner, and physics/_interfaces.md lists `PhysicsQuery`, `SimQuery` and "result types of queries.md" as provided, without naming the enums. The dispatch type that ARCH generates for PHY queries therefore has no definition with a variant per query.
+  severity: medium
+  subsystem: PHY
+  required_resolution: |
+    Define `PhysicsQueryResult` and `SimQueryResult` in queries.md section 1 as enums with one variant per query of section 2 and the result type of that query as payload, and name them in physics/_interfaces.md.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "queries.md section 1 defines PhysicsQueryResult and SimQueryResult with one variant per query; physics/_interfaces.md names both enums"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-359
+  documents: [physics/commands.md, physics/sim-jobs.md]
+  description: |
+    The step count of `sim.step` has two incompatible ranges. commands.md section 1.4 gives `pub struct SimStepArgs { pub count: u32 }   // 1..=MAX_STEPS_PER_COMMAND`, so count 0 is outside the payload's range. sim-jobs.md section 8 says "A `Step` job with `count = 0` is not a job; the command returns `SimReceipt::Stepped { step, events: 0 }` at once." The specification does not say whether count 0 is an error (and which code) or a successful no-op.
+  severity: low
+  subsystem: PHY
+  required_resolution: |
+    Choose one behaviour for count 0 and state it in the `SimStepArgs` comment, in the `sim.step` errors of commands.md section 3, and in sim-jobs.md section 8.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "commands.md SimStepArgs comment and sim.step algorithm: count 0 is a no-op receipt Stepped with events 0 and no error, matching sim-jobs.md section 8"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-360
+  documents: [physics/sim-state.md, physics/colliders.md, physics/forces-fields.md]
+  description: |
+    Two numeric constants that the text relies on are missing from the constants table of sim-state.md section 8, which the specification names as the list of limits. `MANIFOLD_DEPTH_WINDOW = 0.01 m` is used in colliders.md section 5.1 step 4 ("Drop points whose separation exceeds the deepest by more than `MANIFOLD_DEPTH_WINDOW = 0.01` m"), and `MAX_FLOW_SPEED = 5.0` is used in forces-fields.md section 7a (`|flow| <= MAX_FLOW_SPEED = 5.0`). Neither name appears in sim-state.md, and the table is the place that the physics index names for limits (physics/index.md section 15).
+  severity: low
+  subsystem: PHY
+  required_resolution: |
+    Add `MANIFOLD_DEPTH_WINDOW` (0.01 m, used by colliders.md section 5.1) and `MAX_FLOW_SPEED` (5.0 m/s, used by forces-fields.md section 7a) to the table of sim-state.md section 8, with their users.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "sim-state.md section 8 table adds MANIFOLD_DEPTH_WINDOW (0.01 m) and MAX_FLOW_SPEED (5.0 m/s) with their users"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-361
+  documents: [physics/solver.md, physics/colliders.md]
+  description: |
+    `ContactManifold` is produced by the step but is never defined. solver.md section 1 step 4 says the narrow phase "Produces `ContactManifold`s, sorted by pair index", and section 5.1 refers to "the manifold". No document defines the type, its fields (pair, normal, points, friction, restitution, combined material) or its ordering rule beyond the pair index. The contact points of colliders.md section 5.1 and the `ContactView` of queries.md section 1 are the only related descriptions. The contact step cannot be implemented from the text without choosing these fields.
+  severity: low
+  subsystem: PHY
+  required_resolution: |
+    Define `ContactManifold` in colliders.md section 5 as a type with a Rust block: its pair (body indices and collider indices), normal, up to MAX_CONTACTS_PER_PAIR points with the fields of section 5.1, and the combined friction and restitution of solver.md section 5.2 and 5.3.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "colliders.md section 5.0 defines ContactManifold and ManifoldPoint as Rust types with the combined friction and restitution of solver.md sections 5.2 and 5.3"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy
+
+- id: DEF-PHY-R7-362
+  documents: [physics/requirements-sandbox.md, physics/forces-fields.md]
+  description: |
+    AC-PHY-050.2 names a field that does not exist. It says "a `Wind` field whose `gust_amplitude` is negative fails with `err:physics.invalid_parameter`". The wind field of forces-fields.md section 2 is `WindField` with `gust: GustSpec`, and the amplitude is `GustSpec.amplitude` ("`amplitude: f64`, m/s, in [0, 100]"). A test written from the criterion would construct an invalid input from a field name that the type does not have.
+  severity: low
+  subsystem: PHY
+  required_resolution: |
+    Replace `gust_amplitude` with `gust.amplitude` in AC-PHY-050.2 and state its valid range `[0, 100]`.
+  raised_by: final-r7-phy
+  status: resolved
+  resolution_evidence: "AC-PHY-050.2 in requirements-sandbox.md uses gust.amplitude (GustSpec::amplitude) with valid range [0, 100]"
+  resolved_by: fixer-r7-phy
+  reviewed_by: verify-r7-phy

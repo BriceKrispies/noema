@@ -1,0 +1,81 @@
+# Round-4 convergence resolutions for ASE part A (editor/pixel-editor/tools/, index.md, baseline.md, brushes.md,
+# colour.md, _interfaces.md, parity/part-a.md). Written by conv-r4-ase-a.
+- id: DEF-ASE-R2-765
+  status: open
+  confirm_note: "Reopened. stroke-model.md section 5 (last paragraph) cites AC-PERF-051.3 as PERF's frame-cost criterion for previews of strokes longer than 1,000 points. AC-PERF-051.3 in performance/input-to-photon.md is preview-equals-commit for strokes of up to 1,000 points and states no cost for longer strokes, so that citation is wrong. Cite DEF-PERF-R3-300 only, or state that PERF has no criterion for longer previews. The 65,536-point limit, the 4 MiB envelope and AC-ASE-043.1 and AC-ASE-043.2 are now consistent."
+  resolution_evidence: "editor/pixel-editor/tools/stroke-model.md: section 6 row 'Points per stroke' is 65,536 (was 200,000), with the body row restated (a canonical 65,536-point stroke is at most 3,407,872 bytes, so it fits the 4 MiB envelope of rulings-r1 R2.11; in JSON a stroke above 20,971 points exceeds the body limit first); AC-ASE-043.1 now states that a canonically encoded 65,537-point stroke returns err:draw.too_many_points and that a 200,001-point stroke is refused by payload_too_large (AC-ASE-043.2) before its point count is read, so the two criteria no longer conflict. Section 5 states that 1,000 points is the largest preview this area supports and that no incremental preview query exists. editor/pixel-editor/tools/errors.md (err:draw.too_many_points row) and editor/pixel-editor/tools/navigation-picking.md (section 4 rule 5, AC-ASE-030.2) use 65,536. The PERF side (input-to-photon.md section 2 must state the longer-stroke preview) is already open as DEF-PERF-R3-300 and is not duplicated here."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R3-867
+  status: open
+  confirm_note: "Reopened. Part A's parity row, REQ-ASE-053, AC-ASE-053.1, ADR-0489 and baseline S2 are in place. traceability/pixel-editor-parity.md (row G8, line 254) and traceability/pixel-editor-parity-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts the part A matrix. Update both aggregate matrices to cite REQ-ASE-053 and ADR-0489, or raise that for their owner."
+  resolution_evidence: "editor/pixel-editor/parity/part-a.md section 2: new row 'Tiled Mode' (pixel editor source S2, REQ-ASE-053, cmd/qry none, status deliberate-difference ADR-0489); the Preview Window row is added with source S2 in place of 'silent'. New REQ-ASE-053 and AC-ASE-053.1 in parity/part-a.md section 4. New decisions/ADR-0489.md (accepted): Tiled Mode is UI viewport state, no part-A command carries a tiled setting, drawing into repeated copies is not offered. editor/pixel-editor/baseline.md section 2 row S2 lists Preview Window, Tiled Mode and Symmetry by name. The display of repeated copies belongs to UI and is raised as DEF-UI-R4-450. ADR-0489 is listed in decisions/README.md under DEF-ASE-R4-451."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R2-434
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/_interfaces.md section 'Partition of the ASE area' is restated from the decision files on disk and the citations of each part: A 0450-0456, 0471-0472, 0489 (REQ 002-053, TEST 001-074); B 0467-0470, 0473-0480, 0486-0487; C 0457-0466, 0488; D 0481-0485, 0490-0499. Every number 0450-0499 is in one row; 0489 had no file and is claimed by ADR-0489. The statement that 0486 to 0489 are unallocated is removed. specval reports no ADR number claimed twice in the area."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: confirm-r4-ase-a
+- id: DEF-ASE-R3-341
+  status: open
+  confirm_note: "Reopened. The part A table now matches the disk and the citations of parts B to D, and keeping ADR-0481 and ADR-0482 with part D is supported by parity/part-d.md. But structure/_interfaces.md (part C) still assigns ADR-0481 and ADR-0482 to part A (its line 17 and line 87), so the statement that the table matches structure/_interfaces.md is false and ADR-0481 is claimed by two parts. Correct structure/_interfaces.md through a part C deficiency, then re-check."
+  resolution_evidence: "editor/pixel-editor/_interfaces.md partition table restated as one table: part C 0457-0466 and 0488 (matches structure/_interfaces.md); part B 0467-0470, 0473-0480 and 0486-0487; part A 0450-0456, 0471-0472 and 0489; part D 0481-0485 and 0490-0499. The reviewer's allocation of 0481 to part A is not adopted: decisions/ADR-0481.md (the Steam in-game flag) is cited only by part D's parity and formats files and by part B selection files that DEF-ASE-R3-301 raises, and no part A file cites it. No number in 0450-0499 is free after this round. Checked by specval --check --area ASE: 0 errors."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R2-439
+  status: open
+  confirm_note: "Reopened. The fix this entry depends on is DEF-ASE-R4-450, which is open. decisions/ADR-0463.md still reads status accepted with no supersession note, and decisions/ADR-0466.md has no amendment note. A resolution cannot rest on a change not yet made. Set resolved when DEF-ASE-R4-450 is resolved."
+  resolution_evidence: "The fix is in decisions/ADR-0463.md (Status note that its repeat sentence is superseded by ADR-0488) and decisions/ADR-0466.md (amendment note that a bounded tag plays the sequence S_r of ADR-0488). Those files are part C's (ADR-0463 and ADR-0466 are in the part C range, editor/pixel-editor/_interfaces.md) and are outside part A's write scope. Part A's side is correct: no part A file cites ADR-0463's repeat rule or ADR-0466's playback rule for a playback decision, and ADR-0481 is not cited for playback. The outstanding change is raised as DEF-ASE-R4-450 for part C."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R3-342
+  status: open
+  confirm_note: "Reopened. Same defect as DEF-ASE-R2-439: decisions/ADR-0463.md has no supersession note and decisions/ADR-0466.md has no amendment note. Both changes are raised as DEF-ASE-R4-450 (open), so this item is not resolved."
+  resolution_evidence: "The change is the one DEF-ASE-R4-450 raises: decisions/ADR-0463.md Status note (repeat sentence superseded by ADR-0488) and decisions/ADR-0466.md amendment note (played sequence of a bounded tag is ADR-0488's S_r). Those files belong to part C and are outside part A's write scope. Part A's side is correct: no part A file depends on the repeat wording of ADR-0463."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R3-362
+  status: open
+  confirm_note: "Reopened. The ADR-0481 to ADR-0485 rows are in decisions/README.md (lines 227 to 231). The ADR-0495 supersession by ADR-0760 is not in the README status column (line 240) and not in decisions/ADR-0495.md (status accepted, no note). That remaining change is raised as DEF-ASE-R4-451 (open), so this item is not resolved."
+  resolution_evidence: "decisions/README.md already lists ADR-0481 to ADR-0485 (lines 227 to 231 of the file), so that part of the item is already met. The two remaining changes are the row for ADR-0489 (Tiled Mode, added by this round) and the status note of ADR-0495 for Packed by ADR-0760. decisions/README.md is outside part A's write scope and both changes are raised as DEF-ASE-R4-451."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R3-520
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/tools/navigation-picking.md section 2 (Eyedropper): new 'Phase mapping' item naming platforms/types.md section 5 PointerPhase: Down is Press, Move is Drag, Up is Release, and Cancel ends the gesture with no colour assigned; the colour assigned last is kept, as after a Release. Section 2 items Press, Drag and Release are relabelled with their phase. Section 4 rule 9 already names Down, Move, Up and Cancel for strokes."
+  resolved_by: conv-r4-ase-a
+  reviewed_by: confirm-r4-ase-a
+- id: DEF-ASE-R4-450
+  documents: [decisions/ADR-0463.md, decisions/ADR-0466.md]
+  description: "ADR-0463 (tag cycles, part C range) still reads status accepted and states the repeat rule that ADR-0488 supersedes (repeat k plays k cycles), and ADR-0466 has no note that the played sequence of a bounded tag is the sequence S_r of ADR-0488. ADR-0488 supersedes the repeat sentence and amends ADR-0466. Part A raised DEF-ASE-R2-439 and DEF-ASE-R3-342 for this; both files are outside part A's write scope."
+  severity: medium
+  subsystem: ASE
+  required_resolution: "Owner of part C: add a Status note to decisions/ADR-0463.md that its repeat sentence is superseded by ADR-0488, and add an amendment note to decisions/ADR-0466.md that the played sequence of a bounded tag is ADR-0488's S_r. Then re-run python tools/specval.py --check --area ASE."
+  raised_by: conv-r4-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R4-451
+  documents: [decisions/README.md]
+  description: "decisions/README.md has no row for ADR-0489 (Tiled Mode is viewport state, claimed by part A this round), and its status column for ADR-0495 does not yet say that ADR-0760 supersedes ADR-0495 for Packed sheets (DEF-EXP-R2-644)."
+  severity: medium
+  subsystem: ASE
+  required_resolution: "Add the row 'ADR-0489 | Tiled Mode is viewport state; no draw command writes into repeated copies' with its link, and mark ADR-0495 as superseded for Packed by ADR-0760 in the status column. Re-run python tools/specval.py --check."
+  raised_by: conv-r4-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-450
+  documents: [frontend/viewport/overlays-inspection.md, frontend/viewport/state.md]
+  description: "Tiled Mode (REQ-ASE-053, ADR-0489) is UI viewport state: the viewport shows repeated copies of the canvas when it is on. No frontend viewport file names Tiled Mode, its axes, or its display rule, so the UI side of the parity row is missing and the matrix row has no implementing owner."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Add a viewport requirement and its state (a Tiled Mode setting of the viewport: none, X, Y or both, with a visible copy count) to frontend/viewport/state.md and the display rule to frontend/viewport/overlays-inspection.md. State that the repeated copies are drawn only and never change a pixel, a command payload or a document hash (ADR-0489), and cite REQ-ASE-053. Then re-run python tools/specval.py --check."
+  raised_by: conv-r4-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

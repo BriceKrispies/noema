@@ -1,0 +1,51 @@
+Round-4 convergence work list for 'syn' (area SYN; files synthesis/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (6), most severe first
+- DEF-SYN-R2-130 [high] docs=['spec/synthesis/instances-and-versioning.md', 'spec/synthesis/language/types.md', 'spec/data-model/identity.md']: DATA stores the semantic_key field of DerivationKey, typed SemanticKey, and decodes it through SYN's constructor, but no SYN document yet defines type:SemanticKey with its grammar and MAX_SEMANTIC_KEY_BYTES constructor. Its GeneratorInstance and Generator fixtures are also not stated in full for the domain examples. || REQUIRED: Define type:SemanticKey (owner SYN, rulings-r1 R3.4) with its constructor, canonical encoding and error type; provide complete GeneratorInstance and Generator example values for domain/examples.md. [R3: Reopened. The type:SemanticKey part is complete (seeds-and-keys.md section 2.1). The required complete GeneratorInstance and Generator example values for domain/examples.md are not delivered: instances-and-versioning.md section 9 still holds placeholders for semantic_hash and graph_hash (pending DEF-VER-R3-160), and domain/examples.md still uses gen_OAK with no complete value (DEF-DOM-R3-160, open).]
+- DEF-SYN-R3-815 [high] docs=['reference-scenarios/SCN-01-creature-synthesis.md', 'data-model/asset-node.md', 'data-model/references.md', 'synthesis/commands.md']: No command writes Asset::generator_mounts. data-model/asset-node.md section 2 and references.md rows R25 and R26 say the mount is written by a SYN or EDIT command and that INV-DATA-032 holds at that command, but synthesis/commands.md and editor/non-destructive define no such command. SCN-01 step 8 attaches the generated creature to the asset root and can only cite cmd:generator.instance_create with a mount_under field that does not exist. || REQUIRED: Define a mount command in synthesis/commands.md (or a mount field of cmd:generator.instance_create) with its payload (document, instance, node), its errors (err:generator.instance_not_found, err:node.not_found, err:node.in_use, and the code for a second mount of one instance), its undo, its surfaces and a REQ-SYN requirement with acceptance criteria. Then SCN-01 step 8 can cite it by identifier.
+- DEF-SCN-R3-878 [high] docs=['reference-scenarios/SCN-01-creature-synthesis.md', 'reference-scenarios/SCN-01-creature-synthesis-3.md', 'synthesis/commands.md', 'synthesis/grammars/fauna/10-verification.md']: Step 9 expects 18 segments, 18 bones, 4 IK chains of three links with pole targets, 4 contact points and 50 diagnostics from qry:generator.inspect and qry:generator.status. The owner defines qry:generator.inspect as a Vec of NodeView for the version graph, with 'No values are returned'. qry:generator.status returns only InstanceStatus. No query the scenario names returns the skeleton, IK chain, contact point or diagnostic lists. AC-SCN-101.2, AC-SCN-101.3 and TEST-SCN-101 therefore have no defined source. || REQUIRED: Name the query (qry:generator.output with its artifact key, or an added owner query) that returns the segment, bone, IK chain, contact point and diagnostic lists, with its parameters and result type. Cite it in steps 9 and 17 and in AC-SCN-101.2 and AC-SCN-101.3.
+- DEF-SYN-R3-830 [high] docs=['reference-scenarios/SCN-02-interactive-vegetation.md', 'synthesis/commands.md', 'synthesis/grammars/common.md']: SCN-02 instantiates the grammar-kind generators Tree, Bush and Grass (flora-env 01 section 1.1) through cmd:generator.instance_create, which takes a generator id and version. No SYN command or query defines how a grammar-kind library generator is registered, named, listed or addressed by id. cmd:generator.create accepts only Eidos source text, and qry:generator.list has no grammar-kind filter. The scenario cannot be completed without a defined way to obtain the library generator ids. || REQUIRED: Define how native grammar libraries (GrmKind variants) appear in the project library: a query that lists them with their ids and versions, and a rule for their id allocation and naming. Then state in synthesis/commands.md which of cmd:generator.instance_create and qry:generator.list addresses them.
+- DEF-SYN-R3-220 [medium] docs=['synthesis/nodes/shape-and-topology.md', 'geometry/shapes.md']: The lathe row of shape-and-topology.md section 2 and section 1.2 name the profile type as Polyline. GEO's planar polyline is Polyline2 (curves.md, ADR-0309), and GEO now defines Shape::Lathe with a Polyline2 profile in REQ-GEO-055, which fixes the counts, layout, winding, parts, UVs and class of the revolution. SYN's lathe row must name Polyline2 and cite REQ-GEO-055 for the tessellation instead of describing a revolution of its own. || REQUIRED: Change the lathe signature and section 1.2 to a Polyline2 profile, cite Shape::Lathe and REQ-GEO-055 (geometry/shapes.md) for counts, layout and orientation, and keep only the argument checks that SYN performs before the call.
+- DEF-SYN-R3-120 [low] docs=['synthesis/commands.md']: ADR-0141 gives CommandReceipt variants Generator(GeneratorReceipt) and Variation(VariationReceipt). synthesis/commands.md §3 names the result fields of cmd:generator.graph_edit and cmd:variation.materialize but not the payload types. || REQUIRED: Name the payload types GeneratorReceipt and VariationReceipt in synthesis/commands.md, with their fields.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel-editor/structure/errors.md:133, editor/pixel-editor/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

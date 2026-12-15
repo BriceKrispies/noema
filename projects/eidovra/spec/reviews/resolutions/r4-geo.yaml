@@ -1,0 +1,16 @@
+- id: DEF-GEO-R2-163
+  status: resolved
+  resolution_evidence: >-
+    geometry/shapes.md REQ-GEO-055 (Shape::Lathe, type:Shape variant from round 3): the radius rule is now that every x is
+    0 (allowed only at the first or last cleaned point) or lies in [SHAPE_DIM_MIN, SHAPE_DIM_MAX], the tube radius range of
+    tolerances.md. A non-zero x below SHAPE_DIM_MIN is rejected (answer to the trigger question: 0 < x < SHAPE_DIM_MIN is
+    not accepted). AC-GEO-055.1 gains the boundary x = SHAPE_DIM_MIN − ulp (radius_invalid) and x = SHAPE_DIM_MIN at any
+    point (accepted). AC-GEO-055.2 generates every non-end radius in [SHAPE_DIM_MIN, R]. The shapes.md Lathe row of the
+    error table is restated to the same rule. geometry/errors.md section 1, err:geometry.radius_invalid row, now scopes the
+    Lathe radius rule to REQ-GEO-055 (x = 0 at the first or last point, otherwise [SHAPE_DIM_MIN, SHAPE_DIM_MAX]; interior
+    radius 0 and R = 0 invalid), so errors.md and REQ-GEO-055 give the same result. The side count (REQ-GEO-041 with R),
+    the part and corner-UV layout, and the class rule of REQ-GEO-055 are unchanged and were re-read; surface.md defaults
+    row and TEST-GEO-055 (Verifies AC-GEO-055.1..3) are consistent with the new text. Validator: python tools/specval.py
+    --check --area GEO reports 0 errors.
+  resolved_by: conv-r4-geo
+  reviewed_by: confirm-r4-geo

@@ -1,0 +1,102 @@
+# Round 5 convergence, label conv-r5-arch-graph. Area ARCH files crate-graph.md, archlint.md, enforcement-lints.md, ADR-0144.
+- id: DEF-ARCH-R3-120
+  status: open
+  resolution_evidence: 'architecture/crate-graph.md §3.2 (Runtime read path paragraph) now matches runtime.md §6.1 step 2: &HostSnapshot is named through the existing eidovra-ui to eidovra-ui-model edge
+    (ADR-0144, DEF-ARCH-R4-301). architecture/archlint.md ARCH-LINT-010 allows eidovra_view and eidovra_ui_model; fixture ARCH-LINT-010/named-view-passing (section 4.1) now also contains use eidovra_ui_model::HostSnapshot.'
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: ''
+  confirm_note: 'Reopened. The eidovra_view edge in ARCH-LINT-010, the named fixture and the eidovra-ui row are confirmed. The required check that crate-graph 3.2 matches runtime.md 6.1 step 2 still fails: runtime.md 6.1 (the type:HostSnapshot section, line 264) says the runtime builds HostSnapshot, while crate-graph 3.2 and ADR-0144 point 2 say the composition roots build it and eidovra-runtime does not name it. This is DEF-ARCH-R5-300, still open. Reopen until runtime.md is changed.'
+- id: DEF-ARCH-R4-301
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0144.md (new): HostSnapshot, FrameTimings, FrameSample and PairingStatus are plain data in eidovra-ui-model, re-exported by eidovra-ui. architecture/crate-graph.md
+    §2.1 eidovra-ui-model row lists them; §3.2 open-placement paragraph replaced by the resolved Runtime read path paragraph; no edge added to §3.1 or §3.2, ARCH-LINT-010 list unchanged. Owner follow-ups
+    raised as DEF-ARCH-R5-300, DEF-PERF-R5-301, DEF-SEC-R5-302.'
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: confirm-r5-arch-graph
+- id: DEF-ARCH-R1-115
+  status: open
+  resolution_evidence: architecture/crate-graph.md REQ-ARCH-003 statement and AC-ARCH-003.2 now state the wrapper rule with the tool crate eidovra-conformance and the third-party routes (new paragraph after
+    the section 4 table listing eframe, egui-wgpu, egui_dock, egui_kittest, web-sys, js-sys, tokio under rmcp, miniz_oxide under png and flate2, and proptest to rand to rand_core to getrandom, ADR-0143).
+    decisions/ADR-0143.md citation corrected from crate-graph 4.1 to enforcement-lints section 4.1. architecture/enforcement-lints.md section 5 wrapper lists unchanged and equal to these rules.
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: ''
+  confirm_note: 'Reopened. The egui-wgpu and miniz_oxide wrappers, the eframe wrapper of eidovra-ui, the removed wrappers and the per-class paragraph are confirmed. Still missing: deny.toml names wgpu as the wrapper of naga (enforcement-lints 5, the naga row), but no crate-graph 4 row or route names wgpu as a route to naga. The crate-graph 4 paragraph says its route list is "exactly" the non-member wrappers of deny.toml, and enforcement-lints 5 per-class text does not list it either. Add the wgpu to naga route (or the wgpu sub-crates that depend on naga directly) to crate-graph 4 and to the per-class paragraph by ADR, or remove it. The same paragraph also omits the wasm-bindgen-test route to wasm-bindgen, which enforcement-lints 5 names; that list must include it so the exact claim holds.'
+- id: DEF-UI-R1-620
+  status: open
+  resolution_evidence: 'Not an ARCH defect and no ARCH file is involved: the duplicate ADR pairs (ADR-0968/0983, 0969/0984, 0970/0985) and the duplicate DEF-UI-R1-001/002 ids are UI-area files, and the
+    closing change is tracked as DEF-UI-R4-300 and DEF-UI-R4-301 (routed to the UI shell area). The entry itself says it records routing only. Rejected here as a duplicate of those two open entries so that
+    it does not stay open under ARCH.'
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: ''
+  confirm_note: 'Reopened. The defect is not gone: the duplicate ADR pairs and the duplicate DEF-UI-R1-001/002 ids are still in the spec, and the rejection only moves them. DEF-UI-R4-300 and DEF-UI-R4-301 are open in reviews/deficiencies/r4-integration.yaml, so this entry can close as a duplicate of them once they are resolved, but "rejected" is not a fix.'
+- id: DEF-ARCH-R4-601
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md section 4 (paragraph on eidovra-sdk): the sentence about AUTO and PLAT deciding is replaced by the ADR-0817 point 2 condition (PLAT pins one HTTP client
+    crate in technology-baseline 2.2, ARCH adds the row by ADR, the row lists eidovra-sdk only), citing spec/decisions/ADR-0817.md. The row itself waits for DEF-PLAT-R4-600 and cannot be added before PLAT
+    pins a client.'
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: confirm-r5-arch-graph
+- id: DEF-UI-R1-624
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md section 2.1: eidovra-ui-model row states it holds no palette search and no AppState function; eidovra-view row states it is the only owner of the palette
+    search; each responsibility is in one crate only. The index.md alignment is raised in the UI shell area as DEF-UI-R4-302 (routed to the UI shell round-5 list).'
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: confirm-r5-arch-graph
+- id: DEF-ARCH-R2-107
+  status: open
+  resolution_evidence: decisions/README.md (generated) now lists ADR-0100 to ADR-0143 and ADR-0145 to ADR-0149 as rows, including ADR-0143 and ADR-0145 to ADR-0149 that the entry found missing. New ADR-0144
+    is written by this round and appears at the next generator run (tools/specval.py without --check, not run by this agent).
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: ''
+  confirm_note: 'Reopened. decisions/README.md has rows for ADR-0100 to ADR-0143 and ADR-0145 to ADR-0149, but none for ADR-0144, which exists as decisions/ADR-0144.md. The index does not list every ADR file of the 0100 to 0149 range, and the required regeneration has not happened. Regenerate the index (tools/specval.py without --check) in a change that is allowed to write it, then recheck.'
+- id: DEF-ARCH-R3-121
+  status: resolved
+  resolution_evidence: architecture/archlint.md section 4.1 holds the five named fixtures with directories and expected diagnostics (ARCH-LINT-010/named-view-passing, ARCH-LINT-021/devdep-violating and
+    devdep-passing, ARCH-LINT-002/no-source-violating and no-source-passing) and AC-ARCH-120.1 counts 61. The remaining tests.md change (TEST-ARCH-120 count 61, TEST-ARCH-121 directory listing) is DEF-ARCH-R4-300,
+    routed to the ARCH runtime round-5 list because tests.md is not a file of this area.
+  resolved_by: conv-r5-arch-graph
+  reviewed_by: confirm-r5-arch-graph
+- id: DEF-ARCH-R5-300
+  documents:
+  - architecture/runtime.md
+  - decisions/ADR-0144.md
+  description: runtime.md type:HostSnapshot and section 6.1 say the runtime builds HostSnapshot, but eidovra-runtime does not depend on eidovra-ui-model, where ADR-0144 places the type. The composition
+    roots eidovra-app-native and eidovra-app-web build it from host data and name it through the eidovra-ui re-export.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Change the runtime.md text so that the host (the composition root) builds HostSnapshot and passes it to the frame function, state that the type lives in eidovra-ui-model per ADR-0144,
+    and keep eidovra-runtime free of it.
+  raised_by: conv-r5-arch-graph
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PERF-R5-301
+  documents:
+  - performance/measurement.md
+  - decisions/ADR-0144.md
+  description: type:FrameTimings and type:FrameSample are placed in the crate eidovra-ui-model by ADR-0144, so that eidovra-ui can name HostSnapshot. measurement.md does not state the crate, and the PERF
+    harness must use these types from there.
+  severity: low
+  subsystem: PERF
+  required_resolution: State in measurement.md section 3 that FrameTimings and FrameSample are defined by PERF and compiled in eidovra-ui-model (ADR-0144), with plain-data fields only.
+  raised_by: conv-r5-arch-graph
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R5-302
+  documents:
+  - security/index.md
+  - decisions/ADR-0144.md
+  description: HostSnapshot.pairing has type PairingStatus, a SEC type that no document defines (no type:PairingStatus row exists). ADR-0144 places it in eidovra-ui-model as plain data with no eidovra-security
+    type and no token.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Define type:PairingStatus in a SEC document as plain data (state values such as unpaired, awaiting, paired, with no token and no secret), using only types of eidovra-base, and state
+    that it is compiled in eidovra-ui-model (ADR-0144).
+  raised_by: conv-r5-arch-graph
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

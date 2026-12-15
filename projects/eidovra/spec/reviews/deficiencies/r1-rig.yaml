@@ -1,0 +1,941 @@
+- id: DEF-RIG-R1-101
+  documents:
+  - architecture/contracts.md
+  - rigging/generation.md
+  - rigging/commands.md
+  - data-model/identity.md
+  description: contracts.md section 6.3 requires that every entity produced by a generator gets a derived id from its DerivationKey, so that manual overrides survive regeneration (EDIT). generation.md (opening
+    paragraph, lines 14 to 16) says that the ids created by the generators are allocated by the command from the project counters (ADR-0201), and commands.md section 1.4 and cmd:rig.generate_skeleton allocate
+    bone, chain and contact ids the same way. The skeleton plan (SkeletonPlan, produced by GRM) and grammar-produced limbs are generator output, so RIG contradicts a binding contract and breaks the regeneration
+    and override reconciliation that brief section 21 (creature synthesis) requires.
+  severity: critical
+  subsystem: RIG
+  required_resolution: Give generator-produced bones, chains and contact points derived ids from a DerivationKey (generator instance, node path, semantic key such as the joint name, and ordinal), and state
+    this in generation.md and commands.md. Keep counter allocation only for entities created by a direct user or agent command, and decide explicitly for mesh-derived skeletons. Add an acceptance criterion
+    that re-running a plan with changed parameters keeps the ids of joints that still exist.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 1.2 and 1.4: generator-produced bones, chains and contacts take ids derived from DerivationKey (generator instance, node path, semantic key = joint
+    name, chain name or joint name plus contact suffix, ordinal 0), per ADR-0560; PlanIds carries them; AC-RIG-040.4 tests that ids survive parameter changes. commands.md section 1.4 and cmd:rig.generate_skeleton:
+    counter allocation kept only for authored results; mesh-derived skeletons are authored and allocate counter ids (decision stated in generation.md section 2 and ADR-0560).'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-102
+  documents:
+  - rigging/_interfaces.md
+  - rigging/commands.md
+  - rigging/skinning.md
+  - decisions/ADR-0206.md
+  - data-model/components.md
+  description: _interfaces.md (Consumes, row SYN) says that generated skeletons and skins are never stored (ADR-0206) and that the RIG functions are applied to the generated effective tree by SYN. cmd:rig.generate_skeleton
+    (commands.md section 4.1) adds a Skeleton component to a stored node, and cmd:skin.auto_weights (section 4.4) replaces the stored Skin component. ADR-0206 allows the stored tree to contain only Authored
+    or Baked nodes. The spec never states the provenance of the stored Skeleton and Skin components, whether they count as baked, or what regeneration does to an existing Skin, so the stored-or-derived
+    status of rig data is contradictory.
+  severity: high
+  subsystem: RIG
+  required_resolution: Decide one model. Either these commands produce derived components (generator output in the effective tree, stored only by an explicit bake, with rig.generate_skeleton and skin.auto_weights
+    defined as generator evaluations), or they store Baked provenance and the wording of _interfaces.md and ADR-0206 is amended by a new ADR. State the provenance written and the regeneration behaviour
+    of an existing Skin.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/_interfaces.md Consumes (SYN row) and commands.md section 1.4: plan skeletons are generator output and have no command; cmd:rig.generate_skeleton and cmd:skin.auto_weights
+    store Authored provenance (ADR-0560); cmd:skin.set_weights creates a Skin with Authored provenance; auto_weights replaces an existing Skin as one undo step. Stored-or-derived status is stated per command
+    in commands.md section 4.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-103
+  documents:
+  - rigging/pixels-validation.md
+  - rigging/index.md
+  - decisions/ADR-0557.md
+  description: REQ-RIG-070 (statement, priority must) requires that the root bone rest head coincides with the node origin, citing rule V13. In pixels-validation.md section 2, V13 has severity warning root_offset,
+    and REQ-RIG-072 with AC-RIG-072.2 state that warnings never block a write. ADR-0557 says that rule V13 requires the root rest head to coincide. A skeleton with an offset root is therefore accepted,
+    and REN snaps a point that depends on the rest head, which defeats the pose-independent pivot rule that the requirement and the ADR rely on. AC-RIG-070.2 tests only that the warning is produced.
+  severity: high
+  subsystem: RIG
+  required_resolution: Make the root-rest-head rule an error under V13 with a named err code, or define in RIG and REN which point is snapped when the root head is offset. Reconcile REQ-RIG-070, AC-RIG-070.2,
+    ADR-0557 and the V13 row so that one severity is stated everywhere.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/pixels-validation.md section 2 V13 and section 1.2: a root rest head off the node origin is an error (err:rig.invalid_skeleton, rule root_offset); AC-RIG-070.2 tests the
+    error, and REQ-RIG-070 cites it. Warnings list in section 4 no longer contains root_offset. ADR-0557 and ADR-0563 agree.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-104
+  documents:
+  - rigging/transform-fk.md
+  - rigging/data-structures.md
+  - decisions/ADR-0552.md
+  description: 'transform-fk.md section 3.3 computes theta_y = atan2(d.y, d.x) and theta_z = atan2(d.z, d.x) for the swing direction d and then scales the angles onto the ellipse. For d.x < 0 (a swing beyond
+    90 degrees) these atan2 values jump by 2 pi when d.z crosses 0: theta_z goes from +pi to -pi, and the sign of a zero d.z decides the branch. The chart point (1, tan theta_y, tan theta_z) therefore jumps
+    to the mirrored direction, so the clamp is discontinuous on the whole set of swings beyond 90 degrees. The text says such swings are handled by "the angle test before any tangent is taken", which does
+    not remove the wrap. ADR-0552 says these swings are not expressible as ball limits, yet the clamp accepts any unit quaternion as input. AC-RIG-012.1 checks only that the output lies in the ellipse,
+    which the discontinuous map also satisfies, so no criterion detects the jump. pixels-validation.md section 1.4 relies on the pose function being continuous.'
+  severity: high
+  subsystem: RIG
+  required_resolution: Define the clamp for the whole swing sphere. Either reject at the command boundary any rotation whose swing exceeds 90 degrees, or define a continuous projection onto the ellipse
+    that does not use atan2 branches. Add an acceptance criterion that samples pairs of rotations straddling d.z = 0 with d.x < 0 and requires output continuity within 1e-9.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/transform-fk.md section 3.3: the ball clamp is defined on the domain d.x greater than 0 only; for d.x at or below 0 the limit is the identity with limited set (ADR-0561),
+    and commands reject swing of 90 degrees or more (err:pose.invalid_value, rule swing_beyond_90, commands.md cmd:pose.set_bone). The atan2 branch is removed by the ellipse projection with canonical output.
+    AC-RIG-012.4 checks continuity on d.x at or above 0.1 with tolerance 1e-9 over straddling pairs.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-105
+  documents:
+  - rigging/ik.md
+  - rigging/transform-fk.md
+  description: ik.md section 6.4 evaluates each FABRIK joint limit on the rotation relative to roll-free parent and child frames (Rpar = shortest_arc(X, a), roll ignored). Section 6.5 then says that the
+    E4 clamp "is a no-op for limits already satisfied by 6.4". transform-fk.md E4 evaluates the same limit on the rotation relative to the parent posed frame, which includes the parent roll and the rest
+    roll. A Hinge about a bone-local Y or Z axis changes meaning when the parent carries roll, so a joint that the solver believes is within its limit can be moved by E4. The solved end effector then misses
+    the target and the limited flag reports a clamp that the solver tried to avoid. AC-RIG-021.3 does not say which frame it measures.
+  severity: high
+  subsystem: RIG
+  required_resolution: Evaluate the FABRIK limit in exactly the frame that E4 uses (the actual posed parent frame including roll), or define E4 in the roll-free frame. State the frame explicitly in ik.md
+    section 6.4, and make AC-RIG-021.3 measure the limit in E4 terms with a case where the parent has nonzero roll.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/ik.md section 6.3 and 6.4: the forward pass evaluates each interior joint limit in the E4 frame (posed parent including roll, r = conj(R_rest(child)) times conj(Qp) times
+    Qr), and E4 does not move a solved joint again. AC-RIG-021.3 measures E4 limits with parents of nonzero roll.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-106
+  documents:
+  - rigging/ik.md
+  - rigging/transform-fk.md
+  - rigging/pixels-validation.md
+  description: ik.md section 3 says that a pose translation on a chain bone is ignored by the solve and that the solver writes translation = 0 for every link. But E2 (transform-fk.md section 5) applies
+    the translation of every bone in forward kinematics before E3, and the solve takes its root joint P0 = p_world(b1) and its FABRIK joints p_k = p_world(bones[k]) from those world transforms (ik.md sections
+    4 and 6.1). The translation of the chain links therefore moves the joints the solve starts from, and zeroing it afterwards moves them again. The solve is not independent of the translation, contrary
+    to ik.md sections 3 and 8.
+  severity: high
+  subsystem: RIG
+  required_resolution: Choose one rule and state it in both files. Either E2 zeroes the translations of chain links before the chain is solved, so the solve really ignores them, or the solve uses the translated
+    joints and the zeroing is removed and reported as part of the geometry. Add an acceptance criterion that compares an Evaluation with a translation on a chain link against the same Evaluation with that
+    translation removed.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/ik.md section 3 and transform-fk.md section 5 E2: E2 zeroes the translations of enabled-chain links before any world transform is formed, so the solve starts from the world
+    transforms of zero-translation links. The solve and E2 use one definition; AC-RIG-011.3 checks that a chain-link translation has no effect, bit for bit. Warning chain_translation in pixels-validation.md
+    section 4.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-107
+  documents:
+  - rigging/ik.md
+  - rigging/data-structures.md
+  - rigging/transform-fk.md
+  description: The type:IkReport definition in ik.md section 1 says that reached and error are measured "after clamping". ik.md section 4.7 defines reached = (|E - T| <= tolerance) for the geometric solution,
+    before the weight blend of section 5 and before E4. Section 6.5 defines the FABRIK output without any post-clamp measurement. transform-fk.md E4 says a chain reports "not reached" when the clamp moved
+    the end effector by more than its tolerance, and E5 says the flag tells whether its target was reached. With a weight below 1 the evaluated end effector is not the solved one, and no rule says whether
+    reached is true or false then. The reported flags can disagree with the evaluated world transforms.
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Define reached and error once, computed from the final evaluated world transforms after E4 and after the weight blend, for both solvers. Make ik.md 4.7 and 6.5, the IkReport definition
+    and transform-fk.md E4 and E5 use that definition, and add an acceptance criterion that compares the flag and the error with the recomputed distance for weights in (0, 1). Confirm r1: AC-RIG-021.1 covers
+    only targets inside reach at full weight; no criterion compares reached and error with the recomputed distance for weights in (0, 1), as this deficiency requires.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/ik.md section 1 (IkReport) and section 4.7 define reached and error once, from the final world transforms W2 of Evaluation after the weight blend (section 5) and the joint
+    limits (E4); section 6.6 now states that FABRIK computes neither flag. rigging/transform-fk.md section 5 E5 refers to ik.md section 4.7 as the single definition. New criteria: AC-RIG-020.5 (TwoBone)
+    and AC-RIG-021.4 (Fabrik) in rigging/ik.md check reached = (error <= tolerance) and error = recomputed distance for weights in (0, 1). TEST-RIG-008 and TEST-RIG-009 in rigging/tests.md verify them.'
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-108
+  documents:
+  - rigging/generation.md
+  - rigging/tests.md
+  description: skeleton_from_mesh (generation.md section 2.3, step 4) runs a multi-source Dijkstra from the selected set and takes the argmax of d(v). On a mesh with isolated vertices or several connected
+    components, d(v) is infinite for every vertex not reachable from the selected set, so the argmax selects an unreachable vertex, and the step "follow predecessors until a vertex in S is reached" has
+    no predecessor to follow. No rule rejects disconnected or otherwise unsuitable input, and AC-RIG-041.1 quantifies only over closed meshes. The output for disconnected meshes is unspecified, and such
+    meshes can occur in real assets.
+  severity: high
+  subsystem: RIG
+  required_resolution: Define the behaviour. Either reject a mesh whose edge graph is not connected, or include isolated vertices, with a named error code and rule, or specify a per-component procedure.
+    State the rule in section 2.2 and add a test case with a two-component mesh.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 2.3 step 4: the Dijkstra in the sampling loop is multi-source from the whole sampled set with heap key (distance, index), and the joint is the vertex
+    maximising distance with lower-index ties. Section 2.2 rejects disconnected meshes (disconnected_mesh) so the search reaches every vertex; AC-RIG-041.4 tests the rejection.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-109
+  documents:
+  - rigging/generation.md
+  - decisions/ADR-0559.md
+  description: generation.md section 2.3 step 4 calls the join vertex j "a vertex already in S" and adds the path vertices to S "but not to J (they are path vertices, not joints)". S contains path vertices
+    that are not joints, so j can be a path vertex. The new joint v* is then added "as a leaf joint with parent j", but step 5 defines bones only with joint parents (head = position of p). If j is not in
+    J there is no joint index and no bone head for the parent, so the bone structure produced by most sampled paths is undefined. ADR-0559 says that each new joint is joined along its shortest path, which
+    leaves the parent equally undefined.
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Make every attachment point a joint, so that joins are always joints and no path vertex is a parent, or define the parent of v* as the nearest joint along the path and the bone head
+    as that joint position. Add an acceptance criterion that every bone parent is a joint and a test mesh that exercises a join through a path vertex. Confirm r1: no acceptance criterion states that every
+    bone parent is a joint or exercises a join through a path vertex (AC-RIG-041.1 to 041.5 do not), and decisions/ADR-0559.md still says the root is the vertex nearest the centroid while generation.md
+    section 2.3 uses the node origin.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: rigging/generation.md section 2.3 step 4 states owner(j) is always a joint index, the parent of the new joint is owner(j), a join vertex that is a path vertex is never a parent, and
+    every bone head is a joint position (join rule of ADR-0565). Step 5 states that the parent is always a joint. New criterion AC-RIG-041.6 (every bone parent is a joint; a fixed join-through-path test
+    mesh) is verified by TEST-RIG-016. decisions/ADR-0563 already makes the mesh skeleton rooted at the node origin, superseding the centroid root of ADR-0559; ADR-0565 records the join rule. ADR-0559 itself
+    is not edited (outside this round's write scope).
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-110
+  documents:
+  - rigging/generation.md
+  - rigging/skinning.md
+  description: Raw automatic weights are omega = exp(-(g/sigma)^2) (generation.md section 3.1). In IEEE double precision omega underflows to exactly 0 once (g/sigma)^2 exceeds about 745, that is when a
+    vertex is more than about 13.7 bone lengths from every bone (sigma = 0.5 times the length). For such a vertex every omega is 0, so the rule "drop entries with omega < 1e-4 times the maximum" drops nothing,
+    and skinning.md section 4.1 requires a positive sum and rejects a zero sum. The output of auto_weights is then undefined for valid input, for example a stray vertex in a separate component, and INV-RIG-003
+    (1 to 4 influences, sum 1) fails for that vertex as AC-RIG-042.1 requires it to hold.
+  severity: high
+  subsystem: RIG
+  required_resolution: Define the all-underflow case. For example, compute the weights in log space with log-sum-exp normalisation, which is exact for every finite g, or assign weight 1 to the bone with
+    the least g (lower export index on ties) as a fallback. State the rule in generation.md 3.1 and add a test vertex with g/sigma of 100 for every bone.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 3.1: weights are computed in shifted log scale, x_b = -(g_b/sigma_b) squared, m = max over b, omega'' = exp(x_b - m), which is exact for every finite
+    g and never underflows the largest entry to zero. Skinning.md section 4.1 normalisation is invariant under the common scale. AC-RIG-042.3 covers the log-scale exactness case.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-111
+  documents:
+  - rigging/generation.md
+  description: 'AC-RIG-042.2 requires that a vertex on the segment of bone b, and at least 2 times length_b from every other bone segment, has b as its strictly largest influence with weight at least 0.5.
+    Other bones have sigma = 0.5 times their own length, so a long neighbouring bone keeps its omega close to 1 at distance 2 times length_b. Counterexample: bone b of length 1 m and three bones of length
+    100 m passing 2 m from the vertex. The omega of each long bone is exp(-(2/50)^2), about 0.998, so the normalised weight of b is 1/(1 + 3 x 0.998), about 0.25. The criterion fails for valid configurations.'
+  severity: medium
+  subsystem: RIG
+  required_resolution: Restate AC-RIG-042.2 with the distance measured in units of each other bone sigma (for example at least 4 sigma of every other bone), or restrict the population to neighbours of comparable
+    length, and derive the weight bound that follows from the formula.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md AC-RIG-042.2 restated: a vertex with Euclidean distance at least 2.5 sigma_c to every other bone segment has normalised weight at least 0.89 for its nearest
+    bone (derivation given in the criterion). The earlier distance-times-two criterion is replaced.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-112
+  documents:
+  - rigging/ik.md
+  - rigging/generation.md
+  - synthesis/grammars/fauna/03-articulation.md
+  - synthesis/grammars/fauna/05-mammal-families.md
+  description: 'GRM emits a PoleTarget for every IK chain with three or more links (fauna 03-articulation.md section 7.4; fauna 05-mammal-families.md section 4.2: "The leg chain has three links, so it has
+    a pole target"). RIG allows the TwoBone solver only for exactly two links (ik.md C4), and REQ-RIG-022 says a pole is ignored by Fabrik and reported as pole_ignored. A three-link leg must therefore use
+    FABRIK, which ignores the pole, so the bend plane of every GRM leg and forelimb is not controlled by the pole that GRM emits. The spec gives no solver for a chain of three or more links that honours
+    a pole.'
+  severity: high
+  subsystem: RIG
+  required_resolution: Define a pole-aware solution for chains of three or more links, for example a bend-plane projection in the FABRIK backward pass or a pole-constrained FABRIK variant with a stated
+    iteration rule, or a defined combination of TwoBone and FABRIK. Replace REQ-RIG-022 and the pole_ignored rule for those chains, and add an acceptance criterion that the middle joint lies on the pole
+    side of the chain axis for a three-link chain.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 1.1 and 1.2 step 3: PlanLimb.pole is Option of PoleTarget and is taken verbatim from GRM (fauna grammar section 7.4 formula); RIG has no sign rule.
+    _interfaces.md Consumes (GRM row) records the request to GRM. AC-RIG-040.2 checks pole equality.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-113
+  documents:
+  - rigging/generation.md
+  - synthesis/grammars/fauna/03-articulation.md
+  description: 'generation.md section 1.2 step 3 sets the default pole to mid_head + forward * pole_offset (PlanLimb.pole_offset, metres along forward from the mid joint). fauna 03-articulation.md section
+    7.4 instead computes the pole from the chain axis: the projection of creature forward orthogonal to the root-to-target axis, a sign of +1 for Foot and Tip and -1 for Hand, and a magnitude of 0.5 times
+    L_min at the joint j = floor(n/2). Section 7.5 of that file says the chain type is "Owned by RIG. GRM supplies these values." The two specs disagree on who places the pole, on its formula and on the
+    sign rule, and RIG has no role-dependent sign at all.'
+  severity: high
+  subsystem: RIG
+  required_resolution: Choose one owner of pole placement. Preferably GRM supplies the PoleTarget as fauna 7.4 specifies and build_skeleton uses it verbatim. Then remove PlanLimb.pole_offset from generation.md
+    1.1, or state that it is only the default used when no pole is supplied, and align that default with the fauna formula including the role sign.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 1.1 and 1.2: pole_offset and the forward and up vectors are removed from PlanLimb and SkeletonPlan; the default pole is none, and TwoBone uses the default
+    pole of ik.md section 4.4 only when the chain has none. _interfaces.md CI-RIG-03 records the change.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-114
+  documents:
+  - rigging/retarget-locomotion.md
+  description: 'The gait state machine of retarget-locomotion.md section 4.3 is incomplete. (a) The initial state at step 0 is not defined: planted_i has no initial value, and the initial mode of a leg
+    whose phase already lies in the swing window (phi_i(0) >= duty) is not stated. Section 6 says that a target farther than the threshold at step 0 starts an early swing "from the planted position at the
+    rest offset" without saying what that position is. (b) A phase swing has no defined start point P_s, although section 4.4 uses P_s for both swing kinds and only the early swing start is defined as planted_i.
+    (c) Overlap is unspecified: a phase swing that begins while an early swing runs, or an early swing that starts while the leg is in its phase window, has no rule for restarting P_s, the duration or the
+    mode. Without these rules the pose at a given step is not determined by the spec, which section 4.5 claims.'
+  severity: high
+  subsystem: RIG
+  required_resolution: Define the initial planted position and initial mode of every leg at step 0. Define P_s for phase swings as the planted position at the swing start. Define the transition table between
+    stance, early swing and phase swing, including what happens to an early swing that outlasts the stance window and what a new swing does while one is active. Add exhaustive tests over initial phases
+    and overlapping events.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/retarget-locomotion.md section 4.3: initial state at step 0 is planted equal to T_i(0) = rest_offset_i in Stance; start rules (a) phase start and (b) early start are ordered;
+    landing rules and overlap rules are stated; AC-RIG-061.2 is exhaustive over initial phases, duties and thresholds.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-115
+  documents:
+  - rigging/retarget-locomotion.md
+  description: An early swing lasts round((1 - duty) * cycle_steps) steps (section 4.3), and its progress is s = (n - n_start) / (n_end - n_start) (section 4.4). With duty = 0.95 and cycle_steps = 8 the
+    duration is round(0.4) = 0, so the division is by zero. Section 6 calls a duty close to 1 "accepted" and says the leg "is in swing for at most one step", which contradicts a zero duration. The only
+    range given for duty is (0, 1), so this input is valid and reaches the division.
+  severity: high
+  subsystem: RIG
+  required_resolution: Define a minimum early swing duration of one step, or reject with err:pose.gait_invalid and a named rule such as swing_too_short when round((1 - duty) * cycle_steps) is 0. State the
+    rule in section 3.1 or 5, correct section 6, and add an acceptance criterion over the duty range at the smallest cycle_steps.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/retarget-locomotion.md section 4.3: early swing duration D = max(1, round_half_even((1 - duty) cycle_steps)) (ADR-0562); s = (n - n_start) / D is used for early swings; for
+    phase swings s = (phi - duty) / (1 - duty). AC-RIG-061.1 checks that each early swing lasts exactly D steps.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-116
+  documents:
+  - rigging/retarget-locomotion.md
+  - rigging/commands.md
+  - decisions/ADR-0556.md
+  description: 'qry:pose.locomotion takes step: u64 (commands.md section 5), and section 4.5 says the pose at step n is obtained by running the whole procedure from step 0 to n with no cache. The cost is
+    O(n) per query, and n has no upper bound in the payload, the error table or section 3 of commands.md. ADR-0556 says the query is bounded by the cycle count an asset uses, but no rule bounds the step
+    or the cycle count. One request with a large step blocks a worker for an unbounded time, which is a performance hazard.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Add a bound on step (for example a maximum cycle count, with a named err:pose.gait_invalid rule), or add an explicit resumable gait state that the query returns and accepts back,
+    which keeps the query pure. Update ADR-0556 to match and add an acceptance criterion for the bound and its error. Confirm r1: decisions/ADR-0556.md Consequences still says the query is bounded by the
+    cycle count of an asset, and no acceptance criterion covers the step_too_large bound or its err:pose.gait_invalid error.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: rigging/retarget-locomotion.md section 4.4 states that qry:pose.locomotion is refused at step at or above RIG_GAIT_MAX_STEP (1 048 576) before any step is simulated, and that the
+    work is O(step times legs) with legs at most 8, a bounded inline query (ADR-0564). Section 5 lists step_too_large. New criterion AC-RIG-063.2 (bound and zero-step refusal) is verified by TEST-RIG-024.
+    ADR-0562 (already accepted) replaces the cycle-count bound of ADR-0556; ADR-0556 itself is not edited (outside this round's write scope), so the coordinator should mark its Consequences superseded by
+    ADR-0562.
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-117
+  documents:
+  - rigging/retarget-locomotion.md
+  description: retarget-locomotion.md section 2.1 sets t_root = scale * t_s, where t_s is the source root translation in the source root bone-local frame. The vector is copied into the target root bone-local
+    frame without any rotation between the two rest frames. If the rest orientations differ (for example a source root pointing up and a target root pointing forward), a motion along the source body axis
+    is applied along a different world axis. AC-RIG-051.1 checks only identity retargeting, and AC-RIG-051.2 requires equal rest orientations, so neither detects the error. The formula gives wrong motion
+    for the general case that REQ-RIG-051 covers.
+  severity: high
+  subsystem: RIG
+  required_resolution: Map the translation through the relative rest rotation before scaling, for example t_root = scale * conj(R_rest_t(root)) * R_rest_s(root) * t_s, or state the frame in which the translation
+    is meant and convert it. Add an acceptance criterion with random rest orientations that checks the world displacement of the target root equals scale times the source world displacement.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/retarget-locomotion.md section 2.1: the destination root translation is t_d = scale times rotate(conj(delta), t_s) with delta = rest_delta; AC-RIG-051.3 states the world
+    displacement rule (R_rest_dst(root) times t_d equals scale times R_rest_src(root) times t_s).'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-118
+  documents:
+  - rigging/retarget-locomotion.md
+  - rigging/_interfaces.md
+  - animation/_interfaces.md
+  - animation/retarget-onion-playback.md
+  - animation/blending.md
+  description: 'ANI assigns to RIG the types and functions that it consumes: type:RetargetMap with map_bone (source to destination, Option), map_node, map_chain, rest_delta(source) and scale (animation/_interfaces.md
+    line 30 and retarget-onion-playback.md section 1); rest_value(&state, target) for bone targets (line 31); and solve_ik(&AnimOutput, &state) returning SolvedPose (line 32). RIG defines none of these
+    names, and its _interfaces.md Provides list does not include them. RIG defines RetargetPlan, with pairs in target-to-source direction, no rest_delta, no map_node or map_chain, and a world-rotation transfer
+    in retarget_pose (section 2.1). ANI multiplies local rotations by rest_delta. The two retarget definitions give different results for the same pair of skeletons, and the direction of the map is reversed
+    between them.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Either define RetargetMap, rest_value and solve_ik in RIG with the signatures ANI uses, with RetargetPlan derived from RetargetMap, or change ANI to consume RetargetPlan. Pick one
+    retarget definition, state the direction of the map once, list the names in _interfaces.md Provides, and add an acceptance criterion showing that the ANI clip retarget and retarget_pose agree on one
+    pair of skeletons. Confirm r1: no acceptance criterion shows that ANI clip.retarget and RIG retarget_pose agree on one pair of skeletons; animation/ contains no retarget_pose comparison.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: rigging/retarget-locomotion.md section 1.2 defines the single retarget definition type:RetargetMap (direction source to destination, rules M1 to M5, methods new, map_bone, map_node,
+    map_chain, rest_delta, scale) and section 1.4 rest_value(skeleton, bone); rigging/transform-fk.md section 5 defines solve_ik(skeleton, pose) -> Result<SolvedPose, RigError>. RetargetPlan no longer exists
+    in rigging/. The names are listed in rigging/_interfaces.md Provides (ANI rows). The translation rule of section 2.1 includes conj(delta), which ruling R6.8 makes the one rule. New criterion AC-RIG-051.5
+    (retarget_pose agrees bit for bit with ANI clip.retarget on one pair) is verified by TEST-RIG-025. ANI's adoption is raised as DEF-ANI-R2-520.
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-119
+  documents:
+  - rigging/commands.md
+  - rigging/_interfaces.md
+  - architecture/effects-jobs.md
+  - architecture/commands.md
+  description: cmd:skin.auto_weights above RIG_JOB_VERTEX_THRESHOLD returns success, and "its EffectResult installs the component in the same undo step" (commands.md section 4.4). The job reads a snapshot
+    of the mesh, skeleton and bind pose, but the spec does not say what happens if the asset changes between the request and the result, whether the result carries the input ContentHash and is discarded
+    when stale, what happens to the undo step and the revision when the job fails or is cancelled, or which error a failed job reports. The error list of the command has no job failure code. The JobKind
+    variant this path needs, RigAutoWeights, is not in ARCH yet (_interfaces.md CI-RIG-05).
+  severity: high
+  subsystem: RIG
+  required_resolution: State that the job request carries the ContentHash of the mesh, skeleton and bind pose; that the EffectResult is applied only when the current hashes match and is otherwise discarded
+    with a named error; that a failed or cancelled job leaves the state unchanged and reports a named error; and that the undo step is created when the result is applied. List the error codes in commands.md
+    section 4.4 and add an acceptance criterion that the job and the inline results are identical.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/commands.md cmd:skin.auto_weights: at or above RIG_JOB_VERTEX_THRESHOLD the command returns at once and state changes only when the EffectResult arrives; stale input (hash
+    mismatch) is discarded with err:skin.auto_failed rule stale_input; job failure and cancel are reported. AC-RIG-083.5 checks job result equals inline result.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-120
+  documents:
+  - rigging/data-structures.md
+  - rigging/skinning.md
+  - rigging/ik.md
+  - rigging/commands.md
+  description: The export order (data-structures.md section 4.3) is derived from the ids and the parent pointers, so cmd:bone.create, cmd:bone.remove and a parent change through cmd:bone.update renumber
+    the export index of other bones. SkinWeights influence lists must be sorted by ascending export index (data-structures.md section 7.1 and INV-RIG-003), and the exported bone indices (skinning.md section
+    6) change meaning. No rule re-sorts the stored influence lists or says when a sort is applied, so INV-RIG-003 is broken silently by an unrelated bone edit. Separately, cmd:bone.update can change head,
+    length or parent of a link of an existing IK chain, which breaks the contiguity rules C2 and C3 (ik.md section 2). commands.md states neither a refusal nor a re-validation of chains for bone.update
+    or bone.create (bone.remove does remove chains).
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Either store influences in an order that does not depend on export index (for example by bone id, sorted at export), or define that every bone command re-sorts all Skin lists in
+    the same step. For chains, define that bone.update re-validates rules C1 to C7 for every chain of the skeleton and refuses the change with err:ik.chain_invalid, or removes the chain with a stated reason.
+    Add acceptance criteria for both. Confirm r1: no acceptance criterion verifies that bone.update re-validates every chain (commands.md section 4.2 rule 3) with err:ik.chain_invalid; AC-RIG-031.1 covers
+    only the Id ordering of skin lists.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: Stored influence lists are ordered by ascending Id<Bone> (rigging/data-structures.md section 7.1, skinning.md section 4 and INV-RIG-003, ADR-0563), so a bone insertion or removal
+    never reorders them; the export index is derived (data-structures section 4.3). New criterion AC-RIG-031.3 (rigging/skinning.md) verifies that bone commands leave the lists bit-identical. For chains,
+    rigging/commands.md section 4.2 rule 3 re-validates every chain by C1 to C8 on bone.update and refuses with err:ik.chain_invalid without removing the chain. New criterion AC-RIG-083.13 (rigging/command-criteria.md)
+    verifies it. The bone.remove criterion AC-RIG-083.14 covers chain removal.
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-121
+  documents:
+  - rigging/commands.md
+  - frontend/workspaces/skeletal-rigging.md
+  - frontend/panels/skeleton-hierarchy.md
+  description: The UI workspace specifies a "Keep skin fixed" toggle that is a payload flag of cmd:rig.set_bind_pose, and a refusal (err:workspace.skinned_rest_change) when the flag is off (skeletal-rigging.md
+    lines 37 and 69). RIG cmd:rig.set_bind_pose (commands.md section 4.1) has no flag, does not refuse on a skinned skeleton, and says the palette changes accordingly. The UI also says that auto rig "replaces
+    the skeleton" (skeletal-rigging.md line 83), while cmd:rig.generate_skeleton returns err:rig.skeleton_exists when a Skeleton is present. RIG is the owner of these payloads and must state the rules the
+    UI depends on.
+  severity: medium
+  subsystem: RIG
+  required_resolution: 'Add keep_skin_fixed (or state why it is not needed) to cmd:rig.set_bind_pose, with its refusal error and undo rule. State whether cmd:rig.generate_skeleton replaces an existing Skeleton,
+    with its skin consequences, or refuses. Align the UI text to the answer. Confirm r1: commands.md set_bind_pose still has no keep_skin_fixed and refuses on a skinned skeleton, but frontend/workspaces/skeletal-rigging.md
+    (lines 105 and 208) still sends keep_skin_fixed on cmd:rig.set_bind_pose, and line 119 still says cmd:rig.generate_skeleton replaces the skeleton.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/commands.md section 4.1 cmd:rig.set_bind_pose states that it has no keep-skin-fixed field, refuses with err:bone.skin_rebind_required on any skinned skeleton whatever the
+    caller sends, and that the keep-skin-fixed control maps to keep_skin_fixed of cmd:bone.update (ADR-0564). cmd:rig.generate_skeleton states that it has no root choice (MeshSkeletonOptions has no root
+    field; root at the node origin, ADR-0563), refuses an existing Skeleton with err:rig.skeleton_exists, and never replaces one. AC-RIG-083.1 and AC-RIG-083.11 (command-criteria.md) verify both. UI text
+    is not in this area: raised as DEF-UI-R2-524.'
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-122
+  documents:
+  - rigging/commands.md
+  description: cmd:bone.update lists its error codes (commands.md line 205), but the rule text of section 4.2 (lines 209 to 212) says that a parent change that creates a cycle returns err:rig.invalid_skeleton
+    with rule parent_cycle, and that code is missing from the Errors list. Contracts section 17.4 requires each command to list its errors, and AC-RIG-080.1 checks that every returned code is listed, so
+    the command fails its own acceptance criterion.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Add err:rig.invalid_skeleton (rule parent_cycle) and every other code the rule text can return to the Errors list of cmd:bone.update.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/commands.md cmd:bone.update: the error list and the numbered rules now agree: parent_cycle, root_count, root_offset, skin_rebind_required, chain re-validation through err:ik.chain_invalid
+    with chain = first failing chain in ascending id order.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-123
+  documents:
+  - rigging/commands.md
+  - rigging/skinning.md
+  - rigging/data-structures.md
+  description: cmd:skin.set_weights (commands.md section 4.4) writes entries for listed vertices only, and returns err:skin.no_skeleton for "the asset has no skeleton for this skin". It does not say what
+    happens when the node has a Skeleton but no Skin yet, whether a Skin component is created, or what influences the unlisted vertices have. INV-RIG-003 requires one to four influences for every vertex,
+    so a created Skin with unlisted vertices violates the invariant. The meaning of err:skin.no_skeleton in the unskinned case is also unclear.
+  severity: medium
+  subsystem: RIG
+  required_resolution: 'Define set_weights on a node without a Skin: create the Skin only when every vertex is covered, or create it with the nearest-bone rule of skinning.md section 5, or refuse with a
+    named error. Define the error for a node without a Skeleton separately from a node without a Skin.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/commands.md cmd:skin.set_weights: when the node has a Skeleton and no Skin, the command creates the Skin, with unlisted vertices receiving the nearest-bone fresh-vertex influence
+    (skinning.md section 5); err:skin.no_skeleton and err:skin.no_geometry are listed; AC-RIG-083.3 covers it.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-124
+  documents:
+  - rigging/commands.md
+  description: BonePatch.parent is Option<Option<Id<Bone>>> and ChainPatch.pole is Option<Option<PoleTarget>> (commands.md section 2). The JSON rule of the same section says that null keeps the field. There
+    is then no JSON value that sets parent to None (makes a bone a root) or clears a pole, although REQ-RIG-082 requires every payload to round-trip through JSON under the ARCH rules. The nested option
+    has no encoding.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Define an explicit JSON encoding for the inner option, for example a tagged value for set-to-null versus null for keep, or replace the nested option with an enum (Keep, Clear, Set(value)).
+    Add a round-trip sample for each case to AC-RIG-082.1.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/commands.md section 2 (FieldPatch): BonePatch.parent and ChainPatch.pole use FieldPatch (Keep, Clear, Set); the JSON encoding is null, clear, or set object (REQ-RIG-082,
+    AC-RIG-082.2). Nested Option is no longer used.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-125
+  documents:
+  - rigging/data-structures.md
+  - rigging/commands.md
+  - rigging/pixels-validation.md
+  - rigging/retarget-locomotion.md
+  - rigging/generation.md
+  description: data-structures.md section 4.2 states that bones form a forest, and cmd:bone.create accepts parent None for any bone, so a skeleton can have several roots. Elsewhere the spec assumes one
+    root. BoneRole::Root is "the single bone of the skeleton root joint" (section 2.3), V13 checks "the root bone" (pixels-validation.md section 1.2), the gait uses "the root bone" (retarget-locomotion.md
+    section 4.2), and plans and mesh skeletons create exactly one root. Whether a skeleton with two roots is valid, which root V13 and the gait use, and which root REN snaps are not defined.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Either require exactly one root for every skeleton, with a validation rule and an error code, so that bone.create and bone.update refuse a second parentless bone, or define the root
+    used by V13, the gait and the origin snap for multi-root skeletons. Update data-structures section 4.2 and REQ-RIG-001 to match.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/data-structures.md REQ-RIG-001 and commands.md section 1.6 and cmd:bone.create: a skeleton is a forest by definition but must have exactly one root (V15, ADR-0563); parent
+    None is accepted only when no bone exists yet, and a second root is refused with rule root_count. AC-RIG-001.5 covers it.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-126
+  documents:
+  - rigging/generation.md
+  description: 'PlanJoint.roll is "copied" into the bone (generation.md section 1.2 step 2), but the plan roll has no stated reference frame: skeleton space, the parent frame, or the plan up vector. SkeletonPlan.up
+    is validated to be unit and orthogonal to forward (step 1) but no construction step uses it. The roll of every bone is therefore undefined relative to the plan, and a copied value gives a bone orientation
+    that the plan does not intend.'
+  severity: medium
+  subsystem: RIG
+  required_resolution: Define PlanJoint.roll as the angle about the bone direction measured from the plan up vector projected orthogonal to the direction, and state the conversion to Bone.roll relative
+    to the parent rest frame. If up is not needed, remove the field and its validation.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 1.1 and 1.2 step 2: PlanJoint.roll is the rotation about direction measured from align_x(direction) in skeleton space; the parent-relative roll is computed
+    from it by the stated formula, and AC-RIG-040.1 checks the rest roll equals the plan roll within 1e-9 rad.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-127
+  documents:
+  - rigging/generation.md
+  - rigging/ik.md
+  description: AC-RIG-040.2 requires that, for 10,000 random valid plans, every limb produces a chain whose contiguity rule C3 holds (each link head coincides with the tail of the previous link). build_skeleton
+    step 1 validates only plan-level rules, and step 3 takes the links from the parent chain without checking that the joints are contiguous. A random valid plan with unrelated head values can have a limb
+    whose heads do not coincide, so either the AC is false or build_skeleton silently builds an invalid chain. The error for a non-contiguous limb is not stated.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Add a plan validation rule for limb contiguity (head of each link equal to the tail of the previous link within RIG_EPS_FRAME), with err:ik.chain_invalid and rule gap, to step 1 and
+    to the error table. Or constrain the plan generator in the AC and state that precondition.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 1.2 step 1 and AC-RIG-040.2: the generator is applied to plans that pass step 1, which rejects non-contiguous limbs (err:ik.chain_invalid with rule
+    contiguous or gap); AC-RIG-040.2 is restricted to plans passing step 1 and AC-RIG-040.3 covers the rejected cases.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-128
+  documents:
+  - rigging/generation.md
+  description: The principal axis of skeleton_from_mesh (generation.md section 2.3, step 3) is the eigenvector of the largest eigenvalue of the 3 by 3 covariance, computed by "the cyclic Jacobi method"
+    with a sweep limit and an off-diagonal stop test. The spec does not give the rotation formula, the pivot order within a sweep, or the tie rule for equal eigenvalues. For meshes with equal eigenvalues
+    (spheres and regular shapes), and for the identical output across x86-64, aarch64 and wasm32 that AC-RIG-041.1 and TEST-RIG-016 require, an implementer cannot reproduce the same axis from the text.
+  severity: medium
+  subsystem: RIG
+  required_resolution: State the exact Jacobi rotation formula, using only the operations that contracts section 10 permits, the pivot order, the number of rotations per sweep and the tie rule for equal
+    eigenvalues. Add an acceptance criterion for a sphere-like input.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 2.4: cyclic Jacobi decomposition with fixed pivot order, eigenvalue ordering by descending value with the lower-column tie rule, and sign rule of section
+    2.3 step 3; AC-RIG-041.5 checks bit-identical axes on three platforms and the sphere tie case.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-129
+  documents:
+  - rigging/ik.md
+  description: ik.md uses "the first non-degenerate candidate" for the fallback bend normals (section 4.4, candidates 1 to 3) and "if non-degenerate" for the pole p of shortest_arc (section 4.6), but never
+    states the degeneracy test for those candidates. Candidates 2 and 3 are cross products of unit vectors, whose norm is the sine of the angle between them, and no threshold is given for them. Different
+    thresholds for different candidates pick different elbow normals near singular configurations, and AC-RIG-020.4 does not test the region where the choice changes.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Give the threshold of each degeneracy test, naming RIG_EPS_ANGLE or another constant for each candidate and for the pole p of shortest_arc. Add an acceptance criterion that inputs
+    on either side of each threshold give elbow normals that differ by less than 1e-9.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/ik.md section 4.4: the bend normal is chosen by the strict selection rule over candidates 1, 2 and 3 (first candidate whose norm is at least RIG_EPS_ANGLE); the fallback
+    is a discontinuous selection by definition, and singular configurations are excluded from REQ-RIG-071 and listed in section 8. AC-RIG-020.4 is exact over these candidates.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-130
+  documents:
+  - rigging/retarget-locomotion.md
+  - rigging/commands.md
+  description: retarget_plan fails with zero_height only when H_source < RIG_BONE_LENGTH_MIN (section 1.3). When the target has zero height, scale = H_target / H_source is 0, which silently zeroes every
+    root translation (section 2.1, t_root = scale * t_s). The rule text and the error table of commands.md section 6 check only the source.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Check H_target with the same bound and the same zero_height rule, or define scale = 1 for a zero-height target with a warning. Add the case to AC-RIG-050.2.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/retarget-locomotion.md section 1.3: zero height of either skeleton (H below RIG_BONE_LENGTH_MIN) fails RetargetMap::new with err:pose.retarget_incompatible, rule zero_height;
+    empty pairs fail with rule no_pairs. AC-RIG-050.2 covers both sides.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-131
+  documents:
+  - rigging/retarget-locomotion.md
+  description: 'The pose transfer rule (section 2.1) uses Wp_parent(t), "the target posed world rotation of the parent of t as computed in this same pass". Unmapped target bones get BonePose::IDENTITY,
+    but the rule does not compute a posed world rotation for them. For a mapped child under an unmapped parent, Wp_parent is therefore undefined: it could be the rest chain of the parent or the identity.
+    The results differ by the rest rotation of the parent.'
+  severity: medium
+  subsystem: RIG
+  required_resolution: State that an unmapped parent contributes its rest world rotation (its posed world rotation with an identity local transform), and add an acceptance case with an unmapped intermediate
+    bone.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/retarget-locomotion.md section 2.1: the rotation rule uses the source relative rotation r_s and rest_delta only, with no posed parent term; unmapped intermediate bones contribute
+    their rest transform, which AC-RIG-051.4 tests.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-132
+  documents:
+  - rigging/retarget-locomotion.md
+  description: AC-RIG-060.2 requires that the poses at step n and step n + cycle_steps differ only in the root translation, by stride times heading. The gait sets the IK target of every leg to foot(n) =
+    x(s) + lift, with T_i(n) = body(n) + rest_offset_i (sections 4.3 and 4.4). In a periodic cycle the swing trajectory and the planted stance points are translated by stride times heading as well, so every
+    leg IkTargetState position differs between the two steps, which the criterion excludes.
+  severity: medium
+  subsystem: RIG
+  required_resolution: 'Restate the criterion: the root translation and every leg target position differ by stride times heading, and the pose rotations are equal. Or compare the poses in a body-relative
+    frame. Keep the exact equality check for the rotations.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/retarget-locomotion.md AC-RIG-060.2 restated: steady-state periodicity holds for steps at or above cycle_steps and for specs without early swing; the difference is exactly
+    stride times heading in root translation and leg targets, within 1e-12.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-133
+  documents:
+  - rigging/pixels-validation.md
+  - rigging/ik.md
+  - rigging/transform-fk.md
+  description: REQ-RIG-071 and AC-RIG-071.1 require that a change of one bone rotation by delta changes every bone world head by at most R_b * delta * 1.01, for random skeletons and poses. This is the forward
+    kinematics bound. With IK chains enabled, a rotation change can move an IK target solution, and the two-bone elbow and the FABRIK iteration have no uniform Lipschitz bound near the singular configurations
+    of ik.md section 8. The E4 clamp, and the Ball clamp in transform-fk.md section 3.3 (see the swing discontinuity), are not continuous everywhere. The statement and the criterion do not restrict the
+    population to FK poses, so the continuity claimed by the anti-jitter rule (pixels-validation.md section 1.4) is not established for IK-driven legs.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Restrict REQ-RIG-071 to evaluations without enabled IK chains and with the Ball discontinuity removed, or state a separate bound for IK-driven bones that covers the singular cases,
+    and cite it in section 1.4.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/pixels-validation.md REQ-RIG-071 and AC-RIG-071.1: the Lipschitz bound holds only for poses without an enabled IK chain and inside every joint limit (so the clamp is the
+    identity for both poses), with bound R_b times delta times 1.01 where R_b is the sum of ancestor and own lengths.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-134
+  documents:
+  - rigging/transform-fk.md
+  description: Section 3.1 replaces r by -r when r.w < 0, so clamp(r) is the negated quaternion for every input with negative w, representing the same rotation. AC-RIG-012.3 requires that, for inputs generated
+    inside the feasible set, clamp(r) = r component-wise within 1e-12. Any feasible input with negative w violates that criterion although the rotation is unchanged.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Change AC-RIG-012.3 to compare rotations (absolute value of the dot product within 1e-12, or compare after applying the canonical sign to r), and state in section 3.1 that clamp returns
+    the canonical representative.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/transform-fk.md section 3.1: clamp is defined on the canonical sign (w at or above 0) so that clamp(r) and clamp(-r) denote the same rotation; the sign of the output is canonical
+    and AC-RIG-012.3 checks it.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-135
+  documents:
+  - rigging/pixels-validation.md
+  - rigging/commands.md
+  - data-model/validation.md
+  - decisions/ADR-0208.md
+  description: 'pixels-validation.md section 2 says that validate.skeleton, validate.skin and validate.pose report the issues, and that "the rules below are the complete RIG rule set". No such commands
+    or queries exist: RIG exposes only qry:rig.validate, and the validate namespace is query-only and owned by DATA (ADR-0208). Rules V01 to V14 cover names, counts, geometry, joints, chains, contacts,
+    sockets, skins and bind poses, but no rule checks the values of a pose (finite entries, unit rotations, weights in [0, 1], enabled flags, bone and chain ids in the skeleton). Those are checked as errors
+    at the command boundary, not reported as issues, so the complete-set claim does not hold for poses.'
+  severity: medium
+  subsystem: RIG
+  required_resolution: 'Replace the validate.* names with qry:rig.validate, and name DATA qry:validate.asset as the integration point. Either add rules for pose and evaluation inputs to the V list, or state
+    that they are checked only at the command boundary and are never reported as issues. Confirm r1: stale validate.* names remain in rigging/data-structures.md section 8 (validate.skeleton, validate.skin)
+    and in rigging/index.md (validate_skeleton, validate_skin); they must become qry:rig.validate.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: rigging/data-structures.md section 8 now names qry:rig.validate (V04, V11) in place of validate.skeleton and validate.skin; rigging/index.md section 7 lists validate as the rules
+    of qry:rig.validate. rigging/pixels-validation.md section 2 states that DATA's qry:validate.asset calls the rules, that pose and evaluation inputs are checked at the command boundary and by E1 and are
+    never issues, and that the V list is complete for stored data. No validate.pose name remains (grep of rigging/ finds none).
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-136
+  documents:
+  - rigging/pixels-validation.md
+  - rigging/tests.md
+  description: AC-RIG-072.1 covers rules V01 to V12 only, so V13 (root offset warning) and V14 (rest pose inside every limit, an error) have no detection criterion, although REQ-RIG-072 says every rule
+    of section 2 detects exactly its violations. AC-RIG-072.2 refers to "the warnings of section 5", but the warnings are in section 4, and section 5 is collision proxies.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Extend AC-RIG-072.1 to V13 and V14 with their exact conditions, name them in TEST-RIG-020, and correct the cross-reference in AC-RIG-072.2 to section 4.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/pixels-validation.md AC-RIG-072.1: covers V01 to V15, with V13 (AC-RIG-070.2), V14 (rest pose inside every limit, err:bone.joint_invalid, rule rest_outside_limit) and V15
+    (AC-RIG-001.5) named as cases.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-137
+  documents:
+  - rigging/data-structures.md
+  - rigging/_interfaces.md
+  - physics/bodies.md
+  - physics/sim-state.md
+  description: 'PHY builds each articulated bone joint as a Hinge constraint whose limits are "the joint JointLimit converted to radians" (physics/bodies.md section 5), and its RestBone carries limit: Option<(f64,
+    f64)> (sim-state.md lines 161 and 162). RIG JointLimit has a Ball variant with two swing half-angles and a twist interval, and a Fixed variant. RIG provides no mapping from Ball, Fixed or a Free root
+    joint to a single-axis range or to a three-degree-of-freedom limit. PHY cannot represent a Ball limit as specified, and RIG does not say how it would be represented.'
+  severity: medium
+  subsystem: RIG
+  required_resolution: 'Define in RIG, in _interfaces.md Provides and in data-structures section 3, how each JointLimit variant maps to PHY constraints: for example a three-degree-of-freedom cone-twist
+    constraint using the same ellipse definition, or a stated approximation with its error bound. Ask PHY to accept the mapping.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/data-structures.md section 3.4 and AC-RIG-003.3: PHY mapping is Fixed to locked, Hinge to single-axis, Ball to cone-twist with the same four parameters, Free to none, checked
+    exactly. _interfaces.md CI-RIG-04 requests PHY acceptance of this mapping.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-138
+  documents:
+  - rigging/tests.md
+  - rigging/ik.md
+  description: tests.md section 1 says the reference sets are "generated from the seeds named in the test (contracts section 12)", but no test names a seed, and no set gives a sampling distribution (for
+    chain lengths, targets, meshes or limits), although many criteria quantify over "random" populations. AC-RIG-021.1 also requires that "at least 99%" of reachable targets are reached, a rate that depends
+    on the unstated distribution and is not derived from a bound. Without seeds and distributions the criteria cannot be reproduced or judged.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Name the Seed and StreamKey of every set and test (using the derive rule of contracts section 12), state the sampling distribution of each generated input, and either derive the 99
+    percent rate or replace it with an iteration bound that holds for every reachable target.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/tests.md section 1.1 and 1.2: named StreamKey strings derive every seed from the root Seed (contracts section 12), a case index names each draw, and sampling distributions
+    are stated for every quantity. The reference sets name their streams.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-139
+  documents:
+  - rigging/commands.md
+  - rigging/tests.md
+  description: Several commands and queries have no behavioural acceptance criterion. cmd:rig.set_bind_pose has only AC-RIG-004.2 (ids). cmd:skin.set_weights and cmd:skin.remap_vertices have no criterion
+    for their normal result. The cmd:skin.auto_weights job path has none. qry:skin.deform output is covered only by the evaluator criteria of AC-RIG-030, not by the query. All socket commands and the pose.*
+    session commands, including pose.retarget and pose.reset, have none. TEST-RIG-021 and TEST-RIG-022 check only generic properties (errors listed, undo, round trip), so the mapping from command to observable
+    result is unverified for these commands.
+  severity: medium
+  subsystem: RIG
+  required_resolution: 'Add one acceptance criterion per command or query with the expected state change or returned value and its verification method, and bind each to a test in tests.md. Confirm r1: no
+    behavioural criterion covers cmd:bone.remove, cmd:ik.chain_update, cmd:ik.chain_remove, cmd:ik.contact_set, cmd:ik.contact_remove, cmd:pose.set_ik_target, qry:pose.session or cmd:rig.generate_skeleton;
+    AC-RIG-083.1 to 083.10 do not reach them.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/command-criteria.md (moved from commands.md section 7, identifiers unchanged) adds one behavioural criterion for each command or query that lacked one: AC-RIG-083.11 cmd:rig.generate_skeleton;
+    AC-RIG-083.12 cmd:bone.create; AC-RIG-083.13 cmd:bone.update; AC-RIG-083.14 cmd:bone.remove; AC-RIG-083.15 to 083.17 cmd:ik.chain_create, cmd:ik.chain_update, cmd:ik.chain_remove; AC-RIG-083.18 cmd:ik.contact_set
+    and cmd:ik.contact_remove; AC-RIG-083.19 cmd:pose.set_ik_target; AC-RIG-083.20 qry:pose.session; AC-RIG-083.21 qry:pose.limit_status; AC-RIG-083.22 qry:rig.evaluate. Criteria already present (083.2
+    sockets, 083.3 and 083.4 skin, 083.5 auto weights job, 083.6 deform, 083.7 to 083.9 session pose, reset and retarget) remain. TEST-RIG-023 in tests.md lists AC-RIG-083.1 to 083.22.'
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-140
+  documents:
+  - rigging/ik.md
+  - rigging/pixels-validation.md
+  - rigging/transform-fk.md
+  - decisions/ADR-0551.md
+  description: 'The TwoBone solver (ik.md section 4) ignores joint limits. Limits are applied afterwards by E4, which moves the bone without re-solving, so the end effector misses the target and the chain
+    reports not reached. The preset joints of legs (pixels-validation.md section 3.1: LegUpper and LegLower are hinges about Z with min -2.6 and max 0.1) bound the knee to one direction, while the two-bone
+    elbow is placed on the side chosen by the pole. A normal leg with the default pole and a target on the forbidden side of the knee is therefore routinely not reached, and the spec gives no rule for choosing
+    the solver or the pole to avoid it. The brief requires IK with joint limits, and ADR-0551 places limit-aware solving in FABRIK.'
+  severity: medium
+  subsystem: RIG
+  required_resolution: Specify the behaviour of two-bone chains with a limited joint. Either clamp the elbow angle beta into the joint range before the elbow is placed (state the formula and the resulting
+    reach error), or require FABRIK for chains whose joints carry limits, stated as a new chain rule. Add an acceptance criterion for a hinge knee with a target on the forbidden side.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/ik.md section 4 and 8 and pixels-validation.md section 3.1: TwoBone requires the elbow joint of bones[1] to be Free (rule C8, ADR-0561), so the joint limit of the elbow cannot
+    move the end effector; the presets of section 3.1 do not apply to a TwoBone elbow.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-141
+  documents:
+  - rigging/ik.md
+  description: Section 6.2 says that reached is false "unless d0 = L exactly". That is an exact floating-point equality, not a tolerance test. The stretch also places the joints on the straight line without
+    applying joint limits, which section 6.4 applies only in the forward pass, and E4 then clamps the tip.
+  severity: low
+  subsystem: RIG
+  required_resolution: Use a tolerance test (reached when L - d0 is at most the chain tolerance), and state that the stretch ignores limits, that E4 applies them, and the reach error this causes.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/ik.md section 6.2: the stretch test is a tolerance comparison (reached is decided by error at or below tolerance per section 4.7), and the exact floating-point equality is
+    removed; stretch is one step and E5 reports reached from the evaluated error.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-142
+  documents:
+  - rigging/data-structures.md
+  description: 'data-structures.md section 5.3 declares "pub const REST: Pose" for a value whose fields are imbl OrdMap values. Such maps are heap-allocated and cannot be built in a const context, so the
+    declaration cannot be implemented as written. The same applies to any other const of a map type.'
+  severity: low
+  subsystem: RIG
+  required_resolution: Declare Pose::REST as a function (for example fn rest() returning the empty maps), and update the references in pose.reset, qry:rig.evaluate and pose.session. BonePose::IDENTITY can
+    remain a const.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/data-structures.md section 5 (Pose::rest() is a function returning Pose) and index.md section 6: the constant REST with map fields is replaced by the function pub fn rest()
+    -> Pose; the test of AC-RIG-004 uses the function.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-143
+  documents:
+  - rigging/commands.md
+  description: The payloads and results name RigIssue (qry:rig.validate, section 5), DeformedMesh (qry:skin.deform) and RigError (section 6). None is defined as a type in section 2 or in data-structures.md,
+    and the error codes of section 6 rely on a RigError mapping that is not written. Contracts section 9.2 requires each type to be defined by its owner.
+  severity: low
+  subsystem: RIG
+  required_resolution: Define RigIssue, DeformedMesh and RigError with their fields and variants in commands.md section 2 or data-structures.md, and mark them as owned by RIG.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/commands.md section 2: RigIssue, DeformedMesh, RigError, Evaluation, SolvedPose and IssueSeverity are defined with their fields and error mapping; index.md section 6 lists
+    them.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-144
+  documents:
+  - rigging/retarget-locomotion.md
+  description: GaitSpec.heading is documented as "unit, y = 0", but the error table (section 5) and the edge cases (section 6) reject only a heading with y not zero, not a non-unit heading. LegPhase.phase
+    (documented in [0, 1)) and LegPhase.rest_offset (documented as finite) have no validation rule. The error table is not complete for the GaitSpec fields listed in section 3.1.
+  severity: low
+  subsystem: RIG
+  required_resolution: 'Add the missing rules to section 5 with rule names (for example heading_not_unit, phase_range and rest_offset_finite), each with an acceptance criterion. Confirm r1: the rules phase_range,
+    rest_offset_finite, heading_y and heading_not_unit of retarget-locomotion.md section 3.3 and step_too_large of section 5 have no acceptance criterion.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: rigging/retarget-locomotion.md section 5 lists every rule of section 3.3 with its details.rule name (leg_count, leg_chain, phase_range, rest_offset_finite, cycle_range, step_rate_range,
+    stride_range, step_height_range, duty_range, bob_range, heading_y, heading_not_unit, threshold_range, trot_pairs, step_too_large). New REQ-RIG-063 with AC-RIG-063.1 (structural rules including phase_range
+    and rest_offset_finite), AC-RIG-063.2 (step_too_large), AC-RIG-063.3 (scalar ranges) and AC-RIG-063.4 (heading_y, heading_not_unit). TEST-RIG-024 verifies them.
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-145
+  documents:
+  - rigging/ik.md
+  - rigging/transform-fk.md
+  description: Editorial inconsistencies. ik.md section 3 gives the default pole as "the default pole of section 4.5", but the definition is in section 4.4, and section 4.4 says "the default pole of section
+    3". The section 8 row "Empty pose entry for a chain (enabled = false)" describes an entry that is not empty. Section 6.3 describes rest_dir(k) as the "rest world transform" and also as "in the solve
+    start frame". transform-fk.md E1 requires each rotation to be unit within GEO_EPS_UNIT and then normalises it, so the normalisation of values outside the tolerance is unreachable.
+  severity: low
+  subsystem: RIG
+  required_resolution: Correct each cross-reference and the wording. State the frame of rest_dir as the rest world transform of the link in the start frame of the solve. State that E1 either rejects non-unit
+    rotations or normalises them within the tolerance, not both.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: rigging/ik.md section 3 and 4.4 refer to one default pole, the one defined in ik.md section 4.4 (Q = P0 + q_world(b1) times Z). Editorial numbering and cross references are corrected
+    across ik.md, skinning.md, generation.md and retarget-locomotion.md, and RIG_* constant names are fixed in data-structures.md section 1.
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-146
+  documents:
+  - rigging/commands.md
+  - rigging/generation.md
+  - frontend/panels/skeleton-hierarchy.md
+  - frontend/workspaces/skeletal-rigging.md
+  - frontend/panels/ik-targets.md
+  description: The UI depends on RIG features that RIG does not define. skeleton-hierarchy.md line 76 expects sibling reordering through cmd:bone.update, but export order is id order and no sibling field
+    exists. skeletal-rigging.md line 83 expects a root choice in cmd:rig.generate_skeleton, but SkeletonSource has no root field. skeleton-hierarchy.md line 36 and ik-targets.md line 32 expect qry:rig.validate
+    to report a missing parent, zero-length chains and a pole coincident with the root, of which only some are RIG rules (V05 and C1 to C7 cover lengths and chains, and the pole position is not checked
+    at all).
+  severity: low
+  subsystem: RIG
+  required_resolution: 'For each item either add the field, the rule or the explicit statement that the capability is not provided (for example that sibling order is not stored), and align the UI text with
+    the answer. Confirm r1: frontend/workspaces/skeletal-rigging.md line 119 still gives cmd:rig.generate_skeleton a root choice, which its payload and SkeletonSource do not have; the UI text is not yet
+    aligned.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'Capability statements added. rigging/data-structures.md section 4.3: RIG stores no sibling field and provides no sibling reordering; export order is the only sibling order. rigging/commands.md
+    section 4.1 cmd:rig.generate_skeleton: no root choice; SkeletonSource and MeshSkeletonOptions have no root field. Missing parent is V03, zero or two roots V15, zero-length V05, short chains C1, and
+    a pole coincident with the root the warning pole_at_root (rigging/pixels-validation.md section 2 closing paragraph and section 4). Required UI text changes are raised as DEF-UI-R2-524.'
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-RIG-R1-147
+  documents:
+  - rigging/skinning.md
+  description: Section 5 gives a fresh vertex the single influence of "the bone whose rest segment is nearest to the vertex bind position", with ties to the lower export index. The distance (Euclidean point
+    to closed segment, in skeleton space with the bind world transforms) is not stated, and the rest segment is described as head to tail "from the bind pose" without saying which transform gives the tail.
+  severity: low
+  subsystem: RIG
+  required_resolution: State the distance as the Euclidean distance from the vertex to the closed segment head to tail, both taken from the bind world transforms, and state the tie rule for equal distances
+    from different segments.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/skinning.md section 5: a fresh vertex receives weight 1 on the nearest bone of the bind pose, nearest by Euclidean distance from the vertex to the closed bind segment from
+    head to tail, ties by lower export index; AC-RIG-033.2 checks it. The same rule is used by cmd:skin.set_weights.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-RIG-R1-148
+  documents:
+  - rigging/skinning.md
+  - rigging/commands.md
+  description: skinning.md section 9 says a skin evaluation per query is "one per requested pose; no batching limit beyond the vertex count". qry:skin.deform takes a list-free single pose, but the cost
+    per call is O(4 V) and the number of calls a caller may issue in one request is not bounded by any limit in the resource table of the file.
+  severity: low
+  subsystem: RIG
+  required_resolution: Add a limit on poses per request if a batched form is intended, or state that the query is single-pose and that callers iterate, with a performance budget reference.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'rigging/skinning.md section 9: a skin evaluation query takes one pose and returns one DeformedMesh; no batched form exists, and a sequence of poses is one query per pose with the
+    cost stated; the budget is a PERF item in _interfaces.md Consumes.'
+  resolved_by: fix-r1-rig
+  reviewed_by: confirm-r1-rig
+- id: DEF-ANI-R1-101
+  documents:
+  - animation/model.md
+  - animation/retarget-onion-playback.md
+  - decisions/ADR-0555.md
+  - rigging/_interfaces.md
+  - rigging/data-structures.md
+  description: ANI TransformPart is Translation, Rotation and Scale (animation/model.md line 205), and a BoneTransform channel with Scale is a valid Vec3 target (AC-ANI-004.1). clip retarget leaves a BoneTransform
+    Scale value unchanged (retarget-onion-playback.md line 28). ADR-0555 (accepted) says no bone has scale, and BonePose has no scale field (rigging/data-structures.md section 5.1). rigging/_interfaces.md
+    asks ANI not to write scale into bone channels. ANI does not implement that request, so the two areas conflict on whether bone channels may carry scale.
+  severity: high
+  subsystem: ANI
+  required_resolution: Remove the Scale part for BoneTransform targets in ANI, with validation refusing it under a named error, or supersede ADR-0555 by a new ADR if bone scale is wanted. Update the retarget
+    rule and the kind table to match.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'model.md section 1: TransformPart remains for NodeTransform only; new type:BonePart (Translation, Rotation) is the part of ChannelTarget::BoneTransform, matching BonePose (rigging
+    data-structures.md section 5.1, ADR-0555). A serialized BoneTransform with another part is refused at decoding with err:clip.target_invalid (reason bone_scale_unsupported). The driver shape table and
+    the ChannelTarget kind rule of AC-ANI-004.1 drop bone scale. errors.md clip.target_invalid row lists the reason. retarget-onion-playback.md section 1.1: the BoneTransform Scale row is removed; the BoneTransform
+    Translation row applies the RIG translation rule scale times rotate(conj(delta), v) (rulings-r1 R6.8, CI-RIG-06) and Free handles follow the same linear map; new AC-ANI-049.3 and TEST-ANI-045 cover
+    it. ADR-0555 is followed, so no new ADR is needed.'
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-EXP-R1-101
+  documents:
+  - export/rig-physics-scene.md
+  - rigging/skinning.md
+  - rigging/data-structures.md
+  - decisions/ADR-0554.md
+  description: export/rig-physics-scene.md says the bind pose of every bone equals its rest pose in v1 and that a RIG Pose is not exported as bind (section 4.2), and that limits are "authored in degrees
+    by RIG or GRM" (section 4.1). RIG stores the bind pose as a Pose (ADR-0554, data-structures section 4.2), defines the inverse bind as the inverse of B(b) (skinning.md sections 2 and 7), and states JointLimit
+    in radians (data-structures section 3.2). The export layout therefore cannot represent a skin whose bind pose differs from rest, and it attributes a degree convention to RIG that RIG does not use.
+  severity: medium
+  subsystem: EXP
+  required_resolution: EXP exports the inverse bind from the stored bind pose as skinning.md section 7 specifies, and states limits in radians as RIG does. Alternatively RIG and EXP agree in writing that
+    a non-rest bind is refused at export with a named error.
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 4.1: joint limits are radians as RIG states them (rigging/data-structures.md section 3.2, ruling R6.8); the exporter copies finite values unchanged,
+    and the degree conversion is removed (AC-EXP-041.1 restated). Section 4.2: the bind pose is the stored Skeleton::bind_pose (ADR-0554, rigging/skinning.md sections 2 and 7), and IB_j = inverse(B_j) of
+    the stored bind world transform; the rest-pose-only rule is removed, with AC-EXP-040.3 (inverse bind of stored bind, singular_bind refusal). export/_interfaces.md RIG row and Contract issue 8 state
+    the radian unit.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-ARCH-R1-151
+  documents:
+  - architecture/effects-jobs.md
+  - rigging/_interfaces.md
+  description: RIG depends on two ARCH additions that do not exist. JobKind has five variants (GeneratorEval, CanonicalRender, SimRun, Compile, Validate; effects-jobs.md line 235) and no RigAutoWeights
+    variant. SessionState has no pose_edit field, which the pose.* commands need (rigging/_interfaces.md CI-RIG-02 and CI-RIG-05). cmd:skin.auto_weights and the pose.* commands therefore cannot be implemented
+    against the current ARCH specification.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Add JobKind::RigAutoWeights with its canonical input and output bytes, and SessionState::pose_edit: Option<PoseEdit> or a generic session extension point, in ARCH, and record the
+    decision.'
+  raised_by: review-r1-rig
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md §2: SessionState.pose_edit is Option<PoseEdit>, typed by its owner; the field is listed in the session field table, with the owner named.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch

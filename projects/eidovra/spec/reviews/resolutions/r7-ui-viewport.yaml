@@ -1,0 +1,460 @@
+- id: DEF-UI-R7-580
+  documents: [viewport/state.md, viewport/requirements.md, interactions/input-mapping.md, accessibility/keyboard-focus.md]
+  description: |-
+    Plain arrow keys are specified both as view pan and as canvas-cursor movement. viewport/state.md section 4.2: "Plain arrow keys move by 1 canonical pixel, Shift+arrow by 8 canonical pixels (interactions/input-mapping.md section 3.3) ... Arrow Right moves the view to the right, so the content moves left." viewport/requirements.md AC-UI-502.3: "Arrow Right moves the view right (content left) by one canonical pixel through REN camera.pan." interactions/input-mapping.md section 3.5: "Arrow keys | move the canvas cursor one canonical pixel". accessibility/keyboard-focus.md section 3.1: "Arrow keys move the cursor by one canonical pixel at the current display zoom." The cross-reference input-mapping section 3.3 is the zoom-by-drag section, which says the gesture is not bound.
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one binding for plain arrows in orthographic views and state it once in input-mapping section 3.5. Make viewport/state.md section 4.2, AC-UI-502.3 and keyboard-focus section 3.1 cite that binding, and correct the section 3.3 reference.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "interactions/input-mapping.md section 3.5 is now the one arrow-binding table (cursor on; cursor off in an orthographic view; cursor off in a Perspective view) with G-32 and G-33 (F8); viewport/state.md section 4.2, viewport/requirements.md AC-UI-502.3, accessibility/keyboard-focus.md sections 3.1 and 4.4 and new interactions/requirements.md AC-UI-559.7 cite it; the section 3.3 reference is replaced by section 3.5; TEST-UI-635 rewritten."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-581
+  documents: [interactions/state-machines.md, application-shell/types.md, application-shell/view-models.md]
+  description: |-
+    The field UiState.interaction has two incompatible variant sets. interactions/state-machines.md section 1.2 defines InteractionState with six variants (Idle, Hover, Pressed, Dragging, Gesture, KeyboardArmed) and no Panel variant. application-shell/types.md line 45 types UiState.interaction as InteractionState and says it is owned by state-machines section 1.2. application-shell/view-models.md section 6 and types.md line 63 say UiState.interaction holds InteractionState::Panel { gesture } and that dock, splitter and terrain drags are PanelGesture values stored there.
+  severity: high
+  subsystem: UI
+  required_resolution: Define InteractionState once, in one owner file, with the viewport variants and the Panel variant. Make the interaction transition table total over the combined enum, extend the coverage matrix of state-machines section 4.2.1 to cover it, and have the other file cite the single definition.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md section 1.2 InteractionState now has Panel { gesture: PanelGesture } (7 states by 13 events, 91 cells), new rows 47 to 56, coverage matrix and totality text rewritten, new section 1.3 (one gesture at a time); new AC-UI-559.5 and TEST-UI-667; interactions/_interfaces.md consumes PanelGesture and provides the single definition; TEST-UI-630 counts 91 cells. The shell files that cite it are routed as DEF-UI-R7-943."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-582
+  documents: [interactions/state-machines.md, interactions/input-mapping.md, viewport/commands.md]
+  description: |-
+    The pinch centre needed for the zoom anchor is not carried by any event or state. interactions/input-mapping.md section 4.1: "viewport.set_zoom with Set(v) and a Screen anchor at the pinch centre is issued once." viewport/commands.md section 2 says wheel and pinch use Screen anchors (the pinch centre). state-machines.md section 4.1 defines GestureChange { scale: f64 } with no position, and section 1.2 defines GestureInfo as { kind, start_zoom, preview_zoom, pan_total } with no centre. Row 19 builds the set_zoom command at GestureEnd without any anchor value.
+  severity: high
+  subsystem: UI
+  required_resolution: Add the pinch centre to GestureChange and to GestureInfo, updated at each event. State which value row 19 places in SetZoomArgs.anchor, and state the anchor rule when the pinch centre lies outside the view.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md events GestureChange { scale, centre } and GestureInfo.centre; section 2.2 pinch anchor rule (centre clamped into the view); interactions/input-mapping.md section 4.1 and G-21; viewport/state.md section 3.3 anchor text."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-583
+  documents: [viewport/state.md, interactions/state-machines.md]
+  description: |-
+    The zoom and fit ease is placed in the boundary, against the binding ruling. viewport/state.md section 3.7: "The transient ease (from, to, anchor, start) is held by the boundary in UiTransient (ADR-0956)." rulings-r1 R11.1 and state-machines.md section 1.3: "the boundary keeps only raw platform handles (pointer capture tokens, IME composition handles), never a gesture state, so gestures replay as data." The same section 3.7 says the ease is "a function of explicit time" driven by Tick, so the ease is replayable state of the viewport and belongs with the other transient viewport state.
+  severity: high
+  subsystem: UI
+  required_resolution: Move the ease fields (from, to, anchor, start) into UiState, for example in the per-viewport transient of UiState.viewports or in UiState.interaction, and cite rulings-r1 R11.1 for the placement. Remove the UiTransient reference from state.md section 3.7.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/state.md section 3.7 places the ease in the new field ViewportState.ease: Option<ViewEase> of UiState.viewports (type:ViewEase added), replayable from Tick times; new AC-UI-501.7 and TEST-UI-664. The component files that still say UiTransient are routed as DEF-UI-R7-942."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-584
+  documents: [viewport/manipulation.md, rigging/commands.md, rigging/data-structures.md]
+  description: |-
+    The IK drag commit uses patch values that its command does not accept. viewport/manipulation.md section 2.2 commits "pose.set_ik_target { asset, node, chain, state: IkTargetState { position: target, orientation: keep, pole: keep, weight: keep, enabled: keep } }", and for the pole "pole: Set(clamped_pole_position)". rigging/commands.md cmd:pose.set_ik_target takes "state: IkTargetState", a full value. rigging/data-structures.md line 417 defines IkTargetState.pole as Option<Vec3>. The Keep/Set patch type FieldPatch<T> appears only in the chain patch of cmd:ik.chain_update (rigging/commands.md lines 141-144 and 180), whose pole field is FieldPatch<PoleTarget>, a different type.
+  severity: high
+  subsystem: UI
+  required_resolution: Either have the viewport read the current IkTargetState and send all of its fields, or name cmd:ik.chain_update with its ChainPatch. In either case state the exact payload, the type of the pole field, and the tests that check that only the pole field changes (AC-UI-516.6).
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md sections 2.2: commit sends a full IkTargetState built from the base state S0 (rigging/ik.md section 3 effective values), pole written as Some(position) (Option<Vec3>), FieldPatch not used; payloads include document; AC-UI-516.6 and TEST-UI-553 reworded; new AC-UI-511.5 and TEST-UI-666 (TEST-UI-527 cited)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-585
+  documents: [viewport/state.md, viewport/commands.md, rendering/commands.md]
+  description: |-
+    The view kind is stored twice. viewport/state.md section 1.1 holds both "camera: Camera" (whose projection the view replaces, state.md section 3 rule 3) and "view: ViewKind" (line 34). viewport/commands.md section 2.2 lists cmd:camera.set with a Viewport target, which changes camera.projection and does not change view. Nothing says which of the two is authoritative afterwards, while INV-UI-502 says "the stored value is the value both the panel and the query return". contracts.md section 17 rule 2 forbids a second representation of a concept that already has an owner.
+  severity: high
+  subsystem: UI
+  required_resolution: Make view a function of camera.projection, or remove the projection duplicate from ViewKind for orthographic values. If cmd:camera.set on a Viewport target may change the projection, state the resulting view value. Cite contracts.md section 17 rule 2 in the resolution.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "New decisions/ADR-0073.md (amends ADR-0975). viewport/state.md: ViewportState drops the stored view, gains perspective_active; ViewKind is derived by view_kind(); new ViewChoice for set_view and ViewportPrefs.default_view; rules 1 to 6 rewritten. viewport/commands.md set_view payload ViewChoice; AC-UI-503.1, 503.3 (new), 504.1, 504.3 and INV-UI-502; TEST-UI-550, TEST-UI-659; viewport/manipulation.md sync of view copies camera.projection and perspective_active."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-586
+  documents: [viewport/requirements.md, accessibility/colour-blind.md, viewport/overlays-inspection.md, viewport/manipulation.md]
+  description: |-
+    AC-UI-605.2 cannot pass as written. It requires "Every overlay category of OverlayKind, every handle class of viewport/manipulation.md section 4.2 ... has an entry in the cue table of colour-blind.md section 7. Zero missing entries." colour-blind.md section 7 has no row for GeometryEdges, GeometryVertices or GeometryNormals (overlays-inspection.md section 1). colour-blind.md section 1 rule 2 requires every overlay category to have a non-colour cue. Section 7 also has no row for the plane handles, the scale handles, the IK end effector or the IK pole of manipulation.md section 4.2 (its only IK row is "IK reach"). Geometry edges are drawn in #FFFFFF or #000000 chosen by a luminance rule (overlays-inspection.md section 6.1), so colour is their only distinguishing feature.
+  severity: high
+  subsystem: UI
+  required_resolution: Add cue rows to colour-blind.md section 7 for the three geometry overlay kinds and for the plane, scale, IK end effector and IK pole handle classes. Each row must name a shape, dash, width, letter or label, so that TEST-UI-622 can check it.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "accessibility/colour-blind.md section 7 gains rows for Geometry edges, vertices and normals and for the handle classes (axis shaft and arrowhead, plane, centre, rotation ring, scale, joint ring, IK end effector, IK pole, ruler strip, guide), each naming a shape, width, letter or label; viewport/overlays-inspection.md section 6.1 states the normals end dot and that geometry overlays have no pair-test row; AC-UI-605.2 text unchanged and now satisfiable (TEST-UI-622)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-587
+  documents: [viewport/requirements.md, viewport/state.md]
+  description: |-
+    INV-UI-501 is false for the orthographic views. viewport/requirements.md INV-UI-501 says "The fields isolation, overlays, inspect, preview, pixel_probe, sync, compare, gizmo, status, view and camera.display_zoom are never inputs to a canonical render." viewport/state.md section 1.4.1 sets RenderRequest.camera to state.camera, whose projection is set by view (section 3 rule 3), and section 2 rule 1 says Front, Dimetric2to1 and Custom are orthographic canonical projections. Front and Dimetric2to1 produce different canonical bytes, so view is an input of the canonical render for those values. Only Perspective is excluded (state.md section 2 rule 2).
+  severity: medium
+  subsystem: UI
+  required_resolution: Restate INV-UI-501 so that only Perspective is excluded from canonical output and camera.projection is named as the input. Make TEST-UI-549 check the restated form.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/requirements.md INV-UI-501 now lists camera.projection as an input and names the excluded fields (perspective_active, perspective, ease, tiled, display_zoom and the rest); AC-UI-504.3 reworded; TEST-UI-549 reworded to change the projection (bytes differ) and the exclusion list (bytes equal)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-588
+  documents: [viewport/manipulation.md, interactions/input-mapping.md]
+  description: |-
+    The keyboard orbit constant has no value. viewport/manipulation.md section 7: "Arrow orbits by ORBIT_KEY_RAD per press". interactions/input-mapping.md section 3.5 uses ORBIT_KEY_RAD and "8 * ORBIT_KEY_RAD". No file defines the constant or gives a value. The only orbit constant defined is ORBIT_RAD_PER_PT = 0.01, for pointer drags.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define ORBIT_KEY_RAD with its value and unit in manipulation.md section 7 and list it with the other constants of that file. State the expected angle in TEST-UI-635.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 7 defines ORBIT_KEY_RAD = pi / 36 (5 degrees), Shift 8 times that, the sign of each arrow, and lists the other constants of the file; interactions/input-mapping.md section 3.5 cites it."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-589
+  documents: [interactions/requirements.md, interactions/state-machines.md, interactions/input-mapping.md]
+  description: |-
+    Two rules decide a touch tap, and they disagree. interactions/requirements.md AC-UI-554.2: "a sequence is a tap if and only if its duration is at most 300 ms and its movement at most 8 points". state-machines.md sections 2.1 and 2.3: a press "turns into a tap when it is released with movement not beyond the slop", and input-mapping.md section 4.4 sets the touch slop to TOUCH_DRAG_SLOP_PT = 10 points. The machine has no duration limit for a tap. A touch that moves 9 points and is released at 100 ms is a tap under the machine and not a tap under the AC.
+  severity: medium
+  subsystem: UI
+  required_resolution: Choose one movement limit and one duration rule for touch taps. Make AC-UI-554.2 and state-machines section 2.1 cite the same named constants, and remove or keep the 300 ms rule consistently.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md section 2.1 states one touch tap rule (within TOUCH_DRAG_SLOP_PT = 10 points and released before 500 ms of Tick time since PressInfo.since; no 300 ms or 8-point limit); interactions/requirements.md AC-UI-554.2 and input-mapping.md section 4.4 follow it."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-590
+  documents: [interactions/state-machines.md, interactions/requirements.md, accessibility/keyboard-focus.md]
+  description: |-
+    The Enter tap window is enforced only on Tick, not on the second Enter. interactions/requirements.md AC-UI-559.2: "A second Enter after the window issues nothing." state-machines.md row 21 (KeyboardArmed, KeyDown Enter, second press) goes to Idle "the armed command applied in this call", guarded only by "second press, not a repeat". The window is enforced only by row 25, which fires on a Tick with now - since >= ENTER_TAP_WINDOW_MS. accessibility/keyboard-focus.md section 4.1 item 4 says "A second Enter with no arrow key in between is a tool click", with no window at all.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the guard now - since < ENTER_TAP_WINDOW_MS, with the time of the second Enter, to row 21, or require a Tick before each KeyDown and say so in the tests. Make keyboard-focus section 4.1 item 4 state the same window.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md new row 52 (second Enter after ENTER_TAP_WINDOW_MS is consumed and drops the arm) and row 21 guard now compares clock_seen with since; input-mapping.md section 6; AC-UI-559.2 reworded; TEST-UI-638 unchanged."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-591
+  documents: [viewport/state.md, interactions/input-mapping.md]
+  description: |-
+    The wheel behaviour preference is not defined for the pixel unit. viewport/state.md section 1.1 defines WheelBehaviour with "Zoom, // both units zoom" and "Pan, // both units pan". Section 1.5 says the value "is used only by the first row of the wheel table in input-mapping section 2.2". That first row is G-03, the Line delta row. G-07 (Pixel delta, trackpad scroll) pans unconditionally, and no row says what Zoom or Pan does to the pixel unit.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a row for each WheelBehaviour value and each wheel unit in input-mapping section 2.2 that names its command. Make state.md section 1.5 cite those rows and remove the statement that only the first row uses the value.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "interactions/input-mapping.md section 2.2 wheel table has one row per WheelBehaviour and wheel unit (G-03, G-30, G-07, G-31) with WHEEL_LINE_PT = 40; viewport/state.md section 1.5 cites those rows and no longer says only the first row uses the value; registry rows G-30 and G-31 added."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-592
+  documents: [viewport/commands.md]
+  description: |-
+    Non-finite hit-test coordinates have two error codes. viewport/commands.md section 3, qry:viewport.hit_test Errors: "err:viewport.invalid_pan (field = x, y, non-finite; err:viewport.invalid_input for radius_pt outside its range)". The section 4 error table says err:viewport.invalid_input is raised for "A hit-test radius outside [0, 32] or a non-finite input". The same failure, a non-finite x or y, maps to two different codes.
+  severity: medium
+  subsystem: UI
+  required_resolution: Assign non-finite hit-test coordinates to one code and name it in both places. Make the ViewportError::InvalidInput comment in section 1 agree with that choice.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/commands.md: qry:viewport.hit_test returns only err:viewport.invalid_input (non-finite x, y or radius_pt, or radius_pt outside [0, 32]); err:viewport.invalid_pan is limited to cmd:viewport.pan and qry:viewport.pixel_at; error table reworded; new AC-UI-519.3 and TEST-UI-665."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-593
+  documents: [accessibility/keyboard-focus.md, interactions/state-machines.md]
+  description: |-
+    Keyboard modality is boundary state in a rule that forbids boundary state. accessibility/keyboard-focus.md section 5: "The ring is shown exactly when keyboard modality is set (UiTransient::keyboard_modality) ... Keyboard modality is boundary state of ADR-0956 and is not a UiState field." state-machines.md section 1.3 (repeating rulings-r1 R11.1) says "the boundary keeps only raw platform handles ... never a gesture state". rulings-r1 R1.2 makes the view functions pure functions of AppState. A focus-ring decision that reads boundary state cannot be computed from AppState, so the focus-ring tests (TEST-UI-637, AC-UI-601.2) cannot set modality without the boundary.
+  severity: medium
+  subsystem: UI
+  required_resolution: Make keyboard modality a UiState field, cite rulings-r1 R1.2 and R11.1, and remove the UiTransient reference from keyboard-focus section 5.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "accessibility/keyboard-focus.md section 5: keyboard modality is the field UiState.keyboard_modality (session-only), UiTransient reference removed, rulings-r1 R1.2 and R11.1 cited; new AC-UI-604.3 (TEST-UI-614). The shell and design-system files that still say UiTransient::keyboard_modality are routed as DEF-UI-R7-940 and DEF-UI-R7-941."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-594
+  documents: [viewport/manipulation.md]
+  description: |-
+    The compare blend is specified as an integer rule over a real-valued weight. viewport/manipulation.md section 6.1: "Blend: out = round_half_even((1 - alpha) * right + alpha * left) on each encoded 8-bit channel. The GPU and the canonical path evaluate this one integer rule (ADR-0016)." CompareState.alpha is an f64 in [0.0, 1.0] (section 6). A real-valued alpha is not an integer rule, and ADR-0016 requires every post-boundary operation to be integer arithmetic with 32-bit intermediates. No quantisation of alpha is stated.
+  severity: medium
+  subsystem: UI
+  required_resolution: Quantise alpha to an integer weight at the command boundary, state the weight range and the 32-bit intermediate bound, and cite ADR-0016. Alternatively state that compare is canonical CPU only and remove the claim that the GPU evaluates the same rule.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 6.1: CompareState carries alpha_256 (0 to 256); one integer blend rule with every intermediate at most 65280 and round-half-even on the low 8 bits; the real alpha is quantised once at the command boundary; split column integer; viewport/commands.md compare_set note; new AC-UI-518.3 and TEST-UI-658."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-595
+  documents: [viewport/requirements.md, viewport/overlays-inspection.md]
+  description: |-
+    REQ-UI-510 has no acceptance criterion for the geometry or skeleton overlays. Its statement says "Overlays for geometry, skeleton, colliders and forces draw from domain and sandbox values by the formulas of overlays-inspection.md section 6". Its acceptance criteria cover only the force arrow length (AC-UI-510.1), collider states (AC-UI-510.2) and sockets, contacts, constraints, anchors and displacement (AC-UI-510.3). No criterion checks GeometryEdges, GeometryVertices, GeometryNormals or the Skeleton overlay (bone lines, the alternating colour and dash, and the joint-limit arcs of section 6.2). Brief section 14 lists "Geometry overlays" and "Skeleton overlays" as required viewport features.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add acceptance criteria with a verification method for the geometry edge colour rule of section 6.1, the vertex and normal visibility rules, and the bone and joint-limit drawing rules of section 6.2, and link them to tests.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/requirements.md new AC-UI-510.4 (edge colour rule and cache key), AC-UI-510.5 (vertex and normal visibility) and AC-UI-510.6 (bone and joint-limit drawing); viewport/tests.md TEST-UI-655, 656 and 657; viewport/overlays-inspection.md section 6.1 states the normal end dot."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-596
+  documents: [viewport/overlays-inspection.md, rigging/data-structures.md]
+  description: |-
+    The ball joint-limit outline names a variant and fields that RIG does not define. viewport/overlays-inspection.md section 6.2: "Ball limits (JointLimit::Swing with a twist range, ADR-0552): ... an ellipse with semi-axes 24 * tan(swing_x) and 24 * tan(swing_y)". rigging/data-structures.md line 198 defines the ball variant as Ball { swing_y, swing_z, twist_min, twist_max }, and line 48 bounds RIG_SWING_MAX = 1.5. There is no JointLimit::Swing variant and no swing_x field. The text also does not say which view axis each semi-axis follows.
+  severity: medium
+  subsystem: UI
+  required_resolution: Rename the variant to JointLimit::Ball with the fields swing_y and swing_z, and state which semi-axis is drawn along which view axis in each orthographic and perspective view.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/overlays-inspection.md section 6.2: the ball limit is JointLimit::Ball { swing_y, swing_z, twist_min, twist_max } of rigging/data-structures.md section 3.2, drawn as an ellipse with conjugate semi-diameters 24 tan(swing_y) p(Y_b) and 24 tan(swing_z) p(Z_b) in logical points, with the twist arc; AC-UI-510.6 checks it (TEST-UI-657)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-597
+  documents: [viewport/manipulation.md, viewport/state.md, interactions/input-mapping.md, interactions/_interfaces.md, accessibility/_interfaces.md, accessibility/index.md]
+  description: |-
+    Several cross-references point at sections that do not exist or do not say what is cited. viewport/manipulation.md section 4.2 cites "ui-scaling.md section 7.2" for the UI scale factor, and ui-scaling.md has sections 1 to 6 only. interactions/input-mapping.md section 4.2 (G-21) cites viewport/state.md section 3.6 for the pinch rule, but state.md section 3.6 is "Zoom errors". viewport/state.md section 4.2 cites input-mapping.md section 3.3 for arrow-key pan, but section 3.3 is "Zoom by drag". accessibility/_interfaces.md and accessibility/index.md cite the keyboard reach guarantee at keyboard-focus.md section 7, and that file has sections 1 to 6 only. interactions/_interfaces.md cites the F8 shell focus rule at keyboard-focus.md section 4, and section 4 does not mention F8. The reach guarantee and the F8 binding are therefore specified nowhere.
+  severity: medium
+  subsystem: UI
+  required_resolution: Write the missing material (the keyboard reach guarantee, the F8 canvas-cursor binding, and the UI scale factor formula) in the cited file, or repoint each reference to the text that defines it.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "Written or repointed: accessibility/ui-scaling.md gains scale_factor(UiScale); accessibility/keyboard-focus.md gains section 4.4 (F8) and section 6 (keyboard reach guarantee) and new AC-UI-601.3; viewport/manipulation.md cites ui-scaling.md section 1; interactions/input-mapping.md G-21 cites viewport/state.md section 3.2; accessibility/_interfaces.md and index.md cite keyboard-focus.md sections 3.1, 4.4 and 6 and platforms/browser-host.md section 9.1; interactions/_interfaces.md cites keyboard-focus.md section 4.4."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-598
+  documents: [accessibility/screen-readers.md, viewport/_interfaces.md, accessibility/_interfaces.md, accessibility/index.md]
+  description: |-
+    CanvasDescription is provided but never defined. accessibility/_interfaces.md Provides lists "CanvasDescription (screen-readers.md section 2.1)" for the UI shell and PLAT (AccessKit node), and viewport/_interfaces.md Provides repeats it. accessibility/index.md cites "screen-readers.md section 2" for it. No file defines type:CanvasDescription, and screen-readers.md has no section 2.1. Section 2 is a roles table, and the canvas name "Canvas: <sprite name>, <w> by <h> pixels" appears only as table text.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define type:CanvasDescription with its fields (sprite name, width and height in canonical pixels, cursor state) in a heading in screen-readers.md section 2.1, and make the Provides rows cite that heading.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "accessibility/screen-readers.md section 2.1 defines type:CanvasDescription and canvas_description(); new AC-UI-602.4 (TEST-UI-643) and AC-UI-602.5 (TEST-UI-644); accessibility/_interfaces.md and viewport/_interfaces.md list it."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-599
+  documents: [interactions/requirements.md, accessibility/requirements.md, traceability/identifiers.md]
+  description: |-
+    Several tests verify a requirement rather than an acceptance criterion. traceability/identifiers.md section 4 requires a TEST's "Verifies" field to name one or more AC-... or INV-... identifiers. These tests name a REQ instead: TEST-UI-629, TEST-UI-630 and TEST-UI-632 ("Verifies: REQ-UI-559", interactions/requirements.md), TEST-UI-636 ("REQ-UI-600"), TEST-UI-637 ("REQ-UI-609") and TEST-UI-643 and TEST-UI-644 ("REQ-UI-602", accessibility/requirements.md). The generated index therefore cannot show which acceptance criteria of REQ-UI-559, REQ-UI-600, REQ-UI-602 and REQ-UI-609 these tests check.
+  severity: medium
+  subsystem: UI
+  required_resolution: Change each "Verifies" field to the AC or INV identifiers the test checks, and split a test that checks several criteria into one entry per criterion.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "Verifies fields changed to AC identifiers: TEST-UI-629 (new AC-UI-559.8), TEST-UI-630 (AC-UI-559.5), TEST-UI-632 (AC-UI-559.6), TEST-UI-635 (AC-UI-559.7), TEST-UI-636 (AC-UI-601.3), TEST-UI-637 (AC-UI-609.1), TEST-UI-643 (AC-UI-602.4), TEST-UI-644 (AC-UI-602.5), TEST-UI-552 (AC-UI-511.6); new criteria added where none existed."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-600
+  documents: [accessibility/keyboard-focus.md, application-shell/types.md, viewport/state.md, accessibility/requirements.md]
+  description: |-
+    The canvas cursor is stored in two units with no conversion rule. accessibility/keyboard-focus.md section 3.1 and application-shell/types.md line 76 define CanvasCursor { x: f64, y: f64 } "in logical points inside the canvas". viewport/state.md section 7.1 takes the probe source as "the cursor's raster position", and section 8 defines ViewportWarning::CursorAt { x: i32, y: i32 }. accessibility/requirements.md REQ-UI-608 requires "0 <= x < width and 0 <= y < height" for canonical sizes. No text converts logical points to a raster index (for example floor of the offset divided by z, or a centre-relative rule).
+  severity: medium
+  subsystem: UI
+  required_resolution: Store the cursor in raster coordinates (i32), or state the exact conversion from logical points, including rounding and the canvas centre it is measured from. State the unit used by REQ-UI-608.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "accessibility/keyboard-focus.md section 3.1 defines cursor_raster() and cursor_point() (the cursor stands on the centre of one canonical pixel; clamp on raster indices; zoom and pan keep the pixel), F8 centre pixel; viewport/state.md section 7.1 and ViewportWarning::CursorAt use the raster index; AC-UI-608.1 reworded, new AC-UI-608.2 (TEST-UI-627)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-601
+  documents: [viewport/index.md, architecture/contracts.md]
+  description: |-
+    The viewport depends on a REN light namespace that does not exist. viewport/index.md section 5 lists the REN dependencies as "camera.*, light.*, render.*". architecture/contracts.md section 9.1 gives REN the namespaces render and camera, and says "no light namespace: lights are art direction and scene objects, rulings-r1 R9.1".
+  severity: medium
+  subsystem: UI
+  required_resolution: Remove light.* from the REN dependency row. Name the key light command as cmd:artdir.set_light (CI-UI-14) and the point and spot light command as scene.object_update.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/index.md section 5 removes light.* from the REN dependencies and points to ART cmd:artdir.set_light and ENV scene.object_update, matching contracts.md section 9.1 and rulings-r1 R9.1."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-602
+  documents: [accessibility/colour-blind.md, viewport/overlays-inspection.md]
+  description: |-
+    The separation test cannot compute a colour for two categories. accessibility/colour-blind.md section 6.3 says "The colour of a category is its base colour of section 2.2", and a failing pair includes "equal colours before simulation (d = 0)". Section 2.2 lists "SelectionOutline (pixel and object) | #000000 and #FFFFFF two-pass", which has two colours, and "Compare unchanged | right revision at 25 percent opacity over #B0B0B0", which has no fixed colour. TEST-UI-621 therefore has no single value to simulate for these categories, and AC-UI-605.1 (zero failing pairs in each of the twelve sets) is undefined for every set that contains them.
+  severity: medium
+  subsystem: UI
+  required_resolution: Give each of these two categories one test colour in section 2.2, and state how the two-pass outline and the opacity-composited unchanged pixels are represented in the test table.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "accessibility/colour-blind.md section 6.3 states the test representation: SelectionOutline is two entries (#000000 and #FFFFFF) that must both pass; Compare unchanged is the composite of the stated 25 percent opacity over #B0B0B0 in linear light; geometry overlays and handle classes have cue rows in section 7 and no pair-test row."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-603
+  documents: [viewport/manipulation.md, physics/commands.md]
+  description: |-
+    The at_step field of the sandbox commands has no defined writer. viewport/manipulation.md section 1: "Every sim.* command of section 3 carries at_step, set to the sandbox's current state.step read at the transition (physics/sandbox-control.md section 3)." physics/commands.md gives cmd:sim.drag_attachment, cmd:sim.drag_release, cmd:sim.apply_impulse and cmd:sim.move_collider the error "err:sim.input_out_of_range (at_step not the next step)". The viewport builds each command before the transition, and the text does not say whether the core fills at_step or the boundary supplies it, nor whether state.step is the same value as the next step.
+  severity: medium
+  subsystem: UI
+  required_resolution: State whether the transition fills at_step, in which case remove it from the viewport payloads, or name the query the viewport uses to read the next step. Define "next step" in terms of state.step in one place. Test the streamed body drag against this rule.
+  raised_by: final-r7-ui-viewport
+  status: open
+  confirm_note: "Reopened. The text is internally contradictory: it says the transition that builds and applies the command sets at_step, and also that the core does not fill the field. Which party writes at_step, and how a pure view function builds a command inside a transition, is not stated once. Restate it as one rule (the command carries at_step filled by the runtime or the transition, not both)."
+  resolution_evidence: "viewport/manipulation.md section 1: the viewport writes at_step as state.step read from qry:sim.state in the same call that builds and applies the command (PHY accepts at_step == state.step); AC-UI-512.1 and TEST-UI-530 reworded; viewport/_interfaces.md consumes qry:sim.state."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: ""
+
+- id: DEF-UI-R7-604
+  documents: [viewport/manipulation.md]
+  description: |-
+    The joint-limit preview names a query that is not defined. viewport/manipulation.md section 2.1: "If the limit clamps the value, the preview shows the clamped pose (the query result), and the release command carries the clamped value the RIG query returns." No query name or signature is given. rigging/commands.md defines qry:pose.limit_status, which returns violation flags and not a clamped rotation.
+  severity: low
+  subsystem: UI
+  required_resolution: Name the RIG query that returns the clamped rotation, with its parameters and result type, or state that the transition applies JointLimit and name the function that does so.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 2.1: the viewport calls qry:rig.evaluate { asset, node, pose } and uses Evaluation.pose.bones[bone].rotation for the preview and the commit; qry:pose.limit_status only flags violated limits; pose.set_bone payload includes document; new AC-UI-511.5 (TEST-UI-666); viewport/_interfaces.md consumes qry:rig.evaluate and qry:pose.session."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-605
+  documents: [viewport/_interfaces.md, interactions/requirements.md, interactions/input-mapping.md]
+  description: |-
+    The eraser field name in the viewport contract issues is stale. viewport/_interfaces.md CI-UI-02: "PLAT must add barrel_or_eraser to PointerSample". rulings-r1 R5.5, interactions/input-mapping.md section 2.3 and REQ-UI-552 use PointerSample.eraser: bool.
+  severity: low
+  subsystem: UI
+  required_resolution: "Replace the field name in CI-UI-02 with eraser of type bool, as rulings-r1 R5.5 states, and mark the issue closed."
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/_interfaces.md CI-UI-02 closed: PointerSample.eraser: bool (rulings-r1 R5.5); barrel_or_eraser withdrawn."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-606
+  documents: [accessibility/requirements.md, accessibility/screen-readers.md]
+  description: |-
+    The Linux screen-reader declaration has no acceptance criterion. accessibility/requirements.md REQ-UI-602 states "Linux is exposed through AT-SPI and declared degraded until verified." Its criteria cover Windows (AC-UI-602.1) and macOS (AC-UI-602.2). AC-UI-603.2 covers the browser. No criterion checks the Linux capability state or its message.
+  severity: low
+  subsystem: UI
+  required_resolution: Add an acceptance criterion, with a unit test, that the Linux capability report lists CAP-PLAT-SCREEN-READER as Degraded with the message of screen-readers.md section 4.2.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "accessibility/requirements.md new AC-UI-603.3 (Linux capability report lists CAP-PLAT-SCREEN-READER Degraded with the message of screen-readers.md section 4.2) and TEST-UI-669; screen-readers.md section 4.2 cites it."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-607
+  documents: [viewport/requirements.md, viewport/state.md]
+  description: |-
+    The perspective validation criterion omits the yaw bound. AC-UI-504.2: "validate accepts exactly the values with distance in [0.05, 1000], fov_y_deg in [10, 90] and pitch in [-pi/2 + 0.01, pi/2 - 0.01]". viewport/state.md section 5 says PerspectiveInspect::validate also refuses any yaw outside (-pi, pi] with err:viewport.perspective_invalid. A yaw of 4 radians passes the criterion as written and is refused by validate.
+  severity: low
+  subsystem: UI
+  required_resolution: Add the yaw condition in (-pi, pi] to AC-UI-504.2.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/requirements.md AC-UI-504.2 states the yaw bound (-pi, pi] and refuses any other finite value with err:viewport.perspective_invalid, with the yaw 4 example (TEST-UI-543 unchanged)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R7-608
+  documents: [viewport/manipulation.md]
+  description: |-
+    The pixel-selection gizmo modes are both hidden and shown disabled. viewport/manipulation.md section 4.1: "Rotate and Scale are hidden for PixelSelection targets because no rotate or scale command exists ... the gizmo mode keys and the toolbar show them disabled with the reason Pixel selection: translate only."
+  severity: low
+  subsystem: UI
+  required_resolution: Choose one presentation (hidden or disabled with a reason) and state it once in section 4.1.
+  raised_by: final-r7-ui-viewport
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 4.1: for a PixelSelection target Rotate and Scale are shown disabled with the reason Pixel selection: translate only, in the mode keys and the toolbar; no handle of those modes is drawn; they are not hidden."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R1-504
+  status: resolved
+  resolution_evidence: "accessibility/colour-blind.md: the palette and the two-class rule of ADR-0019 stand, the section 6.3 representation of the two-colour categories is stated (DEF-UI-R7-602), section 7 cue rows are complete (DEF-UI-R7-586). The ADR-0981 and ADR-0996 pointer notes are outside the UI write set and are already raised as DEF-UI-R7-707 (resolutions/r7-arch.yaml)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R1-516
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md: the transition table is total over 7 states by 13 events with rows 47 to 56; the pair (KeyboardArmed, Tick) has row 25 and its complement row 53; Pressed with FocusLost and CaptureLost has rows 10 and 11; storage in UiState.interaction follows rulings-r1 R11.1 (section 1.3); the Panel variant is defined once (DEF-UI-R7-581)."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R5-392
+  status: resolved
+  resolution_evidence: "The viewport side is complete (viewport/commands.md section 2.2 states the document field of every render and camera command). The panel side, frontend/panels/render-bindings.md, is outside this fixer's write set; it stays routed as DEF-UI-R6-675 (owned by the panels fixer), which carries the required document field per control. No separate new entry is needed."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R6-630
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md section 1.2 defines Panel { gesture: PanelGesture } and section 1.3 states one gesture at a time cleared to Idle by Escape or capture lost; viewport/_interfaces.md and interactions/_interfaces.md name PanelGesture. The shell files that cite the single definition are routed as DEF-UI-R7-943."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+
+- id: DEF-UI-R6-633
+  status: open
+  confirm_note: "Reopened. The viewport side is fixed (viewport/state.md section 3.7 uses UiState.viewports ViewportState.ease), but the defect named components/index.md, controls.md and numeric-and-curves.md, and those files still place gesture state in UiTransient (components/index.md lines 202 and 246, controls.md line 348, numeric-and-curves.md line 93). The routing to DEF-UI-R7-942 (open) leaves the defect in place."
+  resolution_evidence: "viewport/state.md places the view ease in UiState.viewports (ViewportState.ease, DEF-UI-R7-583) and states that the boundary keeps no gesture or ease state. The files frontend/components/index.md, controls.md and numeric-and-curves.md are outside this fixer's write set; the UiTransient gesture wording there is routed as DEF-UI-R7-942."
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: ""
+
+- id: DEF-UI-R7-940
+  documents: [application-shell/types.md, application-shell/view-models.md, application-shell/focus-and-keyboard.md, frontend/index.md, decisions/ADR-0959.md]
+  description: |-
+    accessibility/keyboard-focus.md section 5 now makes keyboard modality the field UiState.keyboard_modality: bool (session-only, default false). application-shell/view-models.md line 155 places keyboard_modality in UiTransient, focus-and-keyboard.md line 156 reads UiTransient::keyboard_modality, frontend/index.md line 49 lists it as boundary state, and ADR-0959 item 4 cites it, which rulings-r1 R1.2 and R11.1 do not allow for a value that a pure view function reads.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add keyboard_modality: bool to UiState in application-shell/types.md, remove it from UiTransient in view-models.md section 6, make the focus-ring rule of focus-and-keyboard.md section 7 write UiState.keyboard_modality, and correct the sentence in frontend/index.md. ADR-0959 item 4 needs a pointer note in a principal-range record.'
+  raised_by: fixer-r7-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-941
+  documents: [design-system/color.md, design-system/tokens.md, design-system/_interfaces.md]
+  description: |-
+    The focus ring rule of the design system names UiTransient::keyboard_modality (color.md line 259, tokens.md line 449, _interfaces.md line 24). accessibility/keyboard-focus.md section 5 now defines it as UiState.keyboard_modality (DEF-UI-R7-940).
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace UiTransient::keyboard_modality by UiState.keyboard_modality in the three design-system files.
+  raised_by: fixer-r7-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-942
+  documents: [components/index.md, components/controls.md, components/numeric-and-curves.md]
+  description: |-
+    These files place the colour square drag and the numeric field scrub (UiTransient::Gesture, numeric-and-curves.md line 93) in the boundary, which rulings-r1 R11.1 supersedes. viewport/state.md section 3.7 now places the view ease in UiState.viewports (ViewportState.ease) and the viewport gestures in UiState.interaction.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace the UiTransient gesture wording by UiState.interaction (PanelGesture::FieldScrub of application-shell/view-models.md section 6) in the three components files.
+  raised_by: fixer-r7-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-943
+  documents: [application-shell/types.md, application-shell/view-models.md]
+  description: |-
+    interactions/state-machines.md section 1.2 now defines InteractionState once with the Panel { gesture: PanelGesture } variant (7 states by 13 events). application-shell/types.md line 68 still says gestures are held as UiTransient::Gesture, and view-models.md section 6 describes the Panel variant as defined there.
+  severity: medium
+  subsystem: UI
+  required_resolution: Make types.md and view-models.md cite interactions/state-machines.md section 1.2 as the single definition of InteractionState and remove the UiTransient::Gesture wording of types.md line 68.
+  raised_by: fixer-r7-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

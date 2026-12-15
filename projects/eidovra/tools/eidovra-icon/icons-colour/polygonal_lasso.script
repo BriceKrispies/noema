@@ -1,0 +1,41 @@
+size 16 16
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+# polygonal lasso: a dashed irregular polygon with straight edges and the lasso's rope tail
+swatch 3
+pencil 8 11
+pencil 9 12
+pencil 10 13
+swatch 6
+pencil 8 3
+pencil 9 3
+pencil 5 4
+pencil 12 4
+pencil 4 5
+pencil 13 5
+pencil 3 8
+pencil 13 8
+pencil 6 9
+pencil 13 9
+pencil 7 10
+pencil 10 10
+pencil 11 10
+swatch 1
+pencil 6 3
+pencil 7 3
+pencil 10 3
+pencil 11 3
+pencil 3 6
+pencil 13 6
+pencil 2 7
+pencil 13 7
+pencil 4 8
+pencil 5 8
+pencil 8 10
+pencil 9 10
+pencil 12 10
+pencil 13 10

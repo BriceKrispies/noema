@@ -1,0 +1,74 @@
+- id: DEF-EDIT-R3-120
+  status: resolved
+  resolution_evidence: "editor/non-destructive/_interfaces.md row ARCH-1 now names the registered step edit.reconcile (ARCH transition.md section 2.5, ADR-0127), states that it runs inside the command's own transition in DryRun, Execute and replay, orders it after the command's stored changes and the RAS-2 remap call and before the result is returned, and keeps edit_reconcile (reconciliation.md section 1) as the EDIT provider. Resolves DEF-ARCH-R2-109 and DEF-EDIT-R3-120."
+  resolved_by: conv-r4-edit
+  reviewed_by: confirm-r4-edit
+- id: DEF-EDIT-R3-220
+  status: resolved
+  resolution_evidence: "editor/non-destructive/bake.md section 4.1 (Transform storage) now defines None from decompose_exact as the outcome of GEO's procedure under type:Affine3 (REQ-GEO-007) finding no Transform whose from_transform equals M bit for bit, which does not prove that no such Transform exists; the bake then stores NodeTransform::Affine(M), so the result stays exact. Matches geometry/vectors-transform.md REQ-GEO-007."
+  resolved_by: conv-r4-edit
+  reviewed_by: confirm-r4-edit
+- id: DEF-EDIT-R3-240
+  status: resolved
+  resolution_evidence: "editor/non-destructive/errors.md row err:override.palette_remap_invalid: the caller cell names remap_pixel_payloads inside the transaction of each RAS cmd:palette.* command that returns a PaletteIndexMap (add, remove, move, resize, sort, import; raster/palette.md section 8.4; _interfaces.md RAS-2), and states that ART commands never call it (ART-1). Trigger and details cells unchanged."
+  resolved_by: conv-r4-edit
+  reviewed_by: confirm-r4-edit
+- id: DEF-EDIT-R3-260
+  status: resolved
+  resolution_evidence: "editor/non-destructive/_interfaces.md rows REN-1, REN-2 and REN-3 are recorded as satisfied by REN with identifiers and sections: REN-1 rendering/camera.md section 5 type:RenderBinding (detached_frames) and composition.md REQ-REN-017; REN-2 pipeline.md RenderRequest.overrides, composition.md section 2.5 and REQ-REN-016; REN-3 camera.md section 5.3 inputs of view_hash and ViewState fields view_width, view_height, frame_count. editor/non-destructive/model.md section 9.1 now states that a Scene source's scene id and band selection are in view_hash, and that clip time and scene time are not. editor/non-destructive/reconciliation.md section 2 (Pixel payload paragraph) aligned to the same rule. camera.md section 5.3 already lists the Scene identity."
+  resolved_by: conv-r4-edit
+  reviewed_by: confirm-r4-edit
+- id: DEF-SCN-R3-879
+  status: open
+  resolution_evidence: "EDIT side made correct: editor/non-destructive/reconciliation.md new section 2.2 (Part lineage across regeneration) states that a generated part keeps its PartId while its part key is kept (synthesis/requirements-runtime.md AC-SYN-017.1), that a kind-only extremity change such as Paw to Hoof keeps the PartId and yields no conflict unless SurfaceKind changes, that PartRemoved arises only when a part key is removed, and that a scenario testing REQ-SCN-105 needs a regeneration that removes a part key the painted layer names, with its expected list computed from the two inspect results. The scenario text (step 16 change set, step 17 wording, step 18 expected list) is an SCN file and is raised as DEF-SCN-R4-511."
+  resolved_by: conv-r4-edit
+  reviewed_by: ""
+  confirm_note: "Reopened: the EDIT side (reconciliation.md section 2.2) is correct, but the SCN defect is not gone. SCN-01-creature-synthesis-2.md step 16 still changes only body_length_m and foot_kind, which keeps every part key, so step 18 expects an empty list and steps 19 and 20 are vacuous; REQ-SCN-105 is untested. Step 17 now states the segment keys equal those of step 9, so that part is fixed. Still missing: a step 16 change that removes a part key the painted layer names (or an explicit empty expected list for step 18 with steps 19 and 20 removed from REQ-SCN-105), and step 18 stated as the anchors whose part key is in the step 9 result and absent from the step 17 result. Tracked by DEF-SCN-R4-511."
+- id: DEF-SCN-R3-890
+  status: open
+  resolution_evidence: "EDIT side made correct: editor/non-destructive/model.md section 6 (EditAnchor) states that part is the PartId of the part in the node's mesh, that for a generated node its identity follows its part key (reconciliation.md section 2.2), that the value is read from the SYN query named by DEF-SYN-R4-510, and that a part absent from the node is refused with err:override.anchor_unresolved (overrides-commands.md section 3, step 3). Concrete values, the derived node ids in step 9 outputs, and the SCN-02 step 15 sentence are SCN and SYN work, raised as DEF-SCN-R4-511, DEF-SCN-R4-512 and DEF-SYN-R4-510."
+  resolved_by: conv-r4-edit
+  reviewed_by: ""
+  confirm_note: "Reopened: the EDIT side (model.md section 6, reconciliation.md section 2.2) is correct, but the SCN placeholders are still in place. SCN-01-creature-synthesis.md step 14 still reads '<PartId of trunk>', '<derived id of trunk>' and '<PartId of that foot>', and the second entry has no concrete values; step 9 still does not list the derived node ids as outputs. The query that returns PartId and derived ids is not named, because DEF-SYN-R4-510 is open. Tracked by DEF-SCN-R4-511 and DEF-SYN-R4-510."
+- id: DEF-SYN-R4-510
+  documents:
+  - synthesis/requirements-runtime.md
+  - editor/non-destructive/model.md
+  - editor/non-destructive/reconciliation.md
+  - reference-scenarios/SCN-01-creature-synthesis.md
+  description: EDIT's EditAnchor::Surface requires the PartId (GEO) of a part of a generated node, and reconciliation.md section 2.2 relies on the part's identity following its part key. No SYN document states the mapping from a generated part key to a PartId, and no query returns the PartId, SurfaceKind and derived node id of each part of a generated node. An author therefore cannot obtain the anchor values that SCN-01 step 14 needs, and the scenario's placeholders cannot be replaced with concrete values.
+  severity: high
+  subsystem: SYN
+  required_resolution: Define the deterministic mapping from a generated part key (with its ordinal, where relevant) to PartId, state that it is stable under the identity invariance of AC-SYN-017.1, and name the query that returns, for each generated node of an instance, its derived node id, part key, PartId and SurfaceKind. Add an acceptance criterion for the mapping, and name that query in the reference-scenario step that reads it.
+  raised_by: conv-r4-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-511
+  documents:
+  - reference-scenarios/SCN-01-creature-synthesis.md
+  - reference-scenarios/SCN-01-creature-synthesis-2.md
+  - reference-scenarios/SCN-01-creature-synthesis-3.md
+  - editor/non-destructive/reconciliation.md
+  description: "SCN-01 step 14 still uses placeholders (the trunk PartId and the derived id of the trunk, and a second entry with no part), and step 9 does not list the derived node ids its failure text relies on. Step 16 changes only body_length_m and foot_kind, which keeps every part key, so step 18 must be empty by reconciliation.md section 2.2, and steps 19 and 20 are vacuous. REQ-SCN-105 and AC-SCN-105.1 and AC-SCN-105.2 are therefore untested. Step 17 must name the segment keys unchanged across Paw and Hoof."
+  severity: high
+  subsystem: SCN
+  required_resolution: "In step 9 list the derived node ids as outputs. In step 14 give concrete values for both entries (trunk PartId, hind right foot PartId, derived node ids), read from the query named by DEF-SYN-R4-510. In step 16 change a set of part keys the colour layer names (for example a family change that drops a leg part), or state the empty expected list of step 18 and remove steps 19 and 20 from REQ-SCN-105. In step 18 state the expected list as the anchors whose part key is in the step 9 inspect result and absent from the step 17 result, computed from those two results."
+  raised_by: conv-r4-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-512
+  documents:
+  - reference-scenarios/SCN-02-interactive-vegetation-3.md
+  description: Step 15 of SCN-02-interactive-vegetation-3.md still says that the trees and the bush are particle chains and bodies, which contradicts the derivation in the same file (one body, the character only; the tree and the bush are beam chains). Raised by review-r3-scn-01 inside DEF-SCN-R3-890 and not yet corrected.
+  severity: medium
+  subsystem: SCN
+  required_resolution: Correct the sentence of step 15 to match the derivation in SCN-02-interactive-vegetation-3.md (bodies = 1, the character only; tree and bush are beam chains), so that the step and its derivation state the same counts.
+  raised_by: conv-r4-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

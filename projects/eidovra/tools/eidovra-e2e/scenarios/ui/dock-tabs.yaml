@@ -1,0 +1,33 @@
+id: dock-tabs
+title: Click the second tab of each dock group with two tabs, and the group shows that tab and its panel
+primary: [cap:prd.070]
+driver: intent
+needs: ["@**/tab[label='Tilesets']", "@**/tab[label='Selection properties']"]
+screen: 1920x1080
+seed: 122
+start: startup
+intent: |
+  # Palettes | Tilesets, Properties | Selection properties: the second tab of each group with two tabs (Brushes, Viewport and Timeline are single-tab groups)
+  click @**/tab[label='Tilesets']
+  click @**/tab[label='Selection properties']
+checks:
+  - id: tilesets-tab
+    kind: view
+    proves: [cap:prd.070]
+    because: the click on the Tilesets tab made it the active tab of the left top group, which shows the Tilesets panel in place of the palettes
+    assert:
+      - selected: "@**/tab[label='Tilesets']"
+      - unselected: "@**/tab[label='Palettes']"
+      - text: "Tilesets"
+  - id: selection-properties-tab
+    kind: view
+    proves: [cap:prd.070]
+    because: the click on the Selection properties tab made it the active tab of the right group
+    assert:
+      - selected: "@**/tab[label='Selection properties']"
+      - unselected: "@**/tab[label='Properties']"
+      - text: "Selection properties"
+mutants:
+  - {id: no-gesture, delete: [2, 3], fails: [tilesets-tab, selection-properties-tab]}
+  - {id: no-tilesets-click, delete: [2], fails: [tilesets-tab]}
+  - {id: no-selection-properties-click, delete: [3], fails: [selection-properties-tab]}

@@ -1,0 +1,45 @@
+- id: DEF-GRM-R7-842
+  documents: [synthesis/grammars/flora-env/05-terrain-water.md, synthesis/grammars/flora-env/_interfaces.md]
+  status: resolved
+  resolution_evidence: >-
+    synthesis/grammars/flora-env/05-terrain-water.md: section 2.3 now defines the outline grid side as max(width, depth) of
+    Aabb2::from_points(ring) with cell_m = side / 64 and the minimum corner as its origin; section 2.6 places the surface part
+    at the object-space origin of section 2.8 (identity transform for a basin, (min x, 0, min z) for an outline); new section
+    2.8 declares the origin rule that environments/interaction-physics.md section 5 reads, as a table over WaterSource
+    (Basin { grid } origin (0, 0) with grid.cell_m and (grid.size, grid.size); Outline { ring, floor_m } origin
+    Aabb2::from_points(ring).min with side / 64 and (65, 65)), because HeightGrid has no origin field.
+    synthesis/grammars/flora-env/_interfaces.md Provides: new row accepting the ENV uses of TerrainFormationPlan.grid_exponent,
+    TerrainFormationPlan.extent_m, WaterBodyPlan.level_m, WaterSource::Basin { grid } and WaterSource::Outline { ring, floor_m },
+    and naming 05 section 2.8 as the origin declaration.
+  resolved_by: conv-r8-grm-flora
+  reviewed_by: confirm-r8-grm-flora
+- id: DEF-GRM-R7-851
+  documents: [synthesis/grammars/flora-env/08-physics-wind.md]
+  status: resolved
+  resolution_evidence: >-
+    synthesis/grammars/flora-env/08-physics-wind.md section 9a (paragraph on the kind reported for a chain output): the citation
+    of the PHY chain expansion order changed from physics/bodies.md section 2 to physics/bodies.md section 3 (the compile table
+    of section 3, which lists Distance per segment, Bending per interior particle triple and Anchor if Pinned).
+  resolved_by: conv-r8-grm-flora
+  reviewed_by: confirm-r8-grm-flora
+- id: DEF-ENV-R8-375
+  documents: [environments/interaction-physics.md, physics/forces-fields.md, synthesis/grammars/flora-env/05-terrain-water.md]
+  description: >-
+    ENV section 5 maps the GRM water surface grid to PHY DisplacementFieldSpec with dims = (grid.size, grid.size) for a basin
+    and (65, 65) for an outline, where GRM's size is a sample count (samples per side, 2^k + 1 and 65). PHY's
+    forces-fields.md section 5 defines dims as "cells along X and Z" and origin as "the corner of cell (0, 0)", and does not
+    say whether a cell value sits at a corner sample or a cell centre. With dims equal to the sample count, a basin covers
+    size * cell_m metres while GRM's grid spans (size - 1) * cell_m, and an outline covers 65 * side / 64 metres, so the
+    mapping is ambiguous by one cell row and column unless the convention is stated.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    ENV states the sample-to-cell convention in interaction-physics.md section 5 (dims = grid.size - 1 cells with corner samples,
+    or dims = grid.size with the samples at cell corners), and PHY states in forces-fields.md section 5 which of cell corners or
+    cell centres its values sit at, so that the water field covers exactly the grid's extent. GRM's grid (05 section 2.8) stays as
+    written; the change is in ENV and PHY.
+  raised_by: conv-r8-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,58 @@
+- id: DEF-PER-R4-870
+  status: resolved
+  resolution_evidence: "persistence/commands-project-document.md cmd:document.close Result: the ClosedDocumentRecord append and the move of the UndoCursor into closed_undo happen only when files.closed_retention_min is above 0; with 0 no record is appended, the cursor is dropped and no closed_undo entry exists, matching closed-documents.md section 1 rule 1, ADR-0874 and AC-PER-121.1."
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-UI-R1-625
+  status: open
+  resolution_evidence: "persistence/commands-project-document.md, 'Shell close paths' paragraph after cmd:project.close: the two paths (refusal without confirmed, discard with confirmed true after the dialog) now bind every panel and menu that closes one document, name Project Explorer Close and Discard, and forbid a force field; REQ-PER-056 and AC-PER-056.1 already carry no force text. The remaining contradiction is in frontend/panels/project-explorer.md, raised as DEF-UI-R6-570."
+  resolved_by: conv-r6-per
+  reviewed_by: ""
+  confirm_note: "Still missing: frontend/panels/project-explorer.md still issues cmd:document.close with a force field (line 50 Context > Close { document, force }, line 140 Discard { document, force: true }, line 139 Save force: false, criterion line 149). That is the force-close path the deficiency describes. Open as DEF-UI-R6-570. The persistence side and window-and-chrome.md section 2.2 are fixed."
+- id: DEF-PER-R5-841
+  status: resolved
+  resolution_evidence: "persistence/tests.md: new TEST-PER-121 (verifies AC-PER-116.1), TEST-PER-122 (AC-PER-117.1), TEST-PER-123 (AC-PER-118.1), TEST-PER-124 (AC-PER-119.1), each with a concrete Method. The WP-36 and WP-38 completion gate lists in implementation/work-packages-3.md are IMPL's and are raised as DEF-IMPL-R6-571."
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-PER-R5-570
+  status: resolved
+  resolution_evidence: "persistence/commands-history-revision-branch.md cmd:autosave.run Surfaces: the sentence that the headless host issues the command from its own timer is removed; the CLI form eidovra-headless autosave run <project> is stated refused for the cli actor with err:permission.denied (exit 6), citing AUTO headless.md section 2, REQ-AUTO-016, cli.md 4.5, ADR-1017. CLI forms in persistence/commands-project-document.md, commands-history-revision-branch.md and autosave-recovery.md now use the executable eidovra-headless (autosave flush <project>, project ..., document ..., history, revisions, branches, autosave configure and recover)."
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-PER-R5-810
+  status: resolved
+  resolution_evidence: "persistence/commands-project-document.md cmd:project.import: Result names DomainEvent::ProjectOpened and DomainEvent::ProjectOpenFailed { location, code }; Errors split into synchronous (err:project.limit_exceeded, err:store.location_invalid) and asynchronous codes announced in ProjectOpenFailed (including err:platform.file_handle_expired, err:store.locked, err:platform.storage_quota_exceeded), as cmd:project.open does."
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-PER-R5-408
+  status: resolved
+  resolution_evidence: "persistence/library-scope.md section 2: note that cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune are document commands, not library commands, citing rendering/art-direction/pattern-tunes.md under rule 4."
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-PER-R6-330
+  status: resolved
+  resolution_evidence: "persistence/object-model.md section 3 StoredDocument listing reordered to id, kind, assets, sprites, then generators, scenes, clips, render_bindings, overrides, conflicts, art_direction, export_profiles, metadata, outgoing last, stated as the kind-3 body order of data-model/serialization.md section 4.1."
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-UI-R6-570
+  documents: [frontend/panels/project-explorer.md, persistence/commands-project-document.md]
+  description: frontend/panels/project-explorer.md still issues cmd:document.close with a force flag - line 50 (Context > Close, { document, force }), line 139 (Save, force false), line 140 (Discard, force true) and the criterion at line 149 (force false). ADR-0869 removed force from cmd:document.close, and persistence/commands-project-document.md (Shell close paths) now states that every panel close uses confirmed only.
+  severity: medium
+  subsystem: UI
+  required_resolution: In project-explorer.md issue cmd:document.close { document, confirmed } everywhere, with Discard sending confirmed true behind the confirmation dialog, Close and Save sending no confirmed true, no force field on any close including the acceptance criterion, and cite ADR-0869 and REQ-PER-056.
+  raised_by: conv-r6-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R6-571
+  documents: [implementation/work-packages-3.md, persistence/tests.md]
+  description: persistence/tests.md now defines TEST-PER-121 (AC-PER-116.1), TEST-PER-122 (AC-PER-117.1), TEST-PER-123 (AC-PER-118.1) and TEST-PER-124 (AC-PER-119.1), but the completion gates of WP-36 and WP-38 do not list them.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: Add TEST-PER-121, TEST-PER-122 and TEST-PER-124 to the WP-36 completion gate and TEST-PER-123 to the WP-38 completion gate.
+  raised_by: conv-r6-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

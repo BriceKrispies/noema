@@ -1,0 +1,21 @@
+# Round-8 convergence resolutions for area UI, viewport / interactions / accessibility (conv-r8-ui-viewport).
+#
+# Validator (A and D): before this change `python tools/specval.py --check` reported one error in these
+# directories, viewport/commands.md:359 "reference to undefined cmd:render.preview". Fixed by naming REN's
+# command cmd:render.request_preview (rendering/commands.md, renamed by DEF-REN-R7-861). The same stale name
+# was corrected as prose in viewport/overlays-inspection.md, viewport/requirements.md, viewport/state.md and
+# viewport/_interfaces.md. After the change the validator reports zero errors located in these directories.
+#
+# Rulings R11.1 and R11.2 (C): the viewport side already names UiState.interaction and UiState.viewports
+# (viewport/_interfaces.md, viewport/state.md section 3.7, interactions/state-machines.md section 1.3). No
+# UiTransient gesture placement and no local highlight set remain in these directories. No edit was needed.
+#
+# DEF-UI-R6-633 (B): not resolved here. The viewport side is correct, but the defect names
+# frontend/components/index.md, components/controls.md and components/numeric-and-curves.md, which are outside
+# this author's write scope and still place gesture state in UiTransient. The open deficiency for those files is
+# DEF-UI-R7-942 (reviews/deficiencies/r7-integration.yaml). It is not duplicated here, so no status is recorded
+# for DEF-UI-R6-633 in this file.
+#
+# R11.3 (ADR-0960, ADR-0966, ADR-0967 corrections and the new write-list commands) is not in this author's scope:
+# those ADRs live in decisions/, which this round does not allow it to write.
+[]

@@ -1,0 +1,140 @@
+- id: DEF-SYN-R3-815
+  status: resolved
+  resolution_evidence: |-
+    New command cmd:generator.instance_mount, defined in spec/synthesis/libraries-and-mounts.md section 5 with payload InstanceMount { document, instance, asset, node }
+    (also added to GeneratorCommand in spec/synthesis/commands.md section 2). Errors, in check order: err:generator.instance_not_found, err:asset.not_found,
+    err:node.not_found, err:generator.mount_point_invalid (new row in spec/synthesis/semantics/errors.md section 3; a Generated or Override node),
+    err:generator.already_mounted (new row; the second mount of one instance anywhere in the document, INV-DATA-032). err:node.in_use is deliberately
+    not listed: a mount removes no node, and DATA's R26 refuses deletion of a mount point instead. Undo, surfaces (MCP generator_instance_mount, CLI
+    instance-mount, UI scene and asset panels) and effects (none) are stated in commands.md section 3 and libraries-and-mounts.md section 5. The REQ is
+    REQ-SYN-037 with AC-SYN-037.1 and AC-SYN-037.2 (libraries-and-mounts.md section 6), checked by TEST-SYN-097 (tests.md). SCN-01 step 8 must cite it:
+    DEF-SCN-R4-345.
+  resolved_by: conv-r4-syn
+  reviewed_by: confirm-r4-syn
+- id: DEF-SYN-R3-830
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/libraries-and-mounts.md, new file. Section 2: the fourteen native libraries are the GrmKind variants (grammars/common.md section 1);
+    variant k (1-based) has the id with authored replica 0 and counter k, text form gen_ followed by 26 Crockford characters, listed in the table of
+    section 2 (for example Tree is gen_00000000000000000000000002). No allocation and no project state; replica 0 is outside ReplicaId (identity.md
+    section 1.1). Names come from the grammar descriptors (DEF-GRM-R4-346). Section 1 adds type:GeneratorOrigin (Eidos | Native { kind, grammar_version }),
+    and commands.md section 1 adds origin to GeneratorSummary. Section 3 rules N1 to N5: qry:generator.list returns the natives (N1); cmd:generator.instance_create
+    addresses them by id with version None or 1 (N2), and qry:generator.list lists them, so both name the libraries; cmd:generator.create refuses a native
+    name with err:generator.name_taken; rename, delete, replace_source and graph_edit refuse a native id with the new err:generator.native_readonly (N4,
+    rows in semantics/errors.md section 3, and the commands.md section 3 Errors lines). REQ-SYN-038 with AC-SYN-038.1 to AC-SYN-038.3, checked by TEST-SYN-098.
+    The registry constructor for these ids needs DATA's permission (DEF-DATA-R4-345).
+  resolved_by: conv-r4-syn
+  reviewed_by: confirm-r4-syn
+- id: DEF-SCN-R3-878
+  status: resolved
+  resolution_evidence: |-
+    SYN side. New query qry:generator.artifacts, defined in spec/synthesis/libraries-and-mounts.md section 4, with parameters { document, instance }, result
+    GrmArtifacts (GRM type; the record of the library output, stored in GenerationOutput.artifacts, instances-and-versioning.md section 5.1), and errors
+    err:generator.instance_not_found, err:generator.output_not_available (key artifacts, status) and err:generator.unknown_output (key artifacts, for an Eidos
+    instance). The segment list, the bone list, the IK chain list, the contact point list and the diagnostic list are fields of that record, read through
+    this one query; REQ-SYN-039 with AC-SYN-039.1, checked by TEST-SYN-099. qry:generator.inspect and qry:generator.status keep their meaning. The
+    record itself does not yet hold contact points or built chains (RIG derives them, rigging/generation.md section 1.2): DEF-GRM-R4-345, and the scenario
+    citations of steps 9 and 17 and AC-SCN-101.2, AC-SCN-101.3 are DEF-SCN-R4-345.
+  resolved_by: conv-r4-syn
+  reviewed_by: confirm-r4-syn
+- id: DEF-SYN-R3-220
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/nodes/shape-and-topology.md section 1.2 and the lathe row of section 2: signature profile: Polyline2 (Eidos value type Polyline, GenType::Polyline,
+    which is GEO's Polyline2 of geometry/curves.md); the revolution is GEO's Shape::Lathe { profile } of REQ-GEO-055 (geometry/shapes.md), which fixes counts,
+    layout, winding, parts, UVs and class. SYN performs no profile check of its own; GEO's lathe errors map by section 1.1 to invalid_argument (arg profile).
+    The chord_error range check stays in the row. The negative_radius and degenerate_geometry rows of the old text are removed.
+  resolved_by: conv-r4-syn
+  reviewed_by: confirm-r4-syn
+- id: DEF-SYN-R3-120
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/commands.md section 2, new types type:GeneratorReceipt (enum: Created, Source, GraphEdited { version, new_version, allocated }, InstanceCreated,
+    Evaluated { job: Option<JobId> }, Unit) and type:VariationReceipt (enum: Created, Jobs, Materialized { instances }, Unit), owner SYN, the payloads of
+    CommandReceipt::Generator and CommandReceipt::Variation (architecture/commands.md section 4.2, ADR-0141). graph_edit and materialize keep the field names of
+    section 3.
+  resolved_by: conv-r4-syn
+  reviewed_by: confirm-r4-syn
+- id: DEF-SCN-R4-345
+  documents:
+  - spec/reference-scenarios/SCN-01-creature-synthesis.md
+  - spec/reference-scenarios/SCN-01-creature-synthesis-3.md
+  description: SCN-01 step 8 writes mount_under into cmd:generator.instance_create, a field that does not exist. The mount is cmd:generator.instance_mount (synthesis/libraries-and-mounts.md section 5, payload InstanceMount { document, instance, asset, node }), issued after instance_create with the asset of step 7. Steps 9 and 17 and AC-SCN-101.2, AC-SCN-101.3 and TEST-SCN-101 must cite qry:generator.artifacts (libraries-and-mounts.md section 4) for the segment, bone, IK chain, contact point and diagnostic lists, and the fauna generator id of step 6 must be the native id of section 2 (gen_00000000000000000000000001 for Fauna).
+  severity: high
+  subsystem: SCN
+  required_resolution: Replace mount_under in step 8 with a cmd:generator.instance_mount step (or two steps), cite qry:generator.artifacts in steps 9 and 17 and in AC-SCN-101.2, AC-SCN-101.3 and TEST-SCN-101, and use the native id of libraries-and-mounts.md section 2 for the fauna library.
+  raised_by: conv-r4-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-346
+  documents:
+  - spec/reference-scenarios/SCN-02-interactive-vegetation.md
+  - spec/reference-scenarios/SCN-03-environment-synthesis.md
+  description: SCN-02 and SCN-03 give the flora library generators different ids (gen_01HZX7MHR4T8KV2QN6WB9XJ3DF for flora.tree in SCN-02, gen_01HZY3A5K2H4TA7XY1BP6CV9QJ in SCN-03). Under synthesis/libraries-and-mounts.md section 2 each native library has one id in every project, the id of its GrmKind position, and these ids are not free text. The names used in the scenarios (flora.tree, flora.water_body, flora.fog, flora.particles) must also equal the names the grammar descriptors declare (DEF-GRM-R4-346).
+  severity: high
+  subsystem: SCN
+  required_resolution: Replace each library generator id in SCN-02 and SCN-03 with the native id of libraries-and-mounts.md section 2 for its GrmKind variant, and cite the library by that id; keep the scenario names only where DEF-GRM-R4-346 confirms them.
+  raised_by: conv-r4-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R4-345
+  documents:
+  - spec/synthesis/grammars/common.md
+  - spec/synthesis/grammars/fauna/09-library-exposure.md
+  - spec/rigging/generation.md
+  description: SYN's query qry:generator.artifacts returns GrmArtifacts (libraries-and-mounts.md section 4), a type GRM must define. GRM has no such type. CreatureArtifacts (fauna 02 section 1) holds segments, the articulation as a SkeletonPlan, diagnostics and stage records, but no contact point list and no built IK chain list, which SCN-01 step 9 counts (4 contact points, 4 IK chains of three links with pole targets) and which RIG derives from the plan (rigging/generation.md section 1.2).
+  severity: high
+  subsystem: GRM
+  required_resolution: Define type:GrmArtifacts in grammars/common.md with one variant per native family (Fauna(CreatureArtifacts) and the flora output of each kind), and either add the built chain and contact point lists to the record or name the RIG query that returns them from the built skeleton. State which fields the SCN-01 counts are read from, so that SCN-01 can cite them.
+  raised_by: conv-r4-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R4-346
+  documents:
+  - spec/synthesis/grammars/common.md
+  - spec/synthesis/grammars/flora-env/01-common-model.md
+  - spec/synthesis/grammars/fauna/09-library-exposure.md
+  description: SYN's native library table (synthesis/libraries-and-mounts.md section 2) fixes one id per GrmKind variant and takes the library name from the grammar descriptor of that kind. No GRM document states the descriptor name of each of the fourteen kinds. The names must match [a-z0-9][a-z0-9._-]*, be 1 to 64 bytes and be unique (instances-and-versioning.md section 2).
+  severity: medium
+  subsystem: GRM
+  required_resolution: State in grammars/common.md, for every GrmKind variant, its descriptor name, its grammar_version (GRM_GRAMMAR_VERSION) and its declared output names, and check the names against the pattern. SCN-02 and SCN-03 names (flora.tree, flora.water_body, flora.fog, flora.particles) are confirmed or changed here.
+  raised_by: conv-r4-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R4-345
+  documents:
+  - spec/data-model/identity.md
+  - spec/synthesis/libraries-and-mounts.md
+  description: Native library ids are authored ids with replica 0 and counter k (libraries-and-mounts.md section 2). identity.md section 1.1 gives the ReplicaId range 1 to 2^63-1, and Id::authored takes a valid ReplicaId, so the registry has no constructor for these ids. Without one, the native ids are either built by hand or not representable.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Add to identity.md a registry-only constructor for ids with replica 0 (a reserved built-in namespace) that accepts counters 1 to 14 for native libraries, keeps Id::authored's precondition unchanged, and states that no project writer can obtain replica 0.
+  raised_by: conv-r4-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-345
+  documents:
+  - spec/frontend/panels/generator-graph.md
+  - spec/frontend/application-shell/panel-registry.md
+  description: cmd:generator.instance_mount (libraries-and-mounts.md section 5) names the scene and asset panels as its UI surface, and rule N4 makes native libraries read-only in the generator library panel. Neither control is specified by UI yet.
+  severity: medium
+  subsystem: UI
+  required_resolution: Give the scene and asset panels a mount control that issues cmd:generator.instance_mount with the selected asset root or stored node, and show native libraries in the generator library panel with origin Native and no edit controls.
+  raised_by: conv-r4-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R2-130
+  status: open
+  confirm_note: "not handled"

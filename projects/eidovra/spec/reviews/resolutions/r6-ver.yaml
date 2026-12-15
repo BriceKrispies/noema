@@ -1,0 +1,36 @@
+- id: DEF-VER-R3-160
+  status: open
+  resolution_evidence: "verification/test-data.md section 1 now lists the fixed vector file vectors/limb-hashes.tsv with the two vectors V-LIMB-SEM (context eidovra.eidos.semantic.v1) and V-LIMB-GRAPH (context eidovra.eidos.graph.v1), the input (the graph of the source text of synthesis/language/syntax.md section 9), the field exclusions of synthesis/language/graph-model.md section 6, the encodings of data-model/serialization.md, the 64-character hexadecimal form, the generating command conformance vectors limb-hashes, Generated provenance and the manifest hash. The values are produced by that command; SYN replaces its placeholders from the committed file (TEST-SYN-095)."
+  resolved_by: conv-r6-ver
+  reviewed_by: ""
+  confirm_note: "Not resolved. The required change was to create the two vectors and record their ContentHash values in the conformance store. Neither exists: crates/eidovra-conformance/vectors/ is absent from the tree, and synthesis/instances-and-versioning.md section 9 still refers to unrecorded values. test-data.md only describes the file. The remaining step is a generation run, which is outstanding."
+- id: DEF-VER-R2-858
+  status: open
+  resolution_evidence: "Duplicate of DEF-VER-R3-601, which carries the same required change (the backtick-fragment rule in tools/specval.py with its fixtures). The specification side is complete: REQ-VER-023, AC-VER-023.1 and TEST-VER-069 in verification/traceability.md and verification/tests.md. tools/ is outside the write set of the VER author, so the implementation is tracked once, in DEF-VER-R3-601, which stays open."
+  resolved_by: conv-r6-ver
+  reviewed_by: ""
+  confirm_note: "Not resolved. The rejection is a duplicate of DEF-VER-R3-601, which is open and has no resolution. tools/specval.py contains no backtick-fragment check and no negative fixture exists, so the problem is still present. Reopened, not rejected."
+- id: DEF-VER-R2-370
+  status: open
+  resolution_evidence: "Duplicate of DEF-VER-R3-601 (area-scoped cross-area and duplicate-heading check, AC-VER-023.2). Specification side complete in verification/traceability.md REQ-VER-023 and verification/tests.md TEST-VER-069; the tools/specval.py implementation is tracked once, in DEF-VER-R3-601, which stays open."
+  resolved_by: conv-r6-ver
+  reviewed_by: ""
+  confirm_note: "Not resolved. tools/specval.py has no area-scoped cross-area or duplicate-heading check (the only duplicate check in the file is for deficiency ids), and no two-area Pattern fixture exists. The rejection points at DEF-VER-R3-601, which is open. Reopened, not rejected."
+- id: DEF-VER-R2-371
+  status: open
+  resolution_evidence: "Duplicate of DEF-VER-R3-601 (per-area unnamed criterion and invariant check, AC-VER-023.3). Specification side complete in verification/traceability.md and verification/tests.md TEST-VER-069; implementation tracked once, in DEF-VER-R3-601, which stays open."
+  resolved_by: conv-r6-ver
+  reviewed_by: ""
+  confirm_note: "Not resolved. tools/specval.py has no per-area check that every AC and INV is named by a TEST Verifies field, and no fixture exists. The rejection points at DEF-VER-R3-601, which is open. Reopened, not rejected."
+- id: DEF-VER-R2-372
+  status: open
+  resolution_evidence: "Duplicate of DEF-VER-R3-601 (Errors and Returned-by two-way check, AC-VER-023.4). Specification side complete in verification/traceability.md and verification/tests.md TEST-VER-069; implementation tracked once, in DEF-VER-R3-601, which stays open."
+  resolved_by: conv-r6-ver
+  reviewed_by: ""
+  confirm_note: "Not resolved. tools/specval.py has no Errors versus Returned-by agreement check in either direction, and no fixture exists. The rejection points at DEF-VER-R3-601, which is open. Reopened, not rejected."
+- id: DEF-VER-R2-681
+  status: open
+  resolution_evidence: "Duplicate of DEF-VER-R3-602. The specification is complete: verification/test-data.md section 1 defines vectors/token-digest.tsv, its rule, generating command and manifest entry, and mcp/security.md section 4.2 cites it. The remaining step is a program run that no specification author may perform; it is tracked once, in DEF-VER-R3-602, which stays open."
+  resolved_by: conv-r6-ver
+  reviewed_by: ""
+  confirm_note: "Not resolved. The required recording of the three reference digests does not exist. vectors/ is absent from the tree, so vectors/token-digest.tsv is missing and TEST-MCP-031 has no value to check. The rejection points at DEF-VER-R3-602, which is open. Reopened, not rejected."

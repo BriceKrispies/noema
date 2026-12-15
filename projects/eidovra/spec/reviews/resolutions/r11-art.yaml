@@ -1,0 +1,188 @@
+- id: DEF-ART-R11-240
+  documents: [rendering/art-direction/requirements-model.md, rendering/art-direction/commands-artdir.md, rendering/art-direction/testing.md]
+  description: >-
+    The length rule of cmd:artdir.set_palette contradicts itself and the acceptance criteria. requirements-model.md AC-ART-003.4 says "No ART command reorders or removes a palette entry". AC-ART-034.1 says an accepted replacement "has the same number of slots or one fewer at the end". commands-artdir.md, Common rules, says "no command in this file reorders or removes a palette entry", but the Behaviour of cmd:artdir.set_palette says "Entries beyond the new length are removed only when no index of the art direction refers to them", and its Payload accepts any list of 1 to 256 entries. So a replacement that shortens the palette by two or more entries is accepted by the command and refused by AC-ART-034.1. A replacement that lengthens the palette is accepted by the command, and no text says how the new slots are filled. TEST-ART-004 expects shrinking to be accepted, which AC-ART-003.4 forbids.
+  severity: high
+  subsystem: ART
+  required_resolution: State one exact rule for the length of the palette in cmd:artdir.set_palette: the maximum number of trailing slots it may remove, whether it may append slots and how appended slots are filled. Align AC-ART-003.4, AC-ART-034.1, the Common rules of commands-artdir.md, the Behaviour text, TEST-ART-004 and ADR-0427 decision 1 to that rule.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    Rule: the new length is the current length or one less; the removed slot is the last one and must be unreferenced; growth is refused with palette_invalid and happens only through ramp_derive. New decisions/ADR-0435.md states the count. Changed: requirements-model.md AC-ART-003.4 and AC-ART-034.1; commands-artdir.md Common rules (Palette indices), cmd:artdir.set_palette Payload, Behaviour and Errors; errors.md err:artdir.palette_invalid; testing.md TEST-ART-004; index.md ADR list. decisions/ADR-0427.md is outside the ART write scope and is not edited; ADR-0435 governs where they differ, and DEF-ART-R11-771 asks the file's owner for the pointer.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R11-241
+  documents: [rendering/art-direction/constraints-metrics.md, rendering/art-direction/requirements-constraints.md, rendering/art-direction/pixel-rules.md]
+  description: >-
+    The outline-continuity measure is undefined for a covered pixel that has no material. constraints-metrics.md, measure outline-continuity, defines B as the covered pixels with an uncovered N4 neighbour, minus pixels whose family is excluded, and defines outline_colour(p) as "materials[input[p].material].outline_colour". ShadeInput.material is an Option (pixel-rules.md, type:ShadeInput), CheckContext.materials holds only drawn materials, and a covered pixel with no material next to an uncovered pixel is legal (requirements-pixels.md, AC-ART-012.1). For such a pixel the map lookup has no entry and its family is undefined. Whether these pixels belong to B, and whether they count as outlined or not, changes K and so the pass or fail result. AC-ART-021.2 has the same gap.
+  severity: high
+  subsystem: ART
+  required_resolution: State whether covered pixels with no material belong to B, and if they do, give their outline colour and family-exclusion status for K. Make the measure total over every covered pixel and state the same rule in AC-ART-021.2.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    Rule: B holds only covered pixels with input[p].material == Some(m); a covered pixel with no material is not in B, because the outline pass never outlines it (AC-ART-012.1), and outline_colour(p) = materials[m].outline_colour is total because CheckContext.materials holds every material of the buffer. Changed: constraints-metrics.md measure outline-continuity; requirements-constraints.md AC-ART-021.2 (same set and rule); testing.md TEST-ART-018 (no-material case).
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R11-242
+  documents: [rendering/art-direction/model.md, rendering/art-direction/pixel-rules.md, rendering/art-direction/requirements-model.md]
+  description: >-
+    The atmosphere validation admits a division by zero, and it bounds no distance. requirements-model.md AC-ART-008.1 refuses AtmosphereInvalid only when "far_m > near_m" fails. pixel-rules.md, Atmospheric perspective, says "Validation requires far_q > near_q", where far_q is round_half_even(far_m * 256). Two values with far_m - near_m below about 1/256 m pass AC-ART-008.1 but give far_q equal to near_q, and atmosphere_level computes num / (far_q - near_q) for levels of 1 or more. model.md says every pure function "never panics". model.md, type:AtmosphericPerspective, gives no upper bound for near_m or far_m, and no stated width for near_q or far_q. AC-ART-033.3 nevertheless asserts that "(d_q - near_q) * (levels + 1)" lies in [-2^31, 2^31) "for every validated art direction", which is false for a validated near_m of 2^24 m or more.
+  severity: high
+  subsystem: ART
+  required_resolution: Add the far_q > near_q condition to AC-ART-008.1 and to the AtmosphereInvalid rule, with a fixture at far_m - near_m below 1/256 m. Give near_m and far_m upper bounds, or state the wide type that holds near_q and far_q, so that the 32-bit claim of AC-ART-033.3 holds for every validated value.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    Bounds: 0.0 <= near_m, far_m <= 65536.0 (so near_q, far_q lie in [0, 2^24]), plus far_q > near_q. Changed: requirements-model.md AC-ART-008.1 (bounds, quantized condition, fixture near_m 10.0 and far_m 10.001 refused); model.md type:AtmosphericPerspective field comments; pixel-rules.md Atmospheric perspective (the derived ranges that make num below 5 * 2^24, so AC-ART-033.3 holds for every validated value); errors.md err:artdir.atmosphere_invalid; testing.md TEST-ART-007.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R11-243
+  documents: [rendering/art-direction/commands-artdir.md, rendering/art-direction/commands-material.md]
+  description: >-
+    The MCP tool names in ART contradict the binding rule of contracts.md section 4, which rulings-r1 R7.1 keeps in force. commands-artdir.md says "The MCP tool name is the command identifier with `cmd:` removed". The Surfaces fields then name tools in dotted form, for example "MCP `artdir.set_palette`", "MCP `artdir.golden_regenerate`" and "MCP `material.assign`" in both files. contracts.md section 4 says "Its MCP tool name is the command id with `.` replaced by `_` (`layer_create`; ADR-0800)", and rulings-r1 R7.1 says the namespaces contain no underscore. ART therefore specifies a second naming scheme for every MCP surface, and AC-ART-031.1 would verify the wrong names.
+  severity: high
+  subsystem: ART
+  required_resolution: Replace the naming rule with the contracts.md section 4 rule and rewrite every MCP name in the Surfaces fields of commands-artdir.md and commands-material.md in that form (for example artdir_set_palette and material_assign). Check the query surfaces the same way.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    The naming rule in the commands-artdir.md and commands-material.md introductions is the contracts section 4 rule (`.` replaced by `_`, example artdir_set_palette). Every MCP name in Surfaces fields is rewritten in the same form, queries included (artdir_golden_status, artdir_golden_regenerate, material_assign, and the rest): commands-artdir.md, commands-material.md, pattern-tunes.md (artdir_set_pattern_tune, artdir_clear_pattern_tune). CLI forms are unchanged.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R11-244
+  documents: [rendering/art-direction/model.md, rendering/art-direction/commands-artdir.md, rendering/art-direction/commands-material.md, rendering/art-direction/_interfaces.md, data-model/project-document.md]
+  description: >-
+    ART does not name the project its commands act on, and it places the project-level values in a different structure from DATA. model.md, type:ArtDirScope, has a Project variant with no project id, and no payload in commands-artdir.md or commands-material.md carries a project field. architecture/transition.md section 3.1 applies the project gate only to payloads with a "project: Id<Project>" field, and data-model/project-document.md defines ProjectState with projects: OrdMap<Id<Project>, Project>, so several projects can exist. The routing of every ART command is therefore undefined. ART also states that the project's art direction, materials and patterns are fields of ProjectState (model.md: "Libraries of materials and patterns are part of ProjectState (DATA)"; _interfaces.md, From DATA), but DATA holds art_direction in Project and materials and patterns in Project::libraries (Libraries). DATA's Libraries also holds colour_ramps: OrdMap<Id<ColorRamp>, ColorRamp>, a second store of ART's ColorRamp beside ArtDirection::ramps keyed by RampId, which contracts.md section 17 rule 2 forbids.
+  severity: high
+  subsystem: ART
+  required_resolution: Add project: Id<Project> to every art direction and material command and query payload, and state how the Project scope resolves it. Correct the storage locations in model.md and _interfaces.md to Project and Project::libraries. Ask DATA to remove Libraries::colour_ramps or make it a reference to ArtDirection::ramps.
+  raised_by: final-r11-art
+  status: open
+  resolution_evidence: >-
+    Every ART command and query payload or Parameters field now starts with `project: Id<Project>` (commands-artdir.md and commands-material.md, every entry; pattern-tunes.md Payload fields); the introductions state the project gate and err:project.not_found. Storage corrected in model.md (Scope of ownership: Project::art_direction, Project::libraries.materials and .patterns) and _interfaces.md (From DATA: Project with id, art_direction and libraries). The colour_ramps duplicate is raised to DATA as DEF-DATA-R11-770; ART no longer depends on Libraries::colour_ramps.
+  resolved_by: fixer-r11-art
+  confirm_note: >-
+    Reopened by verify-r11-art. The storage fix is made in model.md (Scope of ownership) and _interfaces.md,
+    and every command and query payload carries project: Id<Project>. The pure-function table of model.md
+    (Public interfaces, row effective_art_direction, signature fn(&ProjectState, Option<&Document>)) and the
+    Behaviour of effective_art_direction in model.md (Functional transformations) and AC-ART-001.1 in
+    requirements-model.md still read p.art_direction from a ProjectState. ProjectState holds
+    projects: OrdMap<Id<Project>, Project> (data-model/project-document.md), and Project holds
+    art_direction. The pure function takes no project id, so with several open projects the resolved value
+    is undefined. Fix: take &Project (or the project id) in effective_art_direction and in AC-ART-001.1,
+    and change the signature row of model.md to match.
+  reviewed_by: ""
+
+- id: DEF-ART-R11-245
+  documents: [rendering/art-direction/commands-material.md, rendering/art-direction/reference-scenes.md, rendering/art-direction/reference-golden.md]
+  description: >-
+    cmd:material.assign writes document content without the document field that rulings-r1 R3.6 requires, and the golden setup never creates the document that the golden protocol uses. commands-material.md, introduction, says payloads "carry no `document` field: rulings-r1 R3.6 requires it only in commands that address document content". cmd:material.assign takes node: Id<Node> and writes Component::MaterialRef of that node, which is document content (contracts.md section 3.1, asset trees). R3.6 says "Every command that addresses document content carries `document: Id<Document>` in its payload". Separately, reference-scenes.md, Scene setup for the goldens, creates patterns and materials and then assigns materials "to the surface slot of its node", but it creates no document and no node. reference-golden.md, protocol step 2, and cmd:artdir.golden_regenerate build each render "with the effective art direction of the scene's document", which the setup never defines. Whether the golden project has an override, and which document id it uses, changes the render hash that golden_regenerate takes as input.
+  severity: high
+  subsystem: ART
+  required_resolution: Add document: Id<Document> to cmd:material.assign and correct the introduction of commands-material.md. Name the document that the reference setup creates, its id, the node creation commands it uses, and state that the render uses the project value when that document has no override.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    cmd:material.assign Payload carries `document: Id<Document>` (its node must belong to it), with err:artdir.document_not_found and err:material.node_not_found in Errors; commands-material.md introduction rewritten (only material.assign addresses document content). reference-scenes.md "Scene setup for the goldens" now starts with step 0 (cmd:project.new creates project P, cmd:document.create creates document REF, no override, so the project value is used) and step 4 names the commands (cmd:asset.create, cmd:node.create, cmd:component.add, cmd:node.set_transform, cmd:material.assign with document REF, cmd:scene.create, cmd:scene.object_add). reference-golden.md protocol step 2 and commands-artdir.md cmd:artdir.golden_regenerate name document REF and the project value. testing.md TEST-ART-041 covers the new refusals.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R11-246
+  documents: [rendering/art-direction/materials-patterns.md, rendering/art-direction/requirements-materials.md, rendering/art-direction/model.md]
+  description: >-
+    Pattern acceptance by pattern_create and pattern_update disagrees with the lattice conversion that renders the pattern, so accepted patterns can fail at render time. requirements-materials.md AC-ART-016.1 says pattern_create and pattern_update "accept a pattern if and only if each parameter lies in the range of the table", and AC-ART-016.4 checks only K and the t divisibility. materials-patterns.md, Lattice conversion, then refuses in-range values: Spots needs "r_min_q <= r_max_q <= cell_q / 2 (integer division)", and Stripes needs duty_q = round_half_even(duty * period_q) "in [1, period_q - 1]". Example 1: Spots with cell_m 0.7 and radius_max_m 0.35 and circumferential_period_m 2867/4096 at pixels_per_metre 16 gives cell_q 2867, r_max_q 1434 and cell_q / 2 = 1433, so the pattern is refused at render time. Example 2: Stripes with axis U, period_m 0.125 and duty 0.0001 at pixels_per_metre 16 gives duty_q 0. Both examples pass AC-ART-016.1, AC-ART-016.2 and AC-ART-016.4. model.md pattern_admitted includes the lattice conversion, but no create or update criterion uses it.
+  severity: high
+  subsystem: ART
+  required_resolution: Make the acceptance rule of pattern_create and pattern_update the same as pattern_admitted, including the lattice rules, with its refusal path and code. Alternatively state the lattice rules as ranges that are checked against the table. Add the two examples as fixtures for TEST-ART-016.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    pattern_create and pattern_update acceptance is now pattern_admitted for the project value and every override (requirements-materials.md AC-ART-016.1), with the lattice rules of materials-patterns.md Lattice conversion inside it; refusal is err:material.pattern_invalid with the failing parameter's path (commands-material.md Errors, unchanged code). AC-ART-016.4 refers to AC-ART-016.1 for the density set. model.md pattern_admitted row names the create, update and change criteria. Both examples are fixtures in testing.md TEST-ART-016.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R11-247
+  documents: [rendering/art-direction/requirements-materials.md, rendering/art-direction/commands-artdir.md, rendering/art-direction/pattern-tunes.md, rendering/art-direction/propagation.md]
+  description: >-
+    A density change can store a pattern whose circumferential lattice is not integral, because the density-change checks cover only the minimum period. requirements-materials.md AC-ART-016.4 says "The check runs at the density of the project value and of every document override, as AC-ART-016.3". AC-ART-016.3 checks only AC-ART-016.2 ("fails AC-ART-016.2 for the value the command would produce"), and commands-artdir.md gives cmd:artdir.set_pixels_per_metre the same single check. Example: bark-streaks (circumferential_period_m 3277/4096) with set_pixels_per_metre 15.5 has K = 256 * 15.5 * 3277/4096, which is not a whole number, and its minimum-period check passes (3.1 >= 2.0). The command is accepted, and pattern_lattice then returns PatternInvalid on every render. INV-ART-012 covers only AC-ART-016.2, and propagation.md, Errors during propagation, defines no render behaviour for this state.
+  severity: high
+  subsystem: ART
+  required_resolution: Make the density-changing commands (set_pixels_per_metre, set_constraints, apply_preset, and the tune checks of pattern-tunes.md) run the full pattern_admitted check, including AC-ART-016.4, and name the refusal path. Extend INV-ART-012 to cover AC-ART-016.4.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    set_pixels_per_metre, set_constraints and apply_preset run pattern_admitted (AC-ART-016.1, 016.2, 016.4) at the density and minimum period of the art direction they produce, with the bark-streaks 16 to 15.5 case stated (requirements-materials.md AC-ART-016.3). Refusal path and code are stated in commands-artdir.md Errors (err:material.pattern_invalid, path patterns.<id>). INV-ART-012 covers pattern_admitted (requirements-materials.md). propagation.md, Pattern validity under a change, is aligned; the state the finding describes can no longer be stored. The tune checks of pattern-tunes.md already call pattern_admitted and are unchanged.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R11-248
+  documents: [rendering/art-direction/commands-artdir.md, rendering/art-direction/constraints-metrics.md, rendering/art-direction/reference-golden.md]
+  description: >-
+    The scope of cmd:artdir.check_render decides the CheckContext, which contradicts the statement that the render hash determines the report. commands-artdir.md says the command "builds the CheckContext from the effective art direction of scope" (pixels_per_metre, the thresholds, dither_max_window_density, outline mode and palette_len all come from it). It then says "A report is computed once per render hash, because the render hash fixes every input", and stores the report under render_hash "replacing any earlier report for that hash". The render request already carries art_direction_hash (AC-ART-026.2), so a render built with a document override that is checked with scope Project gets a context that does not match its buffer, and a second check with the other scope replaces the stored report. The result is that one render hash can hold two different reports, which the text forbids.
+  severity: high
+  subsystem: ART
+  required_resolution: Take the CheckContext art direction from the art_direction_hash of the stored RenderRequest, and either drop the scope payload or refuse a scope whose effective art direction hash differs with a named error. State the replacement rule so that one hash always yields one report. Make the same change for the scope of cmd:artdir.golden_regenerate, if it has one.
+  raised_by: final-r11-art
+  status: resolved
+  resolution_evidence: >-
+    cmd:artdir.check_render refuses a scope whose effective art direction hash differs from the request's art_direction_hash with err:artdir.scope_mismatch (path scope), new in errors.md and ArtDirError::ScopeMismatch in model.md; the CheckContext is built from the art direction the hash fixes. The report is kept once per hash: a report already stored under render_hash is not replaced (commands-artdir.md check_render Behaviour). testing.md TEST-ART-038 covers the refusal. cmd:artdir.golden_regenerate has no scope field (its Payload is scene, view, reason, render_hash), so it needs no change; reference-golden.md step 3 names scope Project for the golden render.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-ART-R8-405
+  documents: [rendering/art-direction/index.md, rendering/art-direction/pixel-rules.md, decisions/ADR-0363.md, raster/dithering.md]
+  description: >-
+    Work-list item from routing r10-art.txt section B: the procedural dither of shading bands (DitherKind::Hash) must cite ADR-0363 and the RAS primitive, with its lattice coordinates, level mapping and acceptance criterion; the Bayer criterion and TEST-ART-044 must index the matrix by the lattice coordinates.
+  severity: medium
+  subsystem: ART
+  required_resolution: Replace the out-of-scope paragraph of index.md section 2 by a reference to ADR-0363; state the Hash variant, the coordinates xa and ya, the level mapping and an acceptance criterion; replace the names t_q and s_q in AC-ART-009.2 and TEST-ART-044 by the lattice coordinates.
+  raised_by: routing-r10-art
+  status: resolved
+  resolution_evidence: >-
+    Verified in the current files, no edit needed in this round: index.md section 2 (lines 55 to 61) cites ADR-0363 and RAS dither_select with BandDither::Hash, with no out-of-scope paragraph; pixel-rules.md DitherKind::Hash { seed } and its dither_select mapping; requirements-pixels.md AC-ART-009.2 indexes D[ya mod k][xa mod k] with xa = surface_metric_q[0] >> 8 and ya = surface_metric_q[1] >> 8, and AC-ART-009.6 gives the level formula and acceptance criterion; testing.md TEST-ART-044 and TEST-ART-047 use xa and ya. No t_q or s_q name remains in rendering/art-direction/.
+  resolved_by: fixer-r11-art
+  reviewed_by: verify-r11-art
+
+- id: DEF-DATA-R11-770
+  documents: [data-model/project-document.md, rendering/art-direction/_interfaces.md]
+  description: >-
+    DATA's Libraries holds colour_ramps: OrdMap<Id<ColorRamp>, ColorRamp>, a second store of the ART type ColorRamp beside ArtDirection::ramps keyed by RampId. contracts.md section 17 rule 2 forbids a second representation of a concept that has an owner, and ART's commands read and write only ArtDirection::ramps.
+  severity: high
+  subsystem: DATA
+  required_resolution: Remove colour_ramps from Libraries, or make it a reference to ArtDirection::ramps keyed by RampId. Then align the Libraries field list and its scope rule in project-document.md.
+  raised_by: fixer-r11-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ART-R11-771
+  documents: [decisions/ADR-0427.md, decisions/ADR-0435.md]
+  description: >-
+    ADR-0427 decision 1 lets cmd:artdir.set_palette remove a trailing palette slot "only when no index refers to it" and states no count. ADR-0435 fixes the count at one slot and governs where they differ. ADR-0427 itself is outside the ART write scope of the final fixer, so its pointer to ADR-0435 is not written.
+  severity: low
+  subsystem: ART
+  required_resolution: Add to ADR-0427 decision 1 a sentence that the removal count is the one of ADR-0435, and add ADR-0435 to decisions/README.md.
+  raised_by: fixer-r11-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-772
+  documents: [implementation/work-packages.md]
+  description: >-
+    specval (AC-VER-023.5) reports that TEST-ART-046 (verifies AC-ART-017.7 of REQ-ART-017) and TEST-ART-047 (verifies AC-ART-009.6 of REQ-ART-009) are owned by WP-08 but are not in WP-08's Completion gate, step 3. The two tests exist in rendering/art-direction/testing.md and were not changed in this round.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: Add TEST-ART-046 and TEST-ART-047 to the Completion gate, step 3, of WP-08 in implementation/work-packages.md.
+  raised_by: fixer-r11-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

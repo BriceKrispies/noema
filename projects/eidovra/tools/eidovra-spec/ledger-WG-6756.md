@@ -1,0 +1,67 @@
+# Ledger WG-6756: quaternion definitions, the session body table and the Step job of ADR-1164
+
+Scope: `geometry/vectors-transform.md` (`quat.ops`, the further quaternion operations), `physics/commands.md` (section 1.3 and the
+sim tables that read the body table), `physics/sim-jobs.md` (section 2 and section 5), and `architecture/effects-jobs.md`
+(`cmd:effect.result`, one row). Decisions: ADR-1164 and ADR-1165. The rows below are readings taken where the text leaves a
+choice open that can be changed later by editing the block that states it. The questions at the end are the points that
+are hard to reverse, or that need a primitive or a decision the text does not give.
+
+## Readings taken
+
+| # | Point | Reading | Source |
+|---|---|---|---|
+| W1 | Quaternion accessors `quat.x`, `quat.y`, `quat.z`, `quat.w` | Defined as the record fields (`quat.x(Q) := x(Q)`, and so on). The physics blocks name `quat.w` and the `quat.ops` bodies name `quat.x`, so the aliases give both one definition. The bodies keep their meaning. | `geometry/vectors-transform.md` type:Quat; the field form of `v3.ops` |
+| W2 | Vector accessor in `quat.rotate`, `quat.make`, `quat.pure` | `vec3.x(V)` is written as `x(V)`, the field form that `v3.ops` uses. The meaning is the same. | `geometry/vectors-transform.md` `v3.ops` |
+| W3 | `quat.identity` | The constant `(0, 0, 0, 1)`, called as `quat.identity()` in the physics blocks, as `v3.zero()` is called. | type:Quat (`IDENTITY`); `physics/constraints.md` section 3.3 |
+| W4 | `quat.make(W, V)`, `quat.vec(Q)`, `quat.pure(V)` | Scalar part `W` and vector part `V`; vector part `(x, y, z)`; pure quaternion `(V, 0)`. | `physics/constraints.md` section 3.3 (the hinge prose), section 3.5; `physics/solver.md` section 2 (the orientation prediction); `physics/constraints.md` section 2 |
+| W5 | `quat.neg`, `quat.add`, `quat.scale`, `quat.div` | Componentwise, each component one IEEE operation (the float rule of ADR-1160). `quat.div` divides each component by `S`. | `rigging/ik.md` notation paragraph (`quat.add`, `quat.scale`, `quat.neg` act per component; `vec3.div` divides each component) |
+| W6 | `quat.normalize(Q)` | `Q / sqrt(Q · Q)` with `quat.dot` of the block, each component divided once. The caller guards `Q · Q >= 1e-24` where the rule requires it, so the block has no check. | `physics/determinism.md` section 2 rule 8 |
+| W7 | Body index `I` | The position of an entry in `BodyTable::bodies`, which is in build order (rigid bodies and particles together). Each entry records its `BodyRef`, and `body.index` finds the entry whose `BodyRef` equals the argument (the first match; the build gives one entry per body). | `physics/sim-state.md` section 4.2 step 2; `physics/recording-modes.md` section 2.4 (`BodyEntry`, "BodyRef indices of the table equal those of SimState"); `physics/solver.md` section 4 |
+| W8 | Index types of the body accessors | `int`, as `array.at` takes. `collider.object` takes `int` too. | the form of `sim.ref_inv_mass` and `sim.collider_body` in `physics/commands.md` |
+| W9 | Owner body of a collider | `sim.collider_kinematic` reads the owner through `sim.collider_body` (a rigid index `B`), then `body.index(Table, Rigid(B))`. A collider that follows a particle, or is `Fixed`, is not kinematic. | `physics/sim-state.md` section 2 (`ColliderFollow`), `physics/bodies.md` section 3.1 |
+| W10 | `SetColliderTarget` index | `map.get(collider_ids(S), Collider)` gives the collider index from the stable `ColliderId` in `cmd:sim.move_collider` row 4 (the `sim.collider_kinematic` argument is a `u32`). | `physics/sim-state.md` section 2 (`collider_ids`); `physics/sandbox-control.md` section 2.1 |
+| W11 | `sim.body_mass` | The stored mass of the table, `body.mass(Table, body.index(Table, B))`. `sim.force_over_bound` and the `ApplyForce` row 5 compare against it. The table of the session is `sim.body_table(State, Actor)`. | ADR-1165 (the force bound compares against the stored mass) |
+| W12 | Mass of a rigid body | Explicit: the kilograms. FromDensity: `density · Σ V_c` over the colliders of the node, with the volumes of section 4.1. | `physics/bodies.md` section 4.2 rule 1, section 4.1; `physics/bodies.md` section 1 (`MassSpec`) |
+| W13 | Per-body settings | `motion`, `gravity_scale`, `linear_damping`, `angular_damping` and `drag_area` are copied from the node's `PhysicsBody` (the `NodePhysics::body` of the build input) to every body the node's kind expands to. | `physics/sim-state.md` sections 4.1 and 4.2 step 2; `physics/bodies.md` section 1 (`PhysicsBody`), section 3 table |
+| W14 | `collider_objects` | `Some(instance)` for a collider of an `InstanceBuild`, `None` for a scene collider and for every collider of an asset build. | `physics/sim-state.md` section 4.4 item 4 |
+| W15 | `sim.init` and `sim.reset` | The table is built in the same pass as the state from the same build input (prose after `BodyParams` in `physics/commands.md` section 1.3). `sim.reset` rebuilds it from the authored data, so it follows the current scene. | ADR-1165 consequences; `physics/commands.md` `cmd:sim.init`, `cmd:sim.reset` |
+| W16 | `SimJob::accounts_ticks` | A last field of `SimJob`, session state, not in the `0x08` payload and not hashed. `cmd:sim.step` (through `sim.job_started_session`) sets it `false`; the tick path sets it `true` in `sim.tick_job_state`, the state row 10 returns when a tick starts the job. | ADR-1164 item 2; `physics/sim-jobs.md` section 2 |
+| W17 | `cmd:effect.result` row for a `Step` output | Inserted as row 4, after the owner-failure row 3 and before the generic job row, so the hash and base checks of rows 1 and 2 still come first. The rows after it are renumbered (rows 5 to 9) and the prose that cites them is updated. The row applies `physics/sim-jobs.md` section 5 and advances `tick_accounted` by `steps * 1_000_000` when `accounts_ticks` is set (`sandbox.accounted_next`). | ADR-1164 item 2; `architecture/effects-jobs.md` `cmd:effect.result` (Algorithm step 4 and the effect-result table) |
+| W18 | `sim.step_request` | `JobRequest(SimRun(), input, cache_key, Requester, true, None())`: `show_progress = true` (a job of up to 36000 steps is shown, `physics/sim-jobs.md` section 4), `base = None` (a sim job commits no document). `requested_by` is the `CommandId` passed in, which the table gets as `envelope.id(Envelope)`. | ADR-1164 item 1; ledger WG-6746 question 4 (recommendation); `architecture/effects-jobs.md` type:JobRequest; `architecture/commands.md` type:CommandEnvelope (`pub id: CommandId`) |
+| W19 | Context variable `Requester` | `cmd:sim.step` and `cmd:app.tick` read the id of their command as the context variable `Requester` (type `CommandId`, bound `envelope.id(Envelope)`, `CommandContext.command_id`, transition step 4). It is a context variable, not the whole `CommandEnvelope`, because `Command` contains the uninhabited `ValidateCommand` and the translator cannot read that type (`lang.no-empty-type`). The table function is `cmd:sim.step(Count, Actor, Requester, State)` (`mechanical-forms.md` section 3.2 and 3.3, the alphabetical list). Coordinator's change (review of WG-6756). | `traceability/mechanical-forms.md` sections 3.2 and 3.3; `architecture/transition.md` step 4 and CommandContext |
+| W20 | Step-job accounting by a tick, the failure of a tick-started job | Unchanged from ledger WG-6746 (Q11, Q13). | ledger WG-6746 |
+
+| W21 | Tick subscribers | `tick.subscriber`, `tick.fold_step`, `tick.subscriber_run`, `tick.state` and the four `tick.subscriber_*` helpers take the `Requester` of the `app.tick` command, and each `on_tick` takes it as a third argument (`anim_on_tick`, `sim_on_tick`, `ui.nudge_burst_on_tick`, `ui.pending_eval_on_tick`). Coordinator's answer to question 3. | `architecture/commands.md` section on the tick subscriber; `animation/time.md`; `frontend/workspaces/index.md`; `frontend/workspaces/procedural-synthesis.md` |
+| W22 | Driven and pinned | `BodyParams` gains `driven: bool` and `pinned: bool` beside `motion`, set for the particle of a `RootSpec::Driven` or `RootSpec::Pinned` root and false for a rigid body. Accessors `body.driven` and `body.pinned`. Coordinator's answer to question 1. | `physics/bodies.md` section 2 (`RootSpec`), section 3.4, section 3.1 |
+| W23 | Particle mass and the force bound | A particle has no mass. `BodyParams::mass` is `Option<f64>`: `Some` for a rigid body, `None` for a particle. `sim.force_over_bound` branches: a rigid body is refused when `|force| > MAX_FORCE_ACCELERATION * mass` (table mass); a particle is refused when `|force| * inv_mass > MAX_FORCE_ACCELERATION`. `sim.body_mass` is read for rigid bodies only. The row `cmd:sim.apply_force` 5 calls `sim.force_over_bound`, and `limit.max_force_acceleration` moves out of that command's Limits field into the function. Coordinator's answer to question 2 (owner decision, ADR-1166). | ADR-1166 (copied into this branch from wg-6746, the same text); ADR-1165; `physics/bodies.md` section 3.1 |
+| W24 | Receipt of a Step job | The `cmd:effect.result` Step row emits `Emit(AppReceipt(effect.requested_by(State, Effect), sim.step_receipt(State, Effect, R)))` with `evt:app.receipt` (`command` id and `receipt` CommandReceipt), so the receipt reaches its command's owner. The decoding helper `sim.step_receipt` is a named hole (waits for the encoder, WG-6754). Coordinator's answer to question 6. | `architecture/domain-events.md` section 7.1; `architecture/commands.md` section 4.2; `physics/sim-jobs.md` section 5 |
+| W25 | `app.tick_requester` | The `Requester` of a tick the runtime routes (`app.tick_command`) is the id of the command the host builds for the `Tick()` event, not stated anywhere. It is the named hole `app.tick_requester`. | `architecture/runtime.md` routing |
+| W26 | `sim.body_ref_of` | The payload's `Body` is a `BodyId` (stable identity), and `sim.force_over_bound` takes a `BodyRef`. The map `bodies: BTreeMap<BodyId, u32>` gives an index only, not the kind, so the conversion is the named hole `sim.body_ref_of`. This row existed before this round but never translated (its `sqrt` was unknown). | `physics/sandbox-control.md` section 2; `physics/sim-state.md` section 2 |
+
+| W27 | Command id of a routed tick (`app.tick_requester`) | The tick is issued by the runner as the reserved actor `system` (`architecture/commands.md` type:ActorId, ADR-0118). The `CommandId` is the next value after the last id `system` has in `last_command_per_actor` (`architecture/state-model.md` section SessionState, S8: the system actor is recorded like any other, and `architecture/transition.md` step 6 records `env.id` for every successful top-level command, so the tick's own transition records the id it used through the setter `session_state.with_last_command_per_actor` (`architecture/state-model.md` section 10), and the tick block adds no second write); `CommandId(1)` when there is none. The valid range is `1..=u64::MAX` (type:CommandId), so the successor of `u64::MAX` is outside the domain and is not stated. Coordinator's answer to the request for a counter; **ledger WG-6746 R6b as written** (the host-assigned counter of window inputs, starting at 1) does not mention ticks, so extending it to system ticks is the coordinator's reading and is recorded here as such. | `architecture/commands.md` type:CommandId, type:ActorId; `architecture/state-model.md` (SessionState, S8); `architecture/transition.md` steps 4 and 6; ADR-0118; ledger WG-6746 R6b |
+
+## Questions for the coordinator
+
+Answered by the coordinator (review of WG-6756), recorded as W19 to W24:
+
+1. Driven and pinned: `driven` and `pinned` booleans in `BodyParams` (W22).
+2. Particle mass: ADR-1166, the acceleration form for a particle; `mass` is rigid-only (W23).
+3. Tick requester: the `app.tick` command id passed to every `on_tick` (W21).
+4. `sim.step_input` and `sim.step_cache_key` stay named holes until the encoder (WG-6754) and BLAKE3 (WG-6753) land.
+5. `Envelope` replaced by `Requester` (W19); the translator gap on `CommandEnvelope` no longer blocks `cmd:sim.step`.
+6. Receipt: `evt:app.receipt` through `Emit` (W24); decoding `sim.step_receipt` waits for WG-6754.
+7. The effect-row helpers `sim.is_step_job` and `sim.step_output_state` wait for the encoder, as in 4.
+
+Still open (named holes, for the owner or the coordinator):
+
+- `sim.step_job_id`, `sim.session_hash`: the brief's holes (BLAKE3 and encoder).
+- `sim.step_input`, `sim.step_cache_key`, `sim.step_receipt`: wait for WG-6754 and WG-6753.
+- `sim.body_ref_of` (W26): `BodyId` to `BodyRef`.
+
+## Holes
+
+`tools/eidovra-spec/translate.py translate` reports 8906 holes before this round and 8885 after (`holes.json`; the per-area sums of `report.json` agree). The quaternion definitions remove the four `tr.polymorphic-definition` holes and the quaternion holes of the physics and rigging blocks; the envelope gap no longer holes `cmd:sim.step` or `sim.tick_run`.
+
+Named holes of this round (signature only, each with its own name): `sim.step_job_id` and `sim.session_hash` (the brief), `sim.step_input` and `sim.step_cache_key` (WG-6754, WG-6753), `sim.step_receipt` (WG-6754), `sim.body_ref_of` (W26), `app.tick_requester` (W25). The effect-result helpers `sim.is_step_job` and `sim.step_output_state` are named in the row and are not defined either.
+
+Holes that the quaternion definitions made visible, in files this round did not otherwise edit: `rigging/ik.md`, `rigging/transform-fk.md`, `rigging/generation.md`.

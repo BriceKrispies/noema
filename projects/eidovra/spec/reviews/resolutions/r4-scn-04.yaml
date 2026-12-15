@@ -1,0 +1,36 @@
+# Round-4 convergence, area SCN, label conv-r4-scn-04.
+#
+# Work list (routing/r4-scn-04.txt): A none, B no open deficiency assigned to SCN-04 (the open
+# SCN-04-related items DEF-RAS-R3-860 and DEF-ASE-R3-861 are owned by RAS and ASE), C R10 rulings,
+# D no validator error located in the SCN-04 files.
+#
+# Applied R10 rulings in the SCN-04 files (no deficiency id, so no entry below):
+#  - R10.1 (selection): spec/reference-scenarios/SCN-04-traditional-pixel-art.md notation bullet
+#    on selections; layers, frames, cels and tools named in rows are session selection, every command
+#    carries its target, and the pixel selection of steps 14 to 16 is mask.* document state.
+#  - R10.2 / ADR-0017 (eff identifiers): every Effect:: spelling in SCN-04-traditional-pixel-art.md,
+#    -2.md and -3.md is now eff:<Name> (eff:Store, eff:Job, eff:PickFile, eff:WriteFiles).
+#  - R10.3 (default layouts): precondition 8 of SCN-04-traditional-pixel-art.md names the
+#    pixel_edit preset's panels (workspaces-presets.md section 2.0b) and opens the four panels it
+#    does not hold with cmd:panel.open.
+#  - R10.4 (panel ids): step 3 of SCN-04-traditional-pixel-art.md no longer uses ui:panel.new_sprite
+#    (not a registry panel); it uses ui:menu.file.new_sprite, the surface named by panel-registry.md.
+#
+# Owner-document alignment made in the SCN-04 files: step 36 names traditional_pixel_art.png and
+# traditional_pixel_art.json per editor/pixel-editor/sheets/index.md section 6.2 (AC-SCN-408.3 too).
+
+- id: DEF-UI-R4-825
+  documents:
+  - frontend/application-shell/workspaces-presets.md
+  - frontend/application-shell/panel-registry.md
+  - frontend/panels/frame-cel-management.md
+  - reference-scenarios/SCN-04-traditional-pixel-art.md
+  description: The pixel_edit preset, the default workspace, holds no ui:panel.frames_cels tab (workspaces-presets.md section 2.0b), yet cel creation for pixel art (ui:menu.cel.new_cel, which creates a cel of the selected layer at the selected frame) is documented against the frames and cels panel (panel-registry.md; frontend/panels/frame-cel-management.md). SCN-04 rows 4, 18 and 27 therefore open that panel with cmd:panel.open before using the menu. Either the preset or the documented surface of cel creation is incomplete for the workflow the default workspace exists to serve.
+  severity: medium
+  subsystem: UI
+  required_resolution: State in workspaces-presets.md section 2.0b whether preset(pixel_edit) holds ui:panel.frames_cels (a Tabs group in the tree), or whether cel creation from the timeline is the documented surface in frame-cel-management.md. Align frame-cel-management.md and the menu row with that decision, and align SCN-04 precondition 8 and rows 4, 18 and 27 with it, with an acceptance criterion on the preset tree or on the surface.
+  raised_by: conv-r4-scn-04
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,856 @@
+- id: DEF-ASE-R1-600
+  documents:
+  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel-editor/formats/other-formats.md
+  - raster/colour-modes.md
+  description: 'PNG import cases 1 and 2 (png-gif.md 2.2) and BMP import (other-formats.md 3.1) set the transparent index to 0 while stating that palette entry 0 is opaque or unused. In raster/colour-modes.md
+    the transparent index is a property of the buffer: every pixel whose stored index equals it is transparent. An opaque all-index PNG or BMP therefore imports with index-0 pixels made transparent, which
+    changes pixels. AC-ASE-621.1 and AC-ASE-642.1 encode the same rule and cannot pass as written.'
+  severity: high
+  subsystem: ASE
+  required_resolution: Define an absent transparency state (for example transparent index None, or a buffer flag) in the Indexed model with raster/colour-modes.md, and state the import result for PNG tRNS
+    sets {none, all 255}, BMP 1/4/8-bit and TGA colour-mapped images. Rewrite AC-ASE-621.1 and AC-ASE-642.1 to test pixel identity under that rule.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'png-gif.md 2.2 defines the absent transparent state: rule 1 picks the lowest unused index as transparent, rule 2 uses a tRNS 0 entry, rule 3 expands partial alpha to RGBA with PaletteAlphaExpanded;
+    other-formats.md 3.1 BMP uses the same rule. Transparent index 0 is no longer assumed.'
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-601
+  documents:
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/formats/png-gif.md
+  description: sheets/index.md 3.3 says padding pixels are transparent 'index 0 transparent in Indexed mode'. The sprite's transparent index is a per-sprite property (raster/colour-modes.md, sprite header
+    transparent_index in ase-chunks.md 2), not always 0. An Indexed sprite whose transparent index is not 0 would get its index-0 colour made transparent in sheet cells, or padding would be opaque.
+  severity: high
+  subsystem: ASE
+  required_resolution: Replace 'index 0' with the sprite's transparent index (or the absent-transparency state of DEF-ASE-R1-600). Add an AC that exports an Indexed sprite with transparent index not equal
+    to 0 and checks padding and content pixels.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: sheets/index.md 3.3 pads with the sprite's transparent index t (not index 0) and REQ-ASE-655 (AC-ASE-655.1) checks it.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-602
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/structure/types.md
+  - editor/pixel-editor/tilemaps/tilesets.md
+  - editor/pixel-editor/formats/_interfaces.md
+  description: 'ase-chunks.md 3 maps chunks to model fields that part C''s types do not have. Cel: ''Cel.precise_bounds'' and ''Cel.link: Some(FrameIndex)''; part C Cel has no precise_bounds, and links
+    are CelContent::Linked(Id<Cel>) (structure/types.md). Slice: ''Slice { name, flags, keys[] }'' with flag 1 nine-patch and flag 2 pivot; part C Slice has no flags and SliceKey uses nine_slice and pivot
+    per key. Tileset: ''{ id, flags, tile_size, base_index, name, tiles, external }'' with ExternalTilesetRef; part C Tileset has tile_width and tile_height and no external reference. Sprite: ''Sprite.external_refs''
+    and a colour profile; part C Sprite has neither. _interfaces.md says the fields named must exist in part C.'
+  severity: high
+  subsystem: ASE
+  required_resolution: Either add the named fields to part C types (structure/types.md, tilemaps/tilesets.md) through the owner, or change the part D mapping to the existing representation (for example
+    Linked by Id, and a per-sprite external reference list stored as user data). Record the decision as an ADR or in ase-chunks.md section 3 with the exact target field for each chunk.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: ase-chunks.md 3 maps each chunk to existing fields and reserved eidovra. keys (layer uuid, continuous, movement_locked, cel precise bounds, colour_profile, external.<id>, tileset.external);
+    no new model field is required of part C; ase-chunks.md 3.3.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-603
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/structure/types.md
+  - editor/pixel-editor/structure/tags.md
+  description: Three further mapping mismatches. (a) The 0x2004 layer row in ase-chunks.md 3 omits the layer name, although AC-ASE-601.1 requires names to round-trip; part C's LayerName is 1..=128 bytes
+    UTF-8 and the file allows longer or empty names, which the spec does not reconcile. (b) Tag 'repeat' is mapped to None or Some(n) and AC-ASE-604.1 tests repeat None, but part C Tag.repeat is u16 with
+    0 meaning unbounded. (c) File tag ranges are frame indices, while part C Tag.from and to are Id<Frame> that must satisfy INV-ASE-403; the import step that converts indices to ids is not stated, and
+    what happens when a file tag is out of range is not stated.
+  severity: high
+  subsystem: ASE
+  required_resolution: Add the name mapping for 0x2004 with the length rule for over-long and empty names (refuse, truncate, or warn, with the choice named). State the repeat mapping against the u16 field.
+    State the index-to-id conversion for tags and the error for an out-of-range tag. Add ACs for each.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: ase-chunks.md 3 and 3.5 fix layer name rules (empty becomes Layer N, over-long cut at 128 bytes, control characters replaced); tag and slice names refused when empty, over-long or
+    duplicate; AC-ASE-601.3 checks them.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-604
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel-editor/structure/types.md
+  - architecture/contracts.md
+  description: Frame duration ranges conflict. structure/types.md defines Frame.duration_ms as u16 with range 1..=65535, and contracts.md 7.1 says sprite frame duration is u32. ase-chunks.md 4.1 keeps a
+    stored duration of 0 unchanged, AC-ASE-614.1 round-trips durations 0 to 65,535, and png-gif.md 4.3 imports a GIF delay of 0 as 0 ms. Each of these produces a value the model rejects. sheets/index.md
+    7 uses u32 duration_ms for import.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Decide the model type and range (contracts.md 7.1 says u32) and align structure/types.md, ase-chunks.md 4.1 and AC-ASE-614.1, png-gif.md 4.3 and AC-ASE-623 zero-duration handling,
+    and the sheet import default. State the behaviour of a zero-duration frame in the model. Confirm r1: structure/types.md section 4 (Frame.duration_ms, line 113) and frames.md section 2 still give 1..=65535
+    with zero refused (err:frame.invalid_duration), while ase-chunks.md 4.1 rule 11 and formats/types.md section 6 keep zero in 0..=65535; the model range is not aligned, so the zero-duration rule still
+    conflicts with part C. [R2 confirm: Not removed, one conflict remains. The part C model is aligned (structure/types.md section 4 and frames.md section 2: u32, 1..=65535, zero refused with err:frame.invalid_duration).
+    Part D''s ase-chunks.md rule 11, formats/types.md section 6 and png-gif.md section 4.3 now store a zero as 1 ms with a diagnostic, as R6.4 requires. The conflict that remains is sheets/index.md line
+    434: the sheet import reads duration as u32 ''0..=65,535 as in the model, formats/types.md section 6'', which admits a zero that the model refuses. That sentence must become 1..=65,535 with a zero stored
+    as 1 ms and a diagnostic (the rule of DEF-ASE-R2-440). The ase-chunks.md header field duration_ms u16 with 0 meaning the legacy speed is the file format''s WORD, not the model, and is correct. Owner:
+    DEF-ASE-R2-440 (open).] [R2 confirm: Model range is u32 1..=65535 in types.md section 6 and ase-chunks.md rule 11, but png-gif.md section 4.1 (line 127) still sets duration 0 for a GIF descriptor without
+    a graphic control extension, and AC-ASE-624.2 checks ''has duration 0''. That breaks the zero-never-stored rule of png-gif.md 4.3 and types.md section 6. Store 1 ms with a warning and align AC-ASE-624.2.
+    The header-speed path of ase-chunks.md rule 11 is raised separately as DEF-ASE-R2-936.]'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'Frame duration is u32 1..=65535 ms everywhere in part D. formats/types.md section 6 states the model type, the
+
+    range and the three zero rules. ase-chunks.md section 4.1 rule 11 now stores a zero file duration as 1 ms with
+
+    FrameDurationRaised(i) whatever the header speed is (the header-speed path is removed); section 5.2 and the
+
+    speed_ms and duration_ms comments of section 3 are aligned. ase-chunks-requirements.md REQ-ASE-614 and AC-ASE-614.1
+
+    and AC-ASE-614.3 (renamed Zero-duration rule) state the same rule; TEST-ASE-614 names the zero-duration test.
+
+    png-gif.md section 4.1 (no-GCE descriptor, delay 0, stored 1 ms with GifZeroDelay) and its pseudo-code
+
+    (f.duration_ms = max(1, delay_cs * 10)), and AC-ASE-624.2 (duration 1 ms, both diagnostics, no stored 0), match
+
+    section 4.3. sheets/index.md section 7.2 reads duration as u32, stores 0 as 1 ms with FrameDurationRaised and
+
+    refuses above 65,535; section 7 payload duration_ms is 1..=65,535. structure/types.md and frames.md are part C''s.'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d
+- id: DEF-ASE-R1-605
+  documents:
+  - editor/pixel-editor/formats/_interfaces.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel-editor/formats/other-formats.md
+  - editor/pixel-editor/sheets/index.md
+  description: 'Types used by part D are referenced but never defined with a type block and an owner: ColourProfile, ExternalRef, ExternalTilesetRef, FormatId, ImportOptions, ImportReport, ExportReport,
+    FrameSelection, LayerSelection, TileRef, FrameIndex, ProbeResult, SheetOutput. ExportOptions appears only inline in the query signature (ase-chunks.md 8.3) with fields {format, allow_drop}. formats/_interfaces.md
+    says part D provides ImportOptions, ExportOptions, FormatId, ImportReport, ExportReport and AseImportWarning to PER, but no definition exists for most of them. The identifiers.md 4 rule requires a fenced
+    rust block and Owner for every type.'
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Add a type: definition with a rust block and Owner: ASE for every listed type, with fields, variants and the validation rules. Make ExportOptions one definition used by ase-chunks.md
+    8.3, png-gif.md 6.1 and other-formats.md 4.2. Confirm r1: DurationRounding (formats/types.md section 4) and ExternalKind (formats/types.md section 5) are listed as provided types in formats/_interfaces.md
+    but have no type: heading with Owner: ASE; add those definitions with rust blocks and owners.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: editor/pixel-editor/formats/types.md now holds the definitions with rust blocks and Owner ASE for ImportOptions, ExportOptions (single definition), FormatId, ImportReport, ExportReport,
+    FrameSelection, LayerSelection, ExternalRef, ExternalKind (new heading), DurationRounding (new heading, ExportReport refers to it), ColourProfileRecord (replaces the ColourProfile reference in formats/_interfaces.md),
+    AseFormatWarning, DroppedOnExport, TrimMode, SplitMode, ScaleFactor. editor/pixel-editor/formats/ase-chunks.md section 8 defines type:ProbeResult (new heading) used by qry:sprite.probe. sheets/index.md
+    section 2.1 defines SheetOutput. ExportOptions is the one definition used by ase-chunks.md section 8 (qry:sprite.encode), png-gif.md section 6 and other-formats.md section 4.2. TileRef, FrameIndex and
+    ExternalTilesetRef are not used by any part D file and are not defined.
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-606
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/formats/other-formats.md
+  description: Warnings and reports are used but absent from the warning type. type:AseImportWarning (ase-chunks.md 6.4) lists seven variants, but the text also emits PaletteAlphaExpanded, PngGammaIgnored,
+    ApngIgnored, GifColoursExpanded, GifZeroDelay (png-gif.md), and the export side uses DroppedOnExport (ase-chunks.md 6.1), SheetConstraintIgnored and UnknownToken (sheets/index.md). ExportReport is listed
+    as a list-of-categories type in ase-chunks.md 6.1 and in AC-ASE-612.2 but has no definition. The GIF export 'recorded in the export report' rounding rule (ADR-0491) has no field to record it in.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Define one warning enum covering import and export warnings, with every variant the text emits, and define ExportReport with the fields that AC-ASE-612.2 and ADR-0491 need. Cross-check
+    every warning name in part D against the enum.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: formats/types.md 4 and 5 hold ExportReport, ImportReport, ColourProfileRecord and ExternalRef once; formats/_interfaces.md Provides names them.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-607
+  documents:
+  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel-editor/formats/other-formats.md
+  - editor/pixel-editor/parity/part-d.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  description: Export option models disagree and the CLI maps options that no command can receive. ImageExportOptions (png-gif.md 6.1) has no quality, background, crop, trim, ignore-empty, merge-duplicates
+    or split field, yet other-formats.md 4.1 and 4.2 use a JPEG quality and ExportOptions.background, and part-d.md 3.2 maps --split-layers, --split-tags, --split-slices, --trim, --crop, --ignore-empty
+    and --merge-duplicates to behaviour for --save-as as well as the sheet. The option --split-layers (one output per layer, shown in the CLI page) has no command or query path for ordinary image export.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Define a single export-options type that contains every field the CLI, the JPEG and flattening rules and the split modes use, and state for each option which outputs (sheet, PNG/GIF
+    sequence, native, other formats) honour it. Give --split-layers a defined command path (for example a split field on ImageExportOptions). Confirm r1: the CLI split mode --split-grid (parity/part-d.md
+    section 3.2, row marked as referenced to part C) has no SplitMode variant or ExportOptions field in formats/types.md; define its command path in the single export-options type, or name the part C reference
+    in the type. [R2 confirm: types.md section 2.1 marks ExportOptions.scale as honoured for the Sheet output, but SpriteSheetOptions in sheets/index.md has no scale field and sheets/index.md line 300 says
+    sheets have no scale option. Either add the field with its rule or change the Sheet column to refused unless None, so the two files agree.] [R3: Honour matrix (formats/types.md 2.1) row filename_pattern
+    says ''not used'' for Png and Gif single image, but split Layers, Tags, Slices or Grid writes one Png or Gif per unit named by png-gif.md 6.4, which expands filename_pattern. Make the cell honoured
+    for split outputs, or state that split names ignore filename_pattern, so a split Png has one naming rule.]'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'formats/types.md section 2.1: the filename_pattern row now says refused unless default for Png and Gif single images
+
+    (honoured for split outputs, one name per unit, png-gif.md section 6.4), and for Bmp, Tga, Ico, Jpeg, Pcx, Svg and Sheet
+
+    the cells say refused unless default or honoured (sheets/index.md section 6.2). A legend paragraph after the table states
+
+    that "not used" and "refused unless default" are the same rule. The ExportOptions split field (SplitMode Layers, Tags,
+
+    Slices, Grid) is the single command path of --split-layers, --split-tags, --split-slices and --split-grid. The earlier
+
+    confirm items stay closed: the scale row of the Sheet column is refused unless None (sheets/index.md section 4.2), and
+
+    formats/types.md section 3 names the {cell} token for grid splits. parity/part-d.md section 3.2 carries the --save-as
+
+    honour rule. JPEG quality and background are ExportOptions fields only (other-formats.md sections 4.1 and 4.2).'
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+- id: DEF-ASE-R1-608
+  documents:
+  - editor/pixel-editor/formats/_interfaces.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/sheets/index.md
+  - persistence/commands-project-document.md
+  - persistence/history-undo.md
+  description: Part D relies on PER document commands that PER does not define. formats/_interfaces.md lists document.new, document.open, document.save, document.save_as and document.close as PER's, and
+    ase-chunks.md 8.3 writes encoder output through document.save_as. PER defines document.create, document.open (by project and document id) and document.close, and only project.save_as for writing; there
+    is no document.save or document.save_as. PER also requires every document to belong to a project (document.create takes project), while cmd:sprite.import (ase-chunks.md 8.1) creates a document from
+    a staged blob with no project argument. Where an imported or loose sprite lives is not specified.
+  severity: high
+  subsystem: ASE
+  required_resolution: Agree with PER (owner) the command names and payloads for opening a file as a document, saving a document in a chosen FormatId, and creating a document from an import, including the
+    project a loose or imported sprite belongs to (or a defined implicit project). Update formats/_interfaces.md and ase-chunks.md 8.1 and 8.3 to the agreed names.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: PER command names are cmd:document.create, cmd:project.new/open/save/save_as/close (persistence/commands-project-document.md); document write goes through cmd:sprite.export_file with
+    Effect::PickFile and Effect::Store; qry:sprite.encode returns a ContentHash. formats/index.md and ase-chunks.md 8 updated.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-609
+  documents:
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/formats/_interfaces.md
+  - architecture/effects-jobs.md
+  description: sheets/index.md 3 emits Effect::Job with JobKind::SheetExport and formats/_interfaces.md item 8 says this variant is requested. architecture/effects-jobs.md 3.2 defines JobKind as the closed
+    enum { GeneratorEval, CanonicalRender, SimRun, Compile, Validate }, so SheetExport does not exist and cmd:sheet.export cannot be implemented as specified. The request is still open and nothing in part
+    D says what happens meanwhile.
+  severity: high
+  subsystem: ASE
+  required_resolution: Either route sheet rendering through the existing CanonicalRender job with a documented input type, or add the SheetExport variant to architecture/effects-jobs.md through ARCH with
+    an ADR. Update sheets/index.md 3 and formats/_interfaces.md item 8 to the resolution.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: sheets/index.md 3 uses JobKind::CanonicalRender with JobInput::Inline (ARCH effects-jobs 3.2); no new job kind is needed; formats/_interfaces.md Consumes and contract issue 10.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-610
+  documents:
+  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel-editor/baseline.md
+  - editor/pixel-editor/parity/part-d.md
+  description: The brief (section 8) requires a complete default keyboard shortcut table. shortcuts/index.md section 5 has about 45 rows, covering tools, a few file, edit and view keys. It has no rows for
+    frame and timeline navigation, layer and group commands, onion skin, preview, palette, selection transforms, canvas size, tilemap or slice commands, or the many other commands that part A to part C
+    define. shortcuts/index.md 1 and baseline.md S8 state that the official table was not available. Rows not in the verified sources are Eidovra decisions, but the table does not even cover every command
+    registered in the other parts, so a user cannot tell whether an action is unbound or unspecified.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Enumerate every cmd: identifier in the registry (or every command that has a Surfaces shortcut entry) in the default table, each with a chord, ''unbound'' with a reason, or an Eidovra
+    decision row. Add an AC that checks the table against the command registry for set equality. Confirm r1: shortcuts/index.md section 5.3 gives cmd:sprite.resize_canvas the chord Mod+Shift+R, while the
+    menu-only list in the same section also names it as having no chord; the table also does not enumerate the unbound commands with reasons as required. Remove the contradiction and enumerate them.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'editor/pixel-editor/shortcuts/index.md section 5 is a generated table of 151 rows for 126 command identifiers: the 116 cmd: identifiers defined under editor/pixel-editor/ plus 10 commands
+    of other owners with a default here. Each row is a chord or unbound with its reason. The menu-only contradiction for cmd:sprite.resize_canvas is removed (it has the chord Mod+Shift+R). AC-ASE-701.1
+    is the set-equality check against the registry (TEST-ASE-701). Hold, tool and owner-stated chords are rows, and the conflicts they raised are resolved in section 5 (Shift+C is the slice tool, F2 is
+    tag.create, Space combinations are unbound).'
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-611
+  documents:
+  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel-editor/baseline.md
+  description: A verified source row is not represented. baseline.md S2 (Drawing page) lists 'Move Ctrl or V', meaning holding Ctrl activates the Move tool. shortcuts/index.md 5.1 binds Move only to V,
+    and binds Ctrl only as a hold for layer.select_under_cursor (taken from S-KEYS). The Ctrl-hold-to-Move row is missing, so AC-ASE-701.1, which says every verified row matches its source with zero differences,
+    cannot pass.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Add a Hold binding Ctrl to tool.select with tool move (or state the pixel editor behaviour and the conflict with the layer pick), and state how the two Ctrl holds are resolved when Move
+    is active. Confirm r1: neither shortcuts/index.md section 3 nor tools/navigation-picking.md states how the Ctrl hold resolves while Move is already active, and the layer-pick claim in the resolution
+    evidence does not appear in either file; add the rule and remove or substantiate that claim.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: editor/pixel-editor/shortcuts/index.md section 3 keeps the Hold:Mod row; section 5 has the row cmd:tool.select temporary Move with chord Hold:Mod, and the rows for Hold:Alt and Hold:Space.
+    Section 3.3 states how Ctrl resolves while Move is active (no switch, no record, no cmd:tool.restore), citing navigation-picking.md section 5.2, and that the Ctrl-click layer pick is a pointer gesture
+    (timeline/behaviour.md), not a key chord. AC-ASE-706.2 checks the rule. AC-ASE-701.3 checks the Hold rows.
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-612
+  documents:
+  - editor/pixel-editor/shortcuts/index.md
+  - frontend/application-shell/commands-queries.md
+  - frontend/accessibility/keyboard-focus.md
+  description: Two keymap error sets for the same validation. shortcuts/index.md 3.2 and 6 assign err:ui.keymap_conflict, err:ui.keymap_unknown_command, err:ui.keymap_invalid_args and err:ui.keymap_invalid_chord
+    to UI. frontend/application-shell/commands-queries.md defines cmd:prefs.keymap_bind with err:prefs.chord_conflict, err:prefs.chord_reserved and err:prefs.unknown_command. The UI spec does not list the
+    err:ui.keymap_* codes, so an implementer cannot know which set a conflict returns.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Choose one command (cmd:prefs.keymap_bind or the UI keymap command) and one error set, owned by UI, and update both documents and the references in keyboard-focus.md. Map the old
+    codes explicitly. Confirm r1: cmd:prefs.keymap_bind (frontend/application-shell/commands-queries.md) does not list err:keymap.unsupported_key, which shortcuts/index.md section 2.1 says it returns, and
+    that code is owned by part D, not UI; the single UI-owned error set is not achieved.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'editor/pixel-editor/shortcuts/index.md section 2.1 gives one error set for binding: err:prefs.chord_reserved, err:prefs.chord_conflict and err:prefs.unknown_command (owned by UI in frontend/application-shell/commands-queries.md)
+    plus err:keymap.unsupported_key (owned by ASE, namespace keymap, ruling R7.8, defined in the table of section 2.1). No err:ui.keymap_* code appears in any ASE file. cmd:prefs.keymap_bind in the UI file
+    does not yet list err:keymap.unsupported_key; raised as DEF-UI-R2-460.'
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-613
+  documents:
+  - editor/pixel-editor/shortcuts/index.md
+  description: Override semantics are ambiguous. 4.2 says user bindings and unbound chords are applied 'in file order', but bindings and unbound are separate JSON arrays so no file order exists between
+    them. It is also not stated whether unbound removes the chord in every context or only the Global context, and the 4.1 canonical sort uses 'chord text', which contains Mod+ on one platform and ctrl+
+    on another, so canonical bytes are platform-dependent despite section 7 claiming otherwise.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Define the fold order as: all bindings, then all unbound, or define one array. State the context scope of unbound. Define the canonical sort on the platform-independent text (Mod+)
+    and add an AC that a keymap saved on Windows and on macOS is byte-identical. Confirm r1: REQ-ASE-707 and AC-ASE-707.1 give the fold order but do not state the context scope of unbound commands, and
+    no acceptance criterion checks that a keymap saved on Windows and on macOS is byte-identical; add both.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'editor/pixel-editor/shortcuts/index.md section 2.1: unbind applies to the context named in the request and to no other context (AC-ASE-702.2). Section 2.3: fold order is the default
+    table, then every bind record in file order, then every unbind record in file order. Section 1: the canonical text keeps the word Mod on every platform; sort and comparison use it. Section 2.3 and REQ-ASE-707
+    (AC-ASE-707.2, Windows and macOS keymaps byte-identical) state the storage order. Section 4.3: platform-reserved default rows are dropped on load with a report, leaving the stored file unchanged.'
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-614
+  documents:
+  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel-editor/parity/part-d.md
+  description: AC-ASE-700.1 says the table comparison covers 14 rows; section 5.1 has 15 rows with a default key (Pencil, Eraser, Line, Curve, Rectangle, Ellipse, Contour, Polygon, Eyedropper, Eyedropper
+    hold, Hand, Hand hold, Zoom, Move, Rectangular marquee). The 3.2 rule that an unknown KeyCode::Function value outside 1..=12 is invalid is also missing from the validation list, and 'the table of section
+    2' used in 3.2 is not a table.
+  severity: low
+  subsystem: ASE
+  required_resolution: Correct the AC row count to the table, add the Function range rule to 3.2, and replace 'the table of section 2' with the KeyCode definition by name.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: shortcuts/index.md 1 defines the key names, including the Function range F1 to F12 and the named keys; the table of 5 has one row per chord; unknown keys are refused by err:keymap.unsupported_key.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-615
+  documents:
+  - editor/pixel-editor/parity/part-d.md
+  description: AC-ASE-680.1 requires zero rows naming an option absent from the S-CLI page, but section 3.2 maps --trim-grid, --list-tilesets, --ui and --heap-check and marks each 'not in the documentation'.
+    The S-CLI page, fetched during this review, does not mention those four names, so the AC cannot pass as written. --sheet-columns and --sheet-rows are on the page without descriptions, and their meaning
+    is an Eidovra decision.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Remove the four not-in-documentation names from the table of rows that must map to the page, or move them to a separate 'Eidovra-only or unknown' list excluded from AC-ASE-680.1.
+    Restate the AC on the set of page names.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: parity/part-d.md 3.2.1 lists the four names not on the CLI page (list-tilesets, trim-grid, ui, heap-check); AC-ASE-680.1 is restated as set equality with the page names only; INV-ASE-603
+    updated.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-616
+  documents:
+  - editor/pixel-editor/parity/part-d.md
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/sheets/requirements.md
+  description: REQ-ASE-659 requires the hash JSON to contain exactly the keys of sheets/index.md 4.1 in that order. part-d.md 3.3 says --list-layers, --list-layer-hierarchy, --list-slices with --data add
+    meta.layers, a group field per layer, and meta.slices. meta.layers and the group field appear in no schema, so a --data run with --list-layers violates REQ-ASE-659, and REQ-ASE-685 ('--json output parses
+    to the same list') has no defined layer object.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Either define meta.layers and the group field in sheets/index.md 4.1 and 4.2 with key order and types, and amend REQ-ASE-659, or remove the --data side effect of the listing options
+    and keep listings on stdout only.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'parity/part-d.md 3.3 and REQ-ASE-685: listing options print only and never write --data; a --data with a listing option is exit 2; AC-ASE-685.1 checks it.'
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-617
+  documents:
+  - editor/pixel-editor/parity/part-d.md
+  - editor/pixel-editor/parity/part-d-session.md
+  description: CLI failure behaviour is incomplete. Exit codes in part-d.md 3.4 do not say what exit code a batch returns when --continue is given and some files fail, what exit code the 256-input-file
+    limit returns, or what exit code an unknown --save-as extension returns (usage 2 or command 1). The --palette option names 'a palette file' without a format, and the palette file formats are not referenced
+    from raster/palette-formats.md. The --json error output has no schema.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Define the exit code for partial success under --continue, for the input-limit refusal and for an unknown save-as extension. Reference the palette file format for --palette. Define
+    the --json error object schema.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'parity/part-d.md 3.4 fixes exit codes: partial failure under --continue is exit 1; more than 256 inputs and unknown save-as or palette extensions are exit 2; known unsupported formats
+    are exit 1 with err:sprite.format_unsupported; palette files use PaletteFormat; JSON error object schema given; REQ-ASE-687.'
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-618
+  documents:
+  - editor/pixel-editor/parity/part-d-session.md
+  description: Preferences are mapped by category but not by option. section 2.1 lists option names in prose for each group (about 70 options such as 'cursor scale', 'crosshair type', 'background colours',
+    'grid colour and opacity'), but gives no preference key, type, range or default for most of them. Only 15 keys appear in 2.3, and REQ-ASE-721 and REQ-ASE-722 cover only those keys, so the rest have
+    no testable default and no reset behaviour. The brief (section 8) requires preferences parity.
+  severity: high
+  subsystem: ASE
+  required_resolution: Add one row per pixel editor option (key, type, range, default with basis) to section 2, or put the option table in a file with those columns and reference it from 2.1. Extend REQ-ASE-721
+    and REQ-ASE-722 to every key.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: parity/part-d-preferences.md 1 is the per-option table (key, type, range, default, basis) for every group of part-d-session.md 2.1; REQ-ASE-727 and AC-ASE-727.1 check it against the
+    registry and 2.3.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-619
+  documents:
+  - editor/pixel-editor/parity/part-d-session.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  - architecture/contracts.md
+  description: The pixel-editor_format.cel_content preference changes export bytes (ADR-0498), but the encoder query qry:sprite.encode takes only sprite and options {format, allow_drop} (ase-chunks.md 8.3),
+    and ExportOptions has no cel content field. The encoder is pure and takes explicit inputs (contracts.md 2 rules 1 and 6), so the preference is not reachable from the encoder as specified. REQ-ASE-725
+    cannot be implemented as written.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Add a cel_content field to ExportOptions, set by the caller from the preference, and state that the encoder reads no preference. Add the field to the type definition from DEF-ASE-R1-605.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'formats/types.md ExportOptions.cel_content is read by the encoder: ase-chunks.md 5 and part-d-session.md 2.2 map compressed to cel type 2 and raw to cel type 0; REQ-ASE-725 checks
+    cel types.'
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-620
+  documents:
+  - editor/pixel-editor/parity/part-d-session.md
+  - persistence/commands-project-document.md
+  description: Document and project semantics are incomplete. section 3.2 says the brush library and project palettes are 'shared by the documents of one project' but does not say what project a loose .pixel-editor
+    file or an untitled document belongs to (PER requires a project for every document, see DEF-ASE-R1-608). AC-ASE-741.1 requires that no two open tabs share a title, which cannot hold for two saved files
+    with the same name in different folders.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Define the project of a document opened from a file and of an untitled document (for example an implicit project per session). Change AC-ASE-741.1 to require unique titles among untitled
+    tabs only, or to require unique tab identities.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: parity/part-d-session.md 3.2 adds the scratch project per session (owns untitled documents); 3.3 keeps the ADR-0499 rule that Untitled-N is never reused in a session, which makes
+    titles unique across all open tabs.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-621
+  documents:
+  - editor/pixel-editor/parity/part-d-session.md
+  description: Undo class coverage is not exhaustive. section 4.1 says 'Every command belongs to one class', but its table lists about 20 operation groups and has no row for layer visibility, layer properties
+    (opacity, blend, name), canvas size or crop, sprite colour profile or pixel ratio, grid and guide edits, user data edits, palette from file (--palette), tilemap and tileset property edits, or document
+    rename. It gives no default class for an unlisted command. Undo behaviour for those commands is therefore undefined.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Add a default-class rule (for example every command that changes document content is Edit unless listed) and rows for each part C and part B command that changes document content.
+    Add an AC that every registered cmd:sprite, cmd:layer, cmd:cel, cmd:frame, cmd:tag, cmd:slice, cmd:tileset, cmd:palette and cmd:document command has a class. Confirm r1: the default class rule is stated
+    in parity/part-d-session.md section 4.1, but no acceptance criterion requires every registered cmd:sprite, cmd:layer, cmd:cel, cmd:frame, cmd:tag, cmd:slice, cmd:tileset, cmd:palette and cmd:document
+    command to have a class; add that AC.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'parity/part-d-session.md section 4.1 has the default class rule (any document-changing command not in the table is
+
+    Edit) and rows for layer visibility, layer properties, canvas size, colour profile, pixel ratio, grid and guide,
+
+    user data, palette from file, tilemap and tileset properties and document rename. The palette row now names RAS
+
+    (raster/palette.md) as owner. New AC-ASE-760.2 (Every registered command has a class) covers the namespaces
+
+    cmd:sprite, cmd:layer, cmd:cel, cmd:frame, cmd:tag, cmd:slice, cmd:tileset, cmd:palette and cmd:document; TEST-ASE-760
+
+    names it.'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d
+- id: DEF-ASE-R1-622
+  documents:
+  - editor/pixel-editor/parity/part-d-session.md
+  - persistence/history-undo.md
+  description: Non-linear history and go-to-modified are underspecified. 4.2 limits 'entries' to undo.limit, but in non-linear mode (4.4) it is not stated whether the limit counts entries across all branches
+    or only the current branch's depth, and REQ-ASE-770 depends on that count. 4.5 selects 'the first layer' of AffectedRefs.layers, but no order is defined for that Vec (first changed, bottom-to-top, or
+    id order). AffectedRefs.frames is also not sorted. PER history-undo.md does not define these either.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State the limit count in non-linear mode and the order of AffectedRefs.layers and frames (for example layer bottom-to-top, frames ascending), and add the rule to the AffectedRefs
+    type.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: parity/part-d-session.md 4.2 limit counts entries across all branches; AffectedRefs in 4.2 orders layers depth-first bottom to top, frames ascending, cels by layer then frame.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-623
+  documents:
+  - editor/pixel-editor/formats/png-gif.md
+  description: GIF import frame rule contradicts itself. 4.1 says 'Each image descriptor with graphic control extension (GCE) data produces one frame', while the next paragraph says 'frame count equals
+    image descriptor count'. The two differ for an image descriptor with no GCE, and the spec does not say whether such a descriptor is dropped, errors, or is a frame with default disposal and no transparency.
+    Disposal 2 is also defined as 'clear to transparent' although the GIF specification's background colour is not used, and that choice is not flagged.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State the outcome for an image descriptor without a GCE (frame or error), make the frame count rule match it, and flag the disposal-2 background choice as an Eidovra decision with
+    its basis.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: png-gif.md 4.1 composes GIF frames with the disposal rules; a descriptor without a GCE is disposal 0, no transparency, duration 0 with GifNoGraphicControl; disposal 2 is flagged as
+    an Eidovra decision for verification (VER); REQ-ASE-624 and AC-ASE-624.2.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-624
+  documents:
+  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel-editor/parity/part-d.md
+  description: apply_pixel_ratio is declared in ImageExportOptions (png-gif.md 6.1) and listed as PD-FMT-07 with 'specified; default off', but 6.3 never says what it does (scale output by the pixel ratio,
+    or nothing), and PD-FMT-07 has no REQ or AC. The option is therefore inert and untested.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Define the output transform when apply_pixel_ratio is true (dimensions, scaling rule, rounding), and add a REQ and AC to png-gif.md section 7 and reference them from PD-FMT-07.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'png-gif.md 6.2 defines apply_pixel_ratio: replicate each pixel by px/gcd and py/gcd before scaling, off by default; REQ-ASE-630 and AC-ASE-630.1; the parity row PD-FMT-07 cites REQ-ASE-630.'
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-625
+  documents:
+  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel-editor/sheets/index.md
+  description: Sequence and frame numbering rules conflict. png-gif.md 6.4 says the number is 'the last run of digits before the extension' and that 'the digit count sets the zero padding', and says a name
+    with no digits numbers from 0 without saying where the number is inserted. sheets/index.md 4.4 pads {frame} to 'the width of the frame count (three digits for 100 to 999 frames)', and sheets/index.md
+    6 says '{frame3}' sets width by the digit count of the token. Three padding rules for the same token are not reconciled.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Choose one padding rule for {frame} and for sequence names, state the insertion point for a name without digits (for example before the extension), and make sheets/index.md 4.4,
+    6 and png-gif.md 6.4 agree. Add the cases to AC-ASE-629.1. Confirm r1: png-gif.md 6.4 states that the sequence digit width and the sheet {frame} width rule do not mix, while sheets/index.md 4.4 and
+    6 still use the largest-frame digit count; no single padding rule was chosen for {frame} and sequence names, and the two documents do not agree.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'One rule now governs sequence names and the sheet {frame} token. editor/pixel-editor/formats/png-gif.md section 6.4: the number is the last digit run before the extension (sequence)
+    or the {frame} token (sheet); width is explicit when the pattern states one (digit run or {frameN}), otherwise the digit count of the largest number written, at least 1; a name with no digits gets _
+    and a number of width max(3, largest digit count) before the extension. editor/pixel-editor/sheets/index.md sections 4.4 and 6 refer to the same rule. The table of section 6.4 and AC-ASE-629.1 include the
+    sheet cases (no width, {frame3}).'
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-626
+  documents:
+  - editor/pixel-editor/sheets/index.md
+  description: Filename tokens are incomplete and sanitisation is partial. section 2.8 says '{layer}, {tag} or {slice}' substitutes in the split name, but section 6, which claims to list all tokens, has
+    no {slice} token, so it would be kept literally as an unknown token. section 11 says 'filenames in the output are sanitised so that no path separator or device name can be produced by a token', but
+    the only sanitisation rule (2.8) covers split names [A-Za-z0-9_-] and nothing covers {title}, {name} or {path} values or Windows device names such as CON and NUL.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Add {slice} to the token table with its value and sanitisation, define one sanitisation algorithm for every token value (including reserved Windows names and length limits), and add
+    an AC for each.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: sheets/index.md 6 adds the {slice} token and 6.1 defines one sanitisation algorithm (reserved characters and control characters to underscore, trailing dots and spaces removed, device
+    names suffixed, 120-byte limit); REQ-ASE-666.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-627
+  documents:
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/sheets/requirements.md
+  description: SheetPlan.cells is defined as 'one per selected frame that is not ignored', which includes duplicate frames (duplicate_of is set), but INV-ASE-601 says 'The plan's cell count equals the number
+    of unique cells after merge and ignore-empty', and the layout formulas in 2.3 use N as the unique cell count. The plan's cell count therefore has two readings, and REQ-ASE-656 cannot test both.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State which list the plan holds (all frames with duplicate_of, or unique cells only), define the JSON entries for duplicates separately, and correct INV-ASE-601 and the AC.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: sheets/index.md 2.1 SheetPlan keeps every selected frame in cells with duplicate_of set, and unique_count counts only cells that take area; INV-ASE-601 and REQ-ASE-656.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-628
+  documents:
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/sheets/requirements.md
+  description: frameTags indices are described two ways. 4.1 says from and to are 'inclusive frame indices of the sprite', and 4.2 says they are 'offset-corrected so they index the exported cells'. REQ-ASE-671
+    requires the exported range to index 'the same frames as the source tag', which holds only if the offset is removed for frames excluded from the selection. A tag that is partly outside the selected
+    frames has no defined from and to.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'State the meaning of from and to in the output as exported cell indices, define the clamp or omission for partly selected tags, and add an AC for a partly selected tag. Confirm r1:
+    sheets/index.md 4.2 sets from and to to the lowest and highest selected cell, but FrameSelection::Selected (formats/types.md section 3) allows non-contiguous selections, and AC-ASE-671.1 requires the
+    range to cover exactly the selected cells and no others; both cannot hold for a non-contiguous selection. State the rule for that case and correct AC-ASE-671.1.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'editor/pixel-editor/sheets/index.md section 4.2.1 (new) defines from and to as cell indices of the output: contiguous selection gives exactly the selected cells; a partly selected tag
+    with consecutive selected cells covers only those; a non-contiguous selection (FrameSelection::Selected) gives a range that contains every selected cell and may contain unselected cells, from and to
+    being the lowest and highest selected index. A tag with no selected cell is omitted. editor/pixel-editor/sheets/requirements.md REQ-ASE-671 and AC-ASE-671.1 are corrected to the three cases.'
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-629
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/formats/png-gif.md
+  description: Aggregate resource limits are missing. ase-chunks.md 10 limits each cel and each frame, but not the total decompressed size of a file. A 256 MiB input can contain 65,535 frames of up to 268,435,456
+    pixels each, and zlib can expand highly compressible cels to the per-cel limit, so decoded memory is unbounded in total. sheets/index.md 5 allows a 2^28-pixel sheet (1 GiB as RGBA) and scale factor
+    up to 16 applies to output with no pixel limit. REQ-ASE-613.2 says every limit is enforced before the memory it protects is allocated, which these do not meet.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Add a total decoded-bytes budget for an import and a total output-pixel budget for an export, checked before allocation, with an error code, and add the scaled output size to the
+    scale rule. Add ACs for the total budgets. Confirm r1: the decoded-bytes budget is covered by ase-chunks.md section 10 and AC-ASE-613.2, but the total output-pixel budget for an export (png-gif.md section
+    9, 268,435,456 pixels) has no acceptance criterion; add an AC for it.'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: editor/pixel-editor/formats/png-gif.md section 6.3 (rewritten as integer arithmetic on ScaleFactor, ADR-0485) states the scaled size and the source index, and a total output budget of
+    268,435,456 pixels checked before any pixel is written (err:sprite.export_size_limit). AC-ASE-628.2 and new AC-ASE-628.3 check them. The total decoded-bytes budget of an import (1 GiB) was already in
+    editor/pixel-editor/formats/ase-chunks.md section 10 and is checked by AC-ASE-613.2 in ase-chunks-requirements.md. The sheet area limit of sheets/index.md section 5 is unchanged.
+  resolved_by: integ-r2-ase-d
+  reviewed_by: confirm-r2-ase-d
+- id: DEF-ASE-R1-630
+  documents:
+  - editor/pixel-editor/formats/ase-chunks-requirements.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  description: AC-ASE-600.1 requires that every random byte string whose magic is not 0xA5E0 returns err:sprite.format_magic. ase-chunks.md 4.1 step 2 checks length 128 or more before step 3 checks the
+    magic, so any random string shorter than 128 bytes returns err:sprite.format_truncated instead. The criterion is false for part of its own input space.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Restrict the generated inputs to at least 128 bytes in AC-ASE-600.1, or state that a short input returns format_truncated and add that to the criterion.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: ase-chunks-requirements.md AC-ASE-600.1 is restricted to inputs of at least 128 bytes; shorter inputs are checked by err:sprite.format_truncated in their own criterion.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-631
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/formats/ase-chunks-requirements.md
+  description: 'The lossless round-trip requirement has no definition of ''supported content''. REQ-ASE-611 and ADR-0490 say round-trip is exact for ''supported content'', and AC-ASE-611.1 generates content
+    ''using only supported content'' without defining the set. Cases that are not exact include: multiple palette chunks in a file (only the last write survives, ase-chunks.md 4.3), linked cels (encoder
+    writes type 2 by default, and the model''s linked relation differs, see DEF-ASE-R1-602), group blend and opacity when header flag bit 1 is clear, and any change of encoder output versus the source file.
+    The requirement is also model-level only, so ''lossless'' is not defined for file bytes.'
+  severity: high
+  subsystem: ASE
+  required_resolution: Define supported content as an explicit list of file features and model features, state which features are lossy (with warnings) and which are exact, and state whether the guarantee
+    is model-level or byte-level. Align REQ-ASE-611, ADR-0490 and AC-ASE-611.1 with that definition.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: ase-chunks.md 3.4 gives the table of supported and lossy content (supported, lossy, dropped) for every chunk kind, and REQ-ASE-611 is restricted to the supported set.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-632
+  documents:
+  - editor/pixel-editor/formats/ase-chunks-requirements.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  description: REQ-ASE-615 says 'files written by any pixel editor release are accepted'. No test can show this for any release, and the corpus is 50 files from one reference version (AC-ASE-616.1, v1.3.18).
+    The requirement is not verifiable as stated. ase-chunks.md 7 also says chunk kinds added by later releases are skipped, but chunks that change the meaning of known chunks (for example a new flag bit)
+    are not addressed.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Restate REQ-ASE-615 as acceptance on the named corpus versions, and state what the decoder does for a known chunk with unknown flag bits (ignore with warning, or refuse). Confirm
+    r1: REQ-ASE-615 refers to v1.3.18 and ''the other releases named in the golden corpus'', but no file names any release other than v1.3.18, so the statement is not restated on named corpus versions;
+    name them in the REQ and its AC. [R2 confirm: AC-ASE-615.4 (ase-chunks-requirements.md line 336) says a file whose version is not in the manifest is accepted when AC-ASE-615.3 holds, but REQ-ASE-615
+    says other releases are accepted only if the manifest names them and no other release is claimed. State one acceptance rule for an unmanifested version and make REQ-ASE-615 and AC-ASE-615.4 agree.]
+    [R3: REQ-ASE-615 says files of other releases are accepted only if the VER manifest names their version. AC-ASE-615.4 says a file of a release not in the manifest is accepted by the same rules. The
+    two still disagree. State one rule in both statements.]'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'formats/ase-chunks-requirements.md REQ-ASE-615 statement restates the claim on the named corpus versions: {v1.3.18} (the
+
+    VER manifest, AC-ASE-616.1 and AC-ASE-615.4), with no release branch in the decoder, and a same-content claim only for
+
+    manifest versions. AC-ASE-615.4 criterion states the same rule (one decoding rule, no same-content claim for releases
+
+    outside the manifest). The known-chunk unknown-flag-bits rule is stated in REQ-ASE-615 and formats/ase-chunks.md
+
+    section 7 (read the defined fields, warn UnknownFlagBits, ignore the bits). Section 7 limits the claim to the corpus
+
+    versions named there.'
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+- id: DEF-ASE-R1-633
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  description: User data attachment for tags is not defined by the rule in 3.2. The rule says user data attaches to 'the most recent object of a user-data-capable kind'. The 0x2018 chunk carries all tags
+    at once, so one 0x2020 chunk after it could belong to any of them. 5.4 says 'tags 0x2018 with each tag's user data', which implies one user-data chunk per tag in tag order, which 3.2 does not say. Palette,
+    slice and tileset user data have the same ambiguity when several objects of one kind sit in one chunk. AC-ASE-605.1 cannot be checked without the rule.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State the tag and multi-object attachment rule explicitly (one user-data chunk per tag, in tag order, consumed sequentially), and add it to 3.2 and AC-ASE-605.1.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: ase-chunks.md 3.2 states the attachment rule (sprite, frame, objects in file order, tags in tag order) and AC-ASE-605.1 checks it for each capable kind.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-634
+  documents:
+  - editor/pixel-editor/formats/ase-chunks-requirements.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  description: 'Chunk coverage has gaps in the acceptance criteria. No REQ or AC covers: the cel extra chunk 0x2006 and precise bounds (section 3 row exists, no test), external files 0x2008 round-trip (AC-ASE-608.2
+    checks only that no file is read), tilemap cels type 3 and tilemap word round-trip (AC-ASE-607.2 tests decoding only), linked cel type 1 decoding (AC-ASE-602 tests pixels only), the old palette chunk
+    0x0004 (only 0x0011 is tested), slice ''hidden'' bounds (zero width, from structure/types.md SliceBounds::Hidden, not in ase-chunks.md section 3), and the blend-mode mapping of values 0..18 (UnknownBlendMode
+    is warned, no table is given).'
+  severity: medium
+  subsystem: ASE
+  required_resolution: Add a REQ and AC for each uncovered chunk or mapping, and add the blend-mode value table for 0..18 with the part C blend type, or a reference to it.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: ase-chunks-requirements.md adds AC-ASE-603.4 (old palette 0x0004), AC-ASE-606.2 (hidden slices), AC-ASE-608.3 (external round trip), AC-ASE-602.4 (linked cels), AC-ASE-607.3 (tilemap
+    cels), REQ-ASE-617 (cel extra), REQ-ASE-618 (blend table in ase-chunks.md 3.6), REQ-ASE-619 (reserved keys).
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-635
+  documents:
+  - editor/pixel-editor/formats/other-formats.md
+  - editor/pixel-editor/formats/index.md
+  - editor/pixel-editor/parity/part-d.md
+  description: The format set for BMP, JPEG, TGA, PCX, ICO, FLI/FLC and SVG rests only on a third-party mirror and an encyclopaedia entry (other-formats.md 1, ADR-0493). The official pages read in this
+    part list PNG, GIF and .pixel-editor only. The brief (section 8) requires traceability to official documentation. The implementation scope is therefore committed to unverified formats, and PD-FMT-02 is
+    'verification pending' with no date, owner action or fallback if the comparison fails.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Either confirm each format against the running reference product before the spec is marked complete, or mark the rows out of scope until confirmed. Name the verification owner and
+    the failure outcome (a new ADR removing the row).
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: other-formats.md 1 marks each format row provisional with owner VER and the failure outcome (a new ADR removes the row and retires its REQs); the Withdrawn heading rule of identifiers
+    is cited.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-636
+  documents:
+  - editor/pixel-editor/formats/other-formats.md
+  - editor/pixel-editor/formats/ase-chunks-requirements.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  description: 'BMP export and its round-trip AC conflict. other-formats.md 3.1 says transparent pixels of an Indexed sprite are written as the flattening background (white by default), but an 8-bit palette
+    BMP can only write indices, and the spec does not say whether a palette entry for the background is added or the palette is changed. AC-ASE-642.1 requires that the imported indices equal the source
+    indices for 500 Indexed sprites, which fails for every transparent pixel. TGA import mode is also unspecified: the spec gives no sprite mode for types 1, 2, 3, 9, 10 and 11.'
+  severity: high
+  subsystem: ASE
+  required_resolution: State the BMP Indexed export rule precisely (palette change or index substitution, with the effect on the palette size limit), restate AC-ASE-642.1 as an explicit exception set, and
+    add a TGA import mode table (colour-mapped to Indexed, grey to Grayscale, true colour to RGBA).
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'other-formats.md 3.1 BMP 8-bit: transparent pixels take a background colour index, appended as BackgroundIndexAdded or err:sprite.export_palette_full when full; 3.2 TGA colour-mapped
+    table; REQ-ASE-642 exception set.'
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-637
+  documents:
+  - editor/pixel-editor/formats/other-formats.md
+  description: The PCX export rule contradicts itself. 4.3 says 'RGBA and Grayscale sprites are flattened over the background before quantisation to the sprite palette', then says 'PCX export requires an
+    Indexed sprite, else err:sprite.export_colour_mode_unsupported' and 'PCX does not quantise'. An RGBA sprite therefore gets either a refusal or a flatten step, and the spec does not say which. The sentence
+    about the sprite's composite is also unclear.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Remove the flatten-and-quantise sentence, keep the refusal for non-Indexed sprites, and state the PCX palette size and trailer rules once.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: other-formats.md 4.3 PCX refuses non-Indexed sprites with err:sprite.export_colour_mode_unsupported; the flattening sentence is removed; REQ-ASE-645.2.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-638
+  documents:
+  - editor/pixel-editor/formats/other-formats.md
+  - editor/pixel-editor/formats/png-gif.md
+  description: FLI and FLC palette handling reuses the GIF union rule (png-gif.md 4.2), which applies to visible pixel colours of a fixed set of displayed frames. FLI palettes change per frame (colour and
+    colour-64 chunks), so the union of per-frame palettes can exceed 255 colours, which would make the result RGBA under 4.2. other-formats.md 5 does not say how per-frame palette changes map to a sprite
+    palette or whether the result is Indexed or RGBA. The FLC speed field is also described as jiffies for both FLI and FLC, which should be checked against the FLC header definition.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State the FLI palette mapping (for example union with the Indexed or RGBA choice of 4.2 applied to all frames), the speed-field unit for FLC, and an AC for a file whose union exceeds
+    255 colours.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: other-formats.md 5 gives the FLI and FLC union rule (as png-gif 4.2), speeds in jiffies for FLI and milliseconds for FLC; AC-ASE-647.2 and AC-ASE-647.3.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-639
+  documents:
+  - editor/pixel-editor/formats/other-formats.md
+  description: Counts and criteria are unverifiable or inconsistent. AC-ASE-640.1 says 'each of the 12 format ids of the table in 1' with '24 checks', but the table lists 11 format ids (BMP, JPEG, TGA,
+    PCX, ICO, FLI, FLC, SVG, QOI, WebP, CSS), which gives 22 checks. AC-ASE-641.2 and AC-ASE-646.1 have Class fields with text beyond the allowed value ('approximate (35 dB and 45 dB thresholds)' and 'exact
+    (bytes), approximate (1 alpha level)'). AC-ASE-641.2 uses 'the reference encoding of the same input' without naming the encoder, so the 45 dB threshold depends on which encoder is used.
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Correct the id count and check count, set Class to one allowed value in each AC with the tolerance moved into the Criterion, and name the reference JPEG encoder (and its version)
+    in AC-ASE-641.2. Confirm r1: AC-ASE-641.2 and formats/_interfaces.md item 11 cite a libjpeg-turbo version pinned in platforms/technology-baseline.md, but that file has no JPEG codec pin (it lists png
+    and gif only); add the pin there through PLAT or name the reference encoder version in the criterion. [R2 confirm: AC-ASE-646.2 (other-formats.md line 314) still has Class ''approximate (alpha tolerance
+    of one level stated in the criterion)''. Set Class to approximate only; the one-level tolerance is already in the Criterion.]'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'other-formats.md AC-ASE-640.1 lists the 11 format ids of the table in section 1 and gives 22 checks (11 x import and
+
+    export). Class fields: AC-ASE-641.2 is approximate with the 35 dB and 45 dB thresholds in the Criterion; AC-ASE-646.2 is
+
+    approximate with the one-level alpha tolerance in the Criterion (the Class text is now only approximate). AC-ASE-641.2
+
+    names the reference encoder: libjpeg-turbo 3.2.1, the official release tagged 3.2.1 at github.com/libjpeg-turbo/libjpeg-turbo
+
+    (quality 90, 4:2:0, standard IJG tables); the date claim is removed. The PLAT pin is raised as DEF-PLAT-R2-460.'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d
+- id: DEF-ASE-R1-640
+  documents:
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/sheets/requirements.md
+  - editor/pixel-editor/parity/part-d.md
+  description: Sheet constraints and errors have gaps. (a) More than 1,024 split sheets has no error code (2.8 and 5 give the limit only), and REQ-ASE-669 requires one above each limit to return err:sheet.too_large,
+    which is wrong for the split count. (b) Explicit columns or rows outside 1..=N (2.3) has no error code. (c) A crop rectangle outside the canvas has no error code, and crop is not mentioned in REQ-ASE-662.
+    (d) trim_by_grid has no AC, and the rule does not say whether the grid-extended box is clamped to the frame. (e) Rows with both columns and max_width set has no precedence rule. (f) Split by slices
+    with several keys has no single crop rectangle, because section 2.8 says 'the slice rectangle as crop' while keys carry different bounds.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Add an error code and a row in section 5 for each of (a) to (c), add the clamp rule and AC for (d), add the precedence rule for (e), and for (f) define one sheet per key or the crop
+    as the union of key bounds, with an AC.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: sheets/index.md 5 adds err:sheet.too_many_splits, err:sheet.grid_out_of_range, err:sheet.crop_outside_canvas; 2.3 gives the trim_by_grid clamp and that explicit columns win over max_width;
+    2.8 defines the split crop as the union of key bounds.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-641
+  documents:
+  - editor/pixel-editor/sheets/index.md
+  - editor/pixel-editor/sheets/requirements.md
+  description: Sheet import and round-trip are incomplete. 7.2 imports slices 'bounds and keys, colour from color' but not nine-patch centre or pivot, which the export writes (4.2). REQ-ASE-663 round-trip
+    covers tags but not tag repeat or tag colour, which the export writes as repeat and the import has no mapping for. Malformed JSON syntax, invalid UTF-8, duplicate keys and numeric overflow are not assigned
+    an error, and REQ-ASE-673 accepts only err:sheet.import_data_mismatch. spriteSourceSize extending outside sourceSize is not handled.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Add the nine-patch and pivot import mapping, the repeat and colour mapping for tags, and error rules for each JSON defect (state which code). Add the spriteSourceSize-outside case
+    to 7.2 and an AC.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: sheets/index.md 4.2 and 7.2 cover nine-patch and pivot import, tag repeat when non-zero, every JSON defect as err:sheet.import_data_mismatch and spriteSourceSize outside sourceSize;
+    REQ-ASE-664 and REQ-ASE-669.
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-642
+  documents:
+  - editor/pixel-editor/formats/_interfaces.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/structure/layers.md
+  - editor/pixel-editor/tilemaps/tilesets.md
+  - editor/pixel-editor/sheets/index.md
+  description: The ase-chunks.md and sheet texts call names and references that are not defined in the referenced owner. The validator (python tools/specval.py --check --area ASE) reports undefined references
+    in formats/_interfaces.md:35-36 (cmd:layer.select_under_cursor, cmd:sprite.set_color_mode, cmd:sprite.grid, type:Mask, cmd:mask.clear) and sheets/index.md:193 and :344 (ui:menu.file.export_sprite_sheet
+    and ui:menu.file.import_sprite_sheet, which the UI menus do not define). The sheet surfaces also cite section 3.1 and 3.2 headings that do not exist.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Ask the owners to define the missing identifiers (or correct the names to existing ones), add the two sprite-sheet menu ids to the UI menu spec, and fix the section references in
+    sheets/index.md 3.
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'Reference fixes: the section references in formats, sheets, shortcuts and parity files now name existing sections; checked by specval for the ASE area.'
+  resolved_by: fix-r1-ase-d
+  reviewed_by: confirm-r1-ase-d
+- id: DEF-ASE-R1-643
+  documents:
+  - editor/pixel-editor/parity/part-d.md
+  - editor/pixel-editor/parity/part-d-session.md
+  description: Matrix and identifier coverage gaps. PD-CLI-03 (--noinapp) is a deliberate difference with no ADR, although section 2 says each deliberate difference is 'followed by an ADR'. PD-KEY-03 cites
+    no ADR. PD-FMT-07 has no REQ. part-d.md section 1 and section 2 say REQ-ASE-600..679 are in the formats and sheets files, but 675..679 are not defined anywhere. part-d-session.md defines REQ-ASE-720
+    with 'the 18 categories', yet section 2.1 has 18 rows including 'Reset', which is not a category, so set equality in AC-ASE-720.1 cannot hold.
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Add an ADR (or cite ADR-0011) for PD-CLI-03 and PD-KEY-03, add a REQ for PD-FMT-07, correct the identifier range statement to 650..674, and remove Reset from the category rows (state
+    it as an operation) so the count is 17 or the AC states the real count. Confirm r1: PD-CLI-03 in parity/part-d.md section 2 gives a rationale in the row but neither adds an ADR nor cites ADR-0011 as
+    required; the category table in parity/part-d-session.md section 2.1 still has a Reset row while AC-ASE-720.1 counts 18 categories against 17 pixel editor groups; make the citation and the count consistent.
+    [R2 confirm: ADR-0482 is used for two decisions. decisions/ADR-0482.md is the keyboard decision cited by PD-KEY-03 (parity/part-d.md line 68), but selection/index.md section 13 and REQ-ASE-213 (also
+    cited from color-image files) cite ADR-0482 for bound sprites. That breaks the free-number rule of ruling R6.3. Renumber one of them to a free number in 0450-0499 and update every citation. decisions/README.md
+    also does not list ADR-0481 to ADR-0485.]'
+  raised_by: review-r1-ase-d
+  status: resolved
+  resolution_evidence: 'parity/part-d.md section 2 cites ADR-0481 for PD-CLI-03 (--noinapp, decisions/ADR-0481.md, accepted) and ADR-0482 for
+
+    PD-KEY-03; PD-FMT-07 maps to REQ-ASE-630; the identifier range statement at the head of part-d.md states REQ-ASE-650..674
+
+    for sheets and REQ-ASE-600..649 for formats. parity/part-d-session.md section 2.1 has no Reset row (Reset is an operation,
+
+    REQ-ASE-722), and AC-ASE-720.1 counts 17 categories. The remaining parts of this deficiency are in other areas and are
+
+    raised: ADR-0482 is cited for bound sprites by selection/index.md (DEF-ASE-R3-361), part-b.md cites ADR-0481 for the
+
+    combine modes (DEF-ASE-R3-363), and decisions/README.md does not list ADR-0481 to ADR-0485 (DEF-ASE-R3-362).'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d

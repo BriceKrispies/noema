@@ -1,0 +1,15 @@
+- id: DEF-REN-R7-226
+  status: resolved
+  resolution_evidence: "rendering/gpu-shaders.md section 7: the ShadeUniform row now reads 'the remaining fields 96 including 16 bytes of padding at offsets 120 to 127 and 152 to 159', matching the section 5 table (receiver_map array<vec4<i32>, 6> at offset 0, each field's offset and size listed, struct size 192 bytes; AC-REN-081 and gpu-architecture.md AC at line 470 already assert the offsets)."
+  resolved_by: conv-r10-ren
+  reviewed_by: confirm-r10-ren
+- id: DEF-REN-R7-233
+  status: resolved
+  resolution_evidence: "rendering/pipeline.md ValidRequest comment now says only the projection validation of projection.md section 4 is skipped for PartSurface and the equality test of check 3 still runs; rendering/pipeline-gather.md GatheredScene.projection comment aligned; AC-REN-011.6 in rendering/pipeline-requirements.md now names the four requests P0 (accepted), P1 (target_depth 1.0), P2 (origin (1, 0)), P3 (other projection) and states that P0 and P3 hash differently. Back-face culling not applied to PartSurface, the fixed ViewSpec values and their entry into the request hash are stated in composition.md section 3 and rasterization.md section 1.3 step 1."
+  resolved_by: conv-r10-ren
+  reviewed_by: confirm-r10-ren
+- id: DEF-REN-R9-420
+  status: resolved
+  resolution_evidence: "decisions/ADR-0426.md decision item 2 now reads s = a + ((((32768 - a) * d) + 16384) >> 15) and d = clamp(((dot + 4096) >> 13), 0, 32768), the grouping of rendering/art-direction/pixel-rules.md shade_value and of rendering/gpu-shaders.md section 5 step 5."
+  resolved_by: conv-r10-ren
+  reviewed_by: confirm-r10-ren

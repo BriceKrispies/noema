@@ -1,0 +1,164 @@
+# Round 8 resolutions for area PER, conv-r8-per.
+- id: DEF-PER-R7-460
+  status: open
+  confirm_note: "Accepted ADR-0114 (ARCH) still specifies head_of(project: &ProjectState, branch: &BranchId) -> Option<RevisionId>, contradicting ADR-0090 and persistence/revisions-branches.md section 4 (head_of(&PersistenceSession, BranchId) -> Option<RevisionRef>). The contradiction is still in the spec; ADR-0114 must be superseded or amended (not covered by DEF-ARCH-R8-630)."
+  resolution_evidence: persistence/revisions-branches.md §4 and §8 (head_of(session, branch) -> Option<RevisionRef>, the only signature; transitions read state.session.persistence; AC-PER-034.3 and AC-PER-034.2 check the DocumentHead precondition against the envelope actor's binding, ADR-0867), persistence/_interfaces.md CI-PER-01 and CI-PER-06 use head_of(&state.session.persistence, branch). The stale ARCH text (architecture/transition.md §3, architecture/_interfaces.md PER row) is raised as DEF-ARCH-R8-630.
+  resolved_by: conv-r8-per
+  reviewed_by: ''
+- id: DEF-PER-R7-710
+  status: resolved
+  resolution_evidence: persistence/object-model.md §3.1 rewritten (outgoing derived through the AssetLocator, rows R17, R21, R33, R35 of data-model/references.md, ADR-0220; decoder does not recompute; open check of INV-DATA-033 with err:store.corrupt reason outgoing_mismatch); persistence/store-api.md §4 step Documents (reads every document, derives and compares outgoing); persistence/errors.md err:store.corrupt; persistence/dependencies-cache-gc.md §1.1; persistence/commands-project-document.md cmd:document.delete (asset rule of cmd:asset.delete applied per asset, details referrers and project_holders) and AC-PER-060.2 (includes AC-DATA-020.3); persistence/tests.md TEST-PER-060.
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R7-463
+  status: open
+  confirm_note: "REQ-PER-045 and AC-PER-045.3 still fail at the undo limit. A Promote entry occupies one of the limit slots (history-undo.md section 4 Limit; section 3.2 pushes it), but the section 6 rebuild collects the most recent limit revisions whose moved list names the branch. After reopen the rebuilt stack holds one more revision than the pre-close stack minus its Promote entries. State the rebuilt count and add the limit-saturated case to AC-PER-045.3."
+  resolution_evidence: persistence/history-undo.md §3.2, §6 (rebuild collects only revisions whose moved list names the rebuilt branch; Promote branch entries are not restored), REQ-PER-045 statement narrowed to exclude Promote entries, AC-PER-045.3 (fast-forward round trip, reopen and compare undo entries) and TEST-PER-045.
+  resolved_by: conv-r8-per
+  reviewed_by: ''
+- id: DEF-PER-R7-467
+  status: resolved
+  resolution_evidence: 'persistence/_interfaces.md Owned events table: evt:project.opened (with id_map), evt:project.open_failed, evt:revision.loaded, evt:branch.loaded, evt:history.loaded, evt:revision.compared defined with DetailValue payloads and emitted as DomainEvent::Owned; persistence/commands-project-document.md, commands-history-revision-branch.md, store-api.md, store-requests-io.md, autosave-recovery.md, import-export.md §3 now name the events by evt: identifier; CI-PER-13 corrected. ARCH''s domain-events.md §7.2 list is raised as DEF-ARCH-R8-633.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R7-468
+  status: resolved
+  resolution_evidence: 'One home for the undo cursor: PersistenceSession.undo keyed by document (persistence/revisions-branches.md §12); closed-documents.md rule 2 moves it to PersistenceSession::closed_undo and back; commands-project-document.md cmd:document.open adds the empty UndoCursor to PersistenceSession.undo; persistence/_interfaces.md CI-PER-02. architecture/state-model.md line 101 already states OpenDocument holds no undo cursor.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-SEC-R7-502
+  status: open
+  confirm_note: "owner_of(&ProjectState, Id<T>) is declared pure and takes no index, yet target-resolution.md section 1 says it binary-searches the OwnerIndex, and section 2 says that index is cached in DerivedStore and rebuilt on a hash mismatch. A pure function given only ProjectState cannot use that cache, and 'the index of the project that holds id's candidate document' is undefined because no candidate project is an input. State the lookup (scan of project indices or an explicit index parameter) and its cost. CI-SEC-11 evidence remains open as DEF-SEC-R8-631."
+  resolution_evidence: 'New persistence/target-resolution.md: type:OwnerIndex, owner_of(&ProjectState, Id<T>) -> Option<Id<Document>> for every entity kind (table of §1), project_of(&ProjectState, Id<Document>) -> Option<Id<Project>>, REQ-PER-130 with AC-PER-130.1, AC-PER-130.2 (unresolved identifier), AC-PER-130.3, TEST-PER-130; persistence/_interfaces.md Provides row for SEC; persistence/index.md. SEC follow-up (record the evidence in security/_interfaces.md CI-SEC-11, library entry targets) is raised as DEF-SEC-R8-631.'
+  resolved_by: conv-r8-per
+  reviewed_by: ''
+- id: DEF-PER-R7-900
+  status: open
+  confirm_note: "Same gap as DEF-SEC-R7-502: target-resolution.md section 1 gives owner_of(&ProjectState, Id<T>) with a binary search over an index that is not an argument and is cached in DerivedStore (section 2). State how owner_of reaches the index or scan the projects, consistent with purity."
+  resolution_evidence: persistence/target-resolution.md §1 (heading type:OwnerIndex, both functions), REQ-PER-130, AC-PER-130.2 (unresolved identifier gives None, and an agent envelope naming it is refused with err:permission.denied with the body of an out-of-scope identifier), TEST-PER-130; cites DEF-SEC-R7-502 and DEF-PER-R7-900 in the file header. Recording the evidence in security/_interfaces.md is SEC's, raised as DEF-SEC-R8-631.
+  resolved_by: conv-r8-per
+  reviewed_by: ''
+- id: DEF-PER-R7-920
+  status: resolved
+  resolution_evidence: 'persistence/commands-document-activate-revert.md (split from commands-project-document.md): new cmd:document.activate (Result (), errors err:document.not_found and err:document.not_open, Undo NoEntry, surfaces tab selection, MCP document_activate, CLI), DocumentCommand::Activate variant, cmd:document.open and cmd:document.create state they do not change active_document, cmd:document.close of the active document sets it to None, AC-PER-059.2, TEST-PER-059. The shell side (replace the unprefixed document.activate in frontend/application-shell/*) is raised as DEF-UI-R8-632.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-UI-R1-625
+  status: resolved
+  resolution_evidence: 'PER side: persistence/commands-project-document.md REQ-PER-056 statement and the Shell close paths section use confirmed and no force flag (ADR-0869); cmd:document.close and cmd:project.close payloads carry no force; the remaining force on cmd:document.close in frontend/panels/project-explorer.md is the shell''s and is tracked as DEF-UI-R6-570. The only PER force flag is cmd:project.save_as overwrite (REQ-PER-053), which is unrelated to unsaved changes.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R6-540
+  status: resolved
+  resolution_evidence: 'persistence/autosave-recovery.md §4.2 and §8 state no CLI form for cmd:autosave.probe or cmd:autosave.recover (outcome (b): the CLI recover surface is removed); automation/cli.md lines 110-112 and automation/headless.md lines 34-36 already list no autosave probe or recover row (project open as the recovery route).'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R7-868
+  status: resolved
+  resolution_evidence: 'persistence/revisions-branches.md §10 new paragraph Creation as an effect of another command (valid; same transition steps as branch.create; exactly one Registry revision on the project branch as part of the outer batch and one RefUpdate Create; no revision on any document branch, no undo entry; err:branch.name_exists on collision with the state unchanged), AC-PER-033.2, TEST-PER-033. Correction of the requested text: branch creation does write one Registry revision on the project branch (ADR-0861 clause 5), so ''writes no revision'' is stated for document branches only.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R7-477
+  status: resolved
+  resolution_evidence: ADR-0876 (accepted, PER range) admits the content-derived revision id as the one construction of contracts §6.1 keyed on an object hash; persistence/revisions-branches.md §2 cites it; decisions/ADR-0861.md clause 2 now cites ADR-0876; data-model/identity.md line 286 states it. The contracts.md §6.1 citation of ADR-0876 is outside PER and is already tracked in spec/reviews/deficiencies/r7-integration.yaml (open).
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R7-478
+  status: resolved
+  resolution_evidence: persistence/commands-history-revision-branch.md cmd:autosave.run now cites security/capabilities.md §4.2, which maps cmd:autosave.run and cmd:autosave.probe to HostClock (scope-free); AC-PER-070.2 in persistence/autosave-recovery.md requires err:permission.denied for 1,000 generated autosave.run and autosave.probe commands from Human and agent actors with no store request and no state change.
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R7-876
+  status: resolved
+  resolution_evidence: 'persistence/store-encoding.md (canonical encoding of StoreRequest and StoreOutput: postcard profile of data-model/serialization.md §2, variant order table for StoreRequest, StoreOutput, StorePurpose, StoreLocation and the other nested enums, decoder refusals), REQ-PER-131, AC-PER-131.1, TEST-PER-131.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-PER-R7-921
+  status: resolved
+  resolution_evidence: 'persistence/commands-document-activate-revert.md: new cmd:document.revert { document, confirmed } (resets the checked-out head to the saved head with RefUpdate reason Recovery, empties the undo and redo stacks, keeps the document open; errors err:document.not_found, err:document.not_open, err:document.not_dirty, err:store.confirmation_required, err:document.in_use; Undo NoEntry; surfaces File > Revert to saved, MCP document_revert, CLI; authorization HistoryRewrite and DestructiveConfirm), DocumentCommand::Revert, AC-PER-059.2, persistence/errors.md err:document.not_dirty. The shell row is raised as DEF-UI-R8-632.'
+  resolved_by: conv-r8-per
+  reviewed_by: confirm-r8-per
+- id: DEF-ARCH-R8-630
+  documents:
+  - architecture/transition.md
+  - architecture/_interfaces.md
+  - persistence/revisions-branches.md
+  description: 'architecture/transition.md section 3 evaluates Precondition::DocumentHead with ''head_of(&state.project, &branch)'' and architecture/_interfaces.md (PER row) lists ''head_of(&ProjectState, &BranchId) -> Option<RevisionId>''. persistence/revisions-branches.md section 4 defines head_of(session: &PersistenceSession, branch: BranchId) -> Option<RevisionRef>, which reads session heads (ADR-0861 clause 4, ADR-0090), and architecture/state-model.md already uses head_of(&state.session.persistence, branch) -> Option<RevisionRef>. The two ARCH texts still name the old argument, data source and return type.'
+  severity: high
+  subsystem: ARCH
+  required_resolution: Change the DocumentHead row of transition.md section 3 and the PER row of architecture/_interfaces.md to head_of(&state.session.persistence, &branch) -> Option<RevisionRef>, comparing the id field of the RevisionRef with the precondition's revision, and keep the branch selected by the envelope actor's binding (ADR-0867, AC-PER-034.3).
+  raised_by: conv-r8-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R8-631
+  documents:
+  - security/_interfaces.md
+  - security/capabilities.md
+  - persistence/target-resolution.md
+  description: PER now defines owner_of(&ProjectState, Id<T>) -> Option<Id<Document>> and project_of(&ProjectState, Id<Document>) -> Option<Id<Project>> in persistence/target-resolution.md (REQ-PER-130, AC-PER-130.1 to AC-PER-130.3). The CI-SEC-11 row of security/_interfaces.md still says no definition exists, and capabilities.md section 4.3 writes project_of(id) without the state argument. owner_of returns None for library entries (project scope, no owner document), projects, revisions and checkpoints, so an agent envelope naming a library entry resolves to an all-None target and is refused with err:permission.denied before the err:branch.library_scope refusal of persistence/library-scope.md rule 2.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Record the evidence of CI-SEC-11 as persistence/target-resolution.md (REQ-PER-130), give project_of its state argument in capabilities.md section 4.3, and state in section 4.3 step 2 how an identifier of a library entry (LibraryPalette, Generator, Material, ColorRamp, Pattern, Brush, project-level ExportProfile) resolves to project scope, so that the refusal order for agents on library commands is stated once and agrees with AC-PER-118.1.
+  raised_by: conv-r8-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R8-632
+  documents:
+  - frontend/application-shell/documents-and-fullscreen.md
+  - frontend/application-shell/commands-queries.md
+  - frontend/application-shell/_interfaces.md
+  - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+  description: PER now defines cmd:document.activate { document } (sets SessionState.active_document; cmd:document.open and cmd:document.create do not; closing the active document sets it to None) and cmd:document.revert { document, confirmed } (discards unsaved changes and keeps the document open; HistoryRewrite and DestructiveConfirm) in persistence/commands-document-activate-revert.md (AC-PER-059.2). The shell still writes the unprefixed name document.activate and records Revert to saved as an absent row by ADR-0022 item 5.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace the unprefixed document.activate in documents-and-fullscreen.md, commands-queries.md and _interfaces.md by cmd:document.activate, and add the File menu row Revert to saved bound to cmd:document.revert behind the confirmation dialog of ADR-0869 (confirmed = true), or record the reason the row stays absent now that the command exists.
+  raised_by: conv-r8-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R8-633
+  documents:
+  - architecture/domain-events.md
+  - architecture/commands.md
+  - persistence/_interfaces.md
+  description: architecture/domain-events.md section 7.2 says the only owner event is evt:anim.event_fired. PER now defines six Owned events as table rows in persistence/_interfaces.md (evt:project.opened, evt:project.open_failed, evt:revision.loaded, evt:branch.loaded, evt:history.loaded, evt:revision.compared) with DetailValue payloads, replacing the DomainEvent::ProjectOpened family that ARCH's closed enum does not contain. The ARCH document also lists the DocumentCommand variants of PER only if it mirrors them; PER added Activate and Revert.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Update section 7.2 of domain-events.md to list the PER owner events, check ARCH-LINT-022 against the new rows, and mirror the DocumentCommand variants Activate and Revert wherever ARCH lists the document namespace payloads.
+  raised_by: conv-r8-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R8-634
+  documents:
+  - mcp/generic-tools.md
+  - persistence/commands-project-document.md
+  description: PER added cmd:document.activate and cmd:document.revert (persistence/commands-document-activate-revert.md) with the MCP tools document_activate and document_revert in their Surfaces. The MCP tool list and its capability mapping do not mention them (document_revert needs HistoryRewrite and DestructiveConfirm, and an agent is refused).
+  severity: low
+  subsystem: MCP
+  required_resolution: Add document_activate and document_revert to the generated tool table of the MCP documents with their capability rows and the agent refusal of document_revert.
+  raised_by: conv-r8-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-AUTO-R8-635
+  documents:
+  - automation/cli.md
+  - automation/headless.md
+  - persistence/commands-project-document.md
+  description: PER added cmd:document.activate and cmd:document.revert with CLI forms eidovra-headless document activate and eidovra-headless document revert in persistence/commands-document-activate-revert.md. The CLI command table does not list them.
+  severity: low
+  subsystem: AUTO
+  required_resolution: Add the two subcommands to the generated CLI table of automation/cli.md and headless.md, with document revert requiring the confirmed flag.
+  raised_by: conv-r8-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

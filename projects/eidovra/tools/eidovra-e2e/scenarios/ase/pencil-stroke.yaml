@@ -1,0 +1,27 @@
+id: pencil-stroke
+title: Draw a freehand pencil stroke in a palette colour
+primary: [cap:ase.part-a.pencil]
+driver: intent
+needs: ["@tool-strip/tool[label='Pencil']", "@palettes/swatch[label='Index 3']", "@viewport/canvas"]
+screen: 1920x1080
+seed: 102
+start: startup
+intent: |
+  # pick the pencil and the dark grey swatch, then draw a short crooked line
+  click @tool-strip/tool[label='Pencil']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 4,4 8,6 12,6 16,10
+checks:
+  - id: stroke
+    kind: canvas
+    canvas: 60000
+    proves: [cap:ase.part-a.pencil]
+    because: the pencil sets the pixels the pointer passed, in the foreground colour, and nothing else
+    assert:
+      - set: [{at: [4, 4], rgba: "333333ff"}, {at: [16, 10], rgba: "333333ff"}]
+      - connected: {from: [4, 4], to: [16, 10]}
+      - within: {path: [[4, 4], [8, 6], [12, 6], [16, 10]], distance: 2}
+      - colours: ["333333ff"]
+mutants:
+  - {id: no-gesture, delete: [4], fails: [stroke]}
+  - {id: wrong-swatch, replace: {3: "click @palettes/swatch[label='Index 11']"}, fails: [stroke]}

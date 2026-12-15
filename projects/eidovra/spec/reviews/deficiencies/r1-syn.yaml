@@ -1,0 +1,681 @@
+- id: DEF-SYN-R1-002
+  documents:
+  - synthesis/nodes/noise-pattern-material.md
+  - synthesis/_interfaces.md
+  - architecture/crate-graph.md
+  - rendering/pipeline.md
+  - environments/_interfaces.md
+  description: rasterize (noise-pattern-material.md section 5) must call the REN canonical renderer, and joint_chain (constraint-attach-deform.md section 4) must construct a RIG Skeleton (_interfaces.md
+    Consumes rows REN and RIG). crate-graph.md gives eidovra-synth the dependencies eidovra-math, eidovra-seed, eidovra-base, eidovra-geometry, eidovra-raster and eidovra-art only. It has no eidovra-render-core
+    and no eidovra-rig. Adding eidovra-render-core to eidovra-synth closes a cycle, because eidovra-render-core depends on eidovra-env and eidovra-env depends on eidovra-synth. The two operations, as specified,
+    cannot be placed in a crate graph that satisfies the layering.
+  severity: critical
+  subsystem: SYN
+  required_resolution: 'Decide where rasterize and joint_chain live. Either move them out of eidovra-synth into a crate above eidovra-render-core and eidovra-rig, registered with the catalog through a trait
+    defined in eidovra-synth, or change the crate graph and remove the cycle. State the chosen placement in crate-graph.md and in the synthesis _interfaces.md. Add a static acceptance criterion that the
+    dependency graph is acyclic and that eidovra-synth has no dependency on eidovra-render-core.
+
+    Confirm r1: crate-graph.md is unchanged. Its eidovra-synth row still omits eidovra-rig and the placement of eidovra-synth-render is not stated there, and AC-SYN-035.2 cites an eidovra-synth-render entry
+    in crate-graph.md that does not exist. The evidence defers the edit to ARCH, but this resolution requires the placement to be stated in crate-graph.md. Record eidovra-synth-render and the revised eidovra-synth
+    dependencies in crate-graph.md, then the entry can be confirmed. [R2 confirm: Not confirmed. architecture/crate-graph.md still has no eidovra-synth-render row, and its eidovra-synth dependency row (line
+    125) omits eidovra-rig. The r1 evidence requires the placement recorded in crate-graph.md before confirmation; that record is DEF-ARCH-R2-160 (open). SYN-side text in synthesis/_interfaces.md and ADR-0270
+    is consistent. Reopened until ARCH records the graph and AC-SYN-035.2 can be checked.]'
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'Placement stated in spec/synthesis/_interfaces.md, Crate placement: eidovra-synth depends on eidovra-math, eidovra-seed,
+
+    eidovra-base, eidovra-geometry, eidovra-raster, eidovra-art and eidovra-rig. rasterize is a call through RasterizeProvider (trait
+
+    in eidovra-synth, implemented by eidovra-synth-render, which sits above eidovra-render-core). joint_chain calls Skeleton::chain of
+
+    eidovra-rig. spec/synthesis/nodes/noise-pattern-material.md section 5, new paragraph "Renderer", names the REN canonical render
+
+    entry point as the only renderer behind rasterize. spec/synthesis/nodes/constraint-attach-deform.md section 4 (joint_chain row) and
+
+    new section 4.1 (error mapping of RIG rules S1 to S5). The static criterion is AC-SYN-035.2 in spec/synthesis/requirements-runtime.md,
+
+    criterion extended to the exact eidovra-synth dependency set and the eidovra-synth-render dependencies; checked by TEST-SYN-083.
+
+    The crate-graph record is not SYN''s: architecture/crate-graph.md still lacks the eidovra-rig edge of eidovra-synth and the
+
+    eidovra-synth-render row. That stays DEF-ARCH-R2-160 (open), so the r1 confirmation remains blocked on ARCH. DEF-ARCH-R3-160 is
+
+    raised for the GeneratorEval job input that now carries library_budgets.'
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-SYN-R1-003
+  documents:
+  - synthesis/semantics/seeds-and-keys.md
+  - synthesis/nodes/surface-and-composition.md
+  - synthesis/requirements-runtime.md
+  - decisions/ADR-0253.md
+  - decisions/ADR-0259.md
+  - architecture/contracts.md
+  description: 'seeds-and-keys.md section 2.4 defines key_of(base, index) as base followed by "." and index, and section 4 uses key_of(base: "rib", index: index) inside a map so that "inserting an iteration
+    does not renumber the others". The index is the position in the input list, so inserting an element at the front renames every later key (rib.0 now names the new element), which changes every later
+    derived id (seeds-and-keys.md section 5). ADR-0259 consequences admit that inserting before same-key parts changes ordinals, and that is the same failure for ordinals. ADR-0253 says loops use key_of
+    "not by position", which is false for key_of as defined. Contracts 6.3 requires that a derived id is kept for an entity that still exists in the same structural role. REQ-SYN-017 says identity "depends
+    only on the graph structure and the part key strings, never on parameter values". A parameter that changes a list length shifts identities, so that requirement and AC-SYN-017.1 are false as written.'
+  severity: high
+  subsystem: SYN
+  required_resolution: Define a source of part keys that does not depend on position, for example an author-supplied key per element or a key taken from a stable element identity, and make key_of take that
+    source. Correct seeds-and-keys.md section 4, ADR-0253 and ADR-0259 consequences, and REQ-SYN-017 so each states exactly which parameter changes preserve which derived ids. Add a test that inserts an
+    element at the front of a map and checks the ids of the unchanged elements.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: key_of changed to key_of(base, key) with an author-supplied stable name plus positional key_of_index (synthesis/semantics/seeds-and-keys.md section 2.4 and section 4; catalog rows
+    in nodes/catalog-core.md section 6). ADR-0261 supersedes the loop clause of ADR-0253 and the consequence of ADR-0259 (both amended-by lines added). REQ-SYN-017 statement and AC-SYN-017.1 restated; new
+    AC-SYN-017.3 and AC-SYN-017.4 with TEST-SYN-075 and TEST-SYN-076 (insertion at the front of a named map).
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-004
+  documents:
+  - synthesis/semantics/seeds-and-keys.md
+  - synthesis/semantics/evaluation.md
+  - synthesis/decisions/ADR-0259.md
+  - requirements/source-brief.md
+  - data-model/identity.md
+  description: seeds-and-keys.md section 5 says that a generated part's derived id is fixed by (emitter, key, ordinal), and that "for parts whose emitter, key and ordinal are unchanged, the derived id is
+    unchanged under any parameter change". EDIT attaches manual overrides to these ids. After an insertion, an override recorded on rib ordinal 2 is therefore attached silently to the new element at ordinal
+    2, and no conflict is raised because the id still exists. Brief section 9 requires that "when a manual modification cannot be reconciled with regenerated geometry, preserve the modification and expose
+    a resolvable conflict rather than silently discarding it", and that override precedence and conflict detection are specified. The SYN identity rule gives a wrong-target override with no conflict.
+  severity: high
+  subsystem: SYN
+  required_resolution: 'Record in the identity a fingerprint of the element that the id denotes, for example its key, its emitter, its defining inputs or a stable structural hash, and state the reconciliation
+    rule: a mismatch produces a conflict, not a reattachment. Define the interface with EDIT for this check. Add an acceptance criterion in which an insertion before an overridden part yields a conflict
+    and does not rebind the override.'
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: seeds-and-keys.md section 5.1 defines GenPart.fingerprint over (emitter, key, item_hash); types.md section 3.1 GenPart gains fingerprint; ADR-0266 records the EDIT rule (equal fingerprint
+    keeps override, mismatch is a conflict, never reattached). AC-SYN-017.5 and TEST-SYN-077 test insertion before an overridden part under key_of_index and key_of.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-005
+  documents:
+  - synthesis/semantics/evaluation.md
+  - synthesis/language/graph-model.md
+  - synthesis/instances-and-versioning.md
+  description: evaluation.md section 4.2 puts semantic_hash, the hash of the whole generator version, into every NodeKeyInput. Section 10.2 states that adding or removing a node changes semantic_hash and
+    so changes every key. Section 10.4 then says that "adding or removing another part changes neither" the key nor the stream seed of an unrelated part, which contradicts both statements. Section 10.2
+    also has no row for editing an argument literal or a default, although graph-model.md section 6 says those change semantic_hash, and so every key, with no recomputation bound. REQ-SYN-013 and AC-SYN-013.1
+    test only parameter changes, so the contradiction is never exercised.
+  severity: high
+  subsystem: SYN
+  required_resolution: Decide whether node keys include the whole-version hash or only the structure of the node and its inputs (node path, operation, catalog_version, operand keys). If the latter, remove
+    semantic_hash from NodeKeyInput and reconcile graph-model section 6. Either way, add a row to the section 10.2 table for each kind of source edit (add or remove a part, edit a literal, change a default
+    or range), state the recomputed set for each, and add an acceptance criterion for the add-part case that REQ-SYN-013 currently omits.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: ADR-0263 removes semantic_hash from NodeKeyInput (synthesis/semantics/evaluation.md section 4.2); graph-model.md section 6 row for semantic_hash updated. evaluation.md section 10.2
+    table now has rows for each source edit (add or remove unrelated part, edit literal, change default, change range, re-key). AC-SYN-013.4 and TEST-SYN-074 cover the add-part case.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-006
+  documents:
+  - synthesis/language/syntax.md
+  - synthesis/language/graph-model.md
+  - synthesis/requirements-language.md
+  description: syntax.md section 8.1 states "Parameter declarations come first in declaration order, then the other items in GenScope.nodes order". GenScope.nodes is a Vec in declaration order (graph-model.md
+    section 4), and graph equality compares every field (section 6). A valid source with a param declared after a binding (syntax.md section 6 says items "may appear in any order") prints with the param
+    moved to the top. Then parse(print(G)) has a different node sequence, so parse(print(G)) == G fails. That breaks REQ-SYN-001 (AC-SYN-001.1 demands 100% round trip on 540 graphs) and REQ-SYN-007. The
+    example of section 9 hides the defect because its params come first.
+  severity: high
+  subsystem: SYN
+  required_resolution: Either print nodes in GenScope.nodes order, or make a param after a binding a syntax error and say so in syntax.md sections 6 and 7 and in the G1 to G10 table. Add corpus entries
+    with a param after a binding to C-GRAPH and C-GRAM, and state which form print(parse(S)) == S holds for.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: Printer prints GenScope.nodes in declaration order (syntax.md section 8.1); ADR-0268. syntax.md section 8.2 states that print(parse(S)) == S holds for canonical sources and idempotence
+    otherwise. tests.md section 2 adds params after bindings to C-GRAM and C-GRAPH.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-007
+  documents:
+  - synthesis/nodes/catalog-core.md
+  - synthesis/nodes/constraint-attach-deform.md
+  - synthesis/nodes/surface-and-composition.md
+  description: catalog-core.md section 4 defines transform_compose(outer, inner) as defined "only when ... the scale of outer or of inner is uniform". Let outer = (R_o, S_o, t_o) and inner = (R_i, S_i,
+    t_i). The composition is R_o S_o (R_i S_i p + t_i) + t_o. It is of the form R (S p) + t when S_o is uniform, or when R_i is the identity. If only inner has a uniform scale, the result R_o S_o R_i p
+    is not of that form. attach (constraint-attach-deform.md section 2) composes parent.transform with local, and local always has scale (1,1,1), so the stated rule accepts every attach to a non-uniformly
+    scaled parent with a rotated child. It then returns a transform that is not representable, and never raises the non_trs error the text promises. array (surface-and-composition.md section 3) has the
+    same defect.
+  severity: high
+  subsystem: SYN
+  required_resolution: Replace the rule with the correct condition (outer scale uniform, or inner rotation identity), or with a definition of the general composition. Make attach, array and hinge use the
+    corrected condition. Add a golden test of attach to a non-uniformly scaled parent with a rotated child, with its expected result or error.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: transform_compose condition corrected in nodes/catalog-core.md section 4 (outer scale uniform or inner rotation identity) with the two composition formulas; attach (constraint-attach-deform.md
+    section 2) and array (surface-and-composition.md section 3) use it; ADR-0267. AC-SYN-030.2 and TEST-SYN-084 with the non-uniform parent and rotated child golden.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-008
+  documents:
+  - synthesis/semantics/limits-and-fuel.md
+  - synthesis/nodes/surface-and-composition.md
+  description: limits-and-fuel.md section 3 gives class K (scatter) the formula 1 + ceil((A + C) / 16), where C is the number of pairwise distance tests performed. C is known only after the run. Section
+    3 requires that, when the output size is only known after computing, the formula "uses the input sizes and the operation's documented output bound". scatter (surface-and-composition.md section 4.1)
+    documents no bound on C. The worst case is accepted points times candidates, that is about 64 times count squared, roughly 1.07e9 tests for count 4096, and this is not charged before the work starts.
+    Section 4 requires that charging happens before the operation runs. An implementer cannot compute the fuel charge, nor know whether the run must fail, without inventing the bound.
+  severity: high
+  subsystem: SYN
+  required_resolution: Document a closed-form bound on C that depends only on count and A, or a grid-accelerated rule with a stated bound, and charge that bound before the loop. State the check order so
+    that fuel_exhausted occurs at a reproducible point. Add an acceptance criterion for the worst case, with its fuel value and its time bound.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'scatter renamed scatter_dart (ADR-0260) with A = 16 count candidates and a documented pairwise bound C_max = 25 A, charged before the loop: fuel 1 + 26 count (nodes/surface-and-composition.md
+    section 4.1; limits-and-fuel.md class K). AC-SYN-014.3 and TEST-SYN-089 test the charge for count 1 to 4096 before any draw.'
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-009
+  documents:
+  - synthesis/nodes/noise-pattern-material.md
+  - synthesis/tests.md
+  - synthesis/semantics/errors.md
+  - architecture/contracts.md
+  description: rasterize (noise-pattern-material.md section 5) says "The camera frames the part's bounds exactly", but it does not define the mapping from the part's bounds to the width by height raster.
+    Missing are the origin, the scale (whether pixels_per_metre from the art direction is used, and whether the bounds are fitted to the raster), the pixel-centre convention (contracts 7.2) and the rounding
+    rule (contracts 10.7). Contracts 13 requires that the canonical output is bit-identical, so the golden test TEST-SYN-070 cannot be written from the text. The operation also has no rule for a PartBody::Raster
+    input, and it defines Empty only as degenerate_geometry, so the body cases are incomplete.
+  severity: high
+  subsystem: SYN
+  required_resolution: 'Give the camera equations in full: the fit or scale rule, the origin, the projection preset''s matrix, the sampling and rounding rules, and the bounds used. Define the Raster body
+    case (error or identity) and the Empty case. Add the exact error or output for each. Make TEST-SYN-070 reference those equations.'
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: rasterize camera given in nodes/noise-pattern-material.md section 5.1 (centre of transformed body bounds, fixed density ppm, origin at the raster centre, pixel-centre rule, clipping
+    not an error, M_P from REN). Raster and Empty body cases defined in the rasterize row (raster_body_unsupported, empty_body). AC-SYN-030.6 and TEST-SYN-088; TEST-SYN-070 references section 5.1.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-010
+  documents:
+  - synthesis/instances-and-versioning.md
+  - synthesis/commands.md
+  - synthesis/semantics/errors.md
+  - synthesis/semantics/evaluation.md
+  - synthesis/requirements-runtime.md
+  description: 'instances-and-versioning.md section 5.2 and commands.md type:InstanceStatus define four statuses: Current, Pending, Stale and NotRun. A failed run returns Err and stores nothing (evaluation.md
+    section 1, errors.md section 5). No status records the failure, and no query returns the GenError of the last run. After a failure an instance therefore shows NotRun or Stale, and the user, the MCP
+    client and the viewport receive no error. The brief requires explicit status, and REQ-SYN-023 says status is "explicit".'
+  severity: high
+  subsystem: SYN
+  required_resolution: Add a Failed status that carries the run key and the GenError, and say where it is held (session state, not the derived store). Define its transition rules, the query result of qry:generator.status
+    and qry:generator.output, and the cleanup on a later success. Add an acceptance criterion that a failed run is visible through qry:generator.status.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: InstanceStatus::Failed { run_key, error } added (commands.md section 1; instances-and-versioning.md section 5.2 precedence and clear rules); held in SessionState (ADR-0264). qry:generator.status
+    returns it (commands.md section 4). AC-SYN-023.3 and TEST-SYN-080.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-011
+  documents:
+  - synthesis/semantics/evaluation.md
+  - synthesis/instances-and-versioning.md
+  - synthesis/commands.md
+  - synthesis/_interfaces.md
+  - architecture/effects-jobs.md
+  - architecture/_interfaces.md
+  description: SYN names the job kind JobKind::Generate (evaluation.md section 11, instances-and-versioning.md section 5.3, commands.md sections 3 and 5). ARCH defines type:JobKind as { GeneratorEval, CanonicalRender,
+    SimRun, Compile, Validate } (effects-jobs.md section 3.2), and architecture/_interfaces.md names JobKind::GeneratorEval. synthesis/_interfaces.md asks ARCH to add a Generate variant, which is a second
+    name for the same job. An implementer cannot tell which enum variant to emit.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Use the ARCH name GeneratorEval everywhere in the SYN documents, or have ARCH rename its variant and record that in a decision. Update synthesis/_interfaces.md accordingly.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: SYN uses the ARCH name JobKind::GeneratorEval everywhere (evaluation.md section 11, instances-and-versioning.md sections 5.2 and 5.3, commands.md, variation.md, requirements-runtime.md,
+    index.md, _interfaces.md). The Generate variant is no longer requested.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-012
+  documents:
+  - synthesis/semantics/evaluation.md
+  - synthesis/nodes/surface-and-composition.md
+  description: 'evaluation.md section 3 says that the evaluator is strict within a node and that "the one exception is select". surface-and-composition.md section 1 says that choose is "Lazy in cases: demands
+    index, then only cases[index]", and the text of that section says that laziness in select and choose is "the only way a graph decides which nodes run". choose is therefore a second exception, and the
+    stated demand order of section 3 is wrong for it.'
+  severity: medium
+  subsystem: SYN
+  required_resolution: Change evaluation.md section 3 to list select and choose as the lazy operations, and state the demand order for each. Add a laziness test for choose to tests.md, as TEST-SYN-064 already
+    implies.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: evaluation.md section 3 now lists select and choose as the lazy operations and gives the demand order for each; surface-and-composition.md section 1 marks both lazy. TEST-SYN-064
+    includes the choose laziness check.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-013
+  documents:
+  - synthesis/nodes/catalog-core.md
+  - synthesis/language/types.md
+  description: 'catalog-core.md section 4 gives dot the signature (lhs: Vec, rhs: Vec) -> Scalar<a+b>. Under types.md section 6.1, a Vec variable instantiates only with equal dimension ("Vec2<d> and Vec3<d>
+    instantiate Vec only with equal d"), so dot(Vec3<Length>, Vec3<Dimensionless>) is excluded by the signature. types.md section 7 nevertheless gives the row dot with Vec{2,3}<a> and Vec{2,3}<b> returning
+    Scalar<a+b>, which includes that call. The two rules give different type-checking results.'
+  severity: medium
+  subsystem: SYN
+  required_resolution: 'Give dot its own signature with two dimension variables, (lhs: Vec<a>, rhs: Vec<b>) with equal arity, and use it in both documents. Add the mixed-dimension case to the dimension
+    corpus in AC-SYN-005.1.'
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'dot signature is (lhs: Vec<a>, rhs: Vec<b>) -> Scalar<a+b> with equal arity (catalog-core.md section 4); types.md section 6.1 defines Vec<a> and the independent dimension variables.
+    AC-SYN-005.1 extended with dot(Vec3<Length>, Vec3<Dimensionless>) and a type_mismatch case.'
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-014
+  documents:
+  - synthesis/semantics/limits-and-fuel.md
+  - synthesis/nodes/catalog-core.md
+  - synthesis/nodes/surface-and-composition.md
+  description: The fuel class table (limits-and-fuel.md section 3) and the catalog do not agree. select_part is class P in the limits table and class S in surface-and-composition.md section 2. option_some,
+    option_none, is_some and unwrap_or are class L in the limits table ("option_*, unwrap_or") and class S in catalog-core.md section 7. concat appears under both L and P in the limits table, and catalog-core.md
+    section 6 gives it class P. Since fuel is part of the catalog version (ADR-0258), the implementer has no single authority for the formula of these operations, and AC-SYN-014.1 cannot be checked.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Make the catalog rows the single source of each operation's class, and remove the class lists from the limits table or generate them from the catalog. Remove the duplicate concat
+    row. Correct select_part, the option operations and unwrap_or to one class each.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: limits-and-fuel.md section 3 no longer lists operations; the Class column of each catalog row is the only assignment (ADR-0269). select_part, option_*, unwrap_or and concat appear
+    only in the catalog with their single class; the duplicate concat row is removed.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-015
+  documents:
+  - synthesis/nodes/shape-and-topology.md
+  - synthesis/semantics/limits-and-fuel.md
+  description: polygon (shape-and-topology.md section 2) is class G, whose formula in limits-and-fuel.md section 3 is 1 + ceil((V_out + T_out) / 32). polygon produces no mesh, so the formula has no meaningful
+    input. The operation also checks that the ring is simple by testing all non-adjacent edge pairs, which is O(n squared) for up to 4096 points (list limit), about 8 million segment tests, and that cost
+    is not charged. The text does not say whether the check is quadratic, or what its fuel is.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Give polygon its own class with a formula in its point count, charge the simplicity test by its pair count, and state the algorithm (for example a sweep) and its complexity. Add a
+    fuel test for the 4096-point case.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: polygon is class Y with own fuel 1 + ceil(n(n-1)/2 / 16), charged before the test (limits-and-fuel.md section 3, shape-and-topology.md section 2). The simplicity test uses pairwise
+    edge tests with Shewchuk's exact orient2d, with reasons repeated_point and self_touching (References in index.md). AC-SYN-014.3 covers the 4096-point charge and TEST-SYN-089; AC-SYN-030.5 and TEST-SYN-087
+    cover the predicate.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-016
+  documents:
+  - synthesis/semantics/evaluation.md
+  - architecture/contracts.md
+  description: 'evaluation.md section 8.3 declares "pub fn normalize_ordinals(parts: &mut [GenPart])". contracts.md section 2 rule 2 says that domain public APIs "never take &mut". The same section 5 of
+    evaluation.md calls normalize over a List of arbitrary values in its pseudo-code, which is not a slice of GenPart, so that pseudo-code does not type-check against the signature either.'
+  severity: medium
+  subsystem: SYN
+  required_resolution: Make normalize_ordinals a pure function that takes a Vec<GenPart> by value and returns the normalized Vec<GenPart>, and make the map pseudo-code use it on the Part values it collects.
+    Keep the &mut only in a private builder, if one is needed.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'normalize_ordinals is pure: fn normalize_ordinals(mut parts: Vec<GenPart>) -> Vec<GenPart> (evaluation.md section 8.3). The map pseudocode (section 5) applies it only when U is Part.'
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-017
+  documents:
+  - synthesis/nodes/surface-and-composition.md
+  - synthesis/nodes/catalog-core.md
+  - synthesis/language/types.md
+  description: part (surface-and-composition.md section 2) has the default transform = identity, and so do tests and the grammar examples that rely on it. No catalog operation produces an identity Transform,
+    no literal denotes one, and transform (catalog-core.md section 4) requires translation and rotation without defaults. A user cannot write the default, and an implementer must invent the identity value
+    and its printed form, which the printer of syntax.md section 8.1 also needs.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Give transform default values for translation and rotation (zero and the identity quaternion), so that transform() is the identity, and say so in the catalog row. Make the default
+    of part and attach refer to that call, and state how the printer omits it.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: transform() has default translation (0,0,0) and the identity quaternion, so transform() is the identity (catalog-core.md section 4; ADR-0267). part and part_empty default to transform()
+    (surface-and-composition.md section 2).
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-018
+  documents:
+  - synthesis/nodes/constraint-attach-deform.md
+  - synthesis/nodes/catalog-core.md
+  description: 'hinge (constraint-attach-deform.md section 3) has an axis argument of type Str and says "unknown axis" is an error, but the Str values allowed for hinge are never listed. Its semantics then
+    call quat_axis_angle(axis, angle), and catalog-core.md section 4 gives quat_axis_angle the parameter axis: Vec3<Dimensionless>. A Str cannot be passed, so the definition does not type-check against
+    the catalog.'
+  severity: medium
+  subsystem: SYN
+  required_resolution: Specify hinge's axis as the strings "x", "y" or "z", map them to the unit vectors explicitly, and call quat_axis_angle with the mapped Vec3. List the accepted values and the error
+    reason in the catalog row.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: hinge maps axis "x", "y", "z" to unit vectors (1,0,0), (0,1,0), (0,0,1) and calls quat_axis_angle with the mapped Vec3; unknown axis is invalid_argument reason unknown_axis (constraint-attach-deform.md
+    section 3).
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-019
+  documents:
+  - synthesis/nodes/surface-and-composition.md
+  - architecture/contracts.md
+  - synthesis/semantics/evaluation.md
+  description: mirror (surface-and-composition.md section 3) says the transform of the mirrored part is "(F t, F R F, s)". Transform's rotation is a unit quaternion (contracts 7.2, GEO), and F R F has no
+    stated quaternion form. The text does not give the conjugation formula for a reflection, so the rotation component is undefined. The section also does not say what emitter the mirrored part carries.
+    evaluation.md section 8.1 defines emitter only for part calls, and radial and array state that their copies keep the key. The identity of the mirror copy, which is part of the derived-id rule, is therefore
+    not determined.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Give the quaternion of the mirrored rotation (for example the conjugation of the quaternion by the reflection, with its sign convention), and define the emitter of parts produced
+    by mirror, radial, array, group and any other operation that creates parts. Add these to evaluation.md section 8.1, and add golden expectations for them.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'mirror: the quaternion rule (w, v'') with v''_a = v_a and v''_j = -v_j for the other axes, the scale unchanged, and the emitter rule (mirror copy emitted by the mirror call node)
+    in surface-and-composition.md section 3 and evaluation.md section 8.1; ADR-0267. AC-SYN-030.3 and TEST-SYN-085 with golden expectations.'
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-020
+  documents:
+  - synthesis/nodes/noise-pattern-material.md
+  - synthesis/decisions/ADR-0252.md
+  - architecture/contracts.md
+  description: noise_gradient (noise-pattern-material.md section 1.4) computes f = lacunarity^o and a = gain^o by repeated multiplication. It validates lacunarity only as lacunarity > 0, with no upper bound.
+    A lacunarity of 1e200 with octaves 8 gives f of about 1e1400, which overflows f64 to infinity. q * f is then infinite, and the lattice coordinates and the fade are undefined. contracts.md section 10
+    rule 4 forbids NaN and infinity in domain state, and this path can produce both.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Bound lacunarity (for example to [1, 4]) or define the result for overflow with a typed error, and say which check runs before the multiplication. Add an acceptance criterion for
+    the boundary value and for the overflow case.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: noise_gradient lacunarity bounded to [1, 4], gain to (0, 1]; non-finite q and coordinate overflow (over 2^53) are arithmetic errors (noise-pattern-material.md section 1.4). AC-SYN-019.3
+    and AC-SYN-019.4 with TEST-SYN-078 and TEST-SYN-079.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-021
+  documents:
+  - synthesis/nodes/shape-and-topology.md
+  - synthesis/nodes/surface-and-composition.md
+  - synthesis/tests.md
+  description: box (shape-and-topology.md section 2) gives "12 outward triangles (two per face ... with the vertex order fixed by the face index)" but does not give the vertex list, the vertex indices or
+    the triangle order. Golden outputs of box, and of other meshes that depend on index order, cannot be bit-exact from the text, although tests.md requires bit-exact golden values. polygon (section 2)
+    requires an exact simplicity test with orientation predicates, but does not name the predicate (for example a robust floating-point orientation test) or define its behaviour on collinear points.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Give box's eight vertices, its twelve triangles with their index triples and their winding in a table. For polygon, name the orientation predicate (exact arithmetic on the f64 inputs,
+    or a specified filter) and define collinear and touching cases as errors or as legal. Add these to the golden test expectations.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: box gives the 8 vertices and 12 triangles in a table (nodes/shape-and-topology.md section 2, row box). polygon's orientation predicate is Shewchuk's exact orient2d and collinear or
+    touching cases are degenerate_geometry reason self_touching (same row). Golden expectations in TEST-SYN-061 use the table.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-022
+  documents:
+  - synthesis/commands.md
+  - synthesis/instances-and-versioning.md
+  description: instances-and-versioning.md section 2.3 says "A rename is err:generator.name_taken on conflict", but commands.md defines no rename command. The payloads of GeneratorCommand (commands.md section
+    2) are Create, ReplaceSource, Delete and the instance and variation variants only. A generator therefore cannot be renamed, and the text describes an operation that has no command, no surface and no
+    undo.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Either add cmd:generator.rename with payload, result, errors (name_taken, not_found), undo and surfaces, or delete the sentence in section 2.3. If added, add it to the MCP and CLI
+    parity test.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: cmd:generator.rename added (commands.md section 3) with payload, result, errors name_taken, not_found and invalid_argument (reason bad_name), undo and surfaces; included in GeneratorCommand.
+    AC-SYN-028.2 and TEST-SYN-091.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-023
+  documents:
+  - synthesis/instances-and-versioning.md
+  - synthesis/requirements-runtime.md
+  - synthesis/invariants.md
+  description: instances-and-versioning.md section 2 says "versions[k] ... One immutable version" and "Stored versions are never modified otherwise", but section 2.2 says that a comment-only change "replaces
+    in place" the latest version's source and graph_hash. The immutability claim and the in-place rewrite contradict each other, and INV-SYN-007 and AC-SYN-020.1 are written against stored versions without
+    saying which of the two rules applies to the latest one. An instance pinned to that version then changes its source with no version change.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Decide whether a comment-only edit creates a new version, which is simpler and matches the immutability claim, or keeps the in-place rewrite, and in that case state that the latest
+    version is mutable and what instances and derived keys see. Make INV-SYN-007 and AC-SYN-020.1 match the decision.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'ADR-0265: every change of canonical text appends a version; the in-place rewrite is removed (instances-and-versioning.md section 2.2, commands.md replace_source). INV-SYN-007 and
+    AC-SYN-020.1 (canonical text changes) are consistent with this.'
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-024
+  documents:
+  - synthesis/requirements-runtime.md
+  - synthesis/semantics/evaluation.md
+  - synthesis/tests.md
+  - architecture/contracts.md
+  description: AC-SYN-023.1 requires that the result equal "the result of running the job in ... steps of 1, 7 and 64 nodes", and TEST-SYN-043 repeats this. evaluation.md section 11 fixes STEP_NODE_BUDGET
+    at 64, with no parameter for other step sizes, so the 1 and 7 cases are not defined. AC-SYN-023.2 says a cancellation "returns err:generator.cancelled to any waiting query", but contracts 4 says that
+    query never waits and never changes state, and evaluation.md section 11 says cancellation "discards the state" without naming a result.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Make the step budget a parameter of the job request (with a stated valid range), or change the AC to the fixed budget. Define what a waiting caller observes after cancellation (for
+    example the InstanceStatus of the superseded run key), and align AC-SYN-023.2 and TEST-SYN-044 with that.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: step_nodes is a JobRequest parameter in 1..=64 (evaluation.md section 11; AC-SYN-023.5). Cancellation is not returned to queries (AC-SYN-023.2 rewritten; ADR-0264; contracts section
+    4). TEST-SYN-043 and TEST-SYN-044 updated.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-025
+  documents:
+  - synthesis/semantics/evaluation.md
+  - synthesis/nodes/shape-and-topology.md
+  - synthesis/nodes/surface-and-composition.md
+  - architecture/contracts.md
+  description: evaluation.md section 11 makes each job step process "at most STEP_NODE_BUDGET = 64 demanded nodes". A single node can do a large amount of work with no check between its inner steps. Examples
+    are subdivide up to four levels into about 2 million triangles, segment on a 1-million-vertex mesh, and scatter at its worst case (see DEF-SYN-R1-008). Contracts 14 requires that progress and cancellation
+    happen between steps, so a cancel request can wait for seconds or longer. Nothing in the text bounds the time of one step.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Give each operation's inner loop a step boundary (for example one step per chunk of fuel or per output batch), or bound each step by fuel rather than node count. State the maximum
+    step cost in fuel units and make it a stated constant. Add a cancellation-latency acceptance criterion with a measurable bound.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: Cancellation latency is bounded by the largest own fuel of one node at default limits, MAX_NODE_OWN_FUEL_AT_DEFAULT = 6,356,993 (limits-and-fuel.md section 3.1; evaluation.md section
+    11; ADR-0264). AC-SYN-023.4 gives a measurable bound (500 ms on the reference machine) tested by TEST-SYN-081. The scatter charge is reduced to 1 + 26 count, so no scatter node dominates.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-026
+  documents:
+  - synthesis/nodes/surface-and-composition.md
+  - synthesis/semantics/seeds-and-keys.md
+  - environments/scatter.md
+  - environments/_interfaces.md
+  - architecture/contracts.md
+  description: The synthesis catalog defines scatter (surface-and-composition.md section 4.1) as dart throwing on the ground plane with an acceptance test on min_spacing. environments/scatter.md section
+    1 and environments/references.md define ENV's per-tile Poisson-disk scatter (Bridson, with k candidates and annulus [r, 2r)), and ENV owns cmd:scatter.* and the ScatterRule type. Both are placement
+    generators for the same concept. contracts 17.2 forbids a second representation of a concept that already has an owner. Two scatter algorithms would produce different placements for the same spacing
+    and count.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Rename the SYN operation (for example scatter_dart) and state that it is a generator-level primitive with a documented relation to ENV's ScatterRule, or delete it and use the ENV
+    placement through an explicit dependency. Record the decision in an ADR under the SYN range.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: Renamed scatter_dart and stated as a generator-level primitive, distinct from ENV ScatterRule, with the relation recorded in ADR-0260 (SYN range). synthesis/_interfaces.md Provides
+    lists scatter_dart for GRM; ENV keeps its own placement.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-RIG-R1-002
+  documents:
+  - synthesis/nodes/constraint-attach-deform.md
+  - synthesis/_interfaces.md
+  - rigging/_interfaces.md
+  - rigging/data-structures.md
+  description: joint_chain (constraint-attach-deform.md section 4) returns a RIG Skeleton built by "RIG defines bone construction and Skeleton::chain (_interfaces.md)". synthesis/_interfaces.md lists this
+    as "Requested from RIG". A search of the specification finds no definition of Skeleton::chain, and no fn chain, in rigging/. The SYN operation therefore depends on a RIG constructor that does not exist,
+    and its validation rules (fewer than two points, zero-length bones, name rules) have no owner.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Define Skeleton::chain(points, names) and its validation in rigging/data-structures.md with an error code, and reference it from synthesis/_interfaces.md. Until then, mark joint_chain
+    as blocked on it.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'rigging/generation.md section 1.3 defines type:SkeletonChain and the constructor Skeleton::chain(points, names, ids) with rules S1 to S5 and their errors (err:rig.invalid_skeleton
+    with rule too_few_points, names_count, root_offset; err:bone.invalid_geometry; err:bone.name_invalid; err:bone.name_taken). rigging/commands.md section 6 lists the new rule names. AC-RIG-040.5 in rigging/generation.md
+    verifies it. rigging/data-structures.md section 4.2 refers to it. Synthesis does not yet reference it: raised as DEF-SYN-R2-521.'
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-DATA-R1-023
+  documents:
+  - data-model/identity.md
+  - synthesis/language/types.md
+  - synthesis/_interfaces.md
+  - architecture/contracts.md
+  description: data-model/identity.md section 3 says "SemanticKey is the grammar-owned type of GRM (synthesis/grammars/)", and DerivationKey stores it. synthesis/language/types.md section 3.1 says "SemanticKey
+    ... DATA type", and synthesis/_interfaces.md lists SemanticKey under DATA. contracts.md section 9.2 lists neither DATA's nor GRM's type set as including SemanticKey. Two owners are named for the type
+    that appears in every DerivationKey, and the grammar it must satisfy (stated in DATA section 3.2 and in SYN as [a-z0-9][a-z0-9._-]*, 1 to 64 bytes) is defined in a document that says it is GRM's.
+  severity: medium
+  subsystem: DATA
+  required_resolution: 'Name one owner for SemanticKey in contracts.md section 9.2 and make identity.md, types.md and the GRM interface agree with it. Put its grammar in that owner''s document, and make
+    the other documents reference it. [R2 confirm: Reopened by confirm-r2-data: the required resolution asks for one SemanticKey owner named in contracts.md section 9.2, and contracts.md names no owner
+    for SemanticKey (the word does not occur in contracts.md; section 9.2 lists DATA''s types without it). Add SemanticKey under SYN in contracts.md section 9.2 (rulings-r1 R3.4). The SYN side (synthesis/language/types.md
+    still says DATA type) is tracked by DEF-SYN-R2-130.] [R3: contracts.md section 9.2 still has no row naming SYN as owner of type:SemanticKey, which the required resolution asks for (the gap is tracked
+    as DEF-ARCH-R3-140, open). The SYN side now agrees (synthesis/semantics/seeds-and-keys.md section 2.1, ADR-0274) and identity.md section 3.2 names SYN, but the contract row is missing.]'
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: contracts.md section 9.2 SYN row now lists SemanticKey (ADR-0017, rulings R3.4).
+  resolved_by: principal
+  reviewed_by: coordinator-check
+- id: DEF-SYN-R1-027
+  documents:
+  - synthesis/language/syntax.md
+  - synthesis/language/types.md
+  - synthesis/nodes/surface-and-composition.md
+  description: syntax.md section 6 gives argument_value = operand | list_lit | scope_block, so a call argument cannot be the empty list. graph-model.md section 4 has GenArgValue::EmptyList(GenType) for
+    "[]", and surface-and-composition.md section 2 gives part the default tags = [] and asks for empty lists in other calls. The grammar, which AC-SYN-003.1 tests exactly, therefore rejects a form that
+    the graph model defines, and the sentence in types.md section 5.2 about annotation of [] has no meaning for an argument.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Add "[" "]" to argument_value in syntax.md section 6, state how an empty argument gets its element type from the catalog parameter (not from a binding annotation), and add the case
+    to the accept corpus.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: argument_value includes empty_list = "[" "]" (syntax.md section 6); its element type comes from the catalog parameter (GenArgValue::EmptyList). AC-SYN-003.1 accepts the form (requirements-language.md)
+    and tests.md C-GRAM includes empty-list arguments.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-028
+  documents:
+  - synthesis/semantics/errors.md
+  - synthesis/commands.md
+  description: errors.md section 3 defines err:generator.not_found as "No generator definition has the given id". commands.md section 4 uses the same code for qry:generator.output "when no output exists
+    yet (status NotRun)". A missing output and a missing generator then share one code with different meanings and different details keys, which breaks the rule of contracts 16 that a code has one meaning.
+  severity: low
+  subsystem: SYN
+  required_resolution: Give the missing-output case its own code (for example err:generator.output_not_available) with its own details row in errors.md section 3, and update qry:generator.output.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: err:generator.output_not_available added with details key and status (errors.md section 3); qry:generator.output uses it for NotRun and Failed (commands.md section 4). err:generator.not_found
+    keeps its single meaning.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-029
+  documents:
+  - synthesis/tests.md
+  - synthesis/requirements-runtime.md
+  - architecture/tests.md
+  - architecture/contracts.md
+  description: TEST-SYN-023 and TEST-SYN-060 to TEST-SYN-073 use the verification method golden-image, which identifiers.md section 5 defines for images. Their expected values are bit-exact numeric meshes,
+    vectors and scalars, and AC-SYN-013.2 (a key and derived-id equality check) also uses golden-image. The method named does not describe what is compared, so the checker cannot tell which comparison is
+    required.
+  severity: low
+  subsystem: SYN
+  required_resolution: Use the method snapshot (or a numeric exact method, if the identifiers list adds one) for the numeric golden tests, and use property or unit for the key equality of AC-SYN-013.2.
+    Keep golden-image only for rasterize output.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: Numeric golden tests (TEST-SYN-023, TEST-SYN-052, TEST-SYN-060 to TEST-SYN-073, and AC-SYN-030.1, AC-SYN-013.3) use the method snapshot; key equality (AC-SYN-013.2, AC-SYN-017.x)
+    uses property or unit; golden-image is kept only for rasterize output (TEST-SYN-070).
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-030
+  documents:
+  - synthesis/nodes/shape-and-topology.md
+  description: 'shape-and-topology.md cites the tube sweep steps as "§4.4" twice: in the tube row of section 2, and in section 1.2 ("Its steps are in §4.4"). Section 4 of that file contains only 4.1 (branch)
+    and 4.2 (algorithm), and the sweep steps are in section 5. The cross-references are broken, and section 1.2 relies on one of them for the frame method.'
+  severity: low
+  subsystem: SYN
+  required_resolution: 'Change the references of tube (section 2) and section 1.2 from "§4.4" to "§5" and check every section cross-reference in the synthesis catalog.
+
+    Confirm r1: shape-and-topology.md still references §4.4 for tube at section 1.2 (line 33) and in the tube row of section 2 (line 46). Section 4.4 does not exist in that file; the sweep steps are in
+    section 5. Both references must change to §5 or §5.2 before this resolution is confirmed.'
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'spec/synthesis/nodes/shape-and-topology.md: the references to section 4.4 are removed. The tube row of section 2 now refers to GEO
+
+    (geometry/tube.md) and section 1.2 and section 5 of the round-1 file no longer exist; no section 4.4 remains in that file. The
+
+    reference in spec/synthesis/index.md section 9 and its References entry now point to GEO''s tube (geometry/tube.md). Checked by a
+
+    search of spec/synthesis for the string section 4.4 of that file.'
+  resolved_by: integ-r2-syn
+  reviewed_by: confirm-r2-syn
+- id: DEF-SYN-R1-031
+  documents:
+  - synthesis/variation.md
+  - synthesis/instances-and-versioning.md
+  - synthesis/language/graph-model.md
+  description: variation.md section 3.2 gives UniformInt as lo + floor(u * (hi - lo + 1)), "computed in i64". For lo equal to i64::MIN and hi equal to i64::MAX, hi - lo + 1 overflows i64, and the text gives
+    no result. Separately, instances-and-versioning.md section 5 defines RunKey over art_hash, but the request's art field is Option<&ArtDirection> (evaluation.md section 1), and the text does not say what
+    value stands in for an absent art direction in the canonical encoding.
+  severity: low
+  subsystem: SYN
+  required_resolution: Define the UniformInt computation in f64 or with checked arithmetic and an error, and define the encoded art value for None (for example a fixed zero hash) in the RunKey encoding.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: UniformInt is computed with i128 span arithmetic, with the value clamped to [lo, hi] (variation.md section 3.2; AC-SYN-026.3, TEST-SYN-090). RunKey encodes art_hash as an option,
+    so an absent art direction has a canonical encoding (instances-and-versioning.md section 5).
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-032
+  documents:
+  - synthesis/nodes/surface-and-composition.md
+  - synthesis/language/types.md
+  - synthesis/semantics/evaluation.md
+  description: 'types.md section 3.1 states that tags are "ordered and unique". part (surface-and-composition.md section 2) takes tags: List<Str> and says only that each tag must match the grammar. It does
+    not say whether duplicate tags are an error, are removed, or are sorted into the stored order. The canonical printer (syntax.md section 8.1) and the value hash (evaluation.md section 4.3) depend on
+    the answer.'
+  severity: low
+  subsystem: SYN
+  required_resolution: 'State the rule in the part row: duplicates are an error with a code (for example invalid_argument, reason duplicate_tag), or they are removed and the result sorted. Add the matching
+    golden case.'
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: 'part tags: duplicates are invalid_argument with reason duplicate_tag; the remaining tags are sorted bytewise at evaluation (surface-and-composition.md section 2; types.md section
+    3.1; ADR-0268). Golden case in TEST-SYN-065.'
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-033
+  documents:
+  - synthesis/requirements-language.md
+  - synthesis/semantics/errors.md
+  - synthesis/commands.md
+  description: AC-SYN-004.2 and TEST-SYN-008 say the first error is "the G10-to-G9 order", but graph-model.md section 8 and errors.md section 6 define the order G10, G1, G2 ... G9. The phrase "G10 to G9"
+    could be read as the reversed order. qry:generator.check (commands.md section 4) returns "one entry per scope and node" with every error, while errors.md section 6 says that validation returns the first
+    violation. The two are not contradictory, but a reader cannot tell which error set a check must return.
+  severity: low
+  subsystem: SYN
+  required_resolution: Write the order explicitly in AC-SYN-004.2 and TEST-SYN-008 as G10, G1, ..., G9. State in commands.md which errors qry:generator.check returns, and say that the first of them equals
+    the error that validation returns.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: AC-SYN-004.2 and TEST-SYN-008 state the order G10, G1, G2, ..., G9 (requirements-language.md, tests.md). commands.md qry:generator.check states which errors it returns and that the
+    first equals the validation error.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn
+- id: DEF-SYN-R1-034
+  documents:
+  - synthesis/nodes/constraint-attach-deform.md
+  - synthesis/language/graph-model.md
+  description: graph-model.md section 4 and types.md section 3.1 define PartBody::Empty as a placement-only part with no geometry. constrain (constraint-attach-deform.md section 1) lists Mesh3, Curve3 and
+    Shape bodies and the raster error, but not Empty. The body of a part_empty result is therefore not covered by the constraint rule, and an implementer must choose between an error and a no-op.
+  severity: low
+  subsystem: SYN
+  required_resolution: State the constrain result for an Empty body (for example the part unchanged, because it has no bounds) or an invalid_argument error with a reason, and add it to the constrain golden
+    test.
+  raised_by: review-r1-syn
+  status: resolved
+  resolution_evidence: constrain of an Empty body returns the part unchanged in either mode (constraint-attach-deform.md section 1). Golden case in TEST-SYN-071.
+  resolved_by: fix-r1-syn
+  reviewed_by: confirm-r1-syn

@@ -1,0 +1,18 @@
+- id: DEF-RIG-R7-325
+  status: resolved
+  resolution_evidence: "One rotation rule for the source rotation is now stated on both sides. rigging/retarget-locomotion.md section 2.1 (paragraph on source_pose validation): the checks of E1 of transform-fk.md section 5 run with the division step omitted (band, bone-id, chain-key and swing_beyond_90 checks, in E1 order), and a passing rotation is used exactly as stored, so r_s is not divided by its norm. The product is normalize(q x delta) with delta = rest_delta(s) as stored by M2 (canon of normalize of the product, unchanged). AC-RIG-051.5 in rigging/retarget-locomotion.md now compares the f64 bits of retarget_rotation(q, delta) with the stored q, no division of q and no canonicalisation of the product, on random source poses that pass the section 2.1 checks; the compared bits are the four rotation components and the three translation components of the destination Pose entry. rigging/commands.md cmd:pose.retarget Errors field now says the E1 checks run without the division step. The matching ANI statement is raised as DEF-ANI-R9-495 (animation/retarget-onion-playback.md, outside this area; not edited here)."
+  resolved_by: conv-r9-rig
+  reviewed_by: confirm-r9-rig
+- id: DEF-ANI-R9-495
+  documents:
+  - animation/retarget-onion-playback.md
+  - rigging/retarget-locomotion.md
+  description: "After the R9 change in rigging/retarget-locomotion.md section 2.1, RIG uses the stored source rotation without dividing it by its norm, so the bit-identity check of AC-RIG-051.5 requires the same treatment in ANI. animation/retarget-onion-playback.md section 1.1 (BoneTransform Rotation row) and AC-ANI-049.2 do not say that the stored key is used without division, and AC-ANI-049.2 generates only unit-norm key values, so a key whose norm lies within GEO_EPS_UNIT of 1 but not exactly on it is never exercised for bit identity with RIG."
+  severity: medium
+  subsystem: ANI
+  required_resolution: "In animation/retarget-onion-playback.md section 1.1, state that the Quat key value q is used as stored (no division by its norm, no canonicalisation of the product) and that the rotation is normalize(q x delta) with delta = rest_delta(bone) as RIG stores it; keep the existing operation order. In AC-ANI-049.2, generate q with norms spread over the GEO_EPS_UNIT band (not only unit norm) in addition to unit-norm values, and state that the comparison is with RIG's retarget_pose on the same stored rotation (AC-RIG-051.5, TEST-RIG-025). Ensure the ANI clip.retarget key validation accepts exactly the values RIG's section 2.1 checks accept."
+  raised_by: conv-r9-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

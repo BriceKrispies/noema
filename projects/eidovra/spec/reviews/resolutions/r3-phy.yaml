@@ -1,0 +1,184 @@
+# Round-3 convergence resolutions for area PHY (conv-r3-phy). Outcomes of spec/reviews/routing/r3-phy.txt.
+- id: DEF-PHY-R1-004
+  status: resolved
+  resolution_evidence: >-
+    constraints.md section 3.3 step 3 rewritten: Q = conj(R_a) x R_b, D = Q x conj(Q0) (identity at build), explicit swing-twist
+    about axis_a (tau_raw = (w, (v . axis_a) axis_a)), swing s = D x conj(tau) removed by steps 1 and 2, phi = 2 atan2(tau.v . axis_a, tau.w)
+    with tau.w >= 0, sign positive by the right-hand rule and zero at the RIG rest pose. bodies.md section 5: anchors a.local and b.local defined
+    (head of child minus centre of mass), frame conversion by the fixed build rotation P. sim-state.md section 4.1 RestBone carries
+    joint: JointLimit. requirements-solver.md AC-PHY-013.9 states the harness rotation is applied after the build pose; new AC-PHY-013.10
+    (hinge with non-zero swing), AC-PHY-013.11 (RIG sign and zero). tests.md TEST-PHY-128.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-007
+  status: resolved
+  resolution_evidence: >-
+    New requirements-convergence.md: REQ-PHY-061 (AC-PHY-061.1 entity and constraint counts, .2 anchor and alignment at build, .3 joint
+    limit in motion, .4 articulated_missing_collider, .5 bone_not_found) and REQ-PHY-062 (AC-PHY-062.1 static shape, .2 pin target, .3 pin
+    index refusal, .4 pins do not move). Tests TEST-PHY-121 to TEST-PHY-124 in tests.md. index.md lists the file. bodies.md section 3
+    Articulated row corrected to the joint table of section 5.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-502
+  status: resolved
+  resolution_evidence: >-
+    commands.md cmd:sim.release_forces states that it removes applied forces only and does not change SimState::anchor_targets or
+    anchor_rest; cmd:sim.drag_release (payload DragReleaseArgs, errors, Undo: None, SimInput::ReleaseAnchor) is the only restore of one
+    anchor target, consistent with sandbox-control.md section 4. The naming of cmd:sim.drag_release in REQ-UI-556.2 is raised to UI as
+    DEF-UI-R3-421 (new entry below).
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R2-611
+  status: resolved
+  resolution_evidence: >-
+    forces-fields.md section 2 type:WindField gains bounds: Option<Aabb3> (None acts everywhere). forces-fields.md section 4 states the
+    inclusive membership rule for rigid centres of mass and particle positions, and that the gust model of section 3 is the only one.
+    requirements-convergence.md REQ-PHY-063 with AC-PHY-063.1 (inclusive boundary, exact). tests.md TEST-PHY-125. ENV's box mapping is raised
+    to ENV as DEF-ENV-R3-420.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R2-640
+  status: resolved
+  resolution_evidence: >-
+    colliders.md section 1 defines ColliderShape::ConvexHull (4..=32 vertices, positive volume) and ColliderShape::Ellipsoid, and section 9
+    defines the trigger role ColliderRole::Trigger. colliders.md section 1 now states the mapping of the flora grammar kinds (convex hull to
+    ConvexHull, trigger ellipsoid to Ellipsoid with ColliderRole::Trigger) and that no other kind is used. The exact EXP encodings and the
+    ADR-0770 refusal are raised to EXP as DEF-EXP-R3-420 (new entry below).
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R2-945
+  status: open
+  confirm_note: "ADR-0613 is still status accepted with no supersession note, so the spec still contradicts ruling R2.5 on the conversion point. The required resolution includes marking it superseded with a pointer to ADR-0616. The physics/_interfaces.md part is confirmed; the ADR-0613 note is still missing and must be added by the coordinator."
+  resolution_evidence: >-
+    _interfaces.md contract issue 7 rewritten: the core converts Tick into steps_owed with the integer accounting of sandbox-control.md
+    section 1 (ADR-0616), runs explicit sim.step counts, and the replay rule of ADR-0613 stays. Boundary note: the status line of
+    decisions/ADR-0613.md is not editable by this area (ADR-0616 assigns it to the coordinator), so that line remains for the coordinator;
+    this entry covers the PHY document side only.
+  resolved_by: conv-r3-phy
+  reviewed_by: ""
+- id: DEF-PHY-R1-003
+  status: resolved
+  resolution_evidence: >-
+    constraints.md section 3.5 keeps the principal-branch rule (sign normalisation gives w >= 0, so phi in [-pi, pi]). New AC-PHY-013.12
+    in requirements-solver.md: AngularLimit [-2.9, -2.7] rad with relative rotation -3.0 rad projects to -2.9 rad (the lower end near
+    -pi), not to the +3.28 rad branch. tests.md TEST-PHY-128.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-023
+  status: resolved
+  resolution_evidence: >-
+    constraints.md sections 3.2 and 5 keep one damping for a Spring (damping_force, rate zeta = damping_force (w_a + w_b)), with
+    Constraint::damping zero for Spring and refused otherwise (AC-PHY-059.1). New AC-PHY-059.2 in requirements-sandbox.md: a Spring with
+    damping_force 2 takes relative normal velocity 1 m/s to 1 - 1/240 m/s in one damping application at h = 1/480 s, and decays by
+    (1 - 1/240)^480 over 480 applications. tests.md TEST-PHY-130.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-032
+  status: open
+  confirm_note: "recording-modes.md section 3.2 (line 172) still says the exactness claim is checked by AC-PHY-039.2, which is the chain rotation criterion; it must cite AC-PHY-039.3. The integer mapping and AC-PHY-039.3 are confirmed; the stale cross-reference remains."
+  resolution_evidence: >-
+    requirements-models.md REQ-PHY-039 statement now states N + 1 inclusive keys at time_us(s) = (2 s 1_000_000 + r) / (2 r), round half
+    up, as recording-modes.md section 3.2. New AC-PHY-039.3 (exhaustive): frame(time_us(k)) = k for every k in 0..=1 000 000 at step rates
+    30, 120, 997 and 1000. recording-modes.md section 3.2 integer mapping unchanged. tests.md TEST-PHY-131.
+  resolved_by: conv-r3-phy
+  reviewed_by: ""
+- id: DEF-PHY-R1-037
+  status: resolved
+  resolution_evidence: >-
+    requirements-models.md REQ-PHY-039 statement states N + 1 keys per channel, inclusive of both ends (matches AC-PHY-039.1 and
+    recording-modes.md section 4.1). recording-modes.md section 4.2 adds the BakeSelection selection rules: a rigid, anchored or
+    articulated body bakes to Node or Bone(b) (BakeTarget::Bone for ArticulatedBone), and a chain or mesh index in the wrong list is
+    err:physics.invalid_parameter with path selection. section 4.3 keeps the last particle translation-only.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-041
+  status: resolved
+  resolution_evidence: >-
+    queries.md section 2.2 and type:EnergyReport state the same elastic term, 1/2 alpha (lambda / h^2)^2 (joules), and the potential with
+    the dot product and gravity_scale rule; these were confirmed unchanged. New AC-PHY-016.3 in requirements-solver.md: a Spring of
+    stiffness 200 N/m, rest 1.0 m, held at extension 0.1 m by 20 N has elastic energy 1.0 J within relative 2e-3. tests.md TEST-PHY-129.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-503
+  status: resolved
+  resolution_evidence: >-
+    commands.md: SetDriverArgs.body is BodyId (sandbox-control.md section 2); DragAttachmentArgs names AnchorRef and ApplyImpulseArgs names
+    BodyId. sandbox-control.md section 2 states that commands resolve BodyId and AnchorRef to BodyRef and target index at command time, and
+    recorded SimInput values hold the resolved values. requirements-sandbox.md REQ-PHY-052 statement states this split. The viewport's use
+    of Id<PhysicsBody> and u32 for bodies is raised to UI as DEF-UI-R3-420.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R2-130
+  status: resolved
+  resolution_evidence: >-
+    recording-modes.md section 2.5 (new): no authored id and no prefix for a recording (srn not allocated); identity is the hash field
+    (blake3::hash of the canonical encoding of the other fields); the live run key is SimRunKey(run) with SimSession run index, addressed as
+    (SimRunKey, StepIndex). SimRecording gains run: u64. requirements-convergence.md REQ-PHY-065 (AC-PHY-065.1, .2). tests.md TEST-PHY-127.
+    DOM's lifecycle.md section 1.2 citation is raised to DOM as DEF-DOM-R3-420.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R2-523
+  status: resolved
+  resolution_evidence: >-
+    sim-state.md section 4.1 RestBone carries joint: JointLimit (RIG), so the Ball parameters reach the build. constraints.md section 3.8
+    defines the ConeTwist with swing_y, swing_z in (0, RIG_SWING_MAX], twist_min, twist_max in [-pi, pi]. bodies.md section 3 and section 5
+    state the joint table (Fixed to Hinge with limit (0,0) about Y, Hinge to Hinge, Ball to Ball and ConeTwist, Free to Ball) and the frame
+    conversion. requirements-convergence.md REQ-PHY-064 with AC-PHY-064.1 (parameters pass unchanged, exact). tests.md TEST-PHY-126.
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+# New deficiencies raised for other areas (full entries, identifiers.md section 7).
+- id: DEF-UI-R3-420
+  documents: [frontend/viewport/manipulation.md, frontend/viewport/commands.md, frontend/viewport/_interfaces.md]
+  description: ManipulationTarget::PhysicsBody and HitTarget::Body name bodies by Id<PhysicsBody> or u32. PHY defines no Id<PhysicsBody> (a body is per node, Component::PhysicsBody). PHY's body identifier is BodyId (physics/sandbox-control.md section 2) and its anchor identifier is AnchorRef.
+  severity: high
+  subsystem: UI
+  required_resolution: Use PHY's BodyId (and AnchorRef for attachments) in ManipulationTarget, HitTarget and the viewport payloads, citing physics/sandbox-control.md section 2; remove Id<PhysicsBody> and u32 body references.
+  raised_by: conv-r3-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-421
+  documents: [frontend/interactions/requirements.md, frontend/viewport/manipulation.md]
+  description: REQ-UI-556.2 requires the release command to be issued once per cancelled body drag but names it only as the release command of manipulation.md section 3.1. PHY's command is cmd:sim.drag_release (physics/commands.md), and sim.release_forces must not be used.
+  severity: medium
+  subsystem: UI
+  required_resolution: Name cmd:sim.drag_release in REQ-UI-556.2 and state that cmd:sim.release_forces is not issued for a body drag.
+  raised_by: conv-r3-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DOM-R3-420
+  documents: [domain/lifecycle.md, domain/_interfaces.md]
+  description: domain/lifecycle.md section 1.2 names the live run as (Id<SimRecording>, StepIndex) with an authored id of SimRecording, and domain/_interfaces.md cites the srn prefix. PHY has no authored id for a recording (srn is not allocated, rulings-r1 R3.5) and defines the run key as SimRunKey.
+  severity: medium
+  subsystem: DOM
+  required_resolution: Cite physics/recording-modes.md section 2.5 for the live run key (SimRunKey, StepIndex) and the content hash of a recorded run; remove the authored SimRecording id and the srn reference.
+  raised_by: conv-r3-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R3-420
+  documents: [environments/interaction-physics.md, environments/_interfaces.md]
+  description: ENV's WindZone is a box, and its wind feature (ADR-0715) needs the zone to act only inside it. PHY's WindField now has the bounds field (Option of Aabb3) with an inclusive membership rule (physics/forces-fields.md sections 2 and 4), but ENV does not yet map its box to that field.
+  severity: medium
+  subsystem: ENV
+  required_resolution: State that a WindZone is supplied to PHY as WindField with bounds equal to its box, and cite the inclusive rule of physics/forces-fields.md section 4 and REQ-PHY-063.
+  raised_by: conv-r3-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R3-420
+  documents: [export/rig-physics-scene.md, decisions/ADR-0770.md]
+  description: ADR-0770 refuses the convex hull and trigger ellipsoid colliders that flora grammar 08 emits, on the grounds that PHY has no such kinds. PHY defines ColliderShape::ConvexHull (4 to 32 vertices), ColliderShape::Ellipsoid and ColliderRole::Trigger (physics/colliders.md sections 1 and 9), so the refusal no longer matches PHY.
+  severity: high
+  subsystem: EXP
+  required_resolution: Give exact encodings for ColliderShape::ConvexHull, ColliderShape::Ellipsoid and the Trigger role, revise ADR-0770 section 1 and its export acceptance criteria, and keep refusal only for kinds PHY does not define.
+  raised_by: conv-r3-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

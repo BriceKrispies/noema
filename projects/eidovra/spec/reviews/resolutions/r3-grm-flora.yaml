@@ -1,0 +1,41 @@
+- id: DEF-GRM-R2-641
+  status: open
+  confirm_note: "Not fully resolved. (1) 08 section 9a rows for the water floor trigger heightfield and for FluidRegion say 'refused' with no error code ('EXP to decide'), although 9a states that a refused row fails with the named code. AC-GRM-568.3 therefore requires a code that EXP has not assigned, so the criterion is not concrete. (2) The required 'one export AC per emitted kind' is missing: the exportable Box and Sphere/Capsule colliders on rigid owners have no export AC (AC-GRM-568.1 covers only the static heightfield), and the refused ColliderShape::Ellipsoid of the bush trigger envelope (08 5.3) has no AC. Closure of (1) depends on DEF-EXP-R3-200."
+  resolution_evidence: "synthesis/grammars/flora-env/08-physics-wind.md: sections 5.2 to 5.4 and 5.5 name the PHY shapes (ColliderShape::ConvexHull, Ellipsoid with ColliderRole::Trigger, Heightfield) and the section 8 water row names FluidRegion; new section 9a gives the v1 export status of every emitted physics value (exported rows: static Heightfield, Box, Capsule on rigid owners; refused rows with the named ADR-0770 codes: particle chains, junctions with particle endpoints, alpha > 0 constraints, ConvexHull, Ellipsoid, trigger heightfield, FluidRegion). synthesis/grammars/flora-env/05-terrain-water.md section 2.6 (fluids item). synthesis/grammars/flora-env/01-common-model.md section 6 (GrmOutput.fluids). synthesis/grammars/flora-env/14-output-types.md section 1 (PhysicsValues.fluids). synthesis/grammars/flora-env/16-requirements-r3.md REQ-GRM-568 with AC-GRM-568.1, AC-GRM-568.2 and AC-GRM-568.3. synthesis/grammars/flora-env/17-verification-r3.md TEST-GRM-598. The ADR-0770 premise that PHY has no ConvexHull or Ellipsoid is out of date (ADR-0617); raised as DEF-EXP-R3-200."
+  resolved_by: conv-r3-grm-flora
+  reviewed_by: ""
+- id: DEF-GRM-R1-529
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md section 5.1 restates the SYN grammar of synthesis/semantics/seeds-and-keys.md section 2.1 (1 to 64 bytes, first character in [a-z0-9], other characters in [a-z0-9._-]) and no longer cites data-model/identity.md section 3.2, which defers to SYN. The citation in synthesis/grammars/flora-env/14-requirements-review-r1.md (criteria under REQ-GRM-506) and synthesis/grammars/flora-env/15-verification-review-r1.md (TEST-GRM-593) is corrected to the same source. AC-GRM-506.4 and TEST-GRM-593 already check emitted keys against this grammar."
+  resolved_by: conv-r3-grm-flora
+  reviewed_by: confirm-r3-grm-flora
+- id: DEF-GRM-R1-535
+  status: resolved
+  resolution_evidence: "Item (g) edge cases now have criteria: synthesis/grammars/flora-env/16-requirements-r3.md REQ-GRM-565 (AC-GRM-565.1, AC-GRM-565.2, AC-GRM-565.3: 03 section 1.6), REQ-GRM-566 (AC-GRM-566.1, AC-GRM-566.2, AC-GRM-566.3: 03 section 2.5), REQ-GRM-567 (AC-GRM-567.1, AC-GRM-567.2, AC-GRM-567.3: 03 section 3.4). Tests in synthesis/grammars/flora-env/17-verification-r3.md: TEST-GRM-595, TEST-GRM-596, TEST-GRM-597. Items (a) to (f) were already covered by earlier criteria and are unchanged."
+  resolved_by: conv-r3-grm-flora
+  reviewed_by: confirm-r3-grm-flora
+- id: DEF-GRM-R2-194
+  status: open
+  confirm_note: "Not fully resolved. flora-env/01-common-model.md section 10 still defines err:grm.nonpositive_value in its own table (details {field}). That code is one of the shared codes of common.md section 4 (details {field, value}), and common.md states that a kind document must not define any code of that table. Delete that row and reference common.md section 4, so that no shared code is defined twice."
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md: section 1.1 takes GrmKind from common.md section 1 (enum deleted, variant table kept); section 1.2 uses GRM_GRAMMAR_VERSION of common.md section 1 (GRAMMAR_VERSION deleted); section 1.3 keeps GrmPlanHeader of common.md (kind and grammar_version only) and moves seed, art direction and ordinal base to the flora-only GrmRunInput, which every plan of 02 to 07 carries as field run (kind documents 02 to 07 and 01a, 10 updated); section 3 takes GrmStage from common.md section 2 (enum deleted); section 6 takes GrmDiagnostic from common.md section 3 (struct deleted, warning codes kept as variants of GrmErrorCode); section 10 keeps only the flora-only codes and reuses the five shared codes of common.md section 4 (rows deleted). synthesis/grammars/flora-env/14-output-types.md: section 1 GrmStage definition deleted and referenced; section 5 diagnostic paragraph refers to common.md section 3. type:ContentHash is not defined in the flora files (14 section 1 references the DATA type). synthesis/grammars/flora-env/11-requirements-core.md (GRM_GRAMMAR_VERSION)."
+  resolved_by: conv-r3-grm-flora
+  reviewed_by: ""
+- id: DEF-GRM-R2-550
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/08-physics-wind.md: section 1 table row, section 5.1 capsule shape, section 5.2 ColliderShape::ConvexHull { vertices } (4 to 32 vertices, no decomposition), section 5.3 ColliderShape::Ellipsoid { radii } with ColliderRole::Trigger, section 5.4 ColliderShape::Heightfield { nx, nz, cell_m, heights } (static owners only, trigger role for the water floor), section 5.5 box and convex hull names, section 8 table water row (FluidRegion, flow (0, 0)). synthesis/grammars/flora-env/05-terrain-water.md section 2.6 (fluids item: FluidRegion { water, flow } of physics/forces-fields.md section 7a, flow zero). Names checked against physics/colliders.md section 1 and section 9 and physics/forces-fields.md section 7a."
+  resolved_by: conv-r3-grm-flora
+  reviewed_by: confirm-r3-grm-flora
+- id: DEF-EXP-R3-200
+  documents: ["decisions/ADR-0770.md", "synthesis/grammars/flora-env/08-physics-wind.md"]
+  description: "ADR-0770 states that PHY ColliderShape has no convex hull and no ellipsoid and refuses ConvexHull and Ellipsoid colliders for that reason. ADR-0617 added both kinds to PHY (physics/colliders.md section 1), so that premise is out of date. ADR-0770 also has no v1 mapping for a Trigger collider role on an Ellipsoid or Heightfield, for FluidRegion, or for particle-chain bodies and their junctions. As a result every flora tree, bush, grass, flower, vine, rock and water output with physics_enabled = true is not exportable in v1 (GRM 08 section 9a)."
+  severity: high
+  subsystem: EXP
+  required_resolution: "Supersede ADR-0770 in the EXP range. Map ColliderShape::ConvexHull and Ellipsoid as PHY kinds. Define the export of the Trigger role for Ellipsoid and Heightfield. Decide whether FluidRegion and particle-chain bodies with their junctions are exported in v1, and either map them exactly or refuse them under named codes. Then GRM updates 08 section 9a and REQ-GRM-568 to match."
+  raised_by: conv-r3-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R1-504
+  status: open
+  confirm_note: "not handled"

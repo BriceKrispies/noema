@@ -1,0 +1,24 @@
+Round-3 convergence work list for 'geo' (area GEO; files geometry/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (3), most severe first
+- DEF-GEO-R2-490 [high] docs=['geometry/vectors-transform.md', 'editor/non-destructive/bake.md', 'editor/non-destructive/_interfaces.md']: A bake of an Object transform override stores NodeTransform::Trs when the composed Affine3 is exactly a TRS transform, and Affine otherwise (rulings-r1 R4.7, ADR-0515, bake.md section 4.1). The rule needs a defined exact decomposition, and vectors-transform.md defines Affine3::from_transform and compose but no decomposition. || REQUIRED: Define Affine3::decompose_exact(m: &Affine3) -> Option<Transform>, returning Some(t) only when Affine3::from_transform(&t) equals m bit for bit (using only the operations of contracts section 10), with an acceptance criterion that covers pure TRS inputs (Some), a shear input and a non-uniform scale under rotation (None), and a cited test ID.
+- DEF-GEO-R2-130 [medium] docs=['spec/geometry/vectors-transform.md', 'spec/data-model/serialization.md']: serialization.md section 6 states the JSON form of Vec2, Vec3, Quat, Transform and Affine3 as a DATA rule, and NodeTransform::Affine validity uses GEO_EPS_DET. GEO has not confirmed the field and element order of these JSON forms, or that GEO_EPS_DET is defined. || REQUIRED: GEO confirms the JSON field and element order of each type and defines GEO_EPS_DET in vectors-transform.md; DATA then cites it unchanged.
+- DEF-GEO-R2-163 [medium] docs=['geometry/shapes.md', 'synthesis/nodes/shape-and-topology.md']: Synthesis lathe revolves a profile polyline about the Y axis and tessellates it with GEO's Tessellation (ADR-0271). GEO's Shape enum
+has no revolution variant, so SYN has no GEO shape to call for lathe. Round 1 gave SYN its own ring-band revolution, which ADR-0271
+withdraws because it duplicated GEO's tessellation rules. || REQUIRED: Add Shape::Lathe { profile: Polyline } to geometry/shapes.md, with its validity (profile in the x equals radius, y plane, non-negative x,
+at least two points after removing repeated consecutive points), its tessellation by the sides rule of REQ-GEO-041 applied to the largest
+radius, and its part and UV layout, with an acceptance criterion. Then SYN's lathe row (shape-and-topology.md section 2) is complete.
+
+## C. New principal rulings (R9) — apply those naming your area
+## R9. Rulings on items raised in round 2
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R9.1 | **Lights** (DEF-ARCH-R2-102). `Document` has no `lights` table. The key light is the art direction's `LightConvention` (ADR-0417). Additional point and spot lights are scene objects of an ENV `Scene` (`SceneObjectKind::Light`), placed and selected like other scene objects. ADR-0132 is superseded on this point. `SelectionTarget::SceneObject` covers lights, and `SelectionScope::AllLights` selects the light scene objects of the active scene (DEF-ARCH-R1-500). | ARCH, ENV, REN, UI |
+| R9.2 | **Sprites are separate store objects** (DEF-PER-R2-131). Each sprite is its own content-addressed object, and the document body references it by hash. Cel pixel buffers are separate blobs referenced by hash from the sprite object. Identical cels and sprites are therefore shared between revisions and branches, and a small edit rewrites only the touched cel blob, the sprite object and the document body. | PER, DATA |
+| R9.3 | **Wide integer words** (DEF-REN-R2-310). ADR-0425 is confirmed. ADR-0016's "intermediates fit in 32 bits" means every primitive operation is a 32-bit word operation. Multi-word values (`Wide<2>`, `Wide<3>`) built from 32-bit words with defined carry, borrow and multiply-high algorithms are allowed, provided each algorithm is specified once and emitted for CPU and GPU alike. | REN, ART, VER |
+| R9.4 | **Exact GPU visibility** (DEF-REN-R2-311). The GPU canonical-feature path does not use the fixed-function depth test. It rasterizes in compute passes over the quantized primitives with the canonical top-left coverage rule. Pass 1 takes a storage-buffer `atomicMax` of the 32-bit quantized depth per pixel. Pass 2 takes an `atomicMin` of the primitive ordinal among fragments whose depth equals the stored maximum. Pass 3 shades the winners. This equals the canonical CPU winner rule (greatest depth, then smallest primitive ordinal) bit for bit. A host without compute shaders (a WebGL2-only browser) reports the features `Degraded` and shows canonical CPU output for them (contracts §13). Display-only overlays (gizmos, grids) may use the fixed-function pipeline. | REN, PLAT, PERF |
+

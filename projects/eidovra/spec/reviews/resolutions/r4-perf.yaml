@@ -1,0 +1,48 @@
+- id: DEF-PERF-R2-910
+  status: resolved
+  resolution_evidence: >-
+    The required query is not defined, and the reason is recorded here. contracts.md section 9.1 allocates no namespace to PERF, and ADR-0147 (accepted, ARCH range) decided that no query returns the frame-time window: the window is carried in HostSnapshot.frame_timings (architecture/runtime.md section 6.1) as PERF's type:FrameTimings. No specification file names qry:perf.frames any more (search of spec/ outside reviews/ finds no occurrence). PERF side, changed: performance/measurement.md section 3 gains type:FrameTimings (owner PERF, field samples: Vec<FrameSample>, at most PERF_WINDOW_FRAMES entries) and states that no query returns the window; type:FrameSample and PERF_WINDOW_FRAMES = 3600 (performance/budgets.md section 2) are unchanged. performance/_interfaces.md CI-PERF-07 is closed by ADR-0147, and the UI row names type:FrameTimings. The panel documents still request a query: raised to UI as DEF-UI-R4-645 below.
+  resolved_by: conv-r4-perf
+  reviewed_by: confirm-r4-perf
+- id: DEF-PERF-R3-441
+  status: resolved
+  resolution_evidence: >-
+    performance/workloads.md section 3, rows WL-ANI-BAKE and WL-ANI-CURVE. WL-ANI-BAKE is one channel of D = 65 535 000 microseconds (65.535 s) at R = 1000, reduce false: N = 65 535 and M = 65 536 by drivers.md section 3.2 with t_N = D, so nothing is appended; M equals MAX_KEYS_PER_CHANNEL (65 536), the largest channel the commit admits without reduction (animation/limits.md section 5, first row); its AnimBake units are U_b = M x C = 65 536. WL-ANI-CURVE is 8 192 keys (MAX_SIMPLIFY_POINTS, curves.md section 6 and limits.md section 5), with the CurveSimplify unit of ADR-1070 (one key point examined, curves.md section 6.2); the bound (n-2)(n-1)/2 = 33 542 145 is stated as reached only in the worst case. Also changed: decisions/ADR-1070.md Decision (reference inputs), performance/techniques-incremental.md section 4 table rows AnimBake and CurveSimplify with a new paragraph before REQ-PERF-045.
+  resolved_by: conv-r4-perf
+  reviewed_by: confirm-r4-perf
+- id: DEF-PERF-R3-300
+  status: resolved
+  resolution_evidence: >-
+    performance/input-to-photon.md section 2 (new paragraph on gestures longer than 1000 points): from the 1001st point the boundary issues no qry:draw.preview (navigation-picking.md section 4 rule 10; stroke-model.md section 6, err:draw.too_many_points), the viewport keeps the last accepted preview until the commit at release replaces it, S1 still runs per sample and S2 and S3 do not run. New criteria in section 4: AC-PERF-051.5 (zero preview calls for samples 1001 to 10 000 of 10 gestures of 10 000 points on WL-STK, unit, TEST-PERF-037) and AC-PERF-051.6 (S4 p95 at most 8.0 ms and frame interval p95 at most 16.7 ms on HW-A for those frames, perf-regression, TEST-PERF-006). Section 11 and section 12 cite them. performance/tests.md TEST-PERF-006 and TEST-PERF-037 list the new criteria. ASE documents are unchanged; PERF needs no incremental preview.
+  resolved_by: conv-r4-perf
+  reviewed_by: confirm-r4-perf
+- id: DEF-PERF-R3-544
+  status: resolved
+  resolution_evidence: >-
+    performance/workloads.md section 3, row WL-CAN-VIEW: the reference input of RevisionRenderDiff is the pair of canonical renders of this view, one of the from revision and one of the to revision, each 1920 x 1080 (as persistence/diff-merge.md lines 168 to 174 already define it). The unit is one pixel index of one view read from both renders, so one view is 2 073 600 units, compared in two steps of at most 2^20 units; the unit count does not depend on pixel content. Also changed: decisions/ADR-1070.md Decision now names the pair for AC-PERF-045.1; performance/techniques-incremental.md section 4 table row RevisionRenderDiff and the new paragraph before REQ-PERF-045 state the count per view.
+  resolved_by: conv-r4-perf
+  reviewed_by: confirm-r4-perf
+- id: DEF-PERF-R3-401
+  status: resolved
+  resolution_evidence: >-
+    performance/workloads.md section 3, row WL-RIG-AUTO: one mesh of RIG_AUTO_WEIGHT_MAX_VERTICES (262 144) vertices on a 512 x 512 grid, vertex (i, j) at (i / 512, 0, j / 512) m, with the same 64-bone chain; 511 x 511 cells give 522 242 triangles (below MAX_MESH_TRIANGLES = 2 097 152) and E = 784 385 undirected edges. The RigAutoWeights total of rigging/generation.md section 3.3 is 64 x (2 x 262 144 + 2 x 784 385) = 133 955 712 units, in steps of at most 2^20. Also changed: decisions/ADR-1070.md Decision names RIG_AUTO_WEIGHT_MAX_VERTICES as the largest admitted input of RigAutoWeights; performance/techniques-incremental.md section 4 table row RigAutoWeights gives the reference input as 262 144 vertices, and the new paragraph before REQ-PERF-045 states the same.
+  resolved_by: conv-r4-perf
+  reviewed_by: confirm-r4-perf
+- id: DEF-PERF-R3-264
+  status: open
+  resolution_evidence: >-
+    performance/techniques-gpu.md section 4: a new bullet names the G1 dispatches cs_depth_max, cs_ordinal_min and cs_resolve (winner_depth and winner_ordinal, one u32 per physical pixel each, 8 x W x H bytes) and the G2 dispatch cs_shadow_depth_max (shadow_key, one u32 per shadow texel, 4 x W_s x H_s bytes, at most 64 MiB), and states the GPU budget unit of the passes as one u32 per pixel of each winner buffer and one u32 per shadow texel. AC-PERF-054.4 now names the per-pass p95 for each dispatch. New AC-PERF-054.6 (exact per-frame dispatch counts: four with shadows on, three with shadows off, and the winner buffer byte counts; unit, TEST-PERF-044). performance/tests.md TEST-PERF-044 lists AC-PERF-054.6.
+  resolved_by: conv-r4-perf
+  reviewed_by: ""
+  confirm_note: "AC-PERF-054.4 now requires the p95 of each G1 and G2 pass, and names TEST-PERF-008 as its verifier, but tests.md TEST-PERF-008 Verifies lists only AC-PERF-014.1 to 014.5 and its Method does not read the per-pass timers. Add AC-PERF-054.4 to TEST-PERF-008 Verifies and add the per-pass timer read to its Method (or name another test that does)."
+- id: DEF-UI-R4-645
+  documents: ['frontend/panels/_interfaces.md', 'frontend/panels/performance-profiling.md']
+  description: The performance panel documents still request a frame-time query from PERF. frontend/panels/performance-profiling.md (Data source, lines 34 to 37) says PERF defines no query that returns the window and that the frame graph waits for the query, and frontend/panels/_interfaces.md C-27 and the CR-4 item (lines 59 and 123 to 124) name a query not yet named by PERF and cite DEF-PERF-R2-910. ADR-0147 (accepted) decided that the window is HostSnapshot.frame_timings, whose field type PERF defines as type:FrameTimings (performance/measurement.md section 3), so no query exists or is needed. The panel data source is therefore stale.
+  severity: medium
+  subsystem: UI
+  required_resolution: Change the data source of the performance panel in frontend/panels/performance-profiling.md and the C-27 and CR-4 rows of frontend/panels/_interfaces.md to read the frame-time window from HostSnapshot.frame_timings (type:FrameTimings, ADR-0147), and the pass timings from qry:render.pass_timings. Remove the request to PERF for a query and the wait on it. Keep the panel's error line for an empty samples window, as ADR-0147 states.
+  raised_by: conv-r4-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

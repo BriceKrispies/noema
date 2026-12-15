@@ -1,0 +1,139 @@
+# Round-4 convergence resolutions for area ENV (author: conv-r4-env). Only the ENV convergence author writes this file.
+# reviewed_by is left empty: the reviewing label is filled by the reviewer, who must differ from resolved_by.
+# Section D of the work list (validator errors) names no error located in an ENV file; `python tools/specval.py --check --area ENV` reports 0 errors.
+
+- id: DEF-ENV-R1-601
+  status: resolved
+  resolution_evidence: >-
+    environments/performance.md. Sections 1 and 3 hold no budget value: WL-FOR-M and WL-VIEW rows of section 1 name
+    AC-PERF-053.1 to AC-PERF-053.4; section 3 maps each ENV quantity to a PERF criterion (cmd:scatter.override_set and
+    cmd:scatter.bake_tile to AC-PERF-053.1; cmd:terrain.set_heights to AC-PERF-053.2; qry:scene.layer_plan to AC-PERF-053.3;
+    qry:terrain.sample and qry:biome.evaluate to AC-PERF-053.4; the existing AC-PERF-018.3, 018.4, 020.2, 022.1, 022.2,
+    024.2 and 025.2 rows keep their workloads, WL-FOR-L for AC-PERF-025.2). The paragraph that stated the ENV-only quantities
+    had no PERF criterion is deleted, and the header no longer cites DEF-ENV-R1-601 or DEF-ENV-R2-612. Section 2 (hardware
+    and browser) names performance/hardware.md and budgets-interactive.md and states that no browser factor is applied;
+    performance/budgets-scale.md, budgets-interactive.md and hardware.md were checked and contain no browser factor. No
+    ENV-only budget was needed, so performance/budgets-scale.md is unchanged by ENV. Identifiers: AC-PERF-018.3, AC-PERF-018.4,
+    AC-PERF-020.2, AC-PERF-022.1, AC-PERF-022.2, AC-PERF-024.2, AC-PERF-025.2, AC-PERF-053.1, AC-PERF-053.2, AC-PERF-053.3,
+    AC-PERF-053.4, REQ-PERF-053, WL-FOR-M, WL-FOR-L, WL-VIEW, HW-A.
+  resolved_by: conv-r4-env
+  reviewed_by: confirm-r4-env
+
+- id: DEF-ENV-R2-550
+  status: resolved
+  resolution_evidence: >-
+    environments/interaction-physics.md section 3 (Terrain collider): ColliderShape::Heightfield { nx: hf.nx, nz: hf.nz,
+    cell_m: hf.cell_m, heights: hf.heights }; nx and nz are the sample counts already, so they are PHY's vertex counts with
+    no conversion from a size. Adds the predicate terrain_collider_supplied(hf) = hf.nx * hf.nz <= MAX_HEIGHTFIELD_CELLS
+    && hf.cell_m <= 10.0, with the cell bound cited to physics/colliders.md section 1 ([0.01, 10]) and the lower bound to
+    MIN_CELL_M (limits.md section 2). environments/_interfaces.md PHY row (ColliderShape::Heightfield) cites the predicate.
+    environments/model-terrain-biome.md section 1 (HeightField cell_m comment) states that a terrain with cell_m above 10.0
+    has no physics collider. environments/errors.md section 6 (Rules) replaces the sentence that cited err:sim.limit_exceeded
+    for the terrain collider: ENV passes PHY no grid that PHY refuses, and defines no code for the omission. Identifiers:
+    MIN_CELL_M, MAX_CELL_M, MAX_HEIGHTFIELD_CELLS, type:HeightField, ColliderShape::Heightfield, err:terrain.invalid_grid.
+  resolved_by: conv-r4-env
+  reviewed_by: confirm-r4-env
+
+- id: DEF-ENV-R3-832
+  status: open
+  resolution_evidence: >-
+    environments/commands-scene.md, cmd:scene.set_wind, Surfaces: the UI surface is ui:menu.scene.wind (defined in
+    frontend/application-shell/menus-animation-physics-scene.md section 3 as the Scene menu's Wind form, action
+    cmd:scene.set_wind), so the command is reachable from the desktop application. The Scene settings group of
+    ui:panel.scene_hierarchy (frontend/panels/scene-hierarchy.md) is named as the group that lists wind zones. The zone
+    controls and their payload mapping are not yet specified by UI and are raised as DEF-UI-R4-570. SCN-02 and SCN-03 cite
+    the wind surface; their correction is raised as DEF-SCN-R4-572. No identifier was defined in an area other than UI.
+    Identifiers: cmd:scene.set_wind, ui:menu.scene.wind, ui:panel.scene_hierarchy, type:WindZone, err:scene.wind_invalid,
+    err:scene.limit_exceeded.
+  resolved_by: conv-r4-env
+  reviewed_by: ""
+  confirm_note: "Reopened. The actor still cannot see how to build a valid wind value: the zone controls are unspecified (DEF-UI-R4-570 open), so the 'wind' list has no fields, ranges or Apply mapping. The Surfaces line also omits the surface where UI actually places the zone list: frontend/panels/scene-settings.md (ui:panel.scene_settings, 'Wind zones' row, one cmd:scene.set_wind per Apply) is not named in commands-scene.md cmd:scene.set_wind Surfaces, and that row and scene-hierarchy.md's Scene settings group disagree on which panel holds the wind list. Name ui:panel.scene_settings in Surfaces, make the list's home one surface, and cite the UI control spec once DEF-UI-R4-570 is resolved."
+
+- id: DEF-ENV-R3-562
+  status: resolved
+  resolution_evidence: >-
+    environments/performance.md section 3: six rows added for cmd:scatter.override_set, cmd:scatter.bake_tile,
+    cmd:terrain.set_heights, qry:scene.layer_plan, qry:terrain.sample and qry:biome.evaluate, each mapped to
+    AC-PERF-053.1 to AC-PERF-053.4 on WL-FOR-M and HW-A (performance/budgets-scale.md section 9, REQ-PERF-053). The paragraph
+    stating that these carry no time budget until PERF adds a criterion is deleted. Identifiers: AC-PERF-053.1,
+    AC-PERF-053.2, AC-PERF-053.3, AC-PERF-053.4, REQ-PERF-053, WL-FOR-M, HW-A.
+  resolved_by: conv-r4-env
+  reviewed_by: confirm-r4-env
+
+- id: DEF-ENV-R3-848
+  status: open
+  resolution_evidence: >-
+    The ENV side takes the second option of the deficiency: composition_exact is documented as the straddling test only,
+    and a new field states the flattened condition. environments/depth-render.md section 5.3: ExportPlan gains
+    composition_flattened, true exactly when composition_exact is true and every BandSelection has a zero parallax offset
+    and haze == None; the paragraph after the composition rule uses composition_flattened for the flattened-render claim
+    and for the composition_inexact warning. environments/requirements-depth-render.md: AC-ENV-089.1 precondition is
+    composition_flattened = true; AC-ENV-089.2 (new, property, exact) states the predicate for 1000 generated scenes.
+    environments/tests.md: TEST-ENV-056 selects golden scenes by composition_flattened; TEST-ENV-112 (new) verifies
+    AC-ENV-089.2. The manifest field and the warning condition are EXP's and are raised as DEF-EXP-R4-571.
+    Identifiers: type:ExportPlan, type:BandSelection, AC-ENV-089.1, AC-ENV-089.2, TEST-ENV-056, TEST-ENV-112, ADR-0711.
+  resolved_by: conv-r4-env
+  reviewed_by: ""
+  confirm_note: "Reopened. environments/tests.md TEST-ENV-088 (Verifies AC-ENV-089.1, Method integration) still asserts equality with the flattened render for a scene whose export_plan has composition_exact = true. Under the new definition (depth-render.md section 5.3) a scene with parallax or haze bands has composition_exact = true and composition_flattened = false, and its composition differs from the flattened render, so that assertion is false for such scenes. TEST-088 must select the equality check by composition_flattened = true, keep the straddling assertion for composition_exact = false, and the same condition must hold for AC-ENV-089.1's precondition. The EXP side (DEF-EXP-R4-571) is still open and is not counted against this item."
+
+- id: DEF-UI-R4-570
+  documents: [frontend/application-shell/menus-animation-physics-scene.md, frontend/panels/scene-hierarchy.md, environments/commands-scene.md, environments/interaction-physics.md]
+  description: >-
+    ui:menu.scene.wind is a form whose action is cmd:scene.set_wind, but no frontend document specifies the form's controls.
+    The WindZone fields of environments/interaction-physics.md section 2 (direction, speed_mps, gust_amplitude,
+    gust_period_s, bounds, seed) and the list of up to MAX_WIND_ZONES = 16 zones (add, remove, reorder) have no control, no
+    validation feedback and no mapping to the payload. cmd:scene.set_wind replaces the whole zone list, so each control
+    edit sends the complete wind value. The Scene settings group of ui:panel.scene_hierarchy names wind zones without a
+    control and refers to the properties panel, which does not describe them. An actor on the desktop application
+    therefore cannot see how to build a valid wind value.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Specify the controls of ui:menu.scene.wind (or of the properties panel's wind group) field by field, with the
+    WindZone field ranges of interaction-physics.md section 2 and the limit MAX_WIND_ZONES; state that every edit sends
+    one cmd:scene.set_wind envelope carrying the complete zone list; state how err:scene.wind_invalid and
+    err:scene.limit_exceeded (details.field = "wind") are shown; and give each element a ui: identifier in the panel
+    registry or menu document. Add a test that drives the form to the SCN-02 wind (4.0 m/s, 50 % gusts over 6 s).
+  raised_by: conv-r4-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R4-571
+  documents: [export/compile-pipeline.md, environments/depth-render.md]
+  description: >-
+    ENV's ExportPlan now has composition_flattened (environments/depth-render.md section 5.3), true only when every band
+    has zero parallax offset and no haze in addition to composition_exact. EXP keys the composition_inexact warning on
+    composition_exact (compile-pipeline.md section 4, step 2b, and the warning list), and its package manifest carries
+    neither flag, so a reader of a package cannot tell a band composition with parallax or haze from the flattened render.
+    The warning's keys are defined as the straddling list, which is empty when only parallax or haze differs.
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    Key composition_inexact on composition_flattened = false; state that its keys may be empty and name the case in the
+    message; add per scene target the manifest fields composition_exact and composition_flattened. Decide, as an owner
+    question, whether default partitions (background parallax 0.5, foreground parallax 1.25, depth-render.md section 2)
+    produce this warning on every default scene, and record the decision.
+  raised_by: conv-r4-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R4-572
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-03-environment-synthesis-2.md, environments/commands-scene.md]
+  description: >-
+    SCN-02 step 11 names the wind control as the "wind" list of ui:panel.properties, which is not an identifier of the
+    wind surface. environments/commands-scene.md now names the wind surface as ui:menu.scene.wind (Scene menu, Wind form,
+    action cmd:scene.set_wind). SCN-03 step 26 describes the same control with a parenthetical that names no panel.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    In SCN-02 step 11 and in SCN-03 step 26, cite ui:menu.scene.wind (and the controls once UI specifies them, DEF-UI-R4-570)
+    instead of a list of a panel, and keep the command cmd:scene.set_wind with the values stated in the step.
+  raised_by: conv-r4-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

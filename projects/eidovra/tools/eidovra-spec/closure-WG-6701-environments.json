@@ -1,0 +1,272 @@
+{
+ "name": "WG-6701-environments",
+ "task": "WG-6701",
+ "description": "Environments area: the 40 cmd:/qry: sections of commands-scene, commands-scatter, commands-terrain-biome and queries, with numeric blocks of scatter, terrain, tile geometry, wind, LOD and parallax.",
+ "decision_tables": [
+  "cmd:biome.create",
+  "cmd:biome.delete",
+  "cmd:biome.update",
+  "cmd:scatter.bake_tile",
+  "cmd:scatter.override_clear",
+  "cmd:scatter.override_set",
+  "cmd:scatter.rule_create",
+  "cmd:scatter.rule_delete",
+  "cmd:scatter.rule_update",
+  "cmd:scene.create",
+  "cmd:scene.delete",
+  "cmd:scene.object_add",
+  "cmd:scene.object_delete",
+  "cmd:scene.object_duplicate",
+  "cmd:scene.object_move",
+  "cmd:scene.object_update",
+  "cmd:scene.rename",
+  "cmd:scene.report_triggers",
+  "cmd:scene.set_atmosphere",
+  "cmd:scene.set_chunking",
+  "cmd:scene.set_climate",
+  "cmd:scene.set_extent",
+  "cmd:scene.set_layers",
+  "cmd:scene.set_lod",
+  "cmd:scene.set_seed",
+  "cmd:scene.set_wind",
+  "cmd:terrain.create",
+  "cmd:terrain.delete",
+  "cmd:terrain.set_heights",
+  "cmd:terrain.update",
+  "qry:biome.evaluate",
+  "qry:scatter.override_status",
+  "qry:scatter.preview_tile",
+  "qry:scene.get",
+  "qry:scene.inspect_object",
+  "qry:scene.instance_sets",
+  "qry:scene.layer_plan",
+  "qry:scene.objects",
+  "qry:scene.visible",
+  "qry:terrain.sample"
+ ],
+ "behaviour_fields": {
+  "cmd:scene.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.rename": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_extent": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_seed": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_climate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_atmosphere": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_layers": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_chunking": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_lod": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.set_wind": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.object_add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.object_update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.object_delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.object_duplicate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.object_move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scene.report_triggers": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scatter.rule_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scatter.rule_update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scatter.rule_delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scatter.override_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scatter.override_clear": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:scatter.bake_tile": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:terrain.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:terrain.update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:terrain.set_heights": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:terrain.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:biome.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:biome.update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:biome.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:scene.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:scene.objects": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:scene.inspect_object": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:scene.visible": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:scene.layer_plan": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:scene.instance_sets": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:terrain.sample": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:biome.evaluate": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:scatter.preview_tile": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:scatter.override_status": [
+   "Gating",
+   "Limits"
+  ]
+ },
+ "text_tables": [],
+ "blocks": [
+  "scatter.streams",
+  "scatter.bridson",
+  "scatter.thinning",
+  "scatter.cluster_stage",
+  "scatter.accept",
+  "scatter.member_choice",
+  "scatter.fingerprint",
+  "terrain.param_fields",
+  "terrain.sampling",
+  "terrain.layer_selection",
+  "incremental.tile_geometry",
+  "env.wind_field",
+  "env.lod_policy",
+  "env.parallax",
+  "env.scene_commands",
+  "scene.create_defs",
+  "scene.layers_defs",
+  "scene.wind_defs",
+  "scatter.rule_validation",
+  "biome.validation",
+  "biome.update_defs",
+  "gen.SceneCreate",
+  "gen.ObjectDuplicate",
+  "gen.ObjectMove"
+ ],
+ "generators": {
+  "cmd:scene.create": "gen.SceneCreate",
+  "cmd:scene.object_duplicate": "gen.ObjectDuplicate",
+  "cmd:scene.object_move": "gen.ObjectMove"
+ },
+ "kernel_images": []
+}

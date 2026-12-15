@@ -1,0 +1,20 @@
+- id: DEF-REN-R0-001
+  documents:
+  - architecture/contracts.md
+  - rendering/index.md
+  - implementation/noema-build-route.md
+  description: contracts.md section 13 lets the GPU renderer differ from the canonical renderer within stated tolerances for continuous-geometry previews. The Noema coordinator recommends an integer or
+    fixed-point canonical pixel renderer so CPU and GPU (SPIR-V/WGSL emitted from the same Noema definitions) agree bit for bit, removing tolerances and the fallback rule.
+  severity: high
+  subsystem: REN
+  required_resolution: 'Decide (with ART) whether the canonical rasterization, shading-band selection, dithering and quantization are specified in integer/fixed-point arithmetic shared by CPU and GPU; if
+    adopted, propose the contracts.md section 10/13 amendment as an ADR in the REN range and replace every tolerance-based GPU AC with an exact one. [R2 confirm: Still missing: rendering/lighting-shadows.md
+    section 11 (line 383) says the GPU preview of shadows is ''feature C, approximate class'', a tolerance class that rendering/gpu-capabilities.md section 2 no longer allows (feature C is exact, 0 differing
+    bytes). Change that sentence to exact, with no tolerance, so no REN document still specifies a GPU tolerance. The other removals are confirmed.]'
+  raised_by: architect
+  status: resolved
+  resolution_evidence: 'rendering/lighting-shadows.md section 11: the GPU shadow preview is feature C of exact class with 0 differing visibility values and no tolerance (was ''approximate class''). No REN
+    document now specifies a GPU tolerance: rendering/gpu-capabilities.md rules 1 to 5, rendering/testing.md ''Exact agreement'' bullet and rendering/gpu-architecture.md REQ-REN-072 are exact; AC-REN-022.2
+    (normal encoding) and AC-REN-052.2 are canonical-encoding and geometry criteria, not GPU criteria.'
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren

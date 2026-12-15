@@ -1,0 +1,55 @@
+- id: DEF-UI-R4-696
+  status: open
+  confirm_note: "Reopened. The claim of section 1 (every row has a panel document and PanelKind variant; 63 rows, 0 missing files) is false: ui:panel.terrain is a registry row (panel-registry.md section 1, line 97, added with ADR-0071) with no frontend/panels/terrain.md and no PanelKind::Terrain in common.md section 1 (63 variants against 64 dockable panel rows). Still missing: a panel document for ui:panel.terrain (DEF-UI-R6-631, owed to this area) and its PanelKind variant, or removal of the row, and the registry count restated."
+  resolution_evidence: "Every row of application-shell/panel-registry.md section 1 other than the viewport now has a panel document and a PanelKind variant (checked: 63 PanelKind variants, 63 panel rows, 0 missing files). preview.md (ui:panel.preview, DocumentView.sprite_playback and DocumentView.preview, REQ-UI-863), scene-settings.md (ui:panel.scene_settings, ui:control.scene_settings.* sections), depth-layers.md (ui:panel.depth_layers), diagnostics-capabilities.md (three pen rows) exist; the last missing row ui:panel.recovery is covered by the new frontend/panels/recovery.md and PanelKind::Recovery in common.md section 1 (see DEF-UI-R5-662). index.md section 7 lists recovery.md; panel count 63 in index.md and _interfaces.md."
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: ""
+- id: DEF-UI-R5-540
+  status: open
+  confirm_note: "Reopened. The Wind zones editor is otherwise specified, but AC-UI-870.1 is not executable as written: it edits 'speed to 12' 'where it was edited' without naming the row, and no rule says which row is focused after Add zone or at the start of the list (section 2.2 gives Up and Down movement but no initial focus). Still missing: a stated focus rule for Add zone and the initial list, and an AC that names the row whose speed is edited and the row removed."
+  resolution_evidence: "frontend/panels/scene-settings.md: Wind zones list editor with ui:control.scene_settings.wind.list, .add_zone, .remove_zone, .name, .bounds, .direction, .speed, .gust_amplitude, .gust_period, .seed, .apply (the seven fields and ranges of environments/interaction-physics.md section 2.2, 16-zone limit, disabled states, Apply sends one cmd:scene.set_wind with the whole list, refusal display for err:scene.wind_invalid and err:scene.limit_exceeded); REQ-UI-870, AC-UI-870.1, AC-UI-870.2, TEST-UI-870. frontend/panels/scene-hierarchy.md: the Scene settings group row opens the section of ui:panel.scene_settings (and the depth partition ui:panel.depth_layers); the properties panel statement is removed."
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: ""
+- id: DEF-UI-R5-721
+  status: resolved
+  resolution_evidence: "frontend/panels/art-metrics.md: state Not checked (text, no value, no mark, Check render enabled) for err:artdir.report_not_found, state Checking, the two-step reissue of cmd:artdir.check_render after the CanonicalRender job; REQ-UI-871, AC-UI-871.1, AC-UI-871.2 (verification ui-interaction), TEST-UI-871; AC-UI-809.1 narrowed to one envelope for a stored buffer. frontend/panels/art-direction.md: Check render control and Constraints not-checked rule citing workspaces/art-direction.md section 7.4; REQ-UI-872, AC-UI-872.1, TEST-UI-872."
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: confirm-r6-ui-panels
+- id: DEF-UI-R5-409
+  status: open
+  confirm_note: "Reopened. The scope control, the Use library pattern action and their command mapping are present, but the rewritten preview is under-specified: pattern-editor.md gives the preview's step as 'one preview cell' with no metric value (qry:material.sample_pattern takes step in metres, rendering/art-direction/commands-material.md), and it does not say which pattern the preview samples under scope This document. The query has no document parameter, while pattern-tunes.md says qry:material.sample_pattern takes a document scope, so the tuned preview cannot be obtained as written. Still missing: the metric step and the preview source for each scope, stated in pattern-editor.md (and the ART side reconciled or named)."
+  resolution_evidence: "frontend/panels/pattern-editor.md rewritten to ART's procedural Pattern (PatternKind parameters, not a cell grid): scope control Library or This document mapped to cmd:material.pattern_update and cmd:artdir.set_pattern_tune, action Use library pattern mapped to cmd:artdir.clear_pattern_tune; REQ-UI-830, REQ-UI-831 (restated for the parametric editor), REQ-UI-873, AC-UI-873.1 (ui-interaction), TEST-UI-873. frontend/panels/patterns.md aligned (kind and repeat columns, PatternSpec form). frontend/panels/art-direction.md: Pattern tunes row opens the editor in scope This document and offers Use library pattern; its golden line now reads qry:artdir.golden_status, which ART has defined. The workspace side (frontend/workspaces/art-direction.md) is outside this area's files and is raised as DEF-UI-R6-660."
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: ""
+- id: DEF-UI-R5-661
+  status: resolved
+  resolution_evidence: "frontend/panels/frame-cel-management.md: states that the panel is the table form of the timeline, that preset(pixel_edit) holds ui:panel.timeline and not ui:panel.frames_cels, that ui:menu.cel.new_cel creates a cel for the layer and frame selected in the timeline with no other panel open, and that the panel is opened with cmd:panel.open when wanted."
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: confirm-r6-ui-panels
+- id: DEF-UI-R5-662
+  status: resolved
+  resolution_evidence: "frontend/panels/common.md section 1: PanelKind::RenderBindings and PanelKind::Recovery present, ALL has 63 entries, rule text for both; render-bindings.md carries no 'no registry row yet' text. New frontend/panels/recovery.md (heading 'Recover files panel', layout, data source qry:autosave.recoverable, enable rules for cmd:autosave.probe, cmd:autosave.recover, cmd:project.discard_recovery, states, empty text, focus order, accessibility; REQ-UI-874, AC-UI-874.1 to AC-UI-874.3, TEST-UI-874) that cites the registry row and defines neither ui:panel.recovery nor the ui:control.recovery.* ids. index.md section 7 and _interfaces.md updated."
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: confirm-r6-ui-panels
+- id: DEF-UI-R6-660
+  documents: [frontend/workspaces/art-direction.md, frontend/panels/pattern-editor.md]
+  description: The art direction workspace describes no pattern editing surface. ART's cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune name the surface 'pattern editor, scope This document' and 'Use library pattern'; the panel side now exists in panels/pattern-editor.md (scope control Library or This document, action Use library pattern, REQ-UI-873), but the workspace lists no ui:panel.pattern_editor or ui:panel.pattern in its components or tool list and no event mapping row for the two commands.
+  severity: medium
+  subsystem: UI
+  required_resolution: In frontend/workspaces/art-direction.md section 4 and section 8 add the pattern editor (ui:panel.pattern_editor with ui:panel.pattern) with the scope control and the action Use library pattern, mapped to cmd:material.pattern_update, cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune, with an acceptance criterion of verification ui-interaction that cites AC-UI-873.1.
+  raised_by: conv-r6-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R6-661
+  documents: [frontend/application-shell/panel-registry.md, frontend/panels/index.md]
+  description: The registry section 1.1 says the table has 65 rows. The table has 64 panel rows (the viewport and 63 panels, one per PanelKind variant after PanelKind::Recovery) and two further rows for the tilesets edit-mode controls that are not panel rows, so no count of 65 matches a defined set.
+  severity: low
+  subsystem: UI
+  required_resolution: State in panel-registry.md section 1.1 that the table has 64 panel rows (the viewport and the 63 PanelKind variants of panels/common.md section 1), or recount and state the figure the validator-visible rows give.
+  raised_by: conv-r6-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

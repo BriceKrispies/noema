@@ -1,0 +1,245 @@
+- id: DEF-GEO-R7-180
+  documents: [geometry/shapes.md, geometry/planar.md]
+  description: >-
+    Extrusion with collinear polygon vertices yields a non-closed Solid. shapes.md REQ-GEO-045 says the bottom cap is the triangulation of the polygon reversed, and that each ring edge (a, b) of the outer ring and of each hole contributes walls (a0, b0, b1) and (a0, b1, a1). Walls therefore reference every ring vertex, including collinear ones. planar.md triangulate step 5 removes a collinear vertex without emitting a triangle, so the cap has the chord edge a0-c0 and no wall uses it, while the wall edges a0-b0 and b0-c0 each occur in one triangle only. The count 4N + 4h - 4 - 2c in AC-GEO-045.1 and the claim that the mesh is a valid Solid cannot both hold whenever c > 0, and normalization keeps collinear vertices (planar.md REQ-GEO-012).
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Define the cap and wall topology for collinear ring vertices so that every polygon edge is shared by exactly two triangles (for example by splitting cap edges at collinear vertices or by emitting the collinear vertex in the cap fan). Add an acceptance criterion that a Solid extrusion with c of at least 1 passes check_mesh as Solid, and state the vertex and triangle counts for that case.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/shapes.md REQ-GEO-045 (statement, Corner UVs): c is the ring vertices absent from the triangulation output, the cap and the mesh use M = N - c vertices, walls skip removed vertices, mesh has 2(N-c) vertices and 4(N-c)+4h-4 triangles; AC-GEO-045.1 formula changed; new AC-GEO-045.3 (square with a collinear vertex: 8 vertices, 12 triangles, check_mesh Solid); shapes.md Resource constraints formula changed; geometry/tests.md TEST-GEO-045 Verifies and Method updated."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-181
+  documents: [geometry/tube.md]
+  description: >-
+    The rotation-minimizing frame algorithm of tube.md uses a tangent at the last sample of an open tube, but none is defined. Algorithm step 1 says "Tangents T_i = normalize(X_{i+1} - X_i) for segments, and T_0 at the first sample", which defines T_0 .. T_{n-2} for open curves. Step 2 then uses T_{i+1} for i = 0..n-2, so T_{n-1} is required, and B_{n-1} and the rings and end cap of every open tube depend on it. The closed-curve case defines T_n = T_0, so the gap is specific to open curves.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    State the tangent at the last sample of an open tube (for example the normalized last segment vector), state how T_0 relates to the segment tangent of segment 0, and add an acceptance criterion for the end frame.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/tube.md: Tangents step 1 of the rotation-minimizing frames defines T_0..T_{n-1} for open curves (T_{n-1} = T_{n-2}); new AC-GEO-044.5 (end frame orthonormal, T_{n-1} is the last segment vector); the same step list is in tube.md Algorithm: rotation-minimizing frames."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-182
+  documents: [geometry/tube.md]
+  description: >-
+    A cut fraction equal to a regular sample fraction produces a zero-length segment, and the stated impossibility argument is false. Sampling places samples at s_i = i/(n-1) and then "add every cut fraction as an extra sample; sort by s" (tube.md Algorithm: adaptive tube sampling, open curves, step 1), with no removal of duplicates. A cut at 0.5 on a tube with n = 3 samples (for example length 0.03 m, which gives n = ceil(0.03/0.01) = 3) yields two samples at s = 0.5. The frame step then divides by c1 = v1 . v1 = 0 in "r_L = N_i - (2/c1)(v1 . N_i) v1". The Rotation-minimizing frames paragraph nevertheless says "A zero c1 is impossible because the sampling inserts only distinct points." REQ-GEO-044 states that cut fractions are inserted as exact samples in every case, and the cut rules only require spacing from 0, 1 and other cuts (GEO_CUT_MIN_SPACING), not from regular samples.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Specify the duplicate-sample rule (merge a cut with a coincident regular sample, or require the regular sample to be replaced by the cut), correct the claim that c1 cannot be zero, and add an acceptance criterion for a cut at a regular sample fraction on a tube of three samples.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/tube.md Algorithm: adaptive tube sampling step 1 (regular samples within GEO_CUT_MIN_SPACING of a cut are removed; the cut is kept) and Algorithm: rotation-minimizing frames (coincident-sample guard returns curve_invalid, c1 > GEO_EPS_POS^2); new AC-GEO-044.6 (n=3 tube cut at 0.5: samples {0, 0.5, 1}, 32 vertices, 60 triangles, Solid)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-183
+  documents: [geometry/tube.md, geometry/shapes.md, geometry/component.md]
+  description: >-
+    Corner UV rules are missing for several tessellated parts, although a Geometry::Mesh must carry corner_uv. component.md REQ-GEO-039 says "corner_uv must be Some (surface space is required)". The tube band paragraph of tube.md ("Consecutive rings are connected by quads split into two triangles") gives no u value, and the only v rule is the wrap-quad remark in AC-GEO-044.4. The tube "Flat" cap has "a centre vertex at the end sample and a fan of S triangles" with no UV. The frustum of shapes.md REQ-GEO-043 is "an open band of S quads ... with a flat cap at each end (centre vertex and a fan of S triangles)" with no UV for band or caps. The Round cap UV rule of tube.md is the only tube-cap UV rule, and the surface.md defaults table assigns extents (2 pi R_j, L_j) that presuppose a u and v parameterization that is never stated.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Give the corner UV of every corner produced by tube bands (u and v), tube Flat caps, frustum bands and frustum caps, consistent with the surface.md extents. Add acceptance criteria that every corner UV lies in [0, 1] and that the three u values of each triangle lie within one period.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/tube.md: Band corner UV (u = k/S, v = (l(s_i) - l(c_j))/L_j) and Open-curve caps (Flat fan and Round rings, disc UV); geometry/shapes.md REQ-GEO-043 (frustum band and cap UV, ring formulas) and new AC-GEO-043.2; geometry/tube.md AC-GEO-044.4 wrap-quad v, new AC-GEO-044.7 (UV in [0,1]^2, u width 1/S); geometry/surface.md Table: defaults per kind (parameterization paragraph added)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-184
+  documents: [geometry/commands.md, geometry/shapes.md]
+  description: >-
+    cmd:geometry.extrude_triangles step (4) gives the wall corner UVs by reference to a table that does not exist. The text reads "add the wall triangles (p, q, q') and (p, q', p'), with the part of the selected triangle, and corner UVs from *Table: extrusion wall UV*". commands.md defines no such table, and a search of the geometry directory finds no heading or table with that name. The shape extrusion UV rule in shapes.md REQ-GEO-045 is for a different construction (unscaled ring arc length), so it does not cover edge extrusion of an arbitrary triangle selection.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Define the extrusion wall corner UVs in commands.md itself (or name the existing rule that applies), so that the wall triangles of REQ-GEO-083 have fully specified corner UVs. Add an acceptance criterion that every wall corner UV is in [0, 1] and checks exactly.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/commands.md REQ-GEO-083 step 4 (wall corner UVs stated inline: p, p' u=0; q, q' u=1; p, q v=0; p', q' v=1); the table reference removed; new AC-GEO-083.3 (wall UVs in {0,1}); geometry/tests.md TEST-GEO-083 Verifies updated."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-185
+  documents: [geometry/commands.md, geometry/queries.md, architecture/contracts.md]
+  description: >-
+    The GeometryCommand, GeometryQuery and GeometryJob payload enums do not carry document, contrary to the file's own text and to the binding ruling. commands.md line 98 reads "// Every variant also carries `document: Id<Document>` before `node` (rulings-r1 R3.6)", and commands.md section 1 says "Every command takes document: Id<Document> and node: Id<Node>". queries.md says "Every query takes document: Id<Document> and node: Id<Node>". The enum definitions, for example "ShapeSet { node: Id<Node>, shape: Shape }", "RayCast { node: Id<Node>, ray: Ray3, max_t: f64 }" and "Command { node: Id<Node>, command: GeometryCommand, base_revision: RevisionId }", contain no document field. rulings-r1 R3.6 requires every command that addresses document content to carry document in its payload. The cmd:geometry.submit_job text also requires that the command "name the same document and node as the submission".
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Add document: Id<Document> before node to every GeometryCommand, GeometryQuery and GeometryJob variant that addresses a node, and to the Command form of GeometryJob, so that the enums match the prose and R3.6.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/commands.md type:GeometryCommand (document before node in all 12 variants), GeometryJob::Command, CheckMesh and BuildBvh, cmd:geometry.submit_job payload; geometry/queries.md type:GeometryQuery (document in all 6 variants); geometry/commands.md cmd:geometry.bake_shape payload."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-186
+  documents: [geometry/queries.md, geometry/commands.md, architecture/queries.md, architecture/commands.md]
+  description: >-
+    GEO does not define the result types that architecture/queries.md assigns to it, and it names no receipt for its commands. architecture/queries.md line 149 has "Geometry(GeometryQueryResult)" and line 119 says each "<Pascal(ns)>QueryResult ... its owner defines". No definition of GeometryQueryResult exists in geometry/ (queries.md lists result types per query but no enum or owner-defined type). For the commands, triangles_add, remove_triangles, extrude_triangles return a VertexMap, subdivide returns Vec<VertexMap>, and the architecture/commands.md CommandReceipt enum has no Geometry variant. GEO does not say whether these values are receipts, and EDIT, RIG and the MCP layer need them as typed command results.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Define GeometryQueryResult with one variant per GeometryQuery variant, and a GeometryReceipt (or an explicit CommandReceipt::None statement with a stated delivery route for the VertexMap results). Name the variant that ARCH's CommandReceipt needs, and add a representative acceptance criterion for the typed result of one VertexMap-returning command.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/queries.md type:GeometryQueryResult (one variant per GeometryQuery variant, owner GEO); geometry/commands.md type:GeometryReceipt (None, VertexMap, VertexMaps; owner GEO) and Vertex maps bullet of Shared rules; geometry/commands.md cmd:geometry.submit_job receipt None; ARCH receipt variant requested as DEF-ARCH-R7-740 (resolutions/r7-geo.yaml, and geometry/_interfaces.md R2.12 line)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-187
+  documents: [geometry/tube.md, geometry/shapes.md]
+  description: >-
+    The triangulation of tube bands and frustum bands is not determined. tube.md says "Consecutive rings are connected by quads split into two triangles", and shapes.md REQ-GEO-043 says the frustum is "an open band of S quads", with no diagonal choice, no triangle order and no winding rule. Other tessellations in shapes.md state their triangle order (sphere, lathe, box), so these are the only shapes where the mesh bytes, the closed-solid signed volume sign and the byte-identical tessellation criterion AC-GEO-048.1 depend on an unstated choice.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    State the diagonal and the ordered triangle corners of each band quad for tube bands and frustum bands, following the counter-clockwise-from-outside rule of mesh3.md, and make the closed tube and frustum outward-facing by that rule.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/tube.md Bands (quad triangles (a_k, b_{k+1}, b_k), (a_k, a_{k+1}, b_{k+1}), counter-clockwise; closed wrap by the same rule); geometry/shapes.md REQ-GEO-043 (frustum ring formulas, band triangles (a_k, b_k, b_{k+1}), (a_k, b_{k+1}, a_{k+1}), cap fans); AC-GEO-043.2 and AC-GEO-044.7 check orientation through check_mesh Solid."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-188
+  documents: [geometry/mesh3.md, geometry/queries.md]
+  description: >-
+    Validation has no rule for whether later steps run after a non-finite position. mesh3.md step V1 says "Every component is finite (non_finite_value, index = vertex)", and only V2 causes later steps to be skipped (REQ-GEO-037: "Where an earlier step reports an index issue (V2), the steps that need valid indices are skipped"). V3 computes triangle areas, V5 sorts indices, Vol computes the signed volume, and C places vertices in grid cells with cell size GEO_EPS_POS. With a NaN coordinate, the area comparison is false, the volume is NaN, and the grid cell index is undefined. The contents of MeshReport, including coincident_vertex_pairs and the issue list, are therefore not determined for such input. REQ-GEO-030 and REQ-GEO-031 at construction do not check finiteness at all.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    State that V1 non-finite positions stop the algorithm after the report of V1 (as V0 does for counts), or state how V3, V5, Vol and C treat a non-finite vertex. Add an acceptance criterion with a NaN coordinate and an expected MeshReport.
+  raised_by: final-r7-geo
+  status: open
+  resolution_evidence: "geometry/mesh3.md Algorithm: validation step V1 (non-finite component stops after V1, stop fields stated), REQ-GEO-037 statement, new AC-GEO-037.2 (NaN position gives the fixed MeshReport); geometry/tests.md TEST-GEO-037 Verifies."
+  resolved_by: fixer-r7-geo
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r7-geo. mesh3.md V1 requires every component to be finite (non_finite_value) and |x| <= GEO_COORD_LIMIT (parameter_out_of_range). A NaN component fails both tests, so read literally V1 reports two issues for the same vertex, while AC-GEO-037.2 expects the single entry non_finite_value. State that the range test applies only to finite components, or list both issues in the expected report of AC-GEO-037.2.
+
+- id: DEF-GEO-R7-189
+  documents: [geometry/commands.md, geometry/shapes.md]
+  description: >-
+    cmd:geometry.bake_shape does not cover Lathe. Its Satisfies line lists REQ-GEO-041, 042, 043, 045, 048, 073, 080 and 081, with no REQ-GEO-044 (tube), REQ-GEO-049 or REQ-GEO-055 (lathe). Its Algorithm line says "tessellate per shapes.md (sphere, capsule, frustum, box, tube and extrude rules)", which omits Lathe. Shape::Lathe is a Shape variant (shapes.md) and surface.md gives it a default surface table, so a bake of a lathe has no named rule set in its command, and REQ-GEO-055 has no command that satisfies it.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    Add REQ-GEO-044 and REQ-GEO-055 to the Satisfies of cmd:geometry.bake_shape, add lathe to its Algorithm line, and state its surface list source and error codes for a lathe bake.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/commands.md cmd:geometry.bake_shape Satisfies (adds REQ-GEO-044 and REQ-GEO-055), Errors (tube and lathe codes), Algorithm (lathe added; surface list from the surface.md table row, lathe part 0 Periodic)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-190
+  documents: [geometry/curves.md]
+  description: >-
+    The curve error table contradicts REQ-GEO-020 and AC-GEO-020.1 on point counts above a limit. The Error behaviour table row "Too few or too many points, coincident neighbours, closed with fewer than required, non-finite point | err:geometry.curve_invalid" assigns curve_invalid to too many points. The next row, "Point count above the kind's limit ... | err:geometry.limit_exceeded", and AC-GEO-020.1 ("A point count above the limit returns err:geometry.limit_exceeded") assign limit_exceeded to the same condition.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    Remove "or too many points" from the curve_invalid row, so that a count above the kind's limit returns limit_exceeded and a count below the minimum returns curve_invalid.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/curves.md Error behaviour table: curve_invalid row no longer lists too many points; point count above the limit is limit_exceeded only (as REQ-GEO-020 and AC-GEO-020.1 state); non-finite point is its own row."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-191
+  documents: [geometry/errors.md, geometry/vectors-transform.md]
+  description: >-
+    A Transform whose translation lies outside GEO_COORD_LIMIT has two candidate codes. errors.md lists "a translation outside GEO_COORD_LIMIT" under err:geometry.invalid_transform, and lists "a position outside GEO_COORD_LIMIT (in a vertex move, a transform result, or a stored coordinate)" under err:geometry.parameter_out_of_range. vectors-transform.md AC-GEO-002.1 returns invalid_transform for a translation out of range. The phrase "a transform result" in the parameter_out_of_range row is the only text that could route a Transform translation there.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    Restrict the parameter_out_of_range row to point positions and mesh transform results (vertex positions as in mesh3.md REQ-GEO-035), and state that a Transform translation out of range is invalid_transform only.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/errors.md parameter_out_of_range row (point positions, vertex-moved and transform-produced vertex positions; a Transform translation is invalid_transform only); invalid_transform row unchanged."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-192
+  documents: [geometry/spatial.md, geometry/errors.md]
+  description: >-
+    A non-finite ray direction has two different codes. spatial.md Error behaviour says "Zero-length or non-finite direction; max_t not finite and positive | err:geometry.ray_invalid". errors.md defines ray_invalid only for "A ray direction is zero (|d| < GEO_EPS_DIR) or max_t is not a finite positive value", and defines non_finite_value as "A NaN or infinite value appears in an input or a result", which covers a non-finite direction. No criterion tests a non-finite direction.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    Choose one code for a non-finite direction (non_finite_value by the general rule of errors.md is the consistent choice), state it in both files, and add it to AC-GEO-060.2.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/spatial.md REQ-GEO-060 (non-finite direction component is non_finite_value, checked before the length test), AC-GEO-060.2 (NaN direction component case), error table row; geometry/errors.md ray_invalid row (cross-reference to non_finite_value)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-193
+  documents: [geometry/_interfaces.md, geometry/commands.md, decisions/ADR-0142.md, architecture/effects-jobs.md]
+  description: >-
+    The shape of JobKind::Geometry differs between GEO and the accepted decision that defines it. ADR-0142 says "JobKind::Geometry is a unit variant owned by GEO. Its input is the canonical encoding of GeometryJob". architecture/effects-jobs.md (job-kind table, geometry row) gives the input as the canonical encoding of GeometryJob. geometry/_interfaces.md (Consumes, ARCH row, and the Provides text for the job model) and geometry/commands.md section 5 and cmd:geometry.submit_job instead write JobKind::Geometry(GeometryJob), a payload-carrying variant.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    Change GEO's wording to JobKind::Geometry as a unit variant whose input bytes are GeometryJob, as ADR-0142 and effects-jobs.md state, and make cmd:geometry.submit_job describe the job input accordingly.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/_interfaces.md ARCH row (JobKind::Geometry as unit variant, input bytes are the GeometryJob encoding, ADR-0142); geometry/commands.md cmd:geometry.submit_job Result (Effect::Job with the unit variant JobKind::Geometry)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-194
+  documents: [geometry/queries.md]
+  description: >-
+    qry:geometry.bounds has an incomplete Errors field. Its Errors line lists only err:node.not_found and err:geometry.no_geometry. Its Algorithm says that for a Shape "a shape whose default tessellation is refused (shapes.md REQ-GEO-041) returns err:geometry.limit_exceeded", and the Shape bounds are computed from the default tessellation of a shape that may fail shapes.md REQ-GEO-040 (for example a radius outside SHAPE_DIM_MAX, or an invalid tube curve). Those codes are not listed, so a caller cannot know the error set of this query.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    List limit_exceeded and the REQ-GEO-040 codes of shapes.md in the Errors line of qry:geometry.bounds, with the path of each.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/queries.md qry:geometry.bounds Errors (limit_exceeded and the REQ-GEO-040, REQ-GEO-044 and REQ-GEO-055 codes of the shape's default tessellation, with error path)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+- id: DEF-GEO-R7-195
+  documents: [geometry/vectors-transform.md, geometry/tests.md]
+  description: >-
+    AC-GEO-001.2 names DQuat::mul_quat and DQuat::mul_vec3, a type that is not defined in geometry. The defined type is Quat (vectors-transform.md, type:Quat, with mul_quat and mul_vec3). TEST-GEO-001 repeats the name Quat::mul_quat, so the criterion and the test disagree on the name.
+  severity: low
+  subsystem: GEO
+  required_resolution: >-
+    Replace DQuat with Quat in AC-GEO-001.2.
+  raised_by: final-r7-geo
+  status: resolved
+  resolution_evidence: "geometry/vectors-transform.md AC-GEO-001.2 (DQuat::mul_quat and DQuat::mul_vec3 replaced by Quat::mul_quat and Quat::mul_vec3, matching tests.md TEST-GEO-001)."
+  resolved_by: fixer-r7-geo
+  reviewed_by: verify-r7-geo
+
+# New entries for other areas (raised by fixer-r7-geo)
+
+- id: DEF-ARCH-R7-740
+  documents: [architecture/commands.md, geometry/commands.md, geometry/_interfaces.md]
+  description: >-
+    ARCH's CommandReceipt enum (architecture/commands.md section 4.2) has no Geometry variant, but the geometry.* commands return
+    values. Their owner GEO defines GeometryReceipt (None, VertexMap, VertexMaps; geometry/commands.md section 1) and returns
+    it as the receipt of triangles_add, remove_triangles, extrude_triangles and subdivide. Rulings-r1 R2.12 requires one variant per
+    namespace whose owner returns a receipt, so the enum is missing one.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add the variant Geometry(GeometryReceipt) to CommandReceipt in architecture/commands.md section 4.2, with GeometryReceipt
+    owned by GEO as defined in geometry/commands.md section 1.
+  raised_by: fixer-r7-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

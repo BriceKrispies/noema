@@ -1,0 +1,47 @@
+- id: DEF-GRM-R1-018
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/10-verification.md section 3: the fictional draw is constructive by rules F1 to F10 (chain links t = 1.0 and zero offset, IK only on 2 to 4 link Limb leaves with the 03 section 7.1 pairing, Wing and Antenna leaves without IK, Spread, profile, key, count and depth rules) and never rejects; the family draw keeps the rejection rule (64 attempts, index field_ordinal + attempt times 1000, GeneratorExhausted, skip budget 1 percent) and drops the reference to the relations of 07, which has none (07 section 2 item 5). The generators random_plan, random_edit, random_invalid_plan and random_invalid_edit are defined, with a table of every property AC and TEST that draws plans and its class (valid only or deliberately invalid). synthesis/grammars/fauna/01-plan-model.md AC-GRM-002.1 cites 10 section 3 (not section 2), AC-GRM-004.3, AC-GRM-006.1 and AC-GRM-010.1 name random_plan or random_edit; 02-pipeline.md AC-GRM-021.1 names random_plan and random_edit; 08-pixel-scale-validation.md AC-GRM-122.1 names random_invalid_plan; 09-library-exposure.md AC-GRM-141.1 names random_invalid_edit (deliberately invalid), AC-GRM-142.1 and AC-GRM-143.1 name the valid generators; 10-verification.md TEST-GRM-094, TEST-GRM-095 and TEST-GRM-096 follow. S0 step 2 (02 section 2.1) is cited for the multi-diagnostic invariant of random_invalid_plan."
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-GRM-R2-610
+  status: rejected
+  resolution_evidence: "Rejected for this author, with rationale: the defect is not in synthesis/grammars/fauna/ or synthesis/grammars/common.md. The vine anchor is in synthesis/grammars/flora-env/04-roots-vines-rocks.md, which this author does not own, and fauna has no anchor. The frame (target object space with target_transform applied, then vine space), the attachment rule per PartGeometry kind and the mapping to err:grm.anchor_unresolved were already written there by conv-r4-grm-flora (its resolution DEF-GRM-R3-180 and AC-GRM-534.6 in synthesis/grammars/flora-env/12-requirements-kinds.md, both recorded in resolutions/r4-grm-flora.yaml). Nothing in this file set needed a change."
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-GRM-R2-912
+  status: resolved
+  resolution_evidence: "Verified, no edit by this author: synthesis/grammars/common.md section 4 holds the err:grm.nonpositive_value row (and err:grm.budget_exceeded), so the common-model side is satisfied. Flora's local GrmPlanHeader, GrmStage and GrmDiagnostic are gone; synthesis/grammars/flora-env/01-common-model.md references common.md sections 1 to 3 and section 4 by name and states that the shared codes are defined only there, and the provisional markers are removed (resolutions of DEF-GRM-R3-181 and DEF-GRM-R2-194 in resolutions/r4-grm-flora.yaml). Checked with python tools/specval.py --check --area GRM: 0 errors, no duplicate err:grm definitions in the grammars directory."
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-GRM-R3-280
+  status: open
+  confirm_note: "Reopened by confirm-r4-grm-fauna: synthesis/grammars/fauna/04-surface.md section 2.2 line 63 writes point_q := metric_fixed(point, ppm) without propagating the Result that ART returns (rendering/art-direction/pixel-rules.md line 18: metric_fixed(m, ppm) -> Result<[i32; 2], ArtDirError>), and lines 82 and 148 pass metric_fixed(...) directly as the [i32; 2] argument of sample_pattern. Section 2.2 also says 'either ART call' where there are three ART calls (pattern_lattice, metric_fixed, sample_pattern). Still missing: the ? on the metric_fixed calls, and the wording 'each ART call' in section 2.2 and section 3 cross-check."
+  resolution_evidence: "synthesis/grammars/fauna/04-surface.md section 2.2: the sample is taken in three steps, lat := pattern_lattice(&P, ppm) (once per binding and copy), point_q := metric_fixed(point, ppm) (floor(256 times m times ppm) per component), s := sample_pattern(&lat, point_q).delta, with K = lat.circumference_q; the old fn(&Pattern, [f64; 2]) signature is removed; rule R-WRAP is kept and tied to ART's lattice periodicity AC-ART-017.6; Pattern.circumferential_period_m is kept as P_v. Section 2.3 and section 3 (S9 algorithm) use the same calls. synthesis/grammars/fauna/_interfaces.md: the ART Consumes rows name pattern_lattice, sample_pattern over [i32; 2], metric_fixed and the period field defined in materials-patterns.md; contract issue 6 is closed."
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: ""
+- id: DEF-GRM-R3-400
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/03-articulation.md section 2.1: new PlanJoint row contact_radius (f64, ADR-0566): r_c(leaf) of section 7.3 on every Foot joint and 0 on every other joint, in the range of ADR-0566; section 7.3 states that GRM hands the radius to RIG in PlanJoint.contact_radius and that RIG copies it to ContactPoint.radius, and no longer says the radius is pending. AC-GRM-032.1 now requires ContactPoint.radius of every Foot contact to equal PlanJoint.contact_radius, which equals r_c, and AC-GRM-038.1 requires the built contact radius to equal r_c exactly; TEST-GRM-046 in 10-verification.md compares the built radius. synthesis/grammars/fauna/_interfaces.md: the RIG Consumes row names PlanJoint.contact_radius (ADR-0566) and contract issue 10 is closed. The RIG side is rigging/generation.md section 1.1 and 1.2 step 4 and rigging/data-structures.md section 6.2, already in place."
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-GRM-R3-160
+  status: resolved
+  resolution_evidence: "GRM keeps err:grm.param_out_of_range for a requested budget above the table, as ADR-0296 item 4 and synthesis/grammars/fauna/08-pixel-scale-validation.md section 3 already state. synthesis/grammars/fauna/09-library-exposure.md section 1 rule 6 now names that code, its measured and limit fields, and the SYN registry code err:generator.limit_exceeded under LB2 (synthesis/semantics/limits-and-fuel.md, ADR-0272) as the one difference, which is raised to SYN as DEF-SYN-R4-360 (SYN must choose one code; the choice needs a superseding ADR, see that deficiency). synthesis/grammars/fauna/_interfaces.md: the SemanticKey citations at the Consumes SYN row and contract issue 12 now name synthesis/semantics/seeds-and-keys.md section 2.1 (ADR-0274) instead of saying the type is missing. ADR-0296 is unchanged."
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-GRM-R1-042
+  status: resolved
+  resolution_evidence: "Verified, no edit by this author: decisions/README.md has a row for every ADR of 0250 to 0299, including ADR-0273 and ADR-0280 to ADR-0288 that the deficiency names. decisions/ADR-0273.md is the correction of ADR-0286 that reads err:grammar.* as err:grm.* (its Decision states it), so ADR-0286 needs no edit and this author does not edit accepted ADRs. The err:grm.* namespace is used by synthesis/grammars/common.md section 4 and by fauna 08 section 2."
+  resolved_by: conv-r4-grm-fauna
+  reviewed_by: confirm-r4-grm-fauna
+- id: DEF-SYN-R4-360
+  documents: [synthesis/semantics/limits-and-fuel.md, synthesis/requirements-runtime.md, decisions/ADR-0272.md, decisions/ADR-0296.md, synthesis/grammars/fauna/09-library-exposure.md]
+  description: "Two accepted decisions name two codes for the same refusal. A value above the declared upper bound of a budget submitted through generator.evaluate is refused by the SYN registry under rule LB2 (synthesis/semantics/limits-and-fuel.md, requirements-runtime.md criterion at line 534, ADR-0272) with err:generator.limit_exceeded. ADR-0296 item 4, which the fauna library follows (08 section 3 and 09 section 1 rule 6), refuses a raised budget with err:grm.param_out_of_range. GRM cannot supersede ADR-0296 alone: the GRM and SYN decision range 0250 to 0299 has no free number (decisions/README.md lists every number of it), so the change needs a number allocated by the principal."
+  severity: medium
+  subsystem: SYN
+  required_resolution: "Record one code for a raised budget by a superseding ADR, allocated by the principal from a free number, that supersedes ADR-0296 item 4 or ADR-0272. If the code is err:grm.param_out_of_range, LB2 in limits-and-fuel.md and the criterion at requirements-runtime.md line 534 change to name it for every library budget, and the fauna documents need no change. If the code is err:generator.limit_exceeded, 08 section 3, 09 section 1 rule 6 and the fauna _interfaces note change in the GRM area on that ADR. Confirm that python tools/specval.py --check --area SYN and --area GRM report no contradiction between the two."
+  raised_by: conv-r4-grm-fauna
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

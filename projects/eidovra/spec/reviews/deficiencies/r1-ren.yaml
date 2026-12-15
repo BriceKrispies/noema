@@ -1,0 +1,989 @@
+- id: DEF-REN-R1-203
+  documents:
+  - rendering/pipeline.md
+  - rendering/lighting-shadows.md
+  - rendering/output-outlines-transparency.md
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/_interfaces.md
+  description: REN stages S7 to S11 (lighting-shadows.md sections 3 to 5; output-outlines-transparency.md sections 1 to 5) define their own shading value, band quantisation, dither, outline, haze and pattern
+    rules. ART pixel-rules.md defines the same per-pixel rules as shade_pixel (shading value s = a + (1 - a) * diffuse, quantize with transition windows, atmosphere_level, outline pass) and art-direction/_interfaces.md
+    line 61 says ART calls shade_pixel for each covered pixel. pipeline.md never calls shade_pixel and no REN stage produces ArtPixel. The two definitions give different bands, dither phases, outline pixels
+    and haze for the same scene, so the canonical output is not defined.
+  severity: critical
+  subsystem: REN
+  required_resolution: Give the per-pixel rules one owner. Either REN S7 to S11 call ART shade_pixel, quantize and atmosphere_level and ArtPixel becomes the S11 input, or the rules move to REN and pixel-rules.md
+    is removed. Delete the duplicate formulas from the other document and add an acceptance criterion that the canonical path calls the single owning function.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'ADR-0417 makes ART the single owner of per-pixel rules: pipeline.md S7 builds ShadeInput and calls shade_pixel; output-outlines-transparency.md section 3 delegates palette band,
+    dither, pattern, outline and haze to ART; REN keeps no duplicate formula (lighting-shadows.md sections 3.3 and 5, output-outlines-transparency.md sections 1 to 3).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-002
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/gpu-architecture.md
+  - rendering/gpu-shaders.md
+  - rendering/art-direction/model.md
+  - rendering/art-direction/_interfaces.md
+  description: output-outlines-transparency.md section 1.1 treats an ART ColorRamp as an ordered list of B colours, one per shading band (band 0 darkest), with the RampTable upload of ramps x bands and
+    a limit of 16 entries per ramp (section 9.1). art-direction/model.md defines ColorRamp.steps as 2 to 8 palette indices, darkest first, and maps bands to steps through ShadingBands.band_steps (length
+    equal to band count, 2 to 6 bands, each at most 7). The ramp value that REN reads is a different type, so the RampTable, ramp_texture, the idx(r, b) table and the haze step cannot be built from the
+    ART value as defined.
+  severity: high
+  subsystem: REN
+  required_resolution: Use ColorRamp.steps with ShadingBands.band_steps in REN. Define the band-to-step selection in REN once, redefine RampTable, ramp_texture and the palette index table on steps, and
+    take the limits from ART.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: REN no longer reads ColorRamp steps or bands. RampTable is removed; gpu-architecture.md UploadKind::MaterialBandTable carries ART's base palette index per material and band, computed
+    by the ART rule (gpu-shaders.md section 6). Ramp selection is ART's (ADR-0417, _interfaces.md ART row).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-204
+  documents:
+  - rendering/lighting-shadows.md
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/model.md
+  description: lighting-shadows.md sections 1.2 to 3.3 sum up to 16 typed lights (Ambient, Directional, Point) in linear RGB and band the Rec. 709 luminance Y of the sum. pixel-rules.md (Shading value)
+    computes s = a + (1 - a) * max(0, N . L) from one LightConvention.to_light and ShadingBands.ambient, and takes a single in_shadow flag for the key light. For any scene with more than one light or a
+    coloured light the banded quantity differs between the two documents. LightConvention is also a second representation of a directional light next to REN Light.Directional.
+  severity: high
+  subsystem: REN
+  required_resolution: Decide which scalar is banded and define it once. If it is the multi-light luminance, ART ShadingBands and LightConvention must be redefined on it; if it is the ART shading value,
+    REN must define how ambient and each light enter s. Remove the representation that is not used.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The single key light is ArtDirection.light (LightConvention); REN Light type, light.* commands and the multi-light sum are withdrawn (ADR-0417; lighting-shadows.md section 1; commands.md
+    has no light commands). The banded scalar is the ART shading value of pixel-rules.md, computed by shade_pixel.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-205
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/pipeline.md
+  - rendering/gpu-shaders.md
+  - rendering/art-direction/materials-patterns.md
+  - rendering/art-direction/pixel-rules.md
+  description: 'output-outlines-transparency.md section 2 (S9) changes the band: band = clamp(band + pat.band_offset(t), 0, B-1), with offsets in {-1, 0, +1}, sampled from an integer texel table with period_u
+    and period_v (gpu-shaders section 6 pattern_table). pixel-rules.md says the pattern delta moves the ramp step (k_step) and states that a pattern never changes the band, so the banding metric measures
+    shading alone. ART patterns are procedural PatternKind values (Stripes, Spots, Scales, Bark, FoliageClusters) sampled in surface_metric metres by sample_pattern, not texel tables. The pattern value,
+    its sampling domain and its effect on the band differ between the two documents.'
+  severity: high
+  subsystem: REN
+  required_resolution: Adopt the ART pattern model (sample by surface_metric, effect on the ramp step, never on the band) or define a texel table owned by ART. Remove the band offset from S9 and make pattern_dither.wgsl
+    follow the same definition.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Pattern band offset removed from REN: output-outlines-transparency.md section 2 delegates the pattern to ART sample_pattern (ADR-0417); patterns act on the ramp step, never on the
+    band. REN has no pattern texel table (gpu-shaders.md section 1 lists no pattern shader).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-206
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/art-direction/pixel-rules.md
+  - rendering/gpu-shaders.md
+  - rendering/art-direction/model.md
+  description: output-outlines-transparency.md section 3 draws the outline on the farther surface when the depth gap is at least a fixed OUTLINE_DEPTH_GAP of 0.5 m (rule a) and on uncovered background pixels
+    next to covered ones (rule b), with OutlinePolicy fields ramp and band. pixel-rules.md outline pass uses OutlinePolicy with mode Off, Selective or Full, an interior flag, interior_depth_threshold_m
+    (preset 0.25), OutlineColour (RampStep or Fixed) and excluded_families, and marks covered silhouette pixels inside the object. The two rules mark different pixels for the same silhouette, use different
+    thresholds and different policy fields, and both cite the one-pixel outline decision (ADR-0402 in ART; section 3.2 in REN).
+  severity: high
+  subsystem: REN
+  required_resolution: Use one outline definition with one OutlinePolicy type. Align the threshold source (fixed constant or ART field), the side on which the outline is drawn, the colour fields and the
+    outline.wgsl inputs, and add an acceptance criterion that names the pixels of the reference outline scene.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Outline definition is ART's outline pass (OutlinePolicy with mode, interior flag and colour); REN only hands over coverage, band and depth (output-outlines-transparency.md section
+    3, lighting-shadows.md section 5, _interfaces.md ART row). The fixed OUTLINE_DEPTH_GAP is removed from REN.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-006
+  documents:
+  - rendering/lighting-shadows.md
+  - rendering/output-outlines-transparency.md
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/model.md
+  - rendering/gpu-capabilities.md
+  - decisions/ADR-0415.md
+  description: lighting-shadows.md section 5 uses ArtDirection.atmosphere fields steps (K in 0 to 8), near_m, far_m and haze_ramp, with d = depth_m - depth_min, where depth_min is the minimum depth over
+    all covered pixels of the view. model.md AtmosphericPerspective has levels (0 to 4), near_m, far_m and haze_ramp, and pixel-rules.md measures view distance from the target plane (d = target.z - p.z
+    for reference views) and applies a ramp shift to step k + L - 1. Section 1.3 of output-outlines-transparency.md also says the haze step moves the colour along haze_ramp toward its last entry, which
+    is a third composition rule. depth_min makes every pixel depend on the whole view, so one limb moving toward the camera changes the haze of the whole character, against ADR-0415. gpu-capabilities feature
+    H has no compute path to compute depth_min.
+  severity: high
+  subsystem: REN
+  required_resolution: Use the ART atmosphere field names, range and distance origin, and a pixel-local distance. Remove depth_min. State one composition rule for haze. Add an acceptance criterion that
+    a static surface keeps its haze when another object moves in the view, and a GPU rule for feature H.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Haze uses ART atmosphere_level with view_distance_m = target_depth - depth_m, pixel-local (lighting-shadows.md section 3.2, REQ-REN-034). The depth_min view-wide term is removed;
+    haze is one ART rule (ADR-0417).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-007
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/rasterization.md
+  - rendering/art-direction/pixel-rules.md
+  - rendering/_interfaces.md
+  - rendering/gpu-shaders.md
+  description: rendering/_interfaces.md (Consumes, ART row) and output-outlines-transparency.md section 4 restrict DitherPattern to the kinds None and Bayer4 and say other kinds are refused by ART validation.
+    pixel-rules.md defines DitherKind as None, Bayer2, Bayer4 and Bayer8, with the threshold rule tau = (D + 0.5) / k^2 inside a window around each threshold and the anchor floor(surface_metric * pixels_per_metre)
+    mod k. REN instead uses a 4 by 4 matrix indexed by the rest-pose texel floor(u_rest * NU), taken from rasterization.md section 4.4. The dither phase of every dithered pixel differs between the two definitions.
+  severity: high
+  subsystem: REN
+  required_resolution: Accept all ART DitherKind values, use the ART window rule and the surface_metric anchor in REN, and make gpu-shaders section 6 match. Remove the Bayer4-only restriction from the Consumes
+    table.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Dither and pattern are keyed by ShadeInput.surface_metric in metres (ADR-0422 decision 4; lighting-shadows.md section 3.2). Kinds are those of ART DitherPattern; dither and pattern
+    are canonical-only in the GPU v1 scope (ADR-0419, gpu-capabilities.md section 2 feature D).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-008
+  documents:
+  - rendering/output-outlines-transparency.md
+  description: Section 4 defines t_lo as the threshold between bands b and b+1 and t_hi as the threshold between b+1 and b+2, then frac = (Y - t_lo) / (t_hi - t_lo), and says frac lies in [0, 1) for band-b
+    pixels and the dither branch runs when frac >= 0. A band-b pixel has Y below t_lo, so frac is negative and the branch never runs for band b; for band b+1 the formula gives values in [0, 1), so dithering
+    would move band b+1 pixels upward. Acceptance criterion AC-REN-041.1 (frac = 0.5 gives 8 up-steps in each 4 by 4 tile) cannot be checked against this formula. t_lo for band 0 is also not defined.
+  severity: high
+  subsystem: REN
+  required_resolution: Name the lower and upper edges of band b (t_b and t_(b+1)), define frac = (Y - t_b) / (t_(b+1) - t_b) for Y in band b, define the condition for the dithered branch, give the band
+    0 edge, and state which band the upper-part condition applies to.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Band quantisation with transition windows is ART's rule (pixel-rules.md, via shade_pixel); REN supplies ShadeInput and stores ArtPixel.band (lighting-shadows.md section 3.3, section
+    6). REN computes no fraction between thresholds.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-009
+  documents:
+  - rendering/gpu-architecture.md
+  - rendering/gpu-shaders.md
+  - rendering/gpu-capabilities.md
+  description: Several shader inputs have no producer or no binding. outline.wgsl binds gb_object (r32uint), but pass G1 writes only gb_colour, gb_depth, gb_part, gb_material, gb_normal and gb_anchor. composite_present
+    binds haze_map (r8uint), but no pass writes it, and the haze depth_min reduction has no GPU path. pattern_dither (G4) reads only band and gb_anchor in the G-table and bindings, yet gpu-shaders section
+    6 says frac is computed from luminance, and the ShadingBands thresholds are needed too; neither appears in G4 Reads. composite_present step 4 needs the palette index table idx(r, b) and binds no texture
+    for it. outline.wgsl bind 3 (merged-part lookup) is referenced in section 7 but not listed in its bindings.
+  severity: high
+  subsystem: REN
+  required_resolution: Add each missing output to a named producing pass in the G-table and in gpu-shaders section 1, add the missing bindings (luminance and thresholds for G4, idx table for G6, merged-part
+    lookup for G5), and list every shader input with its producer.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'The shader inventory is five shaders with producers listed per binding: gpu-shaders.md sections 2 to 6 and REQ-REN-081 / AC-REN-081.1; outline and pattern shaders are removed in
+    v1 (ADR-0419). Producer of every input is a pass or UploadKind in gpu-architecture.md sections 3 and 4.'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-010
+  documents:
+  - rendering/gpu-architecture.md
+  - rendering/gpu-shaders.md
+  - rendering/gpu-capabilities.md
+  description: 'UploadKind defines only PartVertices, PartIndices, Instances, PaletteRgba and RampTable. The shaders need data with no upload kind and no defined source: the part id and material index behind
+    PartUniform; the texel counts NU and NV used for the anchor in gpu-shaders section 3; pattern_table and pattern_params; ShadingBands thresholds and band count; haze parameters; the OutlinePolicy values
+    behind outline_ramp and outline_band; the 4096-entry merged-part table; the canonical RenderOutput named by PreviewRequest.fallback; and the temporal band map. PreviewRequest carries ArtDirection only
+    as a hash, and the adapter cannot decode it without an upload kind. PreviewRequest has no temporal field, while gpu-capabilities feature B says hysteresis is canonical and gpu-shaders section 5 says
+    the preview uses the previous canonical band map when present, which the request cannot carry.'
+  severity: high
+  subsystem: REN
+  required_resolution: Add an UploadKind variant with a byte layout and length check for each item above, or state that the core sends these values in PreviewRequest. Add the temporal input to PreviewRequest,
+    or define the preview band rule for pose animation without it.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'UploadKind now defines every upload the shaders read: PartVertices, PartIndices, Instances (112-byte record), PaletteRgba, MaterialBandTable and CanonicalColour (gpu-architecture.md
+    section 4); the sizes are checked before buffer creation (section 11).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-011
+  documents:
+  - rendering/commands.md
+  - rendering/pipeline.md
+  - rendering/lighting-shadows.md
+  description: qry:render.inspect_pixel returns PixelInspection with band (after dither), luminance, anchor (SurfaceAnchor) and fragments, read from a derived render by request hash. cmd:render.canonical
+    stores each RenderOutput under its request hash, but RenderOutput (pipeline.md section 6) has no band, luminance, anchor or visible-fragment count, and lighting-shadows.md section 6 says luminance is
+    not part of RenderOutput. The query cannot be answered from the stored value, and no rule adds the data to the stored product.
+  severity: high
+  subsystem: REN
+  required_resolution: Either add an inspection product (band, luminance, anchor, fragment count) to what is stored under the request hash, with its byte budget and storage rule, or define a second derived
+    product keyed by the same hash and name the query that reads each one.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: PixelInspection has no luminance; it reports colour, palette_index, band, dithered, outlined, depth, part, material, anchor (SurfaceAnchor) and fragments, read from the stored canonical
+    output (commands.md section 1 and qry:render.inspect_pixel).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-012
+  documents:
+  - rendering/commands.md
+  - rendering/gpu-architecture.md
+  - rendering/testing.md
+  description: cmd:render.preview accepts mode Canonical or Gpu, but its Result says only that it stores preview state and returns Effect::Gpu(GpuRequest::Preview). A Canonical preview therefore has no
+    effect path, and REQ-REN-062 says canonical renders are Effect::Job. gpu-architecture.md section 4 names a canonical fallback hash in the GPU request without stating how the canonical output is produced
+    or uploaded.
+  severity: high
+  subsystem: REN
+  required_resolution: Define the effect sequence for PreviewMode Canonical (for example an Effect::Job with JobKind::CanonicalRender followed by a present request), its error codes and an acceptance criterion;
+    define how the fallback output is produced for a Gpu preview that needs it.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'cmd:render.preview result is defined per mode: Canonical runs an Effect::Job then presents with presented_from Canonical; Gpu emits Effect::Gpu(GpuRequest::Preview) and requests
+    the fallback job (commands.md section 2, PreviewMode in section 1).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-013
+  documents:
+  - rendering/gpu-capabilities.md
+  - rendering/gpu-architecture.md
+  - rendering/gpu-shaders.md
+  description: gpu-capabilities.md section 1 says float render targets (r32float) are not assumed on WebGL2 and that the design avoids them. gpu-shaders.md section 3 writes depth to an r32float target (location
+    3), section 5 writes luminance as r32float (location 1), and gpu-architecture.md G3 writes luminance as R16 float. gpu-architecture.md section 12 names R32Float depth and identifier buffers as formats
+    WebGL2 can render to with the downlevel set. The gb_normal target is described as both Rgba8 and R32 float in G1. The same channel is given three different formats, and the WebGL2 path cannot be implemented
+    from these statements.
+  severity: high
+  subsystem: REN
+  required_resolution: Give each channel one format that satisfies the capability row for WebGL2, state the depth path on WebGL2 and on WebGPU separately, and make the G-table, the shader inventory and
+    the capability table name the same formats.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'No float colour targets on any backend: targets are rgba8unorm, r32uint and depth32float only (gpu-architecture.md section 12, gpu-capabilities.md section 1, gpu-shaders.md conventions;
+    ADR-0419). The depth attachment is the only float path.'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-014
+  documents:
+  - rendering/gpu-capabilities.md
+  - rendering/gpu-architecture.md
+  - rendering/gpu-shaders.md
+  - rendering/rasterization.md
+  description: Feature A (gpu-capabilities.md section 2) requires GPU depth to match the canonical depth within 2 units of 2^-16 metre. The GPU stores depth as f32 in metres (gpu-shaders conventions). An
+    f32 value near 256 m has spacing 2^-15 m and near 512 m spacing 2^-14 m, so a tolerance of 2 units cannot be met beyond roughly 128 to 256 m before any transform error. gpu-architecture section 3 and
+    gpu-shaders section 3 also write depth as the fragment depth for a greater test on the hardware depth attachment, whose values are limited to the depth range, and no mapping of metres into that range
+    is given, nor a clear value for the greater test.
+  severity: high
+  subsystem: REN
+  required_resolution: Restate the depth tolerance relative to the magnitude of depth so that it is reachable in f32, define the mapping from metres into the depth attachment range that preserves the order,
+    and state the clear value and compare function for the greater test.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Depth tolerance restated in metres: the depth attachment maps d/2^17 and feature A allows a depth mismatch of at most 2^-7 metre on matched pixels (gpu-shaders.md section 3, gpu-capabilities.md
+    section 2 feature A and REQ-REN-079 / AC-REN-079.1).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-015
+  documents:
+  - rendering/gpu-architecture.md
+  - rendering/gpu-capabilities.md
+  - rendering/testing.md
+  description: gpu-capabilities.md rule 2 and gpu-architecture.md section 3 say that any visible non-opaque fragment makes the whole view canonical, which sets all five feature modes to Canonical. AC-REN-080.1
+    requires that for ref-scene-transparent the other four feature modes stay unchanged from the scene without the transparent material. AC-REN-073.1 requires only transparency to be Canonical. Rule 1 says
+    fallback is per feature, not per view. These statements cannot all hold for the same render.
+  severity: high
+  subsystem: REN
+  required_resolution: Make the whole-view rule the stated exception to rule 1 and change AC-REN-080.1 to expect all five modes Canonical, or make transparency a per-feature canonical overlay, remove the
+    whole-view rule and keep AC-REN-080.1. Update AC-REN-073.1 to match.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Whole-view presentation rule is stated once: a view is presented from canonical output when a feature that changes the image is Canonical (gpu-capabilities.md section 2 rule 2 and
+    section 8 rules P1 to P4). Visible fragments are canonical-only in v1 (ADR-0419).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-016
+  documents:
+  - rendering/gpu-shaders.md
+  - rendering/gpu-capabilities.md
+  - rendering/pipeline.md
+  description: gpu-shaders.md section 1 conventions say a pass uses at most 8 sampled textures, within the WebGL2 limit of 16. shade_bands group 1 binds gb_depth, gb_normal and gb_part plus shadow_0 to
+    shadow_7, which is 11 sampled textures. Section 5 limits the GPU to 8 casting lights, while pipeline.md allows up to 16 lights and any directional light may cast a shadow. The behaviour for a ninth
+    casting light (typed refusal, or canonical feature C) is not stated.
+  severity: high
+  subsystem: REN
+  required_resolution: Split shade_bands or change its binding layout so that the stated limit holds, state the GPU behaviour above 8 casting lights (a named fallback for feature C with a feature_modes
+    entry), and add that rule to the capability table.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Texture binding counts are stated per pass: at most 4 sampled textures in G3 and 2 in G6, under the convention of 8 per pass (gpu-shaders.md sections 1 and 7); shade_bands binds
+    four textures.'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-017
+  documents:
+  - rendering/pipeline.md
+  - environments/_interfaces.md
+  description: environments/_interfaces.md contract issue 2 says RenderSource::Scene needs a bands field of type BandSelection so that one depth band of a LayerPartition can be exported, and asks REN to
+    add it (severity high). pipeline.md section 2 defines RenderSource::Scene with scene and time only, and no REN text accepts the request.
+  severity: high
+  subsystem: REN
+  required_resolution: 'Add bands: BandSelection to RenderSource::Scene, state its validation and error code for an unknown band, state how it changes the gather in S0 step 4, and include it in the request
+    hash.'
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'REN needs RenderSource::Scene to carry bands: BandSelection; pipeline.md section 2 has the field and _interfaces.md Consumes lists ENV BandSelection and the request to ENV (ENV confirms
+    the type).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-018
+  documents:
+  - rendering/projection.md
+  - rendering/camera.md
+  - architecture/contracts.md
+  - rendering/art-direction/model.md
+  description: 'projection.md Projection carries pixels_per_metre (valid when greater than 0 and at most 65536) and Camera carries a Projection, so pixels_per_metre is stored on the camera. contracts.md
+    section 7.1 says the project art direction defines pixels_per_metre (default 16.0), and projection.md section 3 says art direction may override it. Two authoritative values exist with no precedence
+    rule. The ranges disagree: REN accepts up to 65536, and art-direction/model.md requires 1 to 256.'
+  severity: high
+  subsystem: REN
+  required_resolution: Remove pixels_per_metre from Projection and take it from the effective ArtDirection as contracts.md 7.1 requires, or define the precedence explicitly. Align the range with ART and
+    state the rule for the camera value.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'pixels_per_metre removed from Projection: density is a render argument and is validated by kappa of the matrix at the actual ppm (ADR-0420; projection.md sections 1 and 4, validate_projection
+    check 6).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-019
+  documents:
+  - decisions/ADR-0413.md
+  - rendering/output-outlines-transparency.md
+  - rendering/rasterization.md
+  description: ADR-0413 Consequences say pixel-level cutouts are expressed by pattern rules in ART and resolved in pattern stage S9. S9 changes only the band of a covered opaque pixel (output-outlines-transparency.md
+    section 2) and cannot remove coverage. rasterization.md section 6 says there is no cutout class in v1. A cutout (hole in an opaque surface) is therefore not expressible in the pipeline, and the decision
+    text claims otherwise.
+  severity: high
+  subsystem: REN
+  required_resolution: Either give the cutout a coverage rule in a stage that owns coverage, with its depth and G-buffer behaviour, or amend ADR-0413 to say cutouts are unsupported in v1 and specify the
+    typed refusal for the pattern kinds that would need them.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Cutouts are refused in v1 and pattern never removes coverage: ADR-0422 decision 2; rasterization.md section 6; ART sample_pattern changes shading only (ADR-0417).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-020
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/lighting-shadows.md
+  - decisions/ADR-0415.md
+  description: For fragments of non-opaque materials, section 5.2 computes a band at S7 and stores it. No other rule is defined for fragments. Pattern (S9) and dither (S11, section 4) apply only to opaque
+    pixels, temporal band memory (section 7.2) includes only covered opaque pixels, outlines (section 3) and haze (lighting-shadows section 5) are not applied to fragment records, and section 5.4 step 4
+    maps an Indexed fragment colour to a palette index with no ramp or band source defined. A transparent surface therefore has no pose-stable dither and no band memory, against ADR-0415.
+  severity: high
+  subsystem: REN
+  required_resolution: Define the complete per-fragment shading chain (the same steps as opaque surfaces, or an explicit exclusion with its visual result), define the fragment colour to palette index mapping,
+    and add acceptance criteria for the pose stability of a transparent surface.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Fragments take their band from ART shade_pixel with prev_band None and their palette index from ArtPixel.index; no pattern or dither is applied in the fragment path beyond shade_pixel
+    (output-outlines-transparency.md sections 5.2 and 5.3, REQ-REN-043).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-021
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/pipeline.md
+  - platforms/browser-host.md
+  - performance/memory.md
+  description: output-outlines-transparency.md section 12 says FragmentLists at the largest view (16 777 216 pixels, 8 entries each) is about 5.4 GB. pipeline.md section 12 says the working set at the same
+    size is 226 MiB and that native and wasm32 output are identical. platforms/browser-host.md section 4 gives a hard 4 GiB ceiling for wasm32 linear memory. The same request therefore cannot complete on
+    wasm32, which contradicts contracts.md section 10 and the platform identity claim. Vec<Vec<Fragment>> adds one heap allocation per pixel, about 400 MB of headers at the largest view. The budget that
+    refuses limit = fragments is PERF-owned and not stated in REN.
+  severity: high
+  subsystem: REN
+  required_resolution: Store fragments in a flat buffer built by a counting pass or per-band compaction, define one per-render byte budget that is identical on every platform and below the wasm32 ceiling,
+    state which requests are refused on every platform, and state the largest supported view on wasm32.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Fragment storage is counted and flat, bounded by MAX_FRAGMENT_ENTRIES 16 777 216 and the RENDER_BYTE_BUDGET of 1 GiB with the byte plan B_pix 23 and B_frag 24 (pipeline.md section
+    10; output-outlines-transparency.md section 12; ADR-0418).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-022
+  documents:
+  - rendering/commands.md
+  - rendering/pipeline.md
+  - rendering/output-outlines-transparency.md
+  - rendering/testing.md
+  description: cmd:render.canonical is specified as one job per frame, with the command result, a Vec of request hashes, known before any job runs. A frame request includes the TemporalState of the previous
+    frame (pipeline.md sections 2 and 6, output-outlines-transparency.md section 7.2), so the hash of frame f depends on the output of frame f-1 and is not known until that job finishes. Frames with temporal
+    state are sequential, not independent jobs, and the specification does not say how the chain is ordered or cached.
+  severity: high
+  subsystem: REN
+  required_resolution: Specify the frame chain as one ordered job (or a dependency rule per frame), give the command result as a rule that does not require hashes before the jobs complete, and define the
+    cache behaviour for a changed earlier frame.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: render.canonical returns a precomputed CanonicalRenderPlan of request hashes; the chain is one ordered job, with each request's temporal set to the previous hash (commands.md section
+    2 and 1; ADR-0418; REQ-REN-062 and AC-REN-062.2).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-023
+  documents:
+  - rendering/pipeline.md
+  - rendering/lighting-shadows.md
+  - rendering/camera.md
+  - rendering/testing.md
+  description: 'Several types used as signatures or in acceptance criteria have no Rust definition: RenderInputs (the canonical entry point takes it), RenderError (the return type of render_canonical and
+    of every stage), RenderStage (AC-REN-010.1 asserts RenderStage::ALL), ValidProjection (named as a newtype but not declared), ValidCamera, ValidRequest, ProjectionError, CameraError and LightError. The
+    type rule of identifiers.md section 4 requires a Rust block for every type heading, and RenderInputs is the input the whole pipeline depends on.'
+  severity: high
+  subsystem: REN
+  required_resolution: Define each type with a Rust block and an Owner field in the owning file (pipeline.md for RenderInputs, RenderError, RenderStage and ValidRequest; projection.md for ValidProjection
+    and ProjectionError; camera.md and lighting-shadows.md for the others), listing its fields and error codes.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Types used in signatures are defined: RenderInputs, RenderError, ValidRequest, ValidView, ValidProjection, ValidCamera, ValidKeyLight, RenderOutput, DepthImage and the GPU types
+    (pipeline.md sections 2 and 8; camera.md; lighting-shadows.md section 1; gpu-architecture.md section 4).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-024
+  documents:
+  - rendering/pipeline.md
+  - rendering/rasterization.md
+  description: pipeline.md section 12 gives the G-buffer memory as width*height*(4 + 2 + 2 + 2 + 4 + 1/8) = 14.125 bytes per pixel. The GBuffer record of rasterization.md section 4.1 has covered as bool
+    (1 byte), depth i32 (4), object u32 (4), part u16 (2), material u16 (2), normal i8 x 2 (2), uv u16 x 2 (4) and anchor u32 (4), which is 23 bytes per pixel and 386 MB at the largest view. The formula
+    omits object and anchor and uses a bit size for covered that the record does not use.
+  severity: medium
+  subsystem: REN
+  required_resolution: Recompute the byte budget from the actual record layout, or change the record so that covered is packed, and state the largest view that fits the budget.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The G-buffer and output byte plan is stated once in pipeline.md section 10 (B_pix 23 per pixel for the canonical buffers, B_frag 24 per fragment) and the GBuffer record of rasterization.md
+    section 5 matches it; the 14.125 figure is withdrawn.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-025
+  documents:
+  - rendering/projection.md
+  description: AC-REN-004.1 requires the raster position after snap_object_origin to be integral within 2^-40 for origins with |p| up to 1000 m. With ppm 16 and the default projection the raster magnitude
+    reaches about 32 000, whose f64 spacing is 2^-37. A result within 2^-40 of an integer cannot be guaranteed by a single f64 solve, so the criterion cannot be satisfied as written.
+  severity: medium
+  subsystem: REN
+  required_resolution: Restate the tolerance in terms of the f64 spacing of the raster magnitude, or state a rounding step after the solve that makes the result exactly integral, and keep the depth tolerance
+    consistent with that step.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Snapping is exact within the stated tolerance 2^-28 metre (projection.md section 6, AC-REN-004.1 with the origin bound of camera.md check 4); render-only snapping does not change
+    the scene (ADR-0420).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-026
+  documents:
+  - rendering/projection.md
+  description: validate_projection checks only |w|^2 > 0, computed in f64. For a nonzero w whose components are below about 1e-154, |w|^2 underflows to zero and a valid projection is rejected. Conversely,
+    there is no bound on how small ground_x or ground_z may be, so M^-1 and the normalised depth vector can be arbitrarily ill-conditioned while passing validation. The error bounds of AC-REN-002.2 (1e-9
+    m) and AC-REN-004.1 then have no stated dependence on the parameters.
+  severity: medium
+  subsystem: REN
+  required_resolution: Compute the degeneracy test on the components without squaring, and add a lower bound on the magnitude of the depth vector or on the determinant of M relative to ppm^2, with a typed
+    error, and tie the error bounds to that bound.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: validate_projection now refuses on kappa(M) above KAPPA_MAX = 1024 at the actual ppm, with exact nonzero w test; a vanishing w cannot pass (projection.md section 4 checks 5 and 6;
+    AC-REN-003.1).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-027
+  documents:
+  - rendering/rasterization.md
+  description: Section 3 says the conversion of each edge weight w_i to f64 is exact because |w_i| is at most 2^43. Sub-pixel coordinates may reach 2^30 (raster extent 2^22 pixels times 256, section 1.2),
+    so an edge function product (b.x - a.x) * (p.y - a.y) can reach about 2^61. Such a value is not exact in f64, so the stated justification fails for triangles that extend far outside the view. The barycentric
+    weights used for normals and uv are then rounded, and the document does not say so.
+  severity: medium
+  subsystem: REN
+  required_resolution: Bound the edge-function magnitude from the view and the vertex limits (or clamp the triangle to the view before setup in exact integers), and either prove the exactness bound or state
+    the rounding rule for w_i to f64.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Edge-weight conversion uses the i128 bounds and the correctly rounded as-f64 rule of rasterization.md section 3, with the raster extent bound stated, so every conversion is exact.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-028
+  documents:
+  - rendering/rasterization.md
+  - rendering/output-outlines-transparency.md
+  - rendering/pipeline.md
+  description: Section 4.4 computes u_texel = floor(u_rest * NU). At u_rest = 1 this is NU, which is outside the texel range 0 to NU-1 and can overflow the packing when NU = 65535. The packed G-buffer anchor
+    (v << 16 | u) and the SurfaceAnchor struct of pipeline.md section 6 (instance u32, part u16, u u32, v u32) are two representations of one concept, and no rule maps the G-buffer record, which holds only
+    the packed u32 and the object and part ids, to a SurfaceAnchor for band_map (output section 7.2).
+  severity: medium
+  subsystem: REN
+  required_resolution: Clamp the texel index to NU-1 (or define the rounding that gives it), define one anchor representation, and state the mapping from the G-buffer record to the temporal key.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Texel index clamped to NU - 1 and NV - 1 for rest uv of 1 (rasterization.md section 4.4; gpu-shaders.md section 3 uses min(floor(rest_u * nu), nu - 1)).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-029
+  documents:
+  - rendering/output-outlines-transparency.md
+  description: Section 3.1 rule (a) puts the outline on the farther object only when its depth is at least 0.5 m behind the nearer one. Two objects closer than 0.5 m in depth, for example a character standing
+    0.3 m in front of a wall, get no outline between them, so the silhouette is lost at the small sizes the brief requires. Section 3.2 says internal part boundaries use depth gap 0 and are drawn on the
+    farther part, but with gap 0 the condition holds at equal depth in both directions, so both parts are marked. Section 3.1 also says the silhouette is covered set plus at most one outline pixel on the
+    outside, but rule (a) marks covered pixels inside the farther object.
+  severity: medium
+  subsystem: REN
+  required_resolution: Define a silhouette rule that marks every boundary between two different objects regardless of depth gap (or a gap that is a fraction of the pixel size), define the tie rule for equal
+    depth on part boundaries, and correct the description of where rule (a) marks pixels.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The outline on the farther surface by a 0.5 metre threshold is ART's outline pass with its own policy (output-outlines-transparency.md section 3; ADR-0417). REN states no depth-gap
+    rule of its own.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-030
+  documents:
+  - rendering/output-outlines-transparency.md
+  description: Section 3.2 merges a part into its parent for outline purposes when it has fewer than MIN_PART_PIXELS = 4 covered pixels in this render. No type of REN defines a parent part, and the covered-pixel
+    count depends on the view and on pose, so a part that is partly hidden can switch between merged and unmerged from frame to frame, which changes outlines without any change in the surface. The parent
+    relation is not in GEO, RIG or DATA either.
+  severity: medium
+  subsystem: REN
+  required_resolution: Define the parent relation with its owner (GEO, RIG or DATA) and reference it, and define the merge decision on a pose-invariant quantity, or state that the outline change across
+    frames is accepted and add it to the temporal stability requirements.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The MIN_PART_PIXELS merge rule is withdrawn from REN; outline grouping is ART's outline pass input (output-outlines-transparency.md section 3, ADR-0417).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-031
+  documents:
+  - rendering/lighting-shadows.md
+  - rendering/rasterization.md
+  description: Section 2.2 takes the grid bounds from the world AABB of the posed geometry of the scene, without saying whether this means all geometry or only casting geometry. Section 9 says a light whose
+    scene has no casting geometry produces a map of width and height 0, but the formula W_s = x1 - x0 + 1 is always at least 1 and an empty AABB is not defined. Section 2.3 uses the rasteriser "with the
+    light projection", but the light basis is explicitly not a Projection (section 2.1), so the culling rule of rasterization.md section 1.3, the quantisation of sx and sy and the 1/256 grid are not defined
+    for it.
+  severity: medium
+  subsystem: REN
+  required_resolution: Define the AABB input (casting geometry only), the empty case, and the rasterisation of the light basis (quantisation, culling and depth orientation) in full, without reusing the
+    Projection type.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Grid bounds are taken over every vertex of the casting geometry, and in v1 every instance casts, with the empty-case rule and the 4096 limit (lighting-shadows.md section 2.2, AC-REN-031.2).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-032
+  documents:
+  - rendering/gpu-architecture.md
+  - rendering/testing.md
+  description: Section 7 says the adapter attempts recreation at most 3 times per session, "each attempt preceded by a new adapter request", but it does not say when an attempt starts (immediately on loss,
+    on the next request, or on user action), how the core returns from Canonical preview mode to Gpu after a successful recreation, or what the core does with uploads still needed. AC-REN-074.1 says the
+    fourth request reports canonical output, which depends on an undefined trigger.
+  severity: medium
+  subsystem: REN
+  required_resolution: Define the trigger for each recreation attempt, the state transitions of the preview mode (session) after success and after the third failure, and the request sequence the core sends
+    after recreation, and make AC-REN-074.1 refer to them.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Recreation rule stated: a new adapter request precedes each attempt, the attempt only runs on a Gpu preview request, at most 3 attempts with a Lost(3) state (gpu-architecture.md
+    section 7; REQ-REN-074, AC-REN-074.1).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-033
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/gpu-shaders.md
+  - rendering/gpu-architecture.md
+  description: gpu-shaders.md section 7 says the core computes per-part covered-pixel counts "once" and uploads the merged-part set. Those counts are a function of the canonical coverage of the render,
+    which exists only after the CPU rasteriser runs. A GPU preview therefore depends on a CPU rasterisation the document does not mention, and the "GPU path" is not independent of canonical work as gpu-architecture
+    section 1 implies.
+  severity: medium
+  subsystem: REN
+  required_resolution: State where the counts come from for a GPU preview (a canonical pass, a GPU occlusion query, or a rule that does not depend on coverage), and what the preview does when they are not
+    yet available.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'The merged-part coverage counts are not an upload in v1: the GPU renders no outline and no merged-part set (ADR-0419; gpu-shaders.md has no such input). Outline grouping is canonical
+    (output-outlines-transparency.md section 3).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-034
+  documents:
+  - rendering/gpu-shaders.md
+  - rendering/gpu-capabilities.md
+  - rendering/output-outlines-transparency.md
+  description: gpu-shaders.md section 6 quantises the pattern value t (0 to 255 in the ART table) to four classes for pattern_params, so the GPU applies three band offsets instead of the per-value offsets
+    of the canonical pattern. Feature D (gpu-capabilities.md section 2) allows 0.5 percent band mismatches, but patterns with a different offset in each class will mismatch on a much larger share of pixels,
+    so the design cannot meet the stated tolerance for pattern kinds that use several values. Under pixel-rules.md the pattern effect differs anyway (see DEF-REN-R1-004).
+  severity: medium
+  subsystem: REN
+  required_resolution: Either pass the full per-value table to the GPU, or measure and state the tolerance for the quantised form per pattern kind, and state the fallback when the tolerance is not met.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Pattern values are not sampled on the GPU in v1; pattern is a canonical-only feature (ADR-0419; gpu-capabilities.md section 2 feature D), so no quantised pattern_params exists.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-035
+  documents:
+  - rendering/gpu-capabilities.md
+  - rendering/gpu-shaders.md
+  description: Feature G and the composite shader (gpu-shaders section 8) are classed exact, meaning 0 differing bytes. The composition is done by GPU blending or float arithmetic on Rgba8Unorm targets,
+    but the rounding rule from a float colour to an 8-bit unorm value is not stated, and the haze step and palette lookup go through float sampling. Byte equality on hardware is not guaranteed by the stated
+    design, so the exact class is not supported by the description.
+  severity: medium
+  subsystem: REN
+  required_resolution: Define the composition as integer lookups only (no float blending) or state the rounding rule of the target conversion and the sampling mode (nearest, no filtering), and keep the
+    exact class only for the parts that are integer.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Feature G is exact by construction: palette lookup with integer textureLoad and a byte-exact conversion, with the exactness argument in gpu-shaders.md section 6 and AC-REN-079.3.'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-036
+  documents:
+  - rendering/testing.md
+  - rendering/commands.md
+  description: AC-REN-060.1 says the surface check covers 16 commands and 4 queries, and it is the criterion of TEST-REN-060. commands.md defines 13 cmd entries (camera.set, camera.set_zoom, camera.pan,
+    camera.snap_target, camera.reset, light.create, light.update, light.delete, render.binding_create, render.binding_update, render.binding_delete, render.canonical, render.preview) and 4 queries.
+  severity: medium
+  subsystem: REN
+  required_resolution: Correct the count in AC-REN-060.1 to 13 commands and 4 queries, or add the missing commands, and make the check refer to the generated registry rather than a fixed number.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'AC-REN-060.1 counts match the surface table: 10 cmd and 3 qry, checked by tools/specval.py (commands.md section 5, REQ-REN-060).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-037
+  documents:
+  - rendering/pipeline.md
+  - rendering/camera.md
+  - rendering/gpu-architecture.md
+  description: pipeline.md section 7 check 4 accepts ViewSpec.zoom in 1 to 8 on a RenderRequest, and ViewSpec.zoom is part of the request hash. camera.md section 2 says canonical zoom is always 1, INV-REN-011
+    says zoom never changes a canonical buffer, and gpu-architecture section 4 requires zoom 1 for a preview. A request with zoom 4 has a different content hash and the same output, so the derived store
+    holds duplicates, and the field has no effect on the canonical stages.
+  severity: medium
+  subsystem: REN
+  required_resolution: Remove the zoom field from ViewSpec or require it to be 1 with a typed error, and make the request hash and check 4 agree with camera.md section 2.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: ViewSpec no longer carries zoom; the view is canonical zoom 1 and export zoom is in the camera, not in the request hash (pipeline.md section 2 and 7; ADR-0422 decision 3).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-038
+  documents:
+  - rendering/camera.md
+  - rendering/pipeline.md
+  description: camera.md section 2 says the export size must not exceed "the export limit of pipeline.md section 7 applied to the canonical size". pipeline.md section 7 defines no export limit, only canonical
+    limits (width and height up to 4096, 16 777 216 pixels). An export of z = 8 on a 4096 by 4096 view is 32 768 by 32 768 pixels, and no rule states whether that is refused.
+  severity: medium
+  subsystem: REN
+  required_resolution: Define the export size limit and its error code in camera.md or pipeline.md, or state that export is checked by EXP and name the EXP limit.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Export size limits are stated directly: 16 384 pixels a side and 2^28 pixels (camera.md section 2, err:camera.export_too_large, AC-REN-050.3).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-039
+  documents:
+  - rendering/camera.md
+  - rendering/projection.md
+  - rendering/pipeline.md
+  description: validate_camera accepts a target with |target| up to 2^20 m and projection.md accepts pixels_per_metre up to 65536. The view origin round(r) - floor(w/2) then reaches about 2^20 times 65536
+    times the ground magnitudes, well above the 2^30 bound of pipeline.md section 7 check 9. A camera that validate_camera accepts is rejected by the ViewSpec validation, so the two validations are not
+    consistent.
+  severity: medium
+  subsystem: REN
+  required_resolution: Bound the target so that its raster position is within the origin limit for every valid projection, or check the origin inside validate_camera, and align the ppm range with ART (DEF-REN-R1-018).
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The origin bound |r| + 4096 at most 2^30 is check 4 of validate_camera with the target bound stated (camera.md section 1.1); projection ppm is bounded by kappa instead of 65536 (ADR-0420).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-040
+  documents:
+  - rendering/rasterization.md
+  - rendering/pipeline.md
+  - geometry/_interfaces.md
+  description: rasterization.md section 4.4 takes NU and NV from the part SurfaceParam. geometry/_interfaces.md item 3 records as an open cross-area decision that REN and RAS must use GEO texel_counts(pixels_per_metre)
+    and not a second count stored in PixelSurface, and the table row at line 27 says REN reads SurfaceParam::texel_counts. REN does not name texel_counts, and the texel count depends on pixels_per_metre,
+    which the camera also carries (DEF-REN-R1-018), so the input of the anchor is not fixed.
+  severity: medium
+  subsystem: REN
+  required_resolution: Name GEO texel_counts as the source of NU and NV, state which pixels_per_metre it takes (ArtDirection), and record the decision in the REN files.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: NU and NV come from texel_counts(ppm) and extent_m of the part's surface parameter, a GEO request recorded in _interfaces.md Consumes (rasterization.md section 4.4).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-041
+  documents:
+  - rendering/testing.md
+  - rendering/gpu-architecture.md
+  description: AC-REN-071.1 requires the pass sequence of ref-scene-basic to be G0 to G7, with one casting light and a pattern. testing.md section 3 defines ref-scene-basic as one asset of 4 parts with
+    one ambient and one directional light, with no statement that the directional light casts a shadow and no pattern. Without a casting light G2 does not run, and without a pattern G4 does not run, so
+    the criterion cannot be satisfied by the stated scene.
+  severity: medium
+  subsystem: REN
+  required_resolution: Make ref-scene-basic the scene the criterion names (casting light, pattern) or change AC-REN-071.1 to the pass sequence that the stated scene produces.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: ref-scene-basic is defined as a four-part asset with one casting key light, no pattern and no blend material, so the pass sequence of AC-REN-071.1 is the basic one (testing.md section
+    3; gpu-architecture.md AC-REN-071.1).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-042
+  documents:
+  - rendering/testing.md
+  description: The reference scenes of testing.md section 3 are described only in outline. They give no geometry for ref-scene-basic (4 parts), ref-scene-thin-silhouette ("one object one pixel wide at the
+    edge"), ref-scene-dither-ramp (no light direction or thresholds from which frac = 0.5 follows), ref-scene-walk (no clip name or pose values), ref-scene-forest (no placements) or ref-scene-temporal (no
+    anchor count, while AC-REN-045.2 expects band_map.len() equal to 100 for "the reference scene"). The golden digests are not provided, so an implementer cannot reproduce the scenes or the acceptance
+    criteria that depend on them.
+  severity: medium
+  subsystem: REN
+  required_resolution: Give each reference scene as a document value with its exact geometry, light, thresholds, view and poses, and state the golden digest policy (for example generated once and then checked),
+    so that each golden criterion can be reproduced.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Each reference scene is a document value with geometry, art override, view and binding, in testing.md section 3, under ADR-0421.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-043
+  documents:
+  - rendering/output-outlines-transparency.md
+  - raster/colour-modes.md
+  - raster/_interfaces.md
+  description: output-outlines-transparency.md section 1.1 says entry palette[0] is the transparent index when Palette.transparent is set, and the nearest-entry argmin is taken over all palette entries.
+    raster/colour-modes.md defines the transparent index as a designated PaletteIndex (Indexed { transparent }) that may lie outside the palette length, and its nearest_index search excludes the transparent
+    index, returning err raster.no_opaque_entry when none exists. The REN mapping can select the transparent index for an opaque ramp colour and can pick palette[0] for a palette whose transparent index
+    is elsewhere.
+  severity: medium
+  subsystem: REN
+  required_resolution: Use the RAS transparent index and the RAS nearest_index rule, exclude that index from the argmin, and state the error case for a palette with no opaque entry.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'Palette transparent index: an uncovered pixel takes palette.transparent_index from RAS; no ART index equals it, and fragment compositing is RAS BlendMode::Normal (output-outlines-transparency.md
+    section 1 lines 25 to 36).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-044
+  documents:
+  - rendering/projection.md
+  - environments/_interfaces.md
+  - physics/_interfaces.md
+  description: projection.md section 6 moves every object by a world-space delta of up to half a raster pixel so that its origin is integral. The snapped world position differs from the position that ENV
+    stores for SceneObject and from the position PHY uses for contacts, and the delta differs between objects. Two objects that touch in the scene can be separated by up to one pixel after snapping. Neither
+    ENV nor PHY is told that the rendered position may differ from its own, and the spec does not say whether exports and pixel inspection report the snapped or stored position.
+  severity: medium
+  subsystem: REN
+  required_resolution: State that snapping is a render-only translation with no effect on the stored scene, or define it as an ENV transform applied before physics, and state its effect on contacts and
+    on exported positions, with an acceptance criterion.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Object-origin snapping is render-only and never edits the scene, with the tolerance of projection.md section 6 (ADR-0420); the document position is unchanged.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-045
+  documents:
+  - rendering/gpu-architecture.md
+  description: GpuError::ShaderFailed maps to err:render.gpu_shader_failed, and section 8 says the feature falls back to canonical output. GpuResult::Failed carries only request_id and error and has no
+    FeatureModes, so the fallback is not reported to the viewport, which requirement REQ-REN-073 says must happen.
+  severity: low
+  subsystem: REN
+  required_resolution: Add feature_modes (or an equivalent per-feature report) to GpuResult::Failed, or make a shader failure always produce a Presented result with the feature mode set to Canonical.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: err:render.gpu_shader_failed is reported in GpuResult::Presented.shader_failed with presented_from Canonical, not in GpuError; the code table is gpu-architecture.md section 8 and
+    gpu-capabilities.md section 8 rule P4.
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-046
+  documents:
+  - rendering/projection.md
+  description: AC-REN-003.1 says ground_x = (1, 0) and ground_z = (2, 0) give w = (0, 0, 1). Section 2 gives w = (-bx * vy, ax * by - bx * ay, ax * vy), which is (-2, 0, 1) for these values. The criterion
+    states the wrong vector, although its validation result (success) is correct.
+  severity: low
+  subsystem: REN
+  required_resolution: Correct the stated w to (-2, 0, 1).
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The worked check of w for ground_x (1, 0), ground_z (2, 0) is (-2, 0, 1), matching the formula in projection.md section 2 (line 86 and AC-REN-003.1).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-047
+  documents:
+  - rendering/testing.md
+  description: TEST-REN-012 runs the golden test on wasm32 at thread counts 1, 2 and 8. The platform baseline does not provide shared memory or threads to wasm32 (ADR-0005 and browser-host.md use Web Workers
+    with separate instances), so thread counts 2 and 8 have no defined meaning on that platform and the test method does not say how they are realised.
+  severity: low
+  subsystem: REN
+  required_resolution: State how the job pool width is varied on wasm32 (number of workers or steps), or restrict the wasm32 thread-count variation to the native platforms.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'wasm32 runs the job pool on one thread: AC-REN-012.1 and TEST-REN-012 compare wasm32 at thread count 1 only (pipeline.md section 12, testing.md section 2).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-048
+  documents:
+  - rendering/lighting-shadows.md
+  - rendering/output-outlines-transparency.md
+  description: AC-REN-033.2 expects the band to be 2 when Y >= 0.52 and 1 when Y < 0.52 over the grid 0.48 + 0.00005 * i. The hysteresis test |Y - t| < 0.02 is evaluated in f64, and 0.52 - 0.5 is not exactly
+    0.02 in binary, so the boundary grid point depends on rounding of the grid values. The criterion does not say how the grid values are computed, so the expected band at the boundary is not reproducible.
+  severity: low
+  subsystem: REN
+  required_resolution: Define the grid values exactly (integer steps scaled by 1e-5, or exact rationals) and state the expected band at the boundary as a function of that definition.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The hysteresis rule is ART's and is applied inside shade_pixel; AC-REN-033.2 excludes the boundary value i = 800 and states the expected bands (lighting-shadows.md section 4 and AC-REN-033.2).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-049
+  documents:
+  - rendering/pipeline.md
+  - rendering/output-outlines-transparency.md
+  - art-direction/materials-patterns.md
+  description: 'RenderRequest carries seed: Seed, and the S9 row of the stage table lists Seed as an input. No stage uses it. The pattern seed of ART is Seed(0).derive(seed_key) (materials-patterns.md),
+    and dither is unseeded. The request seed therefore changes the content hash without changing the output, and an unused input is an undocumented decision.'
+  severity: low
+  subsystem: REN
+  required_resolution: Remove the seed from RenderRequest and from the S9 input, or name the stage and the stream key that use it.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'The seed is removed from RenderRequest: no stage reads it. The only randomness is ART pattern_seed (pipeline.md section 2 line 157).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-050
+  documents:
+  - decisions/ADR-0414.md
+  - rendering/camera.md
+  description: ADR-0414 says integer zoom levels 1 to 8 apply to export scaling and to the pixel-perfect viewport, and that fractional zoom is viewport display only. camera.md section 2 gives the viewport
+    a fractional DisplayZoom in [0.25, 16.0] whose pixels may differ by one device pixel, and allows only export zoom to be integer. The ADR and the camera document disagree on the viewport.
+  severity: low
+  subsystem: REN
+  required_resolution: Amend ADR-0414 to say the viewport uses fractional display zoom, or change camera.md so that the viewport accepts only integer zoom.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Integer zoom for export and fractional display zoom for the viewport are separated by ADR-0422 decision 3; DisplayZoom never changes a canonical buffer or a file (camera.md section
+    2).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-051
+  documents:
+  - decisions/ADR-0410.md
+  - rendering/projection.md
+  description: ADR-0410 Consequences says a different slope changes "only the four ground and vertical parameters". Projection has five scalar parameters that a preset sets (ground_x.x, ground_x.y, ground_z.x,
+    ground_z.y and vertical), plus pixels_per_metre.
+  severity: low
+  subsystem: REN
+  required_resolution: Correct the count, or state which parameters a project may change.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'ADR-0410 count stated: three ground and vertical parameters with two components per ground vector, five scalars, in ADR-0422 decision 1 (cleaned).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-052
+  documents:
+  - rendering/pipeline.md
+  description: Section 4 computes the PhysicsRecording frame index as floor(time * step_rate) with time a TimeUs value. The conversion from integer microseconds to a float product with a step rate is not
+    stated, and contracts.md section 10 rule 1 and rule 2 require the timeline to be integer for indexing. The index for times on a step boundary can change with rounding.
+  severity: low
+  subsystem: REN
+  required_resolution: Define the index as an integer expression of the TimeUs value and step_rate (for example floor(time_us * step_rate / 1000000) with integer arithmetic), and state the rounding.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'PhysicsRecording frame index is computed in integers: frame = (time_us as u128 * step_rate as u128) / 1 000 000 (pipeline.md section 1 stage S1 and section 4).'
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-053
+  documents:
+  - rendering/camera.md
+  description: Section 4.1 says the snapped target has raster position view_origin + (view_width/2, view_height/2). For an odd width, view_width/2 is a half-integer, which contradicts the integer snapped
+    origin and the centre pixel floor(w/2) of section 9. The formula should use floor(w/2) in both places.
+  severity: low
+  subsystem: REN
+  required_resolution: Use floor(view_width / 2) and floor(view_height / 2) in the statement of the snapped target.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: Snapped target uses floor(w / 2) so an odd width gives an integer raster centre (camera.md section 4.1, TEST-REN-052 odd-width case).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-054
+  documents:
+  - rendering/camera.md
+  - architecture/contracts.md
+  description: camera.md section 5 says "Nothing about a binding is cached in the document", and section 5.1 says the sprite derived layer for frame f references the content hash of its RenderRequest. A
+    reference to a derived-store key stored in the sprite is cached state in the project layer, and contracts.md section 3 says derived representations live in the derived layer, with the project never
+    treating derived data as source. The derived layer also has no rule for a hash missing from the store (qry:render.cache_status reports it only on query).
+  severity: low
+  subsystem: REN
+  required_resolution: State where the sprite layer reference lives (project or derived), and define the behaviour when the referenced hash is not in the derived store (re-render request or canonical miss),
+    consistent with contracts.md section 3.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: The binding stores no rendered data; derived layers are keyed by request hash and go stale when a referenced value changes (camera.md section 5, lines 180 and 189).
+  resolved_by: fix-r1-ren
+  reviewed_by: confirm-r1-ren
+- id: DEF-REN-R1-055
+  documents:
+  - rendering/gpu-architecture.md
+  - platforms/browser-host.md
+  description: gpu-architecture.md section 6 says a preview larger than max_texture_dimension_2d uses canonical output for all five features. platforms/browser-host.md section 3 says the canvas backing
+    store is clamped to max_texture_dimension_2d and the viewport renders at reduced resolution with the state Degraded. The two documents give different results for the same oversize view on WebGL2.
+  severity: low
+  subsystem: REN
+  required_resolution: 'Make the two documents agree on whether an oversize view is shown canonical at full size, or at a reduced resolution on the GPU, and name the state shown in the viewport status line.
+    Confirm r1: browser-host.md section 3 (line 33) still says the viewport renders at reduced resolution and does not say what the presented image is. gpu-architecture.md section 6 says the view is not
+    drawn on the GPU at all and the presented image is the canonical output downscaled by the integer factor k. The two documents still differ on the source of the oversize image. Make browser-host.md section
+    3 state the same rule and name the state in the viewport status line.'
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'rendering/gpu-architecture.md section 6: a view whose larger side exceeds max_texture_dimension_2d is presented from the canonical output, integer-downscaled by k = ceil(max(width,
+    height) / max_texture_dimension_2d) with nearest sampling, degraded = true, status line naming rule P2 (gpu-capabilities.md section 8). No tiling (REQ-REN-075, AC-REN-075.1 exact). The browser-host
+    statement of the same rule is requested from PLAT (DEF-PLAT-R2-310).'
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-ARCH-R1-906
+  documents:
+  - architecture/contracts.md
+  - rendering/commands.md
+  description: contracts.md section 4 fixes transition as returning Result<(AppState, Vec<Effect>), CommandError>, so a command has no typed return value. rendering/commands.md gives Result fields for every
+    REN command (Camera, Id<Light>, Light, RenderBindingValue, Vec<ContentHash>, Vec<(u32, ContentHash, bool)>). No channel exists for these values in the contract or in architecture/commands.md, so the
+    Result of cmd:light.create, cmd:camera.set and cmd:render.canonical cannot be delivered to the caller.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Define a command outcome channel in contracts.md section 4 (for example a Result value returned with the state and effects, or a query for the created id) and state how each command
+    result is returned to MCP, CLI and UI callers.
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'architecture/commands.md §4.2: receipts travel as Effect::Emit(DomainEvent::Receipt); CommandReceipt enum; architecture/domain-events.md §1 Receipt variant; runtime.md §1.1 Outcome::Applied
+    carries receipts. ADR-0131.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-907
+  documents:
+  - architecture/contracts.md
+  - rendering/_interfaces.md
+  - rendering/lighting-shadows.md
+  - rendering/camera.md
+  description: contracts.md section 3.1 (Document composition) and section 9.2 list no lights and no render bindings. rendering/_interfaces.md contract issue 1 records this and asks DATA to add Document.lights
+    and Document.render_bindings, and REN commands and types (light.*, render.binding_*, RenderBinding.lights) depend on them. The issue is still open in the contract text, so the authored location of every
+    light and binding is undefined.
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Add lights: OrdMap<Id<Light>, Light> and render_bindings: OrdMap<Id<RenderBinding>, RenderBinding> to Document in contracts.md section 3.1 and the type table of section 9.2, or record
+    an ADR that places them elsewhere.'
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'ADR-0132: lights are Document.lights; SessionState holds no light values. The contracts.md §3.1 amendment is raised to the principal as DEF-ARCH-R2-102.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-UI-R1-705
+  documents:
+  - rendering/_interfaces.md
+  - rendering/commands.md
+  - rendering/gpu-capabilities.md
+  description: 'tools/specval.py --check --area REN reports 34 references to ui: identifiers that have no definition: ui:panel.viewport.camera_fields, ui:panel.viewport.zoom, ui:shortcut.viewport.zoom_in,
+    ui:shortcut.viewport.zoom_out, ui:panel.viewport.pan, ui:shortcut.viewport.pan, ui:panel.viewport.reset_camera, ui:panel.viewport.preview_mode, ui:panel.viewport.status, ui:panel.lights.add, ui:panel.lights.edit,
+    ui:panel.lights.delete, ui:panel.render_bindings.add, ui:panel.render_bindings.edit, ui:panel.render_bindings.delete, ui:menu.render.snap_camera and ui:menu.render.render_canonical. rendering/_interfaces.md
+    Consumes requires UI to define each one. A specification that fails specval --check is not complete (identifiers.md).'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Define each listed ui: identifier in the frontend area with its kind, or change the REN Surfaces fields to the identifiers UI defines. Re-run tools/specval.py --check --area REN
+    until it reports 0 errors.'
+  raised_by: review-r1-ren
+  status: resolved
+  resolution_evidence: 'rendering/commands.md Surfaces name only ui:panel.viewport (application-shell/panel-registry.md section 1); the camera, zoom, pan, reset, preview and fit names are plain text, and
+    specval --check --area REN reports 0 errors. Decision recorded in application-shell/_interfaces.md section 5: UI defines no ui: sub-element identifiers for viewport controls, render menu entries or
+    viewport shortcuts.'
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell

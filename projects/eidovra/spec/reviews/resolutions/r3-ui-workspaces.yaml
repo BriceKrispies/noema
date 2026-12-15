@@ -1,0 +1,161 @@
+- id: DEF-UI-R1-651
+  status: open
+  resolution_evidence: >-
+    frontend/workspaces/index.md section 3 and decision D-1 (section 7) make the twelve workspace documents the only source of the default trees, keyed by ui:ws.pixel_edit ... ui:ws.mcp_activity; index.md section 21 and D-6 hold the DOC rule (no DOC leaf in a workspace tree); frontend/workspaces/_interfaces.md section 4 items 10 and 16 record the source; frontend/workspaces/pixel-edit.md section 2 restates the DOC rule by reference to index.md section 21 only. The shell's frontend/application-shell/workspaces-presets.md section 2 already defers each arrangement to frontend/workspaces, but still states the DOC group rule in its paragraph after the table (lines 49 and 55) and in criterion line 156; that remainder is not in this area and is raised as DEF-UI-R3-700.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: ""
+  confirm_note: "workspaces-presets.md section 2 (the Document group paragraph, the Document group rule in section 2.1, and AC-UI-050.1) still says every preset tree contains the DOC group, which contradicts index.md section 21 and D-6. That is DEF-UI-R3-700 (open, critical), so the two default-tree rules are not reconciled yet."
+- id: DEF-UI-R1-653
+  status: open
+  resolution_evidence: >-
+    Every ui:panel.* id used in frontend/workspaces/*.md and frontend/mockups/ is a registry row of frontend/application-shell/panel-registry.md section 1 (checked id by id; the ids include ui:panel.export_settings.package and ui:panel.export_settings.validate as sub-elements of the registry row ui:panel.export_settings). frontend/workspaces/_interfaces.md section 1.1 holds the rename table of the names used before this revision (explorer to project_explorer, graph to generator_graph, hierarchy to document_hierarchy or layer_hierarchy, ik to ik_targets, joint_limits to joint_constraints, scatter to scatter_rules, source to generator_source, curves to animation_curves, perf to performance, physics_parameters to physics_params, export to export_settings, jobs as a registry row). ui:panel.log and ui:panel.diagnostics are both registry rows and are used for different content in different workspaces (the Diagnostics duplicate is DEF-UI-R2-913, not this area). specval --check --area UI reports no undefined ui:panel reference in these files.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: ""
+  confirm_note: "procedural-synthesis.md line 23 and export-compilation.md line 23 still say the Jobs view is the Jobs tab of ui:panel.performance, while the registry row ui:panel.jobs and panels/common.md make it a top-level panel. mockups/index.md items 7 and 6 also say Jobs tab. The jobs placement named by this deficiency is still in conflict."
+- id: DEF-UI-R2-914
+  status: resolved
+  resolution_evidence: >-
+    frontend/workspaces/*.md and frontend/mockups/ use only registry ids (see DEF-UI-R1-653 evidence); no ui:panel.explorer, graph, hierarchy, ik, joint_limits, scatter, source, physics_parameters, export, export.package or export.validate remains, and the alias rows of the earlier _interfaces.md draft are gone (_interfaces.md section 1.1 is a rename table only). The art-direction workspace refusal uses ART codes: err:artdir.field_out_of_range (path pixels_per_metre, range [1, 256], ADR-0423) and err:artdir.non_finite (frontend/workspaces/art-direction.md section 7.2 and section 14); err:artdir.invalid_scale is no longer cited. ui:panel.diagnostics in mcp-activity.md is a registry row (diagnostics group); the panel document for it belongs to the panels owner (DEF-UI-R2-915, not this area).
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R1-655
+  status: resolved
+  resolution_evidence: >-
+    frontend/workspaces/index.md section 15 names every shell metric by its ShellLimits constant (TOOL_STRIP_W, COLLAPSED_STRIP_W, SIDE_DOCK_MIN_W, BOTTOM_DOCK_MIN_H, VIEWPORT_MIN_W/H, SPLITTER_W, DROP_EDGE_FRACTION_PERMILLE, DROP_EDGE_MIN/MAX, DOCK_MAX_DEPTH 24, DOCK_MAX_TABS_PER_GROUP 32, DOCK_MAX_NODES 256, DOCK_MAX_FLOATING 16, PRESET constants) or by its ShellMetrics accessor (menu_bar_h, status_bar_h, tab_strip_h, splitter_hit 8, float_default_w/h 280 x 320, float_min_w/h 160 x 120). The old literals SPLITTER_HIT 6, FLOAT 360 x 280 and 200 x 160, and DOCK depth 12 are removed from index.md sections 9, 14, 15, 18 and from _interfaces.md section 3. The density-dependent bar heights and the reference density are raised as DEF-UI-R3-701; the 48 x 24 visible minimum of the section 14 clamp is listed as a workspace value and raised as DEF-UI-R3-703.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R1-697
+  status: resolved
+  resolution_evidence: >-
+    specval --check --area UI reports no undefined reference in frontend/workspaces/ or frontend/mockups/. The codes the deficiency named are either removed or defined by their owners: cmd:light.create, cmd:light.update and cmd:light.delete no longer appear (R9.1 light edits are cmd:scene.object_* and cmd:artdir.set_light; the event table of frontend/workspaces/scene-composition.md and _interfaces.md items 8 and 15); ui:menu.file.export_as is defined in frontend/application-shell/menus-file-edit-view-image-layer-select.md; err:anim.already_keyed is defined in animation/errors.md section 2 (cited by frontend/workspaces/animation.md); err:artdir.field_out_of_range and err:artdir.non_finite replace err:artdir.invalid_scale (art-direction.md); err:sim.running and err:sim.replay_diverged are PHY codes cited by physics-experimentation.md; err:export.unaccepted_source and err:export.destination_exists are EXP codes cited by export-compilation.md.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R2-550
+  status: open
+  resolution_evidence: >-
+    frontend/workspaces/physics-experimentation.md section 3 (Grab tool in the tool strip), section 7.4 (drag paragraph) and the section 8 event table name cmd:sim.drag_release with anchor AnchorRef and at_step as the release of a body drag, state that sim.release_forces is not used for a body drag, and send at_step on every per-boundary request (sim.apply_force, sim.apply_impulse, sim.move_collider, sim.drag_attachment, sim.drag_release). The viewport-side text of frontend/manipulation.md section 3.1 and REQ-UI-556.2 / AC-UI-556.2 in requirements-ui.md are not in this area and are raised as DEF-UI-R3-702.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: ""
+  confirm_note: "frontend/viewport/manipulation.md section 3.1 (line 175) still releases a body drag with sim.release_forces and names sim.drag_release { target: body }, not cmd:sim.drag_release with an AnchorRef and at_step as physics/commands.md DragReleaseArgs requires. The viewport side named in the required resolution is unchanged (DEF-UI-R3-702, open)."
+- id: DEF-UI-R2-851
+  status: resolved
+  resolution_evidence: >-
+    Same evidence as DEF-UI-R1-653 and DEF-UI-R2-914: every ui:panel reference in frontend/workspaces/ and frontend/mockups/ is a registry row of frontend/application-shell/panel-registry.md section 1 (the rename table of section 1.2 is applied in frontend/workspaces/_interfaces.md section 1.1). agent_activity and new_sprite are not used in this area; the mcp-activity workspace uses ui:panel.agent_sessions, ui:panel.agent_permissions and ui:panel.agent_changes. The references in frontend/panels/ files are not this area's and are not changed here.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R2-852
+  status: open
+  resolution_evidence: >-
+    Same as DEF-UI-R1-655: frontend/workspaces/index.md sections 9, 14, 15 and 18 and frontend/workspaces/_interfaces.md section 3 use ShellLimits names and ShellMetrics accessors with the shell's current values (DOCK_MAX_DEPTH 24, DOCK_MAX_NODES 256, splitter hit 8, floating default 280 x 320, floating minimum 160 x 120, drop band 250 permille clamped to 24 to 96). The workspace rectangle tables derive from SPLITTER_W 5, the work areas of section 11 and the fixed sizes of section 21 (ADR-0998); no 1366 x 768 table uses a value that ShellLimits does not name. The density choice for the bar heights is DEF-UI-R3-701.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: ""
+  confirm_note: "The shared constants are now named by ShellLimits and ShellMetrics, but the rectangle tables cannot be restated from docking.md section 5.2 until DEF-UI-R3-701 fixes one reference density: index.md section 15 mixes the Compact menu bar (24) with the Standard context bar (32). The table derivation is still open."
+- id: DEF-UI-R2-987
+  status: resolved
+  resolution_evidence: >-
+    frontend/workspaces/procedural-synthesis.md section 4 (Node positions bullet) and the section 8 event table row "Node position released" now name Generator::layout (synthesis/instances-and-versioning.md section 2.0, rulings-r1 R4.6): the position is saved with the generator record, is undoable, is not hashed, and commits on release with cmd:generator.graph_edit carrying GraphEdit::MoveNode (synthesis/commands.md sections 1 and 3). The session-state statement is removed.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R2-988
+  status: open
+  resolution_evidence: >-
+    frontend/workspaces/pixel-edit.md REQ-UI-667 statement and AC-UI-667.1 now state display zoom in [0.0625, 64.0] and pixel-perfect integer levels 1..=64 (rulings-r1 R5.3); Zoom In and Zoom Out step one integer level (or one halving below 1); the zoom field refuses values outside the range; ADR-0414's 1 to 8 is stated as the export ZoomLevel of REN only. The Zoom In criterion now reaches 64.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: ""
+  confirm_note: "pixel-edit.md REQ-UI-667 says the zoom field accepts any value in [0.0625, 64.0], but frontend/viewport/commands.md Set(f64) commits only DISPLAY_ZOOM_STEPS entries or exact multiples of 0.25. The range is now right, but the two documents disagree on which values the zoom field takes."
+- id: DEF-UI-R2-989
+  status: resolved
+  resolution_evidence: >-
+    frontend/workspaces/pixel-edit.md section 11 (native and browser bullets) names PLAT PointerSample pressure, tilt and eraser (rulings-r1 R5.4, R5.5) and the browser pen binding (platforms/browser-host.md pointer section); section 15 adds the eraser-end rule (the Eraser tool for the stroke, restored on release, one cmd:draw.stroke), the tilt rule (passed to stroke points, used only where the active tool's dynamics enable tilt) and the Degraded pen fallback (pressure 1.0, tilt (0.0, 0.0), eraser false) with CAP-PLAT-PEN, CAP-PLAT-PEN-TILT and CAP-PLAT-PEN-ERASER from platforms/capability-matrix.md.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R1-401
+  status: resolved
+  resolution_evidence: >-
+    The four identifiers are defined as rows of frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.export (row at line 52), ui:menu.file.export_as (line 53), ui:menu.file.export_profile_new (line 54) and ui:shortcut.export.compile (line 174). specval --check reports no undefined reference to them. frontend/workspaces/export-compilation.md cites none of them. The export/ documents named by the deficiency are not in this area.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R1-679
+  status: resolved
+  resolution_evidence: >-
+    One job policy is stated once in frontend/workspaces/index.md section 18 ("Job policy": one running job and one pending input per target, cmd:job.cancel on supersession, at most one queued request per target, WS_JOBS_IN_FLIGHT_MAX = 4 across targets, unchanged input not issued). frontend/workspaces/procedural-synthesis.md section 6 and section 7, asset-variations.md section 7.5 and art-direction.md section 6 (Golden regenerate) refer to it and state no separate rule.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R2-551
+  status: open
+  resolution_evidence: >-
+    frontend/workspaces/physics-experimentation.md names bodies by BodyId and the drag anchor by AnchorRef (section 5 Grab tool and section 7.4), never by a sandbox index, so a drag cannot resolve to another body after a rebuild. The manipulation types ManipulationTarget::PhysicsBody, PhysicsImpulse and HitTarget::Body still hold u32 in frontend/manipulation.md, which is not in this area; raised as DEF-UI-R3-702.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: ""
+  confirm_note: "frontend/viewport/manipulation.md (lines 31 and 32) still holds PhysicsBody and PhysicsImpulse as Id<PhysicsBody>, not BodyId, and the drag attachment is not an AnchorRef as the required change asks. The manipulation.md change is not made (DEF-UI-R3-702, open)."
+- id: DEF-UI-R2-581
+  status: resolved
+  resolution_evidence: >-
+    frontend/workspaces/animation.md section 6.1 cites animation/time.md section 5.3 (clip end, wrap, late ticks, ADR-0668) and section 5.2 for event firing instead of restating them (animation.md lines 96 and 98); it cites animation/errors.md section 2 for err:anim.already_keyed (animation.md lines 116, 237, 242 and 316). specval --check reports no undefined reference in animation.md.
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-UI-R3-700
+  documents: [frontend/application-shell/workspaces-presets.md, frontend/workspaces/index.md]
+  description: >-
+    frontend/application-shell/workspaces-presets.md still states that every preset tree contains the Document group (DOC) in its root subtree and that the group is never closed (section 2, line 49, and the Document group bullet at line 55), and its criterion at line 156 requires that each preset contains the Document group. frontend/workspaces/index.md sections 21 and D-6 state that workspace trees contain no DOC leaf and that the DOC group is shell chrome above the viewport. Two rules for the default trees remain.
+  severity: critical
+  subsystem: UI
+  required_resolution: >-
+    In workspaces-presets.md, remove the DOC-group paragraph (line 49), the Document group bullet (line 55) and the DOC clause of criterion line 156, and state once that the DOC group is shell chrome above the viewport, not a leaf of any preset or workspace tree (frontend/workspaces/index.md section 21, decision D-6). Add an AC that checks that no preset tree contains a DOC leaf.
+  raised_by: conv-r3-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-701
+  documents: [frontend/application-shell/types.md, frontend/design-system/tokens.md, frontend/workspaces/index.md]
+  description: >-
+    ShellMetrics reads density-dependent values from ThemeTokens: menu bar 24 (Compact) or 26 (Standard), context bar 28 or 32, status bar 22 or 24, tab strip 24 in both, floating default 280 x 320 and floating minimum 160 x 120. The workspace rectangle tables of frontend/workspaces/ use menu bar 24, tool-options bar 32 and status bar 24 and the work areas 1880 x 1000, 1326 x 688 and 984 x 560 derived from them. No single density gives all three bar heights, so the tables cannot be reproduced from the shell's metrics as written. frontend/application-shell/docking.md is itself inconsistent: its section 4.6 (open_panel, Float rect None) states the floating default as 280 x 320, while its section 8.1 States (Targeting or Dragging, release with no target) states 360 x 280.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    The shell and design-system owners state one reference density for the rectangle tables of the workspace documents, and make every shell document that gives a floating default use ShellMetrics::float_default_w and float_default_h (one value). Then either the workspace documents rebuild the section 11 work areas and the tables from that density, or the shell changes its density values. Raise the agreed values to frontend/workspaces/index.md section 15, which will then need no further change.
+  raised_by: conv-r3-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-702
+  documents: [frontend/manipulation.md, requirements-ui.md]
+  description: >-
+    frontend/manipulation.md section 3.1 releases a body drag with sim.release_forces, which removes applied forces and does not release an anchor (the release of an anchor is cmd:sim.drag_release { anchor: AnchorRef, at_step }, physics/sandbox-control.md sections 2 and 4). The types ManipulationTarget::PhysicsBody { body: u32 }, PhysicsImpulse { body: u32 } and HitTarget::Body(u32) hold a sandbox index that is valid for one build only; PHY names bodies by BodyId and anchors by AnchorRef (physics/sandbox-control.md section 2, ADR-0618). REQ-UI-556.2 and AC-UI-556.2 in requirements-ui.md still name sim.release_forces as the release of a cancelled drag.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    In manipulation.md section 3.1 and the types of its section 2, name cmd:sim.drag_release with an AnchorRef and at_step as the release of a body drag, keep sim.release_forces for force gizmos only, and change PhysicsBody, PhysicsImpulse and HitTarget::Body to hold BodyId (AnchorRef for the drag attachment). Change REQ-UI-556.2 and AC-UI-556.2 to match. The workspace side (frontend/workspaces/physics-experimentation.md) already does this.
+  raised_by: conv-r3-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-703
+  documents: [frontend/application-shell/types.md, frontend/workspaces/index.md]
+  description: >-
+    The clamp of a floated panel (frontend/workspaces/index.md section 14) keeps a minimum visible part of 48 x 24 points inside the work area. No ShellLimits or ShellMetrics constant names this value, so the workspace documents state it as a workspace value in section 15.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Add a named constant for the minimum visible part of a floating panel (for example FLOAT_VISIBLE_MIN_W and FLOAT_VISIBLE_MIN_H, 48 and 24) to ShellLimits or ShellMetrics in application-shell/types.md section 9, then state it there; frontend/workspaces/index.md section 15 row "Floating panel minimum visible part" cites that name.
+  raised_by: conv-r3-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-704
+  documents: [frontend/panels/scene-hierarchy.md, frontend/workspaces/scene-composition.md]
+  description: >-
+    frontend/panels/scene-hierarchy.md line 65 cites cmd:scene.set_lights, which no owner defines (the validator reports it as undefined). rulings-r1 R9.1 withdraws light commands: a light is a SceneObjectKind::Light scene object placed and edited with cmd:scene.object_add, cmd:scene.object_update, cmd:scene.object_move and cmd:scene.object_delete (environments/commands-scene.md, which states that lights have no command of their own). frontend/workspaces/scene-composition.md section 8 already uses these commands.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    In frontend/panels/scene-hierarchy.md, replace cmd:scene.set_lights with the scene-object commands of R9.1 and cite SelectionScope::AllLights for selecting all lights. Re-run specval --check to confirm the reference is gone.
+  raised_by: conv-r3-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

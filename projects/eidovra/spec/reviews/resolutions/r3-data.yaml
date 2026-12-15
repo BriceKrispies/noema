@@ -1,0 +1,179 @@
+- id: DEF-DATA-R2-250
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/_interfaces.md Consumes (GEO row): the Geometry payload is now listed as the variants Shape(Shape),
+    Mesh(MeshGeometry) and Planar(PlanarGeometry), with Curve removed, matching spec/geometry/component.md type:Geometry.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R2-732
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/project-document.md section 1.1: new paragraph "Stored form of the registry" names the ProjectRoot fields
+    id, scope, documents, branches, id_counters of spec/persistence/object-model.md section 3.1 (ADR-0866); the field rows for
+    id_counters and branches now name ProjectRoot::id_counters and ProjectRoot::branches.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R2-167
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/identity.md section 3 (type:DerivationKey, type:DerivationRoot, section 3.1 steps 2 and 4): DerivationKey.root is
+    DerivationRoot with the variants GeneratorInstance(Id<GeneratorInstance>) and ScatterRule(Id<ScatterRule>); the derivation uses
+    blake3::derive_key with context "eidovra.derived-id.v1" (rulings-r1 R3.1); the semantic_key field refers to type:SemanticKey of SYN
+    (section 3.2 rewritten). No generator_instance field remains in the definition.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R2-310
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/references.md section 2: R15 (camera) and R24 (lights) remain withdrawn; no Document::cameras or Document::lights
+    field exists in spec/data-model/project-document.md section 2 (checked by grep); RenderBinding holds Camera inline
+    (rendering/camera.md section 5). Also withdrawn: R30 (Scene::lights, ENV) by rulings-r1 R9.1, with the note in
+    spec/data-model/references.md section 5 and spec/data-model/_interfaces.md Consumes (ENV row) and contract issue 10. The
+    withdrawal of Scene::lights itself is ENV's and is raised as DEF-ENV-R3-140.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R2-311
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/components.md section 2 table: the RenderLayer row now names the payload type of rendering/composition.md section 4
+    (type:RenderLayer, owner REN), its storage rule (at most one per node), the store-time check of order 0..=1023 with
+    err:render.invalid_layer (composition.md section 5), and the default when the component is absent.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R2-312
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/references.md section 2: row R16 (RenderSource::Asset::clip) policy changed from Nullify to Reject, as
+    rendering/camera.md section 5 requires; R13 (asset) stays Cascade and R14 (sprite) stays Reject; R37 (scene) is Reject.
+    The clip, sprite and scene rows match the table in camera.md section 5.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R1-402
+  status: resolved
+  resolution_evidence: |-
+    DATA side: spec/data-model/_interfaces.md contract issue 13 names only err:validate.reference_dangling (errors.md section 2, the
+    code DATA defines) and no longer writes the undefined name err:validate.dangling_reference; the validator reports no DATA error
+    (python tools/specval.py --check --area DATA: 0 errors). The EXP citations in export/runtime-format.md sections 9 and 10 are EXP's
+    to correct: raised as DEF-EXP-R3-140.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R1-023
+  status: open
+  resolution_evidence: |-
+    spec/data-model/identity.md section 3.2 names SYN as the owner of type:SemanticKey (rulings-r1 R3.4), points to
+    synthesis/semantics/seeds-and-keys.md section 2.1 for the grammar, and states the canonical encoding and the decode rule.
+    The DATA side no longer defines or owns the type. The contracts.md section 9.2 row is not editable by DATA and is raised as
+    DEF-ARCH-R3-140.
+  resolved_by: conv-r3-data
+  reviewed_by: ""
+  confirm_note: "contracts.md section 9.2 still has no row naming SYN as owner of type:SemanticKey, which the required resolution asks for (the gap is tracked as DEF-ARCH-R3-140, open). The SYN side now agrees (synthesis/semantics/seeds-and-keys.md section 2.1, ADR-0274) and identity.md section 3.2 names SYN, but the contract row is missing."
+- id: DEF-DATA-R2-222
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/identity.md section 3.2 (heading "Semantic key type and grammar") now says SYN owns type:SemanticKey; the GRM
+    ownership sentence is gone. The grammar text is SYN's (seeds-and-keys.md section 2.1) and is cited, not restated.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-GRM-R2-195
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/identity.md section 3.2: the owner sentence names SYN (rulings-r1 R3.4). The reference from DerivationKey to SYN's
+    type heading is in spec/data-model/identity.md section 3 (semantic_key field comment: "Type type:SemanticKey (SYN)").
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R2-615
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/identity.md section 3.2: states that the tile member key text tile.{ix}.{iz} is valid under SYN's grammar
+    [a-z0-9][a-z0-9._-]* (negative indices admitted by the "-" character), gives its canonical encoding as the postcard string
+    encoding of the text, and adds AC-DATA-003.4 (property, exact): 10,000 random (ix, iz) pairs round trip through
+    SemanticKey::new and the canonical encoding.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DATA-R2-550
+  status: open
+  resolution_evidence: |-
+    spec/data-model/components.md: ComponentKey and Component gain PhysicsDefaults, appended after Extension so indices 0 to 14 are
+    unchanged (serialization.md section 3.1, index 15); table row PhysicsDefaults (owner PHY, root node only, at most one per asset);
+    AC-DATA-015.2 and INV-DATA-011 (spec/data-model/validation.md) now count 16 variants; INV-DATA-016 states the root-only rule.
+    spec/data-model/prefixes.md section 1.1: phy is reserved as not allocated, because a component is not an identified entity
+    (ADR-0203). The PHY text that claims prefix phy is raised as DEF-PHY-R3-140.
+  resolved_by: conv-r3-data
+  reviewed_by: ""
+  confirm_note: "ADR-0203 (DATA) still decides a closed Component enum of 15 variants. components.md and validation.md now define 16 (PhysicsDefaults at index 15), and no amending or superseding ADR records the new closed kind. Amend or supersede ADR-0203 for the 16th variant; its phy prefix rationale can stay."
+- id: DEF-ARCH-R2-100
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/operations.md section 2 defines type:DataReceipt (renamed from CommandReceipt); every result in
+    spec/data-model/commands-*.md, operations.md, _interfaces.md and index.md names DataReceipt, matching the variant
+    CommandReceipt::Data(DataReceipt) of spec/architecture/commands.md section 4.2.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-DOM-R2-438
+  status: resolved
+  resolution_evidence: |-
+    spec/domain/concepts.md: the Sprite entry no longer defines term:sprite; it refers to term:sprite in
+    editor/pixel-editor/structure/types.md section 14 (the one definition). The validator reports one definition for term:sprite.
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-ARCH-R3-140
+  documents: [architecture/contracts.md]
+  description: contracts.md section 9.2 (type ownership) has no row that names SYN as the owner of SemanticKey, although rulings-r1 R3.4 assigns it to SYN and DATA, GRM and SYN documents now refer to it as SYN's type. The DATA references (identity.md section 3.2, the DerivationKey field) assume the contract row exists.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add type:SemanticKey to the SYN row of contracts.md section 9.2 (rulings-r1 R3.4), in the same change as the principal's ruling record.
+  raised_by: conv-r3-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R3-140
+  documents: [export/runtime-format.md]
+  description: export/runtime-format.md sections 9 and 10 cite err:validate.dangling_reference, which no area defines. The DATA code for a dangling reference is err:validate.reference_dangling (data-model/errors.md section 2 and references.md section 4).
+  severity: medium
+  subsystem: EXP
+  required_resolution: Replace the cited code with err:validate.reference_dangling in export/runtime-format.md sections 9 and 10, and keep the field names of the DATA error details (rule, target).
+  raised_by: conv-r3-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R3-140
+  documents: [physics/forces-fields.md, data-model/prefixes.md]
+  description: physics/forces-fields.md section 7b says PhysicsDefaults is stored with prefix phy. Components are not identified entities (ADR-0203), so DATA reserves phy as not allocated (data-model/prefixes.md section 1.1). The PHY text states an id prefix that does not exist.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Remove the words "prefix phy" from physics/forces-fields.md section 7b and state that PhysicsDefaults is the Component::PhysicsDefaults payload of the asset root node, addressed by node and key (components.md section 2).
+  raised_by: conv-r3-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R3-140
+  documents: [environments/model-scene.md, environments/depth-render.md, environments/_interfaces.md]
+  description: environments/model-scene.md section 3.2 keeps the field Scene::lights (Vec<Id<Light>>, rows R-ENV-4 and R30). rulings-r1 R9.1 makes point and spot lights scene objects of kind SceneObjectKind::Light, and there is no Light entity (ADR-0217). DATA has withdrawn row R30 (data-model/references.md section 2). depth-render.md lines 125 and 218 also depend on the field.
+  severity: high
+  subsystem: ENV
+  required_resolution: Remove Scene::lights from model-scene.md section 3.2, express the light placement of depth-render.md through SceneObjectKind::Light, and change the R-ENV-4 entry of environments/_interfaces.md to withdrawn (rulings-r1 R9.1).
+  raised_by: conv-r3-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R3-141
+  documents: [environments/model-scene.md, domain/examples.md]
+  description: domain/examples.md section 4.2 and 4.3 give the forest scene's Scene value except for ENV-owned values (climate, atmosphere, layers, chunking, lod and the Terrain value of ter_0000000000000G00000000000H). ENV has no canonical JSON fixture for these types, so the scene example cannot be decoded under deny_unknown_fields, and DEF-DOM-R1-001 and DEF-DOM-R1-002 stay open on this point.
+  severity: high
+  subsystem: ENV
+  required_resolution: Publish, in ENV's documents, the JSON value of Climate, SceneAtmosphere, LayerPartition, ChunkConfig, LodPolicy and Terrain for the forest scene (scn_0000000000000G00000000000J with ter_0000000000000G00000000000H), with the ids of domain/examples.md section 0.1, so that domain/examples.md section 4.3 can cite it as the canonical scene fixture.
+  raised_by: conv-r3-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DOM-R1-001
+  status: open
+  confirm_note: "not handled"
+- id: DEF-DOM-R1-002
+  status: open
+  confirm_note: "not handled"

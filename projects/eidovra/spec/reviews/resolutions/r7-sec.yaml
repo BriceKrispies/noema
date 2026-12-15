@@ -1,0 +1,424 @@
+- id: DEF-SEC-R7-500
+  documents: [security/grants.md, security/capabilities.md, security/capability-requirements.md]
+  description: >-
+    The position of rule G9 in the authorization algorithm is undefined, and the algorithm as written contradicts AC-SEC-005.5.
+    grants.md section 2, row G9, says the rule "is checked before G8" and returns err:permission.invalid_scope with scope_kind "host".
+    capabilities.md section 4.2, row cmd:agent.open, says the bound is "rule G8 and the fixed rule G9 (grants.md section 2, section 4 step 5)".
+    grants.md section 4 step 5 checks only G8. Step 3 of the same section says "on error: if trust == Agent and the error is not the fixed rule G9 (Host scope)",
+    which treats G9 as an error of required_permissions, but capabilities.md section 4.1 defines no such error. Under the algorithm as written, an Agent that
+    holds Write(agent) and opens a child with a Host ScopeArg passes step 4 (scope_free), then fails G8 in step 5 and receives err:permission.escalation.
+    AC-SEC-005.5 in grants.md section 7 requires err:permission.invalid_scope for the same command. For bootstrap connections, step 1 returns plain
+    denied for a Host child scope, while G8b says the child scope "must be Project or narrower (G9)" and AC-SEC-037.1 says only "refused".
+  severity: high
+  subsystem: SEC
+  required_resolution: >-
+    Add one explicit step to authorize (grants.md section 4) that performs the G9 shape check for Agent and Bridge requests with a Host scope,
+    ordered before G8 and before the step 3 mapping, and name the code and scope_kind returned for an Agent and for a bootstrap connection.
+    Make AC-SEC-005.5 and AC-SEC-037.1 quote that code. Remove the step 3 reference to a G9 error unless capabilities.md section 4.1 defines required_permissions as returning it.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    grants.md section 2 row G9 (checked by authorize step 2a, before step 3 and G8; bootstrap checked in step 1); grants.md section 4
+    step 1 (bootstrap Host scope returns invalid_scope with scope_kind host), step 2a (Agent or any Write(agent) holder), step 3 (G9
+    reference removed); grants.md section 7 AC-SEC-005.5 quotes invalid_scope with scope_kind host; capabilities.md section 4.2
+    cmd:agent.open row cites grants.md section 2 and section 4 step 2a; host-hardening.md AC-SEC-037.1 quotes the same code.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-501
+  documents: [security/capabilities.md, security/grants.md]
+  description: >-
+    The return type of required_permissions is not defined, and its call signature differs between sections. capabilities.md section 4.1 gives
+    "required_permissions(&Command, &SessionState, &ProjectState) -> Result<Vec<Permission>, PermissionError>". The identifier PermissionError
+    is defined nowhere in the specification (no type: heading, no table row, no mention in permission-commands.md section 5 or identifiers.md).
+    grants.md section 4 step 3 calls "reqs := required_permissions(env.command, state)", with one state argument, while the section 4.1 signature takes two
+    separate state parts. The error type is the value that carries the G9 and deny decisions of step 3, so an implementer cannot build the function
+    signature or its error mapping from the text.
+  severity: high
+  subsystem: SEC
+  required_resolution: >-
+    Define PermissionError with a type: heading (owner SEC), listing its variants and the err:permission code each maps to. Make the
+    required_permissions signature in capabilities.md section 4.1 and the call in grants.md section 4 step 3 identical, and state which fields of AppState they read.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    capabilities.md section 4.1 gives the signature required_permissions(&Command, &SessionState, &ProjectState) and names the state it
+    reads; new type:PermissionError (variant MissingScope, mapped to err:permission.invalid_scope) in capabilities.md section 4;
+    grants.md section 4 step 3 call is required_permissions(&env.command, &state.session, &state.project).
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-502
+  documents: [security/capabilities.md, persistence/_interfaces.md, persistence/store-api.md]
+  description: >-
+    Target resolution depends on two functions that no area defines. capabilities.md section 4.3, step 2, uses "owner_of(ProjectState, id)"
+    (labelled PER) and "project_of(id)" for "T = Document", and section 4.3 step 2 is the only place that derives the target of every identifier
+    field. Searching persistence/ finds no owner_of and no project_of definition. security/_interfaces.md, the CI-SEC-11 row, records the status
+    "owner: PER | no owner_of or project_of is named in persistence/ yet (checked 2026-12-07)". No PER requirement or type provides either function,
+    so the rule that decides every Permission target has no definition to implement.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    PER adds to persistence/ a named definition of owner_of(ProjectState, Id<T>) -> Option<Id<Document>> for every entity kind T and of project_of(Id<Document>),
+    with a requirement and an acceptance criterion for an unresolved identifier. SEC then cites those identifiers and the CI-SEC-11 row records the evidence.
+  raised_by: final-r7-sec
+  status: open
+  resolution_evidence: >-
+    SEC side: capabilities.md section 4.3 step 2 cites owner_of(&ProjectState, Id<T>) -> Option<Id<Document>> and project_of ->
+    Option<Id<Project>> as PER's, reads agent identifiers from SessionState, and keeps the unresolved-target rule of step 4.
+    The missing PER definitions are raised as new entry DEF-PER-R7-900 (open, PER to resolve).
+  resolved_by: fixer-r7-sec
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r7-sec. The SEC side is verified: capabilities.md section 4.3 step 2 cites owner_of(&ProjectState, Id<T>) and project_of, and the unresolved-target rule of step 4. The defect's required resolution asks PER for those definitions, and persistence/ still defines neither function (searched 2026-12-08), so the rule that decides every Permission target still has nothing to implement. Closes when DEF-PER-R7-900 is resolved; then set status resolved and reviewed_by verify-r7-sec.
+
+- id: DEF-SEC-R7-503
+  documents: [security/capability-requirements.md, security/capabilities.md, architecture/contracts.md]
+  description: >-
+    The effect egress gate of REQ-SEC-007 has no defined position in the transaction model, so its caller-visible result and its state effect are undefined.
+    REQ-SEC-007 says an effect requiring host.user "produced by an envelope whose actor is Agent or Bridge is refused by the host edge with err:permission.denied
+    and is not executed". Effects are produced by transition (contracts.md section 5), and contracts.md section 5 says "An effect that fails produces an
+    EffectResult with a typed failure". The host.user right is absent from the required-permission table of capabilities.md section 4.2, so the
+    pure authorize of grants.md section 4 never sees it. The text does not say whether the command's state change is committed when its effect is refused,
+    or whether the caller receives err:permission.denied as the command's own result, although AC-SEC-007.1 requires that response in 300 of 300 cases.
+  severity: high
+  subsystem: SEC
+  required_resolution: >-
+    Decide and state, in capabilities.md and REQ-SEC-007, where the egress check runs (pure, in transition before commit, or in the effect runner after commit).
+    If it runs after commit, state the effect on session state and the EffectResult value. If it runs before commit, add host.user rows for each effect-producing command
+    to the table of capabilities.md section 4.2. Then align AC-SEC-007.1 and AC-SEC-028.1 (the effect egress denial path) with that choice.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    The egress check is placed in transition, after the handler and before commit: grants.md section 4.1 (authorize_effects; PickFile,
+    OpenExternal and a clipboard read require host.user, checked by has_right), refusal is err:permission.denied with state unchanged and
+    no effect returned; capabilities.md section 4.7 (not a table row); capability-requirements.md REQ-SEC-007 and AC-SEC-007.1 (transition
+    result, state hash and empty effect list); tests.md TEST-SEC-008. Placement in transition.md is raised as DEF-ARCH-R7-901 and the
+    clipboard read variant as DEF-PLAT-R7-906.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-504
+  documents: [security/audit-and-secrets.md, security/filesystem-scope.md, security/threat-model.md]
+  description: >-
+    The ExportWritten record cannot carry the path class that AC-SEC-015.5 and TH-20 require for a cli run with a user-named output path.
+    audit-and-secrets.md section 2.1 defines "ExportWritten { root: RootId, relative_path: String, bytes: u64, content_hash: String }", and filesystem-scope.md
+    section 1 defines "pub enum RootId { Export, Project }". AC-SEC-015.5 in filesystem-scope.md requires that "ExportWritten names the path class
+    user-named-absolute or user-named-relative and no path text, in 200 of 200 cases". TH-20 in threat-model.md requires "ExportWritten with the path class".
+    A user-named path lies under neither root, so no RootId value applies, the variant has no path-class field, and relative_path would carry path text.
+  severity: high
+  subsystem: SEC
+  required_resolution: >-
+    Add a path-class field (an enum of the root-relative and user-named classes, for example UserNamedAbsolute and UserNamedRelative) to the ExportWritten variant,
+    make root optional or add a user-named root value, and state what relative_path holds for a user-named path. Update AC-SEC-015.5 and TEST-SEC-078 to match.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    audit-and-secrets.md section 2.1 ExportWritten now carries path_class (new type:PathClass in filesystem-scope.md section 1,
+    variants RootRelative, UserNamedAbsolute, UserNamedRelative) and root and relative_path as Option, both absent for a user-named path;
+    audit-and-secrets.md section 2.1 text on ExportWritten; filesystem-scope.md AC-SEC-015.5; tests.md TEST-SEC-078; threat-model.md TH-20.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-505
+  documents: [security/resource-limits.md, security/untrusted-input.md]
+  description: >-
+    Several fuel and depth exhaustions have no refusal code in the mapping of resource-limits.md section 5, so an implementer cannot choose the error they return.
+    The section 5 table maps PARSE_FUEL_MAX only for store objects, packs and synthesis sources. It does not map PARSE_FUEL_MAX exhaustion for command JSON,
+    query JSON, frames, or HTTP headers, although section 3.2 applies PARSE_FUEL_MAX to them. It does not map COMMAND_JSON_DEPTH (the JSON nesting limit of
+    section 2.1) or TOOL_FUEL_MAX (section 3.2: "one MCP-initiated command or query that runs a pure job synchronously"). Section 3 says exhaustion returns
+    "the job returns the owner's fuel-exhaustion code", and no owner is named for these operations. Principle P5 of untrusted-input.md requires a depth refusal
+    but names no code.
+  severity: high
+  subsystem: SEC
+  required_resolution: >-
+    Add rows to resource-limits.md section 5 for COMMAND_JSON_DEPTH, for PARSE_FUEL_MAX on each non-job parser (command JSON, query JSON, frame reader, HTTP header),
+    and for TOOL_FUEL_MAX, each naming an err: code with its owner. Where the code belongs to another area, name the owner and the code that owner must define.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    resource-limits.md section 3 (an exhausted operation returns the section 5 code for it) and section 5 new rows: COMMAND_JSON_DEPTH and
+    PARSE_FUEL_MAX for command JSON (err:app.invalid_payload), for query JSON (same code, confirmation raised as DEF-ARCH-R7-902), for a
+    frame and for an HTTP header (edge refusal of the size row), and TOOL_FUEL_MAX (job fuel-exhaustion code, raised as DEF-ARCH-R7-903);
+    untrusted-input.md rule P5 names the code.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-506
+  documents: [security/grants.md, security/permission-commands.md]
+  description: >-
+    The error code for revoking a Host or Human actor contradicts between grants.md and permission-commands.md, and REQ-SEC-009 makes the contradiction binding.
+    grants.md section 2, rule G5, says: "Revoking an actor of trust Host or Human returns err:permission.host_only". The Errors field of cmd:permission.revoke
+    lists err:permission.actor_is_base and does not list err:permission.host_only. The error table of permission-commands.md section 5 gives host_only for
+    "a host actor is revoked" and actor_is_base for a revoke that "names an actor of trust Host or Human". REQ-SEC-009 (AC-SEC-009.1) requires that every
+    returned code appear in the command's Errors field, so revoke of the host actor violates the requirement under G5 as written. cmd:permission.revoke_all
+    lists both codes for a host target without saying which applies.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Choose one code for revoke of a Host or Human actor and one for revoke_all of the host actor. Put the chosen code in the Errors field of each command and in
+    G5, and make AC-SEC-009.1 test it.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    One code for revoking a Host or Human actor, including the host actor: err:permission.actor_is_base. grants.md section 2 rule G5 and
+    permission-commands.md section 2 cmd:permission.revoke_all Errors (host_only removed) and section 5 (host_only row no longer covers
+    revoke). cmd:permission.revoke already lists actor_is_base. Test coverage of the code: AC-SEC-009.1 and TEST-SEC-010 (no edit needed).
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-507
+  documents: [security/permission-commands.md, security/tests.md, security/index.md]
+  description: >-
+    AC-SEC-039.1 has no test. permission-commands.md section 6 defines REQ-SEC-039 with AC-SEC-039.1 (verification ui-interaction). Searching tests.md finds no
+    TEST-SEC identifier that verifies AC-SEC-039.1, and the coverage summary of tests.md omits REQ-SEC-039. index.md section 19 states "Every acceptance criterion
+    of this area has at least one test". The requirement that a human revokes one grant from the UI therefore has no test identifier.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Add a TEST-SEC identifier with Verifies: AC-SEC-039.1 and Method: ui-interaction to tests.md, and add REQ-SEC-039 to its coverage summary.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    tests.md new section Surfaces, TEST-SEC-080 (Verifies AC-SEC-039.1, Method ui-interaction); tests.md coverage summary row
+    REQ-SEC-039 added.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-508
+  documents: [security/threat-model.md, security/index.md]
+  description: >-
+    AC-SEC-035.1 cannot be verified from the specification. threat-model.md AC-SEC-035.1 says "the registry check reports zero plain String fields among those listed
+    in the generated registry as user-authored". identifiers.md section 4 defines no field or annotation by which a type is marked user-authored, and no area
+    (DATA, MCP, UI) is named as providing that marking. The acceptance criterion therefore depends on a classification that nothing produces, and REQ-SEC-035
+    ("Every free-text value that an agent receives ... is carried in the UntrustedText form") has no defined list of the fields it covers.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Define the marking that classifies a field as user-authored (for example a field annotation recorded in the registry, owned by DATA or VER), name the owner
+    in threat-model.md and in security/_interfaces.md, and list in REQ-SEC-035 or AC-SEC-035.1 the agent-visible result types the check applies to.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    threat-model.md REQ-SEC-035 (the fields are those annotated user_authored, five named categories) and AC-SEC-035.1 (registry check);
+    tests.md TEST-SEC-062 method; security/_interfaces.md CI-SEC-26. The annotation itself is owned by DATA and raised as DEF-DATA-R7-905.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-509
+  documents: [security/audit-and-secrets.md]
+  description: >-
+    Two audit failure paths have no defined error. Rule A2 of audit-and-secrets.md section 2.3 says "A line never exceeds 16 KiB; a longer record is refused at
+    construction", but names no error code, does not say whether the triggering command or agent call fails, and does not say whether the record is lost.
+    Rule A6 says that after a failed append "the host answers all new bridge and HTTP requests with 503", but no err: code or response body is defined for that
+    503, and the error catalogue of permission-commands.md section 5 has no 503 row. AC-SEC-008.2 refers to "the 503 of rule A6". A stdio agent call, which has no HTTP
+    response, has no defined behaviour when the append fails.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Define the error code and effect of an oversize audit record (construction refusal, or a dedicated code), define the body and code of the A6 refusal and add
+    it to the table of permission-commands.md section 5, and state what a stdio agent call receives when the append fails.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    audit-and-secrets.md A2 (oversize record refused at construction with err:permission.audit_record_too_large, state kept, no partial
+    line) and A6 (err:permission.audit_unavailable; 503 body; stdio calls receive the code until an append succeeds); permission-commands.md
+    section 5 new rows for both codes (condition "every command"), REQ-SEC-009 statement and AC-SEC-009.1, AC-SEC-008.2 quotes the code.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-510
+  documents: [security/grants.md, security/capabilities.md, security/_interfaces.md, architecture/_interfaces.md, architecture/queries.md]
+  description: >-
+    The return type and the signature of authorize_query disagree across areas. grants.md section 5 gives "pub fn authorize_query(state: &AppState,
+    envelope: &QueryEnvelope) -> Result<(), CommandError>", whereas capabilities.md section 7 says "A refusal returns the err:permission.* code ... as a QueryError".
+    architecture/_interfaces.md, the row for SEC, gives "fn authorize_query(&AppState, &QueryRequest) -> Result<(), QueryError>" and cites the step as
+    "Step 2 of transition", whereas grants.md section 4 and transition.md section 2 place authorize at step 1. architecture/queries.md section 1 uses QueryEnvelope,
+    so the ARCH interface file is stale against its own query model and against rulings-r1 R2.2.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Fix grants.md section 5 to return QueryError, or state why CommandError is used, and make capabilities.md section 7 agree. Ask ARCH to correct
+    architecture/_interfaces.md to the QueryEnvelope signature and to step 1, and record the correction in security/_interfaces.md.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    grants.md section 5 and section 6 return QueryError from authorize_query (capabilities.md section 7 already did, so the two now agree);
+    the stale architecture/_interfaces.md row (signature, step 2) is raised as DEF-ARCH-R7-902 with CI-SEC-29 in security/_interfaces.md.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-511
+  documents: [security/filesystem-scope.md]
+  description: >-
+    The F-SEC-03 colon rule is defined but never produced by the algorithm. PathRule has the variant F03Colon, and section 2 says the rule identifiers are
+    "F-SEC-01 to F-SEC-10, in the order of the variants above". Step 3 of section 2.1 states "must not contain ':' at all", but cites "F-SEC-01" for that check.
+    No step cites F-SEC-03. An implementer must choose whether a colon refusal reports F-SEC-01 or F-SEC-03, and err:permission.path_refused carries that rule
+    string to the caller and to the audit record (rule field of PathRefused).
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Change step 3 so that the colon check cites F-SEC-03 and the syntax check cites F-SEC-01, and state the code of each in the table of the variants.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    filesystem-scope.md section 2 (variant mapping: F-SEC-01 is F01Syntax, F-SEC-02 F02Encoding, F-SEC-03 F03Colon) and section 2.1 step 3
+    split into the F-SEC-01 check (leading separator, drive prefix, component rules) and the F-SEC-03 check (colon).
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-512
+  documents: [security/supply-chain-and-wasm.md, security/tests.md]
+  description: >-
+    The CSP acceptance criterion C5 cannot distinguish a working CSP from a closed port. supply-chain-and-wasm.md section 3, rule C5, requires that "a fetch to
+    http://127.0.0.1:<Q>/ with Q not equal to <P> fails, in 20 of 20 probe ports". The criterion does not require a listener on each probe port. A fetch to a port
+    with nothing listening fails whether or not the CSP connect-src rule applies, so the check passes with the policy removed. AC-SEC-031.1 relies on the same probes
+    for its "20 probe requests ... blocked" result.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Require, for each probe port Q, a listener that accepts the connection, and assert the failure is a CSP violation (for example through the browser's
+    security-policy violation report), not a connection error. Apply the same condition to the probes of AC-SEC-031.1.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    supply-chain-and-wasm.md rule C5 (a listener accepts on each probe port, and the failure must be a connect-src violation event, not a
+    connection error) and AC-SEC-031.1 (same condition for the loopback probes); tests.md TEST-SEC-038 method.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-513
+  documents: [security/index.md, security/tests.md]
+  description: >-
+    The verification method of INV-SEC-003 differs from the method of its test. index.md section 12 gives "Verification: exhaustive (TEST-SEC-006)" for
+    INV-SEC-003, but tests.md gives TEST-SEC-006 the method "property (1,000 grant, profile and policy attempts by agents ...)". identifiers.md section 5 requires
+    the verification of an invariant to name one method, and the test is the evidence for it.
+  severity: low
+  subsystem: SEC
+  required_resolution: >-
+    Make the method of INV-SEC-003 and of TEST-SEC-006 the same. If the check is exhaustive over the grant table, say so in TEST-SEC-006 and keep exhaustive.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    index.md INV-SEC-003 verification is now property (TEST-SEC-006), the method of TEST-SEC-006 in tests.md; no test edit needed.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-SEC-R7-514
+  documents: [security/audit-and-secrets.md, security/host-hardening.md]
+  description: >-
+    The actor recorded for a CLI run with a wrong credential is ambiguous. host-hardening.md rule K4 says a run "that presents a wrong credential is refused with
+    err:permission.token_invalid and does not fall back to cli-unauthenticated". audit-and-secrets.md rule C7 says every CLI run connected to the host records
+    CliRun "with authenticated set from ADR-1010 and the run's actor (cli or cli-unauthenticated)". For a wrong credential, C7 names the actor cli-unauthenticated,
+    which is the fallback K4 forbids, and the text does not say whether that run also gets a CliRun record with authenticated = false.
+  severity: low
+  subsystem: SEC
+  required_resolution: >-
+    State in C7 whether a run that presents a wrong credential is recorded, and with which actor value, and make it agree with K4 and with AC-SEC-036.1.
+  raised_by: final-r7-sec
+  status: resolved
+  resolution_evidence: >-
+    audit-and-secrets.md rule C7 states the record for a wrong credential: CliRun with authenticated false and actor cli-unauthenticated
+    as an audit label only, no envelope built, requests refused with err:permission.token_invalid (host-hardening.md K4 unchanged);
+    host-hardening.md AC-SEC-036.1 states the same record.
+  resolved_by: fixer-r7-sec
+  reviewed_by: verify-r7-sec
+
+- id: DEF-PER-R7-900
+  documents: [security/capabilities.md, security/_interfaces.md, persistence/_interfaces.md]
+  description: >-
+    Target resolution (security capabilities.md section 4.3, step 2) calls owner_of and project_of, and no document of persistence/
+    defines either (search of persistence/ on 2026-12-08 found none; CI-SEC-11). SEC now names the required signatures:
+    owner_of(&ProjectState, Id<T>) -> Option<Id<Document>> for every entity kind T, and project_of(Id<Document>) -> Option<Id<Project>>.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    Add both functions to persistence/ with a heading, a requirement and an acceptance criterion for an unresolved identifier, which gives
+    an all-None target (capabilities.md section 4.3 step 4). Cite DEF-SEC-R7-502 and record the evidence in security/_interfaces.md.
+  raised_by: fixer-r7-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-901
+  documents: [architecture/transition.md, security/grants.md]
+  description: >-
+    transition.md section 2 does not run the effect egress check. security grants.md section 4.1 defines authorize_effects, which must run
+    after the handler returns its effects and before commit, in Execute and DryRun mode, and refuse with err:permission.denied with the
+    state unchanged and no effect returned.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add the step to transition.md section 2 and to its state-unchanged rule, naming authorize_effects (grants.md section 4.1) and the
+    AuthorizationDenied record with path effect egress (audit-and-secrets.md section 2.1). Raised from DEF-SEC-R7-503.
+  raised_by: fixer-r7-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-902
+  documents: [architecture/_interfaces.md, architecture/queries.md, security/grants.md]
+  description: >-
+    architecture/_interfaces.md, the SEC row, gives authorize_query(&AppState, &QueryRequest) -> Result<(), QueryError> at step 2 of
+    transition. grants.md section 5 uses QueryEnvelope, and step 1 is the place of transition.md section 2 and grants.md section 4. The
+    query decode refusal of COMMAND_JSON_DEPTH and PARSE_FUEL_MAX (resource-limits.md section 5) must use a code that queries.md defines.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Correct the SEC row to the QueryEnvelope signature and step 1 (CI-SEC-29 in security/_interfaces.md), and name the code of a query
+    envelope decode refusal in queries.md (resource-limits.md section 5 uses err:app.invalid_payload). Raised from DEF-SEC-R7-510 and DEF-SEC-R7-505.
+  raised_by: fixer-r7-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-903
+  documents: [architecture/effects-jobs.md, security/resource-limits.md]
+  description: >-
+    resource-limits.md section 5 maps TOOL_FUEL_MAX exhaustion of a synchronous MCP-initiated job to a job fuel-exhaustion code, with details
+    charged and budget. The ARCH job error catalogue does not define that code (CI-SEC-30).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Define job fuel-exhaustion code with details charged (int) and budget (int) in the job error table of effects-jobs.md, and state which
+    job kinds a synchronous MCP call may run. Raised from DEF-SEC-R7-505.
+  raised_by: fixer-r7-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R7-905
+  documents: [security/threat-model.md, traceability/identifiers.md]
+  description: >-
+    No field annotation marks a Rust field as carrying user-authored text. identifiers.md section 4 defines no such annotation, so
+    REQ-SEC-035 and AC-SEC-035.1 of threat-model.md have no list of fields to check (DEF-SEC-R7-508).
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    Define the user_authored field annotation, recorded in the generated registry (identifiers.md section 8), so that each type lists its
+    annotated fields. DATA owns the form; VER runs the check of TEST-SEC-062.
+  raised_by: fixer-r7-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PLAT-R7-906
+  documents: [security/grants.md]
+  description: >-
+    The effect egress check of grants.md section 4.1 must know which clipboard request reads the clipboard, and it has to name the
+    variant. The SEC text names no variant of ClipboardRequest, because the PLAT text is outside the SEC write scope (DEF-SEC-R7-503).
+  severity: medium
+  subsystem: PLAT
+  required_resolution: >-
+    Name the read variant of ClipboardRequest (and state that a write variant needs no host.user) in the PLAT effect table, so that
+    grants.md section 4.1 step 2 can refer to it.
+  raised_by: fixer-r7-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

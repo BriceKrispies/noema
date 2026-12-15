@@ -1,0 +1,48 @@
+Round-4 convergence work list for 'ds' (area DS; files frontend/design-system/, frontend/components/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (3), most severe first
+- DEF-DS-R1-209 [high] docs=['frontend/design-system/tokens.md', 'frontend/design-system/chrome.md', 'frontend/application-shell/types.md', 'frontend/application-shell/docking.md']: Shell constants conflict with the DS token values that tokens.md and ADR-0950 name as the single source of visual constants. application-shell/types.md: SPLITTER_HIT 6.0 against splitter_hit_w 4.0; TOOLTIP_MAX_WIDTH 320 against tooltip_width 280 (egui-mapping section 5, chrome.md section 3); MIN_PANEL_W 180 and MIN_PANEL_H 120 against side_min_w 160 and bottom_min_h 96; MIN_WORKSPACE 1024 x 640 against window_min 960 x 600; FLOAT_MIN 200 x 160 against floating_min 160 x 120; FLOAT_TITLE_H 24 against panel_title_h 22 (Compact); TAB_STRIP_H 26 against tab_strip_h 24; CONTEXT_BAR_H 32 (fixed) against toolbar_h 28 in Compact; MENU_BAR_H 24 (fixed) against menu_bar_h 26 in Standard; STATUS_BAR_H 22 (fixed) against 24 in Standard. docking.md section 8 uses a floating default of 360 x 280, while tokens.md section 6 gives 280 x 320. || REQUIRED: Make the DS token values authoritative and have types.md and docking.md cite them by name, or change the DS values. Resolve each listed pair in one change, and add a test that compares every shell constant with the matching ThemeTokens field. Confirm r1: types.md (SPLITTER_HIT = 6.0, TOOLTIP_MAX_WIDTH = 320.0) and docking.md still hold the old shell constants, so the pairs are not resolved in one change. Also tokens.md section 6.1 gives TOOLTIP_MAX_WIDTH the DS value 320 while its note names 280, so the DS value is not single. TEST-DS-032 is specified but the comparison it describes is not shown to cover the shell constants. [R2 confirm: tokens.md section 6.1, AC-DS-005.4 and TEST-DS-032 are in place, but application-shell/types.md section 4 still holds SPLITTER_HIT 6.0, TOOLTIP_MAX_WIDTH 320, FLOAT_MIN 200 x 160 and the other literals, and docking.md section 8 (line 263 and line 396) still uses 360 x 280. The required resolution (the shell citing the DS values) is not applied. Close after DEF-UI-R2-880 and DEF-UI-R2-881 are resolved.] [R3: Still open: application-shell/docking.md section 8 line 396 gives the floating default of a dropped panel as 360 x 280 (Floating rect clamped), while ShellMetrics::float_default_w x float_default_h = 280 x 320 (tokens.md section 6.1, types.md section 9.1). The shell constant pairs are otherwise aligned (types.md section 9.1 reads ThemeTokens; FLOAT_*, SPLITTER_HIT, TOOLTIP_MAX_WIDTH literals withdrawn). Close when docking.md line 396 cites ShellMetrics float default (DEF-UI-R3-642). The MIN_WORKSPACE 1024 x 640 vs window_min 960 x 600 pair is accepted as a layout figure with a must-be-at-least rule (types.md section 9.2).]
+- DEF-DS-R2-970 [medium] docs=['frontend/workspaces/_interfaces.md', 'frontend/design-system/']: Workspace contract issue 5 (control-fill token) is open: the workspace documents need a design-system token for the control fill, and none is defined. || REQUIRED: DS owner: define the control-fill token in the design-system token set and cite it from frontend/workspaces/_interfaces.md section 4. [R3: Still open: the token exists (color.md section 2.1, control_fill #2F343C / #E2E6EC, contrast in section 4.2), but the workspace documents still say it does not. frontend/workspaces/_interfaces.md line 72 (contract issue 5) still says the mockups use hover because no control-fill token exists, and frontend/mockups/index.md line 18 still names hover for the control fill. Required citation of color.md section 2.1 in workspaces/_interfaces.md section 4 item 5 not applied (DEF-UI-R3-644).]
+- DEF-DS-R3-632 [medium] docs=['frontend/design-system/tokens.md', 'frontend/design-system/_interfaces.md']: tokens.md section 6.1 names MIN_PANEL_W (180, side_min_w 160) and MIN_PANEL_H (120, bottom_min_h 96), which no shell constant defines. The shell keeps SIDE_DOCK_MIN_W 200 and BOTTOM_DOCK_MIN_H 120 because ADR-0992 fixes them, and those differ from side_min_w and bottom_min_h. tokens.md section 6 gives viewport_min_w 320 and viewport_min_h 240, against the ADR-0992 viewport floor of 480 x 320 (application-shell/types.md section 9.1). || REQUIRED: Remove the MIN_PANEL rows of section 6.1, or name the shell constant each one means. Reconcile the viewport floor with ADR-0992.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel-editor/structure/errors.md:133, editor/pixel-editor/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

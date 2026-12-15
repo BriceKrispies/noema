@@ -1,0 +1,181 @@
+- id: DEF-SEC-R1-001
+  status: resolved
+  resolution_evidence: 'Human trust needs the CLI credential, and the rule is stated in one place per document: security/host-hardening.md K3 (credential required for cli and sdk Human trust; a run without
+    it is cli-unauthenticated with no authority), section 2.4 K1 to K5; security/capabilities.md section 3.1 table rows CliVerified, CliUnverified and the new SdkRun (ADR-1017); security/threat-model.md
+    section 2 row L2 and the trust diagram of section 3; security/audit-and-secrets.md C7 (CliRun for cli, sdk or cli-unauthenticated). The --actor option is gone (ADR-0811), so no run can name user or
+    host: security/permission-commands.md section 5 row err:permission.actor_not_permitted, and security/host-hardening.md AC-SEC-036.2 rewritten. Acceptance: security/host-hardening.md AC-SEC-036.1 (no
+    authority without the credential, audit flag false) and AC-SEC-036.2 (actor is cli in every invocation), tests TEST-SEC-047 and TEST-SEC-048 in security/tests.md. The CLI base rights exclude every host.*
+    capability (security/capabilities.md section 3.2, ADR-1017). The AUTO half (automation/cli.md section 2 line 34 and section 9) is raised as DEF-AUTO-R2-790.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-SEC-R1-002
+  status: resolved
+  resolution_evidence: 'Escalation at agent opening is now a rule of grants: security/grants.md section 2 G8 (each granted capability held by the opener at a scope covering the child''s ScopeArg; child
+    ScopeArg required; err:permission.escalation), G8b, G9 (Host child from an agent is err:permission.invalid_scope, checked first); section 4 step 5 (G8 applied in authorize); section 3 (grants installed
+    in the agent.open transition, rulings-r1 R7.2). security/capabilities.md section 4.2 row cmd:agent.open (write.agent scope-free; ScopeArg required; G8 and G9) and new section 5.2 paragraph stating the
+    Branch-to-Document escalation and the Host refusal. Acceptance: security/capability-requirements.md AC-SEC-005.2 (Branch opener, Document child refused with escalation) and AC-SEC-005.1; security/grants.md
+    AC-SEC-005.4 (atomic install) and AC-SEC-005.5 (child scope rules). Tests: TEST-SEC-040, TEST-SEC-074, TEST-SEC-075 in security/tests.md. The Host-scope case returns invalid_scope, not escalation, because
+    G9 is a fixed rule of request shape and is checked before G8; this is stated in grants.md section 2 G9 and capabilities.md section 5.2. MCP''s agent-sessions.md section 8 follow-up is raised as DEF-MCP-R2-792.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-SEC-R1-018
+  status: resolved
+  resolution_evidence: 'One token record and one derive-key context: security/host-hardening.md section 2.1 TokenRecord keyed by blake3::derive_key("eidovra.token.v1", the 32 raw token bytes) (rulings-r1
+    R3.1); T2 restated for a hash-only lookup in an ordered map, with no timing-sensitive comparison and one context for every token kind; T7 states the single carriage per kind (Discovery, Agent and Cli
+    in the Authorization header, Pairing in the pair frame), which agrees with security/audit-and-secrets.md S5. Acceptance: security/host-hardening.md AC-SEC-013.3 (token never accepted outside its carriage,
+    500 cases plus two-header refusals), test TEST-SEC-043. The MCP side (agent-sessions.md section 2.2 and security.md section 4 still using eidovra.agent-token.v1, a token_hash in AgentSession and the
+    agent_session argument) is raised as DEF-MCP-R2-793, with DEF-MCP-R1-029 already open.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-SEC-R1-033
+  status: resolved
+  resolution_evidence: 'The SEC side is done and the ARCH order is set by rulings-r1 R2.3: transition.md section 2 step 1 runs authorize before envelope validation, which includes stale-id check 4 (verified
+    in architecture/transition.md section 2.1). security/grants.md section 4 step 3 maps any failure of required_permissions for an agent caller to err:permission.denied with no path and no details; step
+    4 denies not-open and not-permitted targets alike. security/grants.md section 5 and capabilities.md section 7 apply the same rule to queries. security/permission-commands.md section 5 row err:permission.denied
+    carries no details (ADR-1018). Acceptance: security/grants.md AC-SEC-002.4 (an unauthorized caller learns nothing about another actor''s command ids or documents, 12,000 cases) and AC-SEC-002.5. Tests:
+    TEST-SEC-071, TEST-SEC-072.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-PER-R1-028
+  status: resolved
+  resolution_evidence: 'Two capabilities defined with ADR-1017 (decisions/ADR-1017.md): BranchMerge (branch.merge), required with write.branch by cmd:branch.merge on its destination branch, and DestructiveConfirm
+    (destructive.confirm, which replaces permission.confirm_destructive under the ADR-1001 special-name form), required on every target of a command whose payload has confirmed = true. Rows added to security/capabilities.md
+    section 2 (Capability), section 4.2 (required permissions), section 8.1 (canonical names) and section 9 (excluded from author, reviewer, exporter and bridge profiles). Acceptance: security/permission-commands.md
+    REQ-SEC-038 with AC-SEC-038.1 (destructive confirmation) and AC-SEC-038.2 (merge); tests TEST-SEC-076 and TEST-SEC-077. CI-PER-11 is answered on the SEC side: host.clock exists, and the two names exist
+    with their holders for Agent and Human (security/capabilities.md section 3.2). PER must cite the names in persistence/commands-project-document.md section 1 rule 3 and persistence/diff-merge.md section
+    9 (raised as DEF-PER-R2-790).'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-MCP-R2-790
+  documents:
+  - mcp/security.md
+  - mcp/tool-generation.md
+  - security/permission-commands.md
+  - security/grants.md
+  description: 'Rulings-r1 R2.3 and ADR-1018: an unauthorized caller learns nothing beyond err:permission.denied. SEC now returns no details and no path to a denied caller and records the capability text
+    only in the AuthorizationDenied audit record. MCP tool-generation.md step 8 and security.md describe the capability check and its agent-visible answer, which must change to match.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: MCP returns err:permission.denied with no details to an agent whose command or query is denied, and states the capability in the audit view only. Remove every statement that an agent
+    receives the capability text, the path, or the missing target in a denial. AC-SEC-002.5 and TEST-SEC-072 verify the host side.
+  raised_by: integ-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R2-791
+  documents:
+  - mcp/security.md
+  - mcp/tool-generation.md
+  - security/capabilities.md
+  - security/permission-commands.md
+  description: CI-SEC-06 follow-up for ADR-1017. SEC adds branch.merge (BranchMerge) and destructive.confirm (DestructiveConfirm) and excludes both from the author, reviewer, exporter and bridge profiles.
+    MCP capability tables and its branch-merge and destructive-command tools do not name them yet.
+  severity: medium
+  subsystem: MCP
+  required_resolution: MCP names branch.merge for branch_merge on the destination branch, and destructive.confirm for any tool whose arguments set confirmed = true; it sets confirmed only for an actor that
+    holds destructive.confirm; its tables use the names of capabilities.md section 8.1 and the profiles of section 9 (CI-SEC-06).
+  raised_by: integ-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R2-792
+  documents:
+  - mcp/agent-sessions.md
+  - security/grants.md
+  - security/capabilities.md
+  description: 'CI-SEC-08 and CI-SEC-23 follow-up with rulings-r1 R7.2. SEC now states the agent.open rule: write.agent is scope-free; each granted capability must be held by the opener at a scope covering
+    the child ScopeArg (G8, escalation otherwise); the ScopeArg is a required payload field; a Host child from an agent is invalid_scope (G9); the grants are installed in the same transition as the session.
+    agent-sessions.md section 8 has none of these (see also DEF-MCP-R1-041).'
+  severity: high
+  subsystem: MCP
+  required_resolution: agent-sessions.md section 8 applies G8 and G9 at step 2 as grants.md section 4 step 5 states, requires the child ScopeArg as a payload field, and installs the granted set in the same
+    transition as the session record; the AgentSession view records the ScopeArg (CI-SEC-08). The acceptance criteria AC-SEC-005.2, AC-SEC-005.4 and AC-SEC-005.5 and tests TEST-SEC-040, TEST-SEC-074 and
+    TEST-SEC-075 apply to the host.
+  raised_by: integ-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R2-793
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/security.md
+  - security/host-hardening.md
+  - security/audit-and-secrets.md
+  description: CI-SEC-22 follow-up. SEC keeps one TokenRecord per token keyed by blake3::derive_key("eidovra.token.v1", raw bytes) (host-hardening.md section 2.1, rule T2), and carries the agent token only
+    in the Authorization header (T7, audit-and-secrets.md S5). agent-sessions.md section 2.2 and security.md section 4 still use eidovra.agent-token.v1, a token_hash in AgentSession, and the agent_session
+    tool argument. See also DEF-MCP-R1-029 and DEF-SEC-R1-018.
+  severity: medium
+  subsystem: MCP
+  required_resolution: AgentSession references the SEC TokenRecord and stores no token hash of its own; the agent token is never a tool argument and is accepted only in the Authorization header; the derive-key
+    context is eidovra.token.v1 in every document of MCP.
+  raised_by: integ-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PER-R2-790
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/diff-merge.md
+  - persistence/_interfaces.md
+  description: CI-PER-11 closure. SEC defines destructive.confirm (DestructiveConfirm, ADR-1017), which replaces permission.confirm_destructive, and branch.merge (BranchMerge). PER still uses the old name
+    in commands-project-document.md section 1 rule 3, and CI-PER-11 remains open in persistence/_interfaces.md.
+  severity: medium
+  subsystem: PER
+  required_resolution: PER cites destructive.confirm in commands-project-document.md section 1 rule 3 (a payload with confirmed = true needs destructive.confirm on its targets, capabilities.md section 4.2);
+    cites branch.merge in diff-merge.md section 9 (cmd:branch.merge needs write.branch and branch.merge on the destination); and marks CI-PER-11 closed in persistence/_interfaces.md.
+  raised_by: integ-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-AUTO-R2-790
+  documents:
+  - automation/cli.md
+  - automation/sdk.md
+  - automation/_interfaces.md
+  description: cli.md section 2 (line 34) gives the CLI run actor cli with Human trust and no credential condition, and section 9 says the CLI holds the capabilities of the profile the user chooses. SEC
+    (ADR-1010 K3, ADR-1017) requires the ccr_ credential for Human trust, gives a run without it cli-unauthenticated with no authority, gives cli and sdk no host.* capability, and never grants a profile
+    to a Human actor (capabilities.md section 3.2). sdk.md names the actor sdk with no credential rule, and sdk is now a reserved name.
+  severity: high
+  subsystem: AUTO
+  required_resolution: cli.md sections 2 and 9 state that Human trust needs the ccr_ credential, that a run without it is cli-unauthenticated with no authority, and that the CLI authority is the Human base
+    rights minus host.*; the profile sentence is removed or replaced by a mechanism SEC accepts; sdk.md states that an SDK run connected to the host is SdkRun with actor sdk under the same credential rule,
+    and that an in-process project runs under sdk base rights; ADR-0811 consequence on profiles is recorded as withdrawn (ADR-1017 item 5). This closes the AUTO part of DEF-SEC-R1-001.
+  raised_by: integ-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-VER-R2-790
+  documents:
+  - verification/tests.md
+  - verification/test-kinds-tooling.md
+  - security/tests.md
+  description: 'ADR-0015: the functional core is emitted from Noema definitions, and tests of the core become agreement between the emitted Rust and Noema reference machine. The SEC pure rules (authorize,
+    authorize_query, required_permissions, covers, scope_covers, Capability::parse, contain_text and the parsers) need that agreement check in eidovra-conformance; security/tests.md header states the method.'
+  severity: medium
+  subsystem: VER
+  required_resolution: verification defines the agreement check between emitted Rust and Noema reference machine for each pure function that security/tests.md names, lists it in the test-kinds catalogue,
+    and states that property, exhaustive and fuzz tests run on the emitted code as regression.
+  raised_by: integ-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R2-969
+  documents:
+  - security/capabilities.md
+  - security/index.md
+  description: 'Rulings-r1 R7.4 (accepted; SEC is listed as an area that must update). The eidovra-bench tool crate may read a clock (CI-PERF-04), and the eidovra-headless binary and eidovra-sdk crate exist (CI-AUTO-01). No SEC document names eidovra-bench or the eidovra-sdk crate, and capabilities.md section 3.2 states host.clock as Host-only without saying what a non-runtime tool crate may do with a clock.'
+  severity: high
+  subsystem: SEC
+  required_resolution: 'capabilities.md section 3.1 names eidovra-sdk as the crate behind the SdkRun connection (actor sdk) and states that eidovra-bench is not a connection: it submits no envelope, holds no capability, and its clock read is outside transition and every capability check. host.clock stays Host-only, and cli and sdk hold no host.* capability (unchanged). index.md states the same in one row or invariant. AC-SEC-004.3 or a new AC names the eidovra-bench case, with a TEST in security/tests.md.'
+  raised_by: confirm-r2-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

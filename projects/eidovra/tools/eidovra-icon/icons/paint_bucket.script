@@ -1,0 +1,11 @@
+size 16 16
+line 2 5 5 2
+line 2 5 7 10
+line 5 2 10 7
+line 7 10 10 7
+line 5 8 8 5
+fill 7 8
+line 10 7 11 8
+line 11 8 11 12
+line 9 13 14 13
+line 10 12 12 12

@@ -1,0 +1,193 @@
+{
+ "name": "WG-6701-synthesis-and-numeric",
+ "task": "WG-6701",
+ "description": "cmd:/qry: units of spec/synthesis, plus the numeric and shader blocks of the synthesis and rendering areas.",
+ "decision_tables": [
+  "cmd:generator.create",
+  "cmd:generator.replace_source",
+  "cmd:generator.rename",
+  "cmd:generator.delete",
+  "cmd:generator.graph_edit",
+  "cmd:generator.instance_create",
+  "cmd:generator.instance_set_params",
+  "cmd:generator.instance_set_seed",
+  "cmd:generator.instance_set_version",
+  "cmd:generator.instance_delete",
+  "cmd:generator.evaluate",
+  "cmd:variation.create",
+  "cmd:variation.update",
+  "cmd:variation.delete",
+  "cmd:variation.generate",
+  "cmd:variation.materialize",
+  "qry:generator.list",
+  "qry:generator.get",
+  "qry:generator.check",
+  "qry:generator.format",
+  "qry:generator.inspect",
+  "qry:generator.output",
+  "qry:generator.status",
+  "qry:variation.list",
+  "qry:variation.get",
+  "qry:variation.member",
+  "qry:variation.members",
+  "qry:generator.parts",
+  "qry:generator.artifacts",
+  "cmd:generator.instance_mount"
+ ],
+ "behaviour_fields": {
+  "cmd:generator.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.replace_source": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.rename": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.graph_edit": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.instance_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.instance_set_params": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.instance_set_seed": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.instance_set_version": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.instance_delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:generator.evaluate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:variation.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:variation.update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:variation.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:variation.generate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:variation.materialize": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:generator.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.check": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.format": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.inspect": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.output": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.status": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:variation.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:variation.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:variation.member": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:variation.members": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.parts": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:generator.artifacts": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:generator.instance_mount": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ]
+ },
+ "text_tables": [],
+ "blocks": [
+  "fuel.formula",
+  "fuel.charge",
+  "noise.gradient",
+  "gpu.integer_ops",
+  "gpu.raster_vertex",
+  "gpu.shade_bands",
+  "gpu.composite",
+  "gen.GraphEdit",
+  "gen.InstanceMount"
+ ],
+ "generators": {
+  "cmd:generator.graph_edit": "gen.GraphEdit",
+  "cmd:generator.instance_mount": "gen.InstanceMount"
+ },
+ "kernel_images": []
+}

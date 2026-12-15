@@ -1,0 +1,126 @@
+- id: DEF-SCN-R11-640
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-03-environment-synthesis-2.md, reference-scenarios/SCN-05-autonomous-mcp-3.md, export/compile-pipeline.md, data-model/serialization.md]
+  description: "Export profile payloads in four rows omit fields that the owner's types require. SCN-01 step 29 (`SCN-01-creature-synthesis-2.md`) gives `sources: ExportSources { assets, sprites, scenes, clips }` and `targets: [RuntimePackage { assets, scenes, clips }]`, with no `generators` and no `scatters`. SCN-03 steps 38 and 39 (`SCN-03-environment-synthesis-2.md`) give `sources` with four lists and no `generators` or `scatters`, and step 38 gives a `runtime_package` target with no `generators` or `scatters`. SCN-05 step 19 (`SCN-05-autonomous-mcp-3.md`) gives the same four-list `sources` and the same three-field `runtime_package` target. `export/compile-pipeline.md` section 2 defines `ExportSources` with six lists, and `RuntimePackage` with `generators` and `scatters`. `data-model/serialization.md` (deserialization rule) states that unknown and missing fields are rejected, with no defaults. SCN-02 step 21 writes all six lists, so the scenarios disagree on the payload shape."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Write the step 29 payload of SCN-01 and the steps 38 and 39 payloads of SCN-03 with every field of ExportSources and of each target variant (`generators: []`, `scatters: []`), as SCN-02 step 21 does, and add a check in the scenario notation that each payload is the complete owner type."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 29 (generators: [], scatters: [] in sources and in the RuntimePackage target); SCN-03-environment-synthesis-2.md steps 38 and 39 (same, and sources of step 39); SCN-05-autonomous-mcp-3.md step 19; completeness-check bullet added to the notation of SCN-01-creature-synthesis.md, SCN-02-interactive-vegetation.md, SCN-03-environment-synthesis.md, SCN-05-autonomous-mcp.md and SCN-06-cross-platform-notation.md"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R11-641
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-02-interactive-vegetation-3.md, reference-scenarios/SCN-03-environment-synthesis-2.md, frontend/application-shell/commands-queries.md, platforms/types.md]
+  description: "The export destination pick is specified three different ways. SCN-01 steps 31a and 32 (`SCN-01-creature-synthesis-2.md`) say `None (no command)` and `Effect::PickFile(FilePickRequest::PickDirectory { purpose: FilePurpose::ExportPackage })`, use the returned `FileToken` directly in `cmd:export.write`, and never issue a UI command. SCN-02 step 23 (`SCN-02-interactive-vegetation-3.md`) issues `cmd:ui.export_pick_destination` and stores the token in `pending_export`. SCN-03 step 42 (`SCN-03-environment-synthesis-2.md`) skips the UI command entirely. The owner text in `frontend/application-shell/commands-queries.md` section `cmd:ui.export_pick_destination` says that the picker answer 'arrives as a command and stores `destination`', and that the request is `FilePickRequest { purpose, request_id }`, a shape that `platforms/types.md` does not define (its `PickDirectory` variant has only `purpose`)."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Make SCN-01 step 31a and SCN-03 step 42 issue `cmd:ui.export_pick_destination` as SCN-02 step 23 does, with the picker answer carried by a command that stores `pending_export.destination`, and reconcile the `FilePickRequest` shape named in the UI owner text with the PLAT type (or state in PLAT that the request id is carried by the effect envelope)."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md steps 31a and 32 now issue cmd:ui.export_pick_destination, pending_export.destination is stored from Command::EffectResult, step 32 reads it, Cancelled clears pending_export; SCN-03-environment-synthesis-2.md step 42 split into (a) cmd:ui.export_pick_destination and (b) cmd:export.write with PickFile in the effects column. The FilePickRequest shape in the UI owner text is raised as DEF-UI-R11-970 and the PLAT statement as DEF-PLAT-R11-972"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R11-642
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-3.md, physics/commands.md]
+  description: "SCN-02 step 15 names `err:sim.limit_exceeded` as the refusal of `cmd:sim.init`: `err:sim.limit_exceeded` ... the heightfield or body count exceeds the sandbox limits`. The owner entry `### cmd:sim.init` in `physics/commands.md` (section 1) lists `err:physics.limit_exceeded` and no `err:sim.limit_exceeded`. The code `err:sim.limit_exceeded` belongs to `cmd:sim.step`, `cmd:sim.record_start` and the `sim` namespace of `cmd:sim.*` rows only, so an implementer who returns the owner's code fails the scenario row and one who returns the scenario's code violates the owner's error list."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Change the step 15 failure cell to `err:physics.limit_exceeded` (the code `cmd:sim.init` lists), or have PHY add `err:sim.limit_exceeded` to the `cmd:sim.init` Errors line with a definition; then re-check every failure cell of SCN-02 against the Errors line of its command."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-02-interactive-vegetation-3.md step 15 failure cell now err:physics.limit_exceeded, the code of cmd:sim.init in physics/commands.md. Every failure cell of SCN-02-interactive-vegetation-3.md was compared with the Errors line of its command by script: steps 21 and 22 list codes that appear in the continuation lines of the export owner Errors lists, and step 12 of SCN-02-interactive-vegetation.md uses the validation errors that cmd:generator.instance_set_params references; no other mismatch"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R11-643
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, environments/commands-scene.md]
+  description: "SCN-03 step 15 (`SCN-03-environment-synthesis.md`) gives the trigger volume of the hound with `\"owner\":{\"node\":\"the root node of ast_HOUND\"}`, a prose placeholder inside a JSON payload. Precondition 5 says only that the root node of `ast_HOUND` exists and is the `ColliderOwner::Node` of the trigger collider, and the fixed identifier table gives no id for that node. No row of steps 1 to 42 allocates it, and no query names it. The payload therefore cannot be built from the scenario, although the table states that the fixed identifiers are exact (\"Create commands allocate authored ids ... The table fixes the ids\")."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Fix the root node id of `ast_HOUND` in the identifier table of SCN-03 (with its allocation counter and the row that creates it), or add a row that creates the creature asset with its root node and reads the id from `cmd:asset.create`, and replace the prose with that literal id."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-03-environment-synthesis.md: new fixed identifier row hound root node nod_0000000000000G000000000006 (nod_HOUND_ROOT of domain/examples.md section 0.1, part of the starting state, not allocated by a step), precondition 5 names it, step 15 payload uses it as the ColliderOwner::Node literal; the library-id paragraph that split the identifier table was moved below the table"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R11-644
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/store-api.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/application-shell/types.md, platforms/requirements.md]
+  description: "The native store location is specified in two incompatible forms, and SCN-06 uses the form that the persistence owner forbids. `persistence/store-api.md` (the `StoreLocation` enum) defines `Native { token: FileToken }` and states that 'path text never enters the core'. `platforms/requirements.md` (INV-PLAT-005) states that handles and paths never reach core-visible values. `frontend/application-shell/menus-file-edit-view-image-layer-select.md` (section 8, the Native row) says `Native { path }` from the picker answer. SCN-06 step 8 sends `{\"native\":{\"path\":\"<work-n>/cross-platform-demo.eidovra\"}}` to `cmd:project.save_as`, step 9 and step 21 do the same for `cmd:project.open`, and step 21 states 'the command takes `Native { path }`'. The `StoreLocation` value that `cmd:project.open` and `cmd:project.save_as` must accept is therefore not determined."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Decide one form, which the persistence owner and INV-PLAT-005 require (`Native { token: FileToken }` with the token from the native picker), correct the menu section 8 row and SCN-06 steps 8 and 21 to that form, and state in SCN-06 which picker output produces the token."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md steps 8 and 21 now pass {\"native\":{\"token\":<T_SAVE>}} and {\"native\":{\"token\":<T_OPEN>}} with the FileRef of the picker answer named; SCN-06-cross-platform-notation.md defines T_SAVE and T_OPEN and the JSON example uses token; SCN-06-cross-platform-2.md row 21 of the traceability table. The menu section 8 row (Native { path }) is outside SCN and is raised as DEF-UI-R11-971"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R11-645
+  documents: [reference-scenarios/SCN-06-cross-platform.md, reference-scenarios/SCN-06-cross-platform-2.md]
+  description: "The expected result of SCN-06 contradicts the step table and the acceptance criteria. Expected result item 3 (`SCN-06-cross-platform.md`, section 'Expected result') says: 'CH_A (native, step 9), CH_B (browser, step 20) and CH_B (native, step 24) are equal, so the PNG encoding of the canonical sprite is bit-identical on both hosts.' Step 9 encodes the sprite after the first stroke only, and step 20 encodes it after the red stroke of step 16, so CH_A and CH_B are different values. Step 15 returns `CH_A` after the redo of the first stroke, step 25 returns `CH_A` after the undo and `CH_B` after the redo, and AC-SCN-604.1 (`SCN-06-cross-platform-2.md`) names `CH_A` at steps 9, 15 and 25 and `CH_B` at steps 20, 24 and 25. Read literally, the expected result asserts an equality that the scenario's own steps make false."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Rewrite expected result item 3 so that it equates each host's encoding with the same named hash: `CH_A` at steps 9 and 15, `CH_B` at steps 20 and 24, native and browser equal at each named step, and no equality between `CH_A` and `CH_B`."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md Expected result item 3 rewritten: CH_A at step 9 (native), step 15 (browser) and the undo of step 25; CH_B at step 20 (browser), step 24 (native) and the redo of step 25; native and browser equal for each named state; no equality between CH_A and CH_B"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R11-646
+  documents: [reference-scenarios/SCN-05-autonomous-mcp-2.md, reference-scenarios/SCN-05-autonomous-mcp.md, reference-scenarios/SCN-05-autonomous-mcp-3.md]
+  description: "The revision count stated for steps 4 to 9 does not follow from the step table. AC-SCN-501.2 (`SCN-05-autonomous-mcp-2.md`) says the revision count of `B` after step 9 is 'R0 plus the number of top-level commands of steps 4 to 9 that applied (one generator instance, one variation set, one materialization, three bindings: six revisions)'. The table applies more commands in that range: step 6a applies three `cmd:asset.create` and three `cmd:generator.instance_mount` (SCN-05-autonomous-mcp-3.md, row 6a), and step 9 applies three `cmd:image.create_derived_layer` as well as the three `cmd:render.binding_create` (row 9). The criterion's enumeration omits those six commands, so its stated count of six cannot be the count of 'top-level commands that applied' that the criterion defines. Step 9 also says `R1` is 'the head after this step', which the criterion's per-command count contradicts if each command is a revision."
+  severity: high
+  subsystem: SCN
+  required_resolution: "State the exact revision count after step 9 for the batch semantics chosen (one revision per batch item, or one revision per batch request), list every applied command in the enumeration (including the asset creates, mounts and derived layers), and align the definition of R1 with that count."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-05-autonomous-mcp-2.md AC-SCN-501.2 now states one revision per applied batch item (REQ-MCP-018, REQ-PER-030) and the count R0 plus 15 after step 9, listing steps 4, 5, 6, 6a and 9 command by command, and R0 plus 16 after step 15; SCN-05-autonomous-mcp-3.md step 9 defines R1 as the head after the fifteenth revision"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R11-647
+  documents: [reference-scenarios/SCN-05-autonomous-mcp-3.md, reference-scenarios/SCN-05-autonomous-mcp.md, rigging/commands.md, rigging/retarget-locomotion.md]
+  description: "SCN-05 step 13 passes a gait name where the query takes a gait value. Step 13 (`SCN-05-autonomous-mcp-3.md`, row 13) sends `{\"query\": \"pose.locomotion\", \"args\": {\"asset\": ..., \"node\": ..., \"gait\": \"walk-4\", \"step\": 0}}`. `rigging/commands.md` (`qry:pose.locomotion`) defines the parameters as `{ asset: Id<Asset>, node: Id<Node>, gait: GaitSpec, step: u64 }`, and `GaitSpec` is a struct with `preset`, `legs`, `cycle_steps`, `step_rate` and the other fields of `rigging/retarget-locomotion.md` section 3. The name `walk-4` is not defined in any owner document; it appears only in the two SCN-05 files, where P9 (`SCN-05-autonomous-mcp.md`) describes it as a `GaitSpec` value. The step 13 call therefore cannot be built from the owner's parameter type, and the `rest_offset` values that a `LegPhase` requires are not given in the scenario at all (they are 'computed by the harness')."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Replace `\"gait\": \"walk-4\"` in step 13 with the full `GaitSpec` value of P9 including every `LegPhase` with its `rest_offset` as a literal or as a named read (`qry:rig.evaluate` at `Pose::rest()`, as SCN-01 step 25 specifies), for both `pose.locomotion` calls of round 1."
+  raised_by: final-r11-scn
+  status: resolved
+  resolution_evidence: "SCN-05-autonomous-mcp-3.md step 13 sends the complete GaitSpec <GAIT_m> (all nine fields, four LegPhase entries with phase and named read rest_offset <RO_m_X> taken from the step 12 rig.evaluate result at Pose::rest()) in both pose.locomotion calls; SCN-05-autonomous-mcp.md P9 states that walk-4 is a label and never a parameter value"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-SCN-R9-630
+  status: resolved
+  resolution_evidence: "SCN-04-traditional-pixel-art.md step 1 already names ui:menu.file.new_project with no default chord (cmd:ui.modal_open { kind: NewProject }, then cmd:project.new); no step of SCN-04-traditional-pixel-art*.md names Mod+N for a project (grep over the three files); the menu row ui:menu.file.new_project in menus-file-edit-view-image-layer-select.md states no default chord"
+  resolved_by: fixer-r11-scn
+  reviewed_by: verify-r11-scn
+- id: DEF-UI-R11-970
+  documents: [frontend/application-shell/commands-queries.md, frontend/panels/export-settings.md, platforms/types.md]
+  description: "The owner text of cmd:ui.export_pick_destination and step 1 of the destination flow of export-settings.md give the effect as Effect::PickFile(FilePickRequest { purpose: export directory, request_id }), a shape that platforms/types.md does not define (FilePickRequest::PickDirectory { purpose } has no request_id and no struct form). The reference scenarios SCN-01 step 31a, SCN-02 step 23 and SCN-03 step 42 use Effect::PickFile(FilePickRequest::PickDirectory { purpose: FilePurpose::ExportPackage }) and the answer as Command::EffectResult carrying the request_id of the effect envelope."
+  severity: high
+  subsystem: UI
+  required_resolution: "Reword both places to Effect::PickFile(FilePickRequest::PickDirectory { purpose: FilePurpose::ExportPackage }) with the request_id carried by the effect envelope, and say that the answer arrives as Command::EffectResult (export-settings.md step 2) and not as a separate command."
+  raised_by: fixer-r11-scn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R11-971
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, persistence/store-api.md]
+  description: "Section 8 of the menus document, the Native row, says the StoreLocation set is Native { path } from the picker answer. persistence/store-api.md defines StoreLocation::Native { token: FileToken } and INV-PLAT-005 forbids path text in core-visible values. SCN-06 steps 8 and 21 now use Native { token }."
+  severity: high
+  subsystem: UI
+  required_resolution: "Change the Native row to Native { token } with the token of the FileRef of the picker answer (FilePickOutput::Saved or Opened)."
+  raised_by: fixer-r11-scn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R11-972
+  documents: [platforms/types.md]
+  description: "platforms/types.md does not say how the request id of a pick effect is carried. The UI owner text and the reference scenarios (SCN-01 step 31a, SCN-02 step 23, SCN-03 step 42) rely on a request id that pairs the Command::EffectResult answer with the cmd:ui.export_pick_destination request."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "State in the type:FilePickRequest section that the request id is carried by the effect envelope (ARCH Effect), not by FilePickRequest, and that the answer re-enters as Command::EffectResult with that id."
+  raised_by: fixer-r11-scn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

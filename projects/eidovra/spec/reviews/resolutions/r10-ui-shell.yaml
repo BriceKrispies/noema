@@ -1,0 +1,44 @@
+- id: DEF-UI-R9-645
+  status: open
+  resolution_evidence: "frontend/application-shell/view-models.md: type:PanelGesture gains ColourDrag, CurveDrag, TimelineKeyMove, TimelineRect, ColumnResize and RowDrag with payloads, plus ColourPart, CurveHandle and RowDrop; new section 6.1 gives the release command of each (the only dispatch) and the cancel rule; type:UiTransient gains column_widths for the committed column width; AC-UI-110.3 added to REQ-UI-110; frontend/application-shell/testing.md TEST-UI-036 now Verifies AC-UI-110.3 and replays the six variants."
+  resolved_by: conv-r10-ui-shell
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r10-ui-shell. (1) CurveDrag row of view-models.md section 6.1 says a tangent-handle drag snaps time to whole frames unless Alt is held, as numeric-and-curves.md section 3.3 states; section 3.3 says a tangent drag has snapping off, so the two contradict. (2) AC-UI-110.3 requires exactly 1 command per release for each of the six variants, but ColourDrag dispatches only when the colour changed, RowDrag only when drop is Some, and a no-op release of the others dispatches none; the criterion does not constrain the generated sequences, so it is not checkable as written. (3) The keyboard column resize (structure.md section 3.2, AC-UI-211.5, Shift+Left and Shift+Right by 8 pt) is a non-gesture change with no defined state or command; section 6.1 does not say whether it writes UiTransient.column_widths."
+- id: DEF-UI-R7-942
+  status: resolved
+  resolution_evidence: "components/index.md, controls.md and numeric-and-curves.md no longer place any gesture in UiTransient; they name UiState.interaction (PanelGesture::FieldScrub and the variants requested by DEF-UI-R9-645, now defined in frontend/application-shell/view-models.md section 6 and 6.1). The remaining wording that says a variant is requested of UI is raised for DS as DEF-DS-R10-616."
+  resolved_by: conv-r10-ui-shell
+  reviewed_by: confirm-r10-ui-shell
+- id: DEF-UI-R9-480
+  status: open
+  resolution_evidence: "frontend/application-shell/panel-registry-edit-controls.md new section 4 defines ui:control.viewport.override_gizmo_commit and ui:control.surface_inspector.override_entry_create (cmd:override.entry_add), ui:control.surface_inspector.override_entry_value (cmd:override.entry_set) and, for DEF-UI-R10-450, ui:control.viewport.override_pixel_target (cmd:override.pixel_paint), each with its command row; REQ-UI-148, AC-UI-148.1 and TEST-UI-169 extended to 16 controls. EDIT cites them: DEF-EDIT-R10-615."
+  resolved_by: conv-r10-ui-shell
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r10-ui-shell. The override_gizmo_commit row of panel-registry-edit-controls.md section 4 says the drag preview is a PanelGesture of UiState.interaction and that the release is the only dispatch. view-models.md section 6 defines no gizmo variant of PanelGesture, and the gizmo drag is a viewport drag, a Dragging state with a ManipulationKind in interactions/state-machines.md sections 1.2 and 1.3. The row must name that state, or add a gizmo variant to view-models.md section 6 and section 6.1 with its release command, so that an implementer does not have to choose."
+- id: DEF-UI-R9-690
+  status: resolved
+  resolution_evidence: "frontend/application-shell/types.md type:UiState declares nudge_burst: Option<(Timestamp, (i32, i32))>, nudge_due: Option<(i32, i32)>, pending_eval: OrdMap<Id<GeneratorInstance>, (ContentHash, Timestamp)> and eval_due: OrdMap<Id<GeneratorInstance>, ContentHash>, with defaults None or empty, session-only persistence and the R10.1 presentation note in the bullet list after the type."
+  resolved_by: conv-r10-ui-shell
+  reviewed_by: confirm-r10-ui-shell
+- id: DEF-EDIT-R10-615
+  documents: [editor/non-destructive/overrides-commands.md]
+  description: "The Surfaces fields of cmd:override.entry_add, cmd:override.entry_set and cmd:override.pixel_paint still say that no ui:control identifier exists. UI now defines them in frontend/application-shell/panel-registry-edit-controls.md section 4."
+  severity: medium
+  subsystem: EDIT
+  required_resolution: "Cite ui:control.viewport.override_gizmo_commit and ui:control.surface_inspector.override_entry_create in the Surfaces field of cmd:override.entry_add, ui:control.surface_inspector.override_entry_value in that of cmd:override.entry_set, and ui:control.viewport.override_pixel_target in that of cmd:override.pixel_paint, and remove the sentences that say no control exists."
+  raised_by: conv-r10-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DS-R10-616
+  documents: [frontend/components/controls.md, frontend/components/numeric-and-curves.md, frontend/components/structure.md, frontend/components/index.md]
+  description: "These files say that the colour-picker, curve, timeline and row or column drag PanelGesture variants are requested of UI (DEF-UI-R9-645). UI now defines ColourDrag, CurveDrag, TimelineKeyMove, TimelineRect, ColumnResize and RowDrag in frontend/application-shell/view-models.md sections 6 and 6.1; a column width is stored in UiTransient.column_widths, not through a command."
+  severity: medium
+  subsystem: DS
+  required_resolution: "Replace each 'requested by DEF-UI-R9-645' wording (controls.md section 8 Commit, numeric-and-curves.md sections 3.3 and 4.2, structure.md sections 2.5 and 3.2) by the variant name and the section 6.1 release command, and make the column-resize text say that release issues no command."
+  raised_by: conv-r10-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

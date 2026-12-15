@@ -1,0 +1,60 @@
+- id: DEF-SEC-R7-502
+  status: open
+  confirm_note: "Reopened. owner_of is internally contradictory for the project branch: the type:OwnerRef doc comment in persistence/target-resolution.md section 1 says the project branch is OwnerRef::Library, the brn row of the section 2 table says OwnerRef::Project, and AC-PER-130.1 says only 'the project branch's project' with no variant. Make the OwnerRef comment and AC-PER-130.1 match the table. The SEC call-site work stays with DEF-SEC-R10-556."
+  resolution_evidence: "persistence/target-resolution.md rewritten: type:AnyId, type:OwnerRef, type:OwnerIndex, type:OwnerIndexSet; owner_of_with(&ProjectState, &OwnerIndexSet, AnyId) -> Option<OwnerRef> and owner_of (builds the set from the state), project_of_with and project_of, project_of_library, with a table by identifier prefix and the lookup stated as a binary search over an explicit index set with cost bounds (section 2). The index is an explicit argument; no function reads DerivedStore (section 3), so each is a pure function of its explicit inputs (contracts section 2 rule 1). REQ-PER-130 with AC-PER-130.1 to AC-PER-130.4 (AC-PER-130.2 covers the unresolved identifier). persistence/_interfaces.md Provides row for SEC updated. The CI-SEC-11 evidence row and the call sites in security/capabilities.md section 4.3 step 2 are SEC's: raised as DEF-SEC-R10-556."
+  resolved_by: conv-r10-per
+  reviewed_by: ""
+- id: DEF-PER-R7-900
+  status: open
+  confirm_note: "Reopened for the same owner_of contradiction as DEF-SEC-R7-502: the type:OwnerRef comment says the project branch is OwnerRef::Library, the section 2 table says OwnerRef::Project, and AC-PER-130.1 names no variant for it. Fix the comment and AC-PER-130.1 to the table and re-confirm."
+  resolution_evidence: "persistence/target-resolution.md sections 1 and 2: owner_of, project_of and project_of_library defined with signatures over AnyId per rulings R13.3, the explicit OwnerIndexSet argument (owner_of_with, project_of_with) replacing the undeclared DerivedStore input, the library-entry rows, and REQ-PER-130 with AC-PER-130.1 to AC-PER-130.4 (unresolved identifier gives None, which SEC maps to an all-None target); TEST-PER-130 in persistence/tests.md now verifies AC-PER-130.1 to AC-PER-130.4. SEC evidence recording raised as DEF-SEC-R10-556."
+  resolved_by: conv-r10-per
+  reviewed_by: ""
+- id: DEF-PER-R9-600
+  status: resolved
+  resolution_evidence: "persistence/target-resolution.md section 2: project_of_library(&ProjectState, AnyId) -> Option<Id<Project>> for every library entry kind (pal, mat, brs, gen, crp, pat in Libraries and exp in Project::export_profiles), total (None for an identifier no project holds or a non-library kind), costed, used by the library rows of owner_of_with; REQ-PER-130 and AC-PER-130.1, AC-PER-130.2, AC-PER-130.4 count it; TEST-PER-130 names it; listed in persistence/_interfaces.md Provides row for SEC."
+  resolved_by: conv-r10-per
+  reviewed_by: confirm-r10-per
+- id: DEF-PER-R9-601
+  status: resolved
+  resolution_evidence: "persistence/library-scope.md section 1 rule 2 states the two cases in order (agent without the grant at project scope: err:permission.denied from authorization; agent that passes at project scope: err:branch.library_scope); REQ-PER-118 statement and AC-PER-118.1 count the two groups separately (2,500 sessions each); TEST-PER-123 in persistence/tests.md updated. The alignment of AC-MCP-027.3 is MCP's: raised as DEF-MCP-R10-557."
+  resolved_by: conv-r10-per
+  reviewed_by: confirm-r10-per
+- id: DEF-PER-R9-604
+  status: resolved
+  resolution_evidence: "#[user_authored] added on MigrationError::DecodeFailed.reason (migration.md, now a heading definition type:MigrationError), Revision.message (revisions-branches.md), CheckpointBody.message, RevisionCommand::Checkpoint message, BranchCommand::Merge message and CheckpointName.0 (commands-history-revision-branch.md), BranchName.0 (revisions-branches.md); new REQ-PER-132 and AC-PER-132.1 in persistence/import-export.md list the annotated fields; TEST-PER-132 in persistence/tests.md."
+  resolved_by: conv-r10-per
+  reviewed_by: confirm-r10-per
+- id: DEF-ARCH-R10-555
+  documents: [architecture/incremental-computation.md, architecture/state-model.md, persistence/target-resolution.md]
+  description: persistence/target-resolution.md section 3 has ARCH memoize the OwnerIndex of each project in DerivedStore under the content hash of the project and assemble an OwnerIndexSet (type:OwnerIndexSet, build_owner_index_set) that the authorization step passes to owner_of_with, project_of_with and project_of_library. DerivedKind in architecture/incremental-computation.md has no variant for it (the same is true of DATA's AssetLocator), and the authorization step of the transition has no stated step that obtains the set.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add a DerivedKind variant for the project owner index (and, if wanted, the AssetLocator), and state in transition.md or authz that the authorization step takes the OwnerIndexSet from DerivedStore, built with build_owner_index_set(state, previous), and passes it to owner_of_with and project_of_with.
+  raised_by: conv-r10-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R10-556
+  documents: [security/capabilities.md, security/_interfaces.md, persistence/target-resolution.md]
+  description: PER now defines owner_of(&ProjectState, AnyId) -> Option<OwnerRef>, owner_of_with, project_of(&ProjectState, AnyId) -> Option<Id<Project>>, project_of_with and project_of_library(&ProjectState, AnyId) (persistence/target-resolution.md section 2, REQ-PER-130, rulings R13.3). security/capabilities.md section 4.3 step 2 still calls owner_of(&ProjectState, id) -> Option<Id<Document>> and project_of(&ProjectState, document), and security/_interfaces.md CI-SEC-11 still lists project_of_library as open (DEF-PER-R9-600).
+  severity: medium
+  subsystem: SEC
+  required_resolution: Rewrite step 2 of capabilities.md section 4.3 to use the PER signatures (the OwnerRef variants give document and project directly; library entries use project_of_library; the index set is the argument of the _with forms), and record in the CI-SEC-11 rows of security/_interfaces.md that REQ-PER-130 and AC-PER-130.1 to AC-PER-130.4 are the evidence and that DEF-PER-R9-600 is resolved.
+  raised_by: conv-r10-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R10-557
+  documents: [mcp/agent-sessions.md, persistence/library-scope.md]
+  description: persistence/library-scope.md section 1 rule 2 and AC-PER-118.1 now distinguish an agent that holds the library command's grant at project scope (err:branch.library_scope) from an agent without it (err:permission.denied). The isolation rule (3) in mcp/agent-sessions.md and AC-MCP-027.3 state that every library command from an agent envelope returns err:branch.library_scope.
+  severity: medium
+  subsystem: MCP
+  required_resolution: State in the isolation rule and in AC-MCP-027.3 that the refusal is err:branch.library_scope for a session that holds the library command's grant at project scope and err:permission.denied otherwise, and count the two groups separately in the criterion, as AC-PER-118.1 does.
+  raised_by: conv-r10-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

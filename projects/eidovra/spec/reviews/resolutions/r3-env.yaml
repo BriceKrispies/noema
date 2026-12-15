@@ -1,0 +1,234 @@
+# Round-3 convergence resolutions for area ENV (author: conv-r3-env). Only the ENV convergence author writes this file.
+# reviewed_by is left empty: the reviewing label is filled by the reviewer, who must differ from resolved_by.
+
+- id: DEF-ENV-R1-002
+  status: resolved
+  resolution_evidence: |-
+    Bound fix, not a neighbourhood change. environments/scatter.md section 1 (Spacing, ExclusionRule) and section 5 bound
+    min_distance_m to [0.05, min(64, T)] and each exclusion radius to (0, min(64, T)] (ADR-0709). With radii at most T, a
+    point two tiles away is at least T away, so the one-tile neighbourhood of scatter.md section 4.6, REQ-ENV-044,
+    REQ-ENV-050, incremental.md section 5 (classes G, I) and the TileFinalInput key stay exact. environments/errors.md
+    section 5: err:scatter.invalid_range gives details max = min(64, T) (was the tile side); err:scatter.exclusion_invalid
+    is the exclusion code. environments/requirements-scatter.md AC-ENV-041.2 split by code (spacing: invalid_range with
+    max min(64, T); exclusion radius: exclusion_invalid), with the 128 m and 8 m examples (spacing 100 m refused with max 64,
+    spacing 64 m accepted, spacing 20 m refused at 8 m); tests.md verifies AC-ENV-041.2. decisions/ADR-0703.md consequence
+    states that the one-tile radius holds only under ADR-0709. The R2 residual (errors.md details max) is removed.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R1-601
+  status: open
+  resolution_evidence: |-
+    environments/performance.md rewritten as references only. Section 1 maps AC-PERF-025.2 (instance buffers) to WL-FOR-L,
+    which is what performance/memory.md AC-PERF-025.2 measures (90 000 objects); WL-FOR-M no longer carries it. Section 3
+    restates no PERF value (the ms, MiB and object figures are removed; each row names only its AC-PERF criterion and its
+    workload). Hardware and browser are PERF's (section 2, performance/hardware.md). ENV-only budgets (override_set,
+    bake_tile, terrain.set_heights, layer_plan, terrain.sample, biome.evaluate) stay requested under DEF-PERF-R2-612, which
+    is PERF's file and is not edited here.
+  resolved_by: conv-r3-env
+  reviewed_by: ""
+  confirm_note: "environments/performance.md section 3 and section 4 still say that no PERF criterion exists for the ENV-only quantities (cmd:scatter.override_set, cmd:scatter.bake_tile, cmd:terrain.set_heights, qry:scene.layer_plan, qry:terrain.sample, qry:biome.evaluate) and cite DEF-ENV-R2-612. PERF resolved DEF-PERF-R2-612 (resolutions/r3-perf.yaml) and added AC-PERF-053.1 to AC-PERF-053.4 in performance/budgets-scale.md section 9 (WL-FOR-M, HW-A). performance.md must cite those criteria and drop the no-criterion statements and the DEF-ENV-R2-612 reference. The AC-PERF-025.2 workload mapping (WL-FOR-L) is now correct."
+
+- id: DEF-ENV-R1-602
+  status: resolved
+  resolution_evidence: |-
+    environments/interaction-physics.md section 2 and 2.1: WindZone is converted by wind_field into PHY WindField (base
+    velocity, GustSpec with amplitude, frequency, spatial_scale, octaves, seed, bounds = Some(zone.bounds)); the sinusoidal
+    gust and wind_velocity are withdrawn, so PHY's value noise is the only gust model. environments/_interfaces.md Consumes
+    rows for ARCH (Seed, TimeUs) no longer list wind_velocity or a gust phase; the PHY row names WindField with bounds as
+    PHY's (physics/forces-fields.md section 2 and 4, REQ-PHY-063), which exists now.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R2-130
+  status: resolved
+  resolution_evidence: |-
+    environments/_interfaces.md section "Reference rows (DATA references.md, final ids)": R27 to R37 cited by final id, with
+    the former R-ENV-1 to R-ENV-8 as aliases only; R30 withdrawn; R36 for scatter member keys (DerivationRoot::ScatterRule)
+    and R37 for RenderSource::Scene. environments/model-scene.md section 3: overrides keyed by DerivationKey whose root is
+    DerivationRoot::ScatterRule (R36), ObjectContent rows R27 and R28, override content row R35, AssetRef resolved through
+    the derived AssetLocator (ADR-0210; asset_index no longer named). environments/model-terrain-biome.md section 1:
+    TerrainSource::Generated instance is R34, layer material is R29. environments/scatter.md section 1: member assets R33,
+    generated members R27, biomes R32. environments/depth-render.md section 5.4: scene field of RenderSource is R37.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R2-131
+  status: resolved
+  resolution_evidence: |-
+    Chosen option: rulings-r1 R9.1 (lights are scene objects), recorded in decisions/ADR-0717.md (new). environments/model-scene.md
+    section 1 table and section 3: Scene has no lights field; SceneObject carries kind: SceneObjectKind (Placement(ObjectContent)
+    or Light(LightSpec)); section 3.x defines SceneObjectKind, LightSpec and LightKind. environments/commands-scene.md: cmd:scene.set_lights
+    removed, SceneObjectValue.kind, light_invalid and the MAX_SCENE_LIGHTS limit on object commands, class rule for lights.
+    environments/errors.md section 2: err:scene.light_duplicate replaced by err:scene.light_invalid; section 1 EnvCode updated.
+    environments/limits.md section 1: MAX_SCENE_LIGHTS counts light objects. environments/depth-render.md section 4 and edge table.
+    environments/requirements-depth-render.md REQ-ENV-090 and AC-ENV-090.1; environments/requirements-model.md INV-ENV-004;
+    environments/tests.md TEST-ENV-058; environments/incremental.md section 5 class B and section 6 table; environments/spatial-lod.md
+    section 1.1 (light has no bounds). The REN code light.not_found is no longer returned.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R2-220
+  status: resolved
+  resolution_evidence: |-
+    environments/requirements-model.md new REQ-ENV-014 (unmatched vine anchor: resolve_anchor returns EnvError::AnchorNotFound,
+    the vine grammar does not run, the generator reports err:grm.anchor_unresolved with anchor_key) with AC-ENV-014.1 (unmatched
+    key or ordinal, property, exact) and AC-ENV-014.2 (matched part without attachment point, and empty Polyline: AnchorNotFound;
+    Polyline with points or Point: attachment point, exact). environments/tests.md TEST-ENV-110 verifies both. environments/errors.md
+    section 6 maps AnchorNotFound to the GRM code (flora-env/01-common-model.md error table). environments/model-scene.md section 8
+    cites REQ-ENV-014. The grammar-side statement is raised as DEF-GRM-R3-462.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R2-310
+  status: resolved
+  resolution_evidence: |-
+    ENV publishes the render-source vocabulary: environments/depth-render.md section 5 (type:BandSelection, type:BandSelectionSet
+    with All and One, RenderSource::Scene with bands); environments/spatial-lod.md section 3 (fn view_slab, the view slab of the
+    instance cull). The key light is not a cmd:light reference any more: environments/ names no cmd:light.* command (depth-render
+    section 4 cites ArtDirection.light, ADR-0417). Light objects are SceneObjectKind::Light, never gathered (model-scene section 3.x).
+    The naming mismatch in rendering/pipeline.md section 2 (it writes BandSelection::All, where ENV's All is BandSelectionSet::All)
+    is REN's and is raised as DEF-REN-R3-460.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R2-344
+  status: resolved
+  resolution_evidence: |-
+    decisions/ADR-0718.md (new): feature admission is applied to emitted scatter placements at zoom 1, in the final stage only.
+    environments/scatter.md section 1 (Member::footprint_m), section 4 (art direction input of scatter_tile), section 4.7 (feature
+    admission step: feature_admitted(member.footprint_m, art.pixels_per_metre, &art.detail), no zoom parameter; a refused
+    placement is not emitted; A and F do not depend on the art direction), section 3 (TileRuleResult placements), section 5
+    (members_invalid covers footprint_m), section 6.2 (orphan on emitted placements). environments/requirements-scatter.md REQ-ENV-051
+    and AC-ENV-051.4. environments/incremental.md section 5 class F (footprint_m is final stage) and class J (pixels_per_metre or
+    detail: final_tiles only). environments/requirements-incremental.md REQ-ENV-069 and AC-ENV-069.1 restated. environments/_interfaces.md
+    ART consumes row feature_admitted and contract issue 5. environments/tests.md TEST-ENV-111 verifies AC-ENV-051.4 and cites
+    TEST-ART-023 for the predicate.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R2-550
+  status: open
+  resolution_evidence: |-
+    environments/interaction-physics.md section 3: the terrain collider is ColliderShape::Heightfield { nx: hf.nx, nz: hf.nz,
+    cell_m: hf.cell_m, heights: hf.heights } from the HeightField of model-terrain-biome section 1, with world translation
+    (origin.x, 0, origin.y); nx and nz are sample counts, so no conversion from a size is needed. A grid with nx · nz above PHY's
+    MAX_HEIGHTFIELD_CELLS has no terrain collider in v1 (cited, not redefined; environments/limits.md section 5 row). Section 6
+    table names ColliderShape::Heightfield. environments/_interfaces.md PHY row (line for the heightfield) uses the PHY names.
+  resolved_by: conv-r3-env
+  reviewed_by: ""
+  confirm_note: "The names and the sample-count mapping are now correct, but a valid terrain still cannot yield a buildable collider. environments/model-terrain-biome.md HeightField allows cell_m in [0.25, 64.0], while physics/colliders.md section 1 limits ColliderShape::Heightfield cell_m to [0.01, 10]. environments/interaction-physics.md section 3 states that every terrain provides one heightfield collider and says nothing about cell_m above 10 m, so such a terrain makes PHY refuse the collider with err:physics.collider_invalid_shape. ENV must state the rule (for example no terrain collider above 10 m cell size, or a narrower cell_m range for terrains) and cite it."
+
+- id: DEF-ENV-R2-551
+  status: resolved
+  resolution_evidence: |-
+    environments/limits.md section 5: MAX_TRIGGER_HULL_VERTICES = 32 cites physics/sim-state.md section 8 MAX_CONVEX_HULL_VERTICES as
+    the authority (value kept at 32). environments/interaction-physics.md section 1 cites the same constant.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R3-120
+  status: resolved
+  resolution_evidence: |-
+    environments/_interfaces.md contract issue 1: now states that ENV behaviour depends on JobKind::ScatterTile and
+    JobKind::TerrainBuild (every scatter result, every scatter query and err:scatter.candidate_budget_exceeded), citing
+    architecture/effects-jobs.md section 3.2 and rulings-r1 R2.7. ADR-0142 is not cited because it concerns another kind.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R3-121
+  status: resolved
+  resolution_evidence: |-
+    Confirmed: environments/model-scene.md section 3.x defines SceneObjectKind::Light (with LightSpec); Scene has no lights field
+    and the Document has no lights table (rulings-r1 R9.1, decisions/ADR-0717.md, decisions/ADR-0138.md). The raised file name
+    environments/scene.md does not exist; the definitions are in model-scene.md.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R3-140
+  status: resolved
+  resolution_evidence: |-
+    Same change as DEF-ENV-R2-131: environments/model-scene.md section 3 removes Scene::lights; section 3.x defines
+    SceneObjectKind::Light; depth-render.md section 4 expresses light placement through SceneObjectKind::Light; the R-ENV-4
+    row of environments/_interfaces.md is withdrawn (R30 withdrawn, rulings-r1 R9.1).
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R3-141
+  status: resolved
+  resolution_evidence: |-
+    environments/canonical-fixture.md (new): the complete JSON values of Climate, SceneAtmosphere, LayerPartition, ChunkConfig and
+    LodPolicy for scn_0000000000000G00000000000J (section 2), and of Terrain for ter_0000000000000G00000000000H with an authored
+    3 x 3 HeightField (section 3), checked against the limits; the layer-0 material id mat_0000000000000G00000000000P (section 4,
+    counter 22) and the reference rows used (section 5). The example in domain/examples.md section 4.1 still uses the field name
+    content and has no row for that material: raised as DEF-DOM-R3-461.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R3-265
+  status: resolved
+  resolution_evidence: |-
+    environments/model-scene.md section 3 (object_order bullets): light objects are in object_order and are never drawn; scatter
+    members are not in object_order and are ordered by member key within their band; ties between a member and an authored object,
+    or between two members, are decided by the winner rule on the keys (spatial-lod section 5.2). environments/model-scene.md
+    section 3.x: SceneObjectKind::Light objects carry no geometry and are never gathered by a render source. The tie input REN
+    requests is the object's position in object_order (spatial-lod section 5.2, ADR-0716).
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-ENV-R3-420
+  status: resolved
+  resolution_evidence: |-
+    environments/interaction-physics.md section 2.1: wind_field sets bounds = Some(zone.bounds); the membership rule is PHY's
+    inclusive rule (physics/forces-fields.md section 4, REQ-PHY-063), so a body whose position lies in the box receives the wind.
+    environments/_interfaces.md PHY row names WindField with its bounds member as PHY's, which exists.
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+
+- id: DEF-REN-R3-460
+  documents: [rendering/pipeline.md, environments/depth-render.md]
+  description: rendering/pipeline.md section 2 (RenderSource::Scene) writes bands as BandSelection and says BandSelection::All selects every object. ENV's selection enum is BandSelectionSet { All, One(BandSelection) } (environments/depth-render.md section 5.4, contract issue 2 in environments/_interfaces.md); BandSelection is the single-band value. The names disagree, so a render request built from the REN text cannot be typed against ENV.
+  severity: medium
+  subsystem: REN
+  required_resolution: Use BandSelectionSet in the RenderSource::Scene field of rendering/pipeline.md section 2, and state that the All variant is BandSelectionSet::All (flattened render, no parallax, no band haze, ADR-0711); keep BandSelection for one band. Update the section 8 error wording accordingly.
+  raised_by: conv-r3-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DOM-R3-461
+  documents: [domain/examples.md, environments/canonical-fixture.md, environments/model-scene.md]
+  description: 'domain/examples.md section 4.1 gives the forest scene object with the field content. After ADR-0717 a SceneObject has kind: SceneObjectKind (Placement(ObjectContent) for placements), so the example does not decode under deny_unknown_fields. Section 4.3 still says the ENV values are to be supplied, and section 0.1 has no row for the layer-0 material mat_0000000000000G00000000000P (counter 22) that environments/canonical-fixture.md section 4 names for the terrain.'
+  severity: high
+  subsystem: DOM
+  required_resolution: In section 4.1 replace content with kind as SceneObjectKind::Placement(ObjectContent) in its JSON form, citing environments/model-scene.md section 3.x. In section 4.3 cite environments/canonical-fixture.md for the JSON of Climate, SceneAtmosphere, LayerPartition, ChunkConfig, LodPolicy and Terrain, and copy those values or reference them unchanged. Add the row mat_0000000000000G00000000000P (counter 22, project library material, layer 0 of ter_0000000000000G00000000000H) to the table of section 0.1.
+  raised_by: conv-r3-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-GRM-R3-462
+  documents: [synthesis/grammars/flora-env/04-roots-vines-rocks.md, environments/model-scene.md]
+  description: flora-env 04 section 2.3 says ENV's resolve_anchor returns err:grm.anchor_unresolved. ENV's resolve_anchor returns EnvError::AnchorNotFound, and the generator that runs the vine maps it to err:grm.anchor_unresolved with anchor_key (environments/model-scene.md section 8, REQ-ENV-014). The two statements name a different reporter.
+  severity: medium
+  subsystem: GRM
+  required_resolution: In flora-env 04 section 2.3 state that the generator reports err:grm.anchor_unresolved with anchor_key when ENV's resolve_anchor returns AnchorNotFound, and that no vine is generated. The grammar keeps only the non-finite check (err:grm.nonfinite_value).
+  raised_by: conv-r3-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R3-463
+  documents: [frontend/panels/scene-hierarchy.md, environments/commands-scene.md]
+  description: frontend/panels/scene-hierarchy.md section 2 (Scene settings group) names cmd:scene.set_lights, which the ENV convergence withdrew (rulings-r1 R9.1, decisions/ADR-0717.md). The validator reports the reference as undefined. Lights are scene objects of kind SceneObjectKind::Light, added and edited by the scene object commands.
+  severity: high
+  subsystem: UI
+  required_resolution: Remove cmd:scene.set_lights from the Scene settings group row. Name the light objects as scene objects (cmd:scene.object_add with SceneObjectKind::Light, cmd:scene.object_update, cmd:scene.object_delete) and the selection of all light objects as SelectionScope::AllLights (ADR-0138). The validator must then report no error for the file.
+  raised_by: conv-r3-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

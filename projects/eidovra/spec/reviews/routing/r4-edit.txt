@@ -1,0 +1,51 @@
+Round-4 convergence work list for 'edit' (area EDIT; files editor/non-destructive/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (6), most severe first
+- DEF-SCN-R3-879 [high] docs=['reference-scenarios/SCN-01-creature-synthesis-2.md', 'reference-scenarios/SCN-01-creature-synthesis-3.md', 'synthesis/grammars/fauna/05-mammal-families.md', 'editor/non-destructive/reconciliation.md']: Step 17 says the regenerated segments are 'the new set of 05 section 3.2 keys for Hoof feet'. The section 3.2 keys are the same for Paw and Hoof: foot_kind changes the extremity, and the key trunk.leg_hind.shin.foot does not change. Step 16 changes only body_length_m and foot_kind, so no segment key is removed, and the step 18 expected list cannot be derived from the text. If the list is empty, steps 19 and 20 are vacuous and AC-SCN-105.1 and AC-SCN-105.2 pass without testing reconciliation, so REQ-SCN-105 is untested. || REQUIRED: Correct step 17. Then either name the colour entries whose anchor or surface PartId disappears under Hoof, with the PartId lineage rule that removes them and the expected ConflictKind, or change step 16 to a regeneration that removes an anchor the painted part refers to (for example a family change that drops a part), and state the expected list of step 18.
+- DEF-EDIT-R3-120 [medium] docs=['editor/non-destructive/_interfaces.md', 'editor/non-destructive/reconciliation.md']: EDIT's ARCH-1 asks for a post-transition hook without naming it. ARCH defines it as the registry step edit.reconcile (transition.md §2.5, ADR-0127), which runs in DryRun and Execute and is replayed. || REQUIRED: Name edit.reconcile in ARCH-1 of editor/non-destructive/_interfaces.md and state that reconciliation runs as that step inside the command's transition.
+- DEF-EDIT-R3-220 [medium] docs=['editor/non-destructive/bake.md', 'geometry/vectors-transform.md']: bake.md section 4.1 states that Affine3::decompose_exact returns None when no Transform reproduces M exactly. GEO's procedure (REQ-GEO-007, algorithm under type:Affine3) is a bounded candidate search computed by rounding, so it can return None for a matrix that some Transform does reproduce. The storage rule stays exact (the bake then writes Affine), but the stated meaning of None is stronger than the function guarantees. || REQUIRED: In section 4.1 define None as the procedure of REQ-GEO-007 finding no reproducing Transform, and state that the bake then stores NodeTransform::Affine so that the result stays exact; or cite a stronger GEO criterion once one exists.
+- DEF-EDIT-R3-240 [medium] docs=['editor/non-destructive/errors.md']: The row of err:override.palette_remap_invalid in editor/non-destructive/errors.md names 'the ART palette commands' as the callers of remap_pixel_payloads. ADR-0516 and editor/non-destructive/_interfaces.md (row RAS-2) name the RAS cmd:palette.* commands that return a PaletteIndexMap, and raster/palette.md section 8.4 now says so. The errors catalogue therefore names the wrong owner of the call. || REQUIRED: Change the caller cell of the err:override.palette_remap_invalid row in editor/non-destructive/errors.md to the RAS cmd:palette.* commands that return a PaletteIndexMap (add, remove, move, resize, sort, import; raster/palette.md section 8.4, RAS-2), and keep the trigger and details cells.
+- DEF-EDIT-R3-260 [medium] docs=['editor/non-destructive/_interfaces.md', 'rendering/camera.md']: REN answered REN-1, REN-2 and REN-3 (rendering/camera.md sections 5 and 5.3, rendering/pipeline.md section 2 RenderRequest.overrides, rendering/composition.md sections 2.3 and 2.5), but EDIT's _interfaces.md rows REN-1 to REN-3 still read as cross-area needs. Also, model.md section 9.1 names only asset, pose and clip identities of RenderSource for view_hash; REN's RenderSource::Scene carries scene id and band selection, which EDIT does not state as part of or outside the view identity. || REQUIRED: Record REN-1, REN-2 and REN-3 as satisfied by identifier in editor/non-destructive/_interfaces.md (REN-1: camera.md section 5 detached_frames; REN-2: pipeline.md RenderRequest.overrides; REN-3: camera.md section 5.3 inputs of view_hash, ViewState fields view_width, view_height, frame_count supplied by REN). State in model.md section 9.1 whether a Scene source's scene id and bands are in view_hash, and align reconciliation.md section 2.
+- DEF-SCN-R3-890 [medium] docs=['reference-scenarios/SCN-01-creature-synthesis.md', 'editor/non-destructive/model.md']: Step 14 uses placeholders where values are needed: '<trunk part>' and '<derived id of trunk>' in the first entry. The second entry gives a node id but no part, although EditAnchor::Surface requires part: PartId (model.md section 6). Step 9 does not list the derived node ids among its outputs, yet step 14's failure text says to take the id from step 9. The scenario convention states that payloads carry concrete values. || REQUIRED: State the PartId values for the trunk and the hind right foot, and the derived node ids, with the query that returns them and the step that reads them. [R3: Step 15 of SCN-02-interactive-vegetation-3.md still says the trees and the bush are particle chains and bodies, which contradicts the derivation in the same file (bodies = 1, the character only; tree and bush are beam chains). Correct the sentence to match the derivation.]
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel-editor/structure/errors.md:133, editor/pixel-editor/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

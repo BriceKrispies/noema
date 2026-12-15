@@ -1,0 +1,50 @@
+id: layer-hierarchy-panel
+title: Add a layer, lock the first layer row, and duplicate the selected layer from the timeline, the pixel editor's layer list (ADR-1648)
+primary: [cap:ui.panel.layer-hierarchy]
+also: []
+driver: intent
+needs: ["@timeline/toolbar/new-layer", "@timeline/layer[1]/lock", "@timeline/toolbar/duplicate-layer"]
+screen: 1920x1080
+seed: 132
+start: startup
+unrun: true
+requires_host: [view-dump]
+intent: |
+  click @timeline/toolbar/new-layer
+  click @timeline/layer[1]/lock
+  click @timeline/toolbar/duplicate-layer
+checks:
+  - id: plus-adds-layer
+    kind: view
+    proves: [cap:ui.panel.layer-hierarchy]
+    because: New layer creates a layer above the selection, so the timeline draws a second row, whose eye button carries id 40002
+    assert:
+      - exists: "@timeline/layer[2]/eye"
+  - id: new-layer-controls-enabled
+    kind: view
+    proves: [cap:ui.panel.layer-hierarchy]
+    because: the eye and lock controls of every layer row (the first, the one added by New layer and the one added by Duplicate) are enabled, since eye and lock apply to every layer
+    assert:
+      - enabled: 40000
+      - enabled: 40001
+      - enabled: 40002
+      - enabled: 40003
+      - enabled: 40004
+      - enabled: 40005
+  - id: lock-control-sends-lock
+    kind: view
+    proves: [cap:ui.panel.layer-hierarchy]
+    because: clicking the lock control of the first row locks that layer, so the lock button of row 0 (id 40001) is shown selected
+    assert:
+      - selected: "@timeline/layer[1]/lock"
+  - id: duplicate-adds-row
+    kind: view
+    proves: [cap:ui.panel.layer-hierarchy]
+    because: Duplicate copies the selected layer, so the sprite has three layers and the third row's eye carries id 40004
+    assert:
+      - exists: "@timeline/layer[3]/eye"
+mutants:
+  - {id: no-gesture, delete: [1, 2, 3], fails: [plus-adds-layer, new-layer-controls-enabled, lock-control-sends-lock, duplicate-adds-row]}
+  - {id: no-plus, delete: [1, 3], fails: [plus-adds-layer, new-layer-controls-enabled]}
+  - {id: no-lock, delete: [2], fails: [lock-control-sends-lock]}
+  - {id: no-dup, delete: [3], fails: [duplicate-adds-row]}

@@ -1,0 +1,30 @@
+- id: DEF-PRD-R11-620
+  documents: [requirements/product-rig-physics-anim.md, physics/requirements-convergence.md]
+  description: |-
+    AC-PRD-051.1 (requirements/product-rig-physics-anim.md, REQ-PRD-051) states the compiled counts of both chain kinds as unconditional: "For the `BeamChain` and `ParticleChain` kinds, the compiled counts are those of REQ-PHY-066 (AC-PHY-066.1): for `n` particles, `n - 1` `Distance` constraints, `max(0, n - 2)` `Bending` constraints, and one `Anchor` when the root is `Pinned`." TEST-PRD-056 (requirements/tests-prd-features.md) repeats the same rule. AC-PHY-066.1 (physics/requirements-convergence.md, REQ-PHY-066) does not state it that way for ParticleChain: "A built `ParticleChain` has `n` particles, `n - 1` `Distance` constraints, `max(0, n - 2)` `Bending` constraints if `bending_compliance` is `Some` and none otherwise". For a ParticleChain with bending_compliance None, the PRD requires max(0, n - 2) Bending constraints and the PHY criterion requires none. The PRD criterion cites the PHY criterion it contradicts, so the two cannot both pass.
+  severity: high
+  subsystem: PRD
+  failure_scenario: |-
+    An implementer builds a ParticleChain with n = 5 particles, root Free and bending_compliance None. Per AC-PHY-066.1 it compiles to 4 Distance and 0 Bending constraints. Per AC-PRD-051.1 and TEST-PRD-056 it must compile to 4 Distance and 3 Bending constraints. The implementation passes one acceptance test and fails the other, and nothing in the specification says which one wins.
+  required_resolution: |-
+    Make AC-PRD-051.1 and TEST-PRD-056 state the ParticleChain rule exactly as AC-PHY-066.1 does: Bending constraints are max(0, n - 2) when bending_compliance is Some and none otherwise, with the BeamChain rule unchanged. Alternatively, if the unconditional count is intended, amend AC-PHY-066.1 and REQ-PHY-066 instead. Either way, name the one authoritative rule in both places.
+  raised_by: final-r11-prd
+  status: resolved
+  resolution_evidence: "Changed requirements/product-rig-physics-anim.md AC-PRD-051.1 Criterion and requirements/tests-prd-features.md TEST-PRD-056 Method. Both now name AC-PHY-066.1 as the single authoritative count rule and restate it exactly: BeamChain gives max(0, n - 2) Bending constraints; ParticleChain gives max(0, n - 2) Bending constraints when bending_compliance is Some and none when it is None, with n - 1 Distance and one Anchor when Pinned in both kinds. The PHY criterion is unchanged, so no physics/ file was edited."
+  resolved_by: fixer-r11-prd
+  reviewed_by: verify-r11-prd
+- id: DEF-PRD-R11-621
+  documents: [requirements/product-rig-physics-anim.md, requirements/tests-prd-features.md, rigging/ik.md]
+  description: |-
+    AC-PRD-050.1 (requirements/product-rig-physics-anim.md, REQ-PRD-050) has Verification "numerical" and Class "exact", and its Criterion reads: "The two-bone solver places the end effector exactly on the target for every reachable fixture target". TEST-PRD-055 (requirements/tests-prd-features.md) checks the same criterion with a different rule: "The two-bone solver must place the end effector on the target for every reachable fixture target, within the tolerance stated by its requirement." The tolerance is not in AC-PRD-050.1, and identifiers.md section 4 requires that an approximate criterion state its tolerance in the Criterion. The IK document uses a tolerance for the same property: rigging/ik.md defines `RIG_IK_DEFAULT_TOLERANCE` (1e-7 m), and its result has `reached: bool` with the note "error <= tolerance of the chain". So "exactly" and "within the tolerance" give two different pass conditions for the same fixture. An implementer cannot tell whether an equality check or a tolerance check is required.
+  severity: high
+  subsystem: PRD
+  failure_scenario: |-
+    A reachable two-bone fixture target is solved with an end-effector error of 3e-12 m. An equality check under AC-PRD-050.1 (Class exact) fails it. The tolerance check under TEST-PRD-055 passes it, and that is the rule rigging/ik.md's reached flag uses. The two acceptance tests give opposite verdicts on the same output.
+  required_resolution: |-
+    Choose one pass condition for AC-PRD-050.1. If the criterion is a tolerance check, change its Class to approximate and state the tolerance in the Criterion, using the RIG_IK_DEFAULT_TOLERANCE value or the RIG requirement's bound, and align TEST-PRD-055 with it. If the criterion is exact, state the equality condition and have REQ-RIG-020 match it. In either case, the IK document and the PRD criterion must agree on one bound.
+  raised_by: final-r11-prd
+  status: resolved
+  resolution_evidence: "Changed requirements/product-rig-physics-anim.md: AC-PRD-050.1 is now the IK criterion alone, with Class approximate and the tolerance 1e-9 m (RIG_EPS_FRAME) stated in its Criterion, matching AC-RIG-020.1 (b) in rigging/ik.md (the reached flag is then also required true). The skinning clause was split out as new AC-PRD-050.2 (Class exact, bit-for-bit equality against AC-RIG-030.1 and AC-RIG-030.2 in rigging/skinning.md). Changed requirements/tests-prd-features.md: TEST-PRD-055 heading retitled, Verifies now AC-PRD-050.1, AC-PRD-050.2, and its Method states the 1e-9 m check and the bit-for-bit skinning check. The IK bound used is RIG_EPS_FRAME; RIG_IK_DEFAULT_TOLERANCE governs only the reached flag and is not the PRD pass condition. rigging/ik.md was not edited."
+  resolved_by: fixer-r11-prd
+  reviewed_by: verify-r11-prd

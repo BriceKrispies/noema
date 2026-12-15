@@ -1,0 +1,190 @@
+- id: DEF-UI-R1-002
+  status: resolved
+  resolution_evidence: "frontend/panels/art-direction.md: the Pixels per metre row of the controls table and REQ-UI-421 / AC-UI-421.1 now use ART's range [1.0, 256.0] (ADR-0423) and name cmd:artdir.set_pixels_per_metre; the field pre-checks the range with err:panel.invalid_number, and the command's refusals are ART's err:artdir.field_out_of_range (path pixels_per_metre) and err:artdir.non_finite. err:artdir.invalid_scale is no longer named in any panel file. The same name stays in frontend/workspaces/_interfaces.md and frontend/workspaces/art-direction.md (section 7.2, UI-752), which this area may not edit; raised as DEF-UI-R2-914."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-301
+  status: open
+  resolution_evidence: "frontend/panels/common.md: section 5.4 names the fifteen kinds that may have a local selection (the only permitted local set) and states the blocking prerequisite (each kind must become a SelectionTarget variant before its panel is complete, option (b) of this deficiency); section 5.5 now defines type:LocalSelection, type:LocalKind and type:LocalTarget under headings with Owner UI and a rust block, and section 6 defines type:LocalAction the same way, so specval resolves the four names; section 5 rules 1, 3, 4 and REQ-UI-308 / INV-UI-301 cite section 5.4 as the only exception; the right-click rule for local-only kinds is section 5.5 rule 4 and section 6. The variant request is frontend/panels/_interfaces.md CR-2, addressed to the UI selection owner and raised as DEF-UI-R2-912. Local selection is governed by ADR-0986 (which supersedes the local-highlight clause of ADR-0961)."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: ""
+  confirm_note: "Not confirmed. The 5.4 table (common.md) and CR-2 (_interfaces.md) say Frame, Cel, Body and IkChain are absent from SelectionTarget, but frontend/interactions/selection-commands.md section 1 already defines SelectionTarget::Frame, Cel, Body and Chain. ADR-0986 limits the local selection to kinds outside SelectionTarget and rulings-r1 R4.4 requires Frame and Cel in it, so animation-timeline.md, frame-cel-management.md, physics-parameters.md (Body) and ik-targets.md (IkChain) must use selection.items for those kinds, and 5.4 and CR-2 must drop them. physics-parameters.md also names collider rows as a local selection, but 5.4 has no Collider kind although SelectionTarget already has Collider. The CellRef id type of Cel also differs from SelectionTarget::Cel { layer, frame }."
+- id: DEF-UI-R1-302
+  status: resolved
+  resolution_evidence: "frontend/panels/_interfaces.md CR-3 now names only cmd:selection.set with the Replace, Toggle and Add modes, plus cmd:selection.clear, cmd:selection.select_all, cmd:selection.remove_missing and qry:selection.get, and states that the panels have no separate toggle or range verb; the toggle and range identifiers are no longer written in backticks anywhere in frontend/panels/. frontend/panels/common.md section 5 rule 2 and scene-hierarchy.md Selection use the same mapping (plain click Replace, Ctrl-click Toggle, Shift-click Add of the range)."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-309
+  status: resolved
+  resolution_evidence: "frontend/panels/scene-hierarchy.md: the Controls section states that object edits replace the whole SceneObjectValue read through qry:scene.objects (not the effective qry:scene.inspect_object, which would bake in overrides and grounding); the Eye and Name rows send cmd:scene.object_update with value = the authored value with the one field replaced; the drag and Alt+Up / Alt+Down rows send cmd:scene.object_move { object, index }, which environments/commands-scene.md defines with Scene::object_order (the earlier order field on SceneObjectValue is not used); REQ-UI-332 and AC-UI-332.1 restated to match. frontend/panels/transform-inspector.md (Data source, Controls rows for translation, rotation, scale and reset, and the paragraph after the controls) and frontend/panels/properties-inspector.md (Controls) use the same whole-value rule. frontend/panels/_interfaces.md C-26 now names ENV's cmd:scene.object_move and records that cmd:scene.object_add takes no index, so a drop is add then move."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-312
+  status: resolved
+  resolution_evidence: "frontend/panels/performance-profiling.md: the sampler-stopped state is a function of the Tick time (REQ-UI-444, AC-UI-444.1 and AC-UI-444.2: last_tick minus last_sample against SAMPLER_STALE_MS, with last_sample from the boundary-status channel, DEF-ARCH-R1-300); render.pass_timings is now defined by REN (rendering/commands.md); cmd:ui.sampler_pause {paused: bool} is the only write of the Pause control. The Jobs list is a top-level panel (ui:panel.jobs, section 'ui:panel.jobs' of performance-profiling.md), so the performance panel has no tabs. Still open and raised: qry:perf.frames is undefined (DEF-PERF-R2-910); cmd:ui.sampler_pause must be defined and added to ADR-0967's write list by the UI shell (DEF-UI-R2-911), because ADR-0967 is outside this area's writable files."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-314
+  status: resolved
+  resolution_evidence: "frontend/panels/_interfaces.md CR-1 names the PER definitions the panels use: cmd:branch.fast_forward (payload with expected_head), cmd:branch.delete, cmd:history.goto and the rest of C-18, and states that CR-1 is satisfied by them with no request open; the earlier names are no longer written in backticks. frontend/panels/agent-changes.md (Accept and Reject rows) uses cmd:branch.fast_forward and cmd:branch.delete; frontend/panels/revision-history.md uses cmd:history.goto throughout. No 'not yet defined' statement remains in frontend/panels/."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-332
+  status: resolved
+  resolution_evidence: "frontend/panels/properties-inspector.md: the Nothing selected row names cmd:document.rename { document, name } and cmd:document.set_kind { document, kind } (PER) for the Document sheet fields, and reads the active sprite's dimensions through qry:sprite.info (ASE, editor/pixel-editor/structure/sprite.md) instead of the undefined qry:sprite.get; the Layout section defines the mixed-kind rule (header 'N items, K kinds', intersection sheet, empty-intersection text, never the primary item's sheet); REQ-UI-345 states the mixed-kind rule; AC-UI-345.2 covers a one-layer and one-scene-object selection."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-339
+  status: resolved
+  resolution_evidence: "frontend/panels/export-settings.md: the Write button flow is data-driven: cmd:ui.export_pick_destination { request_hash } records UiState::pending_export and emits Effect::PickFile (step 1); the picker result re-enters as Command::EffectResult with request_id and is stored in pending_export.destination, a cancelled picker clears it (step 2); the confirmation sends cmd:export.write { request_hash, destination, overwrite: false } with the stored destination (step 3); err:export.destination_exists leads to an overwrite confirmation that sends overwrite: true to the same stored destination (step 4). Owners: the panel sends the requests, the shell's transition records the state, EXP defines cmd:export.write. REQ-UI-427 / AC-UI-427.1 cover the gate, cancel and first write; REQ-UI-428 / AC-UI-428.1 cover overwrite. The shell commands are defined by the UI shell, raised as DEF-UI-R2-911."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-653
+  status: open
+  resolution_evidence: "Panel side (frontend/panels/): every panel-kind id is now the registry id in frontend/application-shell/panel-registry.md: ui:panel.performance (performance-profiling.md), ui:panel.physics_params (physics-parameters.md), ui:panel.animation_curves (animation-curves.md), ui:panel.generation_params (generation-parameters.md), ui:panel.palettes (palettes.md), ui:panel.layer_hierarchy (layer-hierarchy.md), ui:panel.mcp_operations (mcp-operations.md), ui:panel.skeleton (skeleton-hierarchy.md), ui:panel.export_settings with sections ui:panel.export_settings.* (export-settings.md), ui:panel.log (diagnostics.md, which the registry also lists as ui:panel.diagnostics; DEF-UI-R2-913), and ui:panel.jobs as the top-level PanelKind::Jobs (common.md section 1; performance-profiling.md). common.md section 1 (PanelKind, 30 variants) and index.md and _interfaces.md Provides use the new names. Remaining specval errors in frontend/workspaces are the workspace owner's renames and are raised as DEF-UI-R2-914 (critical), together with the registry rows that have no panel document (DEF-UI-R2-915) and the diagnostics duplicate (DEF-UI-R2-913). The cross-area references to the old names in raster, export, mcp and synthesis are raised as DEF-RAS-R2-911, DEF-EXP-R2-910, DEF-MCP-R2-910 and DEF-SYN-R2-911. This deficiency is therefore resolved on the panel side only; INV-UI-652 is not met until DEF-UI-R2-914 lands."
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: ""
+  confirm_note: "Not confirmed. (1) specval --check reports 32 'defined 2 times' errors, one per ui:panel id in the panel files (for example ui:panel.timeline at frontend/panels/animation-timeline.md:7 and frontend/application-shell/panel-registry.md:32; ui:panel.jobs at performance-profiling.md:43). The registry says a panel directory never defines its identifier, so each panel file must reference the id rather than define it. (2) ui:panel.log (diagnostics.md) and ui:panel.diagnostics both remain registry rows, so Diagnostics has two ids (DEF-UI-R2-913 open). (3) The panel count is 30 in common.md section 1 (ALL is [30]) but 29 in frontend/panels/index.md (intro) and in _interfaces.md Provides. (4) Registry rows with no PanelKind variant or panel file (ui:panel.preview, ui:panel.color, ui:panel.tool_options and others) are still unregistered by the panels owner (DEF-UI-R2-915 open)."
+- id: DEF-PERF-R2-910
+  status: open
+  documents: [frontend/panels/performance-profiling.md, frontend/panels/_interfaces.md]
+  description: "qry:perf.frames (the frame-time window of PERF_WINDOW_FRAMES = 3 600 entries, each (frame_index: u64, frame_ms: f64, sampled_at: Timestamp)) is referenced by the performance panel and by CR-4, and is not defined in performance/. The percentiles and the frame-time graph depend on it."
+  severity: high
+  subsystem: PERF
+  required_resolution: "Define qry:perf.frames in performance/ with Satisfies, Parameters, Result (the window entries), Errors, and the PERF_WINDOW_FRAMES constant with its value; the panel reference then resolves."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R2-910
+  status: open
+  documents: [synthesis/commands.md, frontend/panels/_interfaces.md, frontend/panels/generator-graph.md]
+  description: "cmd:generator.graph_edit has payload { generator, version, edits } and no document field, while rulings-r1 R3.6 requires every command that addresses document content to carry document: Id<Document>. The generator graph panel now sends { document, generator, version, edits } as CR-5 states."
+  severity: medium
+  subsystem: SYN
+  required_resolution: "Add document: Id<Document> to the payload of cmd:generator.graph_edit in synthesis/commands.md (rulings-r1 R3.6), and update its Satisfies, Errors or Undo lines if they depend on the payload."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-911
+  status: open
+  documents: [frontend/panels/_interfaces.md, frontend/panels/performance-profiling.md, frontend/panels/export-settings.md, decisions/ADR-0967.md, decisions/ADR-0960.md]
+  description: "Three UI-shell commands used by panels are undefined: cmd:ui.sampler_pause { paused: bool } (sets UiState::sampler_paused, read by the boundary), cmd:ui.export_pick_destination { request_hash } (records UiState::pending_export and emits Effect::PickFile) and cmd:ui.export_cancel. ADR-0967's list of writes does not name them (DEF-UI-R1-312). ADR-0960 and ADR-0967 also name panel ids that the panels area has renamed to registry ids (ui:panel.perf, ui:panel.layers, ui:panel.palette, ui:panel.export, ui:panel.mcp and others)."
+  severity: high
+  subsystem: UI
+  required_resolution: "Define the three commands and the UiState fields in the application shell (Satisfies, Payload, Result, Errors, Undo, Surfaces); add them to ADR-0967's write list; and bring the panel ids named in ADR-0960 and ADR-0967 up to the registry names, by amendment or by a new UI-range ADR."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-912
+  status: open
+  documents: [frontend/panels/common.md, frontend/panels/_interfaces.md, frontend/interactions/selection-commands.md]
+  description: "SelectionTarget (owned by UI, rulings-r1 R4.4) lacks the fifteen variants that the panels select: Asset, Frame, Cel, Tag, Key, Socket, Constraint, Body, Material, PaletteEntry, Brush, Tile, IkChain, Tileset and GenNode (CR-2 of frontend/panels/_interfaces.md). Until they exist, those kinds use the labelled local selection of common.md section 5.4. R4.4 requires Frame and Cel in SelectionTarget."
+  severity: high
+  subsystem: UI
+  required_resolution: "Add the fifteen variants to SelectionTarget in frontend/interactions/selection-commands.md with the id types of CR-2, so that the panels' selection.items covers them; then the panel files remove the local mechanism (common.md sections 5.4 and 5.5) in one change, as CR-2 states."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-913
+  status: open
+  documents: [frontend/application-shell/panel-registry.md, frontend/panels/diagnostics.md, frontend/panels/export-settings.md]
+  description: "The panel registry has two bottom-dock rows, ui:panel.log (Log) and ui:panel.diagnostics (Diagnostics). frontend/panels/diagnostics.md defines only ui:panel.log, so the Diagnostics panel has no document (listed in DEF-UI-R2-915). The registry also lists ui:panel.export_targets with no panel document; the export targets are the ui:panel.export_settings.targets section. The workspace index (frontend/workspaces/_interfaces.md, line 46) treats the three diagnostics-group rows as different panels, which confirms the first point."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Remove the ui:panel.diagnostics row, or define it as a distinct panel with its own document; remove ui:panel.export_targets, or record it as a section of ui:panel.export_settings. The registry and the panel files then agree, and the workspace references follow (DEF-UI-R2-914)."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-914
+  status: open
+  documents: [frontend/workspaces/_interfaces.md, frontend/workspaces/export-compilation.md, frontend/workspaces/physics-experimentation.md, frontend/workspaces/art-direction.md, frontend/workspaces/scene-composition.md, frontend/workspaces/geometry-editing.md, frontend/workspaces/mcp-activity.md, frontend/workspaces/procedural-synthesis.md, frontend/panels/art-direction.md]
+  description: "Workspace templates reference ids that no panel document defines. At the time of this review frontend/workspaces/_interfaces.md defines seven of them as alias rows that map to registry ids (ui:panel.explorer to project_explorer, and so on), which passes specval but gives one panel two ids; the references should be renamed and the alias rows removed. The names that need renaming are: ui:panel.explorer (project_explorer), ui:panel.graph (generator_graph), ui:panel.hierarchy (document_hierarchy, layer_hierarchy or scene_hierarchy, by the template's intent), ui:panel.ik (ik_targets), ui:panel.joint_limits (joint_constraints), ui:panel.scatter (scatter_rules), ui:panel.source (generator_source), ui:panel.physics_parameters (physics_params), ui:panel.export (export_settings), ui:panel.export.package and ui:panel.export.validate (sections export_settings.package and export_settings.validate of the export panel). ui:panel.diagnostics (mcp-activity.md) is a separate registry panel with no document (DEF-UI-R2-913, DEF-UI-R2-915). The art-direction workspace names err:artdir.invalid_scale, which ART does not define; ART defines err:artdir.field_out_of_range (path pixels_per_metre) for the range [1.0, 256.0] (ADR-0423) and err:artdir.non_finite, and the panel file now uses those."
+  severity: critical
+  subsystem: UI
+  required_resolution: "Rename each reference to the registry id named here, or define the missing panel; change the art-direction refusal to ART's codes and range; rerun specval --check so that no ui:panel or art reference in frontend/workspaces is undefined."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-915
+  status: open
+  documents: [frontend/application-shell/panel-registry.md, frontend/panels/index.md]
+  description: "The panel registry lists 28 panels that have no panel document in frontend/panels/: ui:panel.agent_permissions, agent_sessions, animation_layers, animation_states, art_metrics, biomes, color, diagnostics, document_overrides, force_fields, generator_source, lights, palette_remap, palette_usage, pattern, pattern_editor, physics_bodies, projection, ramps, reference_scenes, scatter_rules, sim_controls, sim_timeline, skin_weights, surface_inspector, tool_options, variation_set and variations. Their rows are the only definitions, so the shared rules of common.md (sections 1.1, 2 to 9) and the requirement set of the area do not cover them."
+  severity: high
+  subsystem: UI
+  required_resolution: "For each listed id, either write a panel document in frontend/panels/ following common.md section 1.1 and add its PanelKind variant, or remove the registry row and the workspace placements, as the UI shell owner decides."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RAS-R2-911
+  status: open
+  documents: [raster/palette.md, raster/_interfaces.md]
+  description: "raster/palette.md and raster/_interfaces.md name ui:panel.palette. The panels area renamed that panel to the registry id ui:panel.palettes (DEF-UI-R1-653), so the old name is undefined in those files."
+  severity: medium
+  subsystem: RAS
+  required_resolution: "Replace ui:panel.palette with ui:panel.palettes in both files."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-910
+  status: open
+  documents: [export/compile-pipeline.md]
+  description: "export/compile-pipeline.md names ui:panel.export and the sub-elements ui:panel.export.* as its surfaces. The panels area renamed them to ui:panel.export_settings and ui:panel.export_settings.* (registry id). Separately, cmd:export.write has the payload { request_hash, destination, overwrite } with no document field, which rulings-r1 R3.6 requires of commands that address document content unless EXP shows that a package is not document content."
+  severity: medium
+  subsystem: EXP
+  required_resolution: "Update the panel names in compile-pipeline.md section 8 and 9 surfaces to ui:panel.export_settings and its sub-elements; decide the document question for cmd:export.write under R3.6 and state the answer in its Payload."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R2-910
+  status: open
+  documents: [mcp/hosting.md, mcp/_interfaces.md]
+  description: "mcp/hosting.md section 8 and mcp/_interfaces.md name ui:panel.mcp. The panels area renamed that panel to the registry id ui:panel.mcp_operations, so the old name is undefined in those files."
+  severity: medium
+  subsystem: MCP
+  required_resolution: "Replace ui:panel.mcp with ui:panel.mcp_operations in both files."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R2-911
+  status: open
+  documents: [synthesis/commands.md, synthesis/_interfaces.md]
+  description: "synthesis/commands.md and synthesis/_interfaces.md name ui:panel.generation_parameters, which the panels area renamed to the registry id ui:panel.generation_params."
+  severity: medium
+  subsystem: SYN
+  required_resolution: "Replace ui:panel.generation_parameters with ui:panel.generation_params in both files, including the Surfaces line that cmd:generator.evaluate must name."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ART-R2-910
+  status: open
+  documents: [rendering/art-direction/commands-material.md, frontend/panels/materials.md]
+  description: "cmd:material.pattern_update has the payload { id: Id<Pattern>, spec: PatternSpec } with no document field, while rulings-r1 R3.6 requires document in every command that addresses document content. Whether patterns are document content is not stated. The materials panel sends the payload as ART defines it."
+  severity: medium
+  subsystem: ART
+  required_resolution: "State whether a pattern is document content; if it is, add document: Id<Document> to the payload per R3.6, and the materials panel's Pattern edit row follows."
+  raised_by: integ-r2-ui-panels
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-981
+  documents: ['frontend/application-shell/panel-registry.md', 'frontend/application-shell/docking.md', 'architecture/rulings-r1.md']
+  description: "rulings-r1 R8 renames the UI dock side type to DockSide, and docking.md defines DockSide { Left, Right, Top, Bottom }. panel-registry.md section 1 still defines a second side enum, DefaultSide { Left, Right, Bottom }, for the same concept (the default placement of a panel), so the UI area has two side types with different variants."
+  severity: high
+  subsystem: UI
+  required_resolution: "Use DockSide for the placement type in panel-registry.md PanelDescriptor and its table, or define a named DockSide subset that excludes Top with a rationale. Update the default_side column to match, and re-run specval."
+  raised_by: confirm-r2-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

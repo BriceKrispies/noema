@@ -1,0 +1,197 @@
+- id: DEF-PHY-R1-500
+  status: resolved
+  resolution_evidence: "physics/colliders.md §1: ColliderShape gains ConvexHull { vertices } (4..=MAX_CONVEX_HULL_VERTICES = 32, facet rule §1.1, volume and inertia rule in bodies.md §4.1 and §4.2, support §4.2 step 1, manifold §5.1 generic rule) and Ellipsoid { radii } (closed-form support). Decision recorded in spec/decisions/ADR-0617.md. Mesh colliders stay out. Constants: sim-state.md §8 MAX_CONVEX_HULL_VERTICES. Requirement REQ-PHY-053 with AC-PHY-053.1 and AC-PHY-053.2 (requirements-sandbox.md), tests TEST-PHY-119."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-501
+  status: resolved
+  resolution_evidence: "physics/forces-fields.md §7a: type FluidRegion { water: DisplacementFieldSpec, flow: Vec2 } with validated constructor FluidRegion::new (flow components finite, |flow| <= MAX_FLOW_SPEED = 5.0). flow is carried as data, not simulated; physics/models.md §8 (water height) is not yet edited to cite it; the GRM side and the models §8 citation are part of DEF-GRM-R2-550."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-003
+  status: open
+  resolution_evidence: "physics/constraints.md §3.5 (AngularLimit): sign normalisation w >= 0 on q_rel, phi = 2 atan2(v · axis, w) in [-pi, pi] with no wrap needed, limits required in [-pi, pi] (err:physics.invalid_parameter otherwise), and the principal-angle consequence stated explicitly. Acceptance coverage: AC-PHY-013.8 (limit near pi, requirements-solver.md) and TEST-PHY-112 (angular limit unit test)."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "AC-PHY-013.8 covers only a limit near +pi. No criterion with a limit near -3 rad (for example limits [-3.1, -2.9] with a relative rotation of -3.0 rad, projected to the limit) exists in requirements-solver.md."
+- id: DEF-PHY-R1-004
+  status: open
+  resolution_evidence: "physics/constraints.md §3.3 step 3 (Hinge limit): Q = R_b^-1 R_a, D = conj(Q0) · Q with Q0 the build value, twist about axis_a by normalize(w, (v · axis_a) axis_a), phi = 2 atan2(v_tw · axis_a, w_tw), phi = 0 at build. Articulated limits are measured from the RIG rest pose (bodies.md §5, ADR-0620). AC-PHY-013.9 rewritten in requirements-solver.md so the build pose lies inside its limit (limit [-0.5, 0.5], harness rotation to -1.0, result -0.5)."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "AC-PHY-013.9 is a pure twist about axis_a. The required criterion for a hinge with a non-zero swing component is absent, and the criterion does not say whether the harness rotation is applied after the build pose (it says it is measured from the build pose only)."
+- id: DEF-PHY-R1-007
+  status: open
+  resolution_evidence: "physics/bodies.md §5 rewritten: Articulated bones from the RIG subtree in preorder, joint table mapping RIG JointLimit Hinge, Ball (Ball plus ConeTwist), Fixed (Hinge with limit (0, 0)) and Free (Ball) to PHY constraints, err:physics.articulated_missing_collider kept for bones without a naming collider (bodies.md §3 table). Decision: spec/decisions/ADR-0620.md. Requirement REQ-PHY-051 (AC-PHY-051.1, AC-PHY-051.2 in requirements-sandbox.md), constraint kind ConeTwist in physics/constraints.md §1 and §3.8, golden scene TEST-PHY-116 (G8)."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "No REQ, AC or TEST covers articulated per-bone entity counts, hinge anchor coincidence and axis alignment tolerances, JointLimit honoured for a Hinge, the err:physics.articulated_missing_collider error, or Anchored bodies and their pins. AC-PHY-051.1 and AC-PHY-051.2 cover only the Ball to ConeTwist mapping."
+- id: DEF-PHY-R1-012
+  status: resolved
+  resolution_evidence: "physics/encoding.md rewritten: framing rule §1 (tag u8, format_version u16, payload_len u32), per-type field layouts §2 for SimState (0x01), SimRecording (0x02), BakedChannels (0x03), PhysicalDescription (0x04), SimConfig (0x05), RecordingEntry (0x06), PhysicsDefaults (0x07), hash domains §3, decoder rules §4. Decision: spec/decisions/ADR-0621.md. Round-trip requirement REQ-PHY-058 with AC-PHY-058.1 (requirements-sandbox.md); determinism.md §4 hash uses blake3::derive_key."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-018
+  status: resolved
+  resolution_evidence: "physics/colliders.md §1 ColliderShape::Heightfield { nx, nz, cell_m, heights } with validation (nx, nz >= 2, MAX_HEIGHTFIELD_CELLS), §3.1 bounded interval, §4.4 per-triangle convex-hull pairs with MAX_HEIGHTFIELD_CANDIDATES, §5.1 manifold through the generic rule. ENV's differing field naming is raised as DEF-ENV-R2-550 because the consumer text is outside PHY."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-019
+  status: resolved
+  resolution_evidence: "physics/colliders.md §9 rewritten: a trigger takes any valid shape, including ConvexHull (up to 32 vertices, ENV TriggerSpec) and Ellipsoid (GRM trigger); decomposition is no longer required. Limit constant MAX_CONVEX_HULL_VERTICES = 32 in physics/sim-state.md §8. Decision: spec/decisions/ADR-0617.md. ENV limit alignment raised as DEF-ENV-R2-551."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-023
+  status: open
+  resolution_evidence: "physics/constraints.md §1 (Constraint::damping must be 0 for a Spring), §3.2 (Spring damping is damping_force only, rate zeta = damping_force · (w_a + w_b)), §5 (Spring excluded from Constraint::damping; invalid_parameter at path damping). Requirement REQ-PHY-059 with AC-PHY-059.1 in physics/requirements-sandbox.md."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "No criterion shows a Spring relative normal velocity decaying at zeta = damping_force / m_eff. AC-PHY-059.1 checks the refusal and states the rate only."
+- id: DEF-PHY-R1-029
+  status: resolved
+  resolution_evidence: "Numeric parameters added inside the criteria: physics/requirements-models.md AC-PHY-026.1 (load applied at step 0, settle when tip speed below 1e-4 m/s for 1 s, 120 Hz with 4 substeps, chain bending compliance of bodies.md §6.1), AC-PHY-027.1 (root sinusoid amplitude 0.02 m at 1 Hz along x, gravity on), AC-PHY-030.2 (tail arc 0.5 rad at radius 0.5 m, E = 1e6 Pa, curvature error defined as max |d − d0| / |d0| over interior particles). AC-PHY-029.1 already states mass, pin row, thickness and settle criterion."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-030
+  status: resolved
+  resolution_evidence: "physics/colliders.md §5.1: one manifold rule per kind against Plane. Box and Prism take the four lowest vertices (ties by lower index); Sphere takes exactly one point (p0), with steps 3 to 5 not applied; Capsule, Cylinder, Ellipsoid and ConvexHull use the generic rule with tangent basis from the smallest component axis and fixed ordering p0, e1, -e1, e2, -e2. Sphere one-point rule also fixes the conflict with AC-PHY-010.4 (requirements-model.md). Property criterion for capsule, cylinder, ellipsoid and hull added as AC-PHY-060.2 (requirements-sandbox.md, REQ-PHY-060)."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-031
+  status: resolved
+  resolution_evidence: "physics/determinism.md §2 rule 3: transcendental allow-list reduced to atan2 and tan, both from Noema elementary functions (contracts §10.3, WG-6582; ADR-0620). §6 conformance: golden scenes G1 to G11 (TEST-PHY-040 to 044, 114 to 119) cover Hinge with angular limit, ConeTwist, Dihedral cloth, driven tail, trigger ellipsoid and hull. AC-PHY-019.1 in requirements-solver.md now names all eleven scenes. New tests TEST-PHY-116 to TEST-PHY-119 in tests.md."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-032
+  status: open
+  resolution_evidence: "physics/recording-modes.md §3.2: both mappings are integer formulas with floor division in i128 (time_us(s) = (2·s·1_000_000 + r) / (2r); frame(t_us) = (t_us·r + 500_000)/1_000_000 − initial.step); no floating-point operation enters them, and the exactness claim is the integer statement. New AC-PHY-039.2 in requirements-models.md checks frame(time_us(s)) = s for every step of 60, 120 and 240 Hz recordings of one hour, exhaustively."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "AC-PHY-039.2 in requirements-models.md is still the chain rotation criterion. The claimed frame(time_us(s)) = s criterion over every frame index of a long recording is absent."
+- id: DEF-PHY-R1-037
+  status: open
+  resolution_evidence: "physics/recording-modes.md §4.1: the bake key set is the inclusive step range [initial.step, end_step], so an N-step recording has N + 1 keys per channel at time_us(s) of §3.2; the phrase 'one key per step' is gone. AC-PHY-039.1 (requirements-models.md) states the same count and times, and REQ-PHY-039 statement now uses the round-half-up integer time."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "REQ-PHY-039 Statement in requirements-models.md still says one key per step per channel, which contradicts AC-PHY-039.1 and recording-modes.md section 4.1 (N + 1 keys). The bone target and last-particle rotation parts are defined (recording-modes.md sections 4.2 and 4.3), so only the statement remains."
+- id: DEF-PHY-R1-038
+  status: resolved
+  resolution_evidence: "physics/colliders.md §4.2 step 1 gives the zero-direction support result for every shape ((0, 1, 0) for Sphere, Capsule and Ellipsoid; lower index for Box, Cylinder, Prism and ConvexHull; sign(0) = +1) and counts one degenerate projection. physics/solver.md §6 cross-refers to it. Acceptance criterion for coincident centres: AC-PHY-060.1 (REQ-PHY-060, physics/requirements-sandbox.md)."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-041
+  status: open
+  resolution_evidence: "physics/queries.md §2.2 and the EnergyReport type comment (lines 138 to 140) use the same elastic term ½ · alpha_k · |λ_k / h²|² (units J: alpha in m/N, F = λ/h² in N), and §2.2 potential is −m_e · (g_g · x_e) · gravity_scale_e with the dot product in x, y, z order. Checked against the current text; no further change needed in this round."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "The formula in queries.md section 2.2 is fixed, but no acceptance criterion for the elastic energy of a single spring at rest was added, as the deficiency requires."
+- id: DEF-PHY-R1-042
+  status: resolved
+  resolution_evidence: "physics/bodies.md §6.1: stretch compliance is per edge, alpha_stretch = ℓ_e² / (E · t · (A_L + A_R)), with the uniform square-grid values stated per edge class (interior axis-aligned 1/(E t); interior diagonal and boundary 2/(E t)). The membrane stiffness no longer assumes one value for every edge; irregular meshes use the same formula per edge."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-047
+  status: rejected
+  resolution_evidence: "Rejected for PHY. PHY defines no TrackName namespace and no track_sample function, and none is added: recorded physics is addressed by BakedChannels keys under BakeTarget (physics/recording-modes.md §4.2), which is the PHY output ANI may consume. The track namespace and track_sample text in animation/drivers.md §2 and the PHY rows of animation/_interfaces.md (lines 41, 43) belong to ANI and are raised as DEF-ANI-R2-550. Rationale: a track namespace that PHY does not own would be a second source of identity for the same bodies."
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-502
+  status: open
+  resolution_evidence: "physics/sandbox-control.md §4 and §3, physics/commands.md §3 cmd:sim.drag_release (MCP sim_drag_release, CLI sim drag-release, Errors, Surfaces row) with DragReleaseArgs { anchor: AnchorRef, at_step }, SimInput::ReleaseAnchor { target } in physics/sim-state.md §5, and SimState::anchor_rest. sim.release_forces is unchanged (it does not touch anchors). Requirement REQ-PHY-056 with AC-PHY-056.2 (requirements-sandbox.md). The UI side that must name the command is raised as DEF-UI-R2-550."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "cmd:sim.release_forces in commands.md does not state that it leaves anchor targets untouched, which the deficiency requires. Add that statement."
+- id: DEF-PHY-R1-503
+  status: open
+  resolution_evidence: "physics/sandbox-control.md §2: BodyId { owner: Id<Node>, part: BodyPart } and AnchorRef enum, resolved per command against SimState::bodies and anchor_ids (err:sim.body_not_found, err:sim.anchor_not_found). physics/commands.md payloads: ApplyForceArgs.body, ApplyImpulseArgs.body and DragAttachmentArgs.anchor use the stable ids, each with at_step (§3, REQ-PHY-052 and REQ-PHY-056). Decision: spec/decisions/ADR-0618.md. The viewport types that still hold u32 and BodyRef are raised as DEF-UI-R2-551."
+  resolved_by: integ-r2-phy
+  reviewed_by: ""
+  confirm_note: "SetDriverArgs.body (commands.md), SimInput::SetDriverTarget and SimState::driver_targets still name bodies by the BodyRef sandbox index, while REQ-PHY-052 requires BodyId for every input that names a body."
+- id: DEF-GRM-R2-550
+  documents: [synthesis/grammars/flora-env/08-physics-wind.md, synthesis/grammars/flora-env/05-flora-env-model.md, physics/colliders.md, physics/forces-fields.md]
+  description: "PHY now defines the shapes and descriptor that GRM references by a name it had to guess: ColliderShape::ConvexHull { vertices } (4..=32 vertices, ADR-0617) for rocks, barrels and sacks, ColliderShape::Ellipsoid { radii } for trigger ellipsoids, and FluidRegion { water: DisplacementFieldSpec, flow: Vec2 } (physics/forces-fields.md §7a) for the water and flow of 05 §2.6 and 08 §8. GRM 08 §5.2 to §5.4 still describe the hull and heightfield mapping without these names."
+  severity: medium
+  subsystem: GRM
+  required_resolution: "Make 08-physics-wind.md §5.2 (Barrel, Sack, Rock), §5.3 (trigger ellipsoid) and §5.4 (heightfield) use ColliderShape::ConvexHull, ColliderShape::Ellipsoid and ColliderShape::Heightfield as defined in physics/colliders.md §1, and make 05 §2.6 and 08 §8 use FluidRegion from physics/forces-fields.md §7a. Remove any decomposition of hulls into primitives."
+  raised_by: integ-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R2-550
+  documents: [environments/interaction-physics.md, environments/_interfaces.md, physics/colliders.md]
+  description: "ENV names the terrain collider Collider::Heightfield { size, cell_m, heights } (environments/_interfaces.md row PHY, line 45). PHY defines ColliderShape::Heightfield { nx: u32, nz: u32, cell_m: f64, heights: Vec<f64> } (physics/colliders.md §1), with heights.len() == nx · nz and the grid at (i · cell_m, heights[j · nx + i], j · cell_m). The names and the size field differ, so ENV's terrain cannot be passed to PHY as written."
+  severity: high
+  subsystem: ENV
+  required_resolution: "Change environments/_interfaces.md line 45 and the terrain text of environments/interaction-physics.md (section 3) to ColliderShape::Heightfield { nx, nz, cell_m, heights } and state how ENV derives nx and nz from its size and cell_m (nx = size / cell_m + 1 for the vertex count). Keep the heights as ENV's data source."
+  raised_by: integ-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R2-551
+  documents: [environments/limits.md, environments/interaction-physics.md, physics/sim-state.md]
+  description: "environments/limits.md names MAX_TRIGGER_HULL_VERTICES = 32. PHY now names MAX_CONVEX_HULL_VERTICES = 32 as the authority for ConvexHull colliders (physics/sim-state.md §8, ADR-0617). The two values agree but ENV does not cite the PHY constant."
+  severity: low
+  subsystem: ENV
+  required_resolution: "In environments/limits.md, cite MAX_CONVEX_HULL_VERTICES of physics/sim-state.md §8 as the source of MAX_TRIGGER_HULL_VERTICES, and keep the value 32."
+  raised_by: integ-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ANI-R2-550
+  documents: [animation/drivers.md, animation/_interfaces.md, physics/recording-modes.md]
+  description: "animation/drivers.md §2 and animation/_interfaces.md (PHY rows, lines 41 and 43) address recorded physics by TrackName and track_sample(track, component, index). PHY defines no track namespace or sampling function and does not provide one (DEF-PHY-R1-047 rejected). The recorded physics ANI can use is the BakedChannels keys of physics/recording-modes.md §4.2, addressed by BakeTarget."
+  severity: high
+  subsystem: ANI
+  required_resolution: "Withdraw TrackName and track_sample from animation/drivers.md §2 and the PHY rows of animation/_interfaces.md, and make the recorded-physics source an ANI consumer of BakedChannels (BakeTarget and BakedKey with integer time_us). Any track namespace ANI needs is ANI's own."
+  raised_by: integ-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-550
+  documents: [frontend/workspaces/physics-experimentation.md, frontend/manipulation.md, requirements-ui.md]
+  description: "The viewport releases a body drag with sim.release_forces (manipulation.md §3.1; AC-UI-556.2 requires one release command per cancelled drag). That command removes applied forces and does not release an anchor. PHY now defines cmd:sim.drag_release { anchor: AnchorRef, at_step } (physics/commands.md §3, sandbox-control.md §4)."
+  severity: high
+  subsystem: UI
+  required_resolution: "In manipulation.md §3.1 and REQ-UI-556.2 / AC-UI-556.2, name cmd:sim.drag_release with an AnchorRef and at_step as the release for a body drag, and keep sim.release_forces for force gizmos only. Pass at_step on every per-boundary request (sim.apply_force, sim.apply_impulse, sim.move_collider, sim.drag_attachment, sim.drag_release)."
+  raised_by: integ-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-551
+  documents: [frontend/manipulation.md, frontend/workspaces/physics-experimentation.md]
+  description: "ManipulationTarget::PhysicsBody { body: u32 }, PhysicsImpulse { body: u32 } and HitTarget::Body(u32) hold a sandbox index that is valid only for one build. PHY now names bodies by BodyId and anchors by AnchorRef (physics/sandbox-control.md §2, ADR-0618)."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Change those types to hold BodyId (and AnchorRef for the drag attachment) in frontend/manipulation.md and the workspace spec, so that a drag cannot resolve to another body after a rebuild."
+  raised_by: integ-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R2-550
+  documents: [data-model/components.md, physics/forces-fields.md]
+  description: "PHY stores asset-level physical defaults as PhysicsDefaults { material, force_fields } (physics/forces-fields.md §7b, encoding tag 0x07 in physics/encoding.md) and changes them through cmd:physics.material_set and cmd:physics.force_default_set. DATA's component registry does not list this component, and no prefix is registered for it."
+  severity: low
+  subsystem: DATA
+  required_resolution: "Register Component::PhysicsDefaults in data-model/components.md with owner PHY, and allocate its prefix (PHY uses phy) in the identifier table."
+  raised_by: integ-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R2-945
+  documents: [physics/_interfaces.md, decisions/ADR-0613.md]
+  description: "Ruling R2.5 moves tick conversion into the core and supersedes ADR-0613 on that point. physics/_interfaces.md contract issue 7 still says ADR-0613 resolves Tick with the app adapter converting elapsed time into sim.step counts, and decisions/ADR-0613.md is still accepted with that decision and carries no supersession note."
+  severity: high
+  subsystem: PHY
+  required_resolution: "Rewrite physics/_interfaces.md contract issue 7 to state that the core converts Tick into steps_owed (physics/sandbox-control.md section 1, ADR-0616), and mark ADR-0613 as superseded on that point with a pointer to ADR-0616."
+  raised_by: confirm-r2-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

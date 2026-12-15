@@ -1,0 +1,700 @@
+- id: DEF-ART-R1-001
+  documents:
+  - rendering/art-direction/reference-golden.md
+  - rendering/art-direction/constraints-metrics.md
+  - rendering/art-direction/model.md
+  - decisions/ADR-0414.md
+  - rendering/pipeline.md
+  - rendering/camera.md
+  description: reference-golden.md defines RefView.zoom as 1 to 4, places REF-01 view close and REF-02 view zoom2 at zoom 2, makes the golden header width and height equal canvas times view zoom (INV-ART-009;
+    the largest golden is 1280 by 960 at zoom 4) and states that goldens are canonical renderer output. constraints-metrics.md CheckContext.zoom is 1 to 4 and scales character-size and pattern-period by
+    zoom. ADR-0414 (accepted) states that the canonical renderer always renders at zoom 1 and that zoom is an export scale or a viewport display scale only, and pipeline.md INV-REN-011 says canonical RenderOutput
+    is at zoom 1. camera.md allows export zoom 1 to 8, while ART allows 1 to 4. ART therefore requires zoomed canonical golden buffers that the accepted ADR forbids, and its zoom range disagrees with camera.md.
+  severity: critical
+  subsystem: ART
+  required_resolution: 'Choose one model and state it in ART. Either goldens and ShadeBuffers are at zoom 1 only, with zoomed views expressed outside the golden format as export scaling, or a successor
+    ADR supersedes ADR-0414 and INV-REN-011. In the first case remove zoom from RefView, INV-ART-009 and the zoom-2 views of REF-01 and REF-02, and define the zoom-dependent measures at zoom 1. In the second
+    case align the zoom range with camera.md (1 to 8), state the golden size rule and record the ADR. Confirm r1: feature_admitted (rendering/art-direction/_interfaces.md ENV section, model.md feature_admitted
+    row, AC-ART-014.2 in requirements-pixels.md) still takes a zoom parameter with no range, and the ENV scatter that calls it at zoom z changes which features are emitted, so zoom still enters a canonical
+    scene; state that feature admission is evaluated at zoom 1 only and remove the zoom parameter.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'Zoom model fixed at zoom 1 (ADR-0414, ADR-0421 cited). rendering/art-direction/reference-golden.md: RefView has no zoom field and every golden is at zoom 1 (INV-ART-009); constraints-metrics.md:
+    CheckContext has no zoom field, every check at zoom 1; requirements-pixels.md AC-ART-014.2: feature admission has no zoom parameter and is evaluated at zoom 1; model.md public interface row feature_admitted
+    is fn(f64, f64, &DetailDensity) without zoom; testing.md TEST-ART-023 checks zoom independence; commands-artdir.md cmd:artdir.check_render refuses a request zoom other than 1 (path zoom). The call site
+    of feature_admitted in ENV is raised as DEF-ENV-R2-344.'
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-002
+  documents:
+  - rendering/art-direction/model.md
+  - rendering/art-direction/requirements-model.md
+  - rendering/art-direction/commands-artdir.md
+  - architecture/contracts.md
+  - frontend/panels/art-direction.md
+  - frontend/workspaces/art-direction.md
+  - export/runtime-format.md
+  description: requirements-model.md AC-ART-002.1 accepts pixels_per_metre only when 1.0 <= value <= 256.0, and model.md repeats this range. contracts.md section 7.1 (binding) defines pixels_per_metre as
+    f64 with the constraint greater than 0 and default 16.0. The UI requirement AC-UI-421.1 expects 0.5 to send one cmd:artdir.set_pixels_per_metre, and export/runtime-format.md declares exclusiveMinimum
+    0. A value of 0.5 is therefore accepted by the UI and by the export but refused by ART validation, and the ART range is narrower than the contract without an ADR.
+  severity: high
+  subsystem: ART
+  required_resolution: 'Either align the ART range with contracts 7.1 (finite and greater than 0), giving an explicit upper bound only if a stated limit in the buffer or LOD rules needs one and recording
+    why, or record an ADR that supersedes contracts 7.1. Then align AC-UI-421.1, UI-752 and the export schema with the same bounds, and name the error code for out-of-range values. Confirm r1: the cited
+    non-ART documents still contradict the ADR-0423 range: frontend/panels/art-direction.md AC-UI-421.1 still expects 0.5 to send one artdir.set_pixels_per_metre command, frontend/workspaces/art-direction.md
+    REQ-UI-752 and AC-UI-752.1 still use the old scale refusal, and export/runtime-format.md line 186 still declares the value as only greater than 0. Those documents must be aligned with ADR-0423 in this
+    change set, not only listed as cross-area requests. [R2 confirm: ADR-0423 and the ART documents are aligned, but the required alignment of the non-ART documents in this change set is not done: frontend/panels/art-direction.md
+    AC-UI-421.1 still expects 0.5 to send one artdir.set_pixels_per_metre command, frontend/workspaces/art-direction.md REQ-UI-752 and AC-UI-752.1 still use the old scale refusal, and export/runtime-format.md
+    still declares pixels_per_metre with exclusiveMinimum 0. These are only listed as DEF-UI-R2-340 and DEF-EXP-R2-341 (open), and the deficiency required them to be aligned in this change set.]'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'ART side aligned with ADR-0423 (accepted; an explicit refinement of contracts section 7.1 for the art direction value, which ADR-0420 also fixes). Changed or confirmed: rendering/art-direction/requirements-model.md
+    AC-ART-002.1 (accepted if and only if finite and 1.0 <= pixels_per_metre <= 256.0; NaN or infinity gives err:artdir.non_finite; a finite value outside the range gives err:artdir.field_out_of_range with
+    path pixels_per_metre); rendering/art-direction/model.md type:ArtDirection comment and Invariants (finite, [1, 256]); rendering/art-direction/commands-artdir.md cmd:artdir.set_pixels_per_metre (payload
+    range and both error codes); rendering/art-direction/errors.md err:artdir.field_out_of_range and err:artdir.non_finite; rendering/art-direction/preset.md (value 16.0). Still open and owned outside ART,
+    not resolved by this entry: frontend/panels/art-direction.md AC-UI-421.1 and frontend/workspaces/art-direction.md REQ-UI-752 and AC-UI-752.1 (DEF-UI-R2-340, open) and export/runtime-format.md pixels_per_metre
+    exclusiveMinimum 0 (DEF-EXP-R2-341, open).'
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-ART-R1-003
+  documents:
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/requirements-pixels.md
+  - rendering/art-direction/testing.md
+  - decisions/ADR-0415.md
+  - rendering/lighting-shadows.md
+  description: 'ADR-0415 (accepted) requires band hysteresis: a band change between adjacent bands is taken only when the value crosses the threshold by 0.02, and temporal state is an explicit input and
+    output of the pipeline. pixel-rules.md has no hysteresis. quantize is a stateless function of s and of the surface metric, ShadeInput and ArtPixel carry no temporal state, and no ART type or function
+    takes or returns one. AC-ART-019.1 asserts that a surface sample keeps its band across camera motion, which the stateless rule does not guarantee across a threshold crossing with small motion. lighting-shadows.md
+    section 4 defines a hysteresis for REN on a different quantity (Rec. 709 luminance instead of the shading value s), so the accepted decision is implemented by neither owner in the form ADR-0415 states.'
+  severity: high
+  subsystem: ART
+  required_resolution: Define in pixel-rules.md the hysteresis rule on the quantity that ART bands, with its exact decision function, the temporal state type that is an input and output of quantize and
+    shade_pixel, and the ArtPixel field that carries the new state. Add a test for a value that oscillates within 0.02 of a threshold. State which owner (ART or REN) defines the rule so that only one definition
+    exists.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'rendering/art-direction/pixel-rules.md: ShadeInput::temporal_band (Option of u8, ADR-0417 decision 4) is the temporal input; ArtPixel::band is the temporal output (memory for the
+    next frame). The band quantity is the encoded shading value e (ADR-0424). The exact decision function is in the quantize procedure (hysteresis with H = 0.02 on e, rising and falling cases, jump over
+    two bands taken at once); the dither branch does not read temporal_band. requirements-pixels.md AC-ART-009.5 (exact rule) and AC-ART-019.3 (stability for a given memory); testing.md TEST-ART-036 (oscillation
+    within 0.02 of each threshold, boundary cases). ART is the sole owner of the rule (ADR-0417 decision 4); REN lighting-shadows.md section 4 must cross-reference it and drop its own luminance rule, listed
+    in rendering/art-direction/_interfaces.md Cross-area requests.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-004
+  documents:
+  - architecture/contracts.md
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/model.md
+  - rendering/art-direction/requirements-pixels.md
+  description: contracts.md section 11 states that shading and lighting in the synthesis renderer compute in linear-light f64, then convert to sRGB and quantize to the art direction palette. pixel-rules.md
+    computes the diffuse term as the dot product of the unit normal and to_light and the shading value s = a + (1 - a) * diffuse. This value is not linear light, and no step converts to linear sRGB or OKLab
+    before quantization. The band thresholds are unitless numbers in (0, 1) with no colour space stated. The binding clause is therefore not satisfied, and the spec does not say whether s is linear luminance,
+    a perceptual value or an ordinal value.
+  severity: high
+  subsystem: ART
+  required_resolution: State the colour space of s and of the thresholds. Either compute diffuse and s in linear-light f64 as contracts section 11 requires, with the conversion steps and thresholds in that
+    space, or record an ADR that supersedes contracts section 11 for the art direction and update section 11 to match.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'ADR-0424 (new, accepted) fixes the chain: s = a + (1 - a) * diffuse is linear light; e = srgb_encode(s) per contracts section 11; thresholds, dither windows and hysteresis are in
+    units of e. rendering/art-direction/pixel-rules.md section Shading value gives the formulas and the statement that e is never above 1; model.md ShadingBands.thresholds is in e; model.md section Algorithms
+    gives the sRGB transfer and srgb_encode direction. requirements-pixels.md AC-ART-009.1 (linear then encoded, exact) and AC-ART-009.2 (quantize on e). preset.md thresholds are [0.6262, 0.7977, 0.9309]
+    with the derived separations. Contract section 11 is complied with; no contract change is needed.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-005
+  documents:
+  - rendering/art-direction/commands-artdir.md
+  - rendering/art-direction/materials-patterns.md
+  - rendering/art-direction/requirements-materials.md
+  - rendering/art-direction/errors.md
+  - rendering/art-direction/propagation.md
+  description: materials-patterns.md and AC-ART-016.2 state that every stored pattern satisfies repeat length times pixels_per_metre >= min_pattern_period_px. But cmd:artdir.set_pixels_per_metre and cmd:artdir.set_constraints,
+    which can change min_pattern_period_px, list no pattern error code, and no command re-checks stored patterns. For example, lowering pixels_per_metre from 16 to 4 leaves a Stripes pattern with period_m
+    0.125 (2 px at 16) at 0.5 px, below the minimum, while INV-ART-001 covers only ArtDirection validity. A stored state can therefore violate a stated invariant, and the behaviour is not specified.
+  severity: high
+  subsystem: ART
+  required_resolution: Decide whether the minimum-period rule is an acceptance rule or a measured constraint only. If it is an acceptance rule, make the two commands refuse the change with err:material.pattern_invalid
+    and the path of the offending pattern, and list that code in their Errors. If it is a measured constraint, remove it from AC-ART-016.2 and from the pattern invariant. State the result in propagation.md.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'Decision: the minimum period is an acceptance rule. materials-patterns.md (Parameter ranges, minimum period paragraph) states the rule and its scope (library patterns against the
+    resulting value; document overrides checked when they change). requirements-materials.md AC-ART-016.3 (set_pixels_per_metre, set_constraints and apply_preset refuse with err:material.pattern_invalid,
+    path patterns.<id>, and leave state unchanged) and INV-ART-012 (stored patterns satisfy the minimum for every stored value). commands-artdir.md lists err:material.pattern_invalid in the Errors of cmd:artdir.apply_preset,
+    cmd:artdir.set_pixels_per_metre and cmd:artdir.set_constraints. commands-material.md: pattern_create and pattern_update check the project value and every document override. propagation.md section Pattern
+    validity under a change states the result. errors.md row for err:material.pattern_invalid extended.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-006
+  documents:
+  - rendering/art-direction/_interfaces.md
+  - rendering/art-direction/commands-artdir.md
+  - rendering/art-direction/constraints-metrics.md
+  - rendering/art-direction/reference-golden.md
+  - frontend/workspaces/art-direction.md
+  - frontend/panels/art-direction.md
+  description: check_constraints is specified as a pure function. _interfaces.md says a ConstraintReport is stored in DerivedStore keyed by render_hash, and qry:artdir.report reads a stored report, returning
+    err:artdir.report_not_found when none exists. No command, effect or job in commands-artdir.md or commands-material.md runs the canonical render and the check and stores the report, and the golden protocol
+    runs the check only inside tests. The UI specification says the metrics re-evaluate after each committed command and reads them through qry:artdir.report. Which operation creates a report, when, and
+    what the panel shows while it is missing are unspecified. The check is said to run as a job of kind ArtConstraintCheck, which no command starts.
+  severity: high
+  subsystem: ART
+  required_resolution: 'Add the command or effect that computes the canonical buffer and the report for a render request and stores it, with its payload, result, errors, undo (none, derived data), its Effect::Job
+    use and the EffectResult path back into the core. State whether qry:artdir.report may return report_not_found for a render hash the project is using, and align frontend/workspaces/art-direction.md with
+    that command. Confirm r1: frontend/workspaces/art-direction.md has not been aligned with cmd:artdir.check_render as this entry required: it has no Check render action, and its metrics section reads
+    qry:artdir.report without the not-checked state that constraints-metrics.md defines for a render with no stored report. ArtConstraintCheck is also still only a cross-area request to ARCH in _interfaces.md.
+    [R2 confirm: The ART-side command, two-step behaviour, report store and errors are present, but the other half is missing: frontend/workspaces/art-direction.md has no Check render action (cmd:artdir.check_render)
+    and its metrics read qry:artdir.report without the not checked state (raised only as DEF-UI-R2-340, open). ArtConstraintCheck is still absent from JobKind in architecture/effects-jobs.md section 3.2
+    (raised only as DEF-ARCH-R2-346, open), although this entry required the job and its EffectResult path to be aligned.] [R3: Reopened. The ART side is in place: cmd:artdir.check_render, the report store,
+    qry:artdir.report with ReportNotFound, and ArtConstraintCheck (now listed in architecture/effects-jobs.md JobKind). Still missing: frontend/workspaces/art-direction.md has no Check render action (cmd:artdir.check_render)
+    and its metrics section reads qry:artdir.report without the not-checked state that constraints-metrics.md Interaction behaviour requires (raised as DEF-UI-R2-340).] [R4: Not confirmed. The ART side
+    is in place (cmd:artdir.check_render, the report store, qry:artdir.report with report_not_found, ArtConstraintCheck in effects-jobs.md JobKind). The required resolution also named frontend/workspaces/art-direction.md,
+    which is still not aligned: it has no Check render action (cmd:artdir.check_render), and its metrics read qry:artdir.report without the not-checked state that constraints-metrics.md Interaction behaviour
+    requires. Tracked as DEF-UI-R4-435, which is open. The defect stays open until that workspace document is aligned and its resolution_evidence names it.] [R5: Reopened by confirm-r5-art. The ART side
+    is in place and frontend/workspaces/art-direction.md section 7.4 now has the Check render action and the not-checked state (AC-UI-756.2). Still missing: the constraint panel documents give no state
+    for a render with no stored report (err:artdir.report_not_found). frontend/panels/art-metrics.md (ui:panel.art_metrics) has only a Report stale state, and frontend/panels/art-direction.md delegates
+    the metrics to it without stating the not-checked state. The defect asks what the panel shows while the report is missing. Tracked as UI work under DEF-UI-R4-435, which is still open.]'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'The ART side is complete and unchanged this round (cmd:artdir.check_render, the report store, qry:artdir.report with err:artdir.report_not_found, ArtConstraintCheck in JobKind, constraints-metrics.md
+    Interaction behaviour). The one remaining gap named by R5 is the constraint panel documents, which are UI files: frontend/panels/art-metrics.md has no not-checked state text. That gap is raised to its
+    owner as DEF-UI-R6-405 with the exact state text and acceptance criterion, so this entry no longer depends on an ART change. rendering/art-direction/commands-artdir.md qry:artdir.report Not-checked
+    state remains the single definition.'
+  resolved_by: conv-r6-art
+  reviewed_by: confirm-r6-art
+- id: DEF-ART-R1-007
+  documents:
+  - rendering/art-direction/reference-golden.md
+  - rendering/art-direction/preset.md
+  - rendering/art-direction/testing.md
+  - environments/model-scene.md
+  description: The reference scenes are too loosely described to reproduce the golden bytes. REF-01 gives a quadruped body of length 1.1 m and height 0.6 m with no primitive, orientation or tessellation.
+    REF-03 gives a row of canopy spheres at four distances with no count, spacing or x positions. The tessellation of spheres, cylinders and capsules, or a closed-form coverage rule for them, is not stated.
+    The flat disc at (0, 0, -80) has no orientation, and the box outcrops and the rotations of 0, 90 and 200 degrees in REF-02 have no axis sign convention or pivot. The materials meadow-ground, shrub,
+    stone-far, stone-ground and character-cloth give no roughness, and no material states its emissive rule. scene_description names a fixture built by ART fixture loader, which no part of ART defines.
+    The projection and key light of each view are not named. The golden is the only exact acceptance criterion for the visual target, so an independent implementer cannot reproduce it from this document.
+  severity: high
+  subsystem: ART
+  required_resolution: 'Give each object an exact definition: primitive kind with every parameter, a tessellation or closed-form coverage rule, orientation and pivot, the count and positions of every repeated
+    object, the full Material value (roughness, emissive rule, dither_allowed, pattern by name) and the projection preset of each view. Either put the complete scene in a table in reference-golden.md or
+    define the fixture file format, its location and the owner of its loader. Add a test that builds each scene from the spec and checks object counts and positions.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'rendering/art-direction/reference-scenes.md (new) gives: the conventions (rotation matrix about +Y, pivots); closed-form tessellations for Plane, Disc, Sphere (64 by 32), Cylinder
+    (32 sides), Capsule (16 parallels per hemisphere) and Box; a table of every object of REF-01 (10 objects), REF-02 (6) and REF-03 (22, twenty layer spheres at x -8, -4, 0, 4, 8 and z -10, -30, -60, -90)
+    with primitive, parameters, pivot, rotation, material, shadow flag and tags; the reference material table with family, ramp, pattern, roughness, emissive rule and dither_allowed for all eight materials;
+    the projection (dimetric-2-1, zoom 1, target at canvas centre) and key light of every view. The scene is an in-memory ENV Scene built by the test harness, so no fixture file or loader is needed. reference-golden.md
+    section Reference scene data refers to it. TEST-ART-024 checks object counts, tags, pivots and the landmark height.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-008
+  documents:
+  - rendering/art-direction/constraints-metrics.md
+  - rendering/art-direction/requirements-model.md
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/_interfaces.md
+  description: REQ-ART-027 and constraints-metrics.md allow a buffer up to 16384 by 16384 pixels (268,435,456 pixels) and hold two row-major vectors for it, one ShadeInput and one ArtPixel per pixel. ShadeInput
+    holds two Option of Id values (each a 128-bit id), a Vec3, a [f64; 2], two f64 and a bool, so it is on the order of 100 bytes, and the buffer alone would need tens of gigabytes. The platform section
+    says native and wasm32 produce identical bytes, but wasm32 has a 4 GiB address space and no such buffer can be allocated there. The only limit is the side length, so no total pixel budget, tile size
+    or streaming check exists for the check or the render, and the memory behaviour of a large request is unspecified.
+  severity: high
+  subsystem: ART
+  required_resolution: Add a total pixel limit per buffer and per render request that fits the wasm32 address space, with the error code it returns (err:artdir.buffer_too_large), and state the per-pixel
+    byte size computed from the field types. Define the constraint check and the golden write over rows or tiles so their memory is bounded, or state the wasm32 behaviour explicitly.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'Total pixel limit 4194304 (2^22) per buffer and per render request in model.md Resource constraints, constraints-metrics.md and requirements-model.md AC-ART-027.1 and AC-ART-027.3.
+    Per-pixel sizes stated from the field types with compile-time or unit checks: ShadeInput at most 128 bytes and ArtPixel at most 5 bytes, so 133 bytes per pixel and 557842432 bytes at the limit (within
+    the wasm32 address space). err:artdir.buffer_too_large covers a side above 16384 or more than 4194304 pixels (errors.md); check_constraints returns BufferTooLarge above the pixel limit (AC-ART-022.3);
+    the check working memory is the 4-byte union-find array (constraints-metrics.md Resource constraints); the golden is written row by row through EXP (reference-golden.md Golden file format). TEST-ART-037
+    checks the sizes and the limit.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-009
+  documents:
+  - rendering/art-direction/commands-artdir.md
+  - rendering/art-direction/_interfaces.md
+  - rendering/art-direction/propagation.md
+  - editor/non-destructive/_interfaces.md
+  description: 'editor/non-destructive/_interfaces.md row ART-1 asks ART to produce a PaletteIndexMap whenever it reorders or removes palette entries, and asks cmd:artdir.set_palette to return the map it
+    applied to the reconciliation input. ART has not answered: cmd:artdir.set_palette returns a ContentHash, cmd:artdir.ramp_derive returns a RampId, and the Provides list for EDIT names no palette remap.
+    Every ramp step, outline colour, emissive rule and haze index is a palette index, so a palette replacement that keeps every ramp monotonic silently changes the meaning of each index, and the override
+    layers that depend on those indices have no mapping.'
+  severity: high
+  subsystem: ART
+  required_resolution: 'Add the PaletteIndexMap (or an equivalent old-to-new index mapping) to the result of cmd:artdir.set_palette and cmd:artdir.ramp_derive, define how it is computed and what it contains
+    for removed entries, and list it under Provides to EDIT. State which layer of EDIT consumes it. Add an acceptance criterion and test. Confirm r1: editor/non-destructive/_interfaces.md row ART-1 still
+    requires cmd:artdir.set_palette to return the PaletteIndexMap it applied and to run remap_pixel_payloads, and DEF-EDIT-R1-033 is still open for ART. The ART resolution instead says no map is returned
+    and EDIT consumes the stability rule, so the cited EDIT document still contradicts ART. Either the EDIT row is changed to the stability rule in this change set or ART adds the mapping to the result
+    as this entry required.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'ADR-0427 decision 1: a palette index names a slot, cmd:artdir.set_palette returns no index map, and slot i keeps its index. commands-artdir.md cmd:artdir.set_palette gains an Index
+    identity paragraph. requirements-model.md REQ-ART-034 with AC-ART-034.1 (index stability) and AC-ART-034.2 (view equals source). model.md type:ArtDirectionView and the function art_direction_view give
+    EDIT its named input (also closes DEF-EDIT-R1-033 on the ART side). _interfaces.md Provides To EDIT names the stability rule as the answer to row ART-1. Test TEST-ART-042. The EDIT row change is raised
+    as DEF-EDIT-R2-343.'
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-010
+  documents:
+  - rendering/art-direction/_interfaces.md
+  - rendering/art-direction/model.md
+  - rendering/art-direction/propagation.md
+  - architecture/contracts.md
+  - raster/palette.md
+  description: CI-ART-001 leaves two palettes unresolved. There is the sprite palette (RAS Palette, contracts section 9.2) and the art direction palette (ArtDirection::palette, an embedded RAS Palette value).
+    propagation.md says override pixel indices are sprite-palette indices, while ArtPixel.index, the outline colour, the emissive colour and the ramp steps are art-direction palette indices (ADR-0400).
+    No rule says which palette an indexed render output uses (rendering/_interfaces.md and the palette texture of gpu-shaders.md do not say either), or how the two palettes are reconciled when they differ.
+    RAS has not answered CI-ART-001 and no review of RAS records it.
+  severity: medium
+  subsystem: ART
+  required_resolution: Decide the ownership. Either ArtDirection::palette is a reference to a project palette library owned by RAS (state the id type, the deletion rule and the validation that the referenced
+    palette has alpha 255), or the art direction palette is the only palette of the project and sprite palettes are derived from it. State which palette an Indexed render output uses and add that rule to
+    REQ-ART-003.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'Decision: the art direction palette is the only palette of the art direction (ArtDirection::palette, a value; no RAS library reference is needed, because no project palette library
+    is specified). rendering/art-direction/requirements-model.md REQ-ART-003 statement and AC-ART-003.4: an Indexed render output uses the palette of the effective art direction of its request, entry for
+    entry. model.md Scope of ownership states the same. _interfaces.md CI-ART-001 (resolved) states that sprites receiving derived layers must carry the art direction entries, enforced by EDIT and ASE at
+    the binding, which is listed as a cross-area request for those owners. propagation.md is consistent: override indices are palette indices of the sprite palette, and derived layers use the art direction
+    palette, so the binding rule makes the two agree.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-011
+  documents:
+  - rendering/art-direction/requirements-model.md
+  - rendering/art-direction/constraints-metrics.md
+  - rendering/art-direction/reference-golden.md
+  - environments/_interfaces.md
+  - environments/scatter.md
+  description: The brief (section 7) and the required scope call for small characters relative to environmental scale. ART defines CharacterScale.min_environment_ratio, but its only rule is AC-ART-015.2,
+    which checks the landmark heights of the three reference fixtures written by the same author. No ART rule applies to authored scenes, and environments/_interfaces.md lists only detail_density and feature_admitted
+    as ART calls. The output measure character-size reads a number from the CheckContext and not the buffer, so no measured constraint compares character size with environment size in a rendered image.
+    The character-to-environment scale item is therefore a fixture test and not a rule or a measure.
+  severity: high
+  subsystem: ART
+  required_resolution: Define a measured constraint on the buffer, for example the character pixel height relative to the landmark pixel height in the same render, with its exact algorithm (which ShadeInput
+    or ArtPixel values mark character and landmark surfaces), its threshold and its ConstraintKind. Define an ENV admission rule that refuses placements violating min_environment_ratio, with its error code,
+    and keep AC-ART-015.2 as an additional fixture check.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'Buffer measure: ConstraintKind::CharacterToLandmark (constraints-metrics.md, measure character-to-landmark): H(A) is the drawn height of the covered pixels of the assets A, with
+    the character and landmark asset sets carried in CheckContext (character_assets and landmark_assets, from the character and landmark tags); threshold min_environment_ratio; vacuous when either set is
+    absent from the view. requirements-constraints.md AC-ART-020.7; testing.md TEST-ART-018. Authored-scene rule: landmark_admitted(height, CharacterScale) (model.md, REQ-ART-015.3 in requirements-model.md)
+    refuses a landmark-tagged placement shorter than min_environment_ratio * reference_height_m with err:artdir.landmark_too_small (errors.md); the ENV placement call is listed under Provides to ENV and
+    Cross-area requests in _interfaces.md. TEST-ART-039 covers the boundary. AC-ART-015.2 stays as the fixture check.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-012
+  documents:
+  - rendering/art-direction/constraints-metrics.md
+  - rendering/art-direction/requirements-constraints.md
+  - rendering/art-direction/testing.md
+  description: The measures character-size and pattern-period are computed from the CheckContext values reference_height_m, pixels_per_metre, zoom and pattern_lengths_m, not from the buffer. For the preset
+    they are constants (25.6 px for the reference character at zoom 1), so they pass or fail for every render of a given request regardless of what was drawn. They are listed under the visual constraints
+    and the pairing table (R2 uses pattern-period), so a reader would take them as measurements of the output. Their verification (TEST-ART-018) hand-counts only context values.
+  severity: medium
+  subsystem: ART
+  required_resolution: 'Either rename these two results as request-level checks and remove them from the ConstraintKind list and from the R2 pairing, or replace them with measures over the buffer: the pattern
+    period measured in output pixels from the ArtPixel index changes along a line through the pattern, and the character size measured from the covered pixels of a character surface. Give the exact algorithm
+    for each.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'Renamed as request checks: RequestCheckKind { CharacterSize, PatternPeriod } in constraints-metrics.md, reported in ConstraintReport::request_checks (RequestCheckResult), not in
+    results or ConstraintKind. The zoom field is removed from CheckContext (DEF-ART-R1-001). The R2 pairing row now names the request check pattern-period as a request check (constraints-metrics.md Pairing
+    table; requirements-constraints.md AC-ART-025.3). requirements-constraints.md AC-ART-021.3 and AC-ART-022.1 state the two lists. TEST-ART-018 checks the request checks at the preset and at a failing
+    ppm.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-013
+  documents:
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/requirements-pixels.md
+  - rendering/art-direction/testing.md
+  description: AC-ART-011.1 states that the dither branch is taken if and only if kind is not None, transition_width is greater than 0, dither_allowed is true, the family is allowed, and the pixel is not
+    outlined. pixel-rules.md says the outline pass runs after quantization, that dither_on excludes the outline condition, and AC-ART-011.2 keeps the computed dithered flag for outlined pixels. The outline
+    condition cannot be evaluated when quantize runs, so AC-ART-011.1 contradicts the algorithm, and the truth table required by TEST-ART-032 cannot be built from the criterion as written.
+  severity: medium
+  subsystem: ART
+  required_resolution: Make one rule. Either the dither branch is taken without the outline condition and AC-ART-011.1 drops that clause, with the dithered flag defined before the outline pass, or the outline
+    decision is made before quantization using only ShadeInput values. Update the truth table in TEST-ART-032 to match.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'One rule chosen: the dither branch is taken without the outline condition, and the outline pass runs afterwards and wins. pixel-rules.md Dither policy lists four conditions and states
+    that the outline state is not part of the dither policy; the dithered flag is the dither decision before the outline pass. requirements-pixels.md AC-ART-011.1 (four conditions, outline state not in
+    the condition) and AC-ART-011.2 (dithered flag computed before the outline pass). testing.md TEST-ART-032 truth table has sixteen rows over the four conditions.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-014
+  documents:
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/requirements-pixels.md
+  description: AC-ART-012.1 requires that a covered pixel whose material is None keeps index None. The outline procedure in pixel-rules.md computes colour(m) for a covered pixel p with material m and has
+    no guard for m = None, and the silhouette rule marks every pixel with an uncovered neighbour. The procedure as written would evaluate colour(None), which is not defined. The shade_pixel procedure returns
+    index None for uncovered pixels and for pixels with no material, but the outline pass does not check that result before it runs.
+  severity: medium
+  subsystem: ART
+  required_resolution: Add to the outline procedure the guard that a pixel whose ArtPixel index is None is left unchanged, and state it in the pseudocode, so that AC-ART-012.1 follows from the algorithm.
+    Add a test case for a covered pixel with no material next to an uncovered pixel.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'rendering/art-direction/pixel-rules.md outline_pixel pseudocode: the first statement returns the pixel unchanged when index(p) is None, before any colour is evaluated; the note after
+    the pseudocode states that a covered pixel with no material is left unchanged even when it is a silhouette pixel. requirements-pixels.md AC-ART-012.1 (property) states the guard. testing.md TEST-ART-012
+    includes the covered pixel with no material next to an uncovered pixel.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-015
+  documents:
+  - rendering/art-direction/commands-artdir.md
+  - rendering/art-direction/propagation.md
+  - rendering/art-direction/requirements-commands.md
+  - rendering/art-direction/requirements-constraints.md
+  description: 'cmd:artdir.golden_regenerate states Undo: none, and says a golden is never restored by undo. REQ-ART-030 states that every art direction and material command is undone through the revision
+    cursor, AC-ART-030.3 restores art direction and material libraries byte for byte, and propagation.md says every art direction and material command is undone through the revision cursor. golden_regenerate
+    is an artdir command, so the requirement and the command disagree. Whether the golden manifest is part of the revision history, and what the revision cursor does with a golden file write, is not stated.'
+  severity: medium
+  subsystem: ART
+  required_resolution: Either state in REQ-ART-030 and propagation.md that golden_regenerate is an explicit exception and the manifest is project state outside undo, or make the manifest part of the revision
+    history with an undo that restores the previous digest and file. Make the chosen rule consistent across commands-artdir.md, propagation.md and REQ-ART-030.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: Explicit exception chosen. requirements-commands.md REQ-ART-030 statement and new AC-ART-030.4 (golden_regenerate and check_render are not undone; previous digests remain in history;
+    an earlier image is restored by a new regeneration). commands-artdir.md Common rules and cmd:artdir.golden_regenerate Undo field state the exception. propagation.md section Undo states the exception
+    and its reason (committed project files that the tests compare against). reference-golden.md section Regeneration procedure is consistent. requirements-constraints.md AC-ART-024.3 unchanged. TEST-ART-028
+    covers the exception.
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-016
+  documents:
+  - rendering/art-direction/constraints-metrics.md
+  - rendering/art-direction/requirements-constraints.md
+  - rendering/art-direction/testing.md
+  description: AC-ART-025.1 requires two or more reviewers to score each rubric question from 1 to 5 and says a question passes when the median score is at least 3. The median of an even number of scores
+    (two reviewers) is not defined in the spec (mean of the two middle values, lower median, or upper median). No rule covers reviewer disagreement, a tie, the minimum number of reviewers, or how the review
+    record is stored and checked by the test. TEST-ART-026 refers to a side-by-side sheet that no section defines. The subjective criterion is therefore not repeatable between two reviewers.
+  severity: medium
+  subsystem: ART
+  required_resolution: State the number of reviewers required, the exact median rule for that count (for example the lower median), what happens when reviewers differ by more than a given amount (re-review
+    or fail), and where the record lives. Define the side-by-side sheet (its layout and the golden images it contains) or remove the reference.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'constraints-metrics.md section Review rule: exactly two reviewers; score is the mean of the two when they differ by at most 1, and the median of three integers when a third reviewer
+    is needed (difference of 2 or more); pass at 3.0 or more. Type ReviewRecord, ReviewScore and RubricId are defined there, and the record is stored as the canonical encoding in golden/review/<round>.review
+    (checked by the record check, no command writes it). requirements-constraints.md AC-ART-025.1 and AC-ART-025.2 state the rule and the record check. The side-by-side sheet is removed: the golden views
+    are reviewed one by one as RGBA expansions in the golden viewer (constraints-metrics.md Subjective judgement; testing.md TEST-ART-026).'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-017
+  documents:
+  - rendering/art-direction/model.md
+  - rendering/art-direction/preset.md
+  - rendering/art-direction/commands-artdir.md
+  description: 'ColorRamp stores both family (one of 12 MaterialFamily) and the ArtDirection stores family_ramps: OrdMap of MaterialFamily to RampId, which must hold exactly one entry per family. The same
+    fact is recorded twice and can disagree: cmd:artdir.set_family_ramp changes family_ramps and leaves ColorRamp.family unchanged. ColorRamp.id also duplicates the key of ArtDirection::ramps. preset.md
+    gives foliage-deep no family default ("(none; explicit use)"), yet ColorRamp.family is a required field, so the preset value of that ramp is undefined. The ramp table of the preset therefore does not
+    satisfy the ColorRamp type as written.'
+  severity: medium
+  subsystem: ART
+  required_resolution: Keep one representation. Either drop ColorRamp.family and let family_ramps be the only source, or drop family_ramps and derive it from ColorRamp.family with the one-entry-per-family
+    rule. Drop the duplicate id, or state that the two must be equal and validate it. Give foliage-deep an explicit family value in preset.md.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'One representation kept: family_ramps is the only record of family defaults (model.md ArtDirection, MaterialFamily section). ColorRamp.family and ColorRamp.id are dropped (model.md
+    type:ColorRamp has steps and derivation only; the key is RampId in ArtDirection::ramps). commands-artdir.md cmd:artdir.ramp_create and cmd:artdir.ramp_derive payloads no longer carry a family. preset.md
+    states that a ramp has no family field and that family_ramps is the only record; foliage-deep has no family default and is used explicitly by the shrub material (reference-scenes.md reference materials).'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-018
+  documents:
+  - rendering/art-direction/commands-artdir.md
+  - rendering/art-direction/errors.md
+  - rendering/art-direction/model.md
+  description: 'cmd:artdir.set_palette replaces the palette and lists palette_invalid, ramp_invalid and ramp_not_monotonic. It is refused when an existing ramp would become invalid. But ramps are not the
+    only holders of palette indices: OutlineColour::Fixed(PaletteIndex) in the outline policy, the emissive rules (through their ramps only), and the haze ramp index chosen by atmosphere can all point past
+    the new palette length, and no listed error covers an outline index that is out of range. Also, the ramp rule of AC-ART-003.2 requires that each index is valid in the palette, so a palette shrink can
+    make a ramp invalid through a different path than ramp_not_monotonic, which the command lists.'
+  severity: medium
+  subsystem: ART
+  required_resolution: Enumerate every field that holds a palette index (ramps, OutlinePolicy.colour Fixed, and any other), state the check for each, and list the error code that refuses the change (for
+    example outline_invalid). Make set_palette refuse, rather than silently truncate, when any index would be out of range, and add the case to TEST-ART-004.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'Fields holding palette indices enumerated in commands-artdir.md cmd:artdir.set_palette Behaviour: ColorRamp::steps (the haze ramp and emissive rules reach indices only through ramp
+    steps) and OutlineColour::Fixed. The checks: ramp_invalid for a ramp step at or above the new length, outline_invalid (new in errors.md, path outline) for a fixed outline index at or above it, ramp_not_monotonic
+    for a ramp that loses its order. The command refuses without change and never truncates. pixel-rules.md OutlineColour::Fixed states the index rule. INV-ART-011 and AC-ART-003.4 (requirements-model.md).
+    TEST-ART-004 lists the shrink cases.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-019
+  documents:
+  - rendering/art-direction/commands-material.md
+  - rendering/art-direction/errors.md
+  - rendering/art-direction/materials-patterns.md
+  description: Several command error paths are unspecified. cmd:material.assign names a node and a material, but no error covers a node that has no surface component (the slot it writes to does not exist).
+    cmd:material.remove and cmd:material.pattern_remove refuse with in_use or pattern_in_use when a node refers to the item, but the scope of the reference check (one document, the project, or all documents
+    that share the library) is not stated, although the libraries are project-level. qry:material.sample_pattern takes origin, step, width and height with no validation rule for step (zero, negative or
+    non-finite) or for origin, and no error code is named for them; errors.md defines no code for bad sampling grids.
+  severity: medium
+  subsystem: ART
+  required_resolution: Add an error code for a node without a surface component and list it in cmd:material.assign. State that the in-use check covers every document of the project. Give the validation
+    rule and the error code for sample_pattern origin and step (finite values, step nonzero), and add them to errors.md and to TEST-ART-016.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'commands-material.md cmd:material.assign Errors include err:material.no_surface_component (new row in errors.md, command layer, path node). cmd:material.remove Behaviour and cmd:material.pattern_remove
+    Behaviour: the in-use check covers every node of every document of the project (requirements-materials.md AC-ART-018.3; errors.md err:material.in_use). qry:material.sample_pattern Validation: origin
+    finite, step finite and nonzero per component, width and height in 1 to 1024, otherwise err:material.grid_invalid (new in errors.md, path origin, step, width or height); requirements-materials.md AC-ART-017.5;
+    materials-patterns.md error table row; testing.md TEST-ART-031 covers the grids.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-020
+  documents:
+  - rendering/art-direction/materials-patterns.md
+  description: The Stripes domain check is worded two ways. The table says metric.s and metric.t, each divided by period_m, must satisfy the bound, while the same row adds "(the coordinate used is checked)".
+    Only c = metric.s or metric.t is used by the stripe formula, so the two readings give different results when the unused coordinate is out of bounds (one returns PatternDomain, the other returns a delta).
+  severity: low
+  subsystem: ART
+  required_resolution: State which coordinates the Stripes check tests and make the table and the sentence agree. Add the case with an out-of-bound unused coordinate to TEST-ART-031.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'rendering/art-direction/materials-patterns.md domain check table: the Stripes row now names only the coordinate selected by axis (metric.s for U, metric.t for V) divided by period_m,
+    and says the other coordinate is not used and not checked. requirements-materials.md AC-ART-017.3 and AC-ART-017.4 state the same. testing.md TEST-ART-015 and TEST-ART-031 include the out-of-bound unused
+    coordinate case, which must return a delta.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-021
+  documents:
+  - rendering/art-direction/model.md
+  - rendering/art-direction/requirements-model.md
+  description: AC-ART-006.1 says the bisection runs 32 iterations on [0, C_i] and keeps the largest value whose channels all lie in [0, 1]. It does not give the update rule (which bound moves when a midpoint
+    fails, whether the midpoint is computed as (lo + hi) / 2, and which value is returned after the 32 iterations). Because the output is bit-identical to the fixtures of TEST-ART-009, every one of these
+    choices changes the output in the last bit of some channel and so changes quantized colours at boundaries.
+  severity: medium
+  subsystem: ART
+  required_resolution: 'Write the bisection as pseudocode: initial lo and hi, the midpoint formula, the update rule for a midpoint that is inside or outside the gamut, and the returned value (lo or hi).
+    State the check used for "inside" (after the sRGB transfer or before it).'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'rendering/art-direction/model.md section Gamut bisection gives the pseudocode gamut_chroma: lo = 0, hi = C0, 32 iterations, mid = (lo + hi) / 2 in f64, lo kept when mid is inside
+    the gamut and hi otherwise, returns lo; in_gamut tests the three linear channels in the closed interval [0, 1] before the sRGB transfer. requirements-model.md AC-ART-006.1 refers to gamut_chroma and
+    to the test point. testing.md TEST-ART-009 exercises the gamut edge.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-022
+  documents:
+  - rendering/art-direction/preset.md
+  - rendering/art-direction/reference-golden.md
+  - rendering/art-direction/materials-patterns.md
+  description: preset.md says the preset supplies no pattern in the project library, and the four example patterns are copied into a project only through cmd:material.pattern_create. The reference scenes
+    use bark-streaks, foliage-clusters, stone-speckle and scale-rows through the materials oak-trunk, oak-canopy, stone-ground and creature-hide, and creature-hide is defined in preset.md as a fixture material.
+    No step says that the goldens are produced from a project in which these materials and patterns have been created, in which order, or by which fixture command. The preset is valid without them, so the
+    reference scenes depend on a setup that is not specified.
+  severity: medium
+  subsystem: ART
+  required_resolution: 'Add to reference-golden.md the complete setup of the reference project: the list of pattern_create and material_create calls with their payloads, the order and the ids allocated,
+    or state that the fixture loader creates them and define that loader.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'rendering/art-direction/reference-scenes.md section Scene setup for the goldens: ordered list of the four cmd:material.pattern_create calls (bark-streaks, scale-rows, foliage-clusters,
+    stone-speckle, with the PatternSpec of preset.md), then the eight cmd:material.create calls in table order with the pattern names resolved to allocated ids, then the preset art direction with no art
+    direction command, then the object assignments by cmd:material.assign. The ids do not affect golden bytes (reference-scenes.md Conventions). The preset remains valid without the setup (preset.md), and
+    reference-scenes.md says the setup is what the scenes require.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-023
+  documents:
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/requirements-pixels.md
+  - rendering/art-direction/model.md
+  description: shade_pixel checks only that the numeric fields of ShadeInput are finite. It does not check that normal has length 1 within 1e-9, although ShadeInput documents the unit-length requirement
+    and AC-ART-009.1 and AC-ART-007.1 rely on it to claim s lies in [a, 1]. A non-unit normal produces a diffuse term above 1 and a shading value above 1, which the band rule does not reject and which AC-ART-009.1
+    says cannot happen.
+  severity: low
+  subsystem: ART
+  required_resolution: Either make shade_pixel return an error (NonFiniteInput or a new NormalInvalid) when the normal length differs from 1 by more than 1e-9, or define that REN normalizes and that shade_pixel
+    relies on it. State the choice in pixel-rules.md and add the case to TEST-ART-011.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: shade_pixel returns the new error NormalInvalid (err:artdir.normal_invalid, errors.md; ArtDirError::NormalInvalid in model.md) when |sqrt(N.x^2 + N.y^2 + N.z^2) - 1| > 1e-9 (pixel-rules.md
+    shading procedure, step before the emissive branch). requirements-pixels.md AC-ART-009.4 states the check and its acceptance band. The unit-length statement of ShadeInput::normal now points to AC-ART-009.4.
+    testing.md TEST-ART-011 includes normals of length 1 + 1e-10, 1 + 2e-9, 0.5 and 0.
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-024
+  documents:
+  - rendering/art-direction/pixel-rules.md
+  - geometry/_interfaces.md
+  - geometry/surface.md
+  - rendering/rasterization.md
+  description: ShadeInput.surface_metric is documented as supplied by REN from the surface frame. geometry/_interfaces.md item 4 says that ART must use qry:geometry.surface_metric and not a second metric.
+    ART _interfaces.md lists no GEO query among its Consumes. rasterization.md section 4.4 keys its anchor to rest-pose texel indices floor(u_rest * NU) and floor(v_rest * NV), while the ART dither and
+    pattern lattices use floor(surface_metric * pixels_per_metre). The two anchor systems give different dither phases for the same surface point, so an implementation could follow either document. The
+    source of the metric and the anchor used for dither are not identified in one place.
+  severity: medium
+  subsystem: ART
+  required_resolution: 'Name one source for surface_metric (the GEO query, with its signature and its REN consumption step) and one anchor for dither and pattern sampling. Remove the other anchor from ART
+    or from REN with a cross-reference, and add an acceptance criterion that both areas use the same lattice. Confirm r1: no acceptance criterion states that REN and ART use the same dither and pattern
+    lattice as this entry required. AC-ART-019.1 and AC-ART-019.3 test only stability within ART. Add an acceptance criterion that REN passes qry:geometry.surface_metric unchanged as ShadeInput::surface_metric
+    and that dither and pattern use no other lattice, with a test.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'pixel-rules.md: ShadeInput field surface_metric_q is the only surface quantity of the per-pixel rules; the boundary function metric_fixed (Boundary values section) gives floor(256
+    * metric * pixels_per_metre), and the dither anchor is surface_metric_q >> 8, which equals floor(surface_metric * pixels_per_metre) (ADR-0423, ADR-0426). The source is qry:geometry.surface_metric, named
+    in _interfaces.md Consumes from GEO. requirements-pixels.md AC-ART-019.4 states that REN passes the GEO metric unchanged through metric_fixed and that no rest-pose texel index enters a dither or pattern
+    decision; testing.md TEST-ART-043 checks it. The REN side (rendering/lighting-shadows.md, rasterization.md section 4.4) is raised as DEF-REN-R2-342.'
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-025
+  documents:
+  - rendering/art-direction/requirements-model.md
+  - rendering/art-direction/requirements-materials.md
+  - rendering/art-direction/testing.md
+  description: Two verification claims do not match their criteria. AC-ART-008.2 claims that atmosphere_level returns 0 for every distance when levels is 0, but its method is exhaustive over the five-point
+    set {0, 1, 10, 100, 10000}, which proves nothing about other distances. AC-ART-028.2 is labelled property but its criterion is "return equal samples for every metric in the test set", which is a fixed
+    test set and not a property. TEST-ART-026 refers to a side-by-side sheet that no section defines.
+  severity: low
+  subsystem: ART
+  required_resolution: Either state the claim as the closed form (for levels equal to 0 the function returns 0 for every finite d, which follows from the first branch) and keep the method as a unit test,
+    or change the verification class. Restate AC-ART-028.2 as a property over all metric values and change its method to property. Remove or define the side-by-side sheet.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: requirements-model.md AC-ART-008.2 states the closed form (for every finite d, the first branch returns 0) with unit verification, and the set {0, 1, 10, 100, 10000} is only the unit-test
+    check. requirements-materials.md AC-ART-028.2 is restated over every metric in the finite domain of AC-ART-017.4 and every pair of patterns with equal kind, seed key and polarity, with verification
+    property. The side-by-side sheet is removed (constraints-metrics.md Subjective judgement); testing.md TEST-ART-026 refers to the golden views only.
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-026
+  documents:
+  - rendering/art-direction/pixel-rules.md
+  - rendering/art-direction/requirements-model.md
+  description: Several pseudocode and unit statements are incomplete. The quantize procedure uses pixels_per_metre but its parameter list is quantize(s, metric, dither_on, w, k), with no density parameter.
+    The outline procedure reads colour(m) in a line after the "if mark" that sets it, so the order of evaluation is unclear. AC-ART-002.3 states its tolerance in "raster pixels per output pixel", which
+    is not a unit of the ground-square image height. The shade_pixel signature takes PatternSample but the caller rule for a material with no pattern (delta 0) is stated only in model.md.
+  severity: low
+  subsystem: ART
+  required_resolution: 'Add the missing parameter to quantize, move the colour assignment so that it is computed before the mark is written, correct the unit in AC-ART-002.3 to the unit of the projection
+    output, and state the no-pattern delta rule once in pixel-rules.md. Confirm r1: the quantize signature in pixel-rules.md is still quantize(e, metric, dither_on, w, k, prev) with no pixels_per_metre
+    parameter, while the procedure reads pixels_per_metre in its x_a and y_a lines. The required missing parameter was not added to the signature and to its call in shade_pixel.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'pixel-rules.md: quantize has the explicit parameter list quantize(e, metric_q, dither_on, w, k, prev); the pixels-per-metre dependency is carried inside metric_q by the boundary
+    function, so no pixels_per_metre parameter is read by the procedure. The outline procedure computes colour before the mark is applied (outline_pixel). requirements-model.md AC-ART-002.3 states its tolerance
+    as a dimensionless ratio (height divided by width of the ground square image), not as a pixel unit. The no-pattern delta rule is stated once in the Shading procedure notes of pixel-rules.md and referenced
+    from model.md shade_pixel row.'
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-ART-R1-027
+  documents:
+  - rendering/art-direction/testing.md
+  - rendering/art-direction/reference-golden.md
+  - architecture/contracts.md
+  description: The platform section of ART says native and wasm32 produce identical bytes for every art direction output, and reference-golden.md says the wasm32 test runner reads the same golden files.
+    No TEST-ART id verifies byte equality on wasm32 for the golden set, the constraint report or the pattern samples, and TEST-ART-019 and TEST-ART-021 run only on the native test runner. The exact comparison
+    on wasm32 is the main reason for choosing a byte-exact golden, so an untested claim is the weakest link of the protocol.
+  severity: medium
+  subsystem: ART
+  required_resolution: Add a TEST-ART id with method golden-image on wasm32, running the reference scenes and the Bayer, value-noise and pattern fixtures under the wasm32 target and comparing the stored
+    digests, and list it under the Verifies of AC-ART-023.2 and AC-ART-022.4.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'testing.md TEST-ART-035 (method golden-image on wasm32): renders the four golden views, runs the constraint check, runs the Bayer, value-noise and pattern fixtures of TEST-ART-010,
+    TEST-ART-014 and TEST-ART-015, and compares with the stored golden files and the stored BLAKE3 digests of the reports and fixtures, with no tolerance. TEST-ART-035 is listed under Verifies of AC-ART-023.2
+    (requirements-constraints.md, which also names it in the criterion) and AC-ART-022.4 (verified by the same test).'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ART-R1-028
+  documents:
+  - rendering/art-direction/reference-golden.md
+  - rendering/art-direction/requirements-constraints.md
+  description: reference-golden.md says a regeneration with an identical digest is refused as a no-op, and that the command returns success. AC-ART-024.2 says the command returns success without writing
+    a file and without appending a GoldenRevision. "Refused" and "success" describe different results to a caller, and the errors table of commands-artdir.md does not list any refusal for this case.
+  severity: low
+  subsystem: ART
+  required_resolution: 'Use one wording: the command returns success with no revision and no write, and reference-golden.md says so without the word refused.'
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'One wording used: reference-golden.md Regeneration procedure step 4 and Edge cases state success with no write and no revision; the word refused is not used for this case. requirements-constraints.md
+    AC-ART-024.2 states the same result and that the command returns no error. commands-artdir.md cmd:artdir.golden_regenerate Result states success with no write and no revision.'
+  resolved_by: fix-r1-art
+  reviewed_by: confirm-r1-art
+- id: DEF-ARCH-R1-003
+  documents:
+  - rendering/art-direction/_interfaces.md
+  - rendering/art-direction/constraints-metrics.md
+  - architecture/effects-jobs.md
+  - architecture/_interfaces.md
+  description: ART requires that ARCH add a JobKind variant ArtConstraintCheck for the constraint check (_interfaces.md Consumes ARCH, and constraints-metrics.md Platform considerations). architecture/effects-jobs.md
+    section 3.2 and the job rows of architecture/_interfaces.md list the JobKind variants owned by SYN, REN, PHY, EXP and DATA, and no ART variant. The job named by ART therefore has no owner entry, and
+    ARCH has not recorded the request.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add the ART row to the JobKind ownership table of effects-jobs.md section 3.2 and to architecture/_interfaces.md, with its input and output canonical bytes, or state that the constraint
+    check is run by a REN job kind and remove ArtConstraintCheck from ART.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: architecture/effects-jobs.md §3.2 ArtConstraintCheck row (ART owner, canonical input and output bytes) and the JobKind enum; architecture/_interfaces.md ART row; decisions/ADR-0142.md.
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-UI-R1-002
+  documents:
+  - frontend/workspaces/art-direction.md
+  - frontend/panels/art-direction.md
+  - rendering/art-direction/errors.md
+  - rendering/art-direction/model.md
+  description: frontend/workspaces/art-direction.md (section 7.2, UI-752 AC-UI-752.1 and the errors section) says a zero or negative pixels_per_metre is refused in the field with err:artdir.invalid_scale.
+    That code is not defined in rendering/art-direction/errors.md, which has FieldOutOfRange (path pixels_per_metre) for the same condition. The panel specification (AC-UI-421.1) expects 0.5 to be accepted,
+    which ART refuses (DEF-ART-R1-002). The UI therefore names a code that the owner does not define and tests a range that the owner rejects.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace err:artdir.invalid_scale with err:artdir.field_out_of_range (or define the new code in ART errors.md), and align AC-UI-421.1 and AC-UI-752.1 with the range that ART finally
+    adopts for pixels_per_metre.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'frontend/workspaces/art-direction.md: pixels_per_metre range [1.0, 256.0] (ADR-0423); refusal by panel code err:panel.invalid_number, then ART err:artdir.field_out_of_range (path
+    pixels_per_metre) and err:artdir.non_finite; _interfaces.md section 1 consumes err:artdir.field_out_of_range.'
+  resolved_by: integ-r2-ui-workspaces
+  reviewed_by: confirm-r2-ui-workspaces
+- id: DEF-AUTO-R1-001
+  documents:
+  - automation/headless.md
+  - rendering/art-direction/reference-golden.md
+  - rendering/art-direction/preset.md
+  description: automation/headless.md AC for the headless PNG golden corpus (TEST-AUTO-009) describes the corpus as the ART reference scenes at 40 render requests with widths 64, 256 and 1024. ART defines
+    three reference scenes with five views in total at canvas sizes 320 by 240, 160 by 160 and 256 by 192, at zooms 1 and 2 (or 1 only, see DEF-ART-R1-001), and defines no width of 64 or 1024 and no set
+    of 40 requests. The corpus that AUTO tests is not the set that ART defines, and the test cannot be generated from either document.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Make AUTO name the exact request list it uses (scene, view, zoom and canvas or output width) by reference to the golden files of reference-golden.md, or define in ART the additional
+    views the headless corpus needs, with their own golden files and manifest entries.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'spec/automation/headless.md AC-AUTO-009.1 now names the corpus as the four golden views of spec/rendering/art-direction/reference-golden.md
+
+    (meadow-edge main and close at 320 by 240; creature-grove main at 160 by 160; small-character-depth main at 256 by 192), each rendered
+
+    with render --view <name> --scale 1 against the reference scene of reference-scenes.md (zoom 1, ADR-0421). The 40-request set at widths
+
+    64, 256 and 1024 is removed. TEST-AUTO-009 is unchanged.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-ASE-R1-001
+  documents:
+  - editor/pixel-editor/brushes.md
+  - rendering/art-direction/materials-patterns.md
+  - rendering/art-direction/_interfaces.md
+  - architecture/contracts.md
+  - traceability/identifiers.md
+  description: 'type:Pattern is defined twice: editor/pixel-editor/brushes.md line 118 (the brush copy buffer with width, height, pixels, anchor and origin) and rendering/art-direction/materials-patterns.md
+    line 105 (the procedural Pattern of ART). contracts.md section 9.2 gives the type name Pattern to ART, and identifiers.md section 3 requires each identifier to be defined in one place. CI-ART-003 records
+    the collision and says the validator reports one duplicate definition, but python tools/specval.py --check --area ART reports 0 errors, so the gate does not catch the duplicate in the area run.'
+  severity: high
+  subsystem: ASE
+  required_resolution: Rename the brush copy buffer type in editor/pixel-editor/brushes.md (for example BrushBuffer) and update every reference in ASE files. Make sure that specval reports duplicate type definitions
+    in an area-scoped check as well, so that the collision is caught by the gate.
+  raised_by: review-r1-art
+  status: resolved
+  resolution_evidence: 'editor/pixel-editor/brushes.md: the brush copy buffer type is renamed type:BrushImage (section 2 heading, struct BrushImage, BrushBody::Pattern(BrushImage)); section 1 lists BrushImage
+    and states that type:Pattern is ART''s (rendering/art-direction/materials-patterns.md). editor/pixel-editor/index.md section 6 lists BrushImage and not Pattern. The area-scoped duplicate check that specval
+    lacks is raised as DEF-VER-R2-370 (tools/specval.py is not in this part''s write scope).'
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a

@@ -1,0 +1,796 @@
+{
+ "name": "WG-6700 areas",
+ "task": "WG-6700",
+ "description": "every cmd: and qry: section of spec/animation, spec/rigging and spec/physics: decision table, Gating, Effects, Limits",
+ "decision_tables": [
+  "cmd:anim.bind",
+  "cmd:anim.unbind",
+  "cmd:anim.layer_add",
+  "cmd:anim.layer_remove",
+  "cmd:anim.layer_set",
+  "cmd:anim.layer_reorder",
+  "cmd:anim.key_pose",
+  "cmd:anim.bake",
+  "cmd:anim.bake_commit",
+  "cmd:anim.play",
+  "cmd:anim.pause",
+  "cmd:anim.stop",
+  "cmd:anim.seek",
+  "cmd:anim.step",
+  "cmd:anim.set_speed",
+  "cmd:animstate.create",
+  "cmd:animstate.delete",
+  "cmd:animstate.set_base",
+  "cmd:animstate.clear_base",
+  "cmd:animstate.add_state",
+  "cmd:animstate.remove_state",
+  "cmd:animstate.set_state",
+  "cmd:animstate.add_param",
+  "cmd:animstate.remove_param",
+  "cmd:animstate.set_transition",
+  "cmd:animstate.remove_transition",
+  "cmd:animstate.set_param",
+  "cmd:clip.create",
+  "cmd:clip.import_baked",
+  "cmd:clip.delete",
+  "cmd:clip.rename",
+  "cmd:clip.set_timing",
+  "cmd:clip.add_channel",
+  "cmd:clip.remove_channel",
+  "cmd:clip.set_channel_enabled",
+  "cmd:clip.set_driver",
+  "cmd:clip.add_event",
+  "cmd:clip.remove_event",
+  "cmd:clip.set_event",
+  "cmd:clip.create_from_tag",
+  "cmd:clip.retarget",
+  "cmd:clip.duplicate",
+  "cmd:key.insert",
+  "cmd:key.delete",
+  "cmd:key.move",
+  "cmd:key.set_value",
+  "cmd:key.set_curve",
+  "cmd:curve.set_tangents",
+  "cmd:curve.simplify",
+  "cmd:curve.simplify_commit",
+  "cmd:curve.scale_time",
+  "qry:anim.evaluate",
+  "qry:anim.solved_pose",
+  "qry:anim.playback",
+  "qry:anim.onion",
+  "qry:anim.events",
+  "qry:clip.list",
+  "qry:clip.get",
+  "qry:clip.referrers",
+  "qry:key.list",
+  "qry:curve.value",
+  "qry:curve.samples",
+  "qry:animstate.describe",
+  "qry:anim.frame_plan",
+  "cmd:rig.generate_skeleton",
+  "cmd:rig.set_bind_pose",
+  "cmd:bone.create",
+  "cmd:bone.update",
+  "cmd:bone.remove",
+  "cmd:ik.chain_create",
+  "cmd:ik.chain_update",
+  "cmd:ik.chain_remove",
+  "cmd:ik.contact_set",
+  "cmd:ik.contact_remove",
+  "cmd:skin.auto_weights",
+  "cmd:skin.set_weights",
+  "cmd:skin.remap_vertices",
+  "cmd:socket.create",
+  "cmd:socket.update",
+  "cmd:socket.remove",
+  "cmd:pose.set_bone",
+  "cmd:pose.set_ik_target",
+  "cmd:pose.reset",
+  "cmd:pose.retarget",
+  "qry:rig.validate",
+  "qry:rig.evaluate",
+  "qry:rig.retarget_map",
+  "qry:skin.deform",
+  "qry:pose.session",
+  "qry:pose.limit_status",
+  "qry:pose.locomotion",
+  "cmd:physics.body_set",
+  "cmd:physics.body_remove",
+  "cmd:physics.collider_add",
+  "cmd:physics.collider_set",
+  "cmd:physics.collider_remove",
+  "cmd:physics.constraint_add",
+  "cmd:physics.constraint_set",
+  "cmd:physics.constraint_remove",
+  "cmd:physics.material_set",
+  "cmd:physics.force_default_set",
+  "cmd:sim.init",
+  "cmd:sim.stop",
+  "cmd:sim.play",
+  "cmd:sim.pause",
+  "cmd:sim.step",
+  "cmd:sim.reset",
+  "cmd:sim.set_config",
+  "cmd:sim.apply_force",
+  "cmd:sim.apply_impulse",
+  "cmd:sim.move_collider",
+  "cmd:sim.drag_attachment",
+  "cmd:sim.drag_release",
+  "cmd:sim.set_driver",
+  "cmd:sim.set_force_fields",
+  "cmd:sim.poke_water",
+  "cmd:sim.release_forces",
+  "cmd:sim.record_start",
+  "cmd:sim.record_stop",
+  "cmd:sim.replay",
+  "cmd:sim.bake",
+  "qry:physics.describe",
+  "qry:physics.check",
+  "qry:sim.state",
+  "qry:sim.bodies",
+  "qry:sim.body",
+  "qry:sim.colliders",
+  "qry:sim.contacts",
+  "qry:sim.events",
+  "qry:sim.diagnostics",
+  "qry:sim.field_sample",
+  "qry:sim.energy",
+  "qry:sim.recording_info",
+  "qry:sim.recordings",
+  "cmd:sim.load_recording",
+  "cmd:sim.pin_baked"
+ ],
+ "behaviour_fields": {
+  "cmd:anim.bind": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.unbind": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.layer_add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.layer_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.layer_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.layer_reorder": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.key_pose": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.bake": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.bake_commit": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.play": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.pause": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.stop": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.seek": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.step": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:anim.set_speed": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.set_base": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.clear_base": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.add_state": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.remove_state": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.set_state": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.add_param": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.remove_param": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.set_transition": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.remove_transition": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:animstate.set_param": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.import_baked": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.rename": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.set_timing": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.add_channel": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.remove_channel": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.set_channel_enabled": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.set_driver": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.add_event": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.remove_event": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.set_event": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.create_from_tag": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.retarget": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clip.duplicate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:key.insert": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:key.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:key.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:key.set_value": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:key.set_curve": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:curve.set_tangents": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:curve.simplify": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:curve.simplify_commit": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:curve.scale_time": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:anim.evaluate": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:anim.solved_pose": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:anim.playback": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:anim.onion": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:anim.events": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:clip.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:clip.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:clip.referrers": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:key.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:curve.value": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:curve.samples": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:animstate.describe": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:anim.frame_plan": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:rig.generate_skeleton": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:rig.set_bind_pose": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:bone.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:bone.update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:bone.remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ik.chain_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ik.chain_update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ik.chain_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ik.contact_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ik.contact_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:skin.auto_weights": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:skin.set_weights": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:skin.remap_vertices": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:socket.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:socket.update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:socket.remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:pose.set_bone": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:pose.set_ik_target": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:pose.reset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:pose.retarget": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:rig.validate": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:rig.evaluate": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:rig.retarget_map": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:skin.deform": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:pose.session": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:pose.limit_status": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:pose.locomotion": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:physics.body_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.body_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.collider_add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.collider_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.collider_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.constraint_add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.constraint_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.constraint_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.material_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:physics.force_default_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.init": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.stop": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.play": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.pause": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.step": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.reset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.set_config": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.apply_force": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.apply_impulse": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.move_collider": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.drag_attachment": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.drag_release": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.set_driver": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.set_force_fields": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.poke_water": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.release_forces": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.record_start": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.record_stop": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.replay": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.bake": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:physics.describe": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:physics.check": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.state": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.bodies": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.body": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.colliders": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.contacts": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.events": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.diagnostics": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.field_sample": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.energy": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.recording_info": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sim.recordings": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:sim.load_recording": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sim.pin_baked": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ]
+ },
+ "text_tables": [],
+ "blocks": [],
+ "generators": {},
+ "kernel_images": []
+}

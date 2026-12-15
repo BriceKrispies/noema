@@ -1,0 +1,39 @@
+# Round 3 resolutions for area RAS (conv-r3-ras). Written only by conv-r3-ras.
+- id: DEF-RAS-R2-490
+  status: open
+  confirm_note: "Reopened by confirm-r3-ras. raster/palette.md section 8.6 step 1 (cmd:palette.import, a sprite target) counts only the stored cel indices i != t when it refuses with palette.entry_in_use. It does not count the index values of the Indexed Pixel payloads (section 8.4 RAS-2). A pixel override at an index >= len_new therefore passes the import checks, reaches remap_pixel_payloads as None, and is refused only as err:override.palette_remap_invalid. Section 8.4 says that an index used by a pixel override is refused with palette.entry_in_use before any remap, and that a stored index never reaches the remap as None; that holds for remove (8.3 step 4) and resize (8.7 step 3) but not for import. Required: extend the import check in palette.md section 8.6 step 1 to the Indexed Pixel payloads (add an AC to palette-criteria.md for an import of a 6-entry palette over a pixel override at index 7 that returns palette.entry_in_use), and name the section 8.6 check in the section 8.4 sentence."
+  resolution_evidence: 'raster/palette.md section 8.4, new paragraph ''Pixel overrides (RAS-2, DEF-RAS-R2-490)'': every cmd:palette.* command on a sprite target that returns a PaletteIndexMap (add, remove, move, resize, sort, import) calls remap_pixel_payloads(document, M) in its own transaction before EDIT reconciliation, stores the result in the same revision, and refuses with err:override.palette_remap_invalid when M is not total. The code is added to the Errors field of those six commands in palette.md section 6.5. palette.md section 8.3 step 4 and section 8.7 step 3 count the Indexed Pixel payload uses in the usage checks, so a used index is refused with palette.entry_in_use and never reaches the remap as None. raster/_interfaces.md Consumes gains the EDIT row labelled RAS-2. New test raster/testing.md TEST-RAS-027 (Verifies AC-RAS-021.7, method integration); AC-RAS-021.7 is in raster/palette-criteria.md (sort of an Indexed sprite with a pixel entry; remove of the used index refused). The acceptance criteria of palette.md section 20 moved, unchanged apart from AC-RAS-021.7, to raster/palette-criteria.md, and raster/index.md lists the file. The EDIT side (editor/non-destructive/_interfaces.md row RAS-2, reconciliation.md section 1) already states the call and is not changed by RAS.'
+  resolution_evidence: 'raster/palette.md section 8.4, new paragraph ''Pixel overrides (RAS-2, DEF-RAS-R2-490)'': every cmd:palette.* command on a sprite target that returns a PaletteIndexMap (add, remove, move, resize, sort, import) calls remap_pixel_payloads(document, M) in its own transaction before EDIT reconciliation, stores the result in the same revision, and refuses with err:override.palette_remap_invalid when M is not total. The code is added to the Errors field of those six commands in palette.md section 6.5. palette.md section 8.3 step 4 and section 8.7 step 3 count the Indexed Pixel payload uses in the usage checks, so a used index is refused with palette.entry_in_use and never reaches the remap as None. raster/_interfaces.md Consumes gains the EDIT row labelled RAS-2. New test raster/testing.md TEST-RAS-027 (Verifies AC-RAS-021.7, method integration); AC-RAS-021.7 is in raster/palette-criteria.md (sort of an Indexed sprite with a pixel entry; remove of the used index refused). The acceptance criteria of palette.md section 20 moved, unchanged apart from AC-RAS-021.7, to raster/palette-criteria.md, and raster/index.md lists the file. The EDIT side (editor/non-destructive/_interfaces.md row RAS-2, reconciliation.md section 1) already states the call and is not changed by RAS.'
+  resolved_by: conv-r3-ras
+  reviewed_by: ''
+- id: DEF-RAS-R2-911
+  status: resolved
+  resolution_evidence: raster/palette.md (the eight cmd:palette.* Surfaces lines) and raster/_interfaces.md (Consumes UI row) now name ui:panel.palettes, the registry id in frontend/application-shell/panel-registry.md. ui:panel.palette_remap and ui:panel.palette_usage are unchanged. This also clears the two validator errors of the area (raster/_interfaces.md:86 and raster/palette.md:527); python tools/specval.py --check --area RAS reports 0 errors.
+  resolved_by: conv-r3-ras
+  reviewed_by: confirm-r3-ras
+- id: DEF-EDIT-R3-240
+  documents:
+  - editor/non-destructive/errors.md
+  description: The row of err:override.palette_remap_invalid in editor/non-destructive/errors.md names 'the ART palette commands' as the callers of remap_pixel_payloads. ADR-0516 and editor/non-destructive/_interfaces.md (row RAS-2) name the RAS cmd:palette.* commands that return a PaletteIndexMap, and raster/palette.md section 8.4 now says so. The errors catalogue therefore names the wrong owner of the call.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Change the caller cell of the err:override.palette_remap_invalid row in editor/non-destructive/errors.md to the RAS cmd:palette.* commands that return a PaletteIndexMap (add, remove, move, resize, sort, import; raster/palette.md section 8.4, RAS-2), and keep the trigger and details cells.
+  raised_by: conv-r3-ras
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R3-241
+  documents:
+  - architecture/contracts.md
+  - raster/colour-modes.md
+  - decisions/ADR-0016.md
+  description: contracts.md section 11 says nearest-colour selection uses Euclidean distance in OKLab 'computed in f64'. ADR-0016 requires the quantization and palette steps after the quantization boundary to be integer, and raster/colour-modes.md sections 8.4 and 8.5 (ADR-0361) define the nearest colour and the hue sort over integer Q12 OKLab coordinates, with the f64 reference used only to generate the tables. The contract text and the accepted ADRs disagree, and an implementer cannot satisfy both.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Amend contracts.md section 11 (by an ADR, as the contracts.md preamble requires) so that the nearest-colour search is integer OKLab over the Q12 tables of raster/colour-modes.md section 8.4 (ADR-0016, ADR-0361), with ties to the lowest index unchanged, and keep the f64 OKLab only as the generation reference.
+  raised_by: conv-r3-ras
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

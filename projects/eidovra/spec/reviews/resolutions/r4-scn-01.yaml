@@ -1,0 +1,59 @@
+# Round-4 convergence resolutions for area SCN, author conv-r4-scn-01 (files SCN-01-*).
+- id: DEF-SCN-R3-800
+  status: open
+  confirm_note: "Reopened by confirm-r4-scn-01. Python tools/specval.py --check --area SCN now reports ERROR reference-scenarios/SCN-04-traditional-pixel-art.md:49: reference to undefined ui:panel.new_sprite (not in frontend/application-shell/panel-registry.md, which R10.4 makes the only list of ui:panel.* ids), so the claim of no SCN errors is false. Step coverage of SCN-02 to SCN-06 against brief section 21 is unverified (the resolver says so). SCN-05 has Expected result 'Blocked' (steps 14 and 15 refused by PER REQ-PER-118, pending DEF-ART-R4-631 and DEF-SCN-R4-630), so no scenario-level run of SCN-05 is specified. Still missing: a SCN-04 fix of ui:panel.new_sprite to a registry id or a registry row, an audit of SCN-02 to SCN-06 coverage, and a runnable SCN-05 expected result or its dependency closed."
+  resolved_by: conv-r4-scn-01
+  reviewed_by: ""
+  resolution_evidence: "Six SCN headings now exist in spec/reference-scenarios/: SCN-01 (SCN-01-creature-synthesis.md, heading line 26), SCN-02 (SCN-02-interactive-vegetation.md, line 38), SCN-03 (SCN-03-environment-synthesis.md, line 69), SCN-04 (SCN-04-traditional-pixel-art.md, line 30), SCN-05 (SCN-05-autonomous-mcp.md, line 26), SCN-06 (SCN-06-cross-platform.md, line 30). Each carries Actors, Preconditions, Steps and Expected result; python tools/specval.py --check reports the SCN registry count 6 and no SCN errors. The document change that created the five missing headings was made by the earlier SCN authors; this round verified it for SCN-01 steps 1 to 34 and the REQ-SCN-101 to REQ-SCN-109 traceability table (SCN-01-creature-synthesis.md, SCN-01-creature-synthesis-2.md, SCN-01-creature-synthesis-3.md). Step coverage of SCN-02 to SCN-06 was not re-audited by this author, which is the responsibility of their convergence authors. The stale product text that still describes the one-heading state is raised as DEF-PRD-R4-782."
+- id: DEF-SCN-R2-490
+  status: resolved
+  reviewed_by: confirm-r4-scn-01
+  resolution_evidence: "SCN-01 is defined as the creature-synthesis scenario of brief section 21 with Actors, Preconditions, Steps and Expected result (spec/reference-scenarios/SCN-01-creature-synthesis.md, heading line 26; Expected result line 89). Changed in this round: the header of spec/reference-scenarios/SCN-01-creature-synthesis.md now names SCN-01 as the identifier of this scenario and points EDIT's request for an identifier to it. The citations in editor/non-destructive/_interfaces.md (row SCN-1), worked-example.md (line 14) and requirements-model.md (lines 5 and 6) still use the request form and are changed by the EDIT owner under DEF-EDIT-R4-780."
+  resolved_by: conv-r4-scn-01
+- id: DEF-SCN-R2-679
+  status: open
+  confirm_note: "Reopened by confirm-r4-scn-01. SCN-05 is defined with all four fields, but its Expected result is 'Blocked': steps 14 and 15 cannot run as written (a library command is refused from an agent envelope, persistence/library-scope.md REQ-PER-118, and the stripe-duty carrier is unnamed by ART, DEF-ART-R4-631; DEF-SCN-R4-630). The MCP and AUTO references therefore point at a scenario that does not define a runnable expected result. Still missing: steps 14 and 15 written against a command the scope allows, or the dependency closed and the expected result restated as a result, with DEF-SCN-R4-630 carried in this area's register."
+  resolved_by: conv-r4-scn-01
+  reviewed_by: ""
+  resolution_evidence: "SCN-05 (autonomous MCP workflow) is defined in spec/reference-scenarios/SCN-05-autonomous-mcp.md: heading line 26 (SCN-05 — Autonomous MCP workflow), Expected result line 73. The MCP references (spec/mcp/worked-session.md, spec/mcp/_interfaces.md) and the AUTO reference (spec/automation/_interfaces.md) therefore resolve; the validator reports no undefined SCN-05. The named path spec/reference-scenarios/index.md does not exist in the directory and was not created here, because this author may write only SCN-01 files; the earlier document change that defined SCN-05 is the one verified."
+- id: DEF-EDIT-R4-780
+  documents:
+  - editor/non-destructive/_interfaces.md
+  - editor/non-destructive/worked-example.md
+  - editor/non-destructive/requirements-model.md
+  description: EDIT requests an SCN identifier for the creature-synthesis scenario of brief section 21 under the form SCN-1 (_interfaces.md row SCN-1). The identifier that now exists for it is SCN-01 (reference-scenarios/SCN-01-creature-synthesis.md). worked-example.md line 14 still says that the scenario has no SCN identifier yet, and requirements-model.md lines 5 and 6 still describe the identifier as a cross-area need.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Replace the request row SCN-1 in editor/non-destructive/_interfaces.md with a citation of SCN-01; delete the sentence in worked-example.md line 14 that says there is no SCN identifier; cite SCN-01 in the header of worked-example.md and requirements-model.md in place of the cross-area request. Then the EDIT worked example and requirements cite the scenario by its identifier, as DEF-SCN-R2-490 requires.
+  raised_by: conv-r4-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R4-781
+  documents:
+  - rendering/commands.md
+  - reference-scenarios/SCN-01-creature-synthesis.md
+  description: >-
+    rulings-r1 R3.6 requires every command that addresses document content to carry document Id Document in its payload. The render commands that address document content do not: cmd:render.binding_create takes { value: RenderBindingValue } and writes document.render_bindings, cmd:render.canonical takes { binding, frames } and addresses the binding of a document, and cmd:render.preview takes { target, source, art, shadows, mode } where source names a document asset. SCN-01 steps 10, 11, 12, 15 and 27 cite these payloads exactly as rendering/commands.md defines them.
+  severity: medium
+  subsystem: REN
+  required_resolution: Add a document field of type Id<Document> to the payloads of cmd:render.binding_create, cmd:render.binding_update, cmd:render.binding_delete, cmd:render.canonical and cmd:render.preview in rendering/commands.md, and update their Satisfies and Errors lines if needed. SCN-01 steps 10, 11, 12, 15 and 27 then add the document field; that SCN-01 edit follows the REN change.
+  raised_by: conv-r4-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PRD-R4-782
+  documents:
+  - requirements/product.md
+  - reference-scenarios/SCN-01-creature-synthesis.md
+  description: requirements/product.md line 57 says that the reference-scenarios directory at the time of the review defines only SCN-02, that the other five scenarios have no SCN identifier, and cites DEF-SCN-R3-800 as open. Six SCN identifiers (SCN-01 to SCN-06) now exist with their required fields, so the statement is stale and points readers to a deficiency that the SCN area has answered.
+  severity: low
+  subsystem: PRD
+  required_resolution: Rewrite the bullet at requirements/product.md line 57 to name the six scenario identifiers and their files for REQ-PRD-119 to REQ-PRD-124, and drop the time-bound sentence about the review and the citation of DEF-SCN-R3-800.
+  raised_by: conv-r4-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

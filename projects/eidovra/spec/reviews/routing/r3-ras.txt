@@ -1,0 +1,20 @@
+Round-3 convergence work list for 'ras' (area RAS; files raster/).
+
+## A. Validator errors in your files
+- raster/_interfaces.md:86: reference to undefined ui:panel.palette
+- raster/palette.md:527: reference to undefined ui:panel.palette
+
+## B. Open deficiencies assigned to you (2), most severe first
+- DEF-RAS-R2-490 [high] docs=['raster/palette.md', 'editor/non-destructive/reconciliation.md', 'editor/non-destructive/_interfaces.md']: Pixel overrides of an Indexed sprite store palette indices (ADR-0512). When cmd:palette.sort or another cmd:palette.* command reorders the sprite palette, EDIT's remap_pixel_payloads must run inside the same transaction, before reconciliation (ADR-0512 section 4, ADR-0516). palette.md does not name this call. || REQUIRED: State in palette.md that every cmd:palette.* command returning a PaletteIndexMap (cmd:palette.sort, cmd:palette.import and the other reordering commands) calls EDIT's remap_pixel_payloads(document, M) in its transaction, stores the result in the same revision, and refuses with err:override.palette_remap_invalid when M is not total. Name the call as RAS-2 in its interfaces file and add a test that checks a sort on an Indexed sprite with a pixel entry.
+- DEF-RAS-R2-911 [medium] docs=['raster/palette.md', 'raster/_interfaces.md']: raster/palette.md and raster/_interfaces.md name ui:panel.palette. The panels area renamed that panel to the registry id ui:panel.palettes (DEF-UI-R1-653), so the old name is undefined in those files. || REQUIRED: Replace ui:panel.palette with ui:panel.palettes in both files.
+
+## C. New principal rulings (R9) — apply those naming your area
+## R9. Rulings on items raised in round 2
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R9.1 | **Lights** (DEF-ARCH-R2-102). `Document` has no `lights` table. The key light is the art direction's `LightConvention` (ADR-0417). Additional point and spot lights are scene objects of an ENV `Scene` (`SceneObjectKind::Light`), placed and selected like other scene objects. ADR-0132 is superseded on this point. `SelectionTarget::SceneObject` covers lights, and `SelectionScope::AllLights` selects the light scene objects of the active scene (DEF-ARCH-R1-500). | ARCH, ENV, REN, UI |
+| R9.2 | **Sprites are separate store objects** (DEF-PER-R2-131). Each sprite is its own content-addressed object, and the document body references it by hash. Cel pixel buffers are separate blobs referenced by hash from the sprite object. Identical cels and sprites are therefore shared between revisions and branches, and a small edit rewrites only the touched cel blob, the sprite object and the document body. | PER, DATA |
+| R9.3 | **Wide integer words** (DEF-REN-R2-310). ADR-0425 is confirmed. ADR-0016's "intermediates fit in 32 bits" means every primitive operation is a 32-bit word operation. Multi-word values (`Wide<2>`, `Wide<3>`) built from 32-bit words with defined carry, borrow and multiply-high algorithms are allowed, provided each algorithm is specified once and emitted for CPU and GPU alike. | REN, ART, VER |
+| R9.4 | **Exact GPU visibility** (DEF-REN-R2-311). The GPU canonical-feature path does not use the fixed-function depth test. It rasterizes in compute passes over the quantized primitives with the canonical top-left coverage rule. Pass 1 takes a storage-buffer `atomicMax` of the 32-bit quantized depth per pixel. Pass 2 takes an `atomicMin` of the primitive ordinal among fragments whose depth equals the stored maximum. Pass 3 shades the winners. This equals the canonical CPU winner rule (greatest depth, then smallest primitive ordinal) bit for bit. A host without compute shaders (a WebGL2-only browser) reports the features `Degraded` and shows canonical CPU output for them (contracts §13). Display-only overlays (gizmos, grids) may use the fixed-function pipeline. | REN, PLAT, PERF |
+

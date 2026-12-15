@@ -1,0 +1,243 @@
+- id: DEF-MCP-R11-420
+  documents: [mcp/security.md, mcp/tool-generation.md, mcp/agent-sessions.md]
+  description: |
+    The required capability of cmd:agent.open (tool agent_open) is stated in three ways that cannot all hold. security.md rule M-5 (line 66) says "cmd:agent.open: none beyond rule G8b for the bootstrap actor". The table in security.md §2.2 (line 86) says "agent_open | write.agent (targetless) | Bootstrap actor only". security.md §1 (lines 20-21) says the bootstrap actor "is never granted anything", and agent-sessions.md §3.1 says it holds only rule G8b. REQ-MCP-047 (security.md line 101) requires that "no generated tool has an empty required list", and AC-MCP-047.1 (line 105) requires "the count of descriptors with an empty list is zero". M-5 makes agent_open's list empty, which violates both. If the descriptor lists write.agent, tool-generation.md §5 step 8 refuses the call for the bootstrap actor, which holds no grant, so no session could ever open, contrary to AC-MCP-042.1 (security.md line 39). tool-generation.md §5 step 8 also has no rule for a call with no session, and agent_open is exempt from step 3 only. The spec does not say which capability the agent_open descriptor requires or how the filter of step 8 treats it.
+  severity: critical
+  subsystem: MCP
+  required_resolution: |
+    Give the agent_open descriptor one required-capability value, or an explicit exemption from the non-empty rule of REQ-MCP-047 and MCP-LINT-008 (tool-generation.md §10). Add to tool-generation.md §5 the check that applies to agent_open, which has no session. Then align security.md M-5, the §2.2 row, and AC-MCP-047.1 with that choice.
+  raised_by: final-r11-mcp
+  status: resolved
+  resolution_evidence: "security.md section 2.1 rule M-5 and section 2.2 row agent_open: cmd:agent.open requires write.agent (targetless, the SEC row of capabilities.md section 4), held by no session; the bootstrap actor is authorized by rule G8b inside transition (section 1). tool-generation.md section 5 step 8 states that no session filter applies to agent_open. AC-MCP-047.1 and REQ-MCP-047 hold unchanged (no empty required list, no exemption). Decision 1 of decisions/ADR-0819.md."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+
+- id: DEF-MCP-R11-421
+  documents: [mcp/agent-sessions.md, mcp/security.md, mcp/worked-session.md]
+  description: |
+    The host-filled fields profile and scope of agent.open are "copied from the connection's policy entry (security.md §3.1)" (agent-sessions.md §2.3, lines 69-70; §4 line 134; §9 lines 457-458). security.md §3.1 (lines 135-154) defines how the session grants are installed but defines no policy entry: it names no store, key, file, format, default profile, default scope, or behaviour when a connection has no entry. No other MCP, SEC or PLAT text in the spec defines one. AC-MCP-042.1 (security.md line 39) depends on it ("a host whose connection policy names a profile absent from GrantPolicy"). worked-session.md line 76 calls the entry of scenario precondition P2 "the value of mcp.allow_destructive", which is a different key. An implementer cannot tell where profile and scope come from for a stdio child or for a Streamable HTTP client, or what agent_open returns when no entry exists.
+  severity: high
+  subsystem: MCP
+  required_resolution: |
+    Define the connection policy entry in MCP: its source (the host configuration or the launch of the connection), its keys, its defaults and its absence behaviour, for each transport. Name the owner of the configuration key (PLAT host configuration or SEC). Make AC-MCP-042.1 test the absence and the unknown-profile cases against that definition.
+  raised_by: final-r11-mcp
+  status: resolved
+  resolution_evidence: "security.md new section 3.4 (Connection policy entry): MCP keys mcp.agent_profile (absent: author) and mcp.agent_scope (absent: Document scope of the call document) of host-config.json; sources and read moments per transport; absence and invalid-entry rules (refusal with err:permission.invalid_name or err:app.invalid_payload and one Effect::Log record, no default substituted). AC-MCP-042.1 restated for absence, unknown profile and wrong type. agent-sessions.md section 2.3 cites section 3.4; worked-session.md P2 sentence names the keys. Decision 2 of decisions/ADR-0819.md."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+
+- id: DEF-MCP-R11-422
+  documents: [mcp/generic-tools.md, export/compile-pipeline.md, reference-scenarios/SCN-05-autonomous-mcp.md, mcp/security.md]
+  description: |
+    The export tool's destination and its written-path list have no source in the spec. generic-tools.md §12 (lines 327-332) says cmd:export.write "writes the compiled package to the export directory of the profile", and the output (line 342) lists "written" as export-relative paths. compile-pipeline.md §8 (line 736) defines cmd:export.write with payload { request_hash, destination: ExportDestination, overwrite }, where ExportDestination::Directory { pick: FileToken } is "a directory chosen through PLAT's file dialog" (lines 741-743). Its result (line 754) is { request_hash, files_written, bytes_written, atomic }, which carries no paths. The MCP export tool has no destination input. security.md F-1 (line 291) names only the configuration key export.directory. No MCP, EXP or PLAT text says how the host obtains a FileToken for that directory for an agent call, and cli.md §1 and boundary-adapters registration cover only the headless --out argument. reference-scenarios/SCN-05-autonomous-mcp.md line 57 assumes "the FileToken that the host holds for the export directory", which no area defines. The written list and the delivered field of ExportResult cannot be produced from the commands the tool cites.
+  severity: high
+  subsystem: MCP
+  required_resolution: |
+    EXP and PLAT define how the host registers the export directory as a destination token for the native, browser and headless profiles, and how that token is supplied to cmd:export.write. EXP either adds the written relative paths to the result of cmd:export.write or defines them from the manifest. MCP then cites that mechanism in generic-tools.md §12 and in the export output rules.
+  raised_by: final-r11-mcp
+  status: open
+  resolution_evidence: "MCP side corrected: generic-tools.md section 12 now says the host fills the destination of cmd:export.write (ExportDestination::Directory with the export-directory token, tool-generation.md section 3.3), that the agent never supplies one, and that the written list is the one EXP defines for the result. The defect stays open until EXP and PLAT define the result paths and the token registration: new entries DEF-EXP-R11-862 and DEF-PLAT-R11-863."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: ""
+
+- id: DEF-MCP-R11-423
+  documents: [mcp/resources.md, mcp/_interfaces.md, mcp/agent-sessions.md, architecture/rulings-r1.md]
+  description: |
+    Resource discovery is defined by a branch that no longer exists as a concept. resources.md §2 says "Head resources are the checked-out branch of each open document" (line 59). REQ-MCP-023 (line 63) and AC-MCP-023.1 (line 67) count "3 head" resources, one per "its checked-out branch". Rulings R4.2 (rulings-r1.md lines 53-54) withdrew checkout: the session maps (actor, document) to a branch, and agent-sessions.md §5.1 (lines 161-162) withdraws the "agent branch checked out" indicator. The spec does not say which branch is the checked-out branch now: the human user binding, the binding of the requesting actor, or one head per (actor, document) binding. The number and the URIs of head resources in AC-MCP-023.1 therefore cannot be derived, and the rule "no resource for the session's own branch head" depends on the same undefined choice.
+  severity: high
+  subsystem: MCP
+  required_resolution: |
+    Define the head resource set in terms of the actor binding (SessionState.branch_bindings, R4.2): for example one head per open document for the requesting actor, or one per (actor, document) binding. Replace "checked-out" in resources.md §2, REQ-MCP-023, AC-MCP-023.1 and mcp/_interfaces.md with that definition, and restate the expected counts of AC-MCP-023.1 on it.
+  raised_by: final-r11-mcp
+  status: resolved
+  resolution_evidence: "resources.md section 2 defines a head resource as the head of the (user, document) binding in SessionState.branch_bindings (rulings R4.2, agent-sessions.md section 5.1), one per open document with such a binding, and never the requesting session's own branch. 'checked-out' is removed from resources.md section 2, REQ-MCP-023 and AC-MCP-023.1. AC-MCP-023.1 counts unchanged (3 head resources for 3 documents)."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+  confirm_note: "Confirmed. Non-blocking: mcp/_interfaces.md line 31 still names the PER error code branch.checked_out_by_agent, a checkout-era name; the PER code can stay, but the MCP table should not present it as a checkout error."
+  confirm_note: "Confirmed. Non-blocking: mcp/_interfaces.md line 31 still names the PER error code branch.checked_out_by_agent, a checkout-era name; the PER code can stay, but the MCP table should not present it as a checkout error."
+
+- id: DEF-AUTO-R11-424
+  documents: [automation/cli.md, automation/headless.md, automation/sdk.md, automation/_interfaces.md, persistence/revisions-branches.md, persistence/store-api.md, architecture/state-model.md]
+  description: |
+    The CLI cannot obtain the CommandId base that REQ-AUTO-013 requires. cli.md line 275-276 says a writing run takes its first id "as one more than the highest CommandId recorded for cli in the project's history, read after the write lock is taken". AC-AUTO-013.1 (line 279) and sdk.md I-6 (line 130) rely on the same value. The persisted history holds no such field. PER's Revision (persistence/revisions-branches.md lines 65-83) holds command, actor, replica and issued_at, and no CommandId. Its CommandRecord (lines 129-131) holds only the canonical bytes of the command, and the envelope id is not part of the Command encoding. The per-actor id is kept in SessionState.last_command_per_actor (architecture/state-model.md line 71), which is session state. contracts.md §3 persists only tool settings and recent files from the session layer. store-api.md lines 86 and 343 nonetheless key LoadHistory and history_walks by CommandId without defining how a revision maps to a CommandId. CI-AUTO-05 (automation/_interfaces.md line 55) asked PER to confirm that the id is recorded, and no PER text confirms it. REQ-AUTO-013 cannot be built from the persisted state, and its uniqueness claim across runs cannot be shown.
+  severity: critical
+  subsystem: AUTO
+  required_resolution: |
+    PER adds the envelope CommandId and actor to each Revision (or to CommandRecord) under the write lock, and defines how LoadHistory maps to it. AUTO then cites that field in REQ-AUTO-013, AC-AUTO-013.1 and sdk.md I-6. Alternatively AUTO and PER define a persisted per-actor counter with its own commit rule. Either way CI-AUTO-05 is closed with a PER identifier.
+  raised_by: final-r11-mcp
+  status: open
+  resolution_evidence: "AUTO side corrected: cli.md REQ-AUTO-013 and headless.md step 3 now take the base from the CommandId that PER records with each revision (DEF-PER-R11-860), and AC-AUTO-013.1 is unchanged. The defect stays open until PER adds that record; CI-AUTO-05 closes with DEF-PER-R11-860."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: ""
+
+- id: DEF-AUTO-R11-425
+  documents: [automation/cli.md, automation/headless.md]
+  description: |
+    The exit code of a batch run has two rules that give different results. cli.md §3 (lines 61-62) says "when one run produces several outcomes, the exit code is the first of them in this order: 8, 6, 7, 4, 3, 1, 2, 9, 5, 0. The failing line of a batch uses the same rule (§6.2 BF-5)." BF-5 (cli.md line 224) says "The exit code of the run is the exit code of the first failing line". AC-AUTO-004.1 (line 231) requires that for two failing lines with different codes "the run exit code is the exit code of the earlier line". AC-AUTO-003.2 (line 303) requires precedence instead: a permission refusal (6) and a precondition failure (3) give 6 whatever their order. Under --continue, a precondition failure (3) on an earlier line and a permission refusal (6) on a later line give 3 under BF-5 and AC-AUTO-004.1, and 6 under §3 and AC-AUTO-003.2. The two rules cannot both be implemented.
+  severity: high
+  subsystem: AUTO
+  required_resolution: |
+    Choose one rule for the exit code of a batch with several failing lines (precedence over every failing line, or the first failing line). State it in cli.md §3 and BF-5, and make AC-AUTO-003.2 and AC-AUTO-004.1 test that rule. Keep the stop rule of BF-2 consistent with the chosen rule.
+  raised_by: final-r11-mcp
+  status: open
+  resolution_evidence: "cli.md section 3 and BF-5 state one rule: the first code in the section 3 precedence order over all failing lines of the run; under --stop-on-error the run stops at the first failing line (BF-2), so its code is the run's code. AC-AUTO-004.1 restated with the 3-then-6 example. AC-AUTO-003.2 unchanged and consistent. Decision 3 of decisions/ADR-0819.md."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+  confirm_note: "Reopened. cli.md section 3, BF-5 and the AC-AUTO-004.1 criterion now agree on the precedence rule (the 3-then-6 example gives 6). But the AC-AUTO-004.1 heading still reads 'first failure decides the exit code', which contradicts its own criterion and BF-5, and the TEST-AUTO-004 title in automation/tests.md repeats it. Change both titles to the precedence rule."
+
+- id: DEF-AUTO-R11-426
+  documents: [automation/cli.md, automation/headless.md, automation/index.md, mcp/hosting.md]
+  description: |
+    AC-AUTO-001.1 cannot pass as written. REQ-AUTO-001 (cli.md line 261) allows host-only identifiers to be "refused with exit 1 as an unknown identifier". AC-AUTO-001.1 (cli.md line 265) requires that for every identifier of the registry, cmd or query "exits 0 or 2 (typed error), never 1 for a valid payload and never 8. Zero exceptions over the registry." cli.md §4.5 (line 116) and headless.md AC-AUTO-016.1 (line 44) require autosave run to exit 6 with err:permission.denied for a valid credential. cli.md §4.3 gives agent.open and agent.close no CLI form ("CLI: none" in agent-sessions.md §8), and cli.md §4.1 says cmd accepts every identifier. The cli actor is not the bootstrap actor and holds no profile, so the exit code of cmd agent.open is not stated. The same applies to cmd:agent.pair_browser, cmd:agent.unpair_browser and qry:agent.bridge (mcp/hosting.md lines 271-287, "CLI: none"). The acceptance criterion therefore names outcomes the rest of the area contradicts.
+  severity: high
+  subsystem: AUTO
+  required_resolution: |
+    State, for each identifier that has no CLI form (agent.open, agent.close, the browser pairing commands, the host-answered query, and the host-only commands), the exit code and the error that cmd or query returns. Restate AC-AUTO-001.1 to allow exactly those listed exceptions, each with its code, so the criterion is a finite test.
+  raised_by: final-r11-mcp
+  status: open
+  resolution_evidence: "cli.md new section 4.7 lists every identifier without a CLI success path with its exit code and error: host-only identifiers (exit 1, unknown identifier), cmd:agent.open and cmd:agent.close (exit 1, err:agent.invalid_arguments), cmd:autosave.run (exit 6, err:permission.denied). AC-AUTO-001.1 restated to allow exactly the section 4.7 rows. Decision 4 of decisions/ADR-0819.md."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+  confirm_note: "Reopened. AC-AUTO-001.1 is now a finite list, but cli.md section 4.7 places qry:agent.audit in the host-only row (unknown identifier, exit 1, citing mcp/tool-generation.md section 8). tool-generation.md section 8 does not list agent.audit, and agent-sessions.md section 10 and security.md M-9 make agent_audit an agent-visible tool that needs read.agent. Move qry:agent.audit out of the host-only row and give its CLI outcome its own row, citing agent-sessions.md section 10."
+
+- id: DEF-AUTO-R11-427
+  documents: [automation/sdk.md, mcp/agent-sessions.md, mcp/tool-generation.md]
+  description: |
+    The equivalence acceptance criterion depends on a harness that no area defines. AC-AUTO-007.1 (sdk.md line 175) requires that the remote and in-process clients agree for applied commands "with both clients holding the same ActorId, ReplicaId and grants". sdk.md §7 (lines 162-168) says the harness "opens the remote session with a fixed test token" and gives the in-process client "that session's ActorId and ReplicaId and the same grants". Neither can be done as specified. The session token is issued by the host from OS entropy (agent-sessions.md §2.2) and the ReplicaId is drawn by the host (agent-sessions.md §2.1, and mcp/tool-generation.md §3.3 host-filled). sdk.md R-0 (line 150) says no constructor exists other than Remote::open and Remote::connect. The InProcess struct (sdk.md lines 115-120) holds actor and replica, but sdk.md §5 defines no constructor that accepts them, and no rule gives the sdk actor the grants of an author profile, whose trust class is Human minus every host.* capability (sdk.md §2, line 26). AgentOpenResult (agent-sessions.md §9) returns actor, replica and granted, but nothing copies them to an in-process client. Applied outcomes therefore cannot be compared under the fixed-id harness.
+  severity: high
+  subsystem: AUTO
+  required_resolution: |
+    Define a test-only constructor for InProcess (or a test fixture) that accepts an ActorId, a ReplicaId and a grant set under a stated trust rule, and define how the values returned by agent_open (AgentOpenResult) are passed to it. Name the trust class of the test grant and state that the production constructor cannot accept them. Then restate AC-AUTO-007.1 against that fixture.
+  raised_by: final-r11-mcp
+  status: resolved
+  resolution_evidence: "sdk.md new section 5.1 (rules T-1 to T-4): TestSession fixture under the cargo feature test-fixtures; InProcess::from_fixture runs cmd:agent.open as the bootstrap actor under G8b; the in-process client has trust class Agent. sdk.md section 7 rebuilt on the fixture in place of a fixed test token; AC-AUTO-007.1 is now satisfiable as written. Decision 5 of decisions/ADR-0819.md."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+  confirm_note: "Confirmed. Non-blocking: the remote-side host start-up with a fixed token record and replica (automation/sdk.md T-1) is defined only in sdk.md; mcp/agent-sessions.md sections 2.1 and 2.2 still state OS-entropy and host-drawn values with no test-fixture exception. A cross-reference from MCP would close this."
+  confirm_note: "Confirmed. Non-blocking: the remote-side host start-up with a fixed token record and replica (automation/sdk.md T-1) is defined only in sdk.md; mcp/agent-sessions.md sections 2.1 and 2.2 still state OS-entropy and host-drawn values with no test-fixture exception. A cross-reference from MCP would close this."
+
+- id: DEF-MCP-R9-555
+  status: open
+  resolution_evidence: "mcp/security.md section 3.2 names host-config.json and cites platforms/native-host.md section 10.2 for the store, key, default, validation and safe value, and no longer names preferences.json. The load moments are stated as MCP's requirement, because native-host.md section 10.2 does not state them. Open until DEF-PLAT-R11-861 adds them to section 10.2."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: ""
+
+- id: DEF-MCP-R6-541
+  status: open
+  resolution_evidence: "MCP side is correct: agent-sessions.md header and section 5.1 record the partial supersession by rulings R4.2 and ADR-0818, and no session sends branch.checkout. decisions/ADR-0803.md is outside this area's write scope; its status change is DEF-ARCH-R7-865, which stays open for the principal."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: ""
+
+- id: DEF-MCP-R1-029
+  status: resolved
+  resolution_evidence: "Named-vector rule R13.1 applies: security.md section 4.2 names <V-TOKEN-DIGEST> in vectors/token-digest.tsv (context eidovra.token.v1, input the 32 raw bytes 00 01 ... 1f, generated by conformance vectors token-digest), and tests.md TEST-MCP-031 substitutes it from that file. The freezing of the file belongs to the work package that implements the token hash (DEF-VER-R3-602). This area writes no digest value."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+
+- id: DEF-MCP-R3-603
+  status: resolved
+  resolution_evidence: "security.md section 4.2 cites vectors/token-digest.tsv and the named vector <V-TOKEN-DIGEST> with its context and input; tests.md TEST-MCP-031 names the file and the vector as its fixture. Under rule R13.1 the digest value is generated, not written, so the citation of the named vector is the complete requirement."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+
+- id: DEF-MCP-R9-315
+  status: resolved
+  resolution_evidence: "mcp/hosting.md section 1.1 cites architecture/runtime.md section 2.1 (rules O1 to O6, REQ-ARCH-170) and states that the native row of the routing table is that off-frame turn. No occurrence of DEF-ARCH-R8-600 remains in spec/mcp (checked)."
+  resolved_by: fixer-r11-mcp
+  reviewed_by: verify-r11-mcp
+
+- id: DEF-PER-R11-860
+  documents: [persistence/revisions-branches.md, persistence/store-api.md, automation/cli.md]
+  description: "REQ-AUTO-013 and AC-AUTO-013.1 need the CommandId that produced each applied revision. type:Revision records actor, replica, issued_at and canonical command bytes only; the envelope id is not part of the Command encoding, and SessionState.last_command_per_actor is session state that is not persisted. store-api.md LoadHistory and history_walks key by CommandId without a mapping from revisions. CI-AUTO-05 asked PER to confirm the record; no PER text does. Without it a writing CLI run cannot compute its base, and uniqueness of (actor, CommandId) across runs cannot be shown."
+  severity: critical
+  subsystem: PER
+  required_resolution: "Record the CommandId of the envelope that produced each Revision (or in its CommandRecord) under the write lock, define how LoadHistory and history_walks map a revision to it, and state how a client reads the highest CommandId recorded for an actor. Cite the identifier from automation/cli.md REQ-AUTO-013 to close CI-AUTO-05."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PLAT-R11-861
+  documents: [platforms/native-host.md, mcp/security.md]
+  description: "native-host.md section 10.2 defines host-config.json and mcp.allow_destructive but not when the value is read. security.md sections 3.2 and 3.4 state that the adapter reads the file at process start and at each accepted MCP connection, and the mcp.agent_* keys follow the same moments. Section 10.2 does not state them."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "State in native-host.md section 10.2 the read moments of host-config.json (process start, each accepted MCP connection, and the eidovra-host pairing process for browser-hosted sessions), and that a human edit during a session takes effect for later reads only. MCP keeps its citation of that section."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R11-862
+  documents: [export/compile-pipeline.md, mcp/generic-tools.md]
+  description: "The result of cmd:export.write (compile-pipeline.md section 8: request_hash, files_written, bytes_written, atomic) carries no relative paths, but the MCP export tool reports a written list of export-relative paths (generic-tools.md section 12, REQ-MCP-022) and SCN-05 relies on it."
+  severity: high
+  subsystem: EXP
+  required_resolution: "Add the export-relative paths written by cmd:export.write to its result, or define them from ExportManifest, and state that the host writes exactly those paths. generic-tools.md section 12 then cites the field."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PLAT-R11-863
+  documents: [platforms/native-host.md, platforms/browser-host.md, mcp/generic-tools.md, reference-scenarios/SCN-05-autonomous-mcp.md]
+  description: "generic-tools.md section 12 has the host fill the destination of cmd:export.write with ExportDestination::Directory holding a token for the export directory of security.md F-1. No area defines how the host registers that directory as a destination token for the native, browser and headless profiles, or how a browser host without path access (F-5) supplies it. SCN-05 assumes a FileToken the host holds."
+  severity: high
+  subsystem: PLAT
+  required_resolution: "Define in platforms/ the registration of the export directory as a destination token for each profile (native dialog or configuration path, browser host with file frames, headless --out) and the FileToken that the host holds for it in agent calls. Cite it from mcp/generic-tools.md section 12."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-864
+  documents: [implementation/work-packages-3.md, mcp/tests.md]
+  description: "TEST-MCP-065 verifies AC-MCP-047.3 of REQ-MCP-047, which WP-42 owns, but it is not in the WP-42 completion gate (step 3). The validator reports AC-VER-023.5 at implementation/work-packages-3.md line 61."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Add TEST-MCP-065 to the completion gate of WP-42."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-865
+  documents: [implementation/work-packages-3.md, automation/tests.md]
+  description: "TEST-AUTO-018 verifies AC-AUTO-001.2 of REQ-AUTO-001, which WP-43 owns, but it is not in the WP-43 completion gate (step 3). The validator reports AC-VER-023.5 at implementation/work-packages-3.md line 68."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Add TEST-AUTO-018 to the completion gate of WP-43."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-866
+  documents: [implementation/work-packages-3.md, mcp/worked-session.md]
+  description: "REQ-MCP-051 (mcp/worked-session.md section 5) is listed in no Requirements field of any work package, and the validator reports AC-VER-023.5 at worked-session.md line 110. Its test TEST-MCP-064 is in no completion gate that the validator can see."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "List REQ-MCP-051 in the Requirements field of the work package that implements the MCP scenario mapping, and TEST-MCP-064 in that package's completion gate."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-MCP-R11-867
+  documents: [decisions/ADR-0818.md, mcp/agent-sessions.md]
+  description: "The Consequences of ADR-0818 say AC-MCP-038.2 is restated to 1000 cycles, 64 retained records and 936 removed records. AC-MCP-038.2 says 2000 cycles and 1936 removed, which is what exceeds ACTORS_MAX = 1024. The criterion and the ADR disagree."
+  severity: low
+  subsystem: MCP
+  required_resolution: "Amend the Consequences of ADR-0818 to match AC-MCP-038.2 (2000 cycles, 1936 removed records). ADR-0818 is in the MCP range 0800-0849, so the next MCP fixer makes this edit."
+  raised_by: fixer-r11-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

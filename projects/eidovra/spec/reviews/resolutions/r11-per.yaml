@@ -1,0 +1,279 @@
+- id: DEF-PER-R11-460
+  documents: [persistence/import-export.md, persistence/store-api.md]
+  description: >-
+    The Copy import has no specified write path. import-export.md section 2.1 says the copy for both modes is
+    "Store(CopyClosure { location: source, roots, extra_records: [], target: scratch, layout: Pack, purpose: Import { project } })".
+    But section 2 (mode Copy) and section 3 require every source id to be replaced by a fresh authored id, every reference
+    in every body to be rewritten through the map ("Every reference in a body is rewritten through the map"), and derived ids
+    to be recomputed. store-api.md section 2 defines CopyClosure as a copy of the closure of the roots "by hash", and says the
+    adapter walks the stored forms and "the core passes no closure". A CopyClosure therefore keeps every source id and hash, so
+    an implementation that follows section 2.1 produces a Copy import with the source ids, which section 3 forbids. No
+    StoreRequest variant or StorePurpose writes re-encoded objects, and store-api.md section 3 gives no routing row for a
+    rewritten copy.
+  severity: critical
+  subsystem: PER
+  required_resolution: >-
+    Define the Copy write path in import-export.md section 2.1 and section 3: the decoded and rewritten objects (Document,
+    Sprite, CelBuffer, PixelTile, Project, ProjectRoot, baseline Revision) are emitted as StoreRecord::Object batches of a new
+    scratch store created by StoreRequest::Create (or a new request variant is added to store-api.md section 2 and the
+    canonical encoding table of store-encoding.md is extended). State which requests and purposes perform it. Keep
+    CopyClosure for KeepIds only, and state that for KeepIds the closure is copied by hash.
+  raised_by: final-r11-per
+  status: open
+  resolution_evidence: >-
+    persistence/import-export.md section 2.1 (new "Write path of KeepIds" and "Write path of Copy"): Copy uses no
+    CopyClosure; the transition emits StoreRequest::Create (round 1) and StoreRequest::Append (further rounds) with purpose
+    Import { project }, the rounds hold the rewritten Document, Sprite, CelBuffer, PixelTile, Project, ProjectRoot and
+    baseline Revision objects, and the last round holds one RefUpdate per branch (reason Create, expected_old None);
+    KeepIds keeps CopyClosure, copied by hash. persistence/import-export.md AC-PER-099.4 (new). persistence/store-api.md
+    section 2 (CopyClosure comment), section 3 (Import routing row), section 5 (StoreBinding.import_outstanding, new field).
+    persistence/tests.md TEST-PER-099 names AC-PER-099.4.
+  resolved_by: fixer-r11-per
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-per: the Copy write path in import-export.md section 2.1 is not complete for the one-round case, which is the common case (a project under MAX_APPEND_BATCH_BYTES). That paragraph says round 1 is StoreRequest::Create and the last round is an Append with sync Flushed, but with one round the last round is the Create, which has no sync field and is not an Append. State the one-round case (the Create carries the objects and RefUpdates, with its durability stated) and make AC-PER-099.4 cover it.
+
+- id: DEF-PER-R11-461
+  documents: [persistence/replay-determinism.md, persistence/revisions-branches.md]
+  description: >-
+    The replay algorithm does not define the session that transition needs. replay-determinism.md section 3 step 1 says
+    "Load the ProjectRoot of pre_root and build the state from it", and step 4 calls transition(state, envelope) with
+    state.session.persistence holding the RevisionIndex. Every envelope is still subject to the project gate ("a key that is
+    not in open_projects is err:validate.project_not_open", commands-project-document.md section 1), the document gate
+    (err:document.not_open), the actor binding of revisions-branches.md section 6 and 8, and authorize(state, envelope) in
+    transition (contracts R2.3), which reads SessionState.permissions. None of these is stored in a revision (Revision fields
+    in revisions-branches.md section 2 have no session data), and grants change over time (grants.md). The spec does not say
+    which open projects, open documents, bindings and grants the replayed state holds, or whether authorization and the
+    gates are skipped during replay. REQ-PER-096 (AC-PER-096.1) cannot be implemented as written, and a replay can differ
+    from the live run for agent envelopes.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    In replay-determinism.md section 3 define the replay session: the constructor for the open project and open document set
+    needed by the gates, the actor bindings taken from the pre-state (or from the revision's moved branches), and whether
+    authorize and the DocumentHead precondition are skipped for replay, with the reason. Add an acceptance criterion that
+    replays a revision issued by an agent actor with no grant stored in the replay input and reproduces its root.
+  raised_by: final-r11-per
+  status: resolved
+  resolution_evidence: >-
+    persistence/replay-determinism.md section 3 step 1 (replay session), new section 3.1 "The replay session": open_projects
+    holds revision.project; open_documents holds every document of pre_root's ProjectRoot, each on its moved or main branch;
+    bindings[(revision.actor, d)] is that branch; permissions grants the actor the capabilities SEC's command table names
+    (reason given in section 3.1: a revision exists only after live authorization, and grants are not stored); precondition
+    is None (a live check the stored revision does not carry); mode Execute, effects discarded, no store request. New
+    AC-PER-096.2 (agent revisions replay with no grant in the replay input), named by TEST-PER-096 in persistence/tests.md.
+  resolved_by: fixer-r11-per
+  reviewed_by: verify-r11-per
+
+- id: DEF-PER-R11-462
+  documents: [security/capabilities.md, persistence/revisions-branches.md]
+  description: >-
+    The branch that SEC authorizes for a document command is taken from the wrong place. capabilities.md section 4.3 step 2
+    says: "The branch is session.documents[doc].branch when the document is open (ARCH OpenDocument), else None." That field
+    is the human actor's checked-out branch. PER rules R4.2 and ADR-0867 bind a branch per (actor, document)
+    (PersistenceSession.bindings, revisions-branches.md section 6): a revision made through an envelope is recorded on the
+    branch bound to the envelope's actor, and revisions-branches.md section 8 checks DocumentHead against the same binding.
+    For an agent envelope, the Write(branch), BranchPromote, BranchMerge and checked_out_by_agent checks of SEC are therefore
+    evaluated against the human's checked-out branch and not the branch the agent's write will change. The two areas
+    disagree on which branch a write targets, which is an authorization question.
+  severity: high
+  subsystem: SEC
+  required_resolution: >-
+    Amend capabilities.md section 4.3 step 2 so that the branch target of a document command is the envelope actor's
+    binding for that document (PersistenceSession.bindings, ADR-0867), with the checked-out branch used only for the human
+    actor's binding, and add a registry test that an agent envelope is checked against its own bound branch. PER confirms
+    the lookup in revisions-branches.md section 6.
+  raised_by: final-r11-per
+  status: open
+  resolution_evidence: >-
+    PER side, persistence/revisions-branches.md section 6: the branch a document command targets, for authorization as for
+    writing, is PersistenceSession.bindings[(envelope.actor, document)] (section 12, ADR-0867), and OpenDocument.branch is
+    the human actor's checkout. The SEC text is not changed by PER and the defect stays open until SEC changes
+    capabilities.md section 4.3 step 2; raised as DEF-SEC-R11-880.
+  resolved_by: fixer-r11-per
+  reviewed_by: ""
+
+- id: DEF-PER-R11-463
+  documents: [persistence/pack-format.md]
+  description: >-
+    The RefUpdate written by compaction has no defined expected_old. pack-format.md section 4.2 defines
+    "expected_old: Option<RevisionId>, head id before the update; None for a create", and says "Reading applies the update when
+    expected_old equals the current head id (or both are absent for a create). A mismatch is err:store.corrupt". Section 6
+    step 3 says "Write one RefUpdate per live branch head (reason Compact)" into a new file generated from its first record.
+    The compacted file has no earlier head, so the writer must choose expected_old = None for each of those updates. The spec
+    does not say this. A writer that records the pre-compaction head id produces a file that opens with err:store.corrupt on
+    every later open, and the spec gives no rule that prevents it.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    State in pack-format.md section 6 step 3 that each Compact RefUpdate has expected_old = None (a create on the new
+    generation) and that its head is the live head, and add that case to AC-PER-014.1 so that a compacted pack opens with
+    every head equal to its pre-compaction head.
+  raised_by: final-r11-per
+  status: resolved
+  resolution_evidence: >-
+    persistence/pack-format.md section 6 step 3: each Compact RefUpdate has expected_old None (a create on the new
+    generation, since the new file holds no earlier head) and head equal to the live head, with the err:store.corrupt
+    consequence stated. AC-PER-014.1 extended: every Compact RefUpdate has expected_old None, and the compacted pack opens
+    with every head equal to its pre-compaction head.
+  resolved_by: fixer-r11-per
+  reviewed_by: verify-r11-per
+
+- id: DEF-PER-R11-464
+  documents: [persistence/commands-project-document.md, persistence/errors.md, data-model/limits.md]
+  description: >-
+    Two areas name different error codes for an over-long document description. data-model/limits.md, row
+    MAX_DOC_DESCRIPTION_BYTES: "err:validate.invalid_name (field = description, reason = too_long)". PER's
+    commands-project-document.md section 3, cmd:document.set_description: "err:document.description_invalid (NFC, length,
+    control characters)", and errors.md section 3: "err:document.description_invalid | description fails NFC, length or
+    control-character rules". A client that sends a 4,097-byte description receives a different code depending on which of
+    the two texts an implementer follows, and the same conflict arises for cmd:document.create, whose Payload also bounds
+    description by MAX_DOC_DESCRIPTION_BYTES.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    Choose one code for an over-long description and state it in both areas: either PER's errors.md and the set_description
+    and create Errors fields name err:validate.invalid_name with field description and reason too_long (DATA's row), with
+    err:document.description_invalid kept only for NFC and control characters, or DATA's row is amended. Add an acceptance
+    criterion that names the returned code for a description one byte over the limit.
+  raised_by: final-r11-per
+  status: resolved
+  resolution_evidence: >-
+    PER adopts DATA's row for every description failure. persistence/errors.md: row err:document.description_invalid removed,
+    section 8 states the description codes (err:validate.invalid_name, field description, reason too_long, not_nfc or
+    control_character). persistence/commands-project-document.md section 3: cmd:document.set_description Errors and the
+    cmd:document.create Payload name err:validate.invalid_name with those details, and the list of codes in the file no longer
+    names err:document.description_invalid. New AC-PER-059.3 names the code for 4,097 bytes (reason too_long), named by
+    TEST-PER-059. data-model/limits.md and data-model/errors.md are unchanged and already state this code.
+  resolved_by: fixer-r11-per
+  reviewed_by: verify-r11-per
+
+- id: DEF-SEC-R7-502
+  status: open
+  resolution_evidence: >-
+    PER side, persistence/target-resolution.md: type:AnyId and type:OwnerRef (section 1); owner_of, project_of and
+    project_of_library, with the explicit-set forms owner_of_with and project_of_with (section 2, the R13.3 signatures);
+    REQ-PER-130 with AC-PER-130.1 to AC-PER-130.4 (AC-PER-130.2 is the unresolved-identifier criterion). persistence/_interfaces.md
+    SEC row lists the signatures. The CI-SEC-11 evidence in security/_interfaces.md is raised as DEF-SEC-R11-881.
+  resolved_by: fixer-r11-per
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-per: target-resolution.md section 1 documents OwnerRef::Library as covering the project branch, while the section 2 owner_of_with table maps the reserved project branch (prefix brn) to OwnerRef::Project. AC-PER-130.1 is ambiguous for the same branch. Pick one variant, make the OwnerRef comment and the table agree, and state it in AC-PER-130.1, since SEC branches on the variant.
+
+- id: DEF-PER-R7-900
+  status: open
+  resolution_evidence: >-
+    persistence/target-resolution.md section 2 defines owner_of and project_of over AnyId with the R13.3 signatures, and the
+    explicit-set forms owner_of_with and project_of_with; REQ-PER-130 and AC-PER-130.2 give the unresolved-identifier
+    criterion. The security/_interfaces.md evidence and the capabilities.md references are raised as DEF-SEC-R11-881.
+  resolved_by: fixer-r11-per
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-per: same contradiction as DEF-SEC-R7-502. target-resolution.md section 1 (OwnerRef::Library, which names the project branch) and the section 2 table (brn row, Project) disagree on the project branch's OwnerRef variant. Resolve together with DEF-SEC-R7-502.
+
+- id: DEF-PER-R9-600
+  status: resolved
+  resolution_evidence: >-
+    persistence/target-resolution.md section 2: project_of_library(state, id) for the kinds pal, mat, brs, gen, crp, pat and exp
+    (the library-scope.md section 1 rule 1 entries and project-level export profiles), total, None for an identifier no project
+    holds; covered by AC-PER-130.1, AC-PER-130.2 and TEST-PER-130 (persistence/tests.md); listed in persistence/_interfaces.md
+    SEC row. The SEC text that still cites this item as open is raised as DEF-SEC-R11-881.
+  resolved_by: fixer-r11-per
+  reviewed_by: verify-r11-per
+
+- id: DEF-PER-R9-601
+  status: resolved
+  resolution_evidence: >-
+    persistence/library-scope.md section 1 rule 2 states case (a), no grant at project scope gives err:permission.denied, and case
+    (b), authorization passed gives err:branch.library_scope, in execute and dry-run modes; REQ-PER-118 and AC-PER-118.1 count the
+    two groups separately. The MCP text (mcp/agent-sessions.md AC-MCP-027.3 and isolation rule 3) is raised as DEF-MCP-R11-882.
+  resolved_by: fixer-r11-per
+  reviewed_by: verify-r11-per
+
+- id: DEF-PER-R9-604
+  status: resolved
+  resolution_evidence: >-
+    The annotations are in the rust blocks: persistence/migration.md MigrationError DecodeFailed.reason;
+    persistence/commands-history-revision-branch.md CheckpointBody.message, CheckpointName.0, RevisionCommand Checkpoint.message and
+    BranchCommand Merge.message; persistence/revisions-branches.md Revision.message and BranchName.0. persistence/import-export.md
+    AC-PER-132.1 lists these by the registry names of identifiers.md section 8 (enum variant fields as Variant.field).
+  resolved_by: fixer-r11-per
+  reviewed_by: verify-r11-per
+
+- id: DEF-SEC-R11-880
+  documents: [security/capabilities.md, persistence/revisions-branches.md]
+  description: >-
+    security/capabilities.md section 4.3 step 2 takes the branch target of a document command from
+    session.documents[doc].branch (the human actor's checkout). PER binds a branch per (actor, document)
+    (PersistenceSession.bindings, ADR-0867), records an agent's write on that bound branch, and checks DocumentHead against it.
+    The authorization checks of SEC (Write(branch), BranchPromote, BranchMerge, checked_out_by_agent) are therefore evaluated on
+    a branch that an agent envelope does not write (DEF-PER-R11-462).
+  severity: high
+  subsystem: SEC
+  required_resolution: >-
+    Change capabilities.md section 4.3 step 2 so the branch target of a document command is
+    PersistenceSession.bindings[(envelope.actor, document)] (revisions-branches.md section 12), with OpenDocument.branch used only
+    for the human actor's own checkout. Add a registry test that an agent envelope's branch checks use its own bound branch.
+  raised_by: fixer-r11-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SEC-R11-881
+  documents: [security/capabilities.md, security/_interfaces.md]
+  description: >-
+    The SEC text still treats the owner and project resolution as open after PER's round-11 definitions. capabilities.md
+    section 4.3 step 2 says the library-entry form is "DEF-PER-R9-600" and that PER's refusal order is "DEF-PER-R9-601", and
+    security/_interfaces.md CI-SEC-11 records "PER items open". PER now defines owner_of, project_of and project_of_library
+    (persistence/target-resolution.md section 2, REQ-PER-130) and states the refusal order in persistence/library-scope.md
+    rule 2.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Replace the DEF-PER-R9-600 and DEF-PER-R9-601 references in capabilities.md section 4.3 step 2 with the PER identifiers
+    (REQ-PER-130, target-resolution.md section 2 project_of_library, library-scope.md rule 2), and record in the CI-SEC-11 row
+    of security/_interfaces.md the evidence of DEF-SEC-R7-502, DEF-PER-R7-900 and DEF-PER-R9-600 as resolved on the PER side.
+  raised_by: fixer-r11-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-MCP-R11-882
+  documents: [mcp/agent-sessions.md, persistence/library-scope.md]
+  description: >-
+    mcp/agent-sessions.md AC-MCP-027.3 and isolation rule (3) refuse every library command from an agent envelope with
+    err:branch.library_scope. persistence/library-scope.md rule 2 and AC-PER-118.1 now state two cases: an agent that holds the
+    library command's grant at project scope gets err:branch.library_scope, and an agent without that grant gets
+    err:permission.denied from the authorization step (contracts R2.3). An agent with a document-scoped grant therefore gets
+    different answers in the two documents.
+  severity: medium
+  subsystem: MCP
+  required_resolution: >-
+    State the two cases in AC-MCP-027.3 and in isolation rule (3), with the grant condition, counting the two cases separately
+    as AC-PER-118.1 does, and state that an agent with a document-scoped grant gets err:permission.denied.
+  raised_by: fixer-r11-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-883
+  documents: [implementation/work-packages-3.md, persistence/target-resolution.md, persistence/store-encoding.md, persistence/import-export.md]
+  description: >-
+    The validator (tools/specval.py --check --area PER, AC-VER-023.5 step 1) reports that REQ-PER-130 (owner and project
+    resolution, persistence/target-resolution.md), REQ-PER-131 (canonical encoding of store requests, persistence/store-encoding.md)
+    and REQ-PER-132 (user_authored annotations, persistence/import-export.md) are listed in no Requirements field of any work
+    package. The PER requirements exist with acceptance criteria and tests, so the gap is the work-package list.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add REQ-PER-130, REQ-PER-131 and REQ-PER-132 to the Requirements field of the work package that implements the persistence
+    store and session types (the package that already lists REQ-PER-096 and REQ-PER-099), so the completion gate of step 1 of
+    AC-VER-023.5 passes for them.
+  raised_by: fixer-r11-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

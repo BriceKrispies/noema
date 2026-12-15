@@ -1,0 +1,10 @@
+- id: DEF-SCN-R7-643
+  status: resolved
+  resolution_evidence: >-
+    SCN-04-traditional-pixel-art.md step 8 and SCN-04-traditional-pixel-art-3.md draw payloads (steps 11, 13, 15, 20, 22, 29) already
+    write the snake_case wire form: target {"cel":{...}}, colour {"indexed":N}, brush {"built_in":{...}}; no PascalCase JSON key
+    remains in SCN-01 to SCN-06 (searched). Added AC-SCN-409.3 in SCN-04-traditional-pixel-art-2.md, which requires every
+    one-key variant key in every JSON payload of SCN-01 to SCN-06 to match ^[a-z][a-z0-9_]*$ with zero keys matching ^[A-Z], and
+    attached it to TEST-SCN-400 (Verifies and Method). Prose names such as Indexed(1) stay as type notation outside JSON.
+  resolved_by: conv-r8-scn-04
+  reviewed_by: confirm-r8-scn-04

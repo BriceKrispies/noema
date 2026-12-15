@@ -1,0 +1,151 @@
+- id: DEF-PER-R3-875
+  status: resolved
+  resolution_evidence: 'persistence/library-scope.md new section 2.1 (revision behaviour of a document-scoped carrier: kind Edit or Transaction, moved list names only the branch bound to the actor, ProjectState and Libraries hashes unchanged, no project branch move) and AC-PER-118.2 under REQ-PER-118, with TEST-PER-116 in persistence/tests.md. Rule 4 of section 1 and ADR-0873 already refuse agent library commands (REQ-PER-118, AC-PER-118.1, section 2 command table; revisions-branches.md REQ-PER-034 and section 6; store-api.md section 3). The PER side is complete: the owner of the value names the carrier and its commands, because PER cannot choose a type that ART and EDIT own. The naming is DEF-ART-R4-631 (open, ART) and the re-pointing of SCN-05 steps 14 and 15 is DEF-SCN-R4-630 (open, SCN); both remain open and are not PER documents.'
+  resolved_by: conv-r5-per
+  reviewed_by: confirm-r5-per
+- id: DEF-PER-R4-870
+  status: open
+  confirm_note: "Reopened by confirm-r5-per. The record, the retained cursor, the probe and the recover command are specified, but cmd:document.close in persistence/commands-project-document.md (section 3, Result) appends the ClosedDocumentRecord unconditionally. closed-documents.md (section 1 preamble, rule 1) and ADR-0874 (1) make the append conditional on files.closed_retention_min above 0, and AC-PER-121.1 requires that with retention 0 no record and no cursor exists. Still missing: state the retention-0 condition in the cmd:document.close Result (and that with 0 the cursor is dropped), so the command and its criterion agree."
+  resolution_evidence: 'persistence/commands-project-document.md cmd:document.close (appends the ClosedDocumentRecord of ASE and moves the UndoCursor into PersistenceSession::closed_undo) and the new persistence/closed-documents.md (rules 1 to 4: record fields, retained undo cursor, release in the transition that removes the record, reopen gates; REQ-PER-121, AC-PER-121.1); persistence/revisions-branches.md section 12 (PersistenceSession::closed_undo); persistence/dependencies-cache-gc.md section 2 root 3; persistence/autosave-recovery.md section 4.1 and 4.2 (type:RecoverableProject, type:RecoveryList, cmd:autosave.probe, qry:autosave.recoverable, cmd:autosave.recover with undo class NoEntry; REQ-PER-120, AC-PER-120.1 for a simulated crash listed and recovered to the last committed batch, AC-PER-120.2); persistence/store-api.md StorePurpose::Probe and routing row; persistence/errors.md err:autosave.not_recoverable and err:autosave.probe_too_many; decisions/ADR-0874.md; TEST-PER-117 and TEST-PER-118.
+    Raised for the owners of the other sides: DEF-ASE-R5-600, DEF-ASE-R5-601, DEF-ARCH-R5-600, DEF-UI-R5-600, DEF-AUTO-R5-601, DEF-MCP-R5-602, DEF-PLAT-R5-600.'
+  resolved_by: conv-r5-per
+  reviewed_by: ''
+- id: DEF-PER-R4-540
+  status: resolved
+  resolution_evidence: 'persistence/object-model.md section 2 (ProjectRoot::pins: OrdSet<ObjectRef<BakedChannels>>, MAX_PINS_PER_PROJECT), new section 3.2 (pin as one non-undoable Registry revision on the project branch; release at the first revision whose resulting documents do not name the hash; reachability through root 5; err:project.pin_limit), REQ-PER-122 and AC-PER-122.1 (a pinned object survives compaction while a driver names it and is collected after the driver is removed); persistence/errors.md err:project.pin_limit; decisions/ADR-0875.md; TEST-PER-119. PHY side raised as DEF-PHY-R5-600.'
+  resolved_by: conv-r5-per
+  reviewed_by: confirm-r5-per
+- id: DEF-UI-R1-625
+  status: open
+  confirm_note: "Reopened by confirm-r5-per. The persistence side is settled (REQ-PER-056 and AC-PER-056.1 have no force text), and window-and-chrome.md section 2.2 (lines 51-54) now makes Discard the confirmed path citing ADR-0869 and REQ-PER-056. But frontend/panels/project-explorer.md still issues cmd:document.close with a force flag: line 50 (Context > Close, { document, force }) and line 140 (Discard, { document, force: true }), with force: false on the Save row (line 139) and in the criterion (line 149). ADR-0869 removed force from document.close, so that discard is not the confirmed path and is the force-close path the deficiency describes. Still missing: project-explorer.md Discard issues cmd:document.close with confirmed: true behind the confirmation dialog and no force on any close, citing ADR-0869 and REQ-PER-056. DEF-UI-R4-634 can close on the window-and-chrome.md text once this is done."
+  resolution_evidence: 'persistence/commands-project-document.md cmd:project.close, paragraph Shell close paths: no PER command has a force flag, and the only two shell paths are the refusal without confirmed and the discard with confirmed = true after the confirmation dialog, with the shell citing ADR-0869 and REQ-PER-056 for both; REQ-PER-056 statement and AC-PER-056.1 already read without confirmed (checked: no force text remains in persistence/). The shell text frontend/application-shell/window-and-chrome.md section 2.2 (cmd:app.quit with force = true on Discard, line 48 force = false for the close request) is a UI document: it is tracked by DEF-UI-R4-634 (open, UI), which names the same correction and now has a binding persistence paragraph to cite.'
+  resolved_by: conv-r5-per
+  reviewed_by: ''
+- id: DEF-PER-R4-496
+  status: resolved
+  resolution_evidence: persistence/autosave-recovery.md section 2 (the interval default is the value of files.recover_interval_s in milliseconds, 60 s and 60,000 ms with the default preference; AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS equal the preference range 5 s to 3600 s; the pixel editor default of 2 minutes stays a stated difference), REQ-PER-123 and AC-PER-123.1, TEST-PER-120. The preference table editor/pixel-editor/parity/part-d-preferences.md section 1.3 already names PER as reader.
+  resolved_by: conv-r5-per
+  reviewed_by: confirm-r5-per
+- id: DEF-PER-R4-855
+  status: resolved
+  resolution_evidence: persistence/commands-project-document.md cmd:project.save_as Errors (err:store.locked, err:platform.storage_quota_exceeded, err:platform.storage_unavailable, each with its condition and whether the source or saved heads change) and cmd:project.import Errors (err:store.locked for an Opfs source refused by the browser, err:platform.storage_quota_exceeded for the scratch copy); persistence/store-api.md section 6 (two platform rows); persistence/layouts.md section 3.2 (quota pre-check refusal) and section 4 (browser read-only refusal reported as err:store.locked). The codes are owner-listed now, so SCN-06 steps 12 and 18 keep their codes unchanged; removal of the notes that say they are outside the Errors list is DEF-SCN-R5-603.
+  resolved_by: conv-r5-per
+  reviewed_by: confirm-r5-per
+- id: DEF-ASE-R5-600
+  documents:
+  - editor/pixel-editor/parity-gaps/session-help.md
+  - decisions/ADR-1150.md
+  - persistence/closed-documents.md
+  description: 'REQ-ASE-800 rule 1, AC-ASE-800.1 and ADR-1150 close a dirty document with a force flag and keep its dirty head in the ClosedDocumentRecord. ADR-0869 removed the force flag: cmd:document.close with confirmed = true resets a dirty head to its saved head, so a record made by it has saved = true and an empty retained undo stack (persistence/closed-documents.md rules 1 and 2). The dirty-flag equality of AC-ASE-800.1 cannot hold for a dirty close.'
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Restate REQ-ASE-800, AC-ASE-800.1 and the ClosedDocumentRecord comments for the confirmed close of ADR-0869: a dirty document closed with confirmed reopens clean at its saved head, with no retained undo entries; the round-trip of dirty flag and undo count applies to clean closes. Remove the word force from ASE close text and cite persistence/closed-documents.md.'
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R5-601
+  documents:
+  - editor/pixel-editor/parity-gaps/session-help.md
+  description: 'REQ-ASE-803 and REQ-ASE-804 do not name the PER commands that now implement them: cmd:autosave.probe, qry:autosave.recoverable and cmd:autosave.recover (persistence/autosave-recovery.md section 4).'
+  severity: medium
+  subsystem: ASE
+  required_resolution: Make REQ-ASE-803 satisfied through qry:autosave.recoverable (after cmd:autosave.probe at host start) and REQ-ASE-804 through cmd:autosave.recover, and cite REQ-PER-120 and AC-PER-120.1 in the criteria.
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R5-600
+  documents:
+  - architecture/state-model.md
+  - persistence/autosave-recovery.md
+  description: SessionState has no field for the session type:RecoveryList that cmd:autosave.probe fills and qry:autosave.recoverable reads (persistence/autosave-recovery.md section 4.1), because the projects that a crash left are not open and have no PersistenceSession.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Add the field recovery: RecoveryList to SessionState in state-model.md section 2 (owner PER, session layer, excluded from the conformance state hash if it holds locations only), and list cmd:autosave.probe and cmd:autosave.recover in the host-trust rules where they apply.'
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PHY-R5-600
+  documents:
+  - physics/recording-modes.md
+  - persistence/object-model.md
+  description: cmd:sim.pin_baked states that no revision is made, but the pin table is the hashed field ProjectRoot::pins, so the pin is a root change and PER records it as one non-undoable Registry revision on the project branch (persistence/object-model.md section 3.2, ADR-0875). The Errors list lacks err:project.pin_limit.
+  severity: high
+  subsystem: PHY
+  required_resolution: Change the Undo and Result text of cmd:sim.pin_baked to state the Registry revision on the project branch with undoable = false, add err:project.pin_limit (details limit) to its Errors, and cite REQ-PER-122.
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R5-600
+  documents:
+  - frontend/application-shell/window-and-chrome.md
+  - frontend/application-shell/workspaces-presets.md
+  - frontend/panels/index.md
+  description: 'The Home view needs a Recover Files control bound to qry:autosave.recoverable and cmd:autosave.recover (REQ-ASE-803, REQ-ASE-804), and the shell host-start sequence must issue cmd:autosave.probe; no ui: identifier and no panel row exists for them.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add the Recover Files list to an existing registry panel (or a registry row and a panel document), with ui: identifiers for the list, the Recover button and the double-click action, and state that start-up issues cmd:autosave.probe.'
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-AUTO-R5-601
+  documents:
+  - automation/cli.md
+  - persistence/autosave-recovery.md
+  description: The CLI forms eidovra-headless autosave probe <path>... and eidovra autosave recover <path> named in persistence/autosave-recovery.md section 4.2 have no row in automation/cli.md.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Add rows for autosave probe and autosave recover with their exit codes for err:autosave.not_recoverable, err:store.locked and err:autosave.probe_too_many.
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R5-602
+  documents:
+  - mcp/tools.md
+  - persistence/autosave-recovery.md
+  description: The MCP tools autosave_probe (Host trust only) and autosave_recover and the query tool for qry:autosave.recoverable are generated from the command registry but are not listed in the MCP capability and trust tables.
+  severity: medium
+  subsystem: MCP
+  required_resolution: List autosave_probe, autosave_recover and the query tool with their capabilities and trust class, and state that autosave_probe is refused for agent envelopes.
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PLAT-R5-600
+  documents:
+  - platforms/browser-host.md
+  - platforms/native-host.md
+  - persistence/autosave-recovery.md
+  description: At host start the host must list the scratch folder and pass the stores to cmd:autosave.probe (persistence/autosave-recovery.md section 4.1), and the browser host must map a refused read-only OPFS open to err:store.locked (persistence/layouts.md section 4). Neither host document states this.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State the start-up probe in both host documents (scratch folder listing through the host file operations, recent-list locations) and the NoModificationAllowedError mapping in browser-host.md section 5.
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SCN-R5-603
+  documents:
+  - reference-scenarios/SCN-06-cross-platform.md
+  description: SCN-06 steps 12 and 18 still say that err:store.locked, err:platform.storage_quota_exceeded and err:platform.storage_unavailable are outside the Errors lists and are raised as DEF-PER-R4-855. The lists of cmd:project.import and cmd:project.save_as now carry them (persistence/commands-project-document.md section 2).
+  severity: low
+  subsystem: SCN
+  required_resolution: Remove the sentences that say the codes are not in the Errors lists from steps 12 and 18, and cite the owner lists.
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

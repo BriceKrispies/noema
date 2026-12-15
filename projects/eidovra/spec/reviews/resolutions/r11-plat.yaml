@@ -1,0 +1,128 @@
+- id: DEF-PLAT-R11-440
+  documents: [platforms/boundary-adapters.md, platforms/browser-host.md, platforms/types.md, architecture/runtime.md]
+  description: |-
+    The browser executors for clipboard and file effects cannot be built from the adapter traits as written. boundary-adapters.md section 3.2 declares `fn execute(&mut self, request: ClipboardRequest) -> Result<Option<ClipboardOutput>, EffectFailure>;`. Section 3.3 declares `fn execute(&mut self, request: FilePickRequest) -> Result<FilePickOutput, EffectFailure>;` and `fn write(&mut self, request: FileWriteRequest) -> Result<FileWriteOutput, EffectFailure>;`. Each call returns its output to the caller, so the output must exist when the call returns. browser-host.md section 6.1 reads a chosen file with `File.size` of `getFile()` and `arrayBuffer()`. Section 6.4 writes with `createWritable()`, `write()` and `close()`. Section 10 reads the clipboard with `navigator.clipboard.read()`. These browser calls are Promise-based, and the wasm main thread cannot wait for them. runtime.md section 3 states "A synchronous effect starts only after the previous one returned." and lists `Clipboard`, `WriteFiles`, `PickFile` and `OpenExternal` as sequential under the browser executor `eidovra-platform-web`. runtime.md section 3 also says results of synchronous effects "re-enter through the inbox in the order their executors finish", but no platform document says that a browser executor completes this way. The store path does complete asynchronously (browser-store-worker.md section 3, `StoreRun` answered by `StoreDone` or `StoreFailed`), so the specification defines a completion path for storage only.
+  severity: critical
+  subsystem: PLAT
+  required_resolution: |-
+    Define the browser completion protocol for Clipboard, PickFile and WriteFiles effects. The executor starts the Promise, the call returns a hand-off status, and the output or failure re-enters as `Command::EffectResult` for its `EffectId` through the inbox. Map each Promise rejection to a named `err:platform.*` code of errors.md. Change the signatures in boundary-adapters.md sections 3.2 and 3.3 to match, and state the browser case of the ordering rule in runtime.md section 3. Add an acceptance criterion and a test for the completion path.
+  raised_by: final-r11-plat
+  status: resolved
+  resolution_evidence: "platforms/boundary-adapters.md: section 2 rule 1, new section 2.1 (HandOff, ResultSink, delivery rule), section 3.2 ClipboardAdapter::start, section 3.3 FileAdapter::start_pick and start_write (signatures changed from execute/write). platforms/browser-host.md: section 6.1 and 6.4 (Promise steps), new section 6.5 (rejection-to-code table), section 10. platforms/types.md: section 1 (writes deliver nothing) and section 2 (read-back by bytes). platforms/errors.md: section 2 rule 5. platforms/requirements.md: AC-PLAT-011.3 (new), AC-PLAT-010.4 (signature). platforms/conformance.md: TEST-PLAT-054 (new). The browser ordering statement of runtime.md section 3 is ARCH's: raised as DEF-ARCH-R11-870."
+  resolved_by: fixer-r11-plat
+  reviewed_by: verify-r11-plat
+- id: DEF-PLAT-R11-441
+  documents: [platforms/browser-host.md, platforms/native-host.md, platforms/requirements.md, platforms/capability-matrix.md, architecture/runtime.md]
+  description: |-
+    Gesture-bound browser effects have no defined execution point, and the acceptance criterion AC-PLAT-011.1 cannot be met as the rest of the platform documents describe the flow. browser-host.md section 6.1 requires `showOpenFilePicker` "inside a user gesture". Section 6.4 requires `showDirectoryPicker()` "inside a user gesture". Section 9.3 requires `requestFullscreen()` "inside a user gesture (transient activation)". Section 9.4 requires `window.open` "only from a user-activation handler (`pointerup`, `click` or `keydown`)". AC-PLAT-011.1 in requirements.md counts `navigator.clipboard.write` or `read` calls "made outside a handler for `pointerup`, `click`, `keydown` or `paste`" and requires that count to be 0. native-host.md section 13 says the UI emits window operations, including fullscreen, "each frame as egui `ViewportCommand` values", and that "the host applies the commands after the frame is drawn". Section 13 also says "the browser host executes fullscreen only inside a user-activation handler". Effects run after the transition in `apply` (runtime.md section 3, rule R3), and the UI issues commands in the frame. No document says that the browser must run gesture-bound effects inside the DOM listener that carries the activation, or how a frame-emitted fullscreen intent becomes a handler-bound request. The refusal handling of fullscreen says "the window is then maximized" (browser-host.md section 9.3; capability-matrix.md row CAP-PLAT-FULLSCREEN), which has no browser meaning because the canvas already fills the page (browser-host.md section 2.1).
+  severity: high
+  subsystem: PLAT
+  required_resolution: |-
+    Specify the browser execution point of each gesture-bound effect (pick, directory pick, clipboard read and write, fullscreen, external open). State that the PLAT listener for pointerup, click, keydown or paste runs that call before the frame, and state how the frame-emitted window operations of native-host.md section 13 reach that listener in the browser. Replace "the window is then maximized" with a defined browser outcome for the fullscreen refusal in browser-host.md section 9.3 and capability-matrix.md. Make AC-PLAT-011.1 and TEST-PLAT-009 measure the rule that is adopted.
+  raised_by: final-r11-plat
+  status: resolved
+  resolution_evidence: "Adopted: a gesture-bound call is started in the frame that applies the activating input, after reading navigator.userActivation.isActive, and is refused with its errors.md code when the flag is false (platforms/browser-host.md new section 9.5; sections 9.3, 9.4 and 10 cite it). Partly rejected: a call made inside the pointerup, click, keydown or paste listener before the frame. Rationale a reviewer can check: effects run after apply (runtime.md section 3, rule R3), so the listener does not hold the frame's decision, and moving the decision into the listener would move the transition out of the core (browser-host.md section 9.5, rule 3). Fullscreen refusal in the browser is an in-app notice with the canvas size unchanged (browser-host.md section 9.3; errors.md fullscreen_refused; capability-matrix.md CAP-PLAT-FULLSCREEN). native-host.md section 13 cites section 9.5. requirements.md: AC-PLAT-011.1 (rewritten), AC-PLAT-013.1 (rewritten), AC-PLAT-013.3 (new). conformance.md: TEST-PLAT-009 and TEST-PLAT-034 methods."
+  resolved_by: fixer-r11-plat
+  reviewed_by: verify-r11-plat
+- id: DEF-PLAT-R11-442
+  documents: [platforms/build-packaging.md, platforms/types.md, platforms/browser-host.md, platforms/browser-store-worker.md, platforms/native-host.md]
+  description: |-
+    No document says how a running browser module, a worker or a native process learns its own `build_id`, and the natural source is circular. build-packaging.md section 8 says "`CapabilityReport.build_id` of a running process is the `build_id` of the manifest it was built with". Section 3 says the manifest holds the BLAKE3 digest of each file, including `eidovra_app_web_bg.wasm`, and section 8 says "For native builds the single file entry is the executable". The module cannot embed a value that depends on its own digest. types.md section 6 defines `CapabilityReport.build_id: [u8; 32]`, and types.md section 7 defines `Ready { protocol: u32, build_id: [u8; 32] }`. browser-host.md section 7.1 has the worker post `Ready { protocol: 1, build_id }`, and section 2.3 gives `worker_main()` "Takes no arguments". browser-store-worker.md section 2 repeats the comparison for the store worker. The bootstrap rules of build-packaging.md section 3 allow only `index.html`, `worker.js` and `sw.js` as code. Nothing defines the channel by which the value reaches the module in the browser, or the file from which a native process reads `build-manifest.json`.
+  severity: high
+  subsystem: PLAT
+  required_resolution: |-
+    Define the provenance of `build_id` for each host. For the browser, state which file carries the value (for example a file outside the manifest's digest set) and how `index.html` or `worker.js` passes it to `init`, `start` and `worker_main`. For native builds, state where the process reads `build-manifest.json` at start and what it does when the file is absent. State explicitly which files are excluded from the digest set so the cycle is broken, and add a test that checks the value reaches the module and the Ready check.
+  raised_by: final-r11-plat
+  status: resolved
+  resolution_evidence: "platforms/build-packaging.md: section 3 (digest exclusion of manifest.json, index.html and sw.js), new section 8.1 (browser: meta value in index.html, BUILD_ID in sw.js, build value in the worker URL; native: build-manifest.json read at start with a build_id check and manifest_invalid refusal). platforms/browser-host.md: section 1 table, section 2.3 (start, worker_main and store_worker_main take the hex build id), new section 2.4, section 7.1 (Worker URL). platforms/browser-store-worker.md: section 1. platforms/native-host.md: new section 10.3. platforms/types.md: section 6 comment. platforms/errors.md: manifest_invalid row. platforms/requirements.md: AC-PLAT-021.4 (new). platforms/conformance.md: TEST-PLAT-056 (new)."
+  resolved_by: fixer-r11-plat
+  reviewed_by: verify-r11-plat
+- id: DEF-PLAT-R11-443
+  documents: [platforms/browser-host.md, platforms/types.md, platforms/browser-store-worker.md]
+  description: |-
+    The worker input cache has no protocol for a miss. browser-host.md section 7.2 says "The pool sends an input by hash when the worker has it (ADR-0005)" and that each worker's cache is "least recently used by byte count" with a 256 MiB bound. types.md section 7 defines `pub enum WorkerInput { Bytes(Vec<u8>), Cached(ContentHash) }` and the message `Cache { hash: ContentHash, bytes: Vec<u8> }`. No rule says when the pool sends a `Cache` message, whether it mirrors the worker's least-recently-used eviction, or what the pool does when a worker receives `Run` with `Cached(hash)` for a hash it no longer holds. browser-host.md section 7.4 lists the failures of a worker and does not include a cache miss. The rule for an undecodable message (browser-host.md section 7.4, AC-PLAT-014.8) does not cover a well-formed message that refers to absent bytes, and effects-jobs.md `err:job.input_missing` is an ARCH code of the adapter, not a worker reply.
+  severity: high
+  subsystem: PLAT
+  required_resolution: |-
+    Define the cache protocol. State when the pool sends `Cache` before `Run`, how the pool tracks each worker's cache contents and eviction (or that it never sends `Cached` and always sends `Bytes`), and what a worker returns for a `Cached(hash)` it does not hold, with the failure code and the retry rule. Add an acceptance criterion and a test for the miss case, including a worker that evicted the hash.
+  raised_by: final-r11-plat
+  status: open
+  resolution_evidence: "platforms/browser-host.md: section 7.2 (pool mirror of each worker's cache, sending rule: Cache before the first Run, Bytes above 256 MiB, miss rule: err:platform.cache_miss, one resend as Bytes, then worker_failed). platforms/types.md: cache rules after type:WorkerMessage (section 7). platforms/errors.md: new row err:platform.cache_miss and PlatformError::CacheMiss. platforms/requirements.md: AC-PLAT-014.9 (new). platforms/conformance.md: TEST-PLAT-055 (new)."
+  resolved_by: fixer-r11-plat
+  confirm_note: |-
+    Reopened by verify-r11-plat. The fix adds the sending rule of platforms/browser-host.md section 7.2 (Cache for inputs of at most 256 MiB, Bytes above 256 MiB), but section 7.3 and types.md section 7 refuse any message whose payload exceeds 128 MiB with err:platform.message_too_large before posting. An input between 128 MiB and 256 MiB is therefore sent as Cache and refused, and no input above 128 MiB can be run; AC-PLAT-014.9 (inputs up to 300 MiB) cannot pass. Required: one rule that makes the cache limit and the message limit agree (for example a cache bound at or below 128 MiB, or a chunked Cache message), applied in browser-host.md section 7.2, types.md section 7 and AC-PLAT-014.9.
+  confirm_note: |-
+    Reopened by verify-r11-plat. The fix adds the sending rule of platforms/browser-host.md section 7.2 (Cache for inputs of at most 256 MiB, Bytes above 256 MiB), but section 7.3 and types.md section 7 refuse any message whose payload exceeds 128 MiB with err:platform.message_too_large before posting. An input between 128 MiB and 256 MiB is therefore sent as Cache and refused, and no input above 128 MiB can be run, so AC-PLAT-014.9 (inputs up to 300 MiB) cannot pass. Required: one limit that both sections accept (a cache bound at or below 128 MiB, or a chunked Cache message), applied in browser-host.md section 7.2, types.md section 7 and AC-PLAT-014.9.
+  reviewed_by: ""
+- id: DEF-PLAT-R11-444
+  documents: [platforms/types.md, architecture/crate-graph.md, platforms/technology-baseline.md, platforms/requirements.md]
+  description: |-
+    The SHA-256 check that types.md requires in a core type conflicts with the allow-list. types.md section 2 states that the `FileWriteRequest` rule "Each `sha256` equals the SHA-256 (FIPS 180-4) of its `bytes`, computed by `validate`", and its header says "every type of this file is defined in the core crate `eidovra-platform-model`". requirements.md AC-PLAT-034.1 requires that a SHA-256 mismatch be refused by `FileWriteRequest::validate` before any write. crate-graph.md section 2.1 places `eidovra-platform-model` in the core, and its section 3 edge row names `eidovra-base` as its only dependency. crate-graph.md section 4 allows `sha2` only in "core (`eidovra-export`); tool (`eidovra-conformance`)", and states that any crate not in that table is forbidden in every class. technology-baseline.md section 2.2 gives the same two users for `sha2`. A build that follows types.md therefore names `sha2` in a crate the allow-list forbids, and `cargo deny` (build-packaging.md section 7) rejects it.
+  severity: high
+  subsystem: PLAT
+  required_resolution: |-
+    Choose one resolution and record it. Either move the digest comparison out of the core `validate` into the adapter, with the refusal of AC-PLAT-034.1 raised there and types.md section 2 rule 4 and the header rewritten to match, or add an allow-list row for `sha2` in `eidovra-platform-model` by ADR and update crate-graph.md section 4 and technology-baseline.md section 2.2. Either change must leave AC-PLAT-034.1 satisfied with zero bytes written.
+  raised_by: final-r11-plat
+  status: resolved
+  resolution_evidence: "Adopted: the digest rule stays in the core validate of eidovra-platform-model (platforms/types.md section 2, rule 4), and the adapters compute no digest. The read-back compares bytes (types.md section 2 read-back paragraph and FileWriteRecord comment; boundary-adapters.md section 3.3; requirements.md AC-PLAT-034.2). New ADR-0922 (accepted) records the allow-list row. platforms/technology-baseline.md section 2.2 sha2 row names eidovra-platform-model. The change to architecture/crate-graph.md section 4 is ARCH's: raised as DEF-ARCH-R11-871. AC-PLAT-034.1 is unchanged: refusal before any write, zero bytes written."
+  resolved_by: fixer-r11-plat
+  reviewed_by: verify-r11-plat
+- id: DEF-PLAT-R7-864
+  status: open
+  resolution_evidence: "PLAT side. platforms/native-host.md section 10.2 names host-config.json, key mcp.allow_destructive, default false, load path and validation rule. Section 5.4 read rule steps relabelled (a) to (c), so they no longer share numbers with the save steps, and the save-step sentence names save steps 1 to 3 explicitly. Still open: the citation of native-host.md section 10.2 in mcp/security.md section 3.2 is MCP's (DEF-MCP-R8-615, DEF-MCP-R9-555)."
+  resolved_by: fixer-r11-plat
+  reviewed_by: ""
+- id: DEF-PLAT-R9-300
+  status: resolved
+  resolution_evidence: "platforms/conformance.md section 2.1, final paragraph: expected.json of c13-cross-host-move holds hop1, hop2 and hop3 (hop3 equal to hop2) and the SHA-256 entries of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra. Verified at this round; no change was needed."
+  resolved_by: fixer-r11-plat
+  reviewed_by: verify-r11-plat
+- id: DEF-PLAT-R9-465
+  status: resolved
+  resolution_evidence: "platforms/technology-baseline.md line 51 (miniz_oxide row) names eidovra-pixel-editor as direct dependent for pixel editor zlib cels, deflate and inflate (ADR-1156), and section 7 states the route. No claim of a missing route remains in the file. architecture/crate-graph.md line 232 and enforcement-lints.md line 347 name eidovra-pixel-editor. Verified at this round."
+  resolved_by: fixer-r11-plat
+  reviewed_by: verify-r11-plat
+- id: DEF-PLAT-R7-460
+  status: open
+  resolution_evidence: "PLAT side accepted. traceability/identifiers.md section 2 still has no CAP-PLAT form (checked at this round), so CAP-PLAT row ids cannot be registered or checked. The fix is owned by DEF-VER-R7-875 and is not closed here."
+  resolved_by: fixer-r11-plat
+  reviewed_by: ""
+- id: DEF-ARCH-R11-870
+  documents: [architecture/runtime.md, architecture/effects-jobs.md, platforms/boundary-adapters.md]
+  description: |-
+    The browser completion path of Promise-based effects is missing from the runtime ordering rules. platforms/boundary-adapters.md section 2.1 makes browser Clipboard reads, PickFile and WriteFiles start with HandOff::Accepted and deliver their outcome later as Command::EffectResult for the EffectId, in completion order. runtime.md section 3 says "A synchronous effect starts only after the previous one returned" and that results of synchronous effects re-enter "in the order of the list". effects-jobs.md section 1.1 does not say that a write refused before its platform call is recorded as an Effect::Log record.
+  severity: high
+  subsystem: ARCH
+  required_resolution: |-
+    In runtime.md section 3 state that "returned" means accepted (HandOff), that an effect accepted with a pending result stays in effects_in_flight until its EffectResult arrives, that such results re-enter in completion order as job results do, and that an Err from start of an effect with expects_result false is recorded as Effect::Log. Add an acceptance criterion in runtime.md and a test in which a browser effect list whose first effect settles last yields EffectResult in completion order.
+  raised_by: fixer-r11-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-871
+  documents: [architecture/crate-graph.md, architecture/enforcement-lints.md, decisions/ADR-0922.md, platforms/types.md]
+  description: |-
+    ADR-0922 requires eidovra-platform-model in the sha2 allow-list. crate-graph.md section 4 (line 233) names sha2 only for eidovra-export and eidovra-conformance, and enforcement-lints.md section 5 (line 348 and the core row near line 360) names the same wrappers. types.md section 2 rule 4 needs sha2 in eidovra-platform-model, so cargo deny rejects that build until the rows change.
+  severity: high
+  subsystem: ARCH
+  required_resolution: |-
+    Add eidovra-platform-model to the sha2 row of crate-graph.md section 4 and to the sha2 wrappers and core row of enforcement-lints.md section 5, as ADR-0922 decision 1 states. Confirm at the next stack gate that cargo deny accepts the platform model crate.
+  raised_by: fixer-r11-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-872
+  documents: [implementation/work-packages-3.md, platforms/requirements-host-config.md, platforms/conformance.md]
+  description: |-
+    Three validator errors sit in the implementation work packages. REQ-PLAT-036 (platforms/requirements-host-config.md line 5) is listed in no Requirements field of a work package (AC-VER-023.5). TEST-PLAT-054, TEST-PLAT-055 and TEST-PLAT-056, added this round, verify AC-PLAT-011.3, AC-PLAT-014.9 and AC-PLAT-021.4, which belong to WP-39, but they are not in WP-39's Completion gate (implementation/work-packages-3.md line 39). TEST-PLAT-051 to TEST-PLAT-053, which verify AC-PLAT-036.1 to AC-PLAT-036.3, are in no Completion gate either.
+  severity: high
+  subsystem: IMPL
+  required_resolution: |-
+    List REQ-PLAT-036 in the Requirements field of the work package that owns it, and add TEST-PLAT-051 to TEST-PLAT-056 to that package's Completion gate. Then python tools/specval.py --check --area PLAT reports no error in platforms/ or implementation/.
+  raised_by: fixer-r11-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

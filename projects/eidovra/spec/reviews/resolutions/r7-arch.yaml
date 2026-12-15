@@ -1,0 +1,436 @@
+- id: DEF-ARCH-R7-100
+  documents: [architecture/index.md, architecture/contracts.md, architecture/queries.md]
+  description: >-
+    architecture/index.md section 7 (Public interfaces) gives the query signature as "`fn query(&AppState, &QueryRequest) -> Result<QueryResult, QueryError>`". Contracts section 4 (binding) and rulings-r1 R2.2 fix it as query(state, envelope: &QueryEnvelope), where QueryEnvelope carries the actor, and queries.md sections 0 and 1 authorize that envelope as data. The index signature has no actor, so an implementer following index.md cannot call authorize_query and cannot select the caller's branch binding or selection set.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Change the index.md section 7 query row to the QueryEnvelope signature of contracts section 4 and queries.md section 1, so that every ARCH document gives the same query signature.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    architecture/index.md section 7: query row now fn query(&AppState, &QueryEnvelope) -> Result<QueryResult, QueryError>, equal to contracts section 4 and queries.md section 1.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-101
+  documents: [architecture/commands.md, architecture/commands-requirements.md, architecture/tests.md, architecture/index.md, contracts.md]
+  description: >-
+    commands.md section 1 (the Command enum, line 69) contains "Light(LightCommand)", and section 1.1 says the variant exists because "section 9.1 lists the namespace (REQ-ARCH-020)". Contracts section 9.1 lists no light namespace: its REN row reads "(no `light` namespace, rulings-r1 R9.1)", and rulings-r1 R9.1 withdraws cmd:light.*. Section 9.1 therefore holds 72 namespaces, and the enum minus Light has 72 variants. commands-requirements.md AC-ARCH-020.2 requires "exactly 73 variants, one per distinct namespace of contracts section 9.1 (app, txn, effect, diag, job and the 68 others)", and TEST-ARCH-020 says "the 73 namespaces of contracts 9.1". The count and the Light variant contradict the contract, and the 68 others should read 67.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Remove Light(LightCommand) from the Command enum and its section 1.1 note, and correct AC-ARCH-020.2 and TEST-ARCH-020 to 72 namespaces (5 ARCH, 67 others). State in REQ-ARCH-020 that the count is the namespaces of contracts section 9.1.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    architecture/commands.md: Light(LightCommand) variant removed and the section 1.1 note replaced by a statement that no light namespace exists; commands-requirements.md REQ-ARCH-020 and AC-ARCH-020.2 now say 72 variants (5 ARCH, 67 others) and that the count is the namespaces of contracts 9.1; tests.md TEST-ARCH-020 says 72.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-102
+  documents: [architecture/state-model-requirements.md, architecture/tests.md, architecture/state-model.md, editor/pixel-editor/tilemaps/tilemap-edit.md]
+  description: >-
+    state-model-requirements.md REQ-ARCH-015 says the five session view commands "change exactly one DocumentView field of one document", and that cmd:tilemap.set_edit_mode changes "tile_edit" only. AC-ARCH-015.1 allows no other DocumentView field to differ, and TEST-ARCH-133 checks the same. editor/pixel-editor/tilemaps/tilemap-edit.md (cmd:tilemap.set_edit_mode) gives the payload "TilemapSetEditMode { document, mode: TileEditMode, tileset_mode: TilesetEditMode }", so the command sets two session fields, tile_edit and tileset_edit (state-model.md section 1, DocumentView). The ARCH requirement cannot hold for the ASE command as specified.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Either state in REQ-ARCH-015, AC-ARCH-015.1 and TEST-ARCH-133 that cmd:tilemap.set_edit_mode changes exactly tile_edit and tileset_edit, or change the ASE payload so that it writes one field only and move the other to its own command. Align the ASE command text with whichever is chosen.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    Option 1 chosen: state-model-requirements.md REQ-ARCH-015 and AC-ARCH-015.1 and tests.md TEST-ARCH-133 now state that cmd:tilemap.set_edit_mode changes exactly tile_edit and tileset_edit; the ASE command text is unchanged and already matches.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-103
+  documents: [architecture/transition.md, architecture/state-model.md, architecture/incremental-computation.md, architecture/effects-jobs.md]
+  description: >-
+    transition.md section 2.3 step 2a (insert_job_records) builds each JobRecord from job, effect, kind, requested_by, status, progress, cache_key and base only. The JobRecord of state-model.md section 2 also has submitted_at, show_progress and input_ref, and no rule gives their values. input_ref is the pin that incremental-computation.md section 4.1 uses so that an active job's input is never evicted (REQ-ARCH-091, AC-ARCH-091.2). submitted_at is the only age available for "Records of finished jobs are evicted oldest first" (state-model REQ-ARCH-012, transition.md section 2.3). With these fields unset, the pin and the eviction order cannot be implemented from the text.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add to transition.md section 2.3 step 2a the values submitted_at (the envelope issued_at), show_progress (from JobRequest.show_progress) and input_ref (Some(h) when JobRequest.input is JobInput::ByHash(h), otherwise None). State which field orders the oldest finished record for eviction.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    architecture/transition.md section 2.3 step 2a: JobRecord gets submitted_at = env.issued_at, show_progress = req.show_progress, input_ref = Some(h) for JobInput::ByHash(h) else None; the eviction order is ascending submitted_at, ties by ascending job id, finished statuses only.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-104
+  documents: [architecture/_interfaces.md, architecture/queries.md, architecture/transition.md]
+  description: >-
+    architecture/_interfaces.md, the SEC row of Consumes, lists "fn authorize_query(&AppState, &QueryRequest) -> Result<(), QueryError>". queries.md (sections 0 and 1) and rulings-r1 R2.2 authorize the QueryEnvelope { actor, request } as data, and queries.md says the actor selects the authorization inputs. A signature without the actor cannot authorize the caller that R2.2 requires, and the SEC area would be built against the wrong signature.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Change the SEC row to fn authorize_query(&AppState, &QueryEnvelope) -> Result<(), QueryError> (or to a signature that passes the actor explicitly), and make security/ use the same signature.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    architecture/_interfaces.md SEC row: authorize_query(&AppState, &QueryEnvelope) -> Result<(), QueryError>. The security/ area must use the same signature (raised as DEF-SEC-R7-702).
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-105
+  documents: [architecture/incremental-computation.md, architecture/effects-jobs.md]
+  description: >-
+    incremental-computation.md section 1.2 defines memo_lookup(store, job: JobKind, input: JobInput, requested_by: CommandId) -> MemoDecision, whose Miss(JobRequest) variant must produce a complete JobRequest. effects-jobs.md section 3.1 defines JobRequest with kind, input, cache_key, requested_by, show_progress and base. memo_lookup receives neither show_progress nor base, so the Miss value cannot be built as specified. The function also takes a JobKind while memo_key takes a DerivedKind, and no sentence says how the key that Miss carries as cache_key is derived from the JobKind argument.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Give memo_lookup the parameters for show_progress and base (or state their fixed values), and state the mapping from the JobKind argument to the DerivedKind used by memo_key, so that the cache_key of the Miss request is fixed by the text.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    architecture/incremental-computation.md section 1.2: memo_lookup takes show_progress and base, maps its JobKind argument to DerivedKind::JobOutput(job), and Miss and Corrupt carry the complete JobRequest with cache_key = memo_key(JobOutput(job), input).
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-106
+  documents: [architecture/crate-graph.md, architecture/runtime.md]
+  description: >-
+    crate-graph.md section 3.1 says eidovra-security "may be depended on by eidovra-core, eidovra-data, eidovra-agent and eidovra-mcp only". The section 3.2 row for eidovra-runtime lists eidovra-security ("for capability checks at the host edge"). eidovra-runtime is not among the permitted dependants of section 3.1, so REQ-ARCH-002 (exact edges) cannot be satisfied against both rows. runtime.md section 9 says the host edge checks capabilities, so the edge is needed.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Either add eidovra-runtime to the permitted dependants of eidovra-security in crate-graph.md section 3.1 and in ARCH-LINT-020 and deny.toml expectations, or remove the edge from the section 3.2 row and state where the capability grant check at the host edge takes its data.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    Edge removed: architecture/crate-graph.md section 3.2 row of eidovra-runtime no longer lists eidovra-security; capabilities are checked inside eidovra-core (authorize, authorize_query; runtime.md section 9, ADR-0130). Recorded in ADR-0020 item 4. Section 3.1 and ARCH-LINT-020 unchanged.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-107
+  documents: [architecture/commands.md, architecture/state-model.md, decisions/ADR-0116.md, decisions/ADR-0149.md]
+  description: >-
+    commands.md section 5 (cmd:app.tick) states "Errors: none beyond the envelope errors", and its step 4 says "call on_tick(state, now') and append its effects". ADR-0116 defines TickSubscriber { name, on_tick: fn(AppState, Timestamp) -> Result<(AppState, Vec<Effect>), CommandError> }, and ADR-0149 section 4 says on_tick returns the new state and its effects. Neither ARCH specification file defines the TickSubscriber type; state-model.md section 2.4 names it only as the TICK_SUBSCRIBERS registry. An on_tick error therefore has no defined effect on the transition, no error code and no rollback rule, while the signature allows one.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Define type:TickSubscriber in commands.md or state-model.md with its exact signature and the state it returns. State what happens when on_tick returns an error (the transition returns that error and the input state is kept, or another rule), and add that error code to the app.tick error list if the error is possible.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    architecture/state-model.md section 2.4 defines type:TickSubscriber with its exact signature; an Err from on_tick fails the whole cmd:app.tick with the input state kept; commands.md cmd:app.tick Errors and step 4 state this. ADR-0020 item 2.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-108
+  documents: [architecture/state-model.md, architecture/incremental-computation.md, architecture/transition.md]
+  description: >-
+    state-model.md section 3 says DerivedStore.epoch "mirrors SessionState::epoch at last update". incremental-computation.md sections 2 and 3 use store.epoch to set last_used_epoch, and the eviction order of section 4.1 is (last_used_epoch, key). No step of transition.md section 2 and no rule in state-model.md says when the copy happens (for example at finalisation, before dispatch, or at each store operation). The eviction victims required by REQ-ARCH-092 therefore depend on a rule the text does not give.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add the copy to transition.md section 2 as a numbered step (for example in step 6, derived.epoch := session.epoch) and reference it from state-model.md section 3 and incremental-computation.md section 3. Name the test that checks it in TEST-ARCH-092.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    architecture/transition.md section 2 step 6: derived.epoch := session.epoch after the increment; referenced from state-model.md section 3 (DerivedStore.epoch) and incremental-computation.md section 1.3 text; tests.md TEST-ARCH-092 checks derived.epoch == session.epoch and the (last_used_epoch, key) order.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-109
+  documents: [architecture/transition.md, architecture/state-model.md, architecture/tests.md]
+  description: >-
+    transition.md section 2.3 step 2 states "Rules S1–S9 are not checked at run time. They are checked by the test-only function check_session_rules", and tests.md TEST-ARCH-012 is titled "Session rules S1-S9". state-model.md AC-ARCH-011.1 requires rules S1–S19 to hold after every transition of the TEST-ARCH-012 suite, and S10–S19 (including S16 for the closed-document bound, S17 for expiry and S19 for the recovery bound) are not assigned to any checking function. As written, AC-ARCH-011.1 cannot be verified by the test it names.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Make check_session_rules check S1–S19 and make TEST-ARCH-012 title and Method name S1–S19, or list which rules are checked by which named test and correct AC-ARCH-011.1 to match.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    transition.md section 2.3 step 2: check_session_rules checks S1 to S19; tests.md TEST-ARCH-012 title and Method name S1-S19; index.md section 10 says S1-S19.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-110
+  documents: [architecture/effects-jobs-requirements.md, architecture/tests.md]
+  description: >-
+    effects-jobs-requirements.md AC-ARCH-064.1 ("Owner table complete") gives Verification "static-analysis (TEST-ARCH-065)". In tests.md, TEST-ARCH-065 is "Output threshold and spill" with Verifies AC-ARCH-065.1, and no TEST names AC-ARCH-064.1 in its Verifies field. REQ-ARCH-064 therefore has no test, which breaks the tests.md rule that every AC of ARCH is named in the Verifies field of at least one TEST.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add a TEST whose Verifies names AC-ARCH-064.1 and whose Method counts the rows of effects-jobs.md section 1.1 against the 12 Effect variants and checks one area code per row, and correct the Verification reference of AC-ARCH-064.1 to that TEST id.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    tests.md adds TEST-ARCH-140 (Verifies AC-ARCH-064.1, counts the rows of effects-jobs.md 1.1 against 12 Effect variants, one area code per row) and the id table row; effects-jobs-requirements.md AC-ARCH-064.1 Verification now TEST-ARCH-140.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-111
+  documents: [architecture/tests.md, architecture/diagnostics.md, architecture/commands.md, architecture/runtime.md]
+  description: >-
+    tests.md AC-ARCH-124.1 requires that every err: code of the ARCH error tables is produced by at least one test ("Zero codes without a test"). err:diag.invalid_record (diagnostics.md section 1, cmd:diag.record errors, and the section 4 table) is named by no TEST: TEST-ARCH-094 and TEST-ARCH-095 cover ring trimming and the query limit only. err:app.host_stopped (commands.md section 4.1, returned by runtime.md sections 1.2 and 2 when a ReplyTo is dropped) is named by no TEST either; TEST-ARCH-083 covers err:app.inbox_full only. The AC's zero-exception claim is therefore false for these two codes.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add a unit test that submits an empty or over-long source or message to cmd:diag.record and asserts err:diag.invalid_record with details field and limit, and a test that drops a ReplyTo and asserts Outcome::Rejected(err:app.host_stopped). Name both in the Verifies of the TEST that covers AC-ARCH-124.1 and add the two codes to the tests named for TEST-ARCH-085 to TEST-ARCH-088.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    tests.md adds TEST-ARCH-141 (err:diag.invalid_record, details field and limit) and TEST-ARCH-142 (dropped ReplyTo gives Outcome::Rejected(err:app.host_stopped)), both Verifies AC-ARCH-124.1; AC-ARCH-124.1 Verification and TEST-ARCH-088 Method name them; id table rows added.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-112
+  documents: [architecture/seeds.md, architecture/index.md, architecture/tests.md, architecture/crate-graph.md, contracts.md]
+  description: >-
+    rulings-r1 R7.8 (and contracts section 16) say an area owns the err: namespaces equal to its command namespaces, plus the extra namespaces platform (PLAT), store (PER), keymap (ASE), grm (GRM) and format (ASE). seeds.md section 2 defines err:seed.invalid_key, index.md section 14 and TEST-ARCH-088 use it, and ARCH owns the seed crate. The seed namespace is neither an ARCH command namespace nor one of the listed extras, so ARCH defines an err: namespace that the ruling does not give it.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Rename the code to an ARCH namespace (for example err:app.invalid_stream_key, with details len), updating seeds.md section 2, index.md section 14, TEST-ARCH-088 and the SeedError mapping; or request a ruling that adds the seed namespace to R7.8 and to contracts section 16 before the code stays.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    Code renamed to err:app.invalid_stream_key (details len) in seeds.md section 2, index.md section 14 and TEST-ARCH-088; ADR-0020 item 1 records it and supersedes the code name in ADR-0112. animation/drivers.md still cites the old code (raised as DEF-ANI-R7-701).
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-113
+  documents: [architecture/enforcement-lints.md, architecture/archlint.md, architecture/state-model-requirements.md, architecture/contracts.md, rulings-r1.md]
+  description: >-
+    rulings-r1 R7.6 says "Panics are allowed in test code only. The no-panic rule of contracts §16 applies to non-test code of core crates." enforcement-lints.md section 1.2 sets `clippy::panic`, `clippy::unreachable`, `clippy::unimplemented` and `clippy::todo` to deny for the workspace, and its test-code allowance (the cfg_attr test line) permits only unwrap_used, expect_used and indexing_slicing. A test that calls panic! or unreachable! fails the mandatory cargo clippy --all-targets -D warnings run, which contradicts R7.6.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add clippy::panic and clippy::unreachable (and unimplemented if test code needs it) to the cfg_attr test allow list in enforcement-lints.md section 1.2, keeping ARCH-LINT-016 limited to non-test code; or revise R7.6 by ruling to forbid panics in tests and state that tests use assertions only.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    enforcement-lints.md section 1.2: the cfg_attr(test, allow(...)) line now also allows clippy::panic, clippy::unreachable and clippy::unimplemented, todo stays denied, and the text states that ARCH-LINT-016 and the deny levels still bind non-test code (rulings-r1 R7.6).
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-114
+  documents: [architecture/tests.md, architecture/crate-graph.md, architecture/archlint.md]
+  description: >-
+    tests.md TEST-ARCH-001 Method says "Fixture workspace with the 42 members of crate-graph §2". crate-graph.md AC-ARCH-001.1 states 46 members (27 in section 2.1, 14 in section 2.2, 5 in section 2.3), and archlint.md ARCH-LINT-001 states 46. The fixture the test describes does not match the exact member set that the test verifies.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Change "42 members" in TEST-ARCH-001 to 46 members, and state that the fixture lists the 46 names of crate-graph section 2.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    tests.md TEST-ARCH-001 Method now says the fixture lists the 46 member names of crate-graph section 2 (27 core, 14 boundary, 5 tool).
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-115
+  documents: [architecture/tests.md, architecture/enforcement-lints.md, architecture/crate-graph.md]
+  description: >-
+    tests.md TEST-ARCH-113 Method says "ARCH-LINT-028 (each of the 26 core clippy.toml files is byte-identical to enforcement-lints §2.3)". enforcement-lints.md section 2 (27 core crates, ADR-0135) and AC-ARCH-110.2 ("Each of the 27 core crates") both say 27, and crate-graph.md section 2.1 lists 27 core crates.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Change "26" to "27" in TEST-ARCH-113.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    tests.md TEST-ARCH-113: 26 changed to 27.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R7-116
+  documents: [architecture/archlint.md]
+  description: >-
+    archlint.md AC-ARCH-122.1 says "Exact over the 3 fixtures of the kind (syntax error, missing manifest, unreadable file)". archlint.md section 4 and section 4.1 define the fixture set (56 rule fixtures and 5 named fixtures), and AC-ARCH-120.1 counts exactly 61 fixtures that the self-test runs. None of the three exit-code-2 fixtures is defined in those sections, so the criterion names fixtures that the document does not specify.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Add the syntax-error, missing-manifest and unreadable-file fixtures to archlint.md section 4 with their directories and expected exit code 2, and update the fixture counts in AC-ARCH-120.1 and TEST-ARCH-120 to match, or state where they are defined.
+  raised_by: final-r7-arch
+  status: resolved
+  resolution_evidence: >-
+    archlint.md section 4.1 defines exit-2/syntax-error, exit-2/missing-manifest and exit-2/unreadable-file with directories and expected exit code 2; AC-ARCH-120.1 and TEST-ARCH-120 now count 66 fixtures (56 rule fixtures plus 10 named); AC-ARCH-122.1 and TEST-ARCH-123 name the three fixtures.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R3-120
+  status: resolved
+  resolution_evidence: >-
+    runtime.md section 6.1 step 2 now says the frame names AppState, the items of eidovra_view and the eidovra_ui_model::HostSnapshot item with its field types through the re-export (crate-graph 3.2, ADR-0144 point 2). crate-graph 3.2 eidovra-ui row already lists those; the two documents now agree.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R1-115
+  status: resolved
+  resolution_evidence: >-
+    crate-graph.md section 4 route table: the eframe row now includes egui-wgpu; enforcement-lints.md section 5 per-class paragraph names eframe as a route to egui-wgpu, egui-wgpu as a route to wgpu and egui, and the egui_dock to egui route. Recorded as ADR-0020 item 5 (extends ADR-0143 point 4). The route table now equals the third-party wrapper entries of deny.toml.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R2-107
+  status: rejected
+  resolution_evidence: >-
+    decisions/README.md is a generated file (tools/specval.py GENERATED set) that ARCH may not write, and running the generator without --check is outside this fixer's allowed commands. Nothing in an ARCH document can close it. Re-raised to the tools owner as DEF-TOOLS-R7-703, which also covers ADR-0020 and the other ADR files that the reviewer lists as missing.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R6-315
+  status: resolved
+  resolution_evidence: >-
+    archlint.md section 4.1 adds ARCH-LINT-021/devdep-conformance-violating (core crate eidovra-geometry with a dev-dependency on eidovra-conformance, one diagnostic) and ARCH-LINT-021/devdep-conformance-passing; fixture counts in AC-ARCH-120.1 and TEST-ARCH-120 are 66 of 66.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R6-316
+  status: rejected
+  resolution_evidence: >-
+    contracts.md is binding and outside the write set of this fixer. Checked in place: the fourth amendment (no light namespace in section 9.1, line 350) is already applied; the other three need the principal. Re-raised as DEF-ARCH-R7-704 for the principal.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R6-525
+  status: rejected
+  resolution_evidence: >-
+    The listed ADR files (ADR-0756, 0759, 0495, 0757, 0770, 0771) belong to EXP and other areas and decisions/README.md is generated; none is in the ARCH write set. Re-raised: the status and note edits to DEF-EXP-R7-705, the README rows to DEF-TOOLS-R7-703.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R6-347
+  status: rejected
+  resolution_evidence: >-
+    The decision is the principal's: which code (err:generator.limit_exceeded or err:grm.param_out_of_range) a raised library budget returns, and an ADR number from 0018 to 0099 for it. No ARCH document defines either code. Raised to the principal as DEF-ARCH-R7-706 with the recommendation err:generator.limit_exceeded (the code SYN implements in LB2 and AC-SYN-036.1).
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R2-111
+  status: resolved
+  resolution_evidence: >-
+    archlint.md section 4.1 now has the fixtures ARCH-LINT-021/devdep-conformance-violating and its passing pair, besides the existing boundary-crate dev-dependency pair and the ARCH-LINT-002 missing-source pair, with expected diagnostics.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R4-871
+  status: resolved
+  resolution_evidence: >-
+    traceability/identifiers.md section 1.1 already has the row 1150-1159 ASE (overflow), so ADR-1150 to ADR-1154 sit in an allocated range; checked in the file. No ARCH change is needed.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ARCH-R6-676
+  status: rejected
+  resolution_evidence: >-
+    decisions/ADR-0019.md is a principal ADR, README.md is generated and ADR-0981 and ADR-0996 are UI records; none is in the ARCH write set. Re-raised: README row to DEF-TOOLS-R7-703, the pointer notes to DEF-UI-R7-707.
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+
+- id: DEF-ANI-R7-701
+  documents: [animation/drivers.md]
+  description: >-
+    animation/drivers.md line 67 gives the code of AnimError::Seed(SeedError) as err:seed.invalid_key. ADR-0020 (ARCH) renames it to err:app.invalid_stream_key (rulings-r1 R7.8 gives ARCH no seed namespace).
+  severity: medium
+  subsystem: ANI
+  required_resolution: >-
+    Replace err:seed.invalid_key by err:app.invalid_stream_key in animation/drivers.md and in any ANI test that names it.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SEC-R7-702
+  documents: [security/]
+  description: >-
+    architecture/_interfaces.md now gives authorize_query(&AppState, &QueryEnvelope) -> Result<(), QueryError> (DEF-ARCH-R7-104). security/ may still state the &QueryRequest signature.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Make the SEC documents use authorize_query(&AppState, &QueryEnvelope) with the actor taken from the envelope.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-TOOLS-R7-703
+  documents: [decisions/README.md, tools/specval.py]
+  description: >-
+    decisions/README.md lacks rows for ADR-0018, ADR-0019, ADR-0020, ADR-0070, ADR-0071, ADR-0517, ADR-0774, ADR-0775, ADR-0776 and ADR-1074 (and possibly others). The file is generated and ARCH cannot regenerate it. traceability/registry.json still lists err:seed.invalid_key from before ADR-0020.
+  severity: low
+  subsystem: TOOLS
+  required_resolution: >-
+    Regenerate with tools/specval.py (without --check) and confirm that every ADR-NNNN.md file has a row and that the registry has err:app.invalid_stream_key and no err:seed.invalid_key.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-704
+  documents: [architecture/contracts.md]
+  description: >-
+    Principal: contracts.md still needs the amendments of ADR-0146 item 13 other than the light namespace, which is applied: the session row and AppState session list (animation, sim, selection per actor and document), eff:Timer citing ADR-0149, section 6.1 citing ADR-0145. Also commands.md now has 72 Command variants and ADR-0020 renames err:seed.invalid_key; contracts.md section 12 mentions StreamKey validation by the old code if it names one.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Principal: apply the three amendments to contracts.md and check that it names no err:seed code.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R7-705
+  documents: [decisions/ADR-0756.md, ADR-0759.md, ADR-0495.md, ADR-0757.md, ADR-0770.md, ADR-0771.md]
+  description: >-
+    Supersession notes are missing (from DEF-ARCH-R6-525): ADR-0756 for its depth rule by ADR-0776; ADR-0759 by ADR-0770; ADR-0495 for Packed by ADR-0760; ADR-0757 Consequences replaced by ADR-0773 item 1; ADR-0770 and ADR-0771 collider items revised by ADR-0772.
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    Add the status and note lines named in the description to each ADR.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-706
+  documents: [decisions/ADR-0272.md, ADR-0296.md, semantics/limits-and-fuel.md]
+  description: >-
+    Principal: one code for a raised library budget through cmd:generator.evaluate must be decided and an ADR number allocated in 0018 to 0099 (from DEF-ARCH-R6-347). Recommended: err:generator.limit_exceeded, so ADR-0296 item 4 is superseded and GRM aligns 08 section 3 and 09 section 1 rule 6.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Principal: allocate the number, decide the code, write the superseding ADR.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-707
+  documents: [decisions/ADR-0981.md, ADR-0996.md]
+  description: >-
+    ADR-0981 and ADR-0996 carry no pointer to ADR-0019 (from DEF-ARCH-R6-676).
+  severity: low
+  subsystem: UI
+  required_resolution: >-
+    Add a note to the status or consequences of ADR-0981 and ADR-0996 that ADR-0019 refines them.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-708
+  documents: [decisions/ADR-0112.md]
+  description: >-
+    ADR-0112 (an existing ARCH record that the fixer may not edit) names the code err:seed.invalid_key, which ADR-0020 renames to err:app.invalid_stream_key, so the validator reports an undefined reference at decisions/ADR-0112.md line 4.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Principal: in ADR-0112 replace the code name by err:app.invalid_stream_key (a reference correction under R11.3) or mark that item superseded by ADR-0020. animation/drivers.md line 67 (DEF-ANI-R7-701) has the same reference.
+  raised_by: fixer-r7-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

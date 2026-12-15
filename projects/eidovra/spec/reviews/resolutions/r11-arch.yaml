@@ -1,0 +1,193 @@
+- id: DEF-ARCH-R11-100
+  documents: [architecture/transition.md, architecture/state-model.md, architecture/effects-jobs.md, architecture/runtime.md, persistence/store-api.md]
+  description: |-
+    transition.md section 2.3 step 2a says "It also inserts `effect` into `effects_in_flight` for `Job` (which expects a result, effects-jobs §2.1)". Only Job effects are ever inserted. effects-jobs.md section 2.1 says "`expects_result` is true for `Store`, `Job`, `Gpu`, `ClipboardRead`, `WriteFiles` and `PickFile`", and state-model.md rule S3 and INV-ARCH-009 require `effects_in_flight` to hold exactly the effects whose kind expects a result. persistence/store-api.md section 2 relies on this ("`EffectId` is recorded in `effects_in_flight`, ARCH S3") for Store effects. effects-jobs.md section 4, cmd:effect.result, step 2 returns `err:effect.unknown_effect` for any id not in `effects_in_flight`. A Store, Gpu, ClipboardRead, WriteFiles or PickFile result therefore fails with `err:effect.unknown_effect` and is discarded, and the Gpu `Presented` branch that sets `session.gpu_timings` can never run.
+  severity: critical
+  subsystem: ARCH
+  required_resolution: |-
+    Make the insertion rule of transition.md section 2.3 step 2a cover every effect whose EffectKind has expects_result true (Store, Job, Gpu, ClipboardRead, WriteFiles and PickFile), each with its InFlightEffect, so that S3 and INV-ARCH-009 hold. Add an acceptance criterion that drives one result of each of these kinds through cmd:effect.result and checks that the result is applied and not refused with err:effect.unknown_effect.
+  raised_by: final-r11-arch
+  status: resolved
+  resolution_evidence: "architecture/transition.md section 2.3 step 2a: inserts effects_in_flight[effect] := InFlightEffect for every effect whose effect_kind expects a result (Store, Job, Gpu, ClipboardRead, WriteFiles, PickFile), none for the seven kinds that expect none; limit refusal text covers both bounds. Acceptance criterion AC-ARCH-066.3 in architecture/effects-jobs-requirements.md drives one result of each of the six kinds through cmd:effect.result; TEST-ARCH-067 in architecture/tests.md verifies it."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+
+- id: DEF-ARCH-R11-101
+  documents: [architecture/runtime.md, architecture/commands.md, architecture/effects-jobs.md, security/grants.md, security/capabilities.md]
+  description: |-
+    runtime.md section 1.1 says each effect result "is submitted to the inbox as `RuntimeInput::Submit` with the actor `system`", and section 5 says the timer submits `cmd:app.tick{now}` "as a system input". effects-jobs.md section 4 gates cmd:effect.result by the SEC capability `host.effects`, "held only by the host", and commands.md section 5 gates cmd:app.tick by `host.clock`, "which only the host session holds". security/grants.md resolve_actor maps only "host" to Host, maps "user", "cli" and "sdk" to Human, and maps every other actor to (None, None). authorize step 1 returns `err:permission.denied` when trust is None. The actor `system` is in no SEC table, and security/capabilities.md ActorTrust defines Agent as "every other actor id", so `system` holds neither `host.effects` nor `host.clock`. Every effect result and every timer tick is refused before dispatch, which makes timers, job completion and store writes inoperable.
+  severity: critical
+  subsystem: SEC
+  required_resolution: |-
+    State the trust of the actor `system` in one place. Either SEC's resolve_actor and ActorTrust map `system` to Host, or ARCH submits runner results and timer ticks under the actor `host`. Add acceptance criteria: a runner result and a timer tick pass authorize, and a `host.clock` or `host.effects` command from an agent actor returns `err:permission.denied`.
+  raised_by: final-r11-arch
+  status: open
+  resolution_evidence: "architecture/transition.md section 2.4 (paragraph The actor system): the reserved actor system has trust Host in authorize, authorize_query and authorize_effects, so runner results (host.effects) and timer ticks (host.clock) pass; agent and human actors are still refused. AC-ARCH-077.2 and AC-ARCH-077.3 in architecture/runtime.md (TEST-ARCH-068, TEST-ARCH-083 in tests.md). The SEC text (resolve_actor, ActorTrust) is raised as DEF-SEC-R11-700."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-arch. transition.md section 2.4 now gives the actor system Host trust, but security/grants.md resolve_actor and security/capabilities.md ActorTrust still do not name system (grep finds no match), so under the SEC text a runner result or timer tick is still refused with err:permission.denied. The two areas contradict each other until DEF-SEC-R11-700 closes."
+
+- id: DEF-ARCH-R11-102
+  documents: [architecture/effects-jobs.md, architecture/incremental-computation.md]
+  description: |-
+    effects-jobs.md section 3.1 defines `JobRequest.cache_key` as "`blake3::hash` of the canonical (kind, input bytes); the DerivedStore key". incremental-computation.md section 1.1 defines the key as `blake3::hash` of "the canonical encoding of the pair `(DerivedKind, input identity)`", where the input identity for `JobInput::ByHash` is "the 32 bytes of its hash", and says this result "is the `cache_key` of a `JobRequest`". memo_lookup (section 1.2) builds the key from `DerivedKind::JobOutput(job)` and the same identity. The two rules give different bytes for the same request: the first hashes the JobKind with the input bytes, the second hashes the DerivedKind wrapper with the input hash for ByHash inputs. JobRecord.cache_key, the DerivedStore key set and the state hash that includes them therefore differ between two implementations that each follow one of the two texts.
+  severity: high
+  subsystem: ARCH
+  required_resolution: |-
+    Name one canonical cache-key formula, the one memo_key computes, and make the JobRequest comment in effects-jobs.md section 3.1 cite it. Add a vector check that computes the key of one Inline and one ByHash job input and compares the bytes with a committed vector, following R13.1.
+  raised_by: final-r11-arch
+  status: resolved
+  resolution_evidence: "architecture/incremental-computation.md section 1.1: one formula memo_key = blake3::hash(canonical(DerivedKind) || canonical(identity(input))) with the identity encoding stated, and vector V-CACHE-KEY (vectors/cache-key.tsv, command conformance vectors cache-key, rulings-r1 R13.1); architecture/effects-jobs.md section 3.1 JobRequest.cache_key comment cites memo_key. AC-ARCH-093.2 verified by TEST-ARCH-138. Listing the vector in the implementation plan is raised as DEF-IMPL-R11-701."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+
+- id: DEF-ARCH-R11-103
+  documents: [architecture/incremental-computation.md, architecture/effects-jobs.md, architecture/queries.md]
+  description: |-
+    incremental-computation.md section 2, step 2, says that when `entry.bytes > policy.max_bytes` the store refuses the entry: "The output is not cached; the job is still `Done` and its result is delivered to the requester through its `ContentHash`." No mechanism for this delivery is defined. qry:job.get (queries.md section 2) returns a JobRecord that holds no output, memo_lookup returns Miss for the same key, and effects-jobs.md section 4 (cmd:effect.result, algorithm step 4) says only that the derived entry is inserted through `store_insert` and the job set `Done`. For Job outputs the algorithm also names no owner handler, unlike the "Other outputs are passed to their owner's handler" rule for other outputs. A Done job whose output exceeds the budget therefore has no path by which its bytes reach the requester, and each re-request re-runs the job and is refused again.
+  severity: high
+  subsystem: ARCH
+  required_resolution: |-
+    Define where the output of a Done job goes when `store_insert` returns `Refused`: for example, pass the JobResult to the requesting owner's handler as a command, or keep it in JobRecord until the requester consumes it. Add an acceptance criterion with an output above `max_bytes` that checks the requester receives the bytes once and that the DerivedStore is unchanged afterwards.
+  raised_by: final-r11-arch
+  status: open
+  resolution_evidence: "architecture/effects-jobs.md section 4 (cmd:effect.result step 4, delivery rule): the JobResult is passed once to the owner handler of the job kind in the same transition whatever the InsertOutcome, and the DerivedStore is unchanged on Refused; architecture/incremental-computation.md section 2 step 2 states the same and that the next request misses and reruns. AC-ARCH-091.3 verified by TEST-ARCH-091."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-arch. (1) effects-jobs.md section 4 step 4 says that on Refused the handler reads spilled bytes through BlobSource or stores them itself, but the core never reads a store (effects-jobs.md section 3.1, rule P1, contracts section 2 rule 5), and the handler receives only content_hash and len, so a refused spilled output has no pure path to the requester. (2) AC-ARCH-091.3 and TEST-ARCH-091 call an 8 192-byte output spilled, but JobPayload.Spilled applies only above JOB_OUTPUT_INLINE_MAX (1 MiB, effects-jobs.md section 3.5, AC-ARCH-065.1), and the criterion checks the JobResult rather than that the requester receives the bytes, as the defect required."
+- id: DEF-ARCH-R7-923
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md places SelectionTarget and SelectionScope in eidovra-ui-model with no edge to eidovra-core (confirmed in rounds 8 and 9). The remaining placement note is present in frontend/interactions/selection-commands.md section 1 (Placement paragraph naming eidovra-ui-model; DEF-UI-R9-300 resolved)."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ARCH-R7-890
+  status: resolved
+  resolution_evidence: "architecture/index.md line 13 now reads The 47 workspace members, matching crate-graph.md (27+14+6) and AC-ARCH-001.1; the tests.md fixture-workspace text also says 47."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-PLAT-R7-970
+  status: resolved
+  resolution_evidence: "platforms/conformance.md section 2.1 now states the entries hop1, hop2 and hop3 (hop3 equal to hop2) and the SHA-256 entries of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra (DEF-PLAT-R9-300 resolved)."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ARCH-R8-317
+  status: resolved
+  resolution_evidence: "architecture/archlint.md ARCH-LINT-019 and ARCH-LINT-022 text and four named fixtures in section 4.1; architecture/tests.md TEST-ARCH-120 and TEST-ARCH-121 state 68 fixtures and 12 named fixture directories."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ARCH-R9-615
+  status: resolved
+  resolution_evidence: "tools/specval.py, spec/traceability/registry.json and traceability/identifiers.md now carry the user_authored key (grep finds it in all three); no ARCH file is involved."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ARCH-R8-330
+  status: open
+  resolution_evidence: "contracts.md is the principal's text and not writable by this fixer; no change possible in architecture/ files. Carried as DEF-ARCH-R11-702 for the principal."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+- id: DEF-ARCH-R8-360
+  status: open
+  resolution_evidence: "decisions/ADR-0295.md and decisions/README.md are outside this fixer's write set; ADR-0295 still reads Status accepted. Carried as DEF-ARCH-R11-703 for the coordinator."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+- id: DEF-ARCH-R8-600
+  status: open
+  resolution_evidence: "architecture/runtime.md section 2.1 (rules O1 to O7, REQ-ARCH-170) defines the off-frame turn of the one native Runtime and O7 names it as the only mechanism; mcp/hosting.md section 1.1 now cites it (native row and the paragraph after the table) and states there is no second runtime and no job; mcp/generic-tools.md section 2 sentence is read with O7. One mechanism is named by both documents."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-arch. The ARCH mechanism is now defined (runtime.md section 2.1, O1 to O7) and mcp/hosting.md section 1.1 cites it, but mcp/generic-tools.md section 2 (description sentence, line 53) still says a transaction above 100 sub-commands is routed to the headless host or to a job, which contradicts runtime.md O6 (the turn is not a JobKind). The defect requires both MCP documents to name one mechanism; generic-tools.md must cite the off-frame turn of runtime.md section 2.1."
+- id: DEF-ARCH-R9-301
+  status: resolved
+  resolution_evidence: "architecture/tests.md TEST-ARCH-120 now states 68 fixtures and 12 named fixture directories including ARCH-LINT-019/host-answered-* and ARCH-LINT-022/cross-area-emitter-*; TEST-ARCH-121 compares with the 12 directories."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ARCH-R8-315
+  status: open
+  resolution_evidence: "contracts.md sections 8 and 6.3 are the principal's text; not writable by this fixer. Carried as DEF-ARCH-R11-702."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+- id: DEF-ARCH-R8-316
+  status: open
+  resolution_evidence: "The status lines of the listed ADR files are outside this fixer's write set (ADR-0093 is the binding ledger meanwhile). Carried as DEF-ARCH-R11-703."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+- id: DEF-ASE-R8-455
+  status: open
+  resolution_evidence: "The zero-byte file decisions/ADR-0464 still exists beside ADR-0464.md; deleting it is a coordinator action outside this fixer's write set. Carried as DEF-ARCH-R11-703."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+- id: DEF-ARCH-R8-633
+  status: resolved
+  resolution_evidence: "architecture/domain-events.md section 7.2 lists the six PER owner events with DetailValue payloads; the evt:project.open_failed location row no longer adds a rule E2 constraint and cites the canonical text of StoreLocation in persistence/_interfaces.md Owned events. ARCH lists no DocumentCommand variants (commands.md section 1 names only the namespace), so nothing mirrors Activate and Revert."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ARCH-R9-300
+  status: resolved
+  resolution_evidence: "architecture/index.md line 13 reads The 47 workspace members."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ASE-R9-436
+  status: resolved
+  resolution_evidence: "decisions/README.md now has the row for ADR-1158 (line 612); nothing remains in architecture/."
+  resolved_by: fixer-r11-arch
+  reviewed_by: verify-r11-arch
+- id: DEF-ARCH-R9-618
+  status: open
+  resolution_evidence: "traceability/identifiers.md has no CAP-PLAT form and tools/specval.py has no CAP-PLAT rule; both are outside this fixer's write set. Raised as DEF-VER-R11-704."
+  resolved_by: fixer-r11-arch
+  reviewed_by: ""
+- id: DEF-SEC-R11-700
+  documents: [security/grants.md, security/capabilities.md, architecture/transition.md]
+  description: "architecture/transition.md section 2.4 now requires that the reserved actor system (ADR-0118), used by the runtime for runner results (cmd:effect.result, host.effects) and timer ticks (cmd:app.tick, host.clock), has trust Host. security/grants.md resolve_actor maps only host to Host and every other unknown actor to no trust, and capabilities.md ActorTrust defines Agent as every other actor id, so system is refused by authorize step 1."
+  severity: high
+  subsystem: SEC
+  required_resolution: "In security/grants.md resolve_actor add the case actor == system gives (Host, None) before the Human case, state it in security/capabilities.md section 3.1 and ActorTrust, and add acceptance criteria: a cmd:effect.result and a cmd:app.tick under system pass authorize, and the same commands from an agent, cli or sdk actor return err:permission.denied."
+  raised_by: fixer-r11-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-701
+  documents: [implementation/work-packages.md, implementation/dependency-edges.md]
+  description: "Two gaps. First, the validator reports REQ-ARCH-160 to REQ-ARCH-170 (architecture/gates-requirements.md) as listed in no Requirements field of a work package (AC-VER-023.5). Second, architecture/incremental-computation.md section 1.1 names the vector V-CACHE-KEY (file vectors/cache-key.tsv, command conformance vectors cache-key) under rulings-r1 R13.1, which the implementation dependency graph must list at the completion gate of the work package that implements memo_key."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Add REQ-ARCH-160 to REQ-ARCH-170 to the Requirements field of the work package that implements the transition gates, effect egress, historic inputs and start-up, and add V-CACHE-KEY to the vector table of implementation/dependency-edges.md with the work package of eidovra-core memo_key and the command conformance vectors cache-key."
+  raised_by: fixer-r11-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-702
+  documents: [architecture/contracts.md, decisions/ADR-0876.md, decisions/ADR-0091.md]
+  description: "contracts.md is not an area file. Section 6.1 still lacks the sentence naming the revision-id construction of ADR-0876 (DEF-ARCH-R8-330); section 8 first bullet last sentence and section 6.3 SemanticKey/SmolStr still read the old text of ADR-0091 items 1 and 2 (DEF-ARCH-R8-315). contracts.md section 8 and the ADR-0091 wording differ and ADR-0017 is the route for such amendments."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "The principal edits contracts.md: section 6.1 gets one sentence naming the ADR-0876 revision-id construction as the admitted exception to the DerivationKey construction with a pointer to data-model/identity.md section 3.0; sections 8 and 6.3 take the wording of ADR-0091 items 1 and 2; an ADR in the ADR-0017 style records it."
+  raised_by: fixer-r11-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-703
+  documents: [decisions/ADR-0295.md, decisions/README.md, decisions/ADR-0464]
+  description: "Coordinator housekeeping outside the architecture write set: the status lines of ADR-0295, ADR-0015, ADR-0360, ADR-0361, ADR-0495, ADR-0756, ADR-0757, ADR-0759, ADR-0770, ADR-0771 and ADR-0803 still read plain accepted although ADR-0093 records their supersession (ADR-0295 is superseded by ADR-0297, and README must show it); the zero-byte file decisions/ADR-0464 still exists beside ADR-0464.md."
+  severity: low
+  subsystem: ARCH
+  required_resolution: "Add the status note of ADR-0093 to each listed ADR (ADR-0295: superseded by ADR-0297, shown in decisions/README.md) editing no other text, and delete the zero-byte file decisions/ADR-0464."
+  raised_by: fixer-r11-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R11-704
+  documents: [traceability/identifiers.md, tools/specval.py, platforms/capabilities.md]
+  description: "identifiers.md has no CAP-PLAT identifier form and specval.py has no rule that registers or checks CAP-PLAT rows (DEF-ARCH-R9-618, DEF-PLAT-R7-460, DEF-VER-R7-875)."
+  severity: low
+  subsystem: VER
+  required_resolution: "Add the CAP-PLAT form to identifiers.md sections 1 and 2.2 with owner directory platforms/ and the table-row definition rule of section 3.2, and extend the generator and validator to register it."
+  raised_by: fixer-r11-arch
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,155 @@
+- id: DEF-GEO-R11-180
+  documents: [geometry/commands.md, geometry/mesh3.md]
+  description: >-
+    Extrusion vertex map contradicts its own positions. REQ-GEO-083 step (2) (commands.md) places every
+    extrusion duplicate at v + d·m, and its return rule gives each duplicate origin = [(v, 1.0)], so the
+    duplicate's only parent lies d·m away from it. AC-GEO-082.1 (commands.md) states that the parent-weighted
+    position check of REQ-GEO-038 is exact for the add, remove and extrude edits, because they move no vertex by
+    a rule of their own. AC-GEO-038.1 (mesh3.md) exempts only the Loop vertex and edge rules of subdivision.md
+    from that check, and extrusion is not on that list. For any extrusion with d nonzero the two criteria cannot
+    both pass, and no document states the exception.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Name extrusion as an operation that moves its duplicates by its own rule in AC-GEO-038.1 and remove extrude
+    from the exact set of AC-GEO-082.1. Alternatively define the duplicate origin so that the parent-weighted
+    position reproduces v + d·m, and state that rule in REQ-GEO-083 and REQ-GEO-038.
+  raised_by: final-r11-geo
+  status: open
+  resolution_evidence: "Resolved by the first alternative, which keeps the duplicate origin of REQ-GEO-083 step 6 and the origin rule of mesh3.md. geometry/commands.md AC-GEO-082.1 criterion: the exact parent-weighted check is restricted to triangle addition and removal; for extrusion the position of every duplicate is checked as v + d·m within 1e-12 (REQ-GEO-083 step 2) with origin still naming v. geometry/mesh3.md AC-GEO-038.1 criterion: the exemption list now names the extrusion duplicates at v + d·m (commands.md REQ-GEO-083 step 2) next to the Loop rules of subdivision.md. Also changed: AC-GEO-082.1 states the err:geometry.vertex_map_invalid outcome."
+  resolved_by: fixer-r11-geo
+  reviewed_by: ""
+
+- id: DEF-GEO-R11-181
+  documents: [geometry/planar.md, geometry/commands.md, geometry/shapes.md]
+  description: >-
+    The Triangulate job has no route and no result destination. planar.md REQ-GEO-014 says a polygon of 257 to
+    1024 vertices 'is triangulated only by the job form GeometryJob::Triangulate (commands.md §5), which returns
+    the same Mesh2'. commands.md §5 defines Triangulate { polygon: Polygon }, which carries no document, node,
+    base revision or commit rule. cmd:geometry.submit_job accepts 'any geometry.* command other than submit_job,
+    shape_set and bake_shape', and a GeometryJob is not a GeometryCommand, so no command submits Triangulate.
+    No command stores a Mesh2 result. shapes.md REQ-GEO-040 accepts an Extrude whose polygon has up to 1024
+    vertices, and REQ-GEO-048 refuses it above 256 'on the command path' with no further route. The result is a
+    valid Shape that cannot be baked, tessellated for the viewport or exported.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Give Triangulate a document and node target, a commit rule with its base revision, and the command that
+    submits it. Name the command or job kind that tessellates an Extrude above 256 vertices and the error it
+    returns when it cannot run. Alternatively reduce the Extrude polygon limit at shape_set to
+    TRIANGULATION_COMMAND_MAX and amend REQ-GEO-040 to match.
+  raised_by: final-r11-geo
+  status: open
+  resolution_evidence: "Both halves are closed. Planar triangulation: new cmd:geometry.triangulate in geometry/commands.md §3 (Payload { document, node } on a Planar(Polygon); Result stores Planar(Mesh2); Errors include limit_exceeded with limit TRIANGULATION_COMMAND_MAX and triangulation_failed; MCP geometry_triangulate); GeometryCommand gains a Triangulate variant; GeometryJob::Triangulate is now { document, node, polygon, base_revision } (commands.md §5) and is the job that geometry.submit_job produces for a wrapped triangulate; planar.md REQ-GEO-014 statement names that route. Extrude: geometry/shapes.md REQ-GEO-040 limits an Extrude polygon to TRIANGULATION_COMMAND_MAX (256) at shape_set (err:geometry.limit_exceeded), and REQ-GEO-048 states the refusal, so no Extrude needs a triangulation job. Surface.md and shapes.md Extrude counts are unchanged."
+  resolved_by: fixer-r11-geo
+  reviewed_by: ""
+
+- id: DEF-GEO-R11-182
+  documents: [geometry/commands.md, geometry/shapes.md]
+  description: >-
+    Over-limit bake has no job route, contrary to the stated rule. commands.md §1 'Limits' says that a command
+    whose result exceeds MAX_COMMAND_GEOMETRY_TRIANGLES returns limit_exceeded and that 'the same edit is
+    available as a job through geometry.submit_job'. The Resource constraints section says 'larger results are
+    jobs (§5)'. §3 cmd:geometry.submit_job excludes bake_shape from the commands it may wrap. cmd:geometry.bake_shape
+    can produce such a result: a tube of radius 1 m and length 14 m with CapKind::None under Tessellation::DEFAULT
+    gives 1400 samples and 100 sides, so 2·(1400 − 1)·100 = 279 800 triangles, above 262 144. The call returns
+    limit_exceeded and no document path exists for the edit.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Either allow cmd:geometry.bake_shape inside submit_job, with its result committed through the job commit rule,
+    or state that bake_shape has no job form and that over-limit tubes, lathes and extrusions are refused with
+    their limit code, and remove the 'available as a job' sentence in §1 and in shapes.md REQ-GEO-041 and
+    REQ-GEO-048.
+  raised_by: final-r11-geo
+  status: open
+  resolution_evidence: "First alternative adopted. geometry/commands.md cmd:geometry.submit_job: the wrapped command may be any geometry command except submit_job and shape_set, so bake_shape is now allowed; its Result names BaseRevision (ADR-0139). cmd:geometry.bake_shape Errors: limit_exceeded for a predicted result above MAX_COMMAND_GEOMETRY_TRIANGLES, which runs unchanged as submit_job wrapping bake_shape. commands.md §5 Size admits a bake job under the MAX_MESH limits, and names the 279 800-triangle tube as an example. The §1 'available as a job' sentence is now true and kept. geometry/shapes.md REQ-GEO-048 states the bake route. REQ-GEO-041 keeps its max_sides and max_bands refusals, which no job removes."
+  resolved_by: fixer-r11-geo
+  reviewed_by: ""
+
+- id: DEF-GEO-R11-183
+  documents: [geometry/commands.md, geometry/_interfaces.md, decisions/ADR-0139.md]
+  description: >-
+    The job commit guard names a per-node revision that the data model does not have. commands.md §5 says a
+    Command job 'commits the new Geometry ... when the node's current revision equals base_revision'. The same
+    wording appears in _interfaces.md contract issue 7 and in its Consumes table. Revisions in contracts.md §15 and
+    PER belong to a document branch. ADR-0139, which is accepted, gives the check as head_of(persistence,
+    b.branch) having id equal to b.revision, where BaseRevision is (document, branch, revision). Under the GEO
+    wording, an unrelated edit to another node of the same document leaves the job committed. Under ADR-0139 the
+    same edit discards it. An implementer cannot satisfy both, and the spec does not say which applies.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Decide one rule and state it in commands.md §5, _interfaces.md contract issue 7 and ADR-0139 alike. If the
+    document branch head is the rule, replace 'the node's current revision' with that head throughout. If a
+    per-node revision is wanted, PER must define it first, and the AC-GEO-085.1 stale-base criterion must name
+    the revision it tests.
+  raised_by: final-r11-geo
+  status: open
+  resolution_evidence: "The document-branch head rule of ADR-0139 is adopted; no per-node revision is introduced. geometry/commands.md §5 'Result delivery' now states the rule (head of base_revision.branch equals base_revision.revision) for Command and Triangulate, and says it is per document branch (contracts §15), so an edit to another node of the same document discards the job. GeometryJob::Command and ::Triangulate take base_revision: BaseRevision (ADR-0139 fields). AC-GEO-085.1 names the tested revision (branch head) and err:job.base_revision_stale. geometry/commands.md cmd:geometry.submit_job Result defines base_revision from ADR-0139. geometry/_interfaces.md Consumes row (ARCH) and contract issue 7 state the same rule. ADR-0139 is ARCH's and is not edited; it already states this rule."
+  resolved_by: fixer-r11-geo
+  reviewed_by: ""
+
+- id: DEF-GEO-R11-184
+  documents: [geometry/surface.md, geometry/shapes.md, geometry/tube.md]
+  description: >-
+    Two rules give different extents for the same capsule part. surface.md's defaults table gives a Capsule with
+    h > 0 part 0 extent (2π r, 2h + π r). Its row for Tube gives (2π R_j, L_j), with L_j the arc length of
+    segment j. shapes.md REQ-GEO-043 builds a capsule with h > 0 as an open tube 'along the straight curve from
+    (0, −h, 0) to (0, h, 0) ... using tube.md', with CapKind::Round. That curve has arc length 2h, and tube.md says
+    the cap triangles take the extents of their segment's part. The stored SurfaceParam.extent_m therefore takes
+    either 2h or 2h + π r for the same tessellated part. The value feeds texel_counts (REQ-GEO-072) and the
+    metric used by ART and REN, so the rendered texel counts depend on which rule an implementer follows.
+  severity: high
+  subsystem: GEO
+  required_resolution: >-
+    Choose one extent for capsule part 0. If it is (2π r, 2h + π r), state in tube.md that a capsule's cap arc
+    length is part of its segment extent and amend the Tube row. If it is (2π r, 2h), amend the Capsule row and
+    AC-GEO-073.1. Either way state the choice in shapes.md REQ-GEO-043 and in AC-GEO-073.1.
+  raised_by: final-r11-geo
+  status: open
+  resolution_evidence: "Extent (2π r, 2h) chosen, the second alternative, because tube.md gives Round cap triangles disc coordinates (u = ½ + ½ x/R, v = ½ + ½ y/R, not an arc length), so cap arc length has no place in the band metric, and the Tube row's L_j is the band arc length. geometry/surface.md defaults table: Capsule row is (2π r, 2h), with the reason stated in the row; AC-GEO-073.1 criterion states the capsule extent. geometry/shapes.md REQ-GEO-043 states the part extent is the straight-curve arc length 2h and that the caps add nothing. The Tube row of surface.md and tube.md are unchanged."
+  resolved_by: fixer-r11-geo
+  reviewed_by: ""
+
+- id: DEF-GEO-R9-586
+  status: open
+  resolution_evidence: "Work-list item (r10-geo section B), GEO side re-checked against ADR-1085: the counters, the per-phase totals (AC-GEO-087.1, 11 517 960), AC-GEO-085.2 (WL-GEO-SUB admitted as a Command job), AC-GEO-014.4 (WL-GEO-TRI) and AC-GEO-063.3 (WL-GEO-BVH) are in place and unchanged in substance. The two orphaned err codes of geometry/errors.md are now named (cmd:geometry.triangulate Errors; AC-GEO-082.1 criterion). Remaining validator errors for this area are IMPL-owned and raised as DEF-IMPL-R11-740 and DEF-IMPL-R11-741; the item stays open until they close. The traceability/requirements-index.md wording is generated and not edited here."
+  resolved_by: fixer-r11-geo
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-740
+  documents: [implementation/work-packages.md, geometry/tests.md]
+  description: >-
+    WP-06 (Geometry kernel) Completion gate (step 3) omits three tests that verify its acceptance criteria: TEST-GEO-017 verifies
+    AC-GEO-014.4, TEST-GEO-065 verifies AC-GEO-063.3 and TEST-GEO-088 verifies AC-GEO-085.2. The validator reports each as
+    AC-VER-023.5 at implementation/work-packages.md:63. The criteria were added for the counted units of ADR-1085 and are not
+    enforced by any work package until the gate lists them.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add TEST-GEO-017, TEST-GEO-065 and TEST-GEO-088 to the Completion gate of WP-06 in implementation/work-packages.md, then
+    rerun python tools/specval.py --check.
+  raised_by: fixer-r11-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-741
+  documents: [implementation/work-packages.md, geometry/commands.md]
+  description: >-
+    REQ-GEO-087 (CheckMesh job counts its work in units of each phase, geometry/commands.md) is listed in no work package
+    Requirements field, which AC-VER-023.5 requires. WP-06 (Geometry kernel) is the package that carries the other geometry
+    job requirements (REQ-GEO-085 and its neighbours), so REQ-GEO-087 belongs there too. The validator reports it at
+    geometry/commands.md:273.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add REQ-GEO-087 to the Requirements field of WP-06 in implementation/work-packages.md, or name the package that owns it,
+    then rerun python tools/specval.py --check.
+  raised_by: fixer-r11-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
