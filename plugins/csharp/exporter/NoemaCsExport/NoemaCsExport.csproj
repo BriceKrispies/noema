@@ -41,6 +41,20 @@
   </ItemGroup>
 
   <!--
+    The runtime model oracle (NM-32, the model option): a plugin project of its own, so that no ORM is named here. Its
+    .NET Framework host is built beside it and copied next to the exporter.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../oracle/NoemaModelOracle/NoemaModelOracle.csproj" SetTargetFramework="TargetFramework=net10.0" />
+  </ItemGroup>
+  <Target Name="NoemaModelOracleFx" AfterTargets="Build" BeforeTargets="NoemaPublish">
+    <MSBuild Projects="../../oracle/NoemaModelOracle/NoemaModelOracle.csproj" Targets="Build" Properties="TargetFramework=net48;Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="NoemaFxHost" />
+    </MSBuild>
+    <Copy SourceFiles="@(NoemaFxHost);@(NoemaFxHost->'%(FullPath).config')" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="false" />
+  </Target>
+
+  <!--
     The agreement oracle runs members of the projects named by NoemaOracleProjects (semicolon-separated project
     files, given by the caller) by reflection, so those are built with the exporter and copied beside it.
   -->

@@ -105,6 +105,7 @@ import CsharpExport.Effects
 import CsharpExport.Claims
 import CsharpExport.Kernel
 import CsharpExport.Translate
+import CsharpExport.ModelRows
 import SyntaxLang.All
 import SqlDialect.Dump
 import SqlDialect.Schema
