@@ -96,6 +96,18 @@ def main():
         expected.add(Path("tsconfig.json"))
         if expected != files or result["files"] != len(expected):
             raise ValueError(("compiler and store file sets differ", expected ^ files))
+        listing = run(query, "--db", db, "--repo", "quarry-web", "file-census").splitlines()
+        source_forms = {Path(row[0]): row[1] for row in (line.split("\t") for line in listing) if len(row) >= 2}
+        if source_forms != {p: "plugin-source" for p in expected}:
+            raise ValueError(("query census differs from the stored project inputs", source_forms))
+        literal_hits = run(query, "--db", db, "--repo", "quarry-web", "literals", "60", "15")
+        if "allSlots" not in literal_hits or "src/availability.ts" not in literal_hits:
+            raise ValueError(("missing numeric literals in the loop body", literal_hits))
+        bodies = run(query, "--db", db, "--repo", "quarry-web", "datalog", "-e",
+                     'methods(F,H) :- construct(F,"FunctionDeclaration","src/availability.ts",_,_), body(F,H). ? methods(F,H).')
+        fingerprints = [line.split("\t")[-1] for line in bodies.splitlines() if "\t" in line]
+        if len(fingerprints) != 3 or len(set(fingerprints)) != 3:
+            raise ValueError(("distinct function bodies need distinct token hashes", bodies))
         for p in files:
             if (original / p).read_bytes() != (baseline / p).read_bytes():
                 raise ValueError(f"writer differs from git: {p}")

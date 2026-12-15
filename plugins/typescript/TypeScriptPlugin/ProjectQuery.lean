@@ -81,7 +81,7 @@ private def textRelations := ["type","export-name","constant","type-member","bin
 commit. Standard schemas are shared and checked for identical contents. -/
 def owned (project id : String) : Bool :=
   ["ts.project.file:" ++ project ++ ":", "ts.project.symbol:" ++ project ++ ":",
-    "ts.project.constant:" ++ project ++ ":",
+    "ts.project.constant:" ++ project ++ ":", "q.tokens:" ++ project ++ ":",
     "l2.link:" ++ scope project, "q.source:ts.project.file:" ++ project ++ ":"].any (id.startsWith ·) ||
   (symbolRelations ++ textRelations).any (fun rel =>
     ["q.fact:","q.unknown:"].any (fun k => id.startsWith (k ++ rel ++ ":" ++ scope project)))
