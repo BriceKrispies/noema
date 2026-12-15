@@ -803,7 +803,7 @@
   "must_not_contain": [],
   "check": "",
   "falsifier": "",
-  "reason": "It describes the external pixel editor documentation, which is not in the repository, so no repository target can confirm it."
+  "reason": "It describes the external reference editor documentation, which is not in the repository, so no repository target can confirm it."
  },
  {
   "id": "PC-C1-42",
@@ -1060,7 +1060,7 @@
   "must_not_contain": [],
   "check": "",
   "falsifier": "",
-  "reason": "It describes how external pixel editor behaves (asks per document and stops at the first Cancel); the pixel editor page is not in the repository."
+  "reason": "It describes how external reference editor behaves (asks per document and stops at the first Cancel); the reference page is not in the repository."
  },
  {
   "id": "PC-C1-56",
@@ -1476,7 +1476,7 @@
   "claim_no": 3,
   "source_file": "spec/editor/pixel/tools/fill-gradient-effects.md",
   "source_line": 132,
-  "source_text": "The `VisibleComposite` sample is the reference to the visible layers of the pixel editor Paint Bucket",
+  "source_text": "The `VisibleComposite` sample is the reference to the visible layers of the reference editor's Paint Bucket",
   "type": "reference",
   "evaluator": "builtin",
   "target_file": "spec/editor/pixel/classic-gaps/tool-options.md",
@@ -1488,7 +1488,7 @@
    "the visible layers only decide which cells match"
   ],
   "must_not_contain": [],
-  "check": "fill.visible_sample defines the visible-layers sample that is the reference of the pixel editor Paint Bucket.",
+  "check": "fill.visible_sample defines the visible-layers sample that is the reference of the reference editor's Paint Bucket.",
   "falsifier": "the definition is changed to use only the active layer, or removed."
  },
  {
@@ -1960,7 +1960,7 @@
   "claim_no": 4,
   "source_file": "spec/editor/pixel/tools/fill-gradient-effects.md",
   "source_line": 473,
-  "source_text": "(ADR-1250, which replaces the earlier refusal; the pixel editor's Blur ink has an Indexed form)",
+  "source_text": "(ADR-1250, which replaces the earlier refusal; the reference editor's Blur ink has an Indexed form)",
   "type": "reference",
   "evaluator": "builtin",
   "target_file": "spec/decisions/ADR-1250.md",
