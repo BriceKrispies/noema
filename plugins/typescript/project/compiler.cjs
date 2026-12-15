@@ -100,7 +100,7 @@ function project(tools,files,configName = "tsconfig.json") {
       return s === undefined ? undefined : ts.createSourceFile(logical(p),s,target,true);
     },getCurrentDirectory:() => "/project",getCanonicalFileName:logical,
     getDefaultLibFileName:opts => "/tslib/" + ts.getDefaultLibFileName(opts),
-    getDefaultLibLocation:() => "/tslib", getNewLine:() => "\n",realpath:logical,
+    getDefaultLibLocation:() => "/tslib", getNewLine:() => ts.getNewLineCharacter(parsed.options),realpath:logical,
     directoryExists:p => dirs.has(logical(p)),getDirectories:p => entries(p).directories,
     writeFile:() => {}
   };

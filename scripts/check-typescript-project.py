@@ -84,6 +84,9 @@ def main():
 
         result = json.loads(use("ingest", "--root", original).splitlines()[-1])
         original_js = compile_project(original, tmp / "initial-js")
+        emitted = {"/project/dist/" + name: digest(data) for name, data in original_js.items()}
+        if emitted != result["outputs"]:
+            raise ValueError("compiler output hashes from ingestion differ from standalone tsc")
         baseline = tmp / "baseline"
         use("write", "--out", baseline)
         files = {p.relative_to(baseline) for p in baseline.rglob("*") if p.is_file()}
