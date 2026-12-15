@@ -1,12 +1,5 @@
 # Round-9 convergence resolutions for area PXL part D (ids 600-799), author conv-r9-pxl-d.
 
-- id: DEF-PXL-R7-872
-  status: resolved
-  resolution_evidence: |-
-    editor/pixel/formats/pxl-chunks.md section 5.6 now states the route as allow-listed: architecture/crate-graph.md section 4 miniz_oxide row names eidovra-pixel as a direct dependent (ADR-1156 item 2) and architecture/enforcement-lints.md section 5 wrapper list names eidovra-pixel beside eidovra-export, png and flate2; the reference to open DEF-ARCH-R8-498 is removed. The one remaining text that still says there is no route, the miniz_oxide row of platforms/technology-baseline.md (line 51) and its note at line 246, is raised as DEF-PLAT-R9-465.
-  resolved_by: conv-r9-pxl-d
-  reviewed_by: confirm-r9-pxl-d
-
 - id: DEF-PXL-R8-692
   status: open
   confirm_note: "Reopened. shortcuts/index.md sections 2.1, 4.3 and 5 (the cmd:project.new row and the Mod+N and Mod+Alt+N rows) now agree with ADR-0024 and menus-predicates.md. Still missing: editor/pixel/classic-gaps/transfer-profile.md still says New project is on Mod+N and that the web profile binds Mod+Alt+N to cmd:project.new (chord resolution paragraph, lines 101-102; Surfaces line 93; criterion at line 216). That is the ADR-1155 item 3 sentence which ADR-0024 supersedes, so the same disagreement with the shell remains inside area PXL. traceability/pixel-editor.md line 142 and traceability/commands.md line 128 repeat the web-chord claim from that file. Fix transfer-profile.md to the ADR-0024 chords and the cmd:project.new no-default-chord rule, then re-confirm."
@@ -14,17 +7,3 @@
   reviewed_by: ""
   resolution_evidence: |-
     editor/pixel/shortcuts/index.md: section 4.3 restates Mod+Alt+N as the browser alternative of Mod+N (cmd:sprite.create, ADR-0024 item 2); the cmd:clipboard.new_sprite_from_selection row says the same; a cmd:project.new row is added to the section 5 table as unbound with the reason (no default chord on either profile, ADR-0024 item 2); section 2.1 unbinding is restated with unbind true and the payload { command, args, chord, unbind, replace, profile, context } of frontend/application-shell/commands-queries.md, with the refusals err:prefs.value_out_of_range. The other-owner command count is now eleven in section 5 and in shortcuts/requirements.md AC-PXL-701.1 (136 identifiers).
-
-- id: DEF-PLAT-R9-465
-  documents: [platforms/technology-baseline.md]
-  description: |-
-    The miniz_oxide row (line 51) says the classic zlib deflate has no allowed route (DEF-PXL-R7-872), and the note at line 246 says the allow-list does not route eidovra-pixel to miniz_oxide. crate-graph.md section 4 (miniz_oxide row) and enforcement-lints.md section 5 (wrapper list) now name eidovra-pixel, and editor/pixel/formats/pxl-chunks.md section 5.6 states the direct route (ADR-1156).
-  severity: medium
-  subsystem: PLAT
-  required_resolution: |-
-    Restate the miniz_oxide row to name eidovra-pixel as a direct dependent for classic zlib cels (deflate and inflate), and delete the claim of a missing route at lines 51 and 246.
-  raised_by: conv-r9-pxl-d
-  status: open
-  resolution_evidence: ""
-  resolved_by: ""
-  reviewed_by: ""

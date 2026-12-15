@@ -31,45 +31,6 @@
   resolution_evidence: sheets/index.md 3.3 pads with the sprite's transparent index t (not index 0) and REQ-PXL-655 (AC-PXL-655.1) checks it.
   resolved_by: fix-r1-pxl-d
   reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-602
-  documents:
-  - editor/pixel/formats/pxl-chunks.md
-  - editor/pixel/structure/types.md
-  - editor/pixel/tilemaps/tilesets.md
-  - editor/pixel/formats/_interfaces.md
-  description: 'pxl-chunks.md 3 maps chunks to model fields that part C''s types do not have. Cel: ''Cel.precise_bounds'' and ''Cel.link: Some(FrameIndex)''; part C Cel has no precise_bounds, and links
-    are CelContent::Linked(Id<Cel>) (structure/types.md). Slice: ''Slice { name, flags, keys[] }'' with flag 1 nine-patch and flag 2 pivot; part C Slice has no flags and SliceKey uses nine_slice and pivot
-    per key. Tileset: ''{ id, flags, tile_size, base_index, name, tiles, external }'' with ExternalTilesetRef; part C Tileset has tile_width and tile_height and no external reference. Sprite: ''Sprite.external_refs''
-    and a colour profile; part C Sprite has neither. _interfaces.md says the fields named must exist in part C.'
-  severity: high
-  subsystem: PXL
-  required_resolution: Either add the named fields to part C types (structure/types.md, tilemaps/tilesets.md) through the owner, or change the part D mapping to the existing representation (for example
-    Linked by Id, and a per-sprite external reference list stored as user data). Record the decision as an ADR or in pxl-chunks.md section 3 with the exact target field for each chunk.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: pxl-chunks.md 3 maps each chunk to existing fields and reserved eidovra. keys (layer uuid, continuous, movement_locked, cel precise bounds, colour_profile, external.<id>, tileset.external);
-    no new model field is required of part C; pxl-chunks.md 3.3.
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-603
-  documents:
-  - editor/pixel/formats/pxl-chunks.md
-  - editor/pixel/structure/types.md
-  - editor/pixel/structure/tags.md
-  description: Three further mapping mismatches. (a) The 0x2004 layer row in pxl-chunks.md 3 omits the layer name, although AC-PXL-601.1 requires names to round-trip; part C's LayerName is 1..=128 bytes
-    UTF-8 and the file allows longer or empty names, which the spec does not reconcile. (b) Tag 'repeat' is mapped to None or Some(n) and AC-PXL-604.1 tests repeat None, but part C Tag.repeat is u16 with
-    0 meaning unbounded. (c) File tag ranges are frame indices, while part C Tag.from and to are Id<Frame> that must satisfy INV-PXL-403; the import step that converts indices to ids is not stated, and
-    what happens when a file tag is out of range is not stated.
-  severity: high
-  subsystem: PXL
-  required_resolution: Add the name mapping for 0x2004 with the length rule for over-long and empty names (refuse, truncate, or warn, with the choice named). State the repeat mapping against the u16 field.
-    State the index-to-id conversion for tags and the error for an out-of-range tag. Add ACs for each.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: pxl-chunks.md 3 and 3.5 fix layer name rules (empty becomes Layer N, over-long cut at 128 bytes, control characters replaced); tag and slice names refused when empty, over-long or
-    duplicate; AC-PXL-601.3 checks them.
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
 - id: DEF-PXL-R1-604
   documents:
   - editor/pixel/formats/pxl-chunks.md
@@ -390,23 +351,6 @@
     registry and 2.3.
   resolved_by: fix-r1-pxl-d
   reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-619
-  documents:
-  - editor/pixel/classic/part-d-session.md
-  - editor/pixel/formats/pxl-chunks.md
-  - architecture/contracts.md
-  description: The cel-content preference changes export bytes (ADR-0498), but the encoder query qry:sprite.encode takes only sprite and options {format, allow_drop} (pxl-chunks.md 8.3),
-    and ExportOptions has no cel content field. The encoder is pure and takes explicit inputs (contracts.md 2 rules 1 and 6), so the preference is not reachable from the encoder as specified. REQ-PXL-725
-    cannot be implemented as written.
-  severity: medium
-  subsystem: PXL
-  required_resolution: Add a cel_content field to ExportOptions, set by the caller from the preference, and state that the encoder reads no preference. Add the field to the type definition from DEF-PXL-R1-605.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: 'formats/types.md ExportOptions.cel_content is read by the encoder: pxl-chunks.md 5 and part-d-session.md 2.2 map compressed to cel type 2 and raw to cel type 0; REQ-PXL-725 checks
-    cel types.'
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
 - id: DEF-PXL-R1-620
   documents:
   - editor/pixel/classic/part-d-session.md
@@ -586,98 +530,6 @@
     editor/pixel/formats/pxl-chunks.md section 10 and is checked by AC-PXL-613.2 in pxl-chunks-requirements.md. The sheet area limit of sheets/index.md section 5 is unchanged.
   resolved_by: integ-r2-pxl-d
   reviewed_by: confirm-r2-pxl-d
-- id: DEF-PXL-R1-630
-  documents:
-  - editor/pixel/formats/pxl-chunks-requirements.md
-  - editor/pixel/formats/pxl-chunks.md
-  description: AC-PXL-600.1 requires that every random byte string whose magic is not 0xA5E0 returns err:sprite.format_magic. pxl-chunks.md 4.1 step 2 checks length 128 or more before step 3 checks the
-    magic, so any random string shorter than 128 bytes returns err:sprite.format_truncated instead. The criterion is false for part of its own input space.
-  severity: medium
-  subsystem: PXL
-  required_resolution: Restrict the generated inputs to at least 128 bytes in AC-PXL-600.1, or state that a short input returns format_truncated and add that to the criterion.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: pxl-chunks-requirements.md AC-PXL-600.1 is restricted to inputs of at least 128 bytes; shorter inputs are checked by err:sprite.format_truncated in their own criterion.
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-631
-  documents:
-  - editor/pixel/formats/pxl-chunks.md
-  - editor/pixel/formats/pxl-chunks-requirements.md
-  description: 'The lossless round-trip requirement has no definition of ''supported content''. REQ-PXL-611 and ADR-0490 say round-trip is exact for ''supported content'', and AC-PXL-611.1 generates content
-    ''using only supported content'' without defining the set. Cases that are not exact include: multiple palette chunks in a file (only the last write survives, pxl-chunks.md 4.3), linked cels (encoder
-    writes type 2 by default, and the model''s linked relation differs, see DEF-PXL-R1-602), group blend and opacity when header flag bit 1 is clear, and any change of encoder output versus the source file.
-    The requirement is also model-level only, so ''lossless'' is not defined for file bytes.'
-  severity: high
-  subsystem: PXL
-  required_resolution: Define supported content as an explicit list of file features and model features, state which features are lossy (with warnings) and which are exact, and state whether the guarantee
-    is model-level or byte-level. Align REQ-PXL-611, ADR-0490 and AC-PXL-611.1 with that definition.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: pxl-chunks.md 3.4 gives the table of supported and lossy content (supported, lossy, dropped) for every chunk kind, and REQ-PXL-611 is restricted to the supported set.
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-632
-  documents:
-  - editor/pixel/formats/pxl-chunks-requirements.md
-  - editor/pixel/formats/pxl-chunks.md
-  description: REQ-PXL-615 says 'files written by any release are accepted'. No test can show this for any release, and the corpus is 50 files from one version (AC-PXL-616.1).
-    The requirement is not verifiable as stated. pxl-chunks.md 7 also says chunk kinds added by later releases are skipped, but chunks that change the meaning of known chunks (for example a new flag bit)
-    are not addressed.
-  severity: medium
-  subsystem: PXL
-  required_resolution: 'Restate REQ-PXL-615 as acceptance on the named corpus versions, and state what the decoder does for a known chunk with unknown flag bits (ignore with warning, or refuse). Confirm
-    r1: REQ-PXL-615 refers to the corpus release and ''the other releases named in the golden corpus'', but no file names any release other than that one, so the statement is not restated on named corpus versions;
-    name them in the REQ and its AC. [R2 confirm: AC-PXL-615.4 (pxl-chunks-requirements.md line 336) says a file whose version is not in the manifest is accepted when AC-PXL-615.3 holds, but REQ-PXL-615
-    says other releases are accepted only if the manifest names them and no other release is claimed. State one acceptance rule for an unmanifested version and make REQ-PXL-615 and AC-PXL-615.4 agree.]
-    [R3: REQ-PXL-615 says files of other releases are accepted only if the VER manifest names their version. AC-PXL-615.4 says a file of a release not in the manifest is accepted by the same rules. The
-    two still disagree. State one rule in both statements.]'
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: 'formats/pxl-chunks-requirements.md REQ-PXL-615 statement restates the claim on the named corpus versions: {one release} (the
-
-    VER manifest, AC-PXL-616.1 and AC-PXL-615.4), with no release branch in the decoder, and a same-content claim only for
-
-    manifest versions. AC-PXL-615.4 criterion states the same rule (one decoding rule, no same-content claim for releases
-
-    outside the manifest). The known-chunk unknown-flag-bits rule is stated in REQ-PXL-615 and formats/pxl-chunks.md
-
-    section 7 (read the defined fields, warn UnknownFlagBits, ignore the bits). Section 7 limits the claim to the corpus
-
-    versions named there.'
-  resolved_by: conv-r4-pxl-d
-  reviewed_by: confirm-r4-pxl-d
-- id: DEF-PXL-R1-633
-  documents:
-  - editor/pixel/formats/pxl-chunks.md
-  description: User data attachment for tags is not defined by the rule in 3.2. The rule says user data attaches to 'the most recent object of a user-data-capable kind'. The 0x2018 chunk carries all tags
-    at once, so one 0x2020 chunk after it could belong to any of them. 5.4 says 'tags 0x2018 with each tag's user data', which implies one user-data chunk per tag in tag order, which 3.2 does not say. Palette,
-    slice and tileset user data have the same ambiguity when several objects of one kind sit in one chunk. AC-PXL-605.1 cannot be checked without the rule.
-  severity: medium
-  subsystem: PXL
-  required_resolution: State the tag and multi-object attachment rule explicitly (one user-data chunk per tag, in tag order, consumed sequentially), and add it to 3.2 and AC-PXL-605.1.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: pxl-chunks.md 3.2 states the attachment rule (sprite, frame, objects in file order, tags in tag order) and AC-PXL-605.1 checks it for each capable kind.
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-634
-  documents:
-  - editor/pixel/formats/pxl-chunks-requirements.md
-  - editor/pixel/formats/pxl-chunks.md
-  description: 'Chunk coverage has gaps in the acceptance criteria. No REQ or AC covers: the cel extra chunk 0x2006 and precise bounds (section 3 row exists, no test), external files 0x2008 round-trip (AC-PXL-608.2
-    checks only that no file is read), tilemap cels type 3 and tilemap word round-trip (AC-PXL-607.2 tests decoding only), linked cel type 1 decoding (AC-PXL-602 tests pixels only), the old palette chunk
-    0x0004 (only 0x0011 is tested), slice ''hidden'' bounds (zero width, from structure/types.md SliceBounds::Hidden, not in pxl-chunks.md section 3), and the blend-mode mapping of values 0..18 (UnknownBlendMode
-    is warned, no table is given).'
-  severity: medium
-  subsystem: PXL
-  required_resolution: Add a REQ and AC for each uncovered chunk or mapping, and add the blend-mode value table for 0..18 with the part C blend type, or a reference to it.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: pxl-chunks-requirements.md adds AC-PXL-603.4 (old palette 0x0004), AC-PXL-606.2 (hidden slices), AC-PXL-608.3 (external round trip), AC-PXL-602.4 (linked cels), AC-PXL-607.3 (tilemap
-    cels), REQ-PXL-617 (cel extra), REQ-PXL-618 (blend table in pxl-chunks.md 3.6), REQ-PXL-619 (reserved keys).
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
 - id: DEF-PXL-R1-635
   documents:
   - editor/pixel/formats/other-formats.md
@@ -803,25 +655,6 @@
   status: resolved
   resolution_evidence: sheets/index.md 4.2 and 7.2 cover nine-patch and pivot import, tag repeat when non-zero, every JSON defect as err:sheet.import_data_mismatch and spriteSourceSize outside sourceSize;
     REQ-PXL-664 and REQ-PXL-669.
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-642
-  documents:
-  - editor/pixel/formats/_interfaces.md
-  - editor/pixel/formats/pxl-chunks.md
-  - editor/pixel/structure/layers.md
-  - editor/pixel/tilemaps/tilesets.md
-  - editor/pixel/sheets/index.md
-  description: The pxl-chunks.md and sheet texts call names and references that are not defined in the referenced owner. The validator (python tools/specval.py --check --area PXL) reports undefined references
-    in formats/_interfaces.md:35-36 (cmd:layer.select_under_cursor, cmd:sprite.set_color_mode, cmd:sprite.grid, type:Mask, cmd:mask.clear) and sheets/index.md:193 and :344 (ui:menu.file.export_sprite_sheet
-    and ui:menu.file.import_sprite_sheet, which the UI menus do not define). The sheet surfaces also cite section 3.1 and 3.2 headings that do not exist.
-  severity: medium
-  subsystem: PXL
-  required_resolution: Ask the owners to define the missing identifiers (or correct the names to existing ones), add the two sprite-sheet menu ids to the UI menu spec, and fix the section references in
-    sheets/index.md 3.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: 'Reference fixes: the section references in formats, sheets, shortcuts and classic-editing files now name existing sections; checked by specval for the PXL area.'
   resolved_by: fix-r1-pxl-d
   reviewed_by: confirm-r1-pxl-d
 - id: DEF-PXL-R1-643

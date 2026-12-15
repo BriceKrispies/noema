@@ -77,11 +77,6 @@
   resolution_evidence: "platforms/conformance.md section 2.1, final paragraph: expected.json of c13-cross-host-move holds hop1, hop2 and hop3 (hop3 equal to hop2) and the SHA-256 entries of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra. Verified at this round; no change was needed."
   resolved_by: fixer-r11-plat
   reviewed_by: verify-r11-plat
-- id: DEF-PLAT-R9-465
-  status: resolved
-  resolution_evidence: "platforms/technology-baseline.md line 51 (miniz_oxide row) names eidovra-pixel as direct dependent for classic zlib cels, deflate and inflate (ADR-1156), and section 7 states the route. No claim of a missing route remains in the file. architecture/crate-graph.md line 232 and enforcement-lints.md line 347 name eidovra-pixel. Verified at this round."
-  resolved_by: fixer-r11-plat
-  reviewed_by: verify-r11-plat
 - id: DEF-PLAT-R7-460
   status: open
   resolution_evidence: "PLAT side accepted. traceability/identifiers.md section 2 still has no CAP-PLAT form (checked at this round), so CAP-PLAT row ids cannot be registered or checked. The fix is owned by DEF-VER-R7-875 and is not closed here."

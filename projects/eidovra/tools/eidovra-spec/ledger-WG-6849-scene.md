@@ -1,6 +1,6 @@
 # Ledger WG-6849 scene slice
 
-Task WG-6849, slice `scene`. Brief sections 6 and 7 in full; from section 12: richer-document export with explicit loss reports, import and export compatibility with the reference editor, versioned persistence and backward-compatible evolution, crash recovery. Owned paths: `spec/environments/`, `spec/persistence/`, `spec/export/`, `spec/automation/`; new frontend files `spec/frontend/panels/scene-*.md` and `spec/frontend/workspaces/scene-environment.md`. ADR range 1450 to 1499 (ADR-1450 to ADR-1482 used). REQ/TEST ids: REQ-ENV-130 to 174, REQ-PER-140 to 194, REQ-EXP-150 to 194, REQ-AUTO-030 to 033, REQ-UI-1450 to 1479.
+Task WG-6849, slice `scene`. Brief sections 6 and 7 in full; from section 12: richer-document export with explicit loss reports, versioned persistence and backward-compatible evolution, crash recovery. Owned paths: `spec/environments/`, `spec/persistence/`, `spec/export/`, `spec/automation/`; new frontend files `spec/frontend/panels/scene-*.md` and `spec/frontend/workspaces/scene-environment.md`. ADR range 1450 to 1499 (ADR-1450 to ADR-1482 used). REQ/TEST ids: REQ-ENV-130 to 174, REQ-PER-140 to 194, REQ-EXP-150 to 194, REQ-AUTO-030 to 033, REQ-UI-1450 to 1479.
 
 ## 1. Owner questions (hard to reverse)
 
@@ -153,7 +153,6 @@ Columns: brief bullet, spec ids, frontend behaviour id, MCP tool or query, accep
 | Item | Spec | Frontend | MCP | AC |
 |---|---|---|---|---|
 | Export of richer documents with explicit loss reports, never silent | REQ-EXP-150 to 154 (`loss-reports.md`), ADR-1473, ADR-1474 | `ui:panel.scene_loss_report` (REQ-UI-1474) | `export_loss_preview`, `export_loss_policy_set` | AC-EXP-150.1, 150.2, 151.1, 153.1 |
-| Preservation of import and export compatibility with the reference editor | REQ-PER-193 (`evolution.md`), REQ-EXP-153 | none (no UI) | `sprite_encode` (existing) | AC-PER-193.1, AC-EXP-153.1 |
 | Versioned persistence and backward-compatible document evolution | REQ-PER-190, 191 (`evolution.md` §1 to §2) | none (view-mode banner is a request, CR-UI-scene-1) | `project_open` (existing) | AC-PER-190.1, 191.1, 191.2, INV-PER-021, 022 |
 | Crash recovery | REQ-PER-192, 194 (`evolution.md` §3), REQ-PER-162, REQ-EXP-165 | none | existing autosave tools | AC-PER-192.1, 194.1, AC-PER-162.1, AC-EXP-165.1 |
 

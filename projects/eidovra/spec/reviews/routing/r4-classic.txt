@@ -5,11 +5,11 @@ Round-4 convergence work list for 'classic editing' (area PXL; files traceabilit
 
 ## B. Open deficiencies assigned to you (17), most severe first
 - DEF-PXL-R3-970 [high] docs=['traceability/pixel-editor-tools.md', 'traceability/pixel-editor.md']: The classic-editing matrix omits command-line options that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the feature list was covered, so these omissions contradict its own method. || REQUIRED: Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-PXL identifier in part D, and add a gap entry for any option with no requirement.
-- DEF-PXL-R3-905 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d-session.md']: The reference-editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
+- DEF-PXL-R3-905 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d-session.md']: The File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and a closed
 sprite stays in memory with its undo information for 15 minutes by default. No Eidovra requirement or command covers
 reopening a closed document. Part D keeps only a recent-file list (files.recent_limit) and the DocumentTab rule of
 recent files. Gap G1 of the parity matrix. || REQUIRED: Add a requirement, a command and an undo class for reopening a closed document, including the retention of the closed
-document's undo information and its stated time limit, and a requirement that defines the order and the limit of the
+document's undo information, and a requirement that defines the order and the limit of the
 Open Recent submenu.
 - DEF-PXL-R3-906 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d-preferences.md', 'persistence/autosave-recovery.md']: Eidovra must provide a Recover Files tab, a Recover Files button after a crash, and the double-click
 or Recover Sprite action on a session item. Eidovra has autosave (PER autosave.* commands) and the files.recover_* preferences,

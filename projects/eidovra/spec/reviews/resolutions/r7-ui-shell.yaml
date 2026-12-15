@@ -22,7 +22,7 @@
   raised_by: final-r7-ui-shell
   status: open
   confirm_note: "Reopened by verify-r7-ui-shell: types.md places SelectionTarget and SelectionScope in eidovra-ui-model, but crate-graph.md still places them in eidovra-core (line 64) and gives eidovra-ui-model no such edges (line 129). The contradiction stays until DEF-ARCH-R7-923 lands."
-  resolution_evidence: "types.md crate placement: SelectionTarget and SelectionScope are placed in eidovra-ui-model with the dependency edges listed (base, design, render-core, geometry, raster, art, reference-editor, rig, physics, anim, env, synth, data), no edge to eidovra-core, so no cycle; eidovra-core imports them as it imports UiState. application-shell/index.md section 3 and ADR-0022 item 1 state the same. The crate-graph rows and the selection-commands placement note are raised as DEF-ARCH-R7-923."
+  resolution_evidence: "types.md crate placement: SelectionTarget and SelectionScope are placed in eidovra-ui-model with the dependency edges listed (base, design, render-core, geometry, raster, art, rig, physics, anim, env, synth, data), no edge to eidovra-core, so no cycle; eidovra-core imports them as it imports UiState. application-shell/index.md section 3 and ADR-0022 item 1 state the same. The crate-graph rows and the selection-commands placement note are raised as DEF-ARCH-R7-923."
   resolved_by: fixer-r7-ui-shell
   reviewed_by: ""
 

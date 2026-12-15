@@ -51,32 +51,6 @@
   resolved_by: fixer-r11-pxl-cd
   reviewed_by: ""
   confirm_note: "Reopened: the PXL side names SessionState.clipboard, but architecture/state-model.md SessionState still has no clipboard field. Tracked by DEF-ARCH-R11-791 (open)."
-- id: DEF-PXL-R11-282
-  documents: [editor/pixel/formats/pxl-chunks.md, editor/pixel/classic-gaps/transfer-profile.md, editor/pixel/formats/types.md]
-  description: >-
-    The import of a colour profile chunk with a gamma, whose profile is none, has no defined outcome. formats/pxl-chunks.md
-    section 3.3, row `0x2007`, says "Type 0 gives `none` ... Gamma (flag 1) to `eidovra.colour_profile.gamma`" and marks the round
-    trip "Exact for none, srgb and gamma", and its export row writes the gamma "with the gamma when present" for type 0.
-    classic-gaps/transfer-profile.md section 4 defines `ColourProfile::None` with no gamma field, says the decoder "returns
-    `err:sprite.profile_invalid_gamma` when `kind` is `none` and `gamma` is present, before any command is built", and says
-    `eidovra.colour_profile.gamma` "is absent when `gamma` is `None` or the kind is `none`". A classic-format file with a type 0 chunk
-    and gamma flag 1 can therefore be read as a stored none-with-gamma value (which the model cannot hold), as a silently dropped
-    gamma (which contradicts "Exact"), or as a refusal (which the 0x2007 row does not list). Separately, formats/types.md section 5
-    defines `ColourProfileRecord { kind: ProfileKind (None, Srgb, Icc), gamma: Option<f64> }` for the same chunk, with no stated
-    mapping to `ColourProfile` and a different gamma type.
-  severity: high
-  subsystem: PXL
-  required_resolution: >-
-    State one rule for a none profile whose chunk has a gamma flag (for example: the gamma is dropped with a named warning, listed
-    in section 3.4 of pxl-chunks.md, and the round-trip claim is narrowed; or the model admits it), and give the exact mapping from
-    ColourProfileRecord to ColourProfile for every ProfileKind, including Icc. Add an acceptance criterion and a fixture for the
-    none-with-gamma case under REQ-PXL-609 or REQ-PXL-578, so the rule is verifiable.
-  raised_by: final-r11-pxl-cd
-  status: resolved
-  resolution_evidence: >-
-    Rule: a type 0 chunk with gamma flag 1 gives ColourProfile::None, the gamma is dropped and the warning NoneProfileGammaDropped is recorded. Changed formats/pxl-chunks.md (row 0x2007 import and export and round-trip cells, section 3.4 loss table, section 6.4 warning list), formats/types.md (PxlFormatWarning variant NoneProfileGammaDropped; mapping table from ColourProfileRecord to ColourProfile for None, Srgb and Icc), formats/pxl-chunks-requirements.md (REQ-PXL-609 statement, AC-PXL-609.1 narrowed, new AC-PXL-609.3 with generated inputs, TEST-PXL-609), classic-gaps/transfer-profile.md section 4 (decoder never builds the none-with-gamma pair).
-  resolved_by: fixer-r11-pxl-cd
-  reviewed_by: verify-r11-pxl-cd
 - id: DEF-PXL-R6-421
   status: resolved
   resolution_evidence: >-
@@ -147,13 +121,6 @@
   resolved_by: fixer-r11-pxl-cd
   reviewed_by: ""
   confirm_note: "Reopened: decisions/ADR-0463.md still reads accepted with the k-cycle repeat rule and decisions/ADR-0466.md has no amendment note. Carried by DEF-ARCH-R11-793 (open)."
-- id: DEF-PXL-R6-315
-  status: open
-  resolution_evidence: >-
-    Rejected for this fixer: decisions/ADR-0483.md is outside the write scope; the note is carried by DEF-ARCH-R11-793. The rule itself is stated in formats/pxl-chunks.md section 4.1 rule 11.
-  resolved_by: fixer-r11-pxl-cd
-  reviewed_by: ""
-  confirm_note: "Reopened: decisions/ADR-0483.md has no Superseded in part by ADR-0146 item 12 note. Carried by DEF-ARCH-R11-793 (open)."
 - id: DEF-PXL-R7-663
   status: open
   resolution_evidence: >-

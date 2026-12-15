@@ -152,20 +152,6 @@
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: verify-r7-pxl-cd
 
-- id: DEF-PXL-R7-291
-  documents: [formats/pxl-chunks.md, structure/types.md]
-  description: |-
-    The mapping of `eidovra.layer.continuous` contradicts the model. formats/pxl-chunks.md §3.3 says "The part C model has no field for the data below", then lists `eidovra.layer.continuous` with the entry "`flags.continuous`". structure/types.md §5 defines `LayerFlags.continuous` as a field. The same fact is therefore held as a model field and as a reserved user-data property, which breaks the one-representation rule (contracts §6 and structure/types.md §10 keep user data separate from flags). A user-data write through `cmd:layer.set_properties` could set the key and the flag to different values.
-  severity: medium
-  subsystem: PXL
-  required_resolution: |-
-    Remove `eidovra.layer.continuous` from the reserved table and map the file's continuous representation to `flags.continuous` in the layer chunk rules (§3.1 of pxl-chunks.md), or document the user-data key as the only storage and remove `flags.continuous`. Correct the sentence "The part C model has no field for the data below" to name only the entries that have no field.
-  raised_by: final-r7-pxl-cd
-  status: resolved
-  resolution_evidence: "formats/pxl-chunks.md 3.3: eidovra.layer.continuous is declared a codec carrier of flags.continuous (decode moves it into the field and keeps no user-data key, encode ignores a same-named user-data property); the lead sentence names only the entries without a model field."
-  resolved_by: fixer-r7-pxl-cd
-  reviewed_by: verify-r7-pxl-cd
-
 - id: DEF-PXL-R7-292
   documents: [structure/layers.md, structure/types.md]
   description: |-
@@ -310,12 +296,6 @@
 - id: DEF-PXL-R5-435
   status: resolved
   resolution_evidence: "types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/pxl-chunks.md 3 (layer row: derived is stored in the project encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792."
-  resolved_by: fixer-r7-pxl-cd
-  reviewed_by: verify-r7-pxl-cd
-
-- id: DEF-PXL-R6-450
-  status: resolved
-  resolution_evidence: "formats/pxl-chunks.md 3 layer row and pxl-chunks-requirements.md AC-PXL-601.1 (derived excepted) and new AC-PXL-601.4 (TEST-PXL-601 Verifies updated)."
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: verify-r7-pxl-cd
 

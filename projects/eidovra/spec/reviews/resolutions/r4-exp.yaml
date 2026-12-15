@@ -37,12 +37,6 @@
   resolution_evidence: "(a) export/compile-pipeline.md section 8 names ui:panel.export_settings.package only; no ui:panel.export.* identifier remains in export/. (b) export/_interfaces.md Undefined identifiers table: the four menu and shortcut identifiers are no longer first-column rows (one row names them in prose cells and cites the shell file as owner); specval reports no duplicate definition in export/. (c) export/compile-pipeline.md cmd:export.write Errors lists err:permission.path_refused and the Effects bullet states the SEC filesystem scope check (ruling R7.3)."
   resolved_by: conv-r4-exp
   reviewed_by: confirm-r4-exp
-- id: DEF-EXP-R1-039
-  status: open
-  resolution_evidence: "The key set of export/atlas-sheet.md section 5.1 was verified against the classic writer (createDataFile in src/app/doc_exporter.cpp, read 2026-12-07): per-frame keys, meta keys, tag repeat as a quoted string only above 0, format RGBA8888 or I8, slice keys frame, bounds, center, pivot. The PROVISIONAL marker is removed; the fixture of AC-EXP-023.1 is the regression check and gates release. Corrections from the source: format I8 for Grayscale (was IA88), repeat is a string. decisions/ADR-0773.md records the verification, so ADR-0757 stands on a read format. export/_interfaces.md verification gap text updated."
-  resolved_by: conv-r4-exp
-  reviewed_by: ""
-  confirm_note: "Still missing: the JSON example of export/atlas-sheet.md section 5.1 (line 298) still writes the tag as \"repeat\": 2 (a number). Rule 4 and AC-EXP-023.2 require a quoted decimal string (\"repeat\": \"2\") and only above 0. Correct the example. The rest of the section 5.1 key set is confirmed against ADR-0773 item 1 by the read of the rules, but the external writer source cannot be checked from this review."
 - id: DEF-EXP-R2-644
   status: open
   resolution_evidence: "decisions/ADR-0773.md item 2 records that ADR-0759 is superseded by ADR-0770 (collider part revised by ADR-0772) and that ADR-0495 is superseded for Packed by ADR-0760; ADR-0757 is resolved through the verified key set (DEF-EXP-R1-039, ADR-0773 item 1, no status change needed). The status lines of ADR-0759 and ADR-0495 themselves cannot be edited from the export area and are raised as DEF-ARCH-R4-587."

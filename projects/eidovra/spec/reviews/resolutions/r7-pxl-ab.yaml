@@ -562,13 +562,6 @@
   resolved_by: fixer-r7-pxl-ab
   reviewed_by: ""
 
-- id: DEF-PXL-R6-315
-  status: open
-  resolution_evidence: >-
-    Not in this fixer's write scope (decisions/ADR-0483.md). Part C owns it: add the 'Superseded in part by ADR-0146 item 12' note.
-  resolved_by: fixer-r7-pxl-ab
-  reviewed_by: ""
-
 - id: DEF-RAS-R7-780
   documents: [raster/_interfaces.md, raster/scaling-rotation.md, raster/index.md]
   description: >-

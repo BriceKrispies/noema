@@ -1640,24 +1640,6 @@
   resolution_evidence: 'structure/grid-guides.md 1.1: the tile grid is the tileset''s tile size; the sprite grid is an input only to cmd:layer.convert_to_tilemap.'
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: verify-r7-pxl-cd
-- id: DEF-PXL-R7-291
-  documents:
-  - formats/pxl-chunks.md
-  - structure/types.md
-  description: The mapping of `eidovra.layer.continuous` contradicts the model. formats/pxl-chunks.md §3.3 says "The part C model has no field for the data below", then lists `eidovra.layer.continuous`
-    with the entry "`flags.continuous`". structure/types.md §5 defines `LayerFlags.continuous` as a field. The same fact is therefore held as a model field and as a reserved user-data property, which breaks
-    the one-representation rule (contracts §6 and structure/types.md §10 keep user data separate from flags). A user-data write through `cmd:layer.set_properties` could set the key and the flag to different
-    values.
-  severity: medium
-  subsystem: PXL
-  required_resolution: Remove `eidovra.layer.continuous` from the reserved table and map the file's continuous representation to `flags.continuous` in the layer chunk rules (§3.1 of pxl-chunks.md), or document
-    the user-data key as the only storage and remove `flags.continuous`. Correct the sentence "The part C model has no field for the data below" to name only the entries that have no field.
-  raised_by: final-r7-pxl-cd
-  status: resolved
-  resolution_evidence: 'formats/pxl-chunks.md 3.3: eidovra.layer.continuous is declared a codec carrier of flags.continuous (decode moves it into the field and keeps no user-data key, encode ignores a same-named
-    user-data property); the lead sentence names only the entries without a model field.'
-  resolved_by: fixer-r7-pxl-cd
-  reviewed_by: verify-r7-pxl-cd
 - id: DEF-PXL-R7-292
   documents:
   - structure/layers.md
@@ -7051,23 +7033,6 @@
     §1 and §9.2 wording; build-packaging §1 unchanged and consistent. AC-PLAT-029.2, TEST-PLAT-050. ADR-0920 §4. The AUTO side (the --out registration in automation/cli.md) is raised as DEF-AUTO-R7-877.
   resolved_by: fixer-r7-plat
   reviewed_by: verify-r7-plat
-- id: DEF-PLAT-R7-446
-  documents:
-  - platforms/technology-baseline.md
-  - architecture/crate-graph.md
-  - decisions/ADR-0120.md
-  - decisions/ADR-0143.md
-  - editor/pixel/formats/pxl-chunks.md
-  description: miniz_oxide was listed as used for classic zlib cels, which the allow-list does not permit.
-  severity: high
-  subsystem: PLAT
-  required_resolution: Correct the Used-by column to the allow-listed crates; the PXL side is raised.
-  raised_by: final-r7-plat
-  status: resolved
-  resolution_evidence: technology-baseline §2.2 miniz_oxide row now names eidovra-export only; §7 bullet names the pxl-chunks gap. PLAT side resolved. The encoder placement in pxl-chunks.md is raised as
-    DEF-PXL-R7-872.
-  resolved_by: fixer-r7-plat
-  reviewed_by: verify-r7-plat
 - id: DEF-PLAT-R7-447
   documents:
   - platforms/capability-matrix.md
@@ -7292,23 +7257,6 @@
     section 9 is raised to REN as DEF-REN-R8-318.'
   resolved_by: conv-r8-arch-runtime
   reviewed_by: confirm-r8-arch-runtime
-- id: DEF-PXL-R7-872
-  documents:
-  - editor/pixel/formats/pxl-chunks.md
-  - architecture/crate-graph.md
-  description: The classic zlib cel encoder in eidovra-pixel has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
-  severity: high
-  subsystem: PXL
-  required_resolution: 'Move the cel encoder to an allow-listed crate and state that in pxl-chunks.md, or add an ARCH allow-list row by ADR. [R8: Not gone. ADR-1156 is accepted, but the allow-list still
-    forbids the route: crate-graph.md section 4 miniz_oxide row (line 232) and enforcement-lints.md section 5 wrapper list (line 347) do not name eidovra-pixel, and platforms/technology-baseline.md line
-    51 still says the classic zlib deflate has no allowed route. The stated route depends on DEF-ARCH-R8-498, which is open, so the spec cannot be built as written. Re-check when the ARCH rows land.]'
-  raised_by: fixer-r7-plat
-  status: resolved
-  resolution_evidence: 'editor/pixel/formats/pxl-chunks.md section 5.6 now states the route as allow-listed: architecture/crate-graph.md section 4 miniz_oxide row names eidovra-pixel as a direct dependent
-    (ADR-1156 item 2) and architecture/enforcement-lints.md section 5 wrapper list names eidovra-pixel beside eidovra-export, png and flate2; the reference to open DEF-ARCH-R8-498 is removed. The one
-    remaining text that still says there is no route, the miniz_oxide row of platforms/technology-baseline.md (line 51) and its note at line 246, is raised as DEF-PLAT-R9-465.'
-  resolved_by: conv-r9-pxl-d
-  reviewed_by: confirm-r9-pxl-d
 - id: DEF-PXL-R7-873
   documents:
   - editor/pixel/tools/navigation-picking.md

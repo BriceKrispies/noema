@@ -275,7 +275,6 @@ Nothing is left open apart from the four owner questions above. The shared count
 | M24 | classic-gaps/paste-reference.md REQ-PXL-900, ADR-1205 |
 | M25 | classic-gaps/paste-reference.md REQ-PXL-901, ADR-1206 |
 | M62 | classic-gaps/paste-reference.md REQ-PXL-902, REQ-PXL-903, ADR-1206 |
-| M103 | Not a feature of the reference editor (its modify-selection command lists border, expand, contract) |
 | M43 | classic-gaps/resize-rotate.md REQ-PXL-904, REQ-PXL-905, ADR-1207 |
 | C29 | classic-gaps/resize-rotate.md REQ-PXL-906, ADR-1208 |
 | M34 | classic-gaps/filters-indexed.md REQ-PXL-907, REQ-PXL-908, ADR-1209 (stored list waits on WG-6836-b1-2) |

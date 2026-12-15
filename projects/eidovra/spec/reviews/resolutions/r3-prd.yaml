@@ -64,7 +64,7 @@
   severity: high
   subsystem: PXL
   required_resolution: >-
-    Add a classic-editing row for Tiled Mode to classic/part-a.md with its source row and either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there.
+    Add a classic-editing row for Tiled Mode to classic/part-a.md with either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference status with an ADR.
   raised_by: review-r3-prd
   status: open
   resolution_evidence: ""

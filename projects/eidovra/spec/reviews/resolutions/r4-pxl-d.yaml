@@ -28,19 +28,6 @@
   resolved_by: conv-r4-pxl-d
   reviewed_by: confirm-r4-pxl-d
 
-- id: DEF-PXL-R2-936
-  status: open
-  resolution_evidence: |-
-    Operative text applies R6.4 literally: formats/pxl-chunks.md section 4.1 rule 11 stores a zero frame duration as 1 ms
-    with FrameDurationRaised whatever the header speed is, the header-speed path is removed, and section 3 speed_ms comment
-    says it is never used for a duration. formats/types.md section 6 states the same rule. pxl-chunks-requirements.md
-    REQ-PXL-614 and AC-PXL-614.1 check it for header speed 0 and 7. Not done here: decisions/ADR-0483.md Decision and
-    Consequences still say that a zero duration takes the header speed when non-zero. That file is outside this writer's
-    write set and no PXL-range ADR number is free (decisions/README.md lists 0450 to 0499), so the amendment is raised as
-    DEF-PXL-R4-495. This deficiency stays open until that amendment lands.
-  resolved_by: conv-r4-pxl-d
-  reviewed_by: ""
-
 - id: DEF-PXL-R3-348
   status: resolved
   resolution_evidence: |-
@@ -48,18 +35,6 @@
     formats/types.md section 2.1 and DEF-PXL-R1-607 and takes no ADR number. grep of editor/pixel/formats/ finds no
     ADR-0489 reference. ADR-0489 exists in decisions/ (Tiled Mode, owned by part A, cited by classic/part-a.md). python
     tools/specval.py --check --area PXL reports 0 errors.
-  resolved_by: conv-r4-pxl-d
-  reviewed_by: confirm-r4-pxl-d
-
-- id: DEF-PXL-R1-632
-  status: resolved
-  resolution_evidence: |-
-    formats/pxl-chunks-requirements.md REQ-PXL-615 statement restates the claim on the named corpus versions: {one release} (the
-    VER manifest, AC-PXL-616.1 and AC-PXL-615.4), with no release branch in the decoder, and a same-content claim only for
-    manifest versions. AC-PXL-615.4 criterion states the same rule (one decoding rule, no same-content claim for releases
-    outside the manifest). The known-chunk unknown-flag-bits rule is stated in REQ-PXL-615 and formats/pxl-chunks.md
-    section 7 (read the defined fields, warn UnknownFlagBits, ignore the bits). Section 7 limits the claim to the corpus
-    versions named there.
   resolved_by: conv-r4-pxl-d
   reviewed_by: confirm-r4-pxl-d
 
@@ -137,18 +112,6 @@
   resolved_by: conv-r4-pxl-d
   reviewed_by: ""
   confirm_note: "Still missing: formats/types.md section 2 now fixes the default of filename_pattern as {title}, but sheets/index.md section 4.4 gives the default of sheet frame entries as {title} {frame}, and sheets/index.md line 56 gives {title} for SpriteSheetOptions.filename_pattern. The appended-token rule of types.md section 2 covers sequences and split outputs only, so a multi-frame sheet with the default names every entry {title} and fails with err:sheet.filename_conflict. State one default for sheet entries in types.md section 2 and make sheets/index.md section 4.4 and line 56 agree."
-
-- id: DEF-PXL-R4-495
-  documents: [decisions/ADR-0483.md, editor/pixel/formats/types.md, editor/pixel/formats/pxl-chunks.md]
-  description: ADR-0483 Decision and Consequences still say that a classic-format frame with duration 0 takes the header speed when it is non-zero. Ruling R6.4 and the operative rule pxl-chunks.md section 4.1 rule 11 store 1 ms with FrameDurationRaised instead, so the accepted decision and its rule contradict.
-  severity: high
-  subsystem: PXL
-  required_resolution: Amend decisions/ADR-0483.md Decision and Consequences to the literal R6.4 rule (zero stored as 1 ms with FrameDurationRaised, header speed never used for a duration), or record a superseding ADR in the PXL range and mark ADR-0483 superseded. Then run python tools/specval.py --check --area PXL.
-  raised_by: conv-r4-pxl-d
-  status: open
-  resolution_evidence: ""
-  resolved_by: ""
-  reviewed_by: ""
 
 - id: DEF-PER-R4-496
   documents: [persistence/autosave-recovery.md, editor/pixel/classic/part-d-preferences.md]

@@ -615,22 +615,6 @@
     which has no menu row.'
   resolved_by: conv-r5-ui-shell
   reviewed_by: confirm-r5-ui-shell
-- id: DEF-PXL-R4-495
-  documents:
-  - decisions/ADR-0483.md
-  - editor/pixel/formats/types.md
-  - editor/pixel/formats/pxl-chunks.md
-  description: ADR-0483 Decision and Consequences still say that a classic-format frame with duration 0 takes the header speed when it is non-zero. Ruling R6.4 and the operative rule pxl-chunks.md section 4.1
-    rule 11 store 1 ms with FrameDurationRaised instead, so the accepted decision and its rule contradict.
-  severity: high
-  subsystem: PXL
-  required_resolution: 'Amend decisions/ADR-0483.md Decision and Consequences to the literal R6.4 rule (zero stored as 1 ms with FrameDurationRaised, header speed never used for a duration), or record a
-    superseding ADR in the PXL range and mark ADR-0483 superseded. Then run python tools/specval.py --check --area PXL. [R5: not handled]'
-  raised_by: conv-r4-pxl-d
-  status: resolved
-  resolution_evidence: decisions/ADR-0483.md Decision and Consequences amended in place (no free PXL-range number for a superseding ADR); consistent with formats/pxl-chunks.md rule 11 and AC-PXL-614.1
-  resolved_by: conv-r6-pxl-d
-  reviewed_by: confirm-r6-pxl-d
 - id: DEF-PER-R4-496
   documents:
   - persistence/autosave-recovery.md
