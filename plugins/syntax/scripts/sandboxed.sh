@@ -16,7 +16,7 @@ stage=()
 if [ "$which" = nsyn ]; then
   exe="$(win plugins/syntax/exporter/target/release/nsyn-export.exe)"
 else
-  T="$(cygpath -w "$(lake env printenv LEAN_SYSROOT)/bin")"
+  T="$(cygpath -w "$(bash scripts/lean-sysroot.sh)/bin")"
   exe="$(win ".lake/build/bin/$which.exe")"
   stage=(--stage "$T/libInit_shared.dll" --stage "$T/libleanshared.dll" --stage "$T/libleanshared_1.dll" --stage "$T/libleanshared_2.dll")
 fi
