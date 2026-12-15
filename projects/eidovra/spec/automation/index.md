@@ -1,7 +1,7 @@
 # AUTO — Automation: CLI, SDK and headless operation
 
 Owner: AUTO (area code `AUTO`, identifier range `REQ-AUTO-001`–`999`, ADR range `0800`–`0849` shared with MCP).
-Files: [cli.md](cli.md) (command grammar, exit codes, batch, pixel editor-equivalent options), [sdk.md](sdk.md) (typed
+Files: [cli.md](cli.md) (command grammar, exit codes, batch, classic-equivalent options), [sdk.md](sdk.md) (typed
 client, in-process and remote), [headless.md](headless.md) (headless runs, render, export, atomic writes),
 [tests.md](tests.md), [_interfaces.md](_interfaces.md). Decisions: ADR-0806, ADR-0807, ADR-0808, ADR-0811.
 
@@ -18,7 +18,7 @@ terminal, a batch file or a Rust program, and headless rendering and export with
 ## 2. Scope
 
 The `eidovra-headless` executable (crate `eidovra-cli`), the `eidovra-sdk` crate, batch files, headless
-renders, simulations, exports with the pixel editor-equivalent options, and the exit-code contract. Out of scope:
+renders, simulations, exports with the classic-equivalent options, and the exit-code contract. Out of scope:
 the command semantics (owners), the MCP protocol (MCP), the UI.
 
 ## 3. Responsibilities
@@ -26,7 +26,7 @@ the command semantics (owners), the MCP protocol (MCP), the UI.
 1. Make every `cmd:` and `qry:` identifier runnable from the command line (REQ-AUTO-001).
 2. Make CLI JSON equal MCP structured content (REQ-AUTO-002).
 3. Define exit codes and their precedence (REQ-AUTO-003) and batch semantics (REQ-AUTO-004, 005).
-4. Provide the pixel editor-equivalent options or refuse them explicitly (REQ-AUTO-006).
+4. Provide the classic-equivalent options or refuse them explicitly (REQ-AUTO-006).
 5. Provide the typed Rust client with equal in-process and remote behaviour (REQ-AUTO-007, 008) and batch results (REQ-AUTO-015).
 6. Run headless with canonical output equal to the native app (REQ-AUTO-009), durable atomic writes (REQ-AUTO-011), per-run replicas (REQ-AUTO-012) and CommandIds allocated under the write lock (REQ-AUTO-013), and no autosave authority in the headless binary (REQ-AUTO-016).
 
@@ -40,7 +40,7 @@ the command semantics (owners), the MCP protocol (MCP), the UI.
 ## 5. Dependencies
 
 ARCH (envelopes, runtime, jobs), MCP (envelopes and result shapes, transports, pairing), PER (store, locks),
-DATA (identity, limits), REN (render), EXP (export), PXL and RAS (pixel editor option meanings), PHY (simulation),
+DATA (identity, limits), REN (render), EXP (export), PXL and RAS (classic option meanings), PHY (simulation),
 PLAT (platform rules), SEC (capabilities), VER (tests). Full list in [_interfaces.md](_interfaces.md).
 
 ## 6. Data structures

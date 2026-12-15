@@ -2,7 +2,7 @@
 
 Owner: RAS. Identifiers: REQ-RAS-120 to REQ-RAS-124, TEST-RAS-120 to TEST-RAS-124, INV-RAS-120 and INV-RAS-121. Decisions: ADR-1364, ADR-1365. Command namespace `hw` (request to ARCH for `contracts.md` §9.1). This is the owner brief section 8 items "configurable retro hardware graphics constraints" and "validation against console-specific palette, tile, sprite and resolution restrictions". A profile is data; validation is one generic, deterministic function of a profile, a sprite and a scope; no rule is written per console in code. Palette compliance in general is `palette-tools.md` §4 rule 8, which calls this validation when `ComplianceRules.hardware` is set.
 
-Reference behaviour (own terms): Pro Motion NG and pixel editor console palette presets, tile-editor limits of SNES and Game Boy toolchains.
+Reference behaviour (own terms): Pro Motion NG and the reference editor's console palette presets, tile-editor limits of SNES and Game Boy toolchains.
 
 **Limits table.**
 

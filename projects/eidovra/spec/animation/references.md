@@ -63,9 +63,9 @@ present in the effective tree at the time of the command; a missing node is `err
 
 Each entry lists what was verified and the normative text that depends on it.
 
-### 3.1 pixel editor tag directions and repeat
+### 3.1 Classic tag directions and repeat
 
-- Source: pixel editor user documentation, `https://www.pixel-editor.org/docs/tags/` (fetched 2026-12-07), and Eidovra's rule where it is silent.
+- Source: reference editor documentation (no address kept, fetched 2026-12-07), and Eidovra's rule where it is silent.
 - Rule: a tag has four loop directions: Forward, Reverse, Ping-pong, Ping-pong Reverse. The repeat
   count: `0` means no count (loops indefinitely in the UI, plays once on export, ping-pong plays once in each
   direction); `1` plays once (ping-pong plays one direction only); `2` plays twice (ping-pong plays one direction then the

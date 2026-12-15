@@ -1,7 +1,7 @@
 # Command-line interface
 
 Owner: AUTO. Index: [index.md](index.md). Decisions: [ADR-0806](../decisions/ADR-0806.md) (binary name and command
-grammar), [ADR-0807](../decisions/ADR-0807.md) (pixel editor-equivalent options, provisional until PXL part D),
+grammar), [ADR-0807](../decisions/ADR-0807.md) (classic-equivalent options, provisional until PXL part D),
 [ADR-0811](../decisions/ADR-0811.md) (CLI actor, no agent subcommands, exit-code precedence, in-process watch), as
 amended by [ADR-0816](../decisions/ADR-0816.md) (the CLI actor's authority is the credential-gated Human base rights minus
 every `host.*` capability; no profile; pairing leaves the CLI).
@@ -127,7 +127,7 @@ in the host's session state and are not persisted (mcp/agent-sessions.md §12). 
 
 ### 4.6 Export
 
-`export` is the headless form of the generic `export` tool and carries the pixel editor-equivalent options of §5. Its
+`export` is the headless form of the generic `export` tool and carries the classic-equivalent options of §5. Its
 options are `--document`, `--profile-id <id>` (the export profile, MCP generic-tools.md §12) and the options of §5. It has
 `--include-unaccepted` (default off), which sets the `include_unaccepted` field of `cmd:export.compile` (MCP generic-tools.md
 §12). The `cli` actor holds `export.unaccepted` as a Human base right (capabilities.md §3.2; it is not a `host.*` capability),
@@ -149,14 +149,14 @@ states the outcome that replaces success; no other identifier is refused for reg
 | `cmd:script.open_folder`, `cmd:extension.open_folder` | Host-only (mcp/tool-generation.md §8): they reveal the host's file system, so the CLI registry omits them and each is reported as an unknown identifier | 1 | none (usage error) |
 | `cmd:autosave.run` | Refused for the `cli` actor, which holds no `host.clock` (§4.5) | 6 | `err:permission.denied`, no details |
 
-## 5. pixel editor-equivalent options (provisional)
+## 5. Classic-equivalent options (provisional)
 
 Scripting parity is by the `script` subcommand (§4.5, ADR-1244; `editor/pixel/classic-gaps/scripting.md` §7), the SDK and MCP (ADR-1237). The CLI flags below mirror the command-line options of
-the pixel editor's CLI as documented on pixel-editor.org/cli (retrieved 2026-12-07). Their meanings are the meanings of the
+The classic command line as documented in the reference editor's command-line documentation (no address kept; retrieved 2026-12-07). Their meanings are the meanings of the
 eidovra commands they drive. The table is provisional until PXL part D fixes the file-option semantics (ADR-0807); a
 row marked *deviation* is recorded in the parity matrix.
 
-| pixel editor option | eidovra form | Semantics |
+| Classic option | eidovra form | Semantics |
 |---|---|---|
 | `-b`, `--batch` | `--batch` (accepted; the default) | Headless run (headless.md §1) |
 | `--save-as <file>` | `export --save-as <file>` | Save the composite of the sprite in the format of the extension (PNG first; formats listed by EXP) |
@@ -177,7 +177,7 @@ row marked *deviation* is recorded in the parity matrix.
 | `--sheet-width|--sheet-height|--sheet-columns|--sheet-rows <n>` | same | Fixed dimensions |
 | `--border-padding|--shape-padding|--inner-padding <n>` | same | Padding around, between and inside frames |
 | `--extrude` | `--extrude` | Duplicate edge pixels by one |
-| `--split-layers` | `--split-layers` | One output per layer. *Deviation*: in pixel editor the flag applies to the next file argument by position; here it is an option of the export command, so argument order has no meaning. |
+| `--split-layers` | `--split-layers` | One output per layer. *Deviation*: in the classic command line the flag applies to the next file argument by position; here it is an option of the export command, so argument order has no meaning. |
 | `--split-tags`, `--split-slices`, `--split-grid` | same | As above, per tag, slice or grid cell |
 | `--layer <name>` / `--import-layer <name>` | `--layer <name>` | Only the named layer (repeatable) |
 | `--all-layers` | `--all-layers` | Include hidden layers |
@@ -197,13 +197,13 @@ row marked *deviation* is recorded in the parity matrix.
 | `-v`, `--verbose`, `--debug` | `--log-level info|debug` | Diagnostics |
 | `-p`, `--preview` | `--dry-run` | Show effects, do not execute |
 | `--version`, `-?`, `--help` | `version`, `--help` | |
-| `--noinapp` | `--noinapp` (accepted in any position) | the pixel editor's Steam option (no Steam connection, no "in game" status, no playtime). This product has no launcher presence, so the flag changes nothing and the exit code stays 0; `--batch` has the same effect (ADR-1231; PXL `classic/part-d.md` REQ-PXL-988) |
+| `--noinapp` | `--noinapp` (accepted in any position) | The classic command line's Steam option (no Steam connection, no "in game" status, no playtime). This product has no launcher presence, so the flag changes nothing and the exit code stays 0; `--batch` has the same effect (ADR-1231; PXL `classic/part-d.md` REQ-PXL-988) |
 | `--power-of-two-size` | `export --power-of-two-size` | Round the sheet width and height up to powers of two (`SpriteSheetOptions.power_of_two`, ADR-1232; PXL `sheets/index.md` §2.9, REQ-PXL-987) |
 
 Per-file option repetition, positional file semantics and the `--ui` flag are not provided; each is a usage error with a
 message naming the replacement.
 
-### REQ-AUTO-006 — Every pixel editor option in the table is mapped or refused
+### REQ-AUTO-006 — Every classic option in the table is mapped or refused
 - **Statement:** Every option row of §5 is either implemented with the stated meaning or refused with `err:agent.unsupported_option` (exit 1), and no option is silently ignored.
 - **Priority:** must
 
@@ -214,7 +214,7 @@ message naming the replacement.
 
 ```test
 kind := integration.
-given := [fixture("cli-pixel-editor-option-table", 1), implemented_rows(cli_option_table), refused_rows(cli_option_table)].
+given := [fixture("cli-classic-option-table", 1), implemented_rows(cli_option_table), refused_rows(cli_option_table)].
 do := [run_with_non_default_value(implemented_row), run_refused_option(refused_row)].
 expect := [output_changed_as_row_states(implemented_row), exit_code(refused_row) == 1, error_code(refused_row) == row_error_code(refused_row), silent_ignores == 0].
 ```

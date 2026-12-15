@@ -124,7 +124,7 @@ platform global menu is used, and no alternative chrome (custom decorations or a
 - Rows show: label, shortcut (or browser alternative marked `(browser)` when the profile is Browser), and a checkmark column when the row
   is a toggle. A disabled row is drawn with the disabled token and cannot be activated; its tooltip gives `disabled_reason`.
 - Keyboard: `ArrowUp`/`ArrowDown` move between rows, skipping separators and disabled rows; `ArrowLeft`/`ArrowRight` move between top-level
-  menus; `Enter` activates; `Escape` closes one level. Menus, rows and alert-dialog buttons have mnemonic letters as the pixel editor's do
+  menus; `Enter` activates; `Escape` closes one level. Menus, rows and alert-dialog buttons have mnemonic letters, as in classic editing
   (`editor/pixel/classic-gaps/menu-mnemonics.md`, ADR-1249): underlined while the bar is active, plain letters inside an open menu, `Alt+letter` on the native profiles when the keymap does not bind it, and only after `F10` on the browser profile.
 
 ## 6. Context bar

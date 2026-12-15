@@ -575,7 +575,7 @@ The names are the icon names the view dump reports (`ui:glyph.<name>`), which th
 | `ui:glyph.gear` | `tools/eidovra-icon/icons-colour/ui_gear.script` | Configure timeline; a gear (WG-7007) |
 | `ui:glyph.unlock` | `tools/eidovra-icon/icons-colour/ui_unlock.script` | an unlocked layer; a lock with an open shackle (WG-7007) |
 | `ui:glyph.eye_closed` | `tools/eidovra-icon/icons-colour/ui_eye_closed.script` | a hidden layer; a closed eye (WG-7007) |
-| `ui:glyph.mode_normal` | `tools/eidovra-icon/icons-colour/ui_mode_normal.script` | Normal (discontinuous) layer mode; one thin 1-pixel ring of 6 points, alone, as the pixel editor's discontinuous mark (WG-7007, ADR-1648 item 12d) |
+| `ui:glyph.mode_normal` | `tools/eidovra-icon/icons-colour/ui_mode_normal.script` | Normal (discontinuous) layer mode; one thin 1-pixel ring of 6 points, alone, as classic editing's discontinuous mark (WG-7007, ADR-1648 item 12d) |
 | `ui:glyph.mode_continuous` | `tools/eidovra-icon/icons-colour/ui_mode_continuous.script` | Continuous layer mode; the dot with a line running through it to both sides, the cels joined (WG-7007, ADR-1648) |
 | `ui:glyph.mode_linked` | `tools/eidovra-icon/icons-colour/ui_mode_linked.script` | Linked layer mode; two joined rings, a chain link (WG-7007) |
 | `ui:glyph.layer_options` | `tools/eidovra-icon/icons-colour/ui_layer_options.script` | Layer properties of the timeline toolbar's editing group; three sliders (WG-7007, ADR-1648) |

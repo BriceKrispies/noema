@@ -429,7 +429,7 @@ statement := all(C, mcp.export_case,
 evidence := sampled(gen.ExportCase, 500).
 ```
 
-Surfaces: MCP tool `export`; CLI `eidovra-headless export` and the pixel editor-equivalent options (cli.md §5).
+Surfaces: MCP tool `export`; CLI `eidovra-headless export` and the classic-equivalent options (cli.md §5).
 
 ## 13. Requirements
 

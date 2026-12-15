@@ -10,7 +10,7 @@ The frame grid of the active sprite and the layer list of the pixel editor (ADR-
 rows in the display order of `qry:layer.tree`, each row carrying the layer's eye, lock, mode and name beside its cels,
 image cels at their (layer, frame) crossings, tags as a band above the frames, the onion range as a tinted band, and
 the playback head as a vertical line. The timeline is where layers are listed, shown, hidden, locked, created, grouped,
-duplicated and deleted in the pixel editor, as in pixel editor; opacity and blend are edited in the Layer sheet of
+duplicated and deleted in the pixel editor, as in classic editing; opacity and blend are edited in the Layer sheet of
 `ui:panel.properties` and in the Layer Properties dialog (Shift+P, `ui:control.layer.properties`, below). The layer
 hierarchy panel (`ui:panel.layer_hierarchy`) is a separate registry row that no preset with a timeline docks; the
 material-lighting workspace opens it on demand. Playback and onion skin state are session state (ADR-0466).
@@ -33,7 +33,7 @@ The body has no title row: the tab names the panel (`Timeline`, a film-strip ico
      +---------------------------------------------------------------------------------------------------------------------+
 ```
 
-`o` is a cel (a filled dot); an empty crossing is a faint hollow ring, as in pixel editor (ADR-1648 item 11a). The grid ends at the last frame, as the pixel editor's does
+`o` is a cel (a filled dot); an empty crossing is a faint hollow ring, as in classic editing (ADR-1648 item 11a). The grid ends at the last frame, as classic editing's does
 (ADR-1648 item 9a): there are no empty frame columns, and the body right of the last frame and below the last row is one flat `raised`
 field with the grid, so the grid does not stand as a dark island (rule "Cell grid width", `design-system/tokens.md` section 4.1; ADR-1648 item 11b). There is no footer: the frame readout and the selection counts
 stand in the toolbar, after its last group.
@@ -64,8 +64,8 @@ token, and the view definitions of section 7 read the tokens, not these numbers.
 | Grid field | one flat `raised` fill over the whole body below the toolbar (x 0 to the body's width, from y 32 to the body's bottom): the header row, the layer rows and the space beside and below the grid share it, so the grid is not a dark island (ADR-1648 item 11b); the toolbar stands on `panel` above it (1.13:1 dark, 1.08:1 light, a change of surface, rule "Bands by surface"); the header is in the rows' tone, set apart by the grid line under it and by its frame numbers (ADR-1648 item 10b) |
 | Grid lines | 1 point of `grid_line` (`color.md` section 2: at least 4.5:1 on `raised`, 3:1 on `hover` and `selection_bg`) on every edge of every frame cell, header cells included: the vertical lines at each column edge from `HEADER_Y` to the bottom of the last row, the horizontal lines at each row edge, the header's top edge included, from `NAME_COL_W` to the grid's right end; and the line under the header row also across the name column (from `ds.row_inset`), the one line of the name column (ADR-1648 items 9d and 10b) |
 | Cel | a filled dot of 12 points (`view.timeline_dot_d`, `text_primary`, radius 6) centred in the cell: `(column_w − 12) / 2` across, `(ROW_H − 12) / 2` down (6 and 6 in a 24-point cell) |
-| Empty crossing | a faint hollow ring of 12 points, the dot's size (`view.timeline_ring_d`, radius 6, a 1-point edge in `text_disabled`, no fill) centred in the cell: 2.35:1 dark (2.61:1 light) on `raised`, faint on purpose, so a cel's filled dot (`text_primary`, 11.1:1) stands out from it (pixel editor; ADR-1648 item 11a, reversing items 7a and 9b's "nothing") |
-| Active cel | the cell of the active layer at the current frame, or the cel that is the primary selected item: the whole cell inside its grid lines filled `cel_active` (`view.timeline_active_fill`), lighter than the cross-hair it stands in (1.64:1 dark, 1.57:1 light, on `grid_cross`; 2.62:1 and 2.43:1 on `raised`), with its dot over it, or, where it has no cel, its ring drawn in `text_primary` instead of `text_disabled` (4.23:1 dark, 6.94:1 light); no outline. The states of a crossing are distinct: empty (a faint ring on the field), a cel (a filled dot), the active cell (a lighter fill, with its dot or a bright ring), so the active cell is never read as an empty one (pixel editor; ADR-1648 item 12a, replacing the outline of items 9b and 11a) |
+| Empty crossing | a faint hollow ring of 12 points, the dot's size (`view.timeline_ring_d`, radius 6, a 1-point edge in `text_disabled`, no fill) centred in the cell: 2.35:1 dark (2.61:1 light) on `raised`, faint on purpose, so a cel's filled dot (`text_primary`, 11.1:1) stands out from it (classic editing; ADR-1648 item 11a, reversing items 7a and 9b's "nothing") |
+| Active cel | the cell of the active layer at the current frame, or the cel that is the primary selected item: the whole cell inside its grid lines filled `cel_active` (`view.timeline_active_fill`), lighter than the cross-hair it stands in (1.64:1 dark, 1.57:1 light, on `grid_cross`; 2.62:1 and 2.43:1 on `raised`), with its dot over it, or, where it has no cel, its ring drawn in `text_primary` instead of `text_disabled` (4.23:1 dark, 6.94:1 light); no outline. The states of a crossing are distinct: empty (a faint ring on the field), a cel (a filled dot), the active cell (a lighter fill, with its dot or a bright ring), so the active cell is never read as an empty one (classic editing; ADR-1648 item 12a, replacing the outline of items 9b and 11a) |
 | Current frame | its header cell filled `grid_cross` with a 2-point `accent` bar along its top (`view.timeline_bar_w_accent`) and its number `Strong` in `text_primary` (6.94:1 dark, 10.88:1 light; the others `text_secondary`); its column tinted `grid_cross` across the rows (the cross-hair, ADR-1648 item 12b) |
 | Header name cell | empty: no text and no control (a label there reads as a layer of that name; Layer properties and Expand or collapse all groups are toolbar buttons, ADR-1648 item 9c) |
 | Selection colour | one family, the tab rule's (ADR-1649): surfaces stay neutral and the accent is a bar or an edge. The current frame's header cell and the active layer's name cell are the muted slate `grid_cross` with a 2-point `accent` bar (along the header cell's top, the name cell's left edge); the playback head is 2 points of `accent`; the active cell is the lighter neutral `cel_active`. No saturated fill marks selection in the grid (`accent_fill` and `selection_bg` are not used in the timeline; ADR-1648 item 12b, replacing item 9e) |
@@ -151,7 +151,7 @@ Cancel sends nothing.
 
 ### ui:control.layer.properties — Layer Properties dialog
 
-A modal of the shell, the pixel editor Layer Properties dialog (ADR-1648). It opens for the active layer by Shift+P (the
+A modal of the shell, the Layer Properties dialog (ADR-1648). It opens for the active layer by Shift+P (the
 keymap row `cmd:layer.set_properties` of `editor/pixel/shortcuts/index.md` section 5, context `Global`), by a
 double-click on a row's name in the timeline, by `ui:menu.layer.properties` and by Properties in a layer row's context
 menu. It is `cmd:ui.modal_open { kind: ParameterForm(layer.set_properties) }` of the active layer, the action of
@@ -239,8 +239,8 @@ opens the Layer Properties dialog.
 [checks: animation-timeline-panel#new-frame-label, animation-timeline-panel#new-layer-row, animation-timeline-panel#delete-removes-cel]
 
 The moves changed from the earlier draft (DEF-UI-R1-327): Tab is focus movement (`common.md` §7) and F2 is rename [route: T8]
-(`keyboard-focus.md`), so the show or hide toggle, tag creation and play or stop use the chords above. the pixel editor's Tab
-toggle of the timeline is the one pixel editor key Eidovra does not take: Tab stays focus movement everywhere, in the
+(`keyboard-focus.md`), so the show or hide toggle, tag creation and play or stop use the chords above. The classic Tab
+toggle of the timeline is the one classic key Eidovra does not take: Tab stays focus movement everywhere, in the
 timeline too, and Ctrl+Alt+T is the toggle (`editor/pixel/timeline/index.md` §3 states the same). Each chord
 is a `keymap` entry with the panel scope; a conflict test (TEST-UI-455) sends each chord to the timeline and to the
 canvas and asserts the results. The chords are checked against the keymap of `frontend/interactions/`; none of them is
@@ -1212,7 +1212,7 @@ holds `PanelUiState`, ledger of WG-6736). The body draws, in this order:
    (WG-7010: `cmd:layer.set_properties` is not formalised; route table of `architecture/runtime.md` section 2.2a).
 5. **The grid lines** (`view.timeline_lines`): the vertical lines at every frame column edge from the header's top to the last row's bottom and the horizontal lines at every row edge,
    the header's top included, from `NAME_COL_W` to the last frame's right edge, all 1 point of `grid_line`, over the field, one more line under the
-   header row across the name column (from `ds.row_inset` to `NAME_COL_W`), so the header is set apart from the rows by a line, as in pixel editor, and the field's outer outline (1 point of `grid_line`, `ds.row_inset` inside the body's left, right and bottom edges and along the toolbar's bottom), which encloses the grid and its empty area as one widget, as the pixel editor's does (ADR-1648 item 12c). The name column has no other lines.
+   header row across the name column (from `ds.row_inset` to `NAME_COL_W`), so the header is set apart from the rows by a line, as in classic editing, and the field's outer outline (1 point of `grid_line`, `ds.row_inset` inside the body's left, right and bottom edges and along the toolbar's bottom), which encloses the grid and its empty area as one widget, as classic editing's does (ADR-1648 item 12c). The name column has no other lines.
 6. **The playback head**: 2 points of `accent` at the left edge of the current frame's column, from the header's top to the last row's bottom. The current frame is `view.active_frame`
    (`view-models.md` section 1), or the first frame while it is `None`, so the head is always drawn while a sprite is active.
 7. **The hint**, while the sprite has one frame and its row slot fits in the body: the States text in `text_secondary` at `ds.size.small`, on the body's content line, one row slot below

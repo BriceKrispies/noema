@@ -26,8 +26,7 @@ a reopen restores: the state is always the last committed batch (ADR-0862). [che
   §1.3: 60 s, range 5 to 3600 s). `AUTOSAVE_INTERVAL_DEFAULT_MS` is that value in milliseconds: the preference value times 1,000, so
   60,000 with the default preference. `AUTOSAVE_INTERVAL_MIN_MS` = 5,000 and `AUTOSAVE_INTERVAL_MAX_MS` = 3,600,000 equal the
   preference range (5 s and 3600 s) and are the bounds of `cmd:autosave.configure`. PER does not hold a second default: when the
-  preference changes, the host issues `autosave.configure` with the new value (REQ-PER-123). Stated difference from pixel editor:
-  its Data Recovery default is 2 minutes, and Eidovra keeps 60 s.
+  preference changes, the host issues `autosave.configure` with the new value (REQ-PER-123). Eidovra keeps 60 s.
 - When the timer fires, the host observes `DomainEvent::TimerFired` and issues `autosave.run { project }`.
 - `autosave.run` algorithm: if the project is read-only, return `Ok` and emit nothing (REQ-PER-071). If no batch was
   committed since the last autosave (`pending == false`), return `Ok` and emit nothing. Otherwise emit

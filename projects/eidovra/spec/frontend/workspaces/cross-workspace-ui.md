@@ -28,7 +28,7 @@ One palette with scope chips and typed result rows (owner decision 2026-12-12). 
 
 ### Keymap context
 
-`Global` holds Ctrl+K (open palette), Ctrl+Shift+P (open palette with the Commands chip, the pixel editor-style spelling) and F1 (open palette with the Settings chip, "Help and settings"). While a tooltip target exists, `F1` is instead the explain key `cmd:ui.explain` of the context `Tooltip`, which is looked up before `Global` and exists only then (`design-system/chrome.md` section 3.4, ADR-1553); with no target `F1` is the palette key as before. While the palette is open the context is `Panel:palette`: Up and Down move the row, PageUp and PageDown move by a page, Tab moves from the field to the chip row to the list, Escape closes (ADR-0957), Ctrl+1 to Ctrl+9 toggle the first nine chips.
+`Global` holds Ctrl+K (open palette), Ctrl+Shift+P (open palette with the Commands chip, the classic spelling) and F1 (open palette with the Settings chip, "Help and settings"). While a tooltip target exists, `F1` is instead the explain key `cmd:ui.explain` of the context `Tooltip`, which is looked up before `Global` and exists only then (`design-system/chrome.md` section 3.4, ADR-1553); with no target `F1` is the palette key as before. While the palette is open the context is `Panel:palette`: Up and Down move the row, PageUp and PageDown move by a page, Tab moves from the field to the chip row to the list, Escape closes (ADR-0957), Ctrl+1 to Ctrl+9 toggle the first nine chips.
 
 ## 2. Workspace switching
 
@@ -48,7 +48,7 @@ One palette with scope chips and typed result rows (owner decision 2026-12-12). 
 ## 3. Shortcuts and the keymap
 
 - **One chord, one command per context.** A chord is resolved by context in this order: `Panel:<id>` of the focused panel, `Workspace:<id>` of the active workspace, then `Timeline`, `Canvas`, `Hold` where they apply, then `Global`. A binding in a more specific context shadows a less specific one only for the contexts that exist at that moment, and no workspace or panel binding may shadow a drawing key of `Canvas` (REQ-UI-2207).
-- **Default chords follow pixel editor conventions** (owner decision): tool letters on `Canvas`, Ctrl+Z, Ctrl+Shift+Z, Ctrl+S, Ctrl+Shift+S, Ctrl+K for the palette in place of the pixel editor's Ctrl+P, Space for pan, Tab for hiding docks, F1 for help. The chords of each workspace are in its file under the heading "Focus and keyboard".
+- **Default chords follow classic pixel-editor conventions** (owner decision): tool letters on `Canvas`, Ctrl+Z, Ctrl+Shift+Z, Ctrl+S, Ctrl+Shift+S, Ctrl+K for the palette in place of the classic Ctrl+P, Space for pan, Tab for hiding docks, F1 for help. The chords of each workspace are in its file under the heading "Focus and keyboard".
 - **Editing a chord.** Keyboard Shortcuts in Preferences (owned by the Preferences slice) lists every command with its chord per context; recording a chord sends `cmd:prefs.keymap_bind`. A conflict inside the same conflict domain is refused with the owner's error and the colliding command named in the row; a binding that shadows a drawing key is refused with the reason "Shadows a drawing key".
 - **Browser profile.** No default chord uses Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Tab or F5; the Preferences list shows the reason beside any chord the browser reserves.
 - **Discoverability.** Every menu row and toolbar button shows its chord at its right edge; the palette rows show the chord of the Command rows; `?` with the focus outside a field opens the palette on the Settings chip filtered to shortcuts.

@@ -124,7 +124,7 @@ one of these commands. The resolver is a pure function of the chord, the keymap 
 | Command or action | Native | Browser alternative | Notes |
 |---|---|---|---|
 | Command palette (`cmd:ui.palette_open`) | `Mod+Shift+A` | `Mod+Alt+Shift+A` | not reserved by any browser in the table of platforms/browser-host.md §9.1 |
-| Command palette, second chord (`cmd:ui.palette_open`) | `Mod+Space` (not bound on macOS, where the system reserves it) | `Mod+Space` (not bound on macOS) | the pixel editor's Run Command chord, Ctrl+Space (editor/pixel/classic-gaps/input-run-command.md §2.1) |
+| Command palette, second chord (`cmd:ui.palette_open`) | `Mod+Space` (not bound on macOS, where the system reserves it) | `Mod+Space` (not bound on macOS) | The classic Run Command chord, Ctrl+Space (editor/pixel/classic-gaps/input-run-command.md §2.1) |
 | Canvas fullscreen toggle (`cmd:ui.fullscreen_set`) | `Mod+Shift+F` | same | |
 | Window fullscreen toggle | `F11` | not bound (View menu row only) | browser-host.md §9.1 reserves F11; ADR-0903 |
 | Next region / previous region | `F6` / `Shift+F6` | same | |

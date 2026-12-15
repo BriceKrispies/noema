@@ -1,22 +1,22 @@
-# Product requirements: pixel editor parity and non-destructive editing
+# Product requirements: classic pixel editing and non-destructive editing
 
 Owner: PRD. Source: `requirements/source-brief.md` sections 8 and 9. See `product.md` for the section map.
 
 ### REQ-PRD-031 — Versioned parity baseline and traceability matrix
 
-- **Statement:** The pixel editor feature-parity baseline is versioned, every option of the baseline is mapped to a requirement or refused with a stated reason, and the traceability matrix is exhaustive and free of unmapped rows.
+- **Statement:** The classic-editing baseline is versioned, every option of the baseline is mapped to a requirement or refused with a stated reason, and the traceability matrix is exhaustive and free of unmapped rows.
 - **Priority:** must
 - **Realised by:** REQ-PXL-720, REQ-PXL-680, REQ-AUTO-006
 
 #### AC-PRD-031.1 — Matrix has no unmapped row
 
-- **Criterion:** Every option in the pixel editor option table of the parity specification is listed in the matrix with either the identifier of an area requirement or a stated refusal reason, and the matrix contains zero rows with neither.
+- **Criterion:** Every option in the classic option table of the parity specification is listed in the matrix with either the identifier of an area requirement or a stated refusal reason, and the matrix contains zero rows with neither.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["compare every option row of the pixel editor option table of the parity specification with the rows of the parity matrix", "check that each option row of the matrix carries an area requirement identifier or a stated refusal reason"].
+procedure := ["compare every option row of the classic option table of the parity specification with the rows of the parity matrix", "check that each option row of the matrix carries an area requirement identifier or a stated refusal reason"].
 expect := [every_option_listed == true, rows_with_neither_requirement_nor_refusal == 0].
 ```
 
@@ -85,7 +85,7 @@ expect := [selected_mask == expected_mask("REQ-RAS-056"), rotated_pixels == stat
 
 ### REQ-PRD-035 — Colour replacement, palette editing and indexed-colour operations
 
-- **Statement:** The product provides colour replacement, palette editing and indexed-colour operations, with the Indexed colour rules of pixel editor where pixel editor is the parity baseline.
+- **Statement:** The product provides colour replacement, palette editing and indexed-colour operations, with the Indexed colour rules of classic editing where classic editing is the parity baseline.
 - **Priority:** must
 - **Realised by:** REQ-PXL-035, REQ-PXL-240, REQ-RAS-013, REQ-RAS-021, REQ-RAS-015
 
@@ -105,7 +105,7 @@ evidence := [exhaustive, exhaustive].
 
 ### REQ-PRD-036 — Layer types, groups, blending and reference layers
 
-- **Statement:** The product provides layer types, layer groups, layer blending with the pixel editor blend modes, and reference layers.
+- **Statement:** The product provides layer types, layer groups, layer blending with the classic blend modes, and reference layers.
 - **Priority:** must
 - **Realised by:** REQ-PXL-415, REQ-PXL-422, REQ-RAS-030, REQ-RAS-031, REQ-RAS-033, REQ-RAS-034, REQ-RAS-035
 
@@ -126,7 +126,7 @@ expect := [composited_pixels == golden_8_bit_result, layer_tree_composition == e
 
 ### REQ-PRD-037 — Frames, cels, linked cels, tags, onion skinning and timelines
 
-- **Statement:** The product provides animation frames, cels, linked cels, frame tags, onion skinning and the animation timeline with playback, as specified by the pixel editor-parity requirements.
+- **Statement:** The product provides animation frames, cels, linked cels, frame tags, onion skinning and the animation timeline with playback, as specified by the classic-editing requirements.
 - **Priority:** must
 - **Realised by:** REQ-PXL-440, REQ-PXL-460, REQ-PXL-461, REQ-PXL-465, REQ-PXL-490, REQ-PXL-530, REQ-PXL-544, REQ-PXL-550
 
@@ -171,7 +171,7 @@ evidence := [exhaustive, exhaustive].
 
 #### AC-PRD-039.1 — Format round trips are exact
 
-- **Criterion:** Each PNG and GIF fixture imports, exports and re-imports with identical pixels and frame durations, and each generated sheet's metadata equals the pixel editor key set of REQ-EXP-023.
+- **Criterion:** Each PNG and GIF fixture imports, exports and re-imports with identical pixels and frame durations, and each generated sheet's metadata equals the classic key set of REQ-EXP-023.
 - **Verification:** round-trip
 - **Class:** exact
 
@@ -180,7 +180,7 @@ kind := round_trip.
 given := [fixture("gif_files"), fixture("png_files")].
 forward := [import(fixture), export(imported_document)].
 backward := [reimport(exported_file)].
-expect := [reimported_pixels == original_pixels, reimported_frame_durations == original_frame_durations, generated_sheet_metadata_keys == pixel-editor_key_set("REQ-EXP-023")].
+expect := [reimported_pixels == original_pixels, reimported_frame_durations == original_frame_durations, generated_sheet_metadata_keys == classic_key_set("REQ-EXP-023")].
 ```
 
 ### REQ-PRD-040 — Keyboard shortcuts, undo and redo, preferences and multiple documents

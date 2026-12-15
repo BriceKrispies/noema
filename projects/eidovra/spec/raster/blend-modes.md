@@ -7,24 +7,24 @@ are used unchanged here.
 
 ## 1. Scope and source of the definitions
 
-- The 19 modes are the pixel editor's layer blend modes: Normal, Multiply, Screen, Overlay, Darken, Lighten,
+- The 19 modes are the classic layer blend modes: Normal, Multiply, Screen, Overlay, Darken, Lighten,
   Color Dodge, Color Burn, Hard Light, Soft Light, Difference, Exclusion, Hue, Saturation, Color,
   Luminosity, Addition, Subtract, Divide. The brief lists the same set (source-brief §8).
 - The real-valued definitions of the first sixteen modes are those of the W3C Compositing and Blending
   Level 1 specification (§10, read 2026-12-07 at https://www.w3.org/TR/compositing-1/). The non-separable
   helpers (`Lum`, `ClipColor`, `SetLum`, `Sat`, `SetSat`) are the W3C definitions with integer rounding.
-- Addition, Subtract and Divide are named by pixel editor but their formulas are not in the surveyed official pages
+- Addition, Subtract and Divide are named by the reference editor but their formulas are not in the surveyed official pages
   (the layers and colour-mode pages do not state them, and the blend-mode page was not retrievable in this pass,
   HTTP 404). Their formulas here are the plain arithmetic of their names with the rounding of §6, recorded as
   ADR-0354. They are checked by AC-RAS-035.2.
-- No pixel editor source is consulted or copied; the formulas are written from the definitions above.
+- No reference-editor source is consulted or copied; the formulas are written from the definitions above.
 - Parity items recorded for the parity matrix:
   1. Addition, Subtract, Divide formulas (ADR-0354; AC-RAS-035.2).
   2. Opacity order: cel opacity before layer opacity (§8.1 of `compositing.md`, ADR-0354). Because `mul255` is not
      associative, the other order changes some results by one unit. AC-RAS-035.3 fixes the order by a worked example.
   3. Group compositing order (ADR-0356; `compositing.md` §8.7). Not a blend formula, but it is decided here by
      the same kind of decision.
-  4. The pixel editor blend-mode reference page was not retrievable in the research pass of this file (HTTP 404), so the
+  4. The reference blend-mode page was not retrievable in the research pass of this file (HTTP 404), so the
      non-separable helper rounding (§4.1) is the Eidovra definition and is fixture-checked by AC-RAS-034.3.
 
 ## 2. Notation
@@ -53,9 +53,9 @@ For each channel independently. `DIV255`, `DIV255s`, `DIVR` are the functions of
 | Soft Light | §3.4 | |
 | Difference | `abs(cb - cs)` | |
 | Exclusion | `clamp(cb + cs - 2 * div255(cb * cs), 0, 255)` | |
-| Addition | `min(255, cb + cs)` | pixel editor name; §1 |
-| Subtract | `max(0, cb - cs)` | pixel editor name; §1 |
-| Divide | §3.5 | pixel editor name; §1 |
+| Addition | `min(255, cb + cs)` | Classic-editing name; §1 |
+| Subtract | `max(0, cb - cs)` | Classic-editing name; §1 |
+| Divide | §3.5 | Classic-editing name; §1 |
 
 ```noema ras.blend_sep
 def ras.blend_sep :: blend_mode -> int -> int -> int.
@@ -527,7 +527,7 @@ statement := all(Vb, u8, all(V, u8,
 evidence := exhaustive.
 ```
 
-### REQ-RAS-035 — pixel editor-named modes and channel range
+### REQ-RAS-035 — Classic-named modes and channel range
 
 - **Statement:** Addition, Subtract and Divide return the §3 formulas. Every mode returns values in range for every input.
 - **Priority:** must
@@ -578,6 +578,6 @@ evidence := concrete.
 ## References
 
 - W3C, Compositing and Blending Level 1, https://www.w3.org/TR/compositing-1/ (§10.1 blend functions, §10.2 non-separable helpers).
-- pixel editor documentation, Layers page, https://www.pixel-editor.org/docs/layers/ (read 2026-12-07; the layer blend-mode list is not stated there).
+- Reference editor documentation, Layers page (no address kept; read 2026-12-07; the layer blend-mode list is not stated there).
 - ADR-0354 in `spec/decisions/`.
-- pixel editor documentation, Layers page (layer blend modes list): https://www.pixel-editor.org/docs/layers/ (read 2026-12-07). Blend-mode formula page not located (HTTP 404 in this pass); see §1.
+- Reference editor documentation, Layers page (layer blend modes list; no address kept) (read 2026-12-07). Blend-mode formula page not located (HTTP 404 in this pass); see §1.

@@ -385,8 +385,8 @@ not occur in this file.
 
 ## 17. References
 
-- pixel editor CLI documentation, sprite sheet and data options: https://www.pixel-editor.org/docs/cli/
-- pixel editor sprite sheet documentation: https://www.pixel-editor.org/docs/sprite-sheet/
+- Reference editor command-line documentation, sprite sheet and data options (no address kept)
+- Reference editor sprite sheet documentation (no address kept)
 - FIPS 180-4, Secure Hash Standard (SHA-256), NIST, 2015.
 - `miniz_oxide` crate, pure-Rust DEFLATE: https://crates.io/crates/miniz_oxide
 - ADR-0355 (palette file formats), ADR-0751 (package digests), ADR-0750 (pure compile job).

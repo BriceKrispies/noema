@@ -3,7 +3,7 @@
 `pixel-edit-top-left.png` is the owner's target for the look of this region of the pixel-edit
 workspace (WG-6898). It is a look reference, not a content or branding reference: the product
 name, document name and sprite art in it are sample content. Eidovra keeps its own name, its full
-menu set (pixel editor parity) and every control the spec defines; where the reference omits a
+menu set (classic-editing parity) and every control the spec defines; where the reference omits a
 control the spec has (for example the layer lock), the control keeps the reference's visual
 language. Everything below is the semantic inventory of the image. Each entry must exist in the
 running app's view tree with the role, label, icon and grouping given, and the region must look
@@ -33,7 +33,7 @@ like the image.
 
 ## 5. Left dock group: tabs `Palettes` and `Tilesets`; the layer list is the timeline
 - The reference shows a layers panel here. The owner moved the layer list into the timeline, as in
-  pixel editor (ADR-1648, 2026-12-14): the left dock's first group holds `Palettes` (drop icon) and
+  Classic editing (ADR-1648, 2026-12-14): the left dock's first group holds `Palettes` (drop icon) and
   `Tilesets` (grid icon), its second `Brushes`. The look of this section applies to that group: the
   active tab is the panel's surface with an accent bar on its top, 1 pt edges on top and sides, and
   stands 2 pt above the others (ADR-1649 replaced the reference's blue fill and underline); inactive tabs

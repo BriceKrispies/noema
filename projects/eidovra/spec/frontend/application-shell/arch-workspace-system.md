@@ -31,8 +31,8 @@ Rules:
 
 Traditional pixel drawing stays immediately accessible and does not become more cumbersome (brief section 11).
 
-### REQ-UI-2203 — The default drawing workspace is the pixel editor-parity layout, and new capabilities never add to it
-- **Statement:** `preset(pixel_edit)` holds exactly the six panels `ui:panel.palettes`, `ui:panel.tilesets`, `ui:panel.brushes`, `ui:panel.timeline`, `ui:panel.properties`, `ui:panel.selection_properties` (the timeline is the layer list, ADR-1648); a capability of the expansion reaches the drawing workspace only through a menu row, a section of the properties inspector that is shown for a matching selection, a tool-options field of a tool that exists in the workspace, or the command palette; and every drawing action of pixel editor parity is reachable in at most the number of steps it has in the parity matrix.
+### REQ-UI-2203 — The default drawing workspace is the classic-editing layout, and new capabilities never add to it
+- **Statement:** `preset(pixel_edit)` holds exactly the six panels `ui:panel.palettes`, `ui:panel.tilesets`, `ui:panel.brushes`, `ui:panel.timeline`, `ui:panel.properties`, `ui:panel.selection_properties` (the timeline is the layer list, ADR-1648); a capability of the expansion reaches the drawing workspace only through a menu row, a section of the properties inspector that is shown for a matching selection, a tool-options field of a tool that exists in the workspace, or the command palette; and every drawing action of the classic-editing set is reachable in at most the number of steps it has in the parity matrix.
 - **Priority:** must
 
 #### AC-UI-2203.1 — Panel set is frozen
@@ -46,7 +46,7 @@ evidence := concrete.
 ```
 
 #### AC-UI-2203.2 — Drawing is no slower to reach
-- **Criterion:** For each of the 40 drawing actions of the pixel editor parity task list (select tool, change colour, change brush size, new layer, new frame, toggle onion skin, undo, zoom, pan and the others of `editor/pixel/classic/part-a.md`), the count of pointer clicks and key presses from the default drawing workspace equals the count of the baseline layout measured before the expansion, and each single-key tool shortcut still selects its tool in the same keymap context.
+- **Criterion:** For each of the 40 drawing actions of the classic-editing task list (select tool, change colour, change brush size, new layer, new frame, toggle onion skin, undo, zoom, pan and the others of `editor/pixel/classic/part-a.md`), the count of pointer clicks and key presses from the default drawing workspace equals the count of the baseline layout measured before the expansion, and each single-key tool shortcut still selects its tool in the same keymap context.
 - **Verification:** ui-interaction (TEST-UI-2201)
 - **Class:** exact
 

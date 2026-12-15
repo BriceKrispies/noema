@@ -5,7 +5,7 @@ Requirements: REQ-PER-180 to REQ-PER-185. Used by: linked smart objects and link
 
 ## 1. Purpose and terms
 
-Some content is not held in the project: a smart object that stays linked to a PSD-like or `.pixel-editor` file, a 3D model on disk, an audio file, a reference photo. The artist edits those files in other tools. This file defines how Eidovra notices, decides and resolves, with no ambient file access in the core (ADR-1470).
+Some content is not held in the project: a smart object that stays linked to a PSD-like or classic sprite file, a 3D model on disk, an audio file, a reference photo. The artist edits those files in other tools. This file defines how Eidovra notices, decides and resolves, with no ambient file access in the core (ADR-1470).
 
 - **External link** (`term:external-link`): A stored record of a file outside the project, with the content hash the project last accepted.
 - **Link state** (`term:link-state`): Synced, Modified, Missing or Unreadable; session state derived from observations, never stored.

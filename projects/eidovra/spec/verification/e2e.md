@@ -34,7 +34,7 @@ area edits a source row.
 
 | Source | One capability per | Id form | Why this grain |
 |---|---|---|---|
-| pixel editor parity matrix, parts A to D | row of the `Feature` (part D: `Row`, `Feature`) table | `cap:pxl.<part>.<slug of the feature>` | The owner's request is full pixel editor parity; a row is the finest unit the matrices state |
+| Classic-editing parity matrix, parts A to D | row of the `Feature` (part D: `Row`, `Feature`) table | `cap:pxl.<part>.<slug of the feature>` | The owner's request is full classic-editing parity; a row is the finest unit the matrices state |
 | Part D preferences and part D session | file | `cap:pxl.part-d-preferences`, `cap:pxl.part-d-session` | Lists of settings and session fields; one proof that they take effect and persist, not one per setting |
 | Parity gap files (`editor/pixel/classic-gaps/*.md`) | file | `cap:pxl.gap.<stem>` | Each file is one themed group of gap rows |
 | Product requirements of brief sections 5 to 7 and 9 to 17 | `REQ-PRD` of the coverage table of `requirements/product.md` that some criterion shows by a method a person can drive | `cap:prd.<number>` | Brief sections 1 to 4 and 18 to 24 are architecture, process, performance and verification obligations; section 8 is the parity rows. A requirement all of whose criteria use `inspection`, `static-analysis`, `perf-regression`, `fuzz`, `property`, `exhaustive` or `numerical` is not driven by a person |

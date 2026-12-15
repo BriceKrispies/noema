@@ -78,7 +78,7 @@ head of the active document to its saved head and keeps the document open (ADR-0
 
 ### 3.5 Close all
 
-`File > Close all` (`ui:menu.file.close_all`, enabled by `document_open`) runs PXL's `cmd:sprite.close_all` (editor/pixel/classic-gaps/file-commands.md §4), which decides every refusal for the whole set before any document closes (ADR-1643 item 5). pixel editor asks per document and stops at the first Cancel; Eidovra asks once.
+`File > Close all` (`ui:menu.file.close_all`, enabled by `document_open`) runs PXL's `cmd:sprite.close_all` (editor/pixel/classic-gaps/file-commands.md §4), which decides every refusal for the whole set before any document closes (ADR-1643 item 5). Eidovra asks once for the whole set.
 
 1. The shell submits `cmd:sprite.close_all { confirmed: false }`. If it returns `err:document.unsaved_changes`, the shell opens `ui:modal.close_all`, a `Confirm` modal (dialogs-notifications-progress.md §1.4) with title `Close all documents?`, body `These documents have unsaved changes.` followed by the name of each dirty document once, in tab order, and the buttons `Discard and close all` (`ui:modal.close_all.discard`, destructive, never the default) and `Cancel` (`ui:modal.close_all.cancel`, default).
 2. `Discard and close all` submits `cmd:sprite.close_all { confirmed: true }`; `Cancel`, `Escape` and the backdrop close the modal and submit nothing. To keep the work, the user cancels and saves first (`cmd:project.save` saves every dirty document of the project).

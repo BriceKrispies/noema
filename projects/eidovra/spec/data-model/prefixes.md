@@ -15,7 +15,7 @@ each owner's crate implements `IdKind` for its own types with the prefix shown.
 | `ast` | `Asset` | DATA | Semantic asset (node tree with components) |
 | `nod` | `Node` | DATA | Node of an asset tree |
 | `rbd` | `RenderBinding` | REN | Asset view bound to a sprite (stored by DATA in `Document::render_bindings`) |
-| `spr` | `Sprite` | PXL | pixel editor-compatible sprite |
+| `spr` | `Sprite` | PXL | classic pixel-editor sprite |
 | `frm` | `Frame` | PXL | Sprite frame |
 | `lay` | `Layer` | PXL | Sprite layer |
 | `cel` | `Cel` | PXL | Cel (layer content in one frame) |

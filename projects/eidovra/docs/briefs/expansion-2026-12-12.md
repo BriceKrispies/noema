@@ -2,7 +2,7 @@
 
 Expand the existing Eidovra technical and functional specification to establish Eidovra as a comprehensive, professional, pixel-first art, animation, procedural asset creation, and scene composition application.
 
-Eidovra must retain full pixel editor feature parity while incorporating the additional capabilities specified below. The objective is to eliminate the need for artists and game developers to continually move between separate applications when creating, animating, managing, and exporting pixel-art assets.
+Eidovra must retain full classic-editing feature parity while incorporating the additional capabilities specified below. The objective is to eliminate the need for artists and game developers to continually move between separate applications when creating, animating, managing, and exporting pixel-art assets.
 
 Use established capabilities from applications such as Photoshop, Krita, Spine, Blender, PixelOver, Pixel Composer, PixiEditor, SpriteIlluminator, Tiled, LDtk, TexturePacker, Pro Motion NG, Resprite, and Figma as functional references.
 
@@ -417,7 +417,7 @@ Ensure that the expanded architecture supports:
 - Crash recovery.
 - Versioned persistence.
 - Backward-compatible document evolution.
-- Preservation of existing pixel editor import and export compatibility.
+- Preservation of existing classic sprite import and export compatibility.
 
 Specify measurable performance requirements, workload assumptions, and resource budgets.
 
@@ -478,4 +478,4 @@ Do not consider the work complete until every capability in this prompt is accou
 
 Do not implement application code during this task. The deliverable is the complete, coherent, implementation-ready Eidovra specification.
 
-Eidovra must ultimately be a professional, integrated pixel-art production environment encompassing drawing, animation, procedural generation, 3D-assisted artwork, lighting, environment composition, asset management, and automation, without sacrificing the simplicity and precision that make pixel editor effective.
+Eidovra must ultimately be a professional, integrated pixel-art production environment encompassing drawing, animation, procedural generation, 3D-assisted artwork, lighting, environment composition, asset management, and automation, without sacrificing the simplicity and precision that make classic pixel editors effective.

@@ -184,7 +184,7 @@ flags the runner passes, checked by the runner's self-test.
 
 Fixtures (`tools/fixtures/`) carry a provenance record: who produced them and how.  A fixture is valid only if
 something other than Eidovra produced it.  Allowed sources:
-- the reference application (pixel editor);
+- the reference application (a classic pixel editor);
 - a hand-written byte listing;
 - the runner's independent encoder.
 
@@ -368,7 +368,7 @@ expect agrees with the application by construction and proves nothing.  So:
 | **C2. No reference to a definition.** A scenario's `ref` fields may name claims, criteria, capabilities and other scenarios, nothing else | reader: the target kind of each `ref` |
 | **C3. The UI is named only by address.** Addresses come from the names the view declares, an interface contract like a menu's label.  Resolving one proves only that the element exists, and `Element(at, [])` with no facts proves nothing. | landing: `scenario.vacuous` for an observation with no fact; the `exists`-on-`needs` rule of `e2e.md` 4.1 carries over |
 | **C4. Oracles and decoders are independent code.** Line, rectangle and ellipse rasterisation, and the PNG, GIF and pack decoders, are the runner's own Python, written from the published algorithm or format, never generated from or importing the spec | `tools/eidovra-e2e` imports nothing from `tools/eidovra-spec` or the emitted crates (a landing grep).  Each oracle and decoder has fixed vectors from the reference application in its self-test. |
-| **C5. Expectations are written before they are seen.** An author writes them from the claim's text and, for pixel editor parity, from the reference application, then runs | each `Expect` names its `basis` (section 3); a `FromReference` basis must name a capture with a provenance record; `status: Unrun` until a run shows them (`e2e.md` 3.1 rule 7).  A change to an expectation in the same commit as a change to the application, or a change of an `Unrun` scenario's literals in the commit that makes it `Active`, is listed for review with the run's evidence beside it. |
+| **C5. Expectations are written before they are seen.** An author writes them from the claim's text and, for classic-editing parity, from the reference application, then runs | each `Expect` names its `basis` (section 3); a `FromReference` basis must name a capture with a provenance record; `status: Unrun` until a run shows them (`e2e.md` 3.1 rule 7).  A change to an expectation in the same commit as a change to the application, or a change of an `Unrun` scenario's literals in the commit that makes it `Active`, is listed for review with the run's evidence beside it. |
 | **C6. Fixtures are not made by the application under test** | provenance record (section 4) |
 | **C7. Setup goes through the interface.** A scenario reaches its state by user actions or a fixture opened by user actions, never by writing state, commands or settings | the action type has no such constructor |
 | **C8. No internal identifiers.** A selector has no numeric key (section 3), and no literal is an internal id, a definition name or a `cmd:` name | reader (`scenario.internal-key`); landing refuses a literal that matches a `cmd:` or definition name |
@@ -465,7 +465,7 @@ What changed from the YAML:
 - `exists: 30002`, which was true of whatever stood in row 3, became counts, orders and labels a person can read.
 - The lock observation names the row by its layer, and checks that the other row did not lock.
 - `"Layer 2 Copy"` is the duplicate name the reference application gives.  It is written from the claim and from
-  pixel editor (C5), and is `Unrun` until seen.
+  classic editing (C5), and is `Unrun` until seen.
 - The YAML's four mutants are now automatic: muting `layers/add`, `.../lock` and `layers/duplicate` must each fail the
   expectation that proves its claim.
 - `CLM-pilot-N` stands for the claim record of pilot line N until WG-6946 assigns ids.

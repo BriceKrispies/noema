@@ -398,7 +398,7 @@ Everything below exists in the spec and works the same on both hosts:
 | Project pack (whole project, history, branches) | `persistence/import-export.md:7-24`, `persistence/pack-format.md` |
 | Sprite and image outputs (PNG, GIF, sprite sheet JSON, atlases) | `export/` (`atlas-sheet.md`, `multi-atlas.md`, `raster-maps.md`), conformance logs `c01`, `c03` |
 | Scene and asset exports, engine formats, runtime format | `export/scene-export.md`, `export/rig-physics-scene.md`, `export/runtime-format.md`, `export/engine-interop.md` |
-| pixel editor compatible import and export | `editor/pixel/formats/` |
+| classic-compatible import and export | `editor/pixel/formats/` |
 
 Gaps: server-side export needs a blob-based sink instead of an export root on a disk (`BlobSink` exists, `architecture/runtime.md:35-50`); engine sync and file watchers write to a folder, which the browser can only do with a directory picker (`platforms/browser-host.md:172-174`) and a hosted service cannot do at all (keep that feature desktop-only and say so); exports must record which project revision they came from so a download is reproducible.
 

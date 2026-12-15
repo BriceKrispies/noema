@@ -62,7 +62,7 @@ generated from. A pass says that the definitions satisfy the rule. It reaches th
 compiler's agreement with the definitions, which is Noema's emit agreement and not this layer's concern. Mutation (rule R5) is
 applied to those same definitions. A killed mutant therefore means: had the application been generated from this wrong
 definition, the criterion would have failed. The rule layer cannot see a mistake that is in both the definition and the
-criterion's text, for example a formula copied wrongly from pixel editor into both. The behaviour layer covers that with expectations whose basis is
+criterion's text, for example a formula copied wrongly from classic editing into both. The behaviour layer covers that with expectations whose basis is
 `FromReference` (behaviour-scenarios C5).
 
 **The circle, and what breaks it.** The app is generated from the definitions the criteria check. So a criterion whose

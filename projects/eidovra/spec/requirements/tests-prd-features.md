@@ -5,12 +5,12 @@ its criterion names. Each entry verifies one acceptance criterion. Part 1 is
 [tests-prd-foundations.md](tests-prd-foundations.md), part 3 is [tests-prd-surfaces.md](tests-prd-surfaces.md).
 The runner tests of the same criteria kept by VER are in [verification/tests-prd.md](../verification/tests-prd.md).
 
-## pixel editor-parity editing, environment and frontend
+## Classic-editing editing, environment and frontend
 
 ### TEST-PRD-036 — Parity matrix has no unmapped option
 
 - **Verifies:** AC-PRD-031.1
-- **Method:** static-analysis. Reads the pixel editor option table of the parity specification and the matrix, and fails when an option has neither the identifier of an area requirement nor a stated refusal reason, or when a matrix row has neither.
+- **Method:** static-analysis. Reads the classic option table of the parity specification and the matrix, and fails when an option has neither the identifier of an area requirement nor a stated refusal reason, or when a matrix row has neither.
 
 ### TEST-PRD-037 — Stroke and brush fixtures produce their stated pixels
 
@@ -50,7 +50,7 @@ The runner tests of the same criteria kept by VER are in [verification/tests-prd
 ### TEST-PRD-044 — Format round trips are exact
 
 - **Verifies:** AC-PRD-039.1
-- **Method:** round-trip. Each PNG and GIF fixture must import, export and re-import with identical pixels and frame durations. Each generated sheet's metadata must equal the pixel editor key set of REQ-EXP-023.
+- **Method:** round-trip. Each PNG and GIF fixture must import, export and re-import with identical pixels and frame durations. Each generated sheet's metadata must equal the classic key set of REQ-EXP-023.
 
 ### TEST-PRD-045 — Undo then redo restores the exact state
 

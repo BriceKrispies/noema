@@ -35,7 +35,7 @@ properties inspector.
 
 | Control | Command |
 |---|---|
-| Expand, Contract, Border | `cmd:mask.modify { kind, amount }` with `kind` one of `ModifyKind::Expand`, `Contract`, `Border`; the amount field takes the range of `amount` in `editor/pixel/selection/modify-and-slots.md` §2.1 (it is not restated here). pixel editor has no Feather, so none is offered (`editor/pixel/classic-gaps/paste-reference.md` §6) |
+| Expand, Contract, Border | `cmd:mask.modify { kind, amount }` with `kind` one of `ModifyKind::Expand`, `Contract`, `Border`; the amount field takes the range of `amount` in `editor/pixel/selection/modify-and-slots.md` §2.1 (it is not restated here). Classic editing has no Feather, so none is offered (`editor/pixel/classic-gaps/paste-reference.md` §6) |
 | Invert | `cmd:mask.invert` |
 | Deselect | `cmd:mask.deselect` |
 | Reselect | `cmd:mask.reselect` |

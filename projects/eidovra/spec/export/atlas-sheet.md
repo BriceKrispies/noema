@@ -1,7 +1,7 @@
 # Sprite atlases and sprite sheets: packing, padding, extrusion, metadata
 
 Owner: EXP. Identifiers: REQ-EXP-020..024, INV-EXP-006, TEST-EXP-020..023.
-Decisions: ADR-0752 (MaxRects with BSSF, no rotation; partly superseded by ADR-0761), ADR-0757 (sheet metadata key set, verified from the pixel editor writer by ADR-0773),
+Decisions: ADR-0752 (MaxRects with BSSF, no rotation; partly superseded by ADR-0761), ADR-0757 (sheet metadata key set, verified from the classic sprite-sheet writer by ADR-0773),
 ADR-0760 (EXP owns every packed sheet; supersedes ADR-0495 for `Packed`), ADR-0761 (tie key, candidate window, work budget).
 Consumes: PXL (sprite frames, layers, tags, slices, `AnimationDirection`, `sheets/` filename tokens), REN (render outputs for
 binding inputs), RAS (`PixelBuffer`, `Rgba8`, `composite`), GEO (`Aabb2` bounds for trim).
@@ -29,12 +29,12 @@ pub struct AtlasLayout {
 pub enum AtlasKind {
     /// Atlas: inputs packed by MaxRects into one texture; metadata lists every input.
     Atlas,
-    /// Sprite sheet: frames arranged by a fixed arrangement, the pixel editor sheet types.
+    /// Sprite sheet: frames arranged by a fixed arrangement, the classic sheet types.
     Sheet { arrangement: SheetArrangement },
 }
 
 pub enum SheetArrangement {
-    Packed,                     // MaxRects, section 2 (pixel editor `--sheet-pack`)
+    Packed,                     // MaxRects, section 2 (the classic `--sheet-pack` option)
     Horizontal,                 // one row, frames left to right
     Vertical,                   // one column, frames top to bottom
     Matrix { columns: u32 },    // rows of `columns` frames, row-major; columns in 1..=4096
@@ -268,13 +268,13 @@ Non-packed arrangements use the frame's untrimmed size unless `trim` is true. Th
 
 ## 5. Metadata
 
-### 5.1 Sprite sheet (pixel editor-compatible)
+### 5.1 Sprite sheet (classic layout)
 
-Decision (ADR-0757): the sprite sheet data file of a `Sheet` target follows the pixel editor JSON data layout for
-both `JsonHash` and `JsonArray`, so existing pixel editor-consuming tools read it. The ERF manifest is the authoritative
+Decision (ADR-0757): the sprite sheet data file of a `Sheet` target follows the classic JSON data layout for
+both `JsonHash` and `JsonArray`, so existing tools that read that layout can read it. The ERF manifest is the authoritative
 engine metadata and is not replaced by this file.
 
-Key-set status: verified against the writer of the pixel editor source (`src/app/doc_exporter.cpp`, function `createDataFile`,
+Key-set status: verified against the classic sprite-sheet writer (function `createDataFile`,
 read on 2026-12-07). Every key, its order and the condition under which it is written are stated below from that code, so ADR-0757
 rests on a read format and not on a guess. The round trip of AC-EXP-023.2 is the regression check of this layout.
 
@@ -310,14 +310,14 @@ Rules:
 
 1. The frame key is `"<title> <frame>"`, where `<title>` is the sprite name and `<frame>` the 0-based frame index,
    unless the profile's filename token format changes it (PXL's `filename_pattern` tokens, `sheets/` owned by PXL).
-2. `format` is `RGBA8888` for RGBA sprites and `I8` for Grayscale and Indexed sprites, as the pixel editor writer does (it writes
+2. `format` is `RGBA8888` for RGBA sprites and `I8` for Grayscale and Indexed sprites, as the classic writer does (it writes
    `RGBA8888` for an RGB texture and `I8` otherwise). The sheet of an Indexed sprite stores indices, and the palette is
    exported beside it (raster-maps.md section 9).
 3. `frame` is the placed rectangle of the content; `spriteSourceSize` is the content's position in the untrimmed frame;
    `sourceSize` is the untrimmed size. `rotated` is always `false` (no rotation in v1).
 4. `frameTags` lists the PXL tags whose frames the sheet contains. Each entry has exactly the keys `name`, `from`, `to`,
    `direction` and, only when the tag's `repeat` is above 0, `repeat`, written as a quoted decimal string (`"repeat": "2"`),
-   as pixel editor writes it. `direction` is one of `forward`, `reverse`, `pingpong`, `pingpong_reverse` (the four PXL directions,
+   as the classic writer writes it. `direction` is one of `forward`, `reverse`, `pingpong`, `pingpong_reverse` (the four PXL directions,
    ADR-0496 and ADR-0463). A tag with repeat 0 has no `repeat` key. No other tag key is written.
 5. `JsonArray` puts the same objects in `frames` as an array, each with an added `"filename"` string.
 6. Key order inside every object is the order shown above; numbers are integers; the file is UTF-8 with `\n` line
@@ -325,11 +325,11 @@ Rules:
 
 7. Slice keys. Each entry of `slices[k].keys` has `frame` and `bounds` (`x`, `y`, `w`, `h`) always, then `center` (`x`, `y`,
    `w`, `h`) only when the key has a non-empty nine-patch centre, then `pivot` (`x`, `y`) only when the key has a pivot, in
-   that order (the order of the pixel editor writer). A key without centre or pivot has neither key, so the output of a sprite
+   that order (the order of the classic writer). A key without centre or pivot has neither key, so the output of a sprite
    without them is unchanged. `center` and `pivot` are the PXL slice-key values in slice-local sprite pixels, copied unchanged,
    so the import of a generated sheet returns them (`editor/pixel/sheets/index.md` section 4.2, REQ-PXL-663.1, REQ-PXL-670).
 
-The key set above is taken from the writer of the pixel editor source (`createDataFile` of `src/app/doc_exporter.cpp`): per-frame
+The key set above is taken from the classic writer (`createDataFile`): per-frame
 keys `filename` (hash key or array attribute), `frame`, `rotated`, `trimmed`, `spriteSourceSize`, `sourceSize`, `duration`;
 meta keys `app`, `version`, `image` (when a texture file name exists), `format`, `size`, `scale`, then `frameTags`, `layers`
 and `slices` when requested. Eidovra writes `frameTags` and `slices` and no `layers` list in v1.
@@ -486,7 +486,7 @@ statement := all(I, export.atlas_input_set,
 evidence := sampled(gen.AtlasWorkInput(4096, 8192), 100).
 ```
 
-### REQ-EXP-023 — Sprite sheet metadata follows the pixel editor key set
+### REQ-EXP-023 — Sprite sheet metadata follows the classic key set
 
 - **Statement:** `JsonHash` and `JsonArray` sheet files contain exactly the keys and orders of section 5.1.
 - **Priority:** must
@@ -599,6 +599,6 @@ All ACs of this file are exact. The conformance fixtures are referenced by diges
 ## 12. References
 
 - Jukka Jylänki, "A Thousand Ways to Pack the Bin: A Practical Approach to Two-Dimensional Rectangle Bin Packing", 2010.
-- pixel editor CLI documentation, sprite sheet data options: https://www.pixel-editor.org/docs/cli/
-- pixel editor sprite sheet documentation: https://www.pixel-editor.org/docs/sprite-sheet/
+- Reference editor command-line documentation, sprite sheet data options (no address kept)
+- Reference editor sprite sheet documentation (no address kept)
 - camera.md §3 and raster-maps.md §5 (export scaling), compile-pipeline.md (inputs and paths).

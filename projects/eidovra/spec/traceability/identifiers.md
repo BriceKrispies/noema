@@ -25,7 +25,7 @@ only that directory defines identifiers with that code.
 | RAS | `raster/` | Pixel buffers, colour modes, compositing, raster algorithms |
 | REN | `rendering/` | Pixel art rendering pipeline, projection, GPU renderer |
 | ART | `rendering/art-direction/` | Art direction model, visual constraints, metrics |
-| PXL | `editor/pixel/` | pixel editor-parity editing tools and operations |
+| PXL | `editor/pixel/` | classic-editing tools and operations |
 | EDIT | `editor/non-destructive/` | Non-destructive editing, overrides, conflicts, bake |
 | RIG | `rigging/` | Skeletons, skinning, FK/IK, retargeting, locomotion |
 | PHY | `physics/` | Physics representation, solvers, sandbox |

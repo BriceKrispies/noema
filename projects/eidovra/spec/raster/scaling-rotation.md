@@ -455,8 +455,7 @@ See `_interfaces.md`. The transforms are called by PXL's transform commands and 
 ## References
 
 - Andrea Mazzoleni, Scale2x and Scale3x algorithm, https://www.scale2x.it/algorithm (rules quoted in §8.2, read 2026-12-07).
-- RotSprite, Xenowhirl's method, as described in the Sonic Retro wiki https://info.sonicretro.org/RotSprite and the community write-up
-  https://community.pixel-editor.org/t/improvements-to-rotsprite/3613/4 (background; the parameters of §8.3 are Eidovra's decisions in ADR-0359).
-- pixel editor documentation, https://www.pixel-editor.org/docs/ (no RotSprite parameters are stated in the pages reached in this pass).
+- RotSprite, Xenowhirl's method, as described in the Sonic Retro wiki https://info.sonicretro.org/RotSprite and the reference-editor community write-up (no address kept) (background; the parameters of §8.3 are Eidovra's decisions in ADR-0359).
+- Reference editor documentation (no address kept; no RotSprite parameters are stated in the pages reached in this pass).
 - IEEE 754-2019, §5.1 (remainder operations are exact), for `fmod` in §8.3 step 1.
 - ADR-0008, ADR-0359 in `spec/decisions/`.

@@ -122,7 +122,7 @@ Contract issue 4 status: EXP side resolved (raster-maps.md §10, compile-pipelin
    outputs agree. PXL owner to confirm. Severity: medium.
 3. **Sprite sheets are split between PXL and EXP.** `contracts.md` §9.1 gives the `sheet` namespace to PXL; the brief (§16) and the
    export brief put sprite sheets under export. Decided in EXP by ADR-0760: EXP owns the packing, the sheet arrangements and the
-   pixel editor-compatible metadata (`AtlasLayout`, `atlas-sheet.md`); PXL's `cmd:sheet.*` commands, if any, build an
+   classic sprite-sheet metadata (`AtlasLayout`, `atlas-sheet.md`); PXL's `cmd:sheet.*` commands, if any, build an
    `ExportTarget::Atlas` and call `cmd:export.compile`, and PXL's `sheets/` keeps the editor dialog and the filename tokens. PXL
    owner must replace the `Packed` placement of `editor/pixel/sheets/index.md` §2.4 and ADR-0495 by a reference to
    atlas-sheet.md §2 (ADR-0760 supersedes ADR-0495 for `Packed`). Severity: high.
