@@ -21,7 +21,7 @@
   resolution_evidence: |-
     The keys 1 to 6 are bound in editor/pixel/shortcuts/index.md section 5 (DEF-PXL-R4-870, resolved by conv-r5-pxl-d),
     so REQ-PXL-807 and REQ-PXL-701 agree. editor/pixel/classic-gaps/view.md section 2.2 now defines term:drag-value and the
-    mapping of the pixel editor Drag Value setup (checked against https://www.pixel-editor.org/docs/drag-value/): Hold chord, direction
+    mapping of the reference editor Drag Value setup (checked against the reference editor's Drag Value page): Hold chord, direction
     of increase and points per unit (DragValueSetup, 4 to 200, zoom defaults Up and 24); step count n = trunc(d / u); AC-PXL-808.1
     covers 4 directions and u of 4, 24 and 200. decisions/ADR-1155 records it; traceability/pixel-editor.md section 4.7 row of
     REQ-PXL-808 states the mapping.

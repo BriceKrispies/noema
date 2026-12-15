@@ -34,7 +34,7 @@
 - id: DEF-PXL-R6-315
   documents:
   - decisions/ADR-0483.md
-  description: ADR-0483 Decision and Consequences still give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/pxl-chunks.md section 4.1 rule
+  description: ADR-0483 Decision and Consequences still give a zero-duration classic-format frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/pxl-chunks.md section 4.1 rule
     11, but the record itself has no note.
   severity: low
   subsystem: PXL
@@ -207,12 +207,12 @@
   documents:
   - editor/pixel/formats/pxl-chunks.md
   - editor/pixel/formats/types.md
-  description: 'type:LayerFlags (structure/types.md) now has derived: bool, the flag of the derived layer of selection/derived-layers.md. The layer serialization and the pixel editor file format mapping of
+  description: 'type:LayerFlags (structure/types.md) now has derived: bool, the flag of the derived layer of selection/derived-layers.md. The layer serialization and the reference editor file format mapping of
     part D do not say how it is stored. The file format has no layer flag bit for it.'
   severity: medium
   subsystem: PXL
-  required_resolution: In the layer chunk mapping of formats/ state that derived is not a bit of the .pixel-editor layer flags, is stored in the Eidovra project encoding of Layer, and that an .pixel-editor export
-    or a file written for pixel editor carries the derived layer as an ordinary locked image layer, while an import yields derived false. Add the field to the Layer round-trip acceptance criterion.
+  required_resolution: In the layer chunk mapping of formats/ state that derived is not a bit of the classic-format layer flags, is stored in the Eidovra project encoding of Layer, and that a classic-format export
+    or a file written for the reference editor carries the derived layer as an ordinary locked image layer, while an import yields derived false. Add the field to the Layer round-trip acceptance criterion.
   raised_by: conv-r6-pxl-c
   status: resolved
   resolution_evidence: formats/pxl-chunks.md 3 layer row and pxl-chunks-requirements.md AC-PXL-601.1 (derived excepted) and new AC-PXL-601.4 (TEST-PXL-601 Verifies updated).

@@ -261,7 +261,7 @@
     cannot pass.
   severity: medium
   subsystem: PXL
-  required_resolution: 'Add a Hold binding Ctrl to tool.select with tool move (or state the pixel editor behaviour and the conflict with the layer pick), and state how the two Ctrl holds are resolved when Move
+  required_resolution: 'Add a Hold binding Ctrl to tool.select with tool move (or state the classic behaviour and the conflict with the layer pick), and state how the two Ctrl holds are resolved when Move
     is active. Confirm r1: neither shortcuts/index.md section 3 nor tools/navigation-picking.md states how the Ctrl hold resolves while Move is already active, and the layer-pick claim in the resolution
     evidence does not appear in either file; add the rule and remove or substantiate that claim.'
   raised_by: review-r1-pxl-d
@@ -382,7 +382,7 @@
     no testable default and no reset behaviour. The brief (section 8) requires preferences parity.
   severity: high
   subsystem: PXL
-  required_resolution: Add one row per pixel editor option (key, type, range, default with basis) to section 2, or put the option table in a file with those columns and reference it from 2.1. Extend REQ-PXL-721
+  required_resolution: Add one row per the reference editor option (key, type, range, default with basis) to section 2, or put the option table in a file with those columns and reference it from 2.1. Extend REQ-PXL-721
     and REQ-PXL-722 to every key.
   raised_by: review-r1-pxl-d
   status: resolved
@@ -395,7 +395,7 @@
   - editor/pixel/classic/part-d-session.md
   - editor/pixel/formats/pxl-chunks.md
   - architecture/contracts.md
-  description: The pixel-editor_format.cel_content preference changes export bytes (ADR-0498), but the encoder query qry:sprite.encode takes only sprite and options {format, allow_drop} (pxl-chunks.md 8.3),
+  description: The classic-format cel-content preference changes export bytes (ADR-0498), but the encoder query qry:sprite.encode takes only sprite and options {format, allow_drop} (pxl-chunks.md 8.3),
     and ExportOptions has no cel content field. The encoder is pure and takes explicit inputs (contracts.md 2 rules 1 and 6), so the preference is not reachable from the encoder as specified. REQ-PXL-725
     cannot be implemented as written.
   severity: medium
@@ -411,7 +411,7 @@
   documents:
   - editor/pixel/classic/part-d-session.md
   - persistence/commands-project-document.md
-  description: Document and project semantics are incomplete. section 3.2 says the brush library and project palettes are 'shared by the documents of one project' but does not say what project a loose .pixel-editor
+  description: Document and project semantics are incomplete. section 3.2 says the brush library and project palettes are 'shared by the documents of one project' but does not say what project a loose classic-format
     file or an untitled document belongs to (PER requires a project for every document, see DEF-PXL-R1-608). AC-PXL-741.1 requires that no two open tabs share a title, which cannot hold for two saved files
     with the same name in different folders.
   severity: medium
@@ -621,20 +621,20 @@
   documents:
   - editor/pixel/formats/pxl-chunks-requirements.md
   - editor/pixel/formats/pxl-chunks.md
-  description: REQ-PXL-615 says 'files written by any pixel editor release are accepted'. No test can show this for any release, and the corpus is 50 files from one reference version (AC-PXL-616.1, v1.3.18).
+  description: REQ-PXL-615 says 'files written by any release of the reference editor are accepted'. No test can show this for any release, and the corpus is 50 files from one reference version (AC-PXL-616.1).
     The requirement is not verifiable as stated. pxl-chunks.md 7 also says chunk kinds added by later releases are skipped, but chunks that change the meaning of known chunks (for example a new flag bit)
     are not addressed.
   severity: medium
   subsystem: PXL
   required_resolution: 'Restate REQ-PXL-615 as acceptance on the named corpus versions, and state what the decoder does for a known chunk with unknown flag bits (ignore with warning, or refuse). Confirm
-    r1: REQ-PXL-615 refers to v1.3.18 and ''the other releases named in the golden corpus'', but no file names any release other than v1.3.18, so the statement is not restated on named corpus versions;
+    r1: REQ-PXL-615 refers to the corpus release and ''the other releases named in the golden corpus'', but no file names any release other than that one, so the statement is not restated on named corpus versions;
     name them in the REQ and its AC. [R2 confirm: AC-PXL-615.4 (pxl-chunks-requirements.md line 336) says a file whose version is not in the manifest is accepted when AC-PXL-615.3 holds, but REQ-PXL-615
     says other releases are accepted only if the manifest names them and no other release is claimed. State one acceptance rule for an unmanifested version and make REQ-PXL-615 and AC-PXL-615.4 agree.]
     [R3: REQ-PXL-615 says files of other releases are accepted only if the VER manifest names their version. AC-PXL-615.4 says a file of a release not in the manifest is accepted by the same rules. The
     two still disagree. State one rule in both statements.]'
   raised_by: review-r1-pxl-d
   status: resolved
-  resolution_evidence: 'formats/pxl-chunks-requirements.md REQ-PXL-615 statement restates the claim on the named corpus versions: {v1.3.18} (the
+  resolution_evidence: 'formats/pxl-chunks-requirements.md REQ-PXL-615 statement restates the claim on the named corpus versions: {one release} (the
 
     VER manifest, AC-PXL-616.1 and AC-PXL-615.4), with no release branch in the decoder, and a same-content claim only for
 
@@ -684,7 +684,7 @@
   - editor/pixel/formats/index.md
   - editor/pixel/classic/part-d.md
   description: The format set for BMP, JPEG, TGA, PCX, ICO, FLI/FLC and SVG rests only on a third-party mirror and an encyclopaedia entry (other-formats.md 1, ADR-0493). The official pages read in this
-    part list PNG, GIF and .pixel-editor only. The brief (section 8) requires traceability to official documentation. The implementation scope is therefore committed to unverified formats, and PD-FMT-02 is
+    part list PNG, GIF and classic-format only. The brief (section 8) requires traceability to official documentation. The implementation scope is therefore committed to unverified formats, and PD-FMT-02 is
     'verification pending' with no date, owner action or fallback if the comparison fails.
   severity: medium
   subsystem: PXL
@@ -835,7 +835,7 @@
   subsystem: PXL
   required_resolution: 'Add an ADR (or cite ADR-0011) for PD-CLI-03 and PD-KEY-03, add a REQ for PD-FMT-07, correct the identifier range statement to 650..674, and remove Reset from the category rows (state
     it as an operation) so the count is 17 or the AC states the real count. Confirm r1: PD-CLI-03 in classic/part-d.md section 2 gives a rationale in the row but neither adds an ADR nor cites ADR-0011 as
-    required; the category table in classic/part-d-session.md section 2.1 still has a Reset row while AC-PXL-720.1 counts 18 categories against 17 pixel editor groups; make the citation and the count consistent.
+    required; the category table in classic/part-d-session.md section 2.1 still has a Reset row while AC-PXL-720.1 counts 18 categories against 17 groups of the reference editor; make the citation and the count consistent.
     [R2 confirm: ADR-0482 is used for two decisions. decisions/ADR-0482.md is the keyboard decision cited by PD-KEY-03 (classic/part-d.md line 68), but selection/index.md section 13 and REQ-PXL-213 (also
     cited from color-image files) cite ADR-0482 for bound sprites. That breaks the free-number rule of ruling R6.3. Renumber one of them to a free number in 0450-0499 and update every citation. decisions/README.md
     also does not list ADR-0481 to ADR-0485.]'

@@ -60,14 +60,14 @@
   reviewed_by: verify-r7-ver
 - id: DEF-VER-R7-525
   documents: [verification/raster-fixtures, verification/_interfaces.md, rendering/raster/blend-modes.md, raster/_interfaces.md]
-  description: "raster/_interfaces.md row for VER requests recorded pixel editor 1.3.18 outputs for Addition, Subtract and Divide (AC-RAS-035.2), the opacity order (AC-RAS-035.3) and the palette chunk (AC-RAS-025.1 extension). blend-modes.md lists those parity items as specified, unverified until VER produces the fixtures. A search of verification/ finds no AC or fixture that produces pixel editor-recorded outputs for these items; the only pixel editor items are AC-VER-021.16 (read/write round trip) and sample asset files."
+  description: "raster/_interfaces.md row for VER requests recorded classic outputs for Addition, Subtract and Divide (AC-RAS-035.2), the opacity order (AC-RAS-035.3) and the palette chunk (AC-RAS-025.1 extension). blend-modes.md lists those parity items as specified, unverified until VER produces the fixtures. A search of verification/ finds no AC or fixture that produces outputs recorded from the reference editor for these items; the only classic items are AC-VER-021.16 (read/write round trip) and sample asset files."
   severity: high
   subsystem: VER
-  required_resolution: "Add VER acceptance criteria and fixture definitions for the pixel editor 1.3.18 recorded outputs of AC-RAS-035.2, AC-RAS-035.3 and AC-RAS-025.1, with the fixture path, the recording procedure and the tolerance (exact), and map them to TEST-VER identifiers."
+  required_resolution: "Add VER acceptance criteria and fixture definitions for classic recorded outputs of AC-RAS-035.2, AC-RAS-035.3 and AC-RAS-025.1, with the fixture path, the recording procedure and the tolerance (exact), and map them to TEST-VER identifiers."
   raised_by: final-r7-ver
   status: resolved
   resolution_evidence: >-
-    verification/test-data.md: new REQ-VER-024 with AC-VER-024.1 (Addition, Subtract, Divide, AC-RAS-035.2), AC-VER-024.2 (opacity order, AC-RAS-035.3) and AC-VER-024.3 (palette chunk, AC-RAS-025.1 extension); fixture paths vectors/pixel-editor-1.3.18/*, recording procedure with pixel editor 1.3.18 batch mode, ThirdParty provenance with ThirdPartyAdmission review, tolerance exact; verification/tests.md TEST-VER-070; index.md section 20 REQ table. The recording run itself is outside specification text; until it is committed the RAS parity items stay specified, unverified (stated in REQ-VER-024).
+    verification/test-data.md: new REQ-VER-024 with AC-VER-024.1 (Addition, Subtract, Divide, AC-RAS-035.2), AC-VER-024.2 (opacity order, AC-RAS-035.3) and AC-VER-024.3 (palette chunk, AC-RAS-025.1 extension); fixture paths vectors/classic/*, recording procedure with the reference editor's batch mode, ThirdParty provenance with ThirdPartyAdmission review, tolerance exact; verification/tests.md TEST-VER-070; index.md section 20 REQ table. The recording run itself is outside specification text; until it is committed the RAS parity items stay specified, unverified (stated in REQ-VER-024).
   resolved_by: fixer-r7-ver
   reviewed_by: verify-r7-ver
 - id: DEF-VER-R7-526

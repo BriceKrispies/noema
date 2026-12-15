@@ -175,7 +175,7 @@
   - editor/pixel/classic/part-a.md
   - editor/pixel/index.md
   description: 'The required scope is ''custom brushes from selection'', and the parity matrix row ''Custom brush from selection'' has status specified. brushes.md section 4 defines cmd:brush.create_custom
-    only from a rectangle (rect: Rect2i, clipped to the cel), with no selection-mask input and no link to part B''s mask. No ADR records a narrowing to a rectangle. An pixel editor user selecting an irregular
+    only from a rectangle (rect: Rect2i, clipped to the cel), with no selection-mask input and no link to part B''s mask. No ADR records a narrowing to a rectangle. A user of the reference editor selecting an irregular
     region gets a rectangular brush, and the matrix claims parity.'
   severity: high
   subsystem: PXL
@@ -444,7 +444,7 @@
   - editor/pixel/tools/pencil-eraser-spray.md
   - editor/pixel/tools/stroke-model.md
   description: 'Spray has three undefined points. (a) Ticks are ''one per element of the centre path'' (integer cells), so the dot count depends on the number of centre cells and not on time or distance
-    as in pixel editor''s tick model; this is a silent decision that is not recorded in the matrix. (b) The disk centre cx, cy is not stated as an integer cell or the pixel centre (i + 0.5 under contracts.md
+    as in the classic tick model; this is a silent decision that is not recorded in the matrix. (b) The disk centre cx, cy is not stated as an integer cell or the pixel centre (i + 0.5 under contracts.md
     section 7.2), so the disk is offset by half a pixel for one reading. (c) ''Round is the default shape for the radius'' is a hedge: the radius rule for a Square brush is not decided. AC-PXL-007.1 also
     compares a continuous dot with the radius, but the dot is then reduced to a pixel.'
   severity: medium
@@ -464,7 +464,7 @@
   - editor/pixel/baseline.md
   - editor/pixel/classic/part-a.md
   description: The scope of symmetry is contradictory. colour.md section 3 stores symmetry inside each tool's ToolSettings, and symmetry-dynamics.md section 2.5 says it is session state, not undoable, returned
-    'per tool' by qry:tool.list. the pixel editor's symmetry is a single view option (the baseline cites View > Symmetry Options, S7). baseline.md section 2.1 lists 'whether symmetry settings are per sprite or
+    'per tool' by qry:tool.list. The reference editor's symmetry is a single view option (the baseline cites View > Symmetry Options, S7). baseline.md section 2.1 lists 'whether symmetry settings are per sprite or
     per session' as an open point to be recorded in the matrix, and the matrix has no row for it. Under the per-tool design, switching tools changes the mirror axes.
   severity: medium
   subsystem: PXL
@@ -582,12 +582,12 @@
   documents:
   - editor/pixel/baseline.md
   - editor/pixel/index.md
-  description: The version and date of the baseline rest on partial evidence. baseline.md section 1 gives v1.3.18 as 'stable' and a base release date of 23 July 2026; section 2 records that S1 (the blog
+  description: The version and date of the baseline rest on partial evidence. baseline.md section 1 gives the current release as 'stable' and a base release date of 23 July 2026; section 2 records that S1 (the blog
     announcement) was not fetched, that S14 is 'search result text only', and that S15 (the releases page) does not print a year. The year 2026 is therefore taken from an aggregator, and the release notes
-    that would show the drawing-tool changes of 1.3.18 and its point releases are not cited, so the claim that point releases 'change only crash fixes' is not checked.
+    that would show the drawing-tool changes of the current release and its point releases are not cited, so the claim that point releases 'change only crash fixes' is not checked.
   severity: medium
   subsystem: PXL
-  required_resolution: Fetch and cite the v1.3.18 release notes (or the changelog of the releases page) for the release date and the drawing-tool changes, record the primary source for each date, and mark
+  required_resolution: Fetch and cite the current release notes (or the changelog of the releases page) for the release date and the drawing-tool changes, record the primary source for each date, and mark
     any date that remains unconfirmed as unconfirmed in section 1.
   raised_by: review-r1-pxl-a
   status: resolved
@@ -624,7 +624,7 @@
   description: 'The parity matrix does not meet its own format (index.md, ''Parity-matrix format''). Status must be specified or deliberate-difference with an ADR, but rows read ''not offered: no documented
     feature'' (Symmetry: diagonal), ''out of scope: a UI setting'' (Stabilizer) and ''-'' with no REQ or cmd (Stabilizer, Symmetry diagonal, Hand, Zoom). Filled Rectangle cites ''S8 (second U press)'',
     but baseline S8 lists Rectangle U with no second press. Ellipse cites S2 (Shift+U) while navigation-picking.md section 6 calls the same key an Eidovra decision. Filled Ellipse and ''Colour mode conversion''
-    are marked deliberate-difference although the source is silent, and no difference from pixel editor is recorded. Custom brush from selection is marked specified although the spec implements a rectangle
+    are marked deliberate-difference although the source is silent, and no difference from the reference editor is recorded. Custom brush from selection is marked specified although the spec implements a rectangle
     (see DEF-PXL-R1-009).'
   severity: medium
   subsystem: PXL
@@ -792,7 +792,7 @@
   - editor/pixel/tools/fill-gradient-effects.md
   description: Some cross-references point to nothing. shapes.md cites 'section 1.2' for the constraint table, which does not exist (navigation-picking.md section 5.3 cites it too). navigation-picking.md
     section 4 rule 4 says the Stabilizer is mentioned by 'S6', but S6 (Dynamics) does not mention it in baseline.md. fill-gradient-effects.md section 1.1 is cited by FillInput but has no heading. Dynamic.gradient
-    (symmetry-dynamics.md section 3.1) shares a name with the Gradient tool and with the pixel editor term, which makes the references ambiguous.
+    (symmetry-dynamics.md section 3.1) shares a name with the Gradient tool and with the reference editor term, which makes the references ambiguous.
   severity: low
   subsystem: PXL
   required_resolution: Correct each reference to an existing heading, cite the correct source for the Stabilizer, and rename Dynamic.gradient to ink_alpha (or add a note that the two names are different).

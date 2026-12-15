@@ -155,7 +155,7 @@
   reviewed_by: verify-r3-impl
 - id: DEF-PXL-R3-970
   documents: [traceability/pixel-editor-tools.md, traceability/pixel-editor.md]
-  description: "The parity matrix omits command-line options that the pixel editor CLI page lists (https://www.pixel-editor.org/docs/cli/, fetched 2026-12-07) and that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method."
+  description: "The parity matrix omits command-line options that the reference editor CLI page lists (fetched 2026-12-07) and that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method."
   severity: high
   subsystem: PXL
   required_resolution: "Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-PXL identifier in part D, and add a gap entry for any option with no requirement."

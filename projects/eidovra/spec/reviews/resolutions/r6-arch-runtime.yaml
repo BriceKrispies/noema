@@ -6,7 +6,7 @@
   reviewed_by: confirm-r6-arch-runtime
 - id: DEF-ARCH-R5-465
   status: resolved
-  resolution_evidence: 'decisions/ADR-0146.md item 12: the Decision and Consequences of ADR-0483 that give a zero-duration .pixel-editor frame the header speed are superseded by rulings-r1 R6.4 and editor/pixel/formats/pxl-chunks.md section 4.1 rule 11 (1 ms with FrameDurationRaised, header speed never used). The GIF rule stands. Status note in ADR-0483: DEF-PXL-R6-315.'
+  resolution_evidence: 'decisions/ADR-0146.md item 12: the Decision and Consequences of ADR-0483 that give a zero-duration classic-format frame the header speed are superseded by rulings-r1 R6.4 and editor/pixel/formats/pxl-chunks.md section 4.1 rule 11 (1 ms with FrameDurationRaised, header speed never used). The GIF rule stands. Status note in ADR-0483: DEF-PXL-R6-315.'
   resolved_by: conv-r6-arch-runtime
   reviewed_by: confirm-r6-arch-runtime
 - id: DEF-ARCH-R1-005
@@ -100,7 +100,7 @@
   reviewed_by: ""
 - id: DEF-PXL-R6-315
   documents: [decisions/ADR-0483.md]
-  description: 'ADR-0483 Decision and Consequences still give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/pxl-chunks.md section 4.1 rule 11, but the record itself has no note.'
+  description: 'ADR-0483 Decision and Consequences still give a zero-duration classic-format frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/pxl-chunks.md section 4.1 rule 11, but the record itself has no note.'
   severity: low
   subsystem: PXL
   required_resolution: 'Add a Superseded in part by ADR-0146 item 12 note to ADR-0483 (or amend its Decision to the literal R6.4 rule).'
