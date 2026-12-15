@@ -48,6 +48,23 @@ kinds of property. `index-key-type` records open index signatures.
 When observation cannot call a definition because its translation was refused,
 the result includes the lowering rule's refusal name and source location.
 
+For a blind query trial, the author freezes the test project, questions and
+SHA-256 of an independently computed answer key before distributing a store.
+Give each analyst only the public questions, query CLI, their own copy of the
+store and the observed results for the specified runtime cases. Record each
+submission digest before opening the key. Keep fixture authors and analysts
+in separate sessions. A published fixture is available for regression testing.
+Use fresh source and questions for each held-out measurement.
+
+The `duel` and `holdout` fixtures in `plugins/typescript/adversarial/query`
+include compiler and Node oracles. From that directory, run
+`node duel/oracle.cjs "$TSLIB"` or `node holdout/oracle.cjs "$TSLIB"`.
+To score two submissions, run
+`python head_to_head.py duel --key-sha256 KEY --submission FIRST FIRST_SHA --submission SECOND SECOND_SHA`.
+Each exact typed answer scores one, each wrong answer deducts two, and an
+explicit unknown or refusal scores zero. The output reports both item-level
+results and the questions where only one analyst answered correctly.
+
 `set-constant` accepts a scalar JSON value for an explicit const or enum member
 initializer. `rename --file PATH --at LINE:COLUMN --name NAME` selects an identifier
 by its one-based UTF-16 position. The compiler identifies the binding and its
