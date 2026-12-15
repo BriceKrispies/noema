@@ -172,8 +172,8 @@ Validation (`err:tool.setting_out_of_range`, `err:tool.invalid_combination`), ap
 | `ToolState.show` | `ShowOptions` of `classic-gaps/view.md` §3.3: extras on, layer edges off, selection edges on, auto guides on, brush preview on, brush preview in the Preview window off |
 
 Every `ToolId` variant has its own `ToolSettings` with the values of the table above. The defaults for the
-Facts of the reference editor's documentation (Simple ink as the default ink) follow S3 in `baseline.md`. The other defaults are
-Eidovra decisions, recorded in the parity matrix. The default active tool `Pencil` is an Eidovra decision: the
+The default ink is Simple ink (`baseline.md`). The other defaults are
+Eidovra decisions, recorded in the classic-editing matrix. The default active tool `Pencil` is an Eidovra decision: the
 baseline documents no default tool (`baseline.md` §2.2).
 
 The defaults of the table, restated (`ToolState.active` `Pencil`, `previous` `None`, `symmetry` all toggles off, `drop` `SelectionDrop(Transparent, None, true)`, `show` the defaults of `classic-gaps/view.md` §3.3: `tool_state.default`, the initial value of `SessionState.tool`). A `ToolSettings` of tool `T` holds the defaults of every row; `tool_settings.initial` has one entry for every one of the 29 `ToolId` variants (`stroke-model.md` section 2), as section 3 states.

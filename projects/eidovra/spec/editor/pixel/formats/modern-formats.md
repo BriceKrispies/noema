@@ -13,11 +13,11 @@ Every rule below was checked against the reference editor's own source and relea
 | QOI | Load and save. RGB and RGBA only. Added in v1.3-rc1. | release notes 1.3-rc1; `src/app/file/qoi_format.cpp` |
 | WebP | Load and save, animated, lossless or lossy options, loop flag. Save refuses sides above 16,383. | release notes 1.3-rc3, 1.3-rc5, 1.3.9; `src/app/file/webp_format.cpp`, `webp_options.h` |
 | CSS | Save only (`onLoad` returns false). One `box-shadow` rule, one shadow per pixel. Options: pixel scale, variables, HTML file. Not in the release notes. | `src/app/file/css_format.cpp` |
-| SVG | Save only (`onLoad` returns false), so the reference editor has no SVG import. Option: pixel scale. Merges equal-colour pixels into rectangles (release notes). | reference editor source, SVG export (no address kept) |
-| FLI, FLC | Load and save, Indexed only, always writes an FLC header. | reference editor source, FLI format, and its FLIC encoder (no address kept) |
+| SVG | Save only (`onLoad` returns false), so the reference editor has no SVG import. Option: pixel scale. Merges equal-colour pixels into rectangles (release notes). | reference editor source, SVG export |
+| FLI, FLC | Load and save, Indexed only, always writes an FLC header. | reference editor source, FLI format, and its FLIC encoder |
 | Export for Twitter | A check box in File > Export As that changes GIF delays and the last PNG pixel; an "adjust size" button. | docs page `exporting`; `src/app/ui/export_file_window.cpp`, `file/gif_format.cpp`, `file/png_format.cpp` |
 
-SVG import is not a feature of the reference editor. The format table keeps SVG import as `err:sprite.format_unsupported` for that reason, and no longer as a deliberate difference (ADR-1229).
+SVG import is not offered. The format table keeps SVG import as `err:sprite.format_unsupported` (ADR-1229).
 
 ## 2. QOI
 
@@ -87,13 +87,13 @@ The encoder is a Noema definition set in the codec crate of the core (`formats/i
 
 ## 4. CSS (export only)
 
-CSS is written, never read: `err:sprite.format_unsupported` for an import (the reference editor's loader also refuses). The file is one `box-shadow` rule that draws the image, one shadow per pixel.
+CSS is written, never read: `err:sprite.format_unsupported` for an import. The file is one `box-shadow` rule that draws the image, one shadow per pixel.
 
-Options (`ExportOptions`, `formats/types.md` §2): `pixel_scale` `S` (default 1, `1..=10000`), `css_gutter` `G` (default 0, `0..=10000`; the reference editor's code supports a gutter but offers no control for it, so its value is always 0 there), `css_with_variables` (default false), `css_generate_html` (default false). Let `M = S + G`.
+Options (`ExportOptions`, `formats/types.md` §2): `pixel_scale` `S` (default 1, `1..=10000`), `css_gutter` `G` (default 0, `0..=10000`), `css_with_variables` (default false), `css_generate_html` (default false). Let `M = S + G`.
 
 The image is the composite of the selected frame in the sprite's own colour mode. A pixel is included when: RGBA or Grayscale, its alpha is above 0; Indexed, its index is not the transparent index `t`. Pixels are visited row by row from the top, left to right.
 
-Colour text `C`: an opaque colour is `#RRGGBB` in uppercase hexadecimal; any other is `rgba(R, G, B, A)` with `R`, `G`, `B` in decimal and `A` the alpha as `a / 255` rounded half to even to six decimal digits and written with exactly six digits after the decimal point (`0.501961`). Eidovra writes the valid value (decision, recorded in the ledger; a conformance run against the reference editor differs on translucent pixels only).
+Colour text `C`: an opaque colour is `#RRGGBB` in uppercase hexadecimal; any other is `rgba(R, G, B, A)` with `R`, `G`, `B` in decimal and `A` the alpha as `a / 255` rounded half to even to six decimal digits and written with exactly six digits after the decimal point (`0.501961`). Eidovra writes the valid value (decision, recorded in the ledger).
 
 Plain form (`css_with_variables` false), with `\t` a tab and `\n` a line feed:
 
@@ -148,13 +148,13 @@ Frame records (type `0xF1FA`): the first frame carries one colour chunk (type 4,
 
 ## 6. SVG export options and SVG import
 
-SVG import is not a feature of the reference editor (§1) and is not offered. `other-formats.md` §6 gains the following (ADR-1233). Option `pixel_scale` `S` (default 1, `1..=10000`) multiplies every coordinate, every size and the `width`, `height` and `viewBox` of the document. Equal-colour pixels are merged into rectangles by the greedy rule of the reference editor's SVG export: visiting pixels row by row, an unprocessed included pixel starts a rectangle that takes the longest run of unprocessed pixels of the same colour and alpha to its right, then grows downward row by row while the whole row segment is unprocessed and of that colour; the pixels covered are marked processed. The rectangle count limit of `other-formats.md` §6 (1,000,000, `err:sprite.export_size_limit`) counts rectangles.
+SVG import is not offered. `other-formats.md` §6 gains the following (ADR-1233). Option `pixel_scale` `S` (default 1, `1..=10000`) multiplies every coordinate, every size and the `width`, `height` and `viewBox` of the document. Equal-colour pixels are merged into rectangles by the greedy rule: visiting pixels row by row, an unprocessed included pixel starts a rectangle that takes the longest run of unprocessed pixels of the same colour and alpha to its right, then grows downward row by row while the whole row segment is unprocessed and of that colour; the pixels covered are marked processed. The rectangle count limit of `other-formats.md` §6 (1,000,000, `err:sprite.export_size_limit`) counts rectangles.
 
 ## 7. Export for Twitter
 
 Option `for_twitter` (default false), honoured for the formats `Png` and `Gif` (single images, sequences and split outputs); any other output with `for_twitter` true is `err:sprite.export_option_unsupported`. The option applies to those two formats only; the refusal makes the ignored case visible (decision). The option changes the output as follows, and nothing else.
 
-- GIF. After the rounding of `png-gif.md` §5.3 gives each frame's delay `cs`, every frame's delay becomes `max(2, cs)` centiseconds, and the last frame written (after direction) becomes `max(2, cs div 4)`, using its `cs` from §5.3. The reference editor's source states the reason: the last frame must be a quarter of its duration, and delays must be at least 2, for the Twitter GIF-to-video conversion. Frames whose written delay differs from `ms / 10` are listed in `ExportReport.duration_roundings`.
+- GIF. After the rounding of `png-gif.md` §5.3 gives each frame's delay `cs`, every frame's delay becomes `max(2, cs)` centiseconds, and the last frame written (after direction) becomes `max(2, cs div 4)`, using its `cs` from §5.3. The reason: the last frame must be a quarter of its duration, and delays must be at least 2, for the Twitter GIF-to-video conversion. Frames whose written delay differs from `ms / 10` are listed in `ExportReport.duration_roundings`.
 - PNG. The image passed to the PNG encoder (`export/raster-maps.md` §2.0) always has an alpha channel: an Indexed sprite is composited to `Rgba8` instead of `Indexed8`; RGBA and Grayscale are `Rgba8` and `GrayAlpha8` as usual. When every pixel of the image has alpha 255, the pixel at the bottom right (`x = w - 1`, `y = h - 1`) is written with alpha 254, so that the image is not treated as opaque and converted to a JPEG. Any image with a pixel of alpha below 255 is written unchanged.
 - Dialog size hint. Let `f` be the least integer from 1 to 10 for which `canvas_width * f >= 240` and `canvas_height * f >= 240`, or 10 when none is. When `for_twitter` is on and the export scale is below `f`, the dialog shows a button that sets the scale to `f` (`ScaleFactor { num: f, den: 1 }`); the button's label states `100 * f` percent.
 
@@ -464,7 +464,7 @@ evidence := [sampled(gen.RgbaOrGrayscaleSprite, 500), concrete].
 
 ### REQ-PXL-985 — SVG options
 
-- **Statement:** SVG export merges equal pixels into rectangles by the rule of §6 and honours `pixel_scale`; SVG import is refused because the reference editor has none.
+- **Statement:** SVG export merges equal pixels into rectangles by the rule of §6 and honours `pixel_scale`; SVG import is refused.
 - **Priority:** must
 
 #### AC-PXL-985.1 — Scale and merge
@@ -647,10 +647,10 @@ The values chosen are kept for the session per format (the remembered export opt
 
 ## 12. References
 
-- S-REL: reference editor release notes (no address kept) (fetched 2026-12-12; the QOI, WebP, SVG, `-noinapp` and power-of-two entries)
-- S-EXP: reference editor exporting documentation (no address kept) (fetched 2026-12-12; Export for Twitter is named, its effect is not described)
-- Reference editor source code, file format modules (no address kept) (read 2026-12-12; descriptions in this file are in the spec's own words)
-- Reference editor FLIC encoder (no address kept)
+- S-REL: reference editor release notes (fetched 2026-12-12; the QOI, WebP, SVG, `-noinapp` and power-of-two entries)
+- S-EXP: reference editor exporting documentation (fetched 2026-12-12; Export for Twitter is named, its effect is not described)
+- Reference editor source code, file format modules (read 2026-12-12; descriptions in this file are in the spec's own words)
+- Reference editor FLIC encoder
 - QOI specification 1.0, https://qoiformat.org/qoi-specification.pdf
 - WebP container and bitstreams, RFC 9649
 - FLIC format description, https://www.compuphase.com/flic.htm

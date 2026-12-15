@@ -201,6 +201,6 @@ commands cannot disagree.
   predicate used, so no external algorithm is adopted.
 - Flood fill: scanline flood fill as defined by RAS (`fill-and-masks.md`, consumed).
 - Snapping and the exact degeneracy test of §2.3 use only integer arithmetic after the snap (ADR-0480).
-- Reference editor documentation, selection tools and magic wand (no address kept) (the page confirms
+- Reference editor documentation, selection tools and magic wand (the page confirms
   the marquee and modifier keys; it does not describe the wand's tolerance or the lasso and ellipse algorithms, which are
   decided here).

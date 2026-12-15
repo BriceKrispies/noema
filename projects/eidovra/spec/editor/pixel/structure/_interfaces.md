@@ -97,7 +97,7 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 9. **Shared sprite-tag test.** `TEST-PXL-531` compares `qry:frame.playback_at` with the ANI clip made from the same tag (AC-PXL-531.2). The clip side is
    ANI's test, which must exist for the same generated tags. **Open, ANI:** DEF-ANI-R2-433.
 10. **Sprite-tag playback owner.** Resolved by ADR-0488: the played sequence of a tag with a repeat count is ANI's table (`animation/drivers.md` §5.1), and the
-    repeat count is the reference editor's pass count. The `PlaybackState` type is ANI's (rulings-r1 R8). The ADR-0463 status and the ADR-0466 amendment are
+    repeat count is the pass count. The `PlaybackState` type is ANI's (rulings-r1 R8). The ADR-0463 status and the ADR-0466 amendment are
     recorded in the decision files by their owner: **Open, PXL:** DEF-PXL-R3-342 (ADR-0463 and ADR-0466 files).
 11. **Receipts.** Resolved in this part (rulings-r1 R2.12): `cmd:frame.play`, `cmd:frame.stop` and `cmd:frame.seek` return `FrameReceipt` with `playback`, and
     `cmd:layer.delete` returns `LayerReceipt` with `removed` and `removed_cels`. `LayerDeleteReceipt` is no longer defined. ARCH's `CommandReceipt` has one

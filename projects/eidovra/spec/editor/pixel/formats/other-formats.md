@@ -18,10 +18,10 @@ and CSS entries were not corroborated by the pages read on 2026-12-07; The refer
 | PCX | yes | yes | provisional |
 | ICO | yes | yes | provisional |
 | FLI, FLC | yes | yes (`modern-formats.md` §5) | provisional |
-| SVG | no (the reference editor has no SVG import) | yes | provisional |
-| QOI | yes | yes (`modern-formats.md` §2) | verified against the reference editor's source |
-| WebP | yes | yes (`modern-formats.md` §3) | verified against the reference editor's source |
-| CSS | no (the reference editor has no CSS import) | yes (`modern-formats.md` §4) | verified against the reference editor's source |
+| SVG | no | yes | provisional |
+| QOI | yes | yes (`modern-formats.md` §2) | verified |
+| WebP | yes | yes (`modern-formats.md` §3) | verified |
+| CSS | no | yes (`modern-formats.md` §4) | verified |
 
 **Provisional gate.** A provisional row is implemented and tested against this file, and it is
 confirmed or removed by one verification: the comparison with a running install of the reference editor
@@ -182,7 +182,7 @@ document, with the fixed structure below.
 - More than 1,000,000 rects: `err:sprite.export_size_limit`.
 - The `width`, `height` and `viewBox` of the document are the canvas size times `pixel_scale`.
 
-SVG import is not offered because the reference editor has none (verified in its source, `modern-formats.md` §1; ADR-1229). The pixel scale and the rectangle merge are `modern-formats.md` §6 (ADR-1233); the run structure above applies at `pixel_scale` 1 only as the special case of the merge rule that visits a row of one-pixel-high rectangles, and the structure, attribute order and numeric forms of this section stay.
+SVG import is not offered (`modern-formats.md` §1; ADR-1229). The pixel scale and the rectangle merge are `modern-formats.md` §6 (ADR-1233); the run structure above applies at `pixel_scale` 1 only as the special case of the merge rule that visits a row of one-pixel-high rectangles, and the structure, attribute order and numeric forms of this section stay.
 
 ## 7. Errors
 
@@ -577,11 +577,11 @@ JPEG quality 1..=100. Flattening background alpha 255 only for formats without a
 
 ## 12. References
 
-- S-SAVE: reference editor save documentation (no address kept) (fetched 2026-12-07; names PNG, GIF and its own format only)
-- S-EXP: reference editor exporting documentation (no address kept) (fetched 2026-12-07)
+- S-SAVE: reference editor save documentation (fetched 2026-12-07; names PNG, GIF and its own format only)
+- S-EXP: reference editor exporting documentation (fetched 2026-12-07)
 - S-FLIC: Autodesk Animator FLIC format description, https://www.compuphase.com/flic.htm (fetched 2026-12-07; magic values, speed units, chunk types, palette depths)
-- Third-party format list, reference editor documentation mirror (no address kept) (not authoritative; used only for the candidate list of §1)
-- Format list, encyclopaedia entry for the reference editor (no address kept) (candidate list only)
+- Third-party format list, reference editor documentation mirror (not authoritative; used only for the candidate list of §1)
+- Format list, encyclopaedia entry for the reference editor (candidate list only)
 - BMP: Microsoft Windows bitmap structures (BITMAPINFOHEADER, BITMAPV4HEADER, BITMAPV5HEADER)
 - TGA: Truevision TGA File Format Specification, version 2.0
 - ICO: Microsoft icon file format (directory and PNG payload rules)
