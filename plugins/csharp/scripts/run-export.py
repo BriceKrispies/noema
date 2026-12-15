@@ -69,7 +69,7 @@ def check(label, res):
     print(label, "outcome:", res.get("outcome"), "exit:", res.get("exitCode"), "limits:", res.get("limits"))
     if res.get("outcome") != "ran" or res.get("exitCode") != 0:
         for o in res.get("outputs") or []:
-            if o["path"].endswith("build.log"):
+            if o["path"].endswith(("build.log", ".err")):
                 print("build log (tail):")
                 print(open(o["blob"], encoding="utf-8", errors="replace").read()[-4000:])
         print("stdout:", (res.get("stdout") or "")[-3000:])
@@ -120,17 +120,23 @@ def main():
     shutil.copyfile(fo["blob"], fixture_out)
     print("wrote", fixture_out, fo["sha256"], fo["size"])
 
-    # 2c. the Depot solution (NM-20): five projects, one of them .NET Framework 4.8, to OUT-depot.nsem
+    # 2c. the Depot solution (NM-20): six projects, two on .NET Framework 4.8 (one a non-SDK web project with
+    # packages.config), to OUT-depot.nsem; it too must export to the same bytes twice
     dinputs = source_inputs([DEPOT])
     for p in published:
         dinputs[p] = {"blob": blobs[p]["sha256"]}
-    (dexp,) = session([run_request(2, "tool.dotnet-csharp-export",
-                                   ["out/exporter/NoemaCsExport.dll", DEPOT + "/Quarry.Depot.slnx", "out/depot.nsem"], dinputs)])
-    check("depot export", dexp)
-    do = [x for x in dexp["outputs"] if x["path"].endswith("depot.nsem")][0]
+    dshas = []
+    for run in (1, 2):
+        (dexp,) = session([run_request(2, "tool.dotnet-csharp-export",
+                                       ["out/exporter/NoemaCsExport.dll", DEPOT + "/Quarry.Depot.slnx", "out/depot.nsem"], dinputs)])
+        check(f"depot export (run {run})", dexp)
+        do = [x for x in dexp["outputs"] if x["path"].endswith("depot.nsem")][0]
+        dshas.append(do["sha256"])
+    if dshas[0] != dshas[1]:
+        sys.exit(f"exporting the Depot twice gave different bytes: {dshas[0]} {dshas[1]}")
     depot_out = out.replace(".nsem", "-depot.nsem")
     shutil.copyfile(do["blob"], depot_out)
-    print("wrote", depot_out, do["sha256"], do["size"])
+    print("wrote", depot_out, do["sha256"], do["size"], "(identical in both runs)")
 
     # 3. the agreements (WG-6542): each cases file runs in the built program (its name picks the function or the
     # library models); the outputs come back as a blob and are copied next to the cases

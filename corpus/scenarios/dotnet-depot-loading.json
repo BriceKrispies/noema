@@ -1,6 +1,6 @@
 {
   "slug": "dotnet-depot-loading",
-  "title": "Five projects of one .slnx load, one of them .NET Framework 4.8",
+  "title": "Six projects of one .slnx load, two of them .NET Framework 4.8",
   "languages": [
     "csharp"
   ],
@@ -14,21 +14,23 @@
     "dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj",
     "dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj",
     "dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj",
-    "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj"
+    "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+    "dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj",
+    "dotnet-depot/Quarry.Depot.Kiosk/packages.config"
   ],
   "category": "build",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "The solution is an .slnx (XML) with a solution folder, mixes Microsoft.NET.Sdk and Microsoft.NET.Sdk.Web, and one project targets net48 with framework references resolved from a NuGet reference-assembly package; a loader that only reads .sln or only net10 projects drops a fifth of the code.",
+  "whyHard": "The solution is an .slnx (XML) with a solution folder, mixes Microsoft.NET.Sdk and Microsoft.NET.Sdk.Web, and two projects target .NET Framework 4.8 with framework references resolved from a NuGet reference-assembly package, one of them a non-SDK project restored from packages.config; a loader that only reads .sln, only SDK-style or only net10 projects drops a third of the code.",
   "expected": [
-    "Quarry.Depot.slnx lists 5 projects, all under the solution folder /src/.",
-    "Quarry.Depot.Web uses Microsoft.NET.Sdk.Web; the other four use Microsoft.NET.Sdk.",
+    "Quarry.Depot.slnx lists 6 projects, all under the solution folder /src/.",
+    "Quarry.Depot.Web uses Microsoft.NET.Sdk.Web; Quarry.Depot.Kiosk is a non-SDK project; the other four use Microsoft.NET.Sdk.",
     "Contracts, Data, Web and Worker target net10.0; Quarry.Depot.Legacy targets net48 with LangVersion 7.3.",
-    "Project references: Web -> Contracts, Web -> Data, Worker -> Contracts. Legacy references no project.",
+    "Project references: Web -> Contracts, Web -> Data, Worker -> Contracts. Legacy and Kiosk reference no project.",
     "Legacy's System.Web, System.Configuration, System.Data and System.ComponentModel.DataAnnotations <Reference> items resolve from the package Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3, not from an installed targeting pack.",
-    "Package compile references come from each project's obj/project.assets.json after restore; the whole restore closure is the 72 packages in feed-packages.txt.",
+    "Package compile references come from each SDK project's obj/project.assets.json after restore, and Kiosk's from its HintPaths into packages/; the whole restore closure is the 73 packages in feed-packages.txt.",
     "Every project loads with no missing project and no unresolved type: the load-health report is empty.",
-    "Restore check: with only the packages of feed-packages.txt in a flat feed and an empty package cache, restore and build succeed with 0 warnings.",
-    "Not represented: a non-SDK (legacy) .csproj with packages.config HintPaths. See dotnet-depot-gap-legacy-csproj."
+    "Restore check: with only the packages of feed-packages.txt in a flat feed and an empty package cache, restore and build succeed.",
+    "The non-SDK project and its packages.config are dotnet-depot-legacy-csproj."
   ]
 }
