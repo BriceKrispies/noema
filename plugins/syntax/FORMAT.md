@@ -27,6 +27,7 @@ record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 | `markdown` | markdown | md markdown | tree-sitter-md 0.3.2 (block grammar) |
 | `sql` | sql | sql | tree-sitter-sequel 0.3.13 |
 | `bash` | shell | sh bash | tree-sitter-bash 0.25.1 |
+| `xml` | xml | xml csproj vbproj fsproj props targets config slnx nuspec resx | tree-sitter-xml 0.7.0, LANGUAGE_XML |
 
 All use tree-sitter 0.25.2 (each grammar reaches it through `tree-sitter-language`, see `grammars.json`).
 

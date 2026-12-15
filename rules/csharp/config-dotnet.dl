@@ -1,0 +1,72 @@
+% exports: config_file
+% languages: json xml csharp
+% task: NM-26
+% .NET configuration, as role bindings of rules/common/setting.dl: which files hold settings and how their keys are
+% written, and which members read a key. Members are named by the suffix of their id (`:` and the documentation id), so
+% the assembly that ships them does not matter. Keys join sections with `:`, the configuration key convention of the
+% hosting libraries; an appSettings key is taken as written. Keys compare exactly, although the libraries ignore case.
+
+% --- files
+
+% appsettings.json and appsettings.<Environment>.json: every scalar, its key the JSON path joined with `:`
+config_tree(F, ":") :- file(F), ends_with(F, ".json"), contains(F, "/appsettings"), !contains(F, "/obj/"),
+  !contains(F, "/bin/").
+config_tree(F, ":") :- file(F), ends_with(F, ".json"), starts_with(F, "appsettings").
+
+% App.config and Web.config: appSettings and connectionStrings entries
+xml_config(F) :- file(F), ends_with(F, "/App.config").
+xml_config(F) :- file(F), ends_with(F, "/app.config").
+xml_config(F) :- file(F), ends_with(F, "/Web.config").
+xml_config(F) :- file(F), ends_with(F, "/web.config").
+config_pair(F, "configuration/appSettings/add", "key", "value", "") :- xml_config(F).
+config_pair(F, "configuration/connectionStrings/add", "name", "connectionString", "ConnectionStrings:") :- xml_config(F).
+
+% each configuration file the roles above take in, at its document element or root object
+config_file(F, "tree", N) :- config_tree(F, _), node(D, "document", F, _, _), child(D, 0, N).
+config_file(F, "xml", N) :- xml_config(F), xml_root(N, F).
+
+section_sep(":").
+
+% sections the hosting libraries read themselves
+framework_reads("Logging:").
+framework_reads("AllowedHosts").
+framework_reads("Kestrel:").
+
+% --- readers
+
+% IConfiguration and its implementations: config["Section:Key"]
+key_member(":P:Microsoft.Extensions.Configuration.IConfiguration.Item(System.String)", "key", "", "").
+key_member(":P:Microsoft.Extensions.Configuration.IConfigurationRoot.Item(System.String)", "key", "", "").
+key_member(":P:Microsoft.Extensions.Configuration.IConfigurationSection.Item(System.String)", "key", "", "").
+key_member(":P:Microsoft.Extensions.Configuration.ConfigurationManager.Item(System.String)", "key", "", "").
+key_member(":P:Microsoft.Extensions.Configuration.ConfigurationRoot.Item(System.String)", "key", "", "").
+key_member(":P:Microsoft.Extensions.Configuration.ConfigurationSection.Item(System.String)", "key", "", "").
+% GetValue<T>, GetValue(Type), GetConnectionString
+key_member(":M:Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue``1(Microsoft.Extensions.Configuration.IConfiguration,System.String)", "key", "", "").
+key_member(":M:Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue``1(Microsoft.Extensions.Configuration.IConfiguration,System.String,``0)", "key", "", "").
+key_member(":M:Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue(Microsoft.Extensions.Configuration.IConfiguration,System.Type,System.String)", "key", "", "").
+key_member(":M:Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue(Microsoft.Extensions.Configuration.IConfiguration,System.Type,System.String,System.Object)", "key", "", "").
+key_member(":M:Microsoft.Extensions.Configuration.ConfigurationExtensions.GetConnectionString(Microsoft.Extensions.Configuration.IConfiguration,System.String)", "name", "", "ConnectionStrings:").
+% an EF6 context constructed with "name=X" reads connection string X
+key_member(":M:System.Data.Entity.DbContext.#ctor(System.String)", "nameOrConnectionString", "name=", "ConnectionStrings:").
+
+% ConfigurationManager.AppSettings["k"], .AppSettings.Get("k"), .ConnectionStrings["n"]
+key_source(":P:System.Collections.Specialized.NameValueCollection.Item(System.String)", "name",
+  ":P:System.Configuration.ConfigurationManager.AppSettings", "").
+key_source(":M:System.Collections.Specialized.NameValueCollection.Get(System.String)", "name",
+  ":P:System.Configuration.ConfigurationManager.AppSettings", "").
+key_source(":P:System.Configuration.ConnectionStringSettingsCollection.Item(System.String)", "name",
+  ":P:System.Configuration.ConfigurationManager.ConnectionStrings", "ConnectionStrings:").
+
+% GetSection("Section")
+section_member(":M:Microsoft.Extensions.Configuration.IConfiguration.GetSection(System.String)", "key").
+
+% options bound to a section: services.Configure<T>(section), section.Get<T>(), section.Bind(instance)
+binds_type(":M:Microsoft.Extensions.DependencyInjection.OptionsConfigurationServiceCollectionExtensions.Configure``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,Microsoft.Extensions.Configuration.IConfiguration)", "type_arg", "config").
+binds_type(":M:Microsoft.Extensions.Configuration.ConfigurationBinder.Get``1(Microsoft.Extensions.Configuration.IConfiguration)", "type_arg", "").
+binds_type(":M:Microsoft.Extensions.Configuration.ConfigurationBinder.Bind(Microsoft.Extensions.Configuration.IConfiguration,System.Object)", "value", "instance").
+
+% the receiver of an indexer, a member access call and an extension method call in its reduced form
+receiver_expr(S, R) :- node(S, "element_access_expression", _, _, _), child(S, 0, R).
+receiver_expr(S, R) :- node(S, "invocation_expression", _, _, _), child(S, 0, M),
+  node(M, "member_access_expression", _, _, _), child(M, 0, R).

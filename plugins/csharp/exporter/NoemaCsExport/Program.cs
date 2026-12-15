@@ -595,6 +595,16 @@ namespace NoemaCsExport
             Count("load.mode." + lp.Mode);
             sb.Append("loaded\t").Append(Hex(Anchors.Of(lp.File))).Append('\t').Append(Hex(lp.Tfm)).Append('\t').Append(lp.Mode)
               .Append('\t').Append(lp.Restore).Append('\t').Append(lp.Build).Append('\n');
+            // what the restore resolved, keyed by the project file: obj/ is not in layer 1, so the rules cannot read it
+            var projAnchor = Hex(Anchors.Of(lp.File));
+            foreach (var (type, lib) in ManifestDone.Add(lp.File) ? Loader.AssetsLibraries(lp.Assets) : new List<(string, string)>())
+            {
+                var slash = lib.LastIndexOf('/');
+                if (slash <= 0) continue;
+                Count("row.manifest");
+                sb.Append("row\tmanifest\t").Append(projAnchor).Append("\t0\t0\t").Append(projAnchor).Append('\t')
+                  .Append(Hex("restore." + type + ":" + lib.Substring(0, slash))).Append('\t').Append(Hex(lib.Substring(slash + 1))).Append('\n');
+            }
             foreach (var (file, state, gens, detail) in analyzers)
             {
                 Count("analyzer." + state);

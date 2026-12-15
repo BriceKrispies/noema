@@ -65,19 +65,27 @@ def problems (recs : List Rec) : List String :=
 def srcFiles (recs : List Rec) : Std.HashSet String :=
   recs.foldl (fun s r => if r.tag == "file" && r.toks.getD 3 "" == "src" then s.insert (unhex (r.toks.getD 0 "")) else s) {}
 
+/-- The project files the export loaded (`loaded` records). -/
+def projectFiles (recs : List Rec) : Std.HashSet String :=
+  recs.foldl (fun s r => if r.tag == "loaded" then s.insert (unhex (r.toks.getD 0 "")) else s) {}
+
 /-- The fact lines of the rows (`prefix_` is the projects' directory in the repository), and the number of rows left out
-because their file is not a source file of the repository. -/
+because their file is not a source file of the repository. A `manifest` row is keyed by its project file (NM-26), whose
+`File` column is a path in the repository as well. -/
 def lines (recs : List Rec) (prefix_ : String) : Array String × Nat := Id.run do
   let src := srcFiles recs
+  let projs := projectFiles recs
   let mut out : Array String := #[]
   let mut skipped := 0
   for r in recs do
     match ofRec r with
     | none => pure ()
     | some row =>
-      if !src.contains row.file then skipped := skipped + 1
+      let isManifest := row.rel == "manifest" && projs.contains row.file
+      if !src.contains row.file && !isManifest then skipped := skipped + 1
       else
         let path := prefix_ ++ "/" ++ row.file
+        let row := if isManifest then { row with cols := row.cols.modifyHead (prefix_ ++ "/" ++ ·) } else row
         let site := s!"b{row.lo}-{row.hi}"
         if row.rel == "unknown" then
           match row.cols with
@@ -87,6 +95,11 @@ def lines (recs : List Rec) (prefix_ : String) : Array String × Nat := Id.run d
         else
           out := out.push ("\t".intercalate (["row", row.rel] ++ row.cols.map escape ++ [escape path, site]))
   return (out, skipped)
+
+-- a manifest row of a loaded project is written, its `File` prefixed; a row of a file the export did not read is not
+#guard (lines [⟨"loaded", ["612e637370726f6a"]⟩, ⟨"row", ["manifest", "612e637370726f6a", "0", "0", "612e637370726f6a", "6b", "31"]⟩,
+  ⟨"row", ["manifest", "622e637370726f6a", "0", "0", "622e637370726f6a", "6b", "31"]⟩] "d").1 ==
+  #["row\tmanifest\td/a.csproj\tk\t1\td/a.csproj\tb0-0"]
 
 /-- Rows per relation, in name order. -/
 def counts (recs : List Rec) : List (String × Nat) :=
