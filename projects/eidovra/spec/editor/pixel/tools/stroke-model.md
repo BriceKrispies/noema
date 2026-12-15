@@ -480,7 +480,7 @@ layer (`draw.ink_template`, `draw.eraser_src`). On a transparent layer, at `a8 =
 sets the alpha to 0 and canonicalises the colour, which is the Eraser rule of `pencil-eraser-spray.md` §3 at full strength; on
 the Background layer the Simple ink paints the background colour (`pencil-eraser-spray.md` §3.1). The Eraser reads neither
 `colour` nor `ink`.
-An Eraser on a sprite that is not RGBA is refused with `err:draw.not_supported` (`draw.eraser_mode_ok`, row 22 of the decision table): this is the first-slice gate, the same code as every other combination outside the slice, and not a rule of the Eraser, which erases in every colour mode as pixel editor does (`pencil-eraser-spray.md` §3; ADR-1643 item 10). [checks: AC-PXL-006.13, AC-PXL-006.4] Every other tool, ink, brush, option and the
+An Eraser on a sprite that is not RGBA is refused with `err:draw.not_supported` (`draw.eraser_mode_ok`, row 22 of the decision table): this is the first-slice gate, the same code as every other combination outside the slice, and not a rule of the Eraser, which erases in every colour mode (`pencil-eraser-spray.md` §3; ADR-1643 item 10). [checks: AC-PXL-006.13, AC-PXL-006.4] Every other tool, ink, brush, option and the
 override target is `unreachable("draw.slice.<what>")` (ledger WG-6781-C, "Remaining"). The stamp of a 1-pixel round brush is the centre cell alone (`brushes.md` §3.1 with
 `d = 1` gives the mask `{(0, 0)}`), so each centre element of §4 step 6 is one ink application at that cell, in path order
 (step 8). Filled shapes are the cells of `shapes.md` §4, one ink application each, and they skip step 8. The outline of an

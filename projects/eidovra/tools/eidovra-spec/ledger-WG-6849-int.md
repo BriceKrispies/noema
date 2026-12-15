@@ -127,7 +127,7 @@ Each row states whether the choice is hard to reverse (saved bytes, a public id 
 |---|---|---|---|---|
 | P1 | Raw WGSL in shader nodes (gen-2) | (a) none; (b) validated subset; (c) native only | (a) (taken) | hard |
 | P2 | Fluid and particle coupling with the sandbox solver and terrain (gen-7) | (a) none in version 1; (b) one-way; (c) two-way | (a) (taken) | reversible |
-| P3 | What `.pixel-editor` export does with effects, masks, clones, smart objects, vector and text layers (edit Q2) | (a) flatten and report loss; (b) extension chunk | (a) (taken) | reversible |
+| P3 | What `.classic-sprite` export does with effects, masks, clones, smart objects, vector and text layers (edit Q2) | (a) flatten and report loss; (b) extension chunk | (a) (taken) | reversible |
 | P4 | Text layer fonts (edit Q3) | (a) bundled and embedded TrueType; (b) also system fonts | (a) (taken) | hard |
 | P5 | Linked smart objects: locators and who reads files (edit Q4, ADR-1356) | (a) project-relative and https, read by the boundary adapter; (b) any path | (a) (taken) | hard |
 | P6 | Console palette data bundled in the spec (edit Q7) | (a) bundled with a source note per value; (b) user files | (a); the owner verifies the values | reversible |
