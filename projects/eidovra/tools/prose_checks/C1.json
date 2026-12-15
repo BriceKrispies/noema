@@ -794,7 +794,7 @@
   "claim_no": 6,
   "source_file": "spec/editor/pixel/classic-gaps/file-commands.md",
   "source_line": 59,
-  "source_text": "(the reference page says only that the dialog remembers the latest options)",
+  "source_text": "The record is session state and is lost at the end of the session.",
   "type": "unchecked",
   "evaluator": "pending-runner",
   "target_file": "",
@@ -1051,7 +1051,7 @@
   "claim_no": 2,
   "source_file": "spec/editor/pixel/classic-gaps/file-commands.md",
   "source_line": 132,
-  "source_text": "This differs from the reference editor, which asks per document and stops at the first Cancel:",
+  "source_text": "Eidovra's modal of `frontend/application-shell/documents-and-fullscreen.md` §3.5 lists the dirty documents once, in tab order",
   "type": "unchecked",
   "evaluator": "pending-runner",
   "target_file": "",
@@ -1854,7 +1854,7 @@
   "anchor": "",
   "must_contain": [
    "- **Status:** accepted",
-   "gradient dithering is not offered",
+   "Gradient dithering was recorded as not offered",
    "`ToolSettings.gradient_dither`"
   ],
   "must_not_contain": [],
