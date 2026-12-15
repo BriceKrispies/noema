@@ -42,7 +42,7 @@ The twenty sections of `spec/README.md` are covered as follows. Each item names 
 16. **Platform considerations.** All commands are platform-independent and deterministic (contracts §10). Browser and native differ only at the boundary (PLAT).
 17. **Security considerations.** Payloads are untrusted agent input. Every numeric field is range-checked before use; text fields are bounded in bytes; no field names a path or a process. Commands need the capabilities of SEC (`_interfaces.md`).
 18. **Interaction behaviour.** Summarised in `../timeline/behaviour.md`; the layout belongs to UI.
-19. **Testing requirements.** Each file lists its TEST-PXL identifiers with `Verifies` fields. The structure invariants are tested over 10,000 generated sprites (TEST-PXL-400). Under ADR-0015 these property tests are agreement checks: the emitted Rust of this directory and Noema's reference machine run the same generated command sequences, and the results must be equal; the Rust-level test harness is a regression check of the emitted code. The acceptance criteria themselves do not change. File-format facts are compared with committed pixel editor fixtures (TEST-PXL-578, `../classic/part-c.md` §3).
+19. **Testing requirements.** Each file lists its TEST-PXL identifiers with `Verifies` fields. The structure invariants are tested over 10,000 generated sprites (TEST-PXL-400). Under ADR-0015 these property tests are agreement checks: the emitted Rust of this directory and Noema's reference machine run the same generated command sequences, and the results must be equal; the Rust-level test harness is a regression check of the emitted code. The acceptance criteria themselves do not change.
 20. **Acceptance criteria.** Each REQ in the files carries its AC blocks. The requirement index is generated into `traceability/requirements-index.md`.
 
 ## Decisions
@@ -65,8 +65,6 @@ and part D as jobs or effects.
 
 Verified on 2026-12-07 unless stated.
 
-- pixel editor file format specification, layer flags, layer types, blend codes, cel types and z-index note, tag directions and repeat,
-  slice flags, tileset flags and tile masks: https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (fetched).
 - pixel editor Layers documentation: https://www.pixel-editor.org/docs/layers/ (fetched; the move, copy and group pages it links were not readable).
 - pixel editor Timeline documentation: https://www.pixel-editor.org/docs/timeline/ (fetched; linked pages not readable).
 - pixel editor Tags documentation: https://www.pixel-editor.org/docs/tags/ (fetched).

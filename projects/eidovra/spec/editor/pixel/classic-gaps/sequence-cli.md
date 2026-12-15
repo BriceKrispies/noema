@@ -2,7 +2,7 @@
 
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-817 to REQ-PXL-820 and TEST-PXL-817 to TEST-PXL-820. Decisions: ADR-1154.
 Commands are in the `sprite` namespace (contracts §9.1). File bytes reach the core only as staged blobs (`ContentHash`) placed by a boundary, as for `cmd:sprite.import`
-(`formats/pxl-chunks.md` §8).
+(`formats/commands.md`).
 
 Sources, fetched 2026-12-07: the pixel editor Open page (https://www.pixel-editor.org/docs/open/) says that a numbered series (frame0.png, frame1.png and onward) loads as one animation: choose File > Open,
 select frame0.png, and answer Yes to the dialog that appears. The page gives no naming rule and does not describe the dialog text. The pixel editor CLI page (https://www.pixel-editor.org/docs/cli/)
@@ -120,7 +120,7 @@ later file must have the same width, height, colour mode and (Indexed) palette; 
 duration of `cmd:sprite.create`), with a cel at (0, 0) holding that file's pixels. The sprite is named from the prefix of the picked file with trailing `_`, `-` and space removed
 (the stem when that is empty). `err:sprite.sequence_not_consecutive` is returned when the names do not equal the rule of §2.
 
-Rows 4 and 5 of the table of §3 read the files in order. Row 4 holds for a file that the PNG import of `formats/png-gif.md` §2 refuses (its codes are `err:sprite.format_png_invalid`, §2.4 there). Row 5 holds for a file whose staged blob is absent from the store (`err:sprite.import_source_missing`, as row 1 of `cmd:sprite.import` in `formats/pxl-chunks.md` §4.1). The command creates the document, and the transition appends its one history entry, as `cmd:sprite.import` does (ADR-1171, decision D1); a refusal creates none.
+Rows 4 and 5 of the table of §3 read the files in order. Row 4 holds for a file that the PNG import of `formats/png-gif.md` §2 refuses (its codes are `err:sprite.format_png_invalid`, §2.4 there). Row 5 holds for a file whose staged blob is absent from the store (`err:sprite.import_source_missing`, as row 1 of `cmd:sprite.import` in `formats/commands.md`). The command creates the document, and the transition appends its one history entry, as `cmd:sprite.import` does (ADR-1171, decision D1); a refusal creates none.
 
 ## 4. Confirmation and batch behaviour (REQ-PXL-819)
 

@@ -650,7 +650,7 @@ the four rows of the table below are its four variants), `r` its repeat (`Tag::r
 
 - Loop mode (ADR-0661): repeat `0` gives `LoopMode::Loop` with duration `Σ` durations of `S` (one cycle). Repeat `r >= 1`
   gives `LoopMode::Once` with duration `Σ` durations of the played sequence `S`, for all four directions.
-- The sequence of the pass counts follows the PXL file specification of the Tags chunk (`references.md` §3): repeat 1
+- The sequence of the pass counts follows the pixel editor's tag repeat behaviour (`references.md` §3): repeat 1
   plays a ping-pong in one direction only, and repeat 2 plays one direction and then the reverse.
 - The sequence `S` has at most `MAX_KEYS_PER_CHANNEL` (65,536) entries; a longer expansion is refused with
   `err:key.limit_exceeded`.

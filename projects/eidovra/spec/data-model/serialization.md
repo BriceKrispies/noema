@@ -356,22 +356,21 @@ exactly nine bytes, and the canonical encoding of every `Layer` carries all nine
 | Position | Field | Notes |
 |---|---|---|
 | 0 | `visible` | |
-| 1 | `locked` | inverse of the file's Editable bit |
-| 2 | `movement_locked` | the file's lock-movement bit (`formats/pxl-chunks.md` §3) |
+| 1 | `locked` | the layer cannot be edited |
+| 2 | `movement_locked` | the layer's cels cannot be moved |
 | 3 | `background` | |
 | 4 | `reference` | |
 | 5 | `prefer_linked_cels` | |
 | 6 | `continuous` | |
 | 7 | `collapsed` | |
-| 8 | `derived` | not a file bit: the derived layer of PXL `selection/derived-layers.md` §2; it is stored so that the model round trips |
+| 8 | `derived` | the derived layer of PXL `selection/derived-layers.md` §2 |
 
 - **Default for old data.** The schema 1.0 rules contain all nine fields from the first release, so a binary object of schema 1.0
   never lacks one. A sprite that a migration (PER) reads from a schema without `movement_locked` or without `derived` gets `false` for the missing
   field; the migration writes the current encoding. In JSON (§6) an object of `LayerFlags` in which `movement_locked` or `derived` is
   absent decodes with `false`; this default applies only to these two fields, every other missing field is an error, and
   unknown fields remain an error.
-- **Round trip.** `decode(encode(layer)) == layer` for every combination of the nine flags, and importing an `.pixel-editor` file and
-  exporting it keeps `movement_locked` (AC-PXL-601.4); `derived` is never written to a file.
+- **Round trip.** `decode(encode(layer)) == layer` for every combination of the nine flags.
 
 ## 4. Object envelope and content hashes
 

@@ -5,9 +5,7 @@ and the rules that keep tags consistent with frame commands. The type `Tag`, `Ta
 `types.md` §9.
 
 Sources: the pixel editor Tags documentation (`https://www.pixel-editor.org/docs/tags/`): a tag marks an animation inside
-a sprite; created from a selected frame range (New Tag, F2); direction Forward, Reverse and Ping-pong. The pixel editor
-file format specification gives the direction codes 0 Forward, 1 Reverse, 2 Ping-pong, 3 Ping-pong Reverse and the repeat
-WORD with 0 meaning unspecified (`https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`). The documentation
+a sprite; created from a selected frame range (New Tag, F2); direction Forward, Reverse and Ping-pong. The repeat count is a `u16` with 0 meaning unbounded. The documentation
 page does not describe ping-pong reverse, repeat, colour or user data; their rules below are decisions (ADR-0463).
 
 **Limits table.**
@@ -49,9 +47,8 @@ The played sequence of a tag is decided by its repeat count as ADR-0488 states; 
 - `repeat = r` with `r >= 1`: playback plays the sequence `S_r` of `drivers.md` §5.1 once, then stops on its last entry (`timeline/playback.md` §3.3).
   For `Forward` and `Reverse` that is the cycle `r` times. For `PingPong` and `PingPongReverse` it is the cycle `floor(r / 2)` times, followed by one
   pass in one direction when `r` is odd: repeat 1 plays one direction only, and repeat 2 plays one direction and then the reverse (the pixel editor
-  file specification, `animation/references.md` §3).
-- An export of the tag writes exactly the frames that playback plays, so the exported sequence is `S_r`, or one cycle for `repeat = 0`. A file format
-  that stores the repeat count (part D) writes the same value `r`.
+  behaviour, `animation/references.md` §3).
+- An export of the tag writes exactly the frames that playback plays, so the exported sequence is `S_r`, or one cycle for `repeat = 0`. An export that records the repeat count writes the same value `r`.
 
 Playback is defined in `timeline/playback.md`. The repeat count does not change the frames of the tag or the content of any cel.
 

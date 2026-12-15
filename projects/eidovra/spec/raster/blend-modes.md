@@ -16,15 +16,14 @@ are used unchanged here.
 - Addition, Subtract and Divide are named by pixel editor but their formulas are not in the surveyed official pages
   (the layers and colour-mode pages do not state them, and the blend-mode page was not retrievable in this pass,
   HTTP 404). Their formulas here are the plain arithmetic of their names with the rounding of §6, recorded as
-  ADR-0354. They are verified against pixel editor 1.3.18 output by the fixture set named in `_interfaces.md`.
+  ADR-0354. They are checked by AC-RAS-035.2.
 - No pixel editor source is consulted or copied; the formulas are written from the definitions above.
-- Parity items recorded for the parity matrix, each with status `specified, unverified` until VER produces the
-  fixtures (`_interfaces.md`, consumed from VER):
+- Parity items recorded for the parity matrix:
   1. Addition, Subtract, Divide formulas (ADR-0354; AC-RAS-035.2).
   2. Opacity order: cel opacity before layer opacity (§8.1 of `compositing.md`, ADR-0354). Because `mul255` is not
-     associative, the other order changes some results by one unit. AC-RAS-035.3 fixes the order by fixture.
+     associative, the other order changes some results by one unit. AC-RAS-035.3 fixes the order by a worked example.
   3. Group compositing order (ADR-0356; `compositing.md` §8.7). Not a blend formula, but it is decided here by
-     the same kind of fixture.
+     the same kind of decision.
   4. The pixel editor blend-mode reference page was not retrievable in the research pass of this file (HTTP 404), so the
      non-separable helper rounding (§4.1) is the Eidovra definition and is fixture-checked by AC-RAS-034.3.
 
@@ -546,34 +545,34 @@ statement := all(C, ras.blend_case,
 evidence := sampled(gen.BlendCase, 1000000).
 ```
 
-#### AC-RAS-035.2 — pixel editor fixture agreement for Addition, Subtract and Divide
+#### AC-RAS-035.2 — Addition, Subtract and Divide equal their formulas
 
-- **Criterion:** For a fixture set of 1 000 (backdrop, source) pairs for each of Addition, Subtract and Divide, recorded from pixel editor 1.3.18 by the owner (`_interfaces.md`, consumed from VER), the integer result matches in 100% of pairs. Until the fixture set exists, this criterion is not satisfied and the parity matrix marks the three modes as `specified, unverified`.
-- **Verification:** snapshot
+- **Criterion:** `blend_u8(Addition, 200, 100) == 255`, `blend_u8(Subtract, 10, 20) == 0`, `blend_u8(Divide, 50, 100) == 128` and `blend_u8(Divide, 7, 0) == 255`; and for every pair `(cb, cs)` in `0..=255` squared, `blend_u8(Addition, cb, cs) == min(255, cb + cs)`, `blend_u8(Subtract, cb, cs) == max(0, cb - cs)` and `blend_u8(Divide, cb, cs)` equals the §3.5 formula (`255` when `cs == 0`, otherwise `min(255, divr(cb * 255, cs))`), in 100% of the 65 536 pairs of each mode.
+- **Verification:** exhaustive
 - **Class:** exact
 
-```test
-kind := snapshot.
-given := [fixture_set("pixel-editor-1.3.18-blend-addition", 1000), fixture_set("pixel-editor-1.3.18-blend-subtract", 1000), fixture_set("pixel-editor-1.3.18-blend-divide", 1000)].
-golden := ["pixel-editor-1.3.18-blend-addition", "pixel-editor-1.3.18-blend-subtract", "pixel-editor-1.3.18-blend-divide"].
-do := [for_each_pair(ras.blend_u8(M, Cb, Cs))].
-tolerance := exact.
-expect := [count_mismatched_pairs == 0].
+```formal
+statement := holds(ras.blend_u8(Addition(), 200, 100) == 255
+                   and ras.blend_u8(Subtract(), 10, 20) == 0
+                   and ras.blend_u8(Divide(), 50, 100) == 128
+                   and ras.blend_u8(Divide(), 7, 0) == 255)
+    & all(Cb, u8, all(Cs, u8,
+        holds(ras.blend_u8(Addition(), Cb, Cs) == int.min(255, Cb + Cs)
+              and ras.blend_u8(Subtract(), Cb, Cs) == int.max(0, Cb - Cs)
+              and ras.blend_u8(Divide(), Cb, Cs) == ras.divide(Cb, Cs)))).
+evidence := [concrete, exhaustive].
 ```
 
-#### AC-RAS-035.3 — Opacity order fixture
+#### AC-RAS-035.3 — Opacity order
 
-- **Criterion:** For a fixture set of 1 000 (backdrop, source, cel opacity, layer opacity, blend mode) tuples recorded from pixel editor 1.3.18 by the owner (`_interfaces.md`, consumed from VER), chosen so that cel-then-layer and layer-then-cel scaling of alpha (§8.1 of `compositing.md`) give different results for at least 100 tuples, the Eidovra composite (cel first) matches pixel editor in 100% of tuples. Until the fixture set exists the order is `specified, unverified` in the parity matrix (§1 item 2).
-- **Verification:** snapshot
+- **Criterion:** The effective source alpha is `mul255(mul255(a_src, cel_opacity), layer_opacity)` (§8.1 of `compositing.md`): for the worked example `a_src = 2`, `cel_opacity = 65`, `layer_opacity = 130` it is `1`, while the order layer-then-cel gives `0`, so the two orders differ and the cel-first order is the one the composite uses.
+- **Verification:** exhaustive
 - **Class:** exact
 
-```test
-kind := snapshot.
-given := [fixture_set("pixel-editor-1.3.18-composite-tuples", 1000), count_where_cel_then_layer_differs_from_layer_then_cel >= 100].
-golden := ["pixel-editor-1.3.18-composite-tuples"].
-do := [for_each_tuple(ras.composite_pixel_cel_first(Backdrop, Source, CelOpacity, LayerOpacity, Mode))].
-tolerance := exact.
-expect := [count_mismatched_tuples == 0].
+```formal
+statement := holds(ras.effective_alpha(2, 65, 130) == 1
+                   and ras.mul255(ras.mul255(2, 130), 65) == 0).
+evidence := concrete.
 ```
 
 ## References

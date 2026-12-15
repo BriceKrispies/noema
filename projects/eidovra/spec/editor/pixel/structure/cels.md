@@ -4,9 +4,7 @@ Owner: PXL (part C). Defines `cmd:cel.*` and `qry:cel.*`, the cel properties and
 rule, linked cels, and the rules that create cels from frame and layer commands. The types `Cel`,
 `CelContent`, `Position` and the derived `CelIndex` are in `types.md` §6 and §7.
 
-Sources: the pixel editor file format specification (cel types: raw image, linked, compressed image,
-compressed tilemap; z-index note: "render order sorts by layer index plus z-index, then by z-index on ties")
-`https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`. The pixel editor Layers page for the
+Sources: the pixel editor z-index rule ("render order sorts by layer index plus z-index, then by z-index on ties"). The pixel editor Layers page for the
 linked-cel "Prefer linked cels" and "Continuous" options (`https://www.pixel-editor.org/docs/layers/`). The Move and
 Copy cel pages were linked from the timeline documentation and were not readable on 2026-12-07; decisions that
 depend on them are marked **decision**.
@@ -43,7 +41,7 @@ The accessors of the decision tables of this file are the maps of the sprite val
 |---|---|---|---|
 | `position` | `Position` (`i32` x, y) | each in `-65536..=65536`; the cel's bounds must be within `i32` arithmetic (checked in `i64`) | `(0, 0)` |
 | `opacity` | `u8` | `0..=255`; RAS `CompositeParams.cel_opacity` | 255 |
-| `z_index` | `i16` | `-32768..=32767` (the file format's SHORT) | 0 |
+| `z_index` | `i16` | `-32768..=32767` (`i16`) | 0 |
 | `user_data` | `UserData` | `types.md` §10 | empty |
 
 Cel bounds are `RasterRect { x: position.x, y: position.y, w, h }` where `w, h` are the content size (for images, the
@@ -137,8 +135,8 @@ ADR-0458 records the rule. For one flatten of one frame:
 3. Composite the cels of `S` in ascending lexicographic order of `key`. Cels of a group are composited into the group's buffer
    by the same rule within the group's own list, and the group buffer is one entry of its parent list at the group's index.
 
-For a sprite without groups, `S` is the whole layer list and the rule is the file format's rule (sort by layer index plus z-index, then by
-z-index on ties). The group extension is decision ADR-0458 because the file format note does not state how groups participate.
+For a sprite without groups, `S` is the whole layer list and the rule is the pixel editor rule (sort by layer index plus z-index, then by
+z-index on ties). The group extension is decision ADR-0458 because that rule does not state how groups participate.
 
 **Example.** Layers A(index 0), B(index 1), C(index 2); cel of A has z = 2. Keys: A = (2, 2, 0), B = (1, 0, 1), C = (2, 0, 2). Ascending
 order: B (1), then A and C tie on 2 with z 2 and 0: C (2,0,2) before A (2,2,0). Composite order: B, C, A.

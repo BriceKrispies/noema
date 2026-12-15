@@ -5,7 +5,7 @@ interact with cels and tags. The type `Frame` is in `types.md` §4.
 
 Sources: the pixel editor Timeline and Animation documentation pages (`https://www.pixel-editor.org/docs/timeline/`,
 New Frame is Alt+N; the frame move and copy pages are linked from it and were not readable on 2026-12-07).
-Duration is in milliseconds with a WORD range in the file format (`https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`).
+Duration is in milliseconds, in the range 1..=65535 (ADR-0483).
 
 **Limits table.**
 
@@ -29,7 +29,7 @@ of the sprite value S, and `sprite_of(State, Document, Sprite)` is that value.
 
 ## 2. Duration
 
-- `Frame.duration_ms` is a `u32` (contracts §7.1, `types.md` §4), valid range 1..=65535 milliseconds (the file format's WORD). Zero and
+- `Frame.duration_ms` is a `u32` (contracts §7.1, `types.md` §4), valid range 1..=65535 milliseconds (`u16` range). Zero and
   values above 65535 are refused with `err:frame.invalid_duration`. Zero is refused, because a zero-duration frame has no
   playback meaning (decision recorded in ADR-0462; ADR-0483 records that the model never holds zero). Rulings-r1 R6.4 fixes the import side: the file import of part D stores a zero-duration frame as 1 ms and
   emits a diagnostic, so no zero value ever reaches this model.
@@ -839,6 +839,6 @@ pub struct FrameInfo {
 
 | Quantity | Limit | Error |
 |---|---|---|
-| Frames per sprite | 65535 (file format WORD) | `err:frame.limit_exceeded` |
+| Frames per sprite | 65535 (`u16` range) | `err:frame.limit_exceeded` |
 | Frames per `frame.create` or `frame.duplicate` | 256 | `err:frame.invalid_count` |
 | Cels per sprite | 1,000,000 (`cels.md` §11) | `err:cel.limit_exceeded` |

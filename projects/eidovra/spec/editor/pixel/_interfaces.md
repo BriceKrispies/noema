@@ -68,7 +68,6 @@ coordinator. ADR-0471 and ADR-0472 are part A's records (R2.8 and tool state).
 | Part C | `Sprite.palette` and the sprite colour mode | Palette and mode of the target for conversions and palette-index checks |
 | Part D | `shortcuts/index.md` lines 169, 177, 178, 190, 226, 227 | These lines conflict with `navigation-picking.md` §5 and §6 (Pencil with Shift, Ctrl+Shift angle snap, Alt as a shape-rotate modifier, Space during a shape drag, Ctrl with Move to `layer.select_under_cursor`, Ctrl on Eyedropper and Zoom). Part D must cite §5 and §6 and correct them (DEF-PXL-R1-012) |
 | Part D | Shortcut configuration (`keymap` data) | Storage of the default key table of `navigation-picking.md` §6, including `Shift+C` for Slice |
-| Part D | File format of brush libraries (`.pxl` brush chunks) | Serialisation of `Brush` and `BrushBody` |
 
 ## Provides
 

@@ -90,7 +90,7 @@ menu.items(State, I) :=
 | `ui:menu.file.open` | Open… | `cmd:project.open` (file pick) | `Mod+O` (browser `Mod+Alt+O`) | `always` | — | Opens a project file or folder. |
 | `ui:menu.file.open_recent` | Open recent | submenu | — | `always` | — | Recently opened projects, most recent first, and the Reopen Closed File row below them. |
 | `ui:menu.file.reopen_closed` | Reopen Closed File | `cmd:sprite.reopen_closed { document: None }` | `Mod+Shift+T` (browser: not bound) | `closed_documents_available` | — | Reopens the newest retained closed document in a new tab (REQ-PXL-800, REQ-PXL-801). Last row of the Open recent submenu; disabled while `qry:sprite.closed_documents` is empty. On the web the row is the only surface, because `Mod+Shift+T` belongs to the browser (menus-predicates.md §4.2). |
-| `ui:menu.file.import_sprite` | Import sprite… | `cmd:sprite.import` (file pick) | — | `project_open` | — | Imports an pixel editor-compatible sprite file. |
+| `ui:menu.file.import_sprite` | Import sprite… | `cmd:sprite.import` (file pick) | — | `project_open` | — | Imports a sprite from an image file. |
 | `ui:menu.file.import_palette` | Import palette… | `cmd:palette.import` (file pick) | — | `project_open` | — | Imports a palette file. |
 | `ui:menu.file.import_project` | Import project… | `cmd:project.import { source, mode }` (file pick of `FilePurpose::ProjectFile`; `mode` form field `ImportMode::KeepIds` or `ImportMode::Copy`, default `Copy`) | — | `always` | — | Imports a stored project as a new project (persistence/commands-project-document.md). `KeepIds` is refused by PER when a source id is open in the session. SCN-06 step 12. |
 | `ui:menu.file.sep_2` | — | — | — | — | — | Separator. |

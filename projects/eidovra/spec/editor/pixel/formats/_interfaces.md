@@ -16,7 +16,6 @@ Part D's identifiers, by file:
 
 | File | REQ and TEST |
 |---|---|
-| `formats/pxl-chunks-requirements.md` | REQ-PXL-600..619 |
 | `formats/png-gif.md` | REQ-PXL-620..630 |
 | `formats/other-formats.md` | REQ-PXL-640..649 |
 | `formats/modern-formats.md` | REQ-PXL-980..986, 989, 990 (WG-6836) |
@@ -29,7 +28,7 @@ Part D's identifiers, by file:
 | `classic/part-d-preferences.md` | REQ-PXL-727 |
 | `classic/part-d-session.md` §3, §4 | REQ-PXL-740..749 (documents), 760..773 (undo) |
 
-REQ-PXL-630 is defined by `formats/png-gif.md`. The numbers 631 to 639, 675 to 679, 694 to 699, 709 to 719, 728 to 739 and 750 to 759 are unassigned and carry no requirement.
+REQ-PXL-630 is defined by `formats/png-gif.md`. The numbers 600 to 619, 631 to 639, 675 to 679, 694 to 699, 709 to 719, 728 to 739 and 750 to 759 are unassigned and carry no requirement.
 
 ## Consumes
 
@@ -49,11 +48,11 @@ Each row names the owner of an identifier and what part D needs from it. A name 
 | PER | `history.undo`, `history.redo`, `UndoStack`, `Revision`, `Branch`, dirty tracking, `AffectedRefs` per entry | `classic/part-d-session.md` §3, §4 |
 | PER | `err:document.too_many_open`, `err:document.unsaved_changes`, `err:project.not_found`, `err:document.limit_exceeded` | Refusals used in the session and import commands |
 | RAS | `RasterRect`, `PixelBuffer`, `Rgba8`, `PixelValue`, `Palette`, `ColorMode`, `BlendMode` (19 variants, `raster/compositing.md`), `PaletteFormat` (`raster/palette-formats.md`), `nearest_index`, `composite`, dithering (`raster/dithering.md`), `round_half_even` (`contracts.md` §10.7) | Pixel model, flattening, sheet composition, palette and dithering options |
-| PART C (PXL) | `Sprite`, `Frame`, `Layer`, `Cel`, `Tag`, `Slice`, `Tileset`, `Tilemap`, `ExternalRef`, `UserData`, `PropertyValue` (`structure/types.md`) | The model the codecs read and write (`formats/pxl-chunks.md` §3) |
+| PART C (PXL) | `Sprite`, `Frame`, `Layer`, `Cel`, `Tag`, `Slice`, `Tileset`, `Tilemap`, `UserData`, `PropertyValue` (`structure/types.md`) | The model the codecs read and write |
 | PART C (PXL) | `cmd:grid.set`, `cmd:sprite.resize_canvas`, `cmd:frame.seek`, `cmd:frame.create`, `cmd:frame.delete` | Defined by part C; the default chords of `shortcuts/index.md` §5 use them |
 | PART C and UI (PXL) | `cmd:layer.create` (`structure/layers.md`); `cmd:viewport.set_zoom` with step `In`, `Out` or `Actual`, `cmd:viewport.fit`, `cmd:viewport.set_overlay` with overlay `Grid` and `Visibility::Toggle` (`frontend/viewport/commands.md`) | Defined by their owners. Default chords of `shortcuts/index.md` §5 use them (ruling R7.1 names the MCP form; the view commands are the UI viewport's, not a `view` namespace) |
 | PART C (PXL) | `Tileset` (`tilemaps/tilesets.md` §2), tilemap layers (`structure/layers.md`); the tileset export is defined by part D (`sheets/index.md` §3.4); `--split-grid` | Referenced by CLI rows of `classic/part-d.md` §3.2 |
-| PART B (PXL) | `type:MaskState` and its `saved` slots (`editor/pixel/selection/state.md`), `cmd:mask.save`, `cmd:mask.load`, `cmd:mask.select_rect`, `cmd:mask.select_all`, `cmd:mask.deselect`, `cmd:clipboard.cut`, `cmd:clipboard.copy`, `cmd:clipboard.paste` (no position gives the clipboard origin; there is no separate paste-in-place command) | Legacy mask conversion (`formats/pxl-chunks.md` §3, chunk `0x2016`), default keys (`shortcuts/index.md` §5). Palette commands are RAS's and are not used by this part. A clear-selection command is not in part B: raised as DEF-PXL-R2-461 |
+| PART B (PXL) | `type:MaskState` and its `saved` slots (`editor/pixel/selection/state.md`), `cmd:mask.save`, `cmd:mask.load`, `cmd:mask.select_rect`, `cmd:mask.select_all`, `cmd:mask.deselect`, `cmd:clipboard.cut`, `cmd:clipboard.copy`, `cmd:clipboard.paste` (no position gives the clipboard origin; there is no separate paste-in-place command) | Default keys (`shortcuts/index.md` §5). Palette commands are RAS's and are not used by this part. A clear-selection command is not in part B: raised as DEF-PXL-R2-461 |
 | PART A (PXL) | `ToolId`, `cmd:tool.select`, `cmd:brush.create_custom`, `navigation-picking.md` §6 default keys | Tool shortcuts and the brush shortcut |
 | PART A (PXL) | `cmd:image.convert_mode` (`editor/pixel/color-image/convert-replace.md`) | `--color-mode`, and the conversion that GIF and PCX export require (`png-gif.md` §5.1) |
 | UI | `Preferences`, `prefs` commands: `cmd:prefs.set`, `cmd:prefs.keymap_bind` (unbinding is `chord: None`), `cmd:prefs.reset` with scope `keymap` (`frontend/application-shell/commands-queries.md`) | Preference storage and keymap editing. `keymap_unbind` and `keymap_reset` are requested (contract issue 2). |
@@ -66,7 +65,7 @@ Each row names the owner of an identifier and what part D needs from it. A name 
 | MCP | Generated tool names from commands (ADR-0010): `sprite.import`, `sprite.export_file`, `sheet.export`, `sheet.plan`, `sheet.import`, `history.*`, `document.*` | Agent surface |
 | SEC | Capabilities for `cmd:sprite.export_file` and `cmd:sheet.export` (writes outside the project) | Permission to write files |
 | DS | `ThemeTokens` fonts | Preferences `theme.font` and `theme.mini_font` (`classic/part-d-preferences.md` §1.12) |
-| VER | Golden corpus: 50 `.pixel-editor` files, 20 reference sprites with sheet outputs, 20 FLI/FLC files, the QOI, WebP and CSS reference outputs of pixel editor 1.3.18 (`modern-formats.md` AC-PXL-983.1), 200-file hash set, reference pixel editor v1.3.18 install | `pxl-chunks-requirements.md` AC-PXL-616.1, `sheets/requirements.md` AC-PXL-669.1, `other-formats.md` AC-PXL-647.1, provisional gate (`other-formats.md` §1, row PD-FMT-02) |
+| VER | Golden corpus: 20 reference sprites with sheet outputs, 20 FLI/FLC files, the QOI, WebP and CSS reference outputs (`modern-formats.md` AC-PXL-983.1), 200-file hash set | `sheets/requirements.md` AC-PXL-669.1, `other-formats.md` AC-PXL-647.1, provisional gate (`other-formats.md` §1, row PD-FMT-02) |
 
 ## Provides
 
@@ -74,8 +73,7 @@ Each row names the owner of an identifier and what part D needs from it. A name 
 |---|---|---|
 | ARCH | `cmd:sprite.import`, `qry:sprite.probe`, `qry:sprite.encode`, `cmd:sprite.export_file`, `cmd:sheet.export`, `qry:sheet.plan`, `cmd:sheet.import` | Command and query definitions (`Command::Sprite(...)`, `Command::Sheet(...)`) |
 | PXL (`OpenDocuments`, `DocumentTab`), ARCH, PER (`UndoClass`, `AffectedRefs`) | Session types (`classic/part-d-session.md` §3.1, §4.1, §4.2) |
-| PER | `ImportOptions`, `ExportOptions`, `FormatId`, `ImportReport`, `ExportReport`, `PxlFormatWarning`, `DroppedOnExport`, `ColourProfileRecord`, `ExternalRef`, `ExternalKind`, `DurationRounding` (`formats/types.md`) | Format types for the open and save flows |
-| PER | Chunk and layout rules of `formats/pxl-chunks.md` §3 | Native file mapping |
+| PER | `ImportOptions`, `ExportOptions`, `FormatId`, `ImportReport`, `ExportReport`, `PxlFormatWarning`, `DurationRounding` (`formats/types.md`) | Format types for the open and save flows |
 | UI | `Keymap`, `KeymapEntry`, `KeymapUnbind`, `KeymapArgs`, `DragValueSetup`, `DragDirection`, default table (`shortcuts/index.md` §1.1, §5). `Chord`, `Modifiers`, `KeyCode`, `KeyBinding`, `KeymapContext` are kept by UI (`frontend/application-shell/types.md` §3) and consumed here | Keymap data and default bindings |
 | UI | `SpriteSheetOptions`, `SheetLayout`, `JsonFormat`, `SheetPlan`, `SheetCell`, `SheetOutput`, `GridImport`, `SheetExportRequest`, `SheetSource`, `SheetImportRequest` | Export dialog, preview, sheet import |
 | UI, MCP, AUTO | `ExportOptions`, `AnimationDirection`, `ScaleFactor`, filename tokens (`sheets/index.md` §6) | Export dialogs, tools, CLI |
@@ -94,15 +92,13 @@ Each item is the outcome of a principal ruling (`architecture/rulings-r1.md`) or
    and the keymap data. `prefs` commands and the three `prefs` codes are UI's. Requested from UI (raised as
    DEF-UI-R2-460): `cmd:prefs.keymap_bind` lists `err:keymap.unsupported_key` in its Errors. Unbinding is its `chord: None` form and reset is `cmd:prefs.reset` with scope `keymap` (both in UI's file), so no further `prefs` command is requested.
 3. **Identifier partition (ruling R6.3).** Accepted: REQ-PXL and TEST-PXL 600–799 are part D's. Parts A to C use 001–599.
-4. **ADR range (ruling R6.3).** ADR-0490..0499 are accepted and cited. The decisions of this part are
+4. **ADR range (ruling R6.3).** ADR-0491..0499 are accepted and cited. The decisions of this part are
    ADR-0481 (`--noinapp`, PD-CLI-03; superseded by ADR-1231), ADR-0482 (keyboard rows without an official default, PD-KEY-03), ADR-0483 (zero frame
    duration on import, ruling R6.4), ADR-0485 (export scale is an exact rational, ADR-0016). The single export-options type and its honour rule
    (`formats/types.md` §2.1, DEF-PXL-R1-607) need no new decision and take no ADR number. Sheet packing belongs to EXP under ADR-0760 (ruling R6.1).
    The sheet export path is ADR-0760 and the sheet metadata key set is ADR-0757, owned by EXP.
-5. **Brush library file format.** Part A's `_interfaces.md` lists "File format of brush libraries (`.pxl`
-   brush chunks)" as a consume from part D. The fetched pixel editor file specification defines no brush chunk, so
-   part D provides none. Brush libraries are stored in the native project format (PER). Requested: part A
-   removes the consume.
+5. **Brush library file format.** Brush libraries are stored in the native project format (PER); part D provides no
+   separate brush-library file format. Requested: part A removes the consume of a brush-library file format.
 6. **Official default-key table.** `shortcuts/index.md` §5 holds the table; rows from verified sources
    (S-KEYS, S-DRAW) and owner-stated chords are marked as such, and the rest are Eidovra decisions. Requested: VER
    verifies the decision rows against a running pixel editor v1.3.18 install.
@@ -110,10 +106,9 @@ Each item is the outcome of a principal ruling (`architecture/rulings-r1.md`) or
    from third-party sources, as provisional (QOI, WebP and CSS are no longer in this list: ADR-1229 specifies them, `modern-formats.md`). Requested: VER confirms or removes each row (PD-FMT-02).
 8. **Frame duration (ruling R6.4).** `Frame.duration_ms` is `u32` with range `1..=65535` ms in part C's model
    (`structure/types.md` §4, `structure/frames.md` §2). Import of a zero duration, from a frame, a GIF delay or a sheet
-   data entry, stores 1 ms and adds a diagnostic (`formats/types.md` §6, `pxl-chunks.md` §4.1 rule 11, `png-gif.md`
-   §4.3). The legacy header speed is not used for durations (ADR-0483).
-   Requested from part C also: `Slice.colour` is `Rgba8` with default `(0, 0, 255, 255)`; `Layer` and `Cel` carry the
-   `eidovra.` reserved keys of `formats/pxl-chunks.md` §3.3.
+   data entry, stores 1 ms and adds a diagnostic (`formats/types.md` §5, `png-gif.md`
+   §4.3). A legacy header speed is not used for durations (ADR-0483).
+   Requested from part C also: `Slice.colour` is `Rgba8` with default `(0, 0, 255, 255)`.
 9. **Lossless round trip is model-level.** Requested from the sprite-model owner: none beyond 8.
 10. **Sheet render and export path (ruling R6.1, R2.6).** `sheets/index.md` §3 no longer uses a `JobKind` of its own.
     `cmd:sheet.export` builds an `ExportTarget::Atlas` and calls `cmd:export.compile` and `cmd:export.write` (EXP).

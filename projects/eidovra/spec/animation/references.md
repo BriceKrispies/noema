@@ -63,19 +63,18 @@ present in the effective tree at the time of the command; a missing node is `err
 
 Each entry lists what was verified and the normative text that depends on it.
 
-### 3.1 pixel editor tag directions and repeat (PXL file format)
+### 3.1 pixel editor tag directions and repeat
 
-- Source: pixel editor file specification, Tags chunk `0x2018`, `https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`
-  (fetched 2026-12-07).
-- Verified: the loop direction byte has four values: `0` Forward, `1` Reverse, `2` Ping-pong, `3` Ping-pong Reverse. The repeat
-  field is a WORD: `0` means no count (loops indefinitely in the UI, plays once on export, ping-pong plays once in each
+- Source: pixel editor user documentation, `https://www.pixel-editor.org/docs/tags/` (fetched 2026-12-07), and Eidovra's rule where it is silent.
+- Rule: a tag has four loop directions: Forward, Reverse, Ping-pong, Ping-pong Reverse. The repeat
+  count: `0` means no count (loops indefinitely in the UI, plays once on export, ping-pong plays once in each
   direction); `1` plays once (ping-pong plays one direction only); `2` plays twice (ping-pong plays one direction then the
-  reverse); `N` plays N times. Frame duration is a WORD in milliseconds.
+  reverse); `N` plays N times. Frame duration is in milliseconds.
 - Used by: drivers.md §5.1 (repeat table), `Tag::repeat` (PXL). The expansion of ping-pong into forward and reverse passes
   is ANI's rule and is stated in drivers.md §5.1.
-- Note: the user documentation page `https://www.pixel-editor.org/docs/tags/` (fetched 2026-12-07) lists three animation directions
-  (Forward, Reverse, Ping-pong) and does not describe the repeat count. The file specification is therefore the authority for
-  the fourth direction and the repeat semantics.
+- Note: the user documentation page lists three animation directions
+  (Forward, Reverse, Ping-pong) and does not describe the repeat count. The fourth direction and the repeat semantics are
+  Eidovra's rule (ADR-0661).
 
 ### 3.2 glTF 2.0 animation interpolation
 

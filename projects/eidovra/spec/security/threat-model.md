@@ -52,7 +52,7 @@ which this model subsumes). Every mitigation names the requirement that makes it
 | TH-05 | An agent grants itself rights or opens a broader agent | L3 | Agents never grant or apply profiles; `agent.open` is bounded by the opener (G8); no agent grant at Host scope (G9) | REQ-SEC-005 |
 | TH-06 | An agent uses human-only effects (file picker, external open, clipboard read) | L3 | `host.user` is refused for agents and bridges at the effect gate, and CLI and SDK runs hold no `host.user` (ADR-1017) | REQ-SEC-007 |
 | TH-07 | An agent or a file escapes its root (export or import traversal, links, device names, hard links) | L3, L5 | Containment functions; no link following; reserved names refused; linked files refused for reading | REQ-SEC-015, REQ-SEC-016, REQ-SEC-017 |
-| TH-08 | Decompression or pixel bomb in PNG, GIF, PXL | L5 | Bounds before allocation; decoded output budget; fuel; no archive input in version 1 (ADR-1020) | REQ-SEC-018, REQ-SEC-019, REQ-SEC-020, REQ-SEC-022 |
+| TH-08 | Decompression or pixel bomb in PNG, GIF | L5 | Bounds before allocation; decoded output budget; fuel; no archive input in version 1 (ADR-1020) | REQ-SEC-018, REQ-SEC-019, REQ-SEC-020, REQ-SEC-022 |
 | TH-09 | A file runs code through the synthesis language | L5 | Pure data language; loaded data is never a command; no file references | REQ-SEC-024 |
 | TH-10 | Parser crash or memory corruption from crafted input | L5, L3 | Fuzzing, no unsafe in parsers, total parsers, panics as internal errors | REQ-SEC-023, REQ-SEC-030 |
 | TH-11 | Replay of an old bridge frame or pairing | L4, L6 | Consumed tokens; `seq` rule; stale command id rule (ARCH) | REQ-SEC-013, REQ-SEC-014 |

@@ -375,12 +375,12 @@ The set of rules is closed and grows only by a decision of this specification; a
 pub struct PaletteContribution {
     pub id: ContentId,
     pub name: SmolStr,                     // 1 to 64 bytes
-    pub format: PaletteFormat,             // Gpl, JascPal, Act, Hex, PxlPalette (raster/palette-formats.md §6)
+    pub format: PaletteFormat,             // Gpl, JascPal, Act, Hex (raster/palette-formats.md §6)
     pub bytes: Vec<u8>,                    // at most PaletteFileLimits::MAX_FILE_BYTES
 }
 ```
 
-A palette is valid when the parser of `palette-formats.md` for `format` accepts `bytes` (`palette.parse` is `Ok`), the entry count is within `limit.palette_max_entries` and the name is in bounds. The pixel editor page lists no format; the five formats the importer reads are the accepted set (decision), and a `.png` palette is accepted as `format` by decoding it to the colour list of `palette-formats.md` §8.6 before storing.
+A palette is valid when the parser of `palette-formats.md` for `format` accepts `bytes` (`palette.parse` is `Ok`), the entry count is within `limit.palette_max_entries` and the name is in bounds. The pixel editor page lists no format; the four formats the importer reads are the accepted set (decision), and a `.png` palette is accepted as `format` by decoding it to the colour list of `palette-formats.md` §8.6 before storing.
 
 ## 5. Dithering matrices and key sets (data)
 
@@ -447,7 +447,7 @@ A conflict is `err:extension.format_extension_taken` at runtime registration and
 The magic-byte probe of `qry:sprite.probe` runs first and only for built-in formats; a custom format is chosen by extension alone (the release notes of 1.3.18-beta3 describe the same), and the user can override it in the open dialog.
 
 **The handler contract** (the Lua module of `scripting.md` §1.1 with the grants of §1.2 and §1.3): a load handler receives the file's bytes and name and must build the sprite by the object API of `scripting.md` §5.4 in one activation on a fresh draft; the commit creates one new document whose first state is that draft and whose history is empty (the open is not undoable). A save handler receives a read-only view of the sprite and the target name and returns the bytes to write;
-the host writes them through the Files adapter as `cmd:sprite.export_file` does, atomically (`formats/pxl-chunks.md` §8). A handler gets no file access beyond its input bytes and its output bytes; the pixel editor's `onload(filename)` that reads the file itself is served by an `io.open` limited to that file (the picked-file rule of `scripting.md` §1.3). A handler error is `err:extension.format_handler_failed` (`details.stage` is `load` or `save`, `details.message`) and creates no document and writes no file.
+the host writes them through the Files adapter as `cmd:sprite.export_file` does, atomically (`formats/commands.md`). A handler gets no file access beyond its input bytes and its output bytes; the pixel editor's `onload(filename)` that reads the file itself is served by an `io.open` limited to that file (the picked-file rule of `scripting.md` §1.3). A handler error is `err:extension.format_handler_failed` (`details.stage` is `load` or `save`, `details.message`) and creates no document and writes no file.
 Limits of the loaded sprite are those of `cmd:sprite.create` (`err:sprite.invalid_size`, `err:sprite.pixel_budget_exceeded`).
 
 ## 8. Requirements
@@ -647,7 +647,7 @@ evidence := [exhaustive, sampled(gen.LanguageTextCase, 500)].
 
 #### AC-PXL-1029.1 — Same as importing the file
 
-- **Criterion:** For 200 generated palette files in each of the five formats, installing them as contributions and applying each equals `cmd:palette.import` of the same bytes by `PartialEq` on the document, and an unparsable file or one above `limit.palette_max_entries` is refused at install with `err:extension.invalid_palette`. Zero differences.
+- **Criterion:** For 200 generated palette files in each of the four formats, installing them as contributions and applying each equals `cmd:palette.import` of the same bytes by `PartialEq` on the document, and an unparsable file or one above `limit.palette_max_entries` is refused at install with `err:extension.invalid_palette`. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
@@ -973,6 +973,6 @@ expect := [kinds_without_requirement == 0].
 | `classic/part-d-preferences.md` | rows `theme.custom`, `general.language` (extended), `keymap.key_set` (§6) and `scripts.grants` (`scripting.md` §1.2) |
 | `shortcuts/index.md` §2.3 | the key-set layer of §5.2 |
 | `raster/dithering.md` §6 | `DitherMode::OrderedMatrix` (§5.1) |
-| `formats/types.md`, `formats/pxl-chunks.md` | `FormatRef` in place of `FormatId` where a file is opened, probed or exported (§7) |
+| `formats/types.md`, `formats/commands.md` | `FormatRef` in place of `FormatId` where a file is opened, probed or exported (§7) |
 | `frontend/application-shell/menus-predicates.md` | the localisation sentence (ADR-1243) |
 | `frontend/design-system/tokens.md` | `theme.resolve` reads `ThemeTokens` and the overrides of §4.1 |

@@ -42,4 +42,3 @@ A tilemap has its own cell size from its tileset, so changing the sprite grid do
 ## References
 
 - pixel editor Tilemap documentation: https://www.pixel-editor.org/docs/tilemap/ (fetched 2026-12-07).
-- pixel editor file format specification (tilemap masks, tileset flags): https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (fetched 2026-12-07; the flip and rotate bit values are not stated there and are Eidovra's encoding, ADR-0464).

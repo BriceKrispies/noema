@@ -110,7 +110,7 @@ pub enum FrameMap {
 pub enum LoopMode { Loop, PingPong, Hold }
 ```
 
-`SmartRef::Linked` content is a flattened picture sequence (a `.pixel-editor`, `.pxl`, `.gif`, `.png` or sprite-sheet file imported by the PXL import functions of `editor/pixel/formats/`): the cache holds the per-frame flattened `PixelBuffer`s, the frame durations and the palette, so evaluation reads only the cache (INV-EDIT-141).
+`SmartRef::Linked` content is a flattened picture sequence (a `.gif`, `.png` or sprite-sheet file imported by the PXL import functions of `editor/pixel/formats/`): the cache holds the per-frame flattened `PixelBuffer`s, the frame durations and the palette, so evaluation reads only the cache (INV-EDIT-141).
 
 ## 3. Rules
 
@@ -139,7 +139,7 @@ pub enum LoopMode { Loop, PingPong, Hold }
 3. A missing or unreadable file never blocks evaluation: the cache is used and `qry:smart.status` reports `Stale` (file hash differs), `Missing` or `Current`; an automatic refresh on file change is a host setting (`editor.smart_auto_refresh`, off by default) that issues `cmd:smart.link_refresh` itself.
 4. `cmd:smart.link_relink` changes the locator and imports the new bytes; instances keep their transforms and stacks. `cmd:smart.embed` converts a linked object into an embedded one: a new content sprite is created from the cached frames (one Image layer per file layer where the file has layers, otherwise one layer), the link is dropped.
 5. A locator that is absolute, that contains `..`, a backslash or a NUL, or whose scheme is not `https`, is `err:smart.locator_invalid` (SEC: no path outside the project is addressed; a user who wants a file elsewhere imports it). A file larger than `limit.smart_link_bytes_max` is `err:smart.link_too_large`. A file the PXL import cannot decode is `err:smart.link_undecodable` with the import's code in the details.
-6. **Export.** Linked and embedded content is flattened on export; exports of the `.pixel-editor` format report the loss (the smart layer is exported as an Image layer with the evaluated cels) in the export report, never silently (`fx-bake.md` §4).
+6. **Export.** Linked and embedded content is flattened on export; the loss is reported in the export report, never silently (`fx-bake.md` §4).
 
 ## 4. Commands
 

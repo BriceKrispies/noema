@@ -165,22 +165,22 @@ evidence := [exhaustive, exhaustive].
 
 ### REQ-PRD-039 — Sprite sheets, import and export formats
 
-- **Statement:** The product generates sprite sheets, imports and exports the pixel editor-compatible formats, and provides PNG import and export, each with exact pixel and metadata results.
+- **Statement:** The product generates sprite sheets, imports and exports PNG, GIF and the other image formats of `editor/pixel/formats/`, each with exact pixel and metadata results.
 - **Priority:** must
-- **Realised by:** REQ-PXL-650, REQ-PXL-600, REQ-PXL-620, REQ-PXL-640, REQ-EXP-010, REQ-EXP-023, REQ-RAS-006
+- **Realised by:** REQ-PXL-650, REQ-PXL-620, REQ-PXL-640, REQ-EXP-010, REQ-EXP-023, REQ-RAS-006
 
 #### AC-PRD-039.1 — Format round trips are exact
 
-- **Criterion:** Each pixel editor-format and PNG fixture imports, exports and re-imports with identical pixels, frame durations and layer data, and each generated sheet's metadata equals the pixel editor key set of REQ-EXP-023.
+- **Criterion:** Each PNG and GIF fixture imports, exports and re-imports with identical pixels and frame durations, and each generated sheet's metadata equals the pixel editor key set of REQ-EXP-023.
 - **Verification:** round-trip
 - **Class:** exact
 
 ```test
 kind := round_trip.
-given := [fixture("pixel-editor_format_files"), fixture("png_files")].
+given := [fixture("gif_files"), fixture("png_files")].
 forward := [import(fixture), export(imported_document)].
 backward := [reimport(exported_file)].
-expect := [reimported_pixels == original_pixels, reimported_frame_durations == original_frame_durations, reimported_layer_data == original_layer_data, generated_sheet_metadata_keys == pixel-editor_key_set("REQ-EXP-023")].
+expect := [reimported_pixels == original_pixels, reimported_frame_durations == original_frame_durations, generated_sheet_metadata_keys == pixel-editor_key_set("REQ-EXP-023")].
 ```
 
 ### REQ-PRD-040 — Keyboard shortcuts, undo and redo, preferences and multiple documents

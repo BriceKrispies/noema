@@ -23,7 +23,7 @@ redefined here.
 | PER | `history.undo`, `history.redo` commands; history grouping rule (one revision per successful top-level change) | Undo checks (AC-VER-014.3) and AC-VER-020.8 |
 | PER | Pack-file record reader with checksums | `store_pack` fuzz target and AC-VER-020.9 |
 | PER | Object record format | AC-VER-020.9 |
-| PXL | pixel editor reader and `Sprite` construction; its `err:` codes | `pixel-editor_read` fuzz target; AC-VER-021.16 |
+| PXL | PNG and GIF readers and `Sprite` construction; their `err:` codes | `fuzz_png_decode` and `fuzz_gif_decode` fuzz targets |
 | RAS | `BlendMode` variants and the integer blend formulas of raster/blend-modes.md (the oracle `blend_reference` is written by VER from those formulas, not from a table) | Exhaustive blend tests (AC-VER-004.2, AC-VER-021.1) |
 | RAS | `BlendMode` variants; palette type; OKLab nearest-colour function; quantisation function | AC-VER-004.2, AC-VER-004.3, AC-VER-011.3 |
 | RAS | Symmetry operations (flip, rotate) and selection invert | AC-VER-021.15 |

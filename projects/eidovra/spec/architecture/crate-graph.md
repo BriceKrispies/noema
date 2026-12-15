@@ -230,7 +230,7 @@ name at all.
 | `clap` | boundary (`eidovra-cli`) | argument parsing |
 | `syn`, `proc-macro2`, `quote`, `toml`, `walkdir`, `cargo_metadata` | tool | archlint and macros |
 | `png`, `gif` | core (`eidovra-export`, `eidovra-pixel`); `png` also tool (`eidovra-conformance`) | pure image codecs; PNG rules owned by EXP, GIF by PXL (ADR-0120, ADR-0134, rulings-r1 R6.2) |
-| `miniz_oxide` | core (`eidovra-export` and `eidovra-pixel`); reached by the `png` codec route, directly or through `flate2` | pure deflate for PNG and pixel editor zlib cels; `eidovra-pixel` depends on it directly for the cel codec (ADR-1156 item 2, ADR-0120); the `png` route is ADR-0143 |
+| `miniz_oxide` | core (`eidovra-export`); reached by the `png` codec route, directly or through `flate2` | pure deflate for PNG; the `png` route is ADR-0143 |
 | `sha2` | core (`eidovra-export`); tool (`eidovra-conformance`) | SHA-256 of exported files (ADR-0914, ADR-0134) |
 | `schemars` | core (`eidovra-mcp` only) | JSON schema of tool descriptors (ADR-0120) |
 | `rmcp` | boundary (`eidovra-mcp-host` only) | MCP transport SDK; `eidovra-mcp` keeps its own JSON-RPC value model (ADR-0120) |

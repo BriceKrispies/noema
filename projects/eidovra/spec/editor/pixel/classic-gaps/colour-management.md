@@ -13,7 +13,7 @@ Sources, read 2026-12-12. The pixel editor Color Profile page (https://www.pixel
 | Requirement | REQ-PXL-1051 | The conversion arithmetic (matrix and tone curves), exact |
 | Requirement | REQ-PXL-1052 | Assign and Convert with every profile, and the Sprite Properties rules |
 | Requirement | REQ-PXL-1053 | The colour management preferences |
-| Requirement | REQ-PXL-1054 | Files: the open-time policy and the profile in PNG and `.pixel-editor` files |
+| Requirement | REQ-PXL-1054 | Files: the open-time policy and the profile in PNG files |
 | Requirement | REQ-PXL-1055 | The display transform |
 | Requirement | REQ-PXL-1056 | New sprites take the working RGB space |
 | Type | type:IccProfile, type:IccCurve, type:IccMat3 | the values of sections 2 and 3 |
@@ -75,7 +75,7 @@ pub struct IccProfile {
 | `limit.icc_table_entries_max` | `65536` | entries of a `curv` table | `REQ-PXL-1050` |
 | `limit.icc_bisection_steps` | `64` | iterations | `REQ-PXL-1051` |
 
-**Stored form of `Icc` (decided by the owner 2026-12-12 as recommended, ADR-1248).** The profile persists as the reserved sprite key `eidovra.colour_profile.icc`, a `Blob` property (`structure/types.md` §10; `formats/pxl-chunks.md` §3.3) holding `bytes` exactly, together with the sprite key `eidovra.colour_profile` equal to `icc`. The two keys are written together and removed together by `cmd:sprite.assign_profile` and `cmd:sprite.convert_profile` (a change of profile kind removes the Blob; converting to an `Icc` profile writes it); a sprite whose `eidovra.colour_profile` is `icc` and whose Blob is missing, or whose Blob fails `cm.parse`, is refused on load of a project object as a corrupt sprite, and on import of a file gives `none` with `IccProfileInvalid`. The `.pixel-editor` `0x2007` chunk of type 2 round-trips the bytes exactly (`formats/pxl-chunks.md` §3) and PNG `iCCP` is written from them (section 7.2). No other persisted shape exists: there is no project-level profile library, and a profile is shared between sprites by value (equal bytes, equal content hash of the property). AC-PXL-1054.3 is the criterion.
+**Stored form of `Icc` (decided by the owner 2026-12-12 as recommended, ADR-1248).** The profile persists as the reserved sprite key `eidovra.colour_profile.icc`, a `Blob` property (`structure/types.md` §10; `formats/types.md` §7) holding `bytes` exactly, together with the sprite key `eidovra.colour_profile` equal to `icc`. The two keys are written together and removed together by `cmd:sprite.assign_profile` and `cmd:sprite.convert_profile` (a change of profile kind removes the Blob; converting to an `Icc` profile writes it); a sprite whose `eidovra.colour_profile` is `icc` and whose Blob is missing, or whose Blob fails `cm.parse`, is refused on load of a project object as a corrupt sprite, and on import of a file gives `none` with `IccProfileInvalid`. PNG `iCCP` is written from them (section 7.2). No other persisted shape exists: there is no project-level profile library, and a profile is shared between sprites by value (equal bytes, equal content hash of the property).
 
 ## 3. The model of a profile and the arithmetic
 
@@ -254,7 +254,7 @@ The list of profiles pixel editor shows is what the operating system reports. Ei
 
 ### 7.1 Opening a file (REQ-PXL-1054)
 
-The profile the file carries is: an `iCCP` chunk (an `Icc` profile); an `sRGB` chunk (sRGB); a `cHRM` chunk with or without `gAMA` (a synthesised `Icc` profile of section 7.3); `gAMA` alone (sRGB with gamma `round_half_even(65536 / g)` where `g = gAMA / 100000`, kept only when the result is in `1..=limit.profile_gamma_max`, else treated as no profile with warning `PngGammaIgnored`); or the `0x2007` chunk of an `.pixel-editor` file (type 1 gives sRGB with its gamma, type 2 gives `Icc`, type 0 none). A PNG with none of these has no embedded profile (pixel editor then assumes sRGB for PNG until the policy below decides). After decoding, with `color.colour_management` on, the policy is:
+The profile the file carries is: an `iCCP` chunk (an `Icc` profile); an `sRGB` chunk (sRGB); a `cHRM` chunk with or without `gAMA` (a synthesised `Icc` profile of section 7.3); `gAMA` alone (sRGB with gamma `round_half_even(65536 / g)` where `g = gAMA / 100000`, kept only when the result is in `1..=limit.profile_gamma_max`, else treated as no profile with warning `PngGammaIgnored`). A PNG with none of these has no embedded profile (pixel editor then assumes sRGB for PNG until the policy below decides). After decoding, with `color.colour_management` on, the policy is:
 
 | The file | `color.files_with_profile` / `color.missing_profile` | Result |
 |---|---|---|
@@ -267,11 +267,11 @@ The profile the file carries is: an `iCCP` chunk (an `Icc` profile); an `sRGB` c
 | has no profile | `assign` | the working RGB space is assigned |
 | has no profile | `ask` | the dialog with the text "The sprite doesn't contain a color profile." and the two choices assign and do not handle; with no UI the choice is `assign` |
 
-With the preference off the result is always profile None. The same table applies to every import that carries a profile (PNG, `.pixel-editor`, and the formats that carry none behave as "has no profile"). The CLI never asks (`classic-gaps/sequence-cli.md`).
+With the preference off the result is always profile None. The same table applies to every import that carries a profile (PNG and WebP, and the formats that carry none behave as "has no profile"). The CLI never asks (`classic-gaps/sequence-cli.md`).
 
 ### 7.2 Saving a file
 
-An `.pixel-editor` file writes the `0x2007` chunk from the sprite's profile (type 0, 1 or 2; the stored-form clause of section 2 decides type 2). PNG export writes `sRGB` for an sRGB profile, `iCCP` for an `Icc` profile and nothing for None (the chunk list of `export/raster-maps.md` §2.1, extended by ADR-1248 with `gAMA` for sRGB with a gamma, written instead of `sRGB`, `100000 / g` rounded half even), only when `color.colour_management` is on. The profile name is the `iCCP` keyword (Latin-1, at most 79 bytes; characters outside Latin-1 become `?`).
+PNG export writes `sRGB` for an sRGB profile, `iCCP` for an `Icc` profile and nothing for None (the chunk list of `export/raster-maps.md` §2.1, extended by ADR-1248 with `gAMA` for sRGB with a gamma, written instead of `sRGB`, `100000 / g` rounded half even), only when `color.colour_management` is on. The profile name is the `iCCP` keyword (Latin-1, at most 79 bytes; characters outside Latin-1 become `?`).
 
 ### 7.3 A synthesised profile from `cHRM`
 
@@ -421,7 +421,7 @@ do := [read_defaults(), set("color.colour_management", "off"), open_each_file(),
 expect := [default("color.colour_management") == "on", default("color.working_rgb_space") == "sRGB", default("color.files_with_profile") == "embedded", default("color.missing_profile") == "assign", default("color.window_profile") == "monitor", profile_after_open_with_management_off == "none", png_profile_chunks_with_management_off == 0].
 ```
 
-### REQ-PXL-1054 — Files: the open-time policy and the profile in PNG and `.pixel-editor` files
+### REQ-PXL-1054 — Files: the open-time policy and the profile in PNG files
 
 - **Statement:** An opened file gets the profile its policy row of section 7.1 gives; a PNG with `iCCP`, `sRGB`, `cHRM` or `gAMA` carries the profile of section 7.1; saving writes the chunks of section 7.2.
 - **Priority:** must
@@ -452,21 +452,6 @@ forward := [import_png(), export_png()].
 backward := [import_png()].
 expect := [profile_after_import == reference_profile, synthesised_bytes_equal_cm_synth_icc, exported_chunks == reference_chunks, profile_after_reimport_equivalent == true].
 samples := 500.
-```
-
-#### AC-PXL-1054.3 — The `.pixel-editor` profile chunk
-
-- **Criterion:** 200 files whose `0x2007` chunk has type 2 and a valid ICC profile of 132 to 4,194,304 bytes decode to an `Icc` profile with the same bytes (stored as `eidovra.colour_profile.icc`) and encode back to a chunk with type 2 and the same bytes. Zero differences.
-- **Verification:** round-trip
-- **Class:** exact
-
-```test
-kind := round_trip.
-given := [generated(200, pixel-editor_with_icc_chunk(1, 4194304))].
-forward := [decode_pixel-editor()].
-backward := [encode_pixel-editor()].
-expect := [chunk_type == 2, chunk_bytes_equal == true, mismatches == 0].
-samples := 200.
 ```
 
 ### REQ-PXL-1055 — The display transform
@@ -530,8 +515,8 @@ evidence := exhaustive.
 
 ### TEST-PXL-1054 — Verification of files
 
-- **Verifies:** AC-PXL-1054.1, AC-PXL-1054.2, AC-PXL-1054.3
-- **Method:** exhaustive policy table; round-trip tests over generated PNG and `.pixel-editor` files.
+- **Verifies:** AC-PXL-1054.1, AC-PXL-1054.2
+- **Method:** exhaustive policy table; round-trip tests over generated PNG files.
 
 ### TEST-PXL-1055 — Verification of the display transform
 
@@ -545,4 +530,4 @@ evidence := exhaustive.
 
 ## 11. Changes to other files
 
-`classic-gaps/transfer-profile.md` section 4 (the model, the decision tables of both commands, the conversion rule, REQ-PXL-816 and its criteria, the error table, the surfaces); `formats/pxl-chunks.md` §3 row `0x2007` and `formats/types.md` (the `Icc` mapping row, the warnings `ProfileNotEvaluable` and `IccProfileInvalid`); `formats/png-gif.md` §2.3 rows `iCCP`, `gAMA` and `cHRM`; `export/raster-maps.md` §2.1 (`gAMA`); `classic/part-d-preferences.md` §1.4; `classic/part-d-session.md` (colour management); and the audit rows M49 and F40 cite this file. ADR-1153's sentence that no ICC library takes part is superseded for the profile kinds by ADR-1248: no library takes part, because the evaluator of section 3 is part of the specification (the owner decided 2026-12-12 not to add one).
+`classic-gaps/transfer-profile.md` section 4 (the model, the decision tables of both commands, the conversion rule, REQ-PXL-816 and its criteria, the error table, the surfaces); `formats/types.md` (§7 the profile keys, the `Icc` mapping row, the warnings `ProfileNotEvaluable` and `IccProfileInvalid`); `formats/png-gif.md` §2.3 rows `iCCP`, `gAMA` and `cHRM`; `export/raster-maps.md` §2.1 (`gAMA`); `classic/part-d-preferences.md` §1.4; `classic/part-d-session.md` (colour management); and the audit rows M49 and F40 cite this file. ADR-1153's sentence that no ICC library takes part is superseded for the profile kinds by ADR-1248: no library takes part, because the evaluator of section 3 is part of the specification (the owner decided 2026-12-12 not to add one).

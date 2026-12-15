@@ -322,7 +322,7 @@ Each row names the steps of SCN-06 (first file), the commands and queries they u
 | 4 to 5 | `cmd:tool.select`, `qry:tool.state`, `cmd:draw.stroke` | REQ-PXL-002, REQ-PXL-004, REQ-PXL-005, REQ-PXL-037, REQ-PXL-038, REQ-PXL-047, REQ-PXL-050, REQ-SCN-603 |
 | 6 to 7 | `cmd:revision.checkpoint`, `qry:document.head`, `qry:revision.get` | REQ-PER-061, REQ-PER-030, REQ-SCN-603 |
 | 8 | `cmd:project.save_as` | REQ-PER-053, REQ-PER-052, REQ-PLAT-009, REQ-SCN-602, REQ-SCN-605 |
-| 9 | `cmd:sprite.export_file`, `qry:sprite.encode` | REQ-PXL-610, REQ-PXL-611, REQ-PXL-612, REQ-PXL-614, REQ-EXP-002, REQ-EXP-003, REQ-SCN-604 (AC-SCN-604.1, AC-SCN-604.2) |
+| 9 | `cmd:sprite.export_file`, `qry:sprite.encode` | REQ-PXL-622, REQ-EXP-002, REQ-EXP-003, REQ-SCN-604 (AC-SCN-604.1, AC-SCN-604.2) |
 | 5 and 16 (viewport) | `cmd:draw.stroke`, viewport readback | REQ-REN-012, REQ-SCN-604 (AC-SCN-604.3, TEST-SCN-613) |
 | 10 | `cmd:project.close`, `qry:project.list` | REQ-PER-056 |
 | 11 | `qry:app.status` | REQ-PLAT-006, REQ-PLAT-008, REQ-PLAT-026 |
@@ -331,11 +331,11 @@ Each row names the steps of SCN-06 (first file), the commands and queries they u
 | 16 to 17 | `cmd:draw.stroke`, `cmd:revision.checkpoint` | REQ-PXL-004, REQ-PXL-005, REQ-PER-061, REQ-SCN-603 |
 | 18 | `cmd:project.save_as` with `Opfs` (`ui:menu.file.save_as`, Browser row 1) | REQ-PER-053, REQ-PLAT-008, REQ-PLAT-025, AC-PLAT-008.2, AC-PLAT-025.1, REQ-SCN-607 |
 | 19 | `cmd:project.export` with `Download` (`ui:menu.file.export_project`, Browser row 3) | REQ-PER-054, REQ-PLAT-009, REQ-SCN-604 (AC-SCN-604.4, TEST-SCN-614) |
-| 20 | `cmd:sprite.export_file`, `qry:sprite.encode` | REQ-PXL-610, REQ-EXP-002, REQ-PLAT-009, REQ-SCN-604 |
+| 20 | `cmd:sprite.export_file`, `qry:sprite.encode` | REQ-PXL-622, REQ-EXP-002, REQ-PLAT-009, REQ-SCN-604 |
 | 21 | `cmd:project.open` with `Native { token }` | REQ-PER-051, REQ-PER-028, REQ-SCN-601 |
 | 22 | `qry:document.head`, `qry:revision.get`, `qry:validate.document` | REQ-PER-030, REQ-VER-007, REQ-SCN-602 |
 | 23 | `cmd:revision.compare` | REQ-PER-030, REQ-REN-012, REQ-SCN-605 |
-| 24 | `cmd:sprite.export_file`, `qry:sprite.encode` | REQ-PXL-610, REQ-EXP-002, REQ-REN-012, REQ-SCN-604 |
+| 24 | `cmd:sprite.export_file`, `qry:sprite.encode` | REQ-PXL-622, REQ-EXP-002, REQ-REN-012, REQ-SCN-604 |
 | 25 | `cmd:history.undo`, `cmd:history.redo`, `qry:sprite.encode` | REQ-PER-041, REQ-SCN-601 |
 | 26 | `cmd:project.save`, `cmd:project.close` | REQ-PER-052, REQ-PER-056, REQ-SCN-605 |
 | Whole scenario | the `c13-cross-host-move` pair | REQ-VER-007, REQ-VER-008, TEST-PLAT-016, TEST-PLAT-017, TEST-PLAT-040, REQ-SCN-602, REQ-SCN-606 |

@@ -1108,14 +1108,14 @@
   "source_text": "**Limits:** limit.pxl_encode_output_max",
   "type": "reference",
   "evaluator": "builtin",
-  "target_file": "spec/editor/pixel/formats/pxl-chunks.md",
+  "target_file": "spec/editor/pixel/formats/commands.md",
   "anchor": "",
   "must_contain": [
    "`limit.pxl_encode_output_max`",
    "536870912"
   ],
   "must_not_contain": [],
-  "check": "limit.pxl_encode_output_max is declared in the pxl-chunks limit table with value 536870912 bytes.",
+  "check": "limit.pxl_encode_output_max is declared in the limit table of formats/commands.md with value 536870912 bytes.",
   "falsifier": "the limit is removed from the table, renamed, or its value changes."
  },
  {
@@ -1145,13 +1145,13 @@
   "source_text": "`SpriteExportFileResult { report: ExportReport }`, the result of the `cmd:sprite.export_file` it runs.",
   "type": "reference",
   "evaluator": "builtin",
-  "target_file": "spec/editor/pixel/formats/pxl-chunks.md",
+  "target_file": "spec/editor/pixel/formats/commands.md",
   "anchor": "cmd:sprite.export_file — Encode and write a file",
   "must_contain": [
    "SpriteExportFileResult { report: ExportReport }"
   ],
   "must_not_contain": [],
-  "check": "pxl-chunks.md declares SpriteExportFileResult as { report: ExportReport }, the result of cmd:sprite.export_file, as the claim states.",
+  "check": "formats/commands.md declares SpriteExportFileResult as { report: ExportReport }, the result of cmd:sprite.export_file, as the claim states.",
   "falsifier": "the declaration changes."
  },
  {

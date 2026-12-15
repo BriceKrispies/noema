@@ -28,7 +28,7 @@ define it.
 | PXL | `FrameSelection`, `LayerSelection`, `AnimationDirection`, `ImageExportOptions`, `ScaleFactor` (`editor/pixel/formats/png-gif.md` §6) | Target selections, animation direction |
 | PXL | `qry:sprite.encode` with format `Gif` and format `Png`, `err:sprite.export_colour_mode_unsupported`, `gif.loop` sprite property | GIF encoding and colour-mode rule |
 | PXL | Filename tokens of `editor/pixel/sheets/` §7 | Sheet frame keys (atlas-sheet.md §5.1). PXL's `sheets/index.md` §2.4 must replace its `Packed` placement by a reference to atlas-sheet.md §2 (ADR-0760, Contract issue 3) |
-| PXL | `qry:sprite.encode` with `allow_drop` (ADR-0490) and the `reference` layer flag (ADR-0461) | Compile sets `allow_drop = false` always; reference layers removed from every `LayerSelection` by EXP (compile-pipeline.md §4.1, raster-maps.md §4) |
+| PXL | `qry:sprite.encode` and the `reference` layer flag (ADR-0461) | Reference layers removed from every `LayerSelection` by EXP (compile-pipeline.md §4.1, raster-maps.md §4) |
 | PXL | Tag `direction` values `forward`, `reverse`, `pingpong`, `pingpong_reverse` and tag `repeat` (ADR-0463, ADR-0496) | `TagDecl.direction`, `TagDecl.repeat`, frameTags keys (atlas-sheet.md §5.1) |
 | ART | `Material` flat colour as RGBA8 (`rendering/art-direction/materials-patterns.md`) | `MaterialRefDecl.colour` (rig-physics-scene.md §3, ADR-0764). ART must state the colour of every material |
 | ENV | `Biome` name and index order of a scene (`environments/`) | `SceneDecl.biomes` and `TerrainDecl.biomes` (rig-physics-scene.md §8) |
@@ -99,7 +99,7 @@ Referenced by EXP and not yet defined by their owners (`specval --area EXP` repo
 | PXL, MCP | The profile commands, `cmd:export.compile`, `cmd:export.write`, `qry:export.*` | Command and query definitions with payload schemas |
 | ARCH | `JobKind::Compile` job definition (`compile-pipeline.md` §4.2) | Job steps and work-unit rules |
 | PLAT | `FileWriteRequest` requirements (every file with path, bytes, SHA-256; staging and rename protocol) | Write protocol (compile-pipeline.md §8) |
-| VER | Conformance corpus, atlas traces, pixel editor sheet fixtures, reference crate (`reference-consumer.md`) | Test inputs and oracles |
+| VER | Conformance corpus, atlas traces, reference crate (`reference-consumer.md`) | Test inputs and oracles |
 | Engine teams and tools | ERF 1.0 specification: `runtime-format.md`, `runtime-schema.md`, `engine-interop.md`, `rig-physics-scene.md` | Engine contract |
 | SEC | Capability name `export.write` | Name for grant evaluation |
 | UI | Panel and surface list of the export panel | Surfaces used in command `Surfaces` fields |
@@ -160,13 +160,6 @@ Contract issue 4 status: EXP side resolved (raster-maps.md §10, compile-pipelin
     ANI must confirm that rule or permit it with an export rule for the quaternion keys. Severity: high (DEF-ANI-R1-001).
 14. **Material colour (ART).** EXP needs the flat colour of each material as RGBA8 (ADR-0764). If ART does not define one, the
     mesh material rule of rig-physics-scene.md §6 has no source. Severity: high.
-
-## Verification gap (not a contract issue)
-
-The pixel editor CLI documentation confirms the option names (`--data`, `--format json-hash|json-array`, `frameTags`, `slices`) but not
-the per-frame keys of the JSON data. atlas-sheet.md §5.1 states the key set as read from the pixel editor writer (`createDataFile` in
-`src/app/doc_exporter.cpp`, ADR-0773). Conformance fixture AC-EXP-023.1, generated from captured pixel editor output, is the regression
-check against a pinned pixel editor version and gates the release of REQ-EXP-023.
 
 ## Additions of the scene slice
 

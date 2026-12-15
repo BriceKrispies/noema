@@ -386,7 +386,7 @@ filename pattern of §6 (default `{title}`, which the missing-token rule of `for
 | `trimmed` | true when `SheetCell.trimmed_source` differs from `SheetCell.source` |
 | `spriteSourceSize` | `trimmed_source`'s position inside `source`, with its size |
 | `sourceSize` | `source`'s size: the full frame size after crop, not the trimmed size |
-| `duration` | the frame duration in milliseconds from the frame model (`formats/pxl-chunks.md` §4.1 rule 11): `1..=65,535`, so a zero is never written |
+| `duration` | the frame duration in milliseconds from the frame model (`structure/frames.md` §2): `1..=65,535`, so a zero is never written |
 | `meta.app`, `meta.version`, `meta.image`, `meta.format`, `meta.size`, `meta.scale` | the values EXP §5.1 states (rule 2): `meta.format` is `RGBA8888` for an RGBA sprite and `I8` for a Grayscale or Indexed sprite; `meta.scale` is `"1"` because sheets have no scale option (`formats/types.md` §2.1) |
 | `meta.frameTags[]` | one entry per tag with a selected cell, in tag order; `from` and `to` are cell indices (§4.2.1); `repeat` written only when the tag's `repeat` is above 0, as a quoted decimal string (`"repeat": "2"`), `export/atlas-sheet.md` §5.1 rule 4 |
 | `meta.slices[]` | one entry per slice; `color` from `Slice.colour`; `keys[]` with `frame` (the cell index of the key's frame, or the frame index when there is no selection) and `bounds` |
@@ -457,7 +457,7 @@ Tokens used by `filename_pattern` (sheets, split names and sequences in `png-gif
 
 | Token | Value |
 |---|---|
-| `{fullname}` | file name with extension, for example `hero.pixel-editor` (`{path}` excluded) |
+| `{fullname}` | file name with extension, for example `hero.png` (`{path}` excluded) |
 | `{name}` | file name without extension, for example `hero` |
 | `{title}` | the document title: `{name}` for a saved sprite, `Untitled` otherwise (decision) |
 | `{path}` | the last component of the directory of the file, sanitised by §6.1; empty when unsaved |
@@ -516,7 +516,7 @@ name, so a token cannot produce a path separator or a device name (REQ-PXL-666).
 - **Gating:** REQ-PXL-663, REQ-PXL-664, REQ-PXL-665, REQ-PXL-673, REQ-PXL-674
 - **Effects:** none
 - **Limits:** limit.frame_duration_max, limit.import_json_bytes_max, limit.import_json_depth_max, limit.sheet_side_max, limit.sheet_padding_max
-- **Payload:** `SheetImportRequest` (below). `image` is a PNG blob. `data` is JSON in hash or array form. `grid` is used when `data` is absent; with neither, the command is `err:sheet.import_grid_invalid`. `duration_ms` is the duration of each frame when no data gives one, in `1..=65,535` ms (default 100, decision; a value of 0 or above 65,535 is `err:sheet.import_data_mismatch`). `project` is the owner of the new document (`pxl-chunks.md` §8.5).
+- **Payload:** `SheetImportRequest` (below). `image` is a PNG blob. `data` is JSON in hash or array form. `grid` is used when `data` is absent; with neither, the command is `err:sheet.import_grid_invalid`. `duration_ms` is the duration of each frame when no data gives one, in `1..=65,535` ms (default 100, decision; a value of 0 or above 65,535 is `err:sheet.import_data_mismatch`). `project` is the owner of the new document (`formats/commands.md` §3).
 - **Result:** `SheetImportResult { document: Id<Document>, report: ImportReport }`. The document has one sprite.
 - **Errors:** err:project.not_found, err:document.limit_exceeded, err:sprite.format_png_invalid, err:sheet.import_data_mismatch, err:sheet.import_grid_invalid, err:sheet.import_rect_outside
 - **Undo:** Undoable as one entry: removes the created document.
@@ -577,8 +577,7 @@ pub struct GridImport {
   transparent around it. A missing `spriteSourceSize` means the frame is untrimmed. A `spriteSourceSize`
   that extends outside `sourceSize` is `err:sheet.import_data_mismatch`.
 - `duration` is read as `u32` milliseconds. A value of `1..=65,535` is stored unchanged. A value of 0 is stored
-  as 1 ms and adds `FrameDurationRaised(frame)` to the report (ruling R6.4, `formats/types.md` §6, `formats/pxl-chunks.md`
-  §4.1 rule 11); a value above 65,535 is `err:sheet.import_data_mismatch`. A missing duration takes `duration_ms`.
+  as 1 ms and adds `FrameDurationRaised(frame)` to the report (ruling R6.4, `formats/types.md` §5, `structure/frames.md` §2); a value above 65,535 is `err:sheet.import_data_mismatch`. A missing duration takes `duration_ms`.
 - `frameTags` create tags in array order. `from` and `to` are frame indices of the imported frames;
   `direction` values outside the four of §4.2 are `err:sheet.import_data_mismatch`. A range outside the
   frame count is the same error. `repeat` absent means 0 (unbounded); a present `repeat` is read as the quoted decimal string that §4.2 writes (`export/atlas-sheet.md` §5.1 rule 4), and a bare JSON integer of the same value is accepted too (other tools write it); a value outside `1..=65,535` or any other type is `err:sheet.import_data_mismatch`; the tag colour is not in the

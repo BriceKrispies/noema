@@ -42,7 +42,6 @@ The new commands add no object kind and no pack record: their effects are `Docum
 3. **A reader opens every older minor and major it has a migration for**, for writing, after migrating in memory and writing the rewritten objects once on the first save (`migration.md` §2). A read-only open of an older version migrates in memory and writes nothing.
 4. **Schema 1.1 (ADR-1562).** `CURRENT_SCHEMA` is (1, 1). Minor 1 is the tagged fields of `serialization.md` §4.3: the tables and fields of §1 that sit on `Project`, `Libraries`, `Document` and `Sprite` are written as tagged fields when present and not written when empty. An object of minor 0 is a record with no tagged field and reads as every one of those tables empty, so the migration of §2.1 for those rows writes nothing: a minor-0 object is read as it is and rewritten as minor 1 on the next save. From the first release onward, every row of §1 added later takes the next unused tag of its record and is a minor change.
 5. **Never reuse.** An appended enum variant index, a map key or a field position is never reassigned. A removed field is kept in the schema as retired until a major bump.
-6. **pixel editor compatibility is not a schema concern.** Sprite import and export are chunk-by-chunk (ADR-0490); none of the additions above is a chunk or changes one. A document with no scene, no catalog and no link exports to `.pixel-editor` byte for byte as before (INV-PER-022); richer content is reported by the loss report, never written silently (`export/loss-reports.md`).
 [checks: AC-PER-191.4, AC-PER-191.5, AC-PER-191.6, AC-PER-191.7, AC-PER-191.8, AC-PER-191.9, AC-PER-191.10, AC-PER-191.2]
 
 ### 2.1 Migration rows (the specification of the first minor bump)
@@ -471,22 +470,6 @@ do := [export_pipeline_run(), next_export_pipeline_run(), cmd:export.pipeline_cl
 expect := [staging_files_after_next_run == 0 or staging_files_after_pipeline_clean == 0, destination_half_written_files == 0].
 ```
 
-### REQ-PER-193 — pixel editor round trip is unchanged
-- **Statement:** The additions change no pixel editor chunk mapping: a sprite-only document exports to `.pixel-editor` and imports back exactly as before; richer content is reported, not written.
-- **Priority:** must
-
-#### AC-PER-193.1 — Corpus regression
-- **Criterion:** Over the pixel editor conformance corpus, export of each sprite from a project that has scenes, catalogs and links produces bytes equal to export from the same sprite alone, and the import of the corpus decodes to the same values as before the additions.
-- **Verification:** conformance
-- **Class:** exact
-
-```test
-kind := conformance.
-given := [pixel-editor_corpus, project_with_scenes_catalog_and_links_around_each_sprite].
-reference := pixel-editor("1.3.18").
-expect := [bytes_equal(export_in_rich_project, export_alone), import_values_equal_pre_addition].
-```
-
 ### REQ-PER-194 — Bounded recovery
 - **Statement:** Recovery after a crash opens the last committed state within a bounded time for a project of 1,024 documents and 100,000 entities, without rebuilding derived data.
 - **Priority:** should
@@ -552,10 +535,6 @@ evidence := universal.
 ### TEST-PER-192 — Crash suite
 - **Verifies:** AC-PER-192.1, AC-PER-194.1, AC-PER-192.8
 - **Method:** crash injection at every byte of the append batches of the three operation kinds; the reopen time regression.
-
-### TEST-PER-193 — pixel editor regression
-- **Verifies:** AC-PER-193.1
-- **Method:** the pixel editor conformance corpus run through export and import in a rich project and alone.
 
 ### TEST-PER-620 — Migration rows of the additions
 - **Verifies:** AC-PER-190.2, AC-PER-190.3, AC-PER-190.4, AC-PER-190.5, AC-PER-190.6, AC-PER-190.7, AC-PER-190.8, AC-PER-190.9, AC-PER-190.10, AC-PER-190.11, AC-PER-190.12, AC-PER-190.13, AC-PER-190.14, AC-PER-190.15

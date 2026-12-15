@@ -494,21 +494,6 @@ statement := all(R, raster_with_selection,
 evidence := sampled(gen.Raster, 1000).
 ```
 
-#### AC-VER-021.16 — pixel editor files read back what they write (owner PXL)
-
-- **Criterion:** For 1 000 generated sprites (frames, layers, cels, tags, slices, palette), writing and reading the pixel editor format gives the same sprite in canonical encoding, in 100 % of sprites; the `fuzz_pxl_decode` target finds zero oracle failures in its smoke run.
-- **Verification:** round-trip
-- **Class:** exact
-
-```test
-kind := round_trip.
-given := [generated_sprites(1000)].
-forward := [write_pixel-editor_format].
-backward := [read_pixel-editor_format].
-samples := 1000.
-expect := [sprite_differences_in_canonical_encoding == 0, fuzz_pxl_decode_oracle_failures_in_smoke_run == 0].
-```
-
 #### AC-VER-021.17 — Moving a selection conserves its colours (owner PXL)
 
 - **Criterion:** For 1 000 generated sprites and selections, a move of the selection's pixels conserves the multiset of colours of the moved pixels: the multiset of colours inside the selection before the move equals the multiset of colours at the destination after the move, in 100 % of moves.

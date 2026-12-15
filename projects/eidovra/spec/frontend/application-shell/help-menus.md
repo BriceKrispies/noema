@@ -14,7 +14,7 @@ help.menu1.text(K) :=
     ; K == 1003 -> "Creates an empty asset in the active project.\n\nCommand: cmd:asset.create."
     ; K == 1004 -> "Opens a project file or folder.\n\nCommand: cmd:project.open."
     ; K == 1005 -> "Reopens the newest retained closed document in a new tab.\n\nCommand: cmd:sprite.reopen_closed."
-    ; K == 1006 -> "Imports an pixel editor-compatible sprite file.\n\nCommand: cmd:sprite.import."
+    ; K == 1006 -> "Imports a sprite from an image file.\n\nCommand: cmd:sprite.import."
     ; K == 1007 -> "Imports a palette file.\n\nCommand: cmd:palette.import."
     ; K == 1008 -> "Imports a stored project as a new project (persistence/commands-project-document.md).\n\nCommand: cmd:project.import."
     ; K == 1009 -> "Saves the active project.\n\nCommand: cmd:project.save."

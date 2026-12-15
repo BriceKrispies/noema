@@ -50,7 +50,7 @@ The runner tests of the same criteria kept by VER are in [verification/tests-prd
 ### TEST-PRD-044 — Format round trips are exact
 
 - **Verifies:** AC-PRD-039.1
-- **Method:** round-trip. Each pixel editor-format and PNG fixture must import, export and re-import with identical pixels, frame durations and layer data. Each generated sheet's metadata must equal the pixel editor key set of REQ-EXP-023.
+- **Method:** round-trip. Each PNG and GIF fixture must import, export and re-import with identical pixels and frame durations. Each generated sheet's metadata must equal the pixel editor key set of REQ-EXP-023.
 
 ### TEST-PRD-045 — Undo then redo restores the exact state
 

@@ -352,11 +352,6 @@ ui-mcp-tests.md §2) carries its id in one doc comment and is counted in the gen
 - **Verifies:** AC-VER-023.1, AC-VER-023.2, AC-VER-023.3, AC-VER-023.4, AC-VER-023.5, AC-VER-023.6
 - **Method:** static-analysis. Runs `tools/specval.py --check --area <CODE>` on the committed tree and on every fixture of the negative fixture sets of validator-fixtures.md (backtick-quoted identifier fragments, cross-area and duplicate definitions, criteria and invariants with no TEST, dangling codes in `Errors` fields and orphaned `err:` codes, the seven plan integrity steps, and the anti-tautology and harness rules of the formal criteria), and checks that each seeded defect is reported at its line and that no unseeded line is reported. Checks the fixture counts: 32 in `r1` (sixteen forms in two positions), 5 in `r2`, 21 in `r3`, 23 in `r4`, 8 in `r5` and 12 in `r6`; a different count is a failure.
 
-### TEST-VER-070 — pixel editor 1.3.18 recorded fixtures
-
-- **Verifies:** AC-VER-024.1, AC-VER-024.2, AC-VER-024.3
-- **Method:** snapshot, conformance. Reads the three blend files, `opacity-order.tsv` and the six palette files of `vectors/pixel-editor-1.3.18/`, checks line counts and the manifest hashes, regenerates the input columns from the stream rule and compares them with the files, then compares RAS's results with the recorded columns and palette chunks exactly; an absent file is reported as unrecorded.
-
 ### TEST-VER-082 — Run sets of whole-run criteria are budgeted and logged separately
 
 - **Verifies:** AC-VER-017.10

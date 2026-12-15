@@ -17,7 +17,7 @@ Shows the source, status, frame mapping and usage of the active clone layer or s
 ```
 +-- Clones and smart objects ------------------------------------------------+ 24
 | Armour (Smart object, linked)                                              | 20
-| Source: art/armour.pixel-editor            Status: Up to date                  | 24
+| Source: art/armour.png                 Status: Up to date                  | 24
 |   [Refresh] [Relink...] [Embed]                                            | 28
 +----------------------------------------------------------------------------+
 | Frame mapping:  ( ) Fixed [ 1 ]  (o) Sync  ( ) Time [ 100 ] ms  Loop: Loop v| 24
@@ -131,7 +131,7 @@ Identical. The browser profile binds no chord that the browser reserves.
 
 ```test
 kind := ui_interaction.
-given := [fixture_sprite("linked-smart-object"), file_changed_on_disk("art/armour.pixel-editor"), panel("ui:panel.fx_smart")].
+given := [fixture_sprite("linked-smart-object"), file_changed_on_disk("art/armour.png"), panel("ui:panel.fx_smart")].
 do := [wait_frames(60), click("Refresh")].
 expect := [commands_sent == ["cmd:smart.link_refresh"], bytes_hash_equals_file_hash == true, commands_before_click == 0].
 ```

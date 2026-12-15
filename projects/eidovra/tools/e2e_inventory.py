@@ -33,7 +33,6 @@ JOURNEYS = (
     ("native-project-save", "Native project: new, save, close, open, edit, save", "persistence/project-operations.md"),
     ("native-project-save-as", "Native project saved under a second name", "persistence/project-operations.md"),
     ("single-document-file", "One document as a single file", "persistence/import-export.md"),
-    ("pixel-editor-file", ".pixel-editor write and read", "editor/pixel/formats/pxl-chunks.md"),
     ("png-flat", "PNG export of the flattened sprite and import", "editor/pixel/formats/png-gif.md"),
     ("gif-animation", "GIF animation export and import", "editor/pixel/formats/png-gif.md"),
     ("modern-formats", "The formats of modern-formats.md", "editor/pixel/formats/modern-formats.md"),
@@ -45,8 +44,8 @@ JOURNEYS = (
     ("linked-external-asset", "Linked external file changed on disk, relaunch", "persistence/external-changes.md"),
 )
 # files of editor/pixel/formats that are not a format of their own
-FORMAT_FILES_NOT_FORMATS = {"_interfaces.md", "index.md", "types.md", "pxl-chunks-requirements.md"}
-JOURNEY_FORMAT_FILES = {"pxl-chunks.md", "png-gif.md", "modern-formats.md", "other-formats.md"}
+FORMAT_FILES_NOT_FORMATS = {"_interfaces.md", "index.md", "types.md", "commands.md"}
+JOURNEY_FORMAT_FILES = {"png-gif.md", "modern-formats.md", "other-formats.md"}
 
 CAP_RE = re.compile(r"^cap:[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$")
 
@@ -275,7 +274,7 @@ def mutant_problems(sc: dict, who: str, check_ids: set[str], intent_lines: int) 
 
 
 JOURNEY_HOST = {"pick-script", "read-file", "binary-write"}
-DECODERS = {"png", "pixel-editor", "pack", "gif", "json"}
+DECODERS = {"png", "pack", "gif", "json"}
 
 
 def journey_problems(sc: dict, caps: set[str]) -> list[str]:

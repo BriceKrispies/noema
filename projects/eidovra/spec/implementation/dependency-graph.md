@@ -204,9 +204,9 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-22 | Drawing tools, brushes and stroke model | L4 pixel editor | 115 | WP-03, WP-07, WP-20, WP-39, WP-50 | none | 157 |
 | WP-23 | Selection, clipboard and transform | L4 pixel editor | 50 | WP-07, WP-20, WP-50 | none | 40 |
 | WP-24 | Colour and image operations | L4 pixel editor | 53 | WP-07, WP-08, WP-20, WP-50 | none | 43 |
-| WP-25 | pixel editor file formats | L4 pixel editor | 53 | WP-07, WP-20, WP-24, WP-44, WP-50 | none | 54 |
+| WP-25 | Image file formats | L4 pixel editor | 33 | WP-07, WP-20, WP-24, WP-44, WP-50 | none | 34 |
 | WP-26 | Sprite sheets | L4 pixel editor | 26 | WP-20, WP-25, WP-44, WP-50 | none | 26 |
-| WP-27 | Keymap, preferences, sessions and history parity | L4 pixel editor | 87 | WP-03, WP-20, WP-29, WP-37, WP-50 | none | 86 |
+| WP-27 | Keymap, preferences, sessions and history parity | L4 pixel editor | 85 | WP-03, WP-20, WP-29, WP-37, WP-50 | none | 84 |
 | WP-28 | Design system | L5 interface | 29 | WP-01, WP-50 | none | 27 |
 | WP-29 | Application shell | L5 interface | 88 | WP-02, WP-03, WP-28, WP-38, WP-39, WP-50 | WG-6581, WG-6583 | 75 |
 | WP-30 | Components, interactions and accessibility | L5 interface | 44 | WP-28, WP-29, WP-50 | none | 85 |
@@ -227,7 +227,7 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-45 | Engine formats and interoperability | L7 export | 26 | WP-14, WP-15, WP-16, WP-17, WP-44, WP-50 | none | 16 |
 | WP-46 | Performance budgets and measurement | L7 performance | 36 | WP-03, WP-09, WP-10, WP-18, WP-36, WP-50 | none | 34 |
 | WP-47 | Performance techniques | L7 performance | 14 | WP-03, WP-18, WP-46, WP-50 | none | 14 |
-| WP-48 | Verification harness and conformance | L0 verification | 25 | WP-01, WP-02, WP-50 | WG-6579 | 87 |
+| WP-48 | Verification harness and conformance | L0 verification | 24 | WP-01, WP-02, WP-50 | WG-6579 | 86 |
 | WP-49 | Implementation plan integrity | L0 verification | 1 | WP-48 | none | 1 |
 | WP-50 | Seed streams and the verification kit | L0 verification | 3 | WP-01 | WG-6291 | 7 |
 | WP-51 | Derived content, bulk operations and the dependency graph | L1 foundations | 22 | WP-02, WP-03, WP-04, WP-05, WP-36, WP-50 | none | 29 |
@@ -239,13 +239,13 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-57 | Raster utilities: dither brushes, hardware profiles and palette tools | L4 editor | 17 | WP-07, WP-24, WP-50 | none | 15 |
 | WP-58 | Procedural images, model import, pixel 3D, material lighting and effects simulation | L2 synthesis | 51 | WP-06, WP-09, WP-10, WP-11, WP-15, WP-51, WP-50 | none | 12 |
 | WP-59 | Scene composition, tile layers, tile rules and scene playback | L3 simulation | 29 | WP-17, WP-16, WP-21, WP-51, WP-54, WP-50 | none | 27 |
-| WP-60 | Persistence expansion: asset catalog, history, evolution, external changes and project operations | L6 persistence | 34 | WP-36, WP-37, WP-38, WP-51, WP-50 | none | 43 |
+| WP-60 | Persistence expansion: asset catalog, history, evolution, external changes and project operations | L6 persistence | 33 | WP-36, WP-37, WP-38, WP-51, WP-50 | none | 42 |
 | WP-61 | Export expansion: atlas sets, pipelines, engine sync, scene export and loss reports | L7 export | 26 | WP-43, WP-44, WP-45, WP-59, WP-60, WP-50 | none | 11 |
 | WP-62 | Workspaces and panels of the expansion | L5 interface | 193 | WP-29, WP-30, WP-31, WP-32, WP-33, WP-34, WP-35, WP-51, WP-54, WP-55, WP-56, WP-57, WP-58, WP-59, WP-60, WP-61, WP-50 | none | 150 |
 | WP-63 | Live editing: rooms, ordered relay, presence and per-actor undo | L7 integration | 18 | WP-02, WP-03, WP-36, WP-37, WP-38, WP-39, WP-41, WP-60, WP-50 | none | 4 |
 | WP-64 | Hosted service: accounts, storage, sync, sharing, hosted agents and abuse controls | L7 integration | 21 | WP-36, WP-37, WP-39, WP-41, WP-42, WP-60, WP-63, WP-50 | none | 3 |
 
-Requirement total: 2964 (the 2590 requirements defined by the area files other than REQ-PRD and REQ-SCN, plus REQ-IMPL-001; section 12). Gate tests are distinct within a package; one test may appear in more than one gate
+Requirement total: 2940 (the 2566 requirements defined by the area files other than REQ-PRD and REQ-SCN, plus REQ-IMPL-001; section 12). Gate tests are distinct within a package; one test may appear in more than one gate
 when it verifies acceptance criteria owned by two packages.
 
 ## 6. Subsystem dependencies
@@ -442,7 +442,7 @@ complete only when the summary reports no open critical or high deficiency (brie
   Requirements that were defined after the first assignment and are now owned: REQ-ANI-054 (WP-16), REQ-AUTO-017
   (WP-43), REQ-ENV-030 (WP-17), REQ-ENV-123 (WP-18), REQ-PLAT-035 (WP-39), REQ-SYN-041 to REQ-SYN-043 (WP-11),
   REQ-UI-146 and REQ-UI-147 (WP-29, the panel registry and the start-up probe, which reads recoverable projects through the
-  commands of WP-38, now a dependency), REQ-UI-464, REQ-UI-875 and REQ-UI-876 (WP-32) and REQ-VER-024 (WP-48); and, in fixer-r11-impl, thirty requirements that no package listed: REQ-ARCH-160 to REQ-ARCH-165, REQ-ARCH-167 to REQ-ARCH-169, REQ-PXL-579, REQ-PXL-821 to REQ-PXL-823 (WP-02 and WP-20), REQ-ARCH-166 and REQ-ARCH-170 (WP-03), REQ-PXL-054 (WP-24), REQ-DATA-036 and REQ-DATA-037 (WP-04), REQ-GEO-087 (WP-06), REQ-MCP-051 (WP-42), REQ-PER-130 and REQ-PER-132 (WP-38), REQ-PER-131 (WP-36), REQ-PHY-069 and REQ-PHY-070 (WP-15), REQ-PLAT-036 (WP-39), REQ-RAS-043 (WP-07), REQ-REN-026 (WP-09), REQ-UI-148 and REQ-UI-149 (WP-29). REQ-PLAT-003, REQ-PLAT-020 and REQ-PLAT-021 moved from WP-39 to WP-43, which delivers the application binaries.
+  commands of WP-38, now a dependency), REQ-UI-464, REQ-UI-875 and REQ-UI-876 (WP-32); and, in fixer-r11-impl, thirty requirements that no package listed: REQ-ARCH-160 to REQ-ARCH-165, REQ-ARCH-167 to REQ-ARCH-169, REQ-PXL-579, REQ-PXL-821 to REQ-PXL-823 (WP-02 and WP-20), REQ-ARCH-166 and REQ-ARCH-170 (WP-03), REQ-PXL-054 (WP-24), REQ-DATA-036 and REQ-DATA-037 (WP-04), REQ-GEO-087 (WP-06), REQ-MCP-051 (WP-42), REQ-PER-130 and REQ-PER-132 (WP-38), REQ-PER-131 (WP-36), REQ-PHY-069 and REQ-PHY-070 (WP-15), REQ-PLAT-036 (WP-39), REQ-RAS-043 (WP-07), REQ-REN-026 (WP-09), REQ-UI-148 and REQ-UI-149 (WP-29). REQ-PLAT-003, REQ-PLAT-020 and REQ-PLAT-021 moved from WP-39 to WP-43, which delivers the application binaries.
   REQ-ARCH-100 and REQ-ARCH-101 moved from WP-02 to WP-50, which owns `eidovra-seed`, and REQ-VER-003 moved from
   WP-48 to WP-50.
 - **Acceptance criteria of the packages** (binding reading of brief section 22, AC-PRD-116.1): a requirement in a

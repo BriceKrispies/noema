@@ -273,10 +273,9 @@ single material index `material` (`1..=4095`):
 | `Pal` | `{t}.pal` | JASC-PAL text |
 | `Act` | `{t}.act` | Adobe colour table, 772-byte extended layout on export |
 | `Hex` | `{t}.hex` | One colour per line, six or eight hexadecimal digits |
-| `PxlPalette` | `{t}.pxl-palette` | pixel editor palette chunk layout |
 
 ```rust
-pub enum PaletteFormat { Gpl, Pal, Act, Hex, PxlPalette }
+pub enum PaletteFormat { Gpl, Pal, Act, Hex }
 ```
 
 `Palette` targets require a non-empty `formats` list with no repeated format (`err:export.target_invalid`, reason

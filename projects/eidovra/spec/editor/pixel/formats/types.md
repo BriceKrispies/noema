@@ -16,7 +16,6 @@ part C model. Other files refer to these types by name and never redefine them.
 /// `formats/index.md`; a request outside that support returns err:sprite.format_unsupported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FormatId {
-    Pxl,    // native pixel editor file (.pixel-editor, .pxl), pxl-chunks.md
     Png,    // png-gif.md §2, §3
     Gif,    // png-gif.md §4, §5
     Bmp,    // other-formats.md §3.1
@@ -26,7 +25,7 @@ pub enum FormatId {
     Pcx,    // other-formats.md §4.3
     Fli,    // other-formats.md §5 import; modern-formats.md §5 export
     Flc,    // other-formats.md §5 import; modern-formats.md §5 export
-    Svg,    // other-formats.md §6, export only (pixel editor has no SVG import)
+    Svg,    // other-formats.md §6, export only
     Qoi,    // modern-formats.md §2, import and export (ADR-1229)
     WebP,   // modern-formats.md §3, import and export (ADR-1229)
     Css,    // modern-formats.md §4, export only (ADR-1229)
@@ -39,7 +38,7 @@ impl FormatId {
 }
 ```
 
-`from_extension` maps `pixel-editor` and `pxl` to `Pxl`, `png` to `Png`, `gif` to `Gif`, `bmp`, `tga`,
+`from_extension` maps `png` to `Png`, `gif` to `Gif`, `bmp`, `tga`,
 `ico`, `jpg` and `jpeg` to `Jpeg`, `pcx`, `fli`, `flc`, `svg`, `qoi`, `webp` and `css`. It never
 inspects content: the import decision is taken from the magic values (`qry:sprite.probe`).
 
@@ -47,7 +46,6 @@ inspects content: the import decision is taken from the magic values (`qry:sprit
 
 | Format | Import | Export | Warnings and notes |
 |---|---|---|---|
-| `Pxl` | yes | yes | `pxl-chunks.md` |
 | `Png` | yes | yes | `png-gif.md` |
 | `Gif` | yes | yes | `png-gif.md` §4, §5; export needs an Indexed sprite |
 | `Bmp`, `Tga`, `Ico` | yes | yes | `other-formats.md` §3 |
@@ -77,7 +75,7 @@ and decodes only the cels of frame 1. `ImportReport.frames` counts all frames in
 
 - **Owner:** PXL
 
-The one export-options type. It is used by `qry:sprite.encode` (`pxl-chunks.md` §8), by the image
+The one export-options type. It is used by `qry:sprite.encode` (`commands.md` §1), by the image
 and sequence rules (`png-gif.md` §5, §6), by the other formats (`other-formats.md` §3 to §6), and by
 the CLI `--save-as` path (`classic/part-d.md` §3). The sprite sheet has its own type,
 `SpriteSheetOptions` (`sheets/index.md` §2.1), which shares the selection types of §3 below.
@@ -85,8 +83,6 @@ the CLI `--save-as` path (`classic/part-d.md` §3). The sprite sheet has its own
 ```rust
 pub struct ExportOptions {
     pub format: FormatId,
-    pub allow_drop: bool,                       // Pxl only. Default false (ADR-0490).
-    pub cel_content: CelContentFormat,          // Pxl only. Default Compressed (§5).
     pub frames: FrameSelection,                 // every raster output. Default All.
     pub layers: LayerSelection,                 // every raster output. Default Visible.
     pub direction: AnimationDirection,          // sequences and Gif. Default Forward.
@@ -143,7 +139,6 @@ Errors of the export option validation:
 | `err:sprite.export_grid_missing` | `split` is `Grid` or `trim_by_grid` is true and the sprite has no grid |
 | `err:sprite.export_quality_range` | `quality` is outside `1..=100` |
 | `err:sprite.export_name_conflict` | the expanded `filename_pattern` gives two equal file names |
-| `err:sprite.export_duration_range` | a frame or GIF delay above 65,535 ms (GIF also a delay below 1 ms, `png-gif.md` §5.4) |
 | see `err:sprite.export_pixel_scale_range` | `pixel_scale` outside `1..=10000` or `css_gutter` above 10,000 (`modern-formats.md` §8) |
 | see `err:sprite.export_webp_range` | `webp.compression` above 9 or `webp.quality` above 100 (`modern-formats.md` §8) |
 
@@ -153,21 +148,19 @@ An option that an output does not honour is an error when its value differs from
 (`err:sprite.export_option_unsupported`, detail `option` = field name, `format` = the output). An
 option at its default is ignored silently. This removes silent loss of a requested option.
 
-| Option | Pxl | Png, Gif (single image) | Png, Gif sequence | Bmp, Tga, Ico, Jpeg, Pcx (single image) | Svg | Sheet |
-|---|---|---|---|---|---|---|
-| `allow_drop` | honoured | refused unless default | refused unless default | refused unless default | refused unless default | refused unless default |
-| `cel_content` | honoured | refused unless default | refused unless default | refused unless default | refused unless default | refused unless default |
-| `frames` | refused unless All | honoured (one frame) | honoured | honoured (one frame) | honoured (one frame) | honoured |
-| `layers` | refused unless Visible | honoured | honoured | honoured | honoured | honoured |
-| `direction` | refused unless Forward | honoured (Gif) | honoured | refused unless Forward | refused unless Forward | refused unless Forward |
-| `scale` | refused unless None | honoured | honoured | honoured | refused unless None | refused unless None (`SpriteSheetOptions` has no scale field; `sheets/index.md` §4.2) |
-| `apply_pixel_ratio` | refused unless false | honoured | honoured | honoured | refused unless false | refused unless false |
-| `filename_pattern` | refused unless default | refused unless default when `split` is None; honoured for split outputs (one name per unit, `png-gif.md` §6.4) | honoured | refused unless default | refused unless default | honoured (`sheets/index.md` §6.2) |
-| `split` | refused unless None | honoured (one file per unit, named by `png-gif.md` §6.4) | honoured (one file per unit; `Layers` is `--split-layers`, `Grid` is `--split-grid`) | refused unless None | refused unless None | honoured (`sheets/index.md` §2.8) |
-| `crop`, `trim`, `trim_by_grid`, `ignore_empty`, `merge_duplicates` | refused unless default | honoured | honoured | honoured | refused unless default | honoured |
-| `loop_count` | refused unless None | Gif only | Gif only | refused unless None | refused unless None | refused unless None |
-| `quality` | refused unless 90 | refused unless 90 | refused unless 90 | Jpeg only | refused unless 90 | refused unless 90 |
-| `background` | refused unless white | used only when the output has no alpha (Bmp, Jpeg, Pcx, Ico with alpha not used) | same | same | not used | same |
+| Option | Png, Gif (single image) | Png, Gif sequence | Bmp, Tga, Ico, Jpeg, Pcx (single image) | Svg | Sheet |
+|---|---|---|---|---|---|
+| `frames` | honoured (one frame) | honoured | honoured (one frame) | honoured (one frame) | honoured |
+| `layers` | honoured | honoured | honoured | honoured | honoured |
+| `direction` | honoured (Gif) | honoured | refused unless Forward | refused unless Forward | refused unless Forward |
+| `scale` | honoured | honoured | honoured | refused unless None | refused unless None (`SpriteSheetOptions` has no scale field; `sheets/index.md` §4.2) |
+| `apply_pixel_ratio` | honoured | honoured | honoured | refused unless false | refused unless false |
+| `filename_pattern` | refused unless default when `split` is None; honoured for split outputs (one name per unit, `png-gif.md` §6.4) | honoured | refused unless default | refused unless default | honoured (`sheets/index.md` §6.2) |
+| `split` | honoured (one file per unit, named by `png-gif.md` §6.4) | honoured (one file per unit; `Layers` is `--split-layers`, `Grid` is `--split-grid`) | refused unless None | refused unless None | honoured (`sheets/index.md` §2.8) |
+| `crop`, `trim`, `trim_by_grid`, `ignore_empty`, `merge_duplicates` | honoured | honoured | honoured | refused unless default | honoured |
+| `loop_count` | Gif only | Gif only | refused unless None | refused unless None | refused unless None |
+| `quality` | refused unless 90 | refused unless 90 | Jpeg only | refused unless 90 | refused unless 90 |
+| `background` | used only when the output has no alpha (Bmp, Jpeg, Pcx, Ico with alpha not used) | same | same | not used | same |
 
 Notes: "not used" and "refused unless default" are one rule: a non-default value of an option the output does
 not use is `err:sprite.export_option_unsupported`. Naming of a split Png or Gif uses the same expansion as a
@@ -184,7 +177,7 @@ The six fields added to `ExportOptions` above, and the format-specific type of W
 - **Owner:** PXL
 
 ```rust
-/// WebP export options (modern-formats.md §3.2). The defaults are the pixel editor's (webp_options.h).
+/// WebP export options (modern-formats.md §3.2). The defaults are the ones in the field comments.
 pub struct WebpOptions {
     pub kind: WebpKind,                 // Default Simple.
     pub loop_forever: bool,             // Default true: loop count 0. False: loop count 1.
@@ -203,23 +196,6 @@ The values of `compression`, `image_hint`, `quality` and `preset` that the chose
 #### Honour rule for the added options
 
 The columns of §2.1 are extended without new columns: `Qoi` follows the column of `Bmp, Tga, Ico, Jpeg, Pcx` (single image, sequence rule for several frames); `WebP` follows the column of `Png, Gif (single image)` with `direction` honoured, `loop_count` refused unless None (the loop is `webp.loop_forever`) and the split rule of a single container (refused unless None); `Fli` and `Flc` follow the same column as `WebP` without `webp`; `Css` follows the column of `Svg`. For the added fields: `pixel_scale` is honoured by `Svg` and `Css`; `css_gutter`, `css_with_variables` and `css_generate_html` by `Css`; `webp` by `WebP`; `for_twitter` by `Png` and `Gif`. Everywhere else a non-default value is `err:sprite.export_option_unsupported` (AC-PXL-989.1).
-
-### type:CelContentFormat
-
-- **Owner:** PXL
-
-```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum CelContentFormat {
-    #[default]
-    Compressed,   // every image cel is written as cel type 2 (zlib). ADR-0498
-    Raw,          // every image cel is written as cel type 0
-}
-```
-
-The encoder reads this field and reads no preference (`contracts.md` §2 rule 6). The preference
-`pixel-editor_format.cel_content` is copied into the field by the caller (`classic/part-d-preferences.md`
-§2.2).
 
 ## 3. Selections
 
@@ -314,29 +290,14 @@ the single-image rules; they are defined here once and not in `sheets/`.
 
 One warning enum for import and export. Warnings never make an operation fail; a failure is a
 `CommandError`. Every variant is produced by a rule of this part, and each rule has an AC that
-checks the warning (`pxl-chunks-requirements.md` REQ-PXL-615, REQ-PXL-619; `png-gif.md` REQ-PXL-621,
-REQ-PXL-623, REQ-PXL-625; `other-formats.md` REQ-PXL-642; `sheets/requirements.md` REQ-PXL-666).
+checks the warning (`png-gif.md` REQ-PXL-621, REQ-PXL-623, REQ-PXL-625; `other-formats.md` REQ-PXL-642;
+`sheets/requirements.md` REQ-PXL-666).
 
 ```rust
 pub enum PxlFormatWarning {
-    // container and chunks (pxl-chunks.md §3, §4, §6.4)
-    TrailingBytes(u64),                    // bytes after the declared size or the last frame
-    UnknownChunk(u16),                     // chunk kind outside pxl-chunks.md §2
-    UnknownFlagBits { chunk: u16, bits: u32 }, // known chunk with flag bits this part does not define; the bits are ignored
-    MaskConverted(SmolStr),                // deprecated 0x2016 mask chunk became a part B mask
-    ExternalUnresolved(u32),               // external file entry (id) not opened
-    NoPalette,                             // indexed sprite without a palette chunk
-    UnknownBlendMode(u16),                 // blend value above 18, read as Normal
-    UnknownProperty(SmolStr),              // user property key outside the reserved namespace on an Eidovra-keyed object
-    UnsupportedPropertyType(u16),          // user property of a type code with no PropertyValue (pxl-chunks.md §3.3)
-    LayerNameDefaulted(u32),               // empty layer name replaced by "Layer N" (N = 1-based file order)
-    LayerNameTruncated(u32),               // layer name longer than 128 bytes, cut at a character boundary
-    LayerNameControlReplaced(u32),         // control characters replaced by U+FFFD
     IccProfileDropped,                     // ICC bytes of a source that has no place for them dropped (WebP ICCP chunk, modern-formats.md §3.1)
     IccProfileInvalid,                     // ICC bytes of a file fail the validity rules of classic-gaps/colour-management.md §3; the profile is dropped
     ProfileNotEvaluable,                   // a convert to or from a profile without a matrix and curve model; no pixel changed (colour-management.md §4)
-    NoneProfileGammaDropped,               // type 0 colour profile chunk with gamma flag 1: the gamma is not stored (pxl-chunks.md §3, row 0x2007)
-    TilesetTileZeroCleared(u32),           // tileset tile 0 had pixels; it is the empty tile (tileset id)
     ColourMapAlphaIgnored,                 // TGA colour-map alpha not used (other-formats.md §3.2)
     // PNG and GIF (png-gif.md §2, §4)
     PaletteAlphaExpanded,                  // PNG tRNS with partial alpha, or several alpha-0 entries, expanded to RGBA
@@ -350,34 +311,14 @@ pub enum PxlFormatWarning {
     GifDisposalUnknown(u32),               // disposal method 4 to 7 (frame index); treated as 0
     FliColoursExpanded,                    // FLI or FLC union of colours above 255: decoded as RGBA (other-formats.md §5)
     WebpDelayClamped(u32),                 // WebP frame duration above 65,535 ms stored as 65,535 (frame index; modern-formats.md §3.1)
-    FrameDurationRaised(u32),              // a frame whose effective duration is 0 ms (.pixel-editor, FLI or FLC, sheet data) stored as 1 ms (frame index; ruling R6.4)
-    // export (pxl-chunks.md §6.1, png-gif.md §5.3, sheets/index.md §6)
+    FrameDurationRaised(u32),              // a frame whose effective duration is 0 ms (FLI or FLC, sheet data) stored as 1 ms (frame index; ruling R6.4)
+    // export (png-gif.md §5.3, sheets/index.md §6)
     FlcDurationQuantised(u32),             // FLC export: the frame's duration is not a multiple of the header speed (frame index; modern-formats.md §5)
     BackgroundIndexAdded(u8),              // Bmp export: flattening colour appended to the palette at this index
     SheetConstraintIgnored,                // sheet layout does not use max_width or max_height (sheets/index.md §2.3)
     UnknownToken(SmolStr),                 // filename token kept literally (sheets/index.md §6)
 }
 ```
-
-### type:DroppedOnExport
-
-- **Owner:** PXL
-
-```rust
-pub enum DroppedOnExport {
-    OtherSprites,        // document holds sprites other than the exported one
-    Assets,              // Document.assets
-    Generators,          // Document.generators
-    Scenes,              // Document.scenes
-    Clips,               // Document.clips
-    Overrides,           // Document.overrides
-    Conflicts,           // Document.conflicts
-    ArtDirection,        // Document.art_direction
-    ExportProfiles,      // Document.export_profiles
-}
-```
-
-The variant names follow the fields of `contracts.md` §3.1 (`type:Document`).
 
 ### type:ImportReport
 
@@ -388,7 +329,7 @@ pub struct ImportReport {
     pub format: FormatId,
     pub frames: u32,                          // frames in the file
     pub cels_decoded: u32,
-    pub chunks_skipped: u32,                  // unknown or ignored chunk kinds
+    pub chunks_skipped: u32,                  // unknown or ignored container chunks (PNG ancillary chunks, GIF extension blocks)
     pub warnings: Vec<PxlFormatWarning>,      // in the order the decoder met them
     pub webp_kind: Option<WebpKind>,          // WebP only: the kind of the file (modern-formats.md §3.1)
 }
@@ -401,8 +342,6 @@ pub struct ImportReport {
 ```rust
 pub struct ExportReport {
     pub format: FormatId,
-    pub encoder: u32,                         // encoder version of pxl-chunks.md §5.5 (PXL constant)
-    pub dropped: Vec<DroppedOnExport>,        // set equality with the categories present (REQ-PXL-612)
     pub warnings: Vec<PxlFormatWarning>,
     pub duration_roundings: Vec<DurationRounding>, // Gif only, png-gif.md §5.3
     pub outputs: u32,                         // files produced (sequence or split count)
@@ -410,78 +349,12 @@ pub struct ExportReport {
 
 ```
 
-`ExportReport.dropped` is the list of categories present in the document, in the enum order, with
-no duplicates. It is filled whether or not `allow_drop` is set; with `allow_drop` false the command
-fails instead of returning the report (`pxl-chunks.md` §6.1).
-
-## 5. File-level records without a model field
-
-These types describe data of the file that the part C model has no field for. They are read and
-written by `pxl-chunks.md` §3.3, which stores each one as a reserved user-data property. They are
-not part of `AppState`.
-
-### type:ColourProfileRecord
-
-- **Owner:** PXL
-
-```rust
-pub enum ProfileKind { None, Srgb, Icc }
-
-pub struct ColourProfileRecord {
-    pub kind: ProfileKind,
-    pub gamma: Option<f64>,                   // fixed gamma of the chunk, converted exactly (fixed / 65536)
-}
-```
-
-Mapping from the record to `ColourProfile` (`classic-gaps/transfer-profile.md` §4), the only conversion, applied by the decoder:
-
-| `kind` | `gamma` | `ColourProfile` | Warning |
-|---|---|---|---|
-| `None` | `None` | `None` | none |
-| `None` | `Some(g)` | `None` | `NoneProfileGammaDropped` |
-| `Srgb` | `None` | `Srgb { gamma: None }` | none |
-| `Srgb` | `Some(g)` | `Srgb { gamma: Some(round_half_even(g * 65536)) }` | none |
-| `Icc` | any | `Icc { bytes }` (`classic-gaps/colour-management.md` §2), when the bytes are valid; otherwise `None` | `IccProfileInvalid` (bytes fail `cm.parse`) |
-
-The encoder maps `None` to kind `None` with no gamma, and `Srgb { gamma }` to kind `Srgb` with `gamma / 65536`. The record is never held on the sprite: the sprite holds the reserved keys of `pxl-chunks.md` §3.3.
-
-### type:ExternalRef
-
-- **Owner:** PXL
-
-```rust
-pub struct ExternalRef {
-    pub id: u32,                              // entry id of chunk 0x2008, referenced by tilesets
-    pub kind: ExternalKind,
-    pub name: SmolStr,                        // extension name or file name; never opened (pxl-chunks.md §6.3)
-}
-```
-
-### type:ExternalKind
-
-- **Owner:** PXL
-
-```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ExternalKind {
-    Palette,                                  // 0: external palette
-    Tileset,                                  // 1: external tileset
-    PropertiesNamespace,                      // 2: extension name for properties
-    TileManagementNamespace,                  // 3: extension name for tile management
-}
-```
-
-The kind codes are those of the pixel editor file specification (S-PXL-SPEC, entry types 0 to 3). A
-code outside 0 to 3 is `err:sprite.format_invalid_field`.
-
-## 6. Frame durations
+## 5. Frame durations
 
 Frame durations are `u32` milliseconds in the model (`contracts.md` §7.1; ruling R6.4), in the range
 `1..=65535`. The part C model field `Frame.duration_ms` has the same type and range (`structure/types.md` §4,
 `structure/frames.md` §2). A zero duration is never stored:
 
-- On import, a frame whose stored duration is zero is stored as 1 ms and `FrameDurationRaised(frame)` is recorded,
-  whatever the legacy header speed is (`pxl-chunks.md` §4.1 rule 11).
 - On GIF import, a delay of 0 centiseconds is stored as 1 ms and `GifZeroDelay(frame)` is recorded
   (`png-gif.md` §4.3).
 - On sheet data import, a duration of 0 is stored as 1 ms and `FrameDurationRaised(frame)` is recorded
@@ -491,7 +364,7 @@ Frame durations are `u32` milliseconds in the model (`contracts.md` §7.1; rulin
 - On export, every frame has `1..=65535` ms, so no zero delay is written. Values above 65,535 ms are
   `err:sprite.export_duration_range`.
 
-The rules are in `pxl-chunks.md` §4.1 and §5.2 and the GIF rounding in `png-gif.md` §5.3.
+The GIF rounding is in `png-gif.md` §5.3.
 
 ### type:DurationRounding
 
@@ -507,7 +380,21 @@ pub struct DurationRounding {
 
 `DurationRounding` records each GIF frame whose written delay differs from its duration (`png-gif.md` §5.3).
 
-## 7. References
+## 6. References
 
-- S-PXL-SPEC: pixel editor file format specification, https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (entry types, flags and property codes; fetched 2026-12-07)
 - `contracts.md` §3.1, §7.1, §9.2 (types and units), `structure/types.md` (part C model fields)
+
+## 7. Sprite keys of the colour profile
+
+The colour profile of a sprite (`ColourProfile`, `classic-gaps/transfer-profile.md` §4) has no field of its own in the part C
+model. It is held as user-data properties of the sprite in the reserved namespace `eidovra.` (`UserData.properties`,
+`structure/types.md` §10). Import of PNG and WebP sets the keys, `cmd:sprite.assign_profile` and `cmd:sprite.convert_profile`
+change them, and export writes them back where the format has a place for them. No other `eidovra.` key is written.
+
+| Key | Property type | Rule |
+|---|---|---|
+| `eidovra.colour_profile` | `Text` | `none`, `srgb` or `icc` (`classic-gaps/colour-management.md` §2). |
+| `eidovra.colour_profile.icc` | `Blob` | The bytes of the ICC profile, exactly as in the PNG `iCCP` chunk, 132 to `limit.icc_profile_bytes_max` bytes. Present exactly when `eidovra.colour_profile` is `icc`. `Blob` is the property value of `structure/types.md` §10 that is allowed under this one key only. The profile name is derived from the bytes by `cm.name` and not stored. |
+| `eidovra.colour_profile.gamma` | `Float` | The gamma of an sRGB profile, when present (REQ-PXL-815): `q / 65536` for the 16.16 fixed-point value `q` (exact in f64, `q` of 1 to 1048576 since `Srgb { gamma: Option<u32> }` carries `q`). |
+
+Keys under `eidovra.` that are not in this table are read as user properties and kept.

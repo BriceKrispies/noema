@@ -165,7 +165,7 @@ resolves the chord to exactly one command.
 
 ## 4. Colour profile assignment and conversion
 
-Eidovra stores the profile kinds none and sRGB with an optional gamma (`formats/pxl-chunks.md` §3, the reserved keys `eidovra.colour_profile` and
+Eidovra stores the profile kinds none and sRGB with an optional gamma (`formats/types.md` §7, the reserved keys `eidovra.colour_profile` and
 `eidovra.colour_profile.gamma`) and, since ADR-1248, the kind ICC (`classic-gaps/colour-management.md`, which defines the ICC value, the exact conversion arithmetic, the preferences, the files and the display; its stored form is the sprite key `eidovra.colour_profile.icc`, `colour-management.md` §2). Pixel values are sRGB-encoded numbers in RAS (`raster/colour-modes.md` §16).
 
 #### type:ColourProfile
@@ -181,11 +181,11 @@ pub enum ColourProfile {
 ```
 
 `None` has no gamma field, so a gamma cannot be attached to it in the Rust value. The external forms (MCP tool, CLI, shortcut-free dialog) carry the pair `{ kind: "none" | "srgb", gamma: Option<u32> }`, and
-their decoder returns `err:sprite.profile_invalid_gamma` when `kind` is `none` and `gamma` is present, before any command is built; that is the only way the "profile that has none" case arises. The file decoder never builds that pair: a `0x2007` chunk of type 0 with a gamma becomes `ColourProfile::None` with the warning `NoneProfileGammaDropped`, by the mapping table of `formats/types.md` §5 (AC-PXL-609.3).
+their decoder returns `err:sprite.profile_invalid_gamma` when `kind` is `none` and `gamma` is present, before any command is built; that is the only way the "profile that has none" case arises.
 
-**Stored value (decision, ADR-1153).** `eidovra.colour_profile` stores `none` or `srgb`. `eidovra.colour_profile.gamma` is a `Float` (`formats/pxl-chunks.md` §3 key table) holding `q / 65536` for the 16.16 value `q`,
-which is exact in `f64`, and is absent when `gamma` is `None` or the kind is `none`. Reading the key back gives `q = round_half_even(value * 65536)`, the integer of the `0x2007` chunk, so the two forms are equal. The 16.16 value is the form
-of the payload and of the file chunk; the Float is its property-map form, and no other conversion exists.
+**Stored value (decision, ADR-1153).** `eidovra.colour_profile` stores `none` or `srgb`. `eidovra.colour_profile.gamma` is a `Float` (`formats/types.md` §7 key table) holding `q / 65536` for the 16.16 value `q`,
+which is exact in `f64`, and is absent when `gamma` is `None` or the kind is `none`. Reading the key back gives `q = round_half_even(value * 65536)`, the 16.16 integer of the payload, so the two forms are equal. The 16.16 value is the form
+of the payload; the Float is its property-map form, and no other conversion exists.
 
 **Limits table.**
 

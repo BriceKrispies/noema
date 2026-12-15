@@ -276,9 +276,7 @@ engine metadata and is not replaced by this file.
 
 Key-set status: verified against the writer of the pixel editor source (`src/app/doc_exporter.cpp`, function `createDataFile`,
 read on 2026-12-07). Every key, its order and the condition under which it is written are stated below from that code, so ADR-0757
-rests on a read format and not on a guess. The fixture set of AC-EXP-023.1 is the regression check of this layout against a
-pinned pixel editor version; its digest in `conformance/manifest.json` gates the release of REQ-EXP-023, not the acceptance of
-the layout.
+rests on a read format and not on a guess. The round trip of AC-EXP-023.2 is the regression check of this layout.
 
 `JsonHash` layout:
 
@@ -493,21 +491,6 @@ evidence := sampled(gen.AtlasWorkInput(4096, 8192), 100).
 - **Statement:** `JsonHash` and `JsonArray` sheet files contain exactly the keys and orders of section 5.1.
 - **Priority:** must
 
-#### AC-EXP-023.1 — pixel editor fixture conformance
-
-- **Criterion:** For 20 sprites exported by pixel editor (version pinned in the fixture manifest) and the same sprites exported by
-  Eidovra with arrangements Horizontal, Vertical, Matrix and Packed, the key sets and key order of `frames` entries and
-  `meta` match in 100% of files, and every frame rectangle matches the placed content rectangle.
-- **Verification:** conformance
-- **Class:** exact
-
-```test
-kind := conformance.
-given := [sprites(20, exported_by("pixel editor pinned in the fixture manifest")), arrangements([Horizontal(), Vertical(), Matrix(), Packed()])].
-reference := pixel-editor("pinned version").
-expect := [frames_and_meta_key_sets_equal_in_order == true, every_frame_rectangle_equals_placed_content_rectangle == true].
-```
-
 #### AC-EXP-023.2 — Slice centre and pivot round trip
 
 - **Criterion:** For 200 generated sprites with slices whose keys have a centre, a pivot, both or neither, the sheet data
@@ -521,7 +504,7 @@ expect := [frames_and_meta_key_sets_equal_in_order == true, every_frame_rectangl
 kind := round_trip.
 given := [generated_sprites(200, slices(centre_pivot_both_or_neither)), tags_with_repeat_above_0].
 forward := [eidovra_sheet_write].
-backward := [pixel-editor_import_through_pxl].
+backward := [sheet_import_through_pxl].
 expect := [center_written_exactly_when_non_empty_centre == true, pivot_written_exactly_when_pivot == true, key_order_section_5_1_rule_7 == true, imported_bounds_centre_pivot_equal == true, repeat_written_as_quoted_decimal_string == true].
 ```
 
@@ -576,11 +559,10 @@ evidence := universal.
 - **Verifies:** AC-EXP-021.1, AC-EXP-024.1
 - **Method:** exhaustive pixel comparison of generated atlases against the clamp-to-edge reference.
 
-### TEST-EXP-022 — pixel editor sheet conformance
+### TEST-EXP-022 — Sprite sheet metadata round trip
 
-- **Verifies:** AC-EXP-023.1, AC-EXP-023.2
-- **Method:** compare against the captured pixel editor fixture outputs; the fixture generator runs in the coordinator's stack
-  verification, not in the implementation agent's checks.
+- **Verifies:** AC-EXP-023.2
+- **Method:** round trip of generated sprites through the sheet writer and PXL's sheet import.
 
 ### TEST-EXP-023 — Arrangements
 

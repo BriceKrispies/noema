@@ -147,11 +147,6 @@ The 200 atlas bins of AC-EXP-020.2 are stored as input rectangle lists with thei
 `conformance/atlas/`. Their digests are listed in `conformance/manifest.json` under `atlas_traces`. The worked check of
 `atlas-sheet.md` section 2.9 is the first entry.
 
-### 4.5 pixel editor sheet fixtures
-
-The 20 sprites of AC-EXP-023.1 and their pixel editor outputs (the pixel editor version is recorded in the fixture manifest) are stored
-under `conformance/pixel-editor/`. Fixtures are regenerated only by the coordinator; implementation agents do not regenerate them.
-
 ## 5. Reference implementation rules
 
 1. The reference crate and the oracle share no code. The oracle is a separate, small implementation of the formulas, using the
@@ -164,7 +159,7 @@ under `conformance/pixel-editor/`. Fixtures are regenerated only by the coordina
    with the dependencies `blake3` and `postcard` and the DATA encoding rules. It is independent of `erf-reference`, so the engine
    crate keeps its dependency list of section 1 (ADR-0766). It is checked by REQ-EXP-062.
 6. ADR-0015. The compile functions, encoders and job steps of this area are Noema definitions, emitted as Rust. The conformance
-   suite is their agreement check: the emitted exporter must reproduce the expected outputs of sections 4.1 to 4.5 exactly, and
+   suite is their agreement check: the emitted exporter must reproduce the expected outputs of sections 4.1 to 4.4 exactly, and
    the Noema reference machine provides the purity and totality evidence (`compile-pipeline.md` section 1, rule 5). The
    oracle of section 4.1 and the reference crates of this section are deliberately not emitted from Noema: their value is
    independence from the exporter, so they stay hand-written and keep their own dependency lists.

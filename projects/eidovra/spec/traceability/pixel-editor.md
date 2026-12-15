@@ -66,12 +66,12 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Feature (pixel editor page) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | New sprite, Ctrl+N (New Sprite) | REQ-PXL-497, REQ-PXL-498 | cmd:sprite.create | specified: `Mod+N` runs cmd:sprite.create in the Global context on the native profiles, the same chord as the pixel editor's File > New (`editor/pixel/shortcuts/index.md` §5, ADR-1156); the menu row `ui:menu.file.new_sprite` binds the same chord; cmd:document.create and cmd:project.new have no default chord; the browser reserves `Mod+N`, so the browser profile binds `Mod+Alt+N` to the same command (ADR-0024 item 2, `frontend/application-shell/menus-predicates.md` §4.2, `platforms/browser-host.md`), a platform rule applying to every reserved chord and not a behaviour difference of the command |
-| Open a sprite file (Open an existing one; native and other formats) | REQ-PXL-600, REQ-PXL-619, REQ-PXL-640 | cmd:sprite.import | specified (`part-d.md` PD-FMT-01 and PD-FMT-03; ADR-0490, ADR-0492) |
+| Open a sprite file (Open an existing one; PNG, GIF and other formats) | REQ-PXL-620, REQ-PXL-640 | cmd:sprite.import | specified (`part-d.md` PD-FMT-01 and PD-FMT-03; ADR-0492) |
 | Open a numbered image series as one animation (frame0.png to frameN.png; File > Open and the load-sequence confirmation) | REQ-PXL-817, REQ-PXL-818, REQ-PXL-819 | cmd:sprite.import_sequence, qry:sprite.sequence | specified-with-difference: the page states no naming rule, so the rule is an Eidovra decision (series from the picked file, no gap bridged; `classic-gaps/sequence-cli.md` §2, ADR-1154) |
 | Open Recent submenu, most recent first, one entry per path (File menu) | REQ-PXL-802 | cmd:prefs.recent_add, cmd:prefs.recent_clear (`ui:menu.file.open_recent`) | specified (limit `min(files.recent_limit, ShellLimits::RECENT_MAX)`, 16 by default; `classic-gaps/session-help.md` §3; ADR-1150) |
 | Reopen Closed File, Ctrl+Shift+T, with the closed document kept 15 minutes by default (Data Recovery) | REQ-PXL-800, REQ-PXL-801 | cmd:sprite.reopen_closed, qry:sprite.closed_documents | specified-with-difference: the chord is dropped on the web, where the platform reserves it (`shortcuts/index.md` §4.3), and at most 16 records are kept, and a dirty document closed with `confirmed` loses its unsaved edits, so a reopen always restores a saved head (`classic-gaps/session-help.md` §2.1; ADR-1150, ADR-1155) |
 | Save, Ctrl+S (Save) | REQ-PXL-765 | document save (PER lifecycle) | specified (`part-d-session.md` §4.1, NoEntry class) |
-| Save as `.pixel-editor`, and other formats (Save) | REQ-PXL-600, REQ-PXL-683 | cmd:sprite.export_file | specified (`part-d.md` §3.4 and REQ-PXL-683) |
+| Save as PNG, GIF and other formats (Save) | REQ-PXL-622, REQ-PXL-683 | cmd:sprite.export_file | specified (`part-d.md` §3.4 and REQ-PXL-683) |
 | Export As, animated GIF and PNG sequence (Exporting) | REQ-PXL-626, REQ-PXL-623, REQ-PXL-629 | qry:sprite.encode | specified (ADR-0491, ADR-0492) |
 | Export frames selection, one layer, tag and split output (Exporting) | REQ-PXL-688, REQ-PXL-689 | qry:sprite.encode | specified (`part-d.md` §3.2) |
 | Export resize, nearest-neighbour (Exporting, "Resize") | REQ-PXL-628 | qry:sprite.encode | specified |
@@ -127,7 +127,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Color mode RGB, Indexed, Grayscale (Color Mode) | REQ-PXL-241, REQ-PXL-244 | cmd:image.convert_mode | specified (`convert-replace.md` §3) |
 | Colour mode conversion dithering (Color Mode) | REQ-PXL-241 | cmd:image.convert_mode | specified (ADR-0478) |
 | Colour quantisation: octree, rgb5a3, default, useRange (Color Mode) | REQ-PXL-242, REQ-PXL-909 | cmd:image.quantize | specified-with-difference: the default is octree (ADR-0478); a palette range is replaced by `replace` (ADR-1210) |
-| Color profile assign and convert (Color Profile) | REQ-PXL-609 (the stored colour-profile chunk), REQ-PXL-815, REQ-PXL-816 | cmd:sprite.assign_profile, cmd:sprite.convert_profile | specified: conversion by the exact matrix and curve pipeline for sRGB, gamma and ICC profiles, assign and convert as in pixel editor, the six colour preferences, the file policy and the display transform (`classic-gaps/colour-management.md`, REQ-PXL-1050 to 1056; ADR-1248) |
+| Color profile assign and convert (Color Profile) | REQ-PXL-815, REQ-PXL-816 | cmd:sprite.assign_profile, cmd:sprite.convert_profile | specified: conversion by the exact matrix and curve pipeline for sRGB, gamma and ICC profiles, assign and convert as in pixel editor, the six colour preferences, the file policy and the display transform (`classic-gaps/colour-management.md`, REQ-PXL-1050 to 1056; ADR-1248) |
 | Canvas size with anchor and insets (Canvas) | REQ-PXL-252 | cmd:image.canvas_size, delegating to cmd:sprite.resize_canvas (REQ-PXL-496) | specified (`canvas-and-size.md` §2; the delegated step is in `structure/sprite.md` §1); Undo class Edit named Canvas Size |
 | Crop to selection (Canvas) | REQ-PXL-254 | cmd:image.crop | specified (`canvas-and-size.md` §4) |
 | Trim transparent borders (Canvas, Sprite > Trim) | REQ-PXL-255 | cmd:image.trim | specified (`canvas-and-size.md` §5) |
@@ -154,8 +154,8 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Delete layer | REQ-PXL-413 | cmd:layer.delete | specified (undo of structure commands) |
 | Merge Down, Layer menu (not on the Layers page, `baseline.md` S17; the menu-reference page answers 404) | REQ-PXL-821, REQ-PXL-822, REQ-PXL-823 | cmd:layer.merge_down | specified-with-difference: the pixel editor's rule is undocumented, so the source's opacity and blend are applied at merge, groups and tilemap layers are refused, and the chord is unbound because `Mod+E` is export (`classic-gaps/layer-merge.md`; ADR-1157); the flatten-preservation claim of AC-PXL-821.2 does not hold for a non-Normal source over a transparent target pixel (DEF-PXL-R11-660, open; owner fix DEF-PXL-R11-980) |
 | Layer properties, Shift+P: name, opacity, blend mode (Layers) | REQ-PXL-415, REQ-PXL-417 | cmd:layer.set_properties | specified (19 blend modes, RAS formulas) |
-| Visible, Shift+X (Layers) | REQ-PXL-416, REQ-PXL-578 | cmd:layer.set_properties | specified (fixture AC-PXL-578.1) |
-| Locked, editable (Layers) | REQ-PXL-416, REQ-PXL-578 | cmd:layer.set_properties | specified (`structure/layers.md` §4.1) |
+| Visible, Shift+X (Layers) | REQ-PXL-416 | cmd:layer.set_properties | specified |
+| Locked, editable (Layers) | REQ-PXL-416 | cmd:layer.set_properties | specified (`structure/layers.md` §4.1) |
 | Move layer up and down (Layers) | REQ-PXL-419, REQ-PXL-420 | cmd:layer.move | specified |
 | Group and ungroup, collapse (Layers) | REQ-PXL-419, REQ-PXL-421 | cmd:layer.group, cmd:layer.ungroup | specified |
 | Background layer, one per sprite at the bottom (Layers) | REQ-PXL-422, REQ-PXL-423 | cmd:layer.convert_background | specified-with-difference: fixed opacity, blend and reference state (ADR-0460) |
@@ -180,7 +180,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Frame duration in milliseconds (Animation) | REQ-PXL-446 | cmd:frame.set_duration | specified-with-difference: a zero duration is refused and an imported zero stores 1 ms (ADR-0462, ADR-0483) |
 | Frame user data | REQ-PXL-447 | cmd:frame.set_user_data | specified |
 | Tags: New Tag, F2 (Animation, Tags) | REQ-PXL-490, REQ-PXL-491 | cmd:tag.create | specified-with-difference: F2 names the first unused Loop name (`timeline/behaviour.md` §4.1) |
-| Tag direction Forward, Reverse, Ping-pong (Animation) | REQ-PXL-493, REQ-PXL-578 | cmd:tag.set_properties | specified (fixture AC-PXL-578.3) |
+| Tag direction Forward, Reverse, Ping-pong (Animation) | REQ-PXL-493 | cmd:tag.set_properties | specified |
 | Tag Ping-pong Reverse (file code 3) | REQ-PXL-493 | cmd:tag.set_properties | specified-with-difference: end frames not repeated (ADR-0463) |
 | Tag repeat count (file format) | REQ-PXL-494, REQ-PXL-531 | cmd:tag.set_properties | specified-with-difference: repeat 0 is unbounded in play and one cycle in export (ADR-0463, ADR-0488) |
 | Tag colour, default black (Animation) | REQ-PXL-403 | cmd:tag.set_properties | specified-with-difference: default colour is opaque black (ADR-0463) |

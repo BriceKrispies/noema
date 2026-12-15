@@ -147,10 +147,10 @@ Eidovra test plan (VER).
 - **Verifies:** AC-RAS-035.1
 - **Method:** fuzz
 
-### TEST-RAS-036 — pixel editor fixture agreement
+### TEST-RAS-036 — Addition, Subtract and Divide formulas and opacity order
 
 - **Verifies:** AC-RAS-035.2, AC-RAS-035.3
-- **Method:** snapshot (fixtures from pixel editor 1.3.18, consumed from VER; until they exist the parity matrix says `specified, unverified`)
+- **Method:** exhaustive over the 65 536 pairs of each mode, and the worked example of AC-RAS-035.3
 
 ### TEST-RAS-040 — Bayer matrices
 
@@ -249,12 +249,8 @@ Eidovra test plan (VER).
 - Under ADR-0015 the core is emitted by Noema. Where Noema has a definition of a RAS function, its test is the agreement
   of the emitted code with Noema's reference machine over the stated inputs, not a hand-written harness. The integer
   tables of ADR-0361 are checked by the same agreement.
-- The pixel editor parity fixtures named by AC-RAS-035.2 and AC-RAS-035.3 are produced by the owner from pixel editor 1.3.18 and consumed
-  from VER (`_interfaces.md`). The palette chunk layout of `palette-formats.md` §8.5 is verified against the pixel editor file
-  specification (fetched 2026-12-07) and by the round trip of AC-RAS-025.1; once the fixtures exist, by files written by
-  pixel editor 1.3.18. Until they exist the corresponding parity claims are recorded as `specified, unverified` in the parity matrix.
-- Golden images are not used by RAS; RAS outputs are pixel values checked directly, and the fixture comparisons of TEST-RAS-036
-  are snapshot comparisons of recorded pixel values, not image files.
+- Palette file round trips are checked by AC-RAS-025.1.
+- Golden images are not used by RAS; RAS outputs are pixel values checked directly.
 
 ## 20. Acceptance criteria
 

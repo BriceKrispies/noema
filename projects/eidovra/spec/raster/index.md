@@ -10,7 +10,7 @@ Each section links to the focused file that holds its detail.
 | `colour-modes.md` | Value types, canonical values, colour mode conversion, OKLab nearest colour |
 | `palette.md` | `Palette`, entries, `palette.*` commands and queries, index maps |
 | `palette-criteria.md` | Acceptance criteria of REQ-RAS-020 to REQ-RAS-024 (moved from `palette.md` section 20) |
-| `palette-formats.md` | Palette file formats `.gpl`, `.pal`, `.act`, `.hex`, `.png`, `.pxl-palette` |
+| `palette-formats.md` | Palette file formats `.gpl`, `.pal`, `.act`, `.hex`, `.png` |
 | `compositing.md` | Layer and cel opacity, the per-pixel composite pipeline, source-over |
 | `blend-modes.md` | Exact integer formulas for the 19 blend modes |
 | `dithering.md` | Ordered (Bayer) dithering, error diffusion, `ConvertOptions` |
@@ -77,7 +77,6 @@ Consumed from other areas (full list in `_interfaces.md`):
 - ARCH: `Command`, `CommandError`, `Transaction` semantics, `SessionState` (contracts.md §4, §16).
 - PXL: `Sprite`, `Cel`, `Layer`, `LayerKind` and `Brush`, where raster algorithms are called.
 - PER: revisions and content hashes, which provide undo for pixel changes.
-- VER: the fixture set that captures pixel editor 1.3.18 outputs for the parity checks.
 - MCP and AUTO: command surfaces are generated from the registry (ADR-0010).
 
 Provided to other areas: the types and functions listed in `_interfaces.md` under "Provides".
@@ -268,9 +267,9 @@ before it is made (`pixel-buffer.md` §8.3, §8.5; `raster-algorithms.md` §8.6;
 
 ## Parity status
 
-The parity state of every format and mode is recorded in `palette-formats.md` §7 and `blend-modes.md` §1. Items not yet
-verified by fixtures are `specified, unverified`: the Addition, Subtract and Divide formulas, the opacity order (cel then
-layer), the group compositing order, the palette file formats other than the verified pixel editor palette chunk, and the
+The parity state of every format and mode is recorded in `palette-formats.md` §7 and `blend-modes.md` §1. The items
+`specified, unverified` are the Addition, Subtract and Divide formulas, the opacity order (cel then
+layer), the group compositing order, the palette file formats and the
 RotSprite constants.
 
 ## References
