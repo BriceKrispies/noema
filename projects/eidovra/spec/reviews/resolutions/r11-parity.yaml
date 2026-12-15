@@ -1,0 +1,44 @@
+- id: DEF-ASE-R11-660
+  documents: [editor/pixel-editor/parity-gaps/layer-merge.md, decisions/ADR-1157.md, color-image/canvas-and-size.md, raster/compositing.md]
+  description: >-
+    AC-ASE-821.2 ("Flatten is preserved in the exact case") is false under the merge rule the same file defines. Its criterion says that for 500 generated sprites whose target has opacity 255, blend Normal and cel opacity 255 in every frame, flatten before and after the merge is identical, with zero differing pixels. The conditions restrict only the target. Layer-merge.md section 2 (Semantics, final paragraph) states the same claim as "When T has opacity 255, blend Normal and every changed cel has opacity 255, the flatten of the sprite is unchanged by the merge". But step 2 of that section composites the source over the target with the source's blend mode (for example Multiply), and the result is stored in a Normal target. Flatten applies each layer's own blend (canvas-and-size.md section 6, item 3). Compositing.md section 8.3 says that when the backdrop alpha is 0 the blend is ignored (cmix = cs). Counterexample: layer order bottom B (opaque colour c at pixel p), target T (Normal, opacity 255, alpha 0 at p), source S (Multiply, opacity 255, colour s at p). Before the merge, flatten gives multiply(s, c) at p. After the merge, T' at p is s with alpha 255, so flatten gives s. These differ whenever s is not white. ADR-1157 (Decision and Consequences) names only target conditions for the exact case, so it does not resolve the conflict either.
+  severity: high
+  subsystem: ASE
+  required_resolution: Make the exact-case claim and its test agree with the merge semantics. Either restrict AC-ASE-821.2 and the layer-merge.md section 2 sentence to sources with Normal blend and opacity 255 as well as the target conditions, or state the non-exact case for sources with other blend modes or partial opacity over transparent target pixels and give the flatten-preservation criterion for that case. Add a fixture row for a non-Normal source over a transparent target pixel. Update ADR-1157 Consequences to name the source conditions.
+  raised_by: final-r11-parity
+  status: open
+  resolution_evidence: >-
+    Matrix side corrected: traceability/pixel-editor-parity.md section 4.4, row "Merge Down", now states that the flatten-preservation claim of AC-ASE-821.2 does not hold for a non-Normal source over a transparent target pixel and cites this entry. The exact-case claim itself is in editor/pixel-editor/parity-gaps/layer-merge.md (section 2 final paragraph, AC-ASE-821.2) and decisions/ADR-1157.md (Consequences). Those files are outside this fixer's write scope, so the fix is raised as DEF-ASE-R11-980 (owner ASE, open). This entry moves to resolved when DEF-ASE-R11-980 resolves.
+  resolved_by: fixer-r11-parity
+  reviewed_by: ""
+- id: DEF-ASE-R7-660
+  status: resolved
+  resolution_evidence: >-
+    Verified, no edit needed in the matrix. Ctrl+N is cmd:sprite.create on Mod+N in editor/pixel-editor/shortcuts/index.md section 5 (row line 251), with cmd:document.create (line 167) and cmd:project.new (line 237) unbound; the shortcut table section 4.3 (line 112) and the web row of cmd:clipboard.new_sprite_from_selection (line 160) name Mod+Alt+N as the browser alternative of Mod+N. menus-file-edit-view-image-layer-select.md line 35 (ui:menu.file.new_project, no chord) and line 36 (ui:menu.file.new_sprite, Mod+N); menus-predicates.md section 4.2 (lines 128 to 136). reference-scenarios/SCN-04-traditional-pixel-art.md step 1 (line 47) has no chord. editor/pixel-editor/parity-gaps/transfer-profile.md lines 93, 102 and 216 agree; the old New project Mod+N text is gone. platforms/browser-host.md section 9.1 line 264 names Mod+N as New sprite. Matrix rows "New sprite, Ctrl+N" (pixel-editor-parity.md section 4.1) and "New Sprite from Selection" (section 4.3) state the same binding.
+  resolved_by: fixer-r11-parity
+  reviewed_by: verify-r11-parity
+- id: DEF-ASE-R11-980
+  documents: [editor/pixel-editor/parity-gaps/layer-merge.md, decisions/ADR-1157.md, traceability/pixel-editor-parity.md]
+  description: >-
+    AC-ASE-821.2 and the final paragraph of layer-merge.md section 2 claim that flatten is unchanged by the merge when the target is opacity 255, blend Normal and every changed cel has opacity 255. The merge rule composites the source with its own blend mode and opacity (step 2), so a non-Normal source over a transparent target pixel changes the flatten. Counterexample: bottom layer B holds opaque colour c at pixel p; target T is Normal, opacity 255, alpha 0 at p; source S is Multiply, opacity 255, colour s at p. Before the merge the flatten at p is multiply(s, c); after it T' at p is s with alpha 255, so the flatten is s. They differ whenever s is not white. ADR-1157 Consequences names only target conditions, and TEST-ASE-821 has no fixture for this case.
+  severity: high
+  subsystem: ASE
+  required_resolution: >-
+    Restrict AC-ASE-821.2, the layer-merge.md section 2 sentence and ADR-1157 Consequences to sources that are Normal at opacity 255 as well as the target conditions, or state the non-exact case for other blend modes and partial source opacity over transparent target pixels and give its flatten criterion. Add a fixture row to TEST-ASE-821 for a non-Normal source over a transparent target pixel. Then resolve DEF-ASE-R11-660.
+  raised_by: fixer-r11-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-981
+  documents: [editor/pixel-editor/parity-gaps/layer-merge.md, editor/pixel-editor/parity/part-a.md, editor/pixel-editor/structure/pure-functions.md, implementation/work-packages-2.md, implementation/work-packages-3.md]
+  description: >-
+    The validator reports AC-VER-023.5 errors: REQ-ASE-821, REQ-ASE-822 and REQ-ASE-823 (layer-merge.md lines 51, 74 and 91) and REQ-ASE-054 (part-a.md line 124) and REQ-ASE-579 (structure/pure-functions.md line 145) are listed in no Requirements field of a work package. The parity matrix cites the merge requirements as specified, so no work package covers them.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: Add REQ-ASE-821, REQ-ASE-822 and REQ-ASE-823 to a work package Requirements field in implementation/, and add REQ-ASE-054 and REQ-ASE-579 to one, or state in the owning file why the requirement needs no work package. Then python tools/specval.py --check reports no AC-VER-023.5 error for these ids.
+  raised_by: fixer-r11-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

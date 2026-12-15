@@ -1,0 +1,187 @@
+- id: DEF-VER-R7-520
+  documents: [verification/property-exhaustive.md, architecture/seeds.md, verification/test-kinds-tooling.md]
+  description: "property-exhaustive.md section 1 rule 1 says rng_seed is derived with Seed::derive from StreamKey('test:' + test_path) with no receiver seed, so no root seed for test streams is defined. seeds.md section 1 defines StreamKey::new(...) returning Result<StreamKey, SeedError>, and test-kinds-tooling.md section 3 rule 3 and property-exhaustive.md section 1 use a tuple form for the same key."
+  severity: high
+  subsystem: VER
+  required_resolution: "Name the root seed that Seed::derive receives for test streams (a fixed constant or a named fixture seed), give its value and source, and state the one constructor form (StreamKey::new with ? handling of err:seed.invalid_key) used in every VER text and test."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/property-exhaustive.md section 1 rule 1: defines TEST_ROOT_SEED = Seed(0x4549_444F_5652_4131) (fixed VER constant, ASCII EIDOVRA1) and stream_seed(key_text) -> Result<Seed, SeedError> = TEST_ROOT_SEED.derive(&StreamKey::new(key_text)?), failing with err:app.invalid_stream_key (ADR-0020; seeds.md section 1); rule 7 and the permitted keys use stream_seed. The tuple form StreamKey("...") is removed from index.md section 5, invariants.md INV-VER-004, numerics.md, property-catalogue.md, replay-conformance.md, test-data.md, test-kinds-tooling.md and types.md (PropertyConfig.rng_seed comment).
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+- id: DEF-VER-R7-521
+  documents: [verification/property-exhaustive.md, architecture/contracts.md]
+  description: "property-exhaustive.md section 2.4 says dist is squared Euclidean distance in OKLab computed in f64 (contracts section 11). contracts section 11 requires nearest colour by integer Q12 OKLab tables, with f64 only as reference. The VER oracle therefore checks a different arithmetic from the one the binding contract fixes."
+  severity: high
+  subsystem: VER
+  required_resolution: "Specify the nearest-colour oracle in the integer Q12 table arithmetic of contracts section 11 (with the same tie-break rule), and keep f64 only as a labelled reference with a stated tolerance, or cite the contract and remove the f64 form from the oracle definition."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/property-exhaustive.md section 2.4: dist is the integer Q12 OKLab squared distance of raster/colour-modes.md section 8.4 (contracts section 11, ADR-0017), oracle = the test crate's independent integer evaluation, ties to lowest index; f64 appears only as a labelled cross-check with tolerance 2^-7 that reports a table fault and never decides the argmin. AC-VER nearest-colour criterion (heavy/routine) now says integer Q12 argmin.
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+- id: DEF-VER-R7-522
+  documents: [verification/property-exhaustive.md, verification/property-catalogue.md, verification/types.md]
+  description: "property-exhaustive.md section 1 rule 5 and AC-VER-003.1 set a sample count for property tests, while AC-VER-004.4 and AC-VER-004.6 require 1000 and 100000 property samples and AC-VER-021.6 requires 1 000 generated scenes as a property. The required sample count for a property test therefore has no single value."
+  severity: medium
+  subsystem: VER
+  required_resolution: "State one sample-count rule per property class, with a single default and the named exceptions (AC-VER-004.4, AC-VER-004.6, AC-VER-021.6), and align AC-VER-003.1 and property-exhaustive.md section 1 rule 5 with it."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/property-exhaustive.md section 1: sample-count table (default 64 routine / 10 000 heavy; sampled domain 1 000 / 100 000 for AC-VER-004.4 and AC-VER-004.6; scene property 64 / 1 000 for AC-VER-021.6) and the min(N, 64) reading of other stated counts; AC-VER-003.1 aligned; section 2.3 sample count aligned; property-catalogue.md intro points to the table; types.md PropertyConfig.cases and PropertyReport.class.
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+- id: DEF-VER-R7-523
+  documents: [verification/types.md, verification/golden-snapshot-subjective.md, rendering/art-direction/reference-golden.md]
+  description: "types.md defines GoldenKey with scene of type SceneName and view of type ViewName, both matching [a-z0-9_]{1,48}. golden-snapshot-subjective.md section 1.1 registers scenario keys scn-05 and creature-01.before.side, which contain hyphens and dots and so fail the grammar. reference-golden.md keys ART goldens with scene RefSceneId and a width field, so the GoldenKey shape also differs by source."
+  severity: high
+  subsystem: VER
+  required_resolution: "Choose one key grammar that covers scenario goldens and ART reference goldens, state the field list of GoldenKey once (including whether width is a field), and make the registered keys of golden-snapshot-subjective.md section 1.1 and the RefSceneId values of reference-golden.md conform to it."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/types.md: SceneName = [a-z0-9_-]{1,48} (no dot), ViewName = dot-joined segments of [a-z0-9_-]{1,48} (max 144 bytes), GoldenKey field list stated once (scene, view, width; width is a field), file name <scene>.<view>.<width>.golden. Registered keys of golden-snapshot-subjective.md section 1.1 (scn01-creature, scn-05, creature-01.before.side) and ART RefSceneId values (meadow-edge, creature-grove, small-character-depth) and views (main, close) conform; golden-snapshot-subjective.md section 1.1 now states one shape for reference and scenario goldens.
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+- id: DEF-VER-R7-524
+  documents: [verification/types.md, verification/performance.md, verification/test-data.md, verification/golden-snapshot-subjective.md]
+  description: "types.md ReviewSubject has five variants and none for a third-party asset or a workload output. performance.md section 3 says the review names the workload's output, and test-data.md section 2 admits third-party material with a review record. A review of those subjects cannot be expressed with ReviewSubject."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Add the variants needed for workload outputs and third-party admissions to ReviewSubject in verification/types.md, with the fields they carry, and cite that enum from the review rules of golden-snapshot-subjective.md."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/types.md ReviewSubject: new variants WorkloadOutputChange { workload, previous_output_hash, new_output_hash, reason } and ThirdPartyAdmission { path, content_hash, source_url, licence }. Cited from golden-snapshot-subjective.md section 4 (list of the seven subjects), performance.md section 3 and AC-VER-017.8, and test-data.md section 2.
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+- id: DEF-VER-R7-525
+  documents: [verification/raster-fixtures, verification/_interfaces.md, rendering/raster/blend-modes.md, raster/_interfaces.md]
+  description: "raster/_interfaces.md row for VER requests recorded pixel editor 1.3.18 outputs for Addition, Subtract and Divide (AC-RAS-035.2), the opacity order (AC-RAS-035.3) and the palette chunk (AC-RAS-025.1 extension). blend-modes.md lists those parity items as specified, unverified until VER produces the fixtures. A search of verification/ finds no AC or fixture that produces pixel editor-recorded outputs for these items; the only pixel editor items are AC-VER-021.16 (read/write round trip) and sample asset files."
+  severity: high
+  subsystem: VER
+  required_resolution: "Add VER acceptance criteria and fixture definitions for the pixel editor 1.3.18 recorded outputs of AC-RAS-035.2, AC-RAS-035.3 and AC-RAS-025.1, with the fixture path, the recording procedure and the tolerance (exact), and map them to TEST-VER identifiers."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/test-data.md: new REQ-VER-024 with AC-VER-024.1 (Addition, Subtract, Divide, AC-RAS-035.2), AC-VER-024.2 (opacity order, AC-RAS-035.3) and AC-VER-024.3 (palette chunk, AC-RAS-025.1 extension); fixture paths vectors/pixel-editor-1.3.18/*, recording procedure with pixel editor 1.3.18 batch mode, ThirdParty provenance with ThirdPartyAdmission review, tolerance exact; verification/tests.md TEST-VER-070; index.md section 20 REQ table. The recording run itself is outside specification text; until it is committed the RAS parity items stay specified, unverified (stated in REQ-VER-024).
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+- id: DEF-VER-R7-526
+  documents: [verification/test-kinds-tooling.md, verification/property-catalogue.md, platforms/tool-pins.md, platforms/technology-baseline.md]
+  description: "test-kinds-tooling.md section 2 says PLAT's pin table has no nightly row yet, but platforms/tool-pins.md section 2.2a pins nightly-2026-12-07. AC-VER-001.3 says the pins appear in platforms/technology-baseline.md, while technology-baseline.md line 72 points to platforms/tool-pins.md for them."
+  severity: low
+  subsystem: VER
+  required_resolution: "Remove the stale statement that no nightly row exists and point AC-VER-001.3 to platforms/tool-pins.md, or state the file that holds the pins in one place."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/test-kinds-tooling.md section 2 and AC-VER-001.3 now point to platforms/tool-pins.md section 1 (nightly-2026-12-07) and the stale no-nightly-row statement is removed; verification/_interfaces.md PLAT row and DEF-PLAT-R2-822 note and fuzzing.md section 3 updated to the same file.
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+- id: DEF-VER-R7-527
+  documents: [verification/index.md, verification/tests.md]
+  description: "index.md section 19 gives the VER test range as TEST-VER-001 to TEST-VER-066, while tests.md defines TEST-VER-069. The range in the index omits identifiers that the test file defines."
+  severity: low
+  subsystem: VER
+  required_resolution: "Update the range in verification/index.md section 19 to the identifiers actually defined in verification/tests.md, and state that it is generated or checked against the registry."
+  raised_by: final-r7-ver
+  status: resolved
+  resolution_evidence: >-
+    verification/index.md section 19: range is TEST-VER-001 to TEST-VER-070 (tests.md defines up to TEST-VER-070 after adding TEST-VER-070) and states it is checked against the registry by python tools/specval.py --check; REQ table of section 20 gains REQ-VER-023 and REQ-VER-024.
+  resolved_by: fixer-r7-ver
+  reviewed_by: verify-r7-ver
+
+- id: DEF-VER-R2-858
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: REQ-VER-023 and AC-VER-023.1 to AC-VER-023.4 in verification/traceability.md and TEST-VER-069 in verification/tests.md. The implementation and negative fixtures are in tools/specval.py, outside the VER write set and not writable by this fixer. Raised to the tools owner as DEF-TOOLS-R7-910.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-370
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: REQ-VER-023 and AC-VER-023.1 to AC-VER-023.4 in verification/traceability.md and TEST-VER-069 in verification/tests.md. The implementation and negative fixtures are in tools/specval.py, outside the VER write set and not writable by this fixer. Raised to the tools owner as DEF-TOOLS-R7-910.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-371
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: REQ-VER-023 and AC-VER-023.1 to AC-VER-023.4 in verification/traceability.md and TEST-VER-069 in verification/tests.md. The implementation and negative fixtures are in tools/specval.py, outside the VER write set and not writable by this fixer. Raised to the tools owner as DEF-TOOLS-R7-910.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-372
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: REQ-VER-023 and AC-VER-023.1 to AC-VER-023.4 in verification/traceability.md and TEST-VER-069 in verification/tests.md. The implementation and negative fixtures are in tools/specval.py, outside the VER write set and not writable by this fixer. Raised to the tools owner as DEF-TOOLS-R7-910.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-601
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: REQ-VER-023 and AC-VER-023.1 to AC-VER-023.4 in verification/traceability.md and TEST-VER-069 in verification/tests.md. The implementation and negative fixtures are in tools/specval.py, outside the VER write set and not writable by this fixer. Raised to the tools owner as DEF-TOOLS-R7-910.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R6-346
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: the fixture is described in verification/test-data.md section 1 (vectors/token-digest.tsv, vectors/limb-hashes.tsv) with its generating command, provenance and manifest rule. The values exist only after a run of the conformance harness (conformance vectors token-digest, conformance vectors limb-hashes), and this fixer may not run programs. Raised to the coordinator as DEF-TOOLS-R7-911.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-160
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: the fixture is described in verification/test-data.md section 1 (vectors/token-digest.tsv, vectors/limb-hashes.tsv) with its generating command, provenance and manifest rule. The values exist only after a run of the conformance harness (conformance vectors token-digest, conformance vectors limb-hashes), and this fixer may not run programs. Raised to the coordinator as DEF-TOOLS-R7-911.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-681
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: the fixture is described in verification/test-data.md section 1 (vectors/token-digest.tsv, vectors/limb-hashes.tsv) with its generating command, provenance and manifest rule. The values exist only after a run of the conformance harness (conformance vectors token-digest, conformance vectors limb-hashes), and this fixer may not run programs. Raised to the coordinator as DEF-TOOLS-R7-911.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-602
+  status: open
+  resolution_evidence: >-
+    The VER side is specified: the fixture is described in verification/test-data.md section 1 (vectors/token-digest.tsv, vectors/limb-hashes.tsv) with its generating command, provenance and manifest rule. The values exist only after a run of the conformance harness (conformance vectors token-digest, conformance vectors limb-hashes), and this fixer may not run programs. Raised to the coordinator as DEF-TOOLS-R7-911.
+  resolved_by: fixer-r7-ver
+  reviewed_by: ""
+
+- id: DEF-TOOLS-R7-910
+  documents: [tools/specval.py, verification/traceability.md, verification/tests.md]
+  description: >-
+    REQ-VER-023 (verification/traceability.md) specifies four validator rules in AC-VER-023.1 to AC-VER-023.4, run by TEST-VER-069: rejection of backtick-quoted identifier fragments, area-scoped reporting of cross-area and duplicate definitions, per-area unnamed AC and INV, and Errors against Returned-by agreement in both directions. tools/specval.py implements none of them and no negative fixture set exists. Covers DEF-VER-R2-858, DEF-VER-R2-370, DEF-VER-R2-371, DEF-VER-R2-372 and DEF-VER-R3-601.
+  severity: high
+  subsystem: TOOLS
+  required_resolution: >-
+    Implement the four checks in tools/specval.py, each with its negative fixture set as AC-VER-023.1 to AC-VER-023.4 state, report every seeded defect at its file and line, and confirm that the committed tree reports zero errors from these checks.
+  raised_by: fixer-r7-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-TOOLS-R7-911
+  documents: [verification/test-data.md, synthesis/instances-and-versioning.md, mcp/security.md]
+  description: >-
+    The generated vector files vectors/token-digest.tsv (TEST-MCP-031) and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH, TEST-SYN-095) are specified in verification/test-data.md section 1 but do not exist: they are written only by the conformance commands conformance vectors token-digest and conformance vectors limb-hashes, and no run was allowed. synthesis/instances-and-versioning.md section 9.1 still has two bracketed stand-ins and mcp/security.md section 4.2 cites no digest. Covers DEF-VER-R6-346, DEF-VER-R3-160, DEF-VER-R2-681 and DEF-VER-R3-602.
+  severity: medium
+  subsystem: TOOLS
+  required_resolution: >-
+    The coordinator runs the two conformance commands once, commits both files with their provenance entries and manifest hashes, and reports the values to SYN (section 9.1) and MCP (security.md section 4.2).
+  raised_by: fixer-r7-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

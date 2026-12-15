@@ -1,0 +1,99 @@
+- id: DEF-ART-R1-002
+  status: resolved
+  resolution_evidence: "ART side aligned with ADR-0423 (accepted; an explicit refinement of contracts section 7.1 for the art direction value, which ADR-0420 also fixes). Changed or confirmed: rendering/art-direction/requirements-model.md AC-ART-002.1 (accepted if and only if finite and 1.0 <= pixels_per_metre <= 256.0; NaN or infinity gives err:artdir.non_finite; a finite value outside the range gives err:artdir.field_out_of_range with path pixels_per_metre); rendering/art-direction/model.md type:ArtDirection comment and Invariants (finite, [1, 256]); rendering/art-direction/commands-artdir.md cmd:artdir.set_pixels_per_metre (payload range and both error codes); rendering/art-direction/errors.md err:artdir.field_out_of_range and err:artdir.non_finite; rendering/art-direction/preset.md (value 16.0). Still open and owned outside ART, not resolved by this entry: frontend/panels/art-direction.md AC-UI-421.1 and frontend/workspaces/art-direction.md REQ-UI-752 and AC-UI-752.1 (DEF-UI-R2-340, open) and export/runtime-format.md pixels_per_metre exclusiveMinimum 0 (DEF-EXP-R2-341, open)."
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-ART-R1-006
+  status: open
+  resolution_evidence: "ART side: rendering/art-direction/commands-artdir.md cmd:artdir.check_render (two steps: a CanonicalRender job when no ShadeBuffer is stored, then an ArtConstraintCheck job; the EffectResult stores exactly one ConstraintReport under render_hash; Undo none; errors buffer_not_found, field_out_of_range at zoom, buffer_mismatch, buffer_too_large, document_not_found, no_override) and qry:artdir.report (ReportNotFound until the check of that hash has completed); rendering/art-direction/constraints-metrics.md Interaction behaviour (state not checked, offers check_render) and the new section Job counter and step bound of ArtConstraintCheck; rendering/art-direction/requirements-constraints.md AC-ART-022.5; rendering/art-direction/testing.md TEST-ART-038. Still open and owned outside ART: frontend/workspaces/art-direction.md has no Check render action and reads qry:artdir.report without the not checked state (DEF-UI-R2-340, open); architecture/effects-jobs.md JobKind lacks ArtConstraintCheck (DEF-ARCH-R2-346, open)."
+  resolved_by: conv-r3-art
+  reviewed_by: ""
+  confirm_note: "Reopened. The ART side is in place: cmd:artdir.check_render, the report store, qry:artdir.report with ReportNotFound, and ArtConstraintCheck (now listed in architecture/effects-jobs.md JobKind). Still missing: frontend/workspaces/art-direction.md has no Check render action (cmd:artdir.check_render) and its metrics section reads qry:artdir.report without the not-checked state that constraints-metrics.md Interaction behaviour requires (raised as DEF-UI-R2-340)."
+
+- id: DEF-ART-R2-283
+  status: resolved
+  resolution_evidence: "rendering/art-direction/pixel-rules.md new subsection Colour metric (ART has no nearest-colour search and no colour distance after the boundary; the f64 OKLab metric is rejected; the RAS search of raster/colour-modes.md section 8.5 is not used; the band dither uses the RAS Bayer matrices M_2, M_4, M_8 of raster/dithering.md section 8.1); rendering/art-direction/model.md OKLab and sRGB section (OKLab runs only before the boundary, at validation, ramp derivation and table generation); rendering/art-direction/pixel-rules.md Platform considerations (f64 only in metric_fixed, pattern_lattice, validate_art_direction and table generation, all before the boundary or at validation); decisions/ADR-0428.md decision 5."
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-ART-R2-310
+  status: resolved
+  resolution_evidence: "rendering/art-direction/pixel-rules.md type:ShadeInput: new paragraph after the depth quantum stating the producer (rendering/lighting-shadows.md section 3.2) and the types, units and bounds that ART confirms: surface_metric_q is metric_fixed with each component in (-2^30, 2^30); normal is Q14 with squared length 2^28 within NORMAL_TOL_Q28; view_distance_q in 1/256 metre saturated to [0, 2^24 - 1]; depth in 1/256 metre saturated to [0, 2^30); temporal_band Option<u8>; no f64 field. The REN side (section 4 names view_distance_m) is raised as DEF-REN-R3-280."
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-ART-R2-311
+  status: open
+  resolution_evidence: "rendering/art-direction/materials-patterns.md: type:Pattern and type:PatternSpec gain circumferential_period_m; public interfaces replace sample_pattern(&Pattern, [f64; 2]) by pattern_lattice(&Pattern, f64) (boundary) and sample_pattern(&PatternLattice, [i32; 2]) (integer); new types type:PatternLattice and type:LatticeKind; section Algorithms rewritten as integer arithmetic (Lattice conversion, Lattice draws, Sampling, Domain) with Wide<2> per decisions/ADR-0425. rendering/art-direction/pixel-rules.md: type:OutlineSample, outline_colour and outline_pass(policy, width, height, samples, pixels) in section Outline pass; sample call text. rendering/art-direction/model.md function table rows pattern_lattice, sample_pattern, outline_colour, outline_pass. shade_pixel(art, ShadeInput, Material, PatternSample) is unchanged and matches REN. decisions/ADR-0428.md. rendering/art-direction/_interfaces.md To REN and REN cross-area sections. The REN call sites and the REN outline call are raised as DEF-REN-R3-280 and DEF-REN-R3-281."
+  resolved_by: conv-r3-art
+  reviewed_by: ""
+  confirm_note: "Reopened. ADR-0428 decision 4 still gives outline_pass(policy, art, samples, pixels), with no width or height and with art. pixel-rules.md Outline pass and the model.md function table give outline_pass(policy, width, height, samples, pixels), which this resolution names. ADR-0428 and the ART documents disagree on the outline signature REN must call; ADR-0428 must be amended to the document signature (or the documents changed) so that one signature remains."
+
+- id: DEF-ART-R2-130
+  status: resolved
+  resolution_evidence: "new file rendering/art-direction/fixtures.md: the complete project ArtDirection fixture (every field of type:ArtDirection, with the LightConvention to_light (-0.5773502691896258, 0.5773502691896258, 0.5773502691896258) and cast_shadow_zeroes_diffuse true, from preset.md) and the complete document override doc_TREES (every field of the project fixture except pixels_per_metre 32.0 and light to_light (0.0, 0.8, 0.6)). The domain example citation is raised as DEF-DOM-R3-280."
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-GRM-R2-190
+  status: resolved
+  resolution_evidence: "rendering/art-direction/materials-patterns.md: type:Pattern and type:PatternSpec field circumferential_period_m (finite, (0, 100], metres); the parameter range table row; section Circumferential period (rule R-WRAP) stating that every sampled pattern repeats with period K = 256 * pixels_per_metre * circumferential_period_m in its circumferential t coordinate; the validation rule at creation in section Lattice conversion (K whole, below 2^30; every t length divides K; refusal PatternInvalid with path circumferential_period_m); rendering/art-direction/requirements-materials.md AC-ART-016.4 (validation rule) and AC-ART-017.6 (periodicity); rendering/art-direction/preset.md periods of the four example patterns. The GRM call site is raised as DEF-GRM-R3-280."
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-ART-R2-764
+  status: resolved
+  resolution_evidence: "rendering/art-direction/constraints-metrics.md new section Job counter and step bound of ArtConstraintCheck (under Algorithm complexity): the counted unit of ADR-1070 is one pixel of the render checked against one constraint; a step visits at most JOB_STEP_BUDGET_UNITS = 2^20 units (performance/budgets.md, ADR-1054); the reference input is WL-CAN-VIEW (1920 by 1080 at zoom 1, performance/workloads.md), 2 073 600 pixels, 20 736 000 units over the ten passes, at most 20 steps; the full 4 194 304-pixel buffer is at most 40 steps."
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-ART-R2-910
+  status: resolved
+  resolution_evidence: "rendering/art-direction/commands-material.md introduction: materials and patterns are project library content (contracts section 3.1, materials-patterns.md), shared by every document; they are not document content, so the payloads of cmd:material.pattern_create, cmd:material.pattern_update and cmd:material.pattern_remove carry no document field, and rulings-r1 R3.6 applies only to commands that address document content. No payload change; the materials panel (frontend/panels/materials.md) needs no change."
+  resolved_by: conv-r3-art
+  reviewed_by: confirm-r3-art
+- id: DEF-REN-R3-280
+  documents:
+  - rendering/lighting-shadows.md
+  description: Section 3.3 calls sample_pattern(pat, surface_metric_q) per pixel, and section 4 says the atmosphere and haze take view_distance_m, while ART's ShadeInput field is view_distance_q (1/256 metre integer, ADR-0428 and pixel-rules.md). ART has changed sample_pattern to take a PatternLattice and [i32; 2] (materials-patterns.md, ADR-0428), and the lattice must be obtained before the boundary.
+  severity: high
+  subsystem: REN
+  required_resolution: In section 3.3, call lat = pattern_lattice(pat, pixels_per_metre) once per pattern and density before the boundary, then sample_pattern(&lat, surface_metric_q) in S7 with surface_metric_q of section 3.2. In section 4, replace view_distance_m with the ShadeInput field view_distance_q. Confirm that no REN text evaluates a pattern in f64.
+  raised_by: conv-r3-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R3-281
+  documents:
+  - rendering/output-outlines-transparency.md
+  - rendering/_interfaces.md
+  description: Section 3 names the outline pass outline_pass(coverage, band) (also in rendering/_interfaces.md, row for ART). ART's pass needs asset, family, depth and the outline colour of each covered pixel (pixel-rules.md Outline pass, OutlineSample, ADR-0428), so coverage and band alone cannot produce the outline mask.
+  severity: medium
+  subsystem: REN
+  required_resolution: Name the pass outline_pass(policy, width, height, samples, pixels) of ART (pixel-rules.md Outline pass) in section 3 and in rendering/_interfaces.md, and state that REN builds one OutlineSample per pixel from the G-buffer (covered, family, asset, depth, and colour from outline_colour). The S8 description of section 3 otherwise stays.
+  raised_by: conv-r3-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R3-280
+  documents:
+  - synthesis/grammars/fauna/04-surface.md
+  - synthesis/grammars/fauna/_interfaces.md
+  description: Section 2.2 of 04-surface.md calls sample_pattern(&P, point) with a metre point of type [f64; 2] and cites the ART signature fn(&Pattern, [f64; 2]). ART has replaced that signature by pattern_lattice(&Pattern, pixels_per_metre) and sample_pattern(&PatternLattice, [i32; 2]) (materials-patterns.md, ADR-0428).
+  severity: medium
+  subsystem: GRM
+  required_resolution: In 04-surface.md section 2.2 and in the Consumes row of fauna/_interfaces.md, obtain the lattice with pattern_lattice(&P, pixels_per_metre), form the sample point as metric_fixed(point, pixels_per_metre) and call sample_pattern(&lat, point_q). Keep rule R-WRAP, which holds as the lattice periodicity of AC-ART-017.6 with K = lat.circumference_q. Keep the circumferential period as Pattern.circumferential_period_m.
+  raised_by: conv-r3-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DOM-R3-280
+  documents:
+  - domain/examples.md
+  description: The domain examples need a complete ArtDirection value for the project and for the document doc_TREES (DEF-ART-R2-130). ART now provides both as named fixtures in rendering/art-direction/fixtures.md, but domain/examples.md does not cite them.
+  severity: medium
+  subsystem: DOM
+  required_resolution: Cite the fixture project art direction (initial preset) and the fixture document override doc_TREES of rendering/art-direction/fixtures.md by name in the domain examples that use an art direction, and do not restate their values.
+  raised_by: conv-r3-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

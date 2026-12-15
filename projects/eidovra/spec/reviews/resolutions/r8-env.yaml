@@ -1,0 +1,37 @@
+- id: DEF-ENV-R7-380
+  status: resolved
+  resolution_evidence: "environments/model-terrain-biome.md section 1.3: removed the wrong sentence that read ax = 0.001 as 1.0 per metre; the scale is now stated once, ax and az are the change over 1000 m (formula b + ax * (x / 1000.0) + az * (z / 1000.0), unchanged in the type:ParamField comment and section 1.3), the per-metre slope is ax / 1000.0. AC-ENV-025.3 already fixes the scale (ax = 1, b = 0 gives 1.0 at x = 1000 m)."
+  resolved_by: conv-r8-env
+  reviewed_by: confirm-r8-env
+- id: DEF-ART-R7-247
+  status: resolved
+  resolution_evidence: "environments/commands-scene.md: cmd:scene.object_add and cmd:scene.object_update list err:artdir.landmark_too_small in Errors; new subsection Landmark admission defines when an object is a landmark (asset root tag landmark), the height h from object_bounds (spatial-lod.md 1.1) and the call to landmark_admitted, with path scene.objects.<id>. AC-ENV-006.2 (requirements-model.md) and TEST-ENV-127 (tests.md) check it. ART keeps the variant; its producer function is landmark_admitted."
+  resolved_by: conv-r8-env
+  reviewed_by: confirm-r8-env
+- id: DEF-ENV-R7-770
+  status: resolved
+  resolution_evidence: "Same change as DEF-ART-R7-247: err:artdir.landmark_too_small in the Errors field of cmd:scene.object_add and cmd:scene.object_update (environments/commands-scene.md), propagated from landmark_admitted with the reason min_environment_ratio * reference_height_m, path scene.objects.<id>; AC-ENV-006.2, TEST-ENV-127."
+  resolved_by: conv-r8-env
+  reviewed_by: confirm-r8-env
+- id: DEF-ENV-R7-388
+  status: resolved
+  resolution_evidence: "environments/commands-scene.md Shared rules: the table row evt:scene.changed defines the payload as DetailValue::Map with scene, classes, regen (the RegenPlan fields with their DetailValue types) and orphans, and lists the emitting commands (every ENV command whose class is not none)."
+  resolved_by: conv-r8-env
+  reviewed_by: confirm-r8-env
+- id: DEF-ENV-R7-391
+  status: open
+  confirm_note: "Not confirmed. The byte layout of scatter section 6.1 is exact, but the required fixed test vector is not in tests.md: TEST-ENV-119 names the inputs and says the output equals the reference machine vector without recording the 16 bytes. Record the vector (tracked by DEF-ENV-R7-840) before this can resolve."
+  resolution_evidence: "environments/scatter.md section 6.1 gives the exact 24-byte layout M = LE64(bits(nz(x))) || LE64(bits(nz(z))) || LE64(instance_seed), the context string eidovra.env.scatter.fingerprint.v1, the -0.0 rule and derive-key mode; AC-ENV-064.4 and TEST-ENV-119 (tests.md) fix the inputs. The recorded 16-byte output is tracked by DEF-ENV-R7-840."
+  resolved_by: conv-r8-env
+  reviewed_by: ""
+- id: DEF-ENV-R7-392
+  status: resolved
+  resolution_evidence: "environments/errors.md: err:scatter.key_invalid (member_tile None), err:scene.transform_invalid with field for the yaw_transform refusal, err:scene.camera_delta_invalid for camera_delta_px; environments/commands-scatter.md scatter.bake_tile Errors lists err:validate.invalid_name for a baked name over MAX_NAME_BYTES (refused in step 5, nothing truncated); override_set and override_clear list err:scatter.key_invalid."
+  resolved_by: conv-r8-env
+  reviewed_by: confirm-r8-env
+- id: DEF-ENV-R7-397
+  status: resolved
+  resolution_evidence: "environments/model-terrain-biome.md section 1.1 and environments/scatter.md sections 4.1 and 4.7 write every stream key as StreamKey::new(...)? and scene.seed.derive(&StreamKey::new(...)?) without a Seed wrapper, with the err:app.invalid_stream_key error noted."
+  resolved_by: conv-r8-env
+  reviewed_by: confirm-r8-env
+

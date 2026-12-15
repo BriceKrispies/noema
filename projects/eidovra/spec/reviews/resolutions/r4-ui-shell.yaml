@@ -1,0 +1,499 @@
+- id: DEF-UI-R3-700
+  status: resolved
+  resolution_evidence: >-
+    R10.3 (binding, later than D-6) governs: workspaces-presets.md section 2 now defines the twelve default trees once (sections
+    2.0b), and section 2.0 defines the Document group as the tab group that holds ui:panel.viewport, shell chrome above the
+    viewport, never a separate leaf. Section 2.1 rules and new AC-UI-050.3 check exactly one Document group and no document-only
+    leaf; AC-UI-050.1 and docking.md section 3.1 step 3 (reconcile_documents) updated. The literal text of the deficiency (remove
+    the group) would contradict R10.3, so the group is kept and its relation to D-6 is stated. frontend/workspaces/ must now cite
+    preset(id): raised as DEF-UI-R4-690.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-978
+  status: resolved
+  resolution_evidence: >-
+    application-shell/types.md section 2 type:CommandRef states it is the only definition (R8) and that components reference it;
+    the second definition in components/index.md is outside this area and is raised as DEF-UI-R4-693.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-985
+  status: resolved
+  resolution_evidence: >-
+    application-shell/types.md type:CommandRef (struct CommandRef(pub SmolStr)) is the keeper with an explicit statement that
+    Dispatch holds it and no second shape exists; deletion of components/index.md section 6 type:CommandRef raised as
+    DEF-UI-R4-693.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-623
+  status: resolved
+  resolution_evidence: >-
+    application-shell/types.md type:CommandRef keeper statement added; the duplicate at components/index.md line 80 (validator
+    error type:CommandRef defined 2 times) is raised to its owner as DEF-UI-R4-693.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-943
+  status: open
+  resolution_evidence: >-
+    application-shell/types.md section 1 records the decision: UiState.interaction governs (rulings-r1 R4.3), with key type
+    InteractionState, default Idle and persistence class session-only; UiTransient keeps only presentation state and
+    dock/tab/splitter previews (ADR-0956 holds for those). commands-queries.md REQ-UI-100, frontend/index.md rule 3 and
+    _interfaces.md section 3 item 8 aligned. The ADR amendment is raised as DEF-ARCH-R4-691 and the conforming viewport and
+    interaction documents as DEF-UI-R4-692.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0956 still keeps the gesture state in UiTransient and no amending record exists (DEF-ARCH-R4-691 open). Shell and viewport now name UiState.interaction, but the binding sources still disagree in the spec."
+- id: DEF-UI-R3-680
+  status: open
+  resolution_evidence: >-
+    Decision recorded in application-shell/types.md section 1 (UiState.interaction governs under R4.3, field, default Idle, no
+    persistence), commands-queries.md REQ-UI-100, frontend/index.md rule 3 and _interfaces.md section 3 item 8.
+    interactions/state-machines.md section 1.3, viewport/_interfaces.md lines 74 to 78 and ADR-0956 are other areas' files:
+    DEF-UI-R4-692 and DEF-ARCH-R4-691.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0956 still declares the gesture state UiTransient and no amendment is recorded (DEF-ARCH-R4-691 open), so the two binding sources still disagree in the spec. The shell and viewport naming alone does not close it."
+- id: DEF-UI-R2-947
+  status: open
+  resolution_evidence: >-
+    The three superseding records belong to the decisions owner and no ADR number is free in 0950 to 0999 (this area may write
+    ADRs only in its range). The shell side is complete: types.md section 1 states the interaction placement and sections 9.1a and
+    9.2 cite R5.3 and viewport/state.md section 3.5. Duplicate of DEF-ARCH-R3-629; the exact records needed are raised as
+    DEF-ARCH-R4-691.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0974, ADR-0988 and ADR-0956 are still unmarked and no superseding record exists. Rejection moves the work to DEF-ARCH-R4-691 (open); the defect remains in the spec."
+- id: DEF-UI-R2-986
+  status: resolved
+  resolution_evidence: >-
+    application-shell/commands-queries.md cmd:ui.export_pick_destination Errors now lists err:permission.path_refused with its
+    effect (destination not stored, pending_export set to None, notification of section 6); section 6 already names the refusal
+    for cmd:export.write. The refusal state in panels/export-settings.md is DEF-UI-R3-625 (panels owner) and the code in
+    cmd:export.write Errors is DEF-EXP-R3-626.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-120
+  status: resolved
+  resolution_evidence: >-
+    application-shell/view-models.md section 1 places every view_* function in eidovra-view (depends on eidovra-core), states that
+    eidovra-ui-model holds plain-data types that take no AppState, and that eidovra-ui is the only caller;
+    application-shell/index.md section 3 states the same split.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-640
+  status: resolved
+  resolution_evidence: >-
+    application-shell/focus-and-keyboard.md section 7 defines the focus ring by citation of color.md section 5 and tokens.md
+    section 10 (1 pt focus_ring, Strokes::focus_w, inner edge 1 pt outside), shows it only when keyboard modality is set, and has
+    no modal exception; REQ-UI-095 and its AC match. No accent-focus or 2-point ring remains in application-shell/.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-890
+  status: resolved
+  resolution_evidence: >-
+    menus-file-edit-view-image-layer-select.md section 1: new rows ui:menu.file.import_project (cmd:project.import, FilePurpose
+    ProjectFile, mode KeepIds or Copy, enabled always) and ui:menu.file.export_project (cmd:project.export, target choice, enabled
+    project_open); section 8 defines the targets; REQ-UI-018 and AC-UI-018.1 added. SCN-06 must cite the rows: raised as
+    DEF-SCN-R4-699.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-701
+  status: open
+  resolution_evidence: >-
+    application-shell/types.md new section 9.1a fixes the reference density of the layout tables (Compact, DS default), the
+    work_area formula (W - 40, H - 74) with 1880 x 1006, 1326 x 694 and 984 x 566, and ShellLimits FLOAT_VISIBLE_MIN_W and
+    FLOAT_VISIBLE_MIN_H; docking.md section 8.1 now uses ShellMetrics float_default_w x float_default_h (280 x 320) in the only
+    place that stated 360 x 280. The workspace tables must be rebuilt from these values: raised as DEF-UI-R4-690, and the DS owner
+    confirmation as DEF-DS-R4-701.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "frontend/workspaces/index.md still gives the work areas 1880 x 1000 and bar heights 24, 32, 24 and states 48 x 24 unnamed, so the workspace tables do not reproduce from types.md section 9.1a (DEF-UI-R4-690 open). The shell values are stated, but the conflict with the workspace tables remains."
+- id: DEF-UI-R1-400
+  status: resolved
+  resolution_evidence: >-
+    application-shell/_interfaces.md section 4 records the mapping of the part C names to the ui:menu and ui:tool rows, and now
+    also the tileset mode controls, the scene and depth panels and the project import and export rows. The stale ASE line is
+    DEF-ASE-R3-627 (open, ASE owner).
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R1-001
+  status: open
+  resolution_evidence: >-
+    The six ADR files are decisions-owner files; this area may edit none of them and has no free number in 0950 to 0999. The shell
+    cites ADR-0983, ADR-0984 and ADR-0985 as the surviving texts (application-shell/index.md header). Duplicate of
+    DEF-ARCH-R3-630, which owns the supersession marks.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0968, ADR-0969 and ADR-0970 are still status accepted beside ADR-0983, ADR-0984 and ADR-0985. Both texts of each pair remain accepted, so the duplicate defect persists (DEF-ARCH-R3-630 open)."
+- id: DEF-UI-R1-402
+  status: open
+  resolution_evidence: >-
+    application-shell/menus-tools-window-settings-help.md row ui:menu.tools.agent_revoke_all (cmd:permission.revoke_all) and
+    REQ-UI-141 with its AC (one activation revokes all grants and the next agent call is refused) exist; commands-queries.md
+    section 5 names the grants. The SEC statement 'UI: none' in security/permission-commands.md is DEF-SEC-R3-628.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "security/permission-commands.md section 2 still gives cmd:permission.revoke UI: none and no per-grant revoke control exists in the MCP panel; only revoke_all is surfaced. The request named revoke and revoke_all."
+- id: DEF-UI-R1-547
+  status: open
+  resolution_evidence: >-
+    Same pairs as DEF-UI-R1-001: the supersession marks are in ADR files owned by the decisions owner; no free number exists in
+    this area's range. Duplicate of DEF-ARCH-R3-630.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0968, ADR-0969 and ADR-0970 are still status accepted beside ADR-0983, ADR-0984 and ADR-0985. Two accepted texts per decision remain; the rejection does not remove the duplicate (DEF-ARCH-R3-630 open)."
+- id: DEF-UI-R2-431
+  status: resolved
+  resolution_evidence: >-
+    The identifiers exist as rows in the shell menu and tool tables (menus-sprite-generate-geometry-rig.md,
+    menus-file-edit-view-image-layer-select.md, menus-tools-window-settings-help.md section 1); the mapping is recorded in
+    application-shell/_interfaces.md section 4. specval --check --area UI reports 0 errors. The stale line 58 of
+    editor/pixel-editor/structure/_interfaces.md is DEF-ASE-R3-627.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-432
+  status: resolved
+  resolution_evidence: >-
+    panel-registry.md section 1 defines ui:panel.preview (right, requires a document) and no ui:menu.view.play; _interfaces.md
+    section 4 maps the preview window. The panel document and the DocumentView fields it reads are a panels/ file and are raised
+    as DEF-UI-R4-696.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-881
+  status: resolved
+  resolution_evidence: >-
+    application-shell/docking.md section 8.1 (release with no target) now emits Floating with ShellMetrics float_default_w x
+    float_default_h (280 x 320, types.md section 9.1) clamped by section 7.1; no 360 x 280 remains in application-shell/.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-913
+  status: resolved
+  resolution_evidence: >-
+    Decision recorded: ui:panel.diagnostics stays a distinct panel from ui:panel.log (registry row text, frontend/index.md rule
+    7), and the registry has no ui:panel.export_targets row (targets are the section ui:panel.export_settings.targets). The
+    document of the Diagnostics panel is owed by panels/ under DEF-UI-R3-620 and DEF-UI-R4-696.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-915
+  status: rejected
+  resolution_evidence: >-
+    The 28 rows are used by the twelve presets of workspaces-presets.md section 2 (R10.3) and removing them would break every
+    preset, so the shell keeps them. The 28 panel documents are files in frontend/panels/, which this area may not write; the
+    obligation is DEF-UI-R3-620 (open, panels owner) and is extended by DEF-UI-R4-696 (preview, scene_settings and depth_layers).
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R2-972
+  status: resolved
+  resolution_evidence: >-
+    menus-file-edit-view-image-layer-select.md states that ui:menu.file.export, ui:menu.file.export_as,
+    ui:menu.file.export_profile_new and ui:shortcut.export.compile are defined only there (section 1 rows and the shortcut table).
+    The duplicate rows in export/_interfaces.md lines 74 to 77 (validator errors) belong to DEF-EXP-R3-626; compile-pipeline.md
+    naming is the EXP owner's.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-345
+  status: resolved
+  resolution_evidence: >-
+    panel-registry.md new section 1.3 defines ui:panel.tilesets.tile_edit_mode (two states, TileEditMode DrawPixels and DrawTiles)
+    and ui:panel.tilesets.tileset_edit_mode (three states, TilesetEditMode Manual, Auto, Stack) with their keyboard operation and
+    command cmd:tilemap.set_edit_mode. The ASE Surfaces fields must cite them: raised as DEF-ASE-R4-697.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-642
+  status: resolved
+  resolution_evidence: >-
+    application-shell/docking.md section 8.1 line for release with no target uses ShellMetrics float_default_w x float_default_h
+    (280 x 320) and section 7.1 clamp; line 263 already did.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-846
+  status: resolved
+  resolution_evidence: >-
+    panel-registry.md section 1 adds ui:panel.scene_settings (scene panel sections of environments/commands-scene.md) and
+    ui:panel.depth_layers (cmd:scene.set_layers and qry:scene.layer_plan); both are placed in the scene_composition preset
+    (workspaces-presets.md section 2.0b). The ENV Surfaces must cite them (DEF-ENV-R4-698) and the panel documents are owed
+    (DEF-UI-R4-696).
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-893
+  status: resolved
+  resolution_evidence: >-
+    menus-file-edit-view-image-layer-select.md section 8 states the save targets: browser save as offers Opfs (name),
+    BrowserHandle (when the picker capability exists) and never Download, export_project adds Download; the StoreLocation each
+    choice sets and the order are tabulated; the File menu reaches both an origin-private save and a download export. REQ-UI-018
+    and AC-UI-018.1 check them. SCN-06 citation is DEF-SCN-R4-699.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-662
+  status: resolved
+  resolution_evidence: >-
+    panel-registry.md section 1.2 (now the retired-name table, R10.4: no alias rows) has rows for agent_activity
+    (ui:panel.mcp_operations) and new_sprite (not a panel; ui:menu.file.new_sprite). The five undefined identifiers of
+    application-shell/_interfaces.md no longer occur; specval --check --area UI reports 0 errors.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-703
+  status: resolved
+  resolution_evidence: >-
+    application-shell/types.md ShellLimits adds FLOAT_VISIBLE_MIN_W = 48.0 and FLOAT_VISIBLE_MIN_H = 24.0; docking.md section 7.1
+    clamp uses both names; section 9.1a states them. workspaces/index.md section 15 must cite the names: DEF-UI-R4-690.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R1-704
+  status: open
+  resolution_evidence: >-
+    The Context of ADR-0992 is a decisions-owner file outside this area. The shell states in types.md section 9.2 that 1024 x 640
+    is the value ADR-0992 records and attributes no figure to the brief. Duplicate of DEF-ARCH-R3-631.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "decisions/ADR-0992.md Context still attributes the 1024x640 minimum window and the 1366x768 size to the brief. Rejection moves the work to DEF-ARCH-R3-631 (open); the attribution remains."
+- id: DEF-UI-R2-970
+  status: open
+  resolution_evidence: >-
+    ADR-0998 is a decisions-owner file. This area's documents (docking.md section 1, workspaces-presets.md section 2) already use
+    SplitSize FirstFixed, SecondFixed and Permille. Duplicate of DEF-ARCH-R3-633.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "decisions/ADR-0998.md still names the split concept Fixed(u16) and Remainder, not SplitSize FirstFixed, SecondFixed and Permille (DEF-ARCH-R3-633 open). The mismatch remains."
+- id: DEF-UI-R2-974
+  status: open
+  resolution_evidence: >-
+    traceability/commands.md is a traceability-owner file. The removal of cmd:panel.dock, cmd:panel.float and cmd:panel.focus and
+    their replacements cmd:workspace.dock_move and cmd:ui.focus_set are stated in commands-queries.md preface. Duplicate of
+    DEF-ARCH-R3-634.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "traceability/commands.md still has no row and no retirement statement for cmd:panel.dock, cmd:panel.float or cmd:panel.focus. Rejection moves the work to DEF-ARCH-R3-634 (open); the traceability gap remains."
+- id: DEF-UI-R3-101
+  status: resolved
+  resolution_evidence: >-
+    application-shell/index.md section 3 names each responsibility in one crate: palette search and view functions in
+    eidovra-view, plain-data types and UiState in eidovra-ui-model, callers in eidovra-ui (crate-graph section 2.1).
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-583
+  status: resolved
+  resolution_evidence: >-
+    application-shell/commands-queries.md section 5 gains a table of the Read and Write grants (Read(ui), Write(ui), workspace,
+    panel, prefs) per identifier family, cites security/capabilities.md section 9 (UI grants) and states which profiles hold them.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R3-664
+  status: open
+  resolution_evidence: >-
+    All four items are decisions-owner work (ADR files, no free number in 0950 to 0999); no shell document is the fix. Re-raised
+    with exact content as DEF-ARCH-R4-694. The shell side already uses the registry ids (panel-registry.md section 1) and defines
+    cmd:ui.sampler_pause, cmd:ui.export_pick_destination and cmd:ui.export_cancel (commands-queries.md section 5a).
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0960 and ADR-0967 still name ui:panel.layers and ui:panel.perf (validator errors), ADR-0967 still omits the three commands, and ADR-0966 still names cmd:branch.promote. Rejection moves the work to DEF-ARCH-R4-694 (open); the defect remains."
+- id: DEF-UI-R3-702
+  status: rejected
+  resolution_evidence: >-
+    frontend/manipulation.md and requirements-ui.md are not files of this area (application-shell/ and frontend/index.md).
+    Re-raised for their owner as DEF-UI-R4-695 with the full required change.
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-UI-R4-690
+  documents: [frontend/workspaces/index.md, frontend/workspaces/pixel-edit.md, frontend/workspaces/scene-composition.md, frontend/workspaces/export-compilation.md, frontend/application-shell/workspaces-presets.md]
+  description: >-
+    workspaces-presets.md section 2 now defines the twelve default trees (rulings-r1 R10.3), with the Document group as the tab
+    group that holds ui:panel.viewport, and types.md section 9.1a fixes the reference density (Compact: bars 24, 28, 22; work
+    areas 1880 x 1006, 1326 x 694, 984 x 566) and FLOAT_VISIBLE_MIN_W and FLOAT_VISIBLE_MIN_H. frontend/workspaces/ still defines
+    its own trees (index.md sections 21, D-1, D-6), a bar total of 24 + 32 + 24 and a work area of 1880 x 1000, and states 48 x 24
+    as a workspace value in section 15. The scene_composition tree gained ui:panel.scene_settings and ui:panel.depth_layers.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    In each workspace document replace the tree by a citation of preset(id) in application-shell/workspaces-presets.md section
+    2.0b and keep only the annotations. Rewrite index.md section 21, D-1 and D-6 to say the DOC group is the group holding the
+    viewport (section 2.0 of the presets file). Rebuild the section 11 work areas and every rectangle table from the Compact
+    reference values of types.md section 9.1a. In section 15 cite FLOAT_VISIBLE_MIN_W and FLOAT_VISIBLE_MIN_H and ShellMetrics
+    float_default_w and float_default_h.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R4-691
+  documents: [decisions/ADR-0956.md, decisions/ADR-0974.md, decisions/ADR-0988.md]
+  description: >-
+    No record states that the gesture interaction state of the viewport is UiState.interaction (rulings-r1 R4.3) against ADR-0956,
+    that the display zoom bound is [0.0625, 64.0] (R5.3) against ADR-0974 and ADR-0988, or the single fit rule of
+    viewport/state.md section 3.5. The UI range 0950 to 0999 has no free number, so this area cannot write them.
+    application-shell/types.md section 1 holds the interaction decision.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Decisions owner: allocate numbers outside the UI range and write the superseding or amending records for the three points,
+    marking ADR-0956, ADR-0974 and ADR-0988 accordingly in decisions/README.md (extends DEF-ARCH-R3-629).
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-692
+  documents: [frontend/interactions/state-machines.md, frontend/viewport/_interfaces.md]
+  description: >-
+    application-shell/types.md section 1 now records UiState.interaction as the single placement of the viewport gesture state
+    (R4.3). interactions/state-machines.md section 1.3 (lines 48 to 50) and viewport/_interfaces.md (lines 74 to 78) still follow
+    ADR-0956 and say the state is UiTransient.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Change both documents to name UiState.interaction (key InteractionState, default Idle, session-only, never persisted, cleared
+    at start) and remove the UiTransient statements and the conflict notes.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-693
+  documents: [frontend/components/index.md]
+  description: >-
+    frontend/components/index.md section 6 (line 80) defines type:CommandRef with the shape struct CommandRef { id: CommandId }.
+    The keeper is application-shell/types.md (rulings-r1 R8) and the validator reports type:CommandRef defined 2 times.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Delete the type:CommandRef heading and body at components/index.md section 6; make type:Dispatch hold the CommandRef of
+    application-shell/types.md section 2 and replace any use of the field id of the second shape. Keep type:Dispatch.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R4-694
+  documents: [decisions/ADR-0960.md, decisions/ADR-0961.md, decisions/ADR-0966.md, decisions/ADR-0967.md, decisions/ADR-0814.md, decisions/README.md]
+  description: >-
+    Four records need the decisions owner. ADR-0961 allows a local highlight only as an interim and INV-UI-301 does not (the
+    bounded local set of ten kinds and frontend/panels/common.md section 5.5 rule 7 need a record). ADR-0960 and ADR-0967 name
+    ui:panel.layers and ui:panel.perf (validator errors; the registry rows are ui:panel.layer_hierarchy and ui:panel.performance)
+    and ADR-0967 omits cmd:ui.sampler_pause, cmd:ui.export_pick_destination and cmd:ui.export_cancel. ADR-0966 names
+    cmd:branch.promote, which is cmd:branch.fast_forward (ADR-0814; validator error at ADR-0814.md:4). No number is free in 0950
+    to 0999.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Supersede or amend ADR-0961 (local highlight clause) and ADR-0967 (panel ids and write list), amend ADR-0960 (panel ids) and
+    ADR-0966 (command name), fix the undefined references of ADR-0814, and allocate a number for the selection record, all outside
+    the UI range.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-695
+  documents: [frontend/manipulation.md, requirements-ui.md]
+  description: >-
+    frontend/manipulation.md section 3.1 releases a body drag with sim.release_forces, and its types
+    ManipulationTarget::PhysicsBody { body: u32 }, PhysicsImpulse { body: u32 } and HitTarget::Body(u32) hold a sandbox index
+    valid for one build only. PHY names bodies by BodyId and anchors by AnchorRef and releases an anchor with cmd:sim.drag_release
+    { anchor, at_step } (physics/sandbox-control.md sections 2 and 4, ADR-0618). REQ-UI-556.2 and AC-UI-556.2 still name
+    sim.release_forces. (Routed to the shell in round 4 although the files are not in application-shell/; this is the original
+    DEF-UI-R3-702.)
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    In manipulation.md section 3.1 and the types of section 2, release a body drag with cmd:sim.drag_release (AnchorRef, at_step),
+    keep sim.release_forces for force gizmos only, and hold BodyId (AnchorRef for the attachment) in PhysicsBody, PhysicsImpulse
+    and HitTarget::Body. Change REQ-UI-556.2 and AC-UI-556.2 to match.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-696
+  documents: [frontend/panels/index.md, frontend/panels/common.md, editor/pixel-editor/timeline/playback.md]
+  description: >-
+    The registry (application-shell/panel-registry.md) now has 63 rows. Rows without a panel document in frontend/panels/ are the
+    28 of DEF-UI-R3-620, plus ui:panel.preview (reads the PreviewState of the DocumentView, ASE timeline/playback.md section 10),
+    ui:panel.scene_settings (sections: name, extent, seed, climate, atmosphere, wind list, chunking, delete) and
+    ui:panel.depth_layers (band list, qry:scene.layer_plan).
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Write a panel document for each of those rows following panels/common.md section 1.1, with its PanelKind variant; the preview
+    document states which DocumentView fields it reads; the scene_settings sections carry ui: ids that
+    environments/commands-scene.md can cite; the diagnostics document shows the three pen capability rows.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R4-697
+  documents: [editor/pixel-editor/tilemaps/tilesets.md, editor/pixel-editor/tilemaps/tilemap-edit.md]
+  description: >-
+    The tileset panel mode controls now have identifiers in application-shell/panel-registry.md section 1.3:
+    ui:panel.tilesets.tile_edit_mode (TileEditMode) and ui:panel.tilesets.tileset_edit_mode (TilesetEditMode), both issuing
+    cmd:tilemap.set_edit_mode. The Surfaces of cmd:tilemap.set_edit_mode and cmd:tileset.create name only the panel.
+  severity: medium
+  subsystem: ASE
+  required_resolution: >-
+    Cite the two identifiers in the Surfaces of cmd:tilemap.set_edit_mode and cmd:tileset.create and in tilesets.md section 4.3,
+    which names the keyboard operation as UI's (the operation is in panel-registry.md section 1.3).
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R4-698
+  documents: [environments/commands-scene.md, environments/commands-terrain-biome.md]
+  description: >-
+    The ENV scene commands name a scene panel, a depth panel and a scene panel wind list in plain text. The registry now has
+    ui:panel.scene_settings (scene panel) and ui:panel.depth_layers (depth panel).
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Replace each plain-text panel name in the Surfaces of cmd:scene.* by the identifier ui:panel.scene_settings or
+    ui:panel.depth_layers, naming the section for each field.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-699
+  documents: [reference-scenarios/SCN-06-cross-platform.md]
+  description: >-
+    SCN-06 steps 12, 18 and 19 say no menu row exists for the project import, the save into browser storage and the project
+    export. The File menu now has ui:menu.file.import_project, ui:menu.file.save_as with the browser target choice Browser storage
+    (Opfs) and ui:menu.file.export_project with the target Download (menus-file-edit-view-image-layer-select.md sections 1 and 8).
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Cite those rows and the target choices in steps 12, 18 and 19 and remove the statement that no row exists.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R4-700
+  documents: [export/_interfaces.md, export/compile-pipeline.md]
+  description: >-
+    export/_interfaces.md lines 74 to 77 still define ui:menu.file.export, ui:menu.file.export_as, ui:menu.file.export_profile_new
+    and ui:shortcut.export.compile as first-column rows; the shell defines them (validator errors, defined 2 times).
+    compile-pipeline.md names the removed id ui:panel.export.package. (Restates DEF-EXP-R3-626 for the shell's side.)
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    Turn the four rows into references (identifier not in the first column) and replace ui:panel.export.package by
+    ui:panel.export_settings.package.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DS-R4-701
+  documents: [frontend/design-system/tokens.md]
+  description: >-
+    application-shell/types.md section 9.1a states Compact as the reference density of the workspace layout tables, with chrome
+    heights 24, 28 and 22 read from ThemeTokens, and the work area formula (W - 40, H - 74).
+  severity: low
+  subsystem: DS
+  required_resolution: >-
+    Confirm the reference density in tokens.md section 6.1 with a citation of application-shell/types.md section 9.1a, or state a
+    different density, so that one value remains.
+  raised_by: conv-r4-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

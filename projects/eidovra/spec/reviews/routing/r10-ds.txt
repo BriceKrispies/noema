@@ -1,0 +1,17 @@
+Round-10 convergence work list for 'ds' (area DS; files frontend/design-system/, frontend/components/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (1), most severe first
+- DEF-DS-R8-691 [medium] docs=['frontend/components/index.md', 'frontend/components/controls.md', 'frontend/components/numeric-and-curves.md']: These files place the colour square drag and the numeric field scrub (UiTransient::Gesture, numeric-and-curves.md line 93) in the boundary, which rulings-r1 R11.1 supersedes. The gesture is PanelGesture::FieldScrub held in UiState.interaction as InteractionState::Panel (application-shell/view-models.md section 6; InteractionState is defined once in interactions/state-machines.md section 1.2). || REQUIRED: Replace the UiTransient gesture wording by UiState.interaction (PanelGesture::FieldScrub) in the three components files; the commit stays one command on release. [R9: Reopened by confirm-r9-ds. The placement wording is fixed for the field scrub, the splitter, the tab and tree drags and the column resize, but numeric-and-curves.md section 4.2 row 'Drag across cells' (the timeline rectangle selection) names no UiState.interaction state, although the resolution evidence says section 4.2 does and DEF-UI-R9-645 lists that gesture. Add the rectangle-selection preview to UiState.interaction and cite DEF-UI-R9-645 in that row. The colour square and bar drag, the curve and timeline key drags and the tree and column gestures still cite PanelGesture variants that do not yet exist; they stay tied to DEF-UI-R9-645, which is open.]
+
+## C. New principal rulings (R13) — apply those naming your area
+## R13. Rulings after round 9
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R13.1 | **Computed vectors are implementation deliverables** (DEF-VER-R6-346, DEF-SYN-R2-130, DEF-SYN-R4-332). A value that only a conforming implementation can compute, such as a BLAKE3 content hash over a canonical encoding, is not written into the specification by hand. The specification defines the input exactly and names the vector, for example `V-LIMB-SEM`, together with its file (`vectors/*.tsv`) and the command that generates it. Examples write the value as the named vector in angle brackets, for example `<V-LIMB-SEM>`, and decoders in tests substitute it from the vector file. Generating and freezing each vector is part of the completion gate of the work package that implements the producing function, and the implementation dependency graph lists it there. A placeholder that names its vector is therefore complete specification text. | SYN, VER, IMPL |
+| R13.2 | **Validator tooling** (DEF-VER-R7-990, -R8-320, -R9-765, DEF-IMPL-R9-616, DEF-ARCH-R9-615, DEF-VER-R2-858). `tools/specval.py` implements AC-VER-023.1 to AC-VER-023.5 and the registry annotations of `data-model/annotations.md` section 2. Its fixtures live under `tools/fixtures/specval/`. This is done by the coordinator's tooling work package, not by the area authors. | VER, IMPL |
+| R13.3 | **Owner and project resolution** (DEF-SEC-R7-502, DEF-PER-R7-900, DEF-PER-R9-600). PER defines `owner_of(&ProjectState, AnyId) -> Option<OwnerRef>` and `project_of(&ProjectState, AnyId) -> Option<Id<Project>>`, covering every authored entity kind, including library entries (which belong to their project's library). SEC uses them as defined. | PER, SEC |
+

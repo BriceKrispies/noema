@@ -1,0 +1,57 @@
+- id: DEF-MCP-R7-433
+  status: resolved
+  resolution_evidence: "mcp/security.md section 3.2 now names the single store of mcp.allow_destructive as host-config.json (platforms/native-host.md section 10.2, ADR-0921), separate from preferences.json, with its key, default false, load path (process start and each accepted MCP connection; a session in progress keeps its value), validation and safe value, and cites section 10.2 as the owner. The preferences.json statement is removed. AC-MCP-048.1 is restated over six host-config.json states and the per-connection load. mcp/_interfaces.md PLAT row now cites native-host.md section 10.2 and is marked closed; the two request rows for DEF-SEC-R8-601 and DEF-PLAT-R7-864 are removed."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-MCP-R8-421
+  status: resolved
+  resolution_evidence: "The three references already cite cmd:render.request_preview: mcp/_interfaces.md REN row (generated tool render_request_preview), mcp/generic-tools.md section 7 tool-name note, mcp/tool-generation.md section 2.3; the collision is described as closed (the registry passes MCP-LINT-004, AC-MCP-012.4 with 22 fixtures). The open-collision note in mcp/_interfaces.md was removed in round 8 and is not present; verified by search of mcp/ for render.preview (no match outside the generic tool name render_preview)."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-MCP-R6-541
+  status: open
+  resolution_evidence: "ADR-0803 records no change in its own file, but the principal's decisions/ADR-0093.md item 2 states that ADR-0803 is superseded in part by ADR-0818 and rulings-r1 R4.2 for its checkout composition (its fast-forward-only promotion stays in force), and ADR-0818 carries the actor-bound rule (Decision 1). mcp/agent-sessions.md header now cites ADR-0093 item 2 together with ADR-0818, so the partial supersession is recorded in a binding decision and cited by the area. DEF-ARCH-R7-865 (the same request to the principal) is resolved by ADR-0093."
+  resolved_by: conv-r9-mcp
+  reviewed_by: ""
+  confirm_note: "ADR-0803 itself is unchanged: its status is still accepted and its Decision still composes branch.checkout, with no superseded-in-part status and no superseding note (the required form of DEF-MCP-R6-541 and the close condition of DEF-ARCH-R7-865). The partial supersession is recorded only in ADR-0093 item 2 and ADR-0818, which says the principal architect 'marks ADR-0803 as superseded in part'. Still missing: decisions/ADR-0803.md must carry the superseded-in-part status and a superseding note citing ADR-0818 and rulings R4.2. Not an MCP edit; ARCH/principal must make it."
+- id: DEF-MCP-R8-323
+  status: resolved
+  resolution_evidence: "mcp/agent-sessions.md section 8 cmd:agent.open step 4 now calls evict_actor(session, actor) (ARCH state-model section 2.5) in the same transition for the actor of each closed record it removes (never bootstrap or user); section 3.4 limits row states the same; AC-MCP-038.2 is restated over 2000 open-command-close cycles (above ACTORS_MAX = 1024) with at most 66 entries in last_command_per_actor and no err:app.actor_limit; section 5.4 records that an evicted actor that returns has no check 4 on its first envelope and starts a new replay window while the host counter next_id is not reset, and that a closed session is refused by authorize before check 4."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-MCP-R8-333
+  status: resolved
+  resolution_evidence: "mcp/agent-sessions.md section 7.2 cites type:NormalisedContentHash::of(state, project, replica) with the replica of the new session (AgentSession.replica), data-model/identity-normalised.md, REQ-DATA-036, ADR-0221; AC-MCP-043.2 cites the same function with replicas R2 and R3. mcp/_interfaces.md has the DATA row citing the type and no open row for DEF-DATA-R7-863 (closed note in the round 8 request table)."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-MCP-R8-615
+  status: resolved
+  resolution_evidence: "mcp/security.md section 3.2 cites platforms/native-host.md section 10.2 (host-config.json, default false, ADR-0921) instead of saying PLAT names it; mcp/_interfaces.md rows for the store of mcp.allow_destructive are marked closed or removed (security.md section 3.2, mcp/_interfaces.md PLAT row)."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-MCP-R8-765
+  status: resolved
+  resolution_evidence: "mcp/worked-session.md section 2 is rewritten as one row per step of the Step-to-MCP index of reference-scenarios/SCN-05-autonomous-mcp.md: steps 1 to 22 and 6a (23 rows, in index order; the duplicated row 13 is removed), each with the calls of the index under the same tool names, the wire result, the audited count of the index, the MCP rules and the TEST-MCP entries. Section 3 keeps one row per failure row F1 to F9 cited by its row letter with its test entries. The file has no section 10; the SCN index text that cites section 10 is an SCN-side wording, and section 2 of this file is the table. AC-MCP-051.1 (TEST-MCP-064) counts 23 step rows and 9 failure rows."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-MCP-R8-634
+  status: resolved
+  resolution_evidence: "mcp/security.md section 2.2 adds rows for document_activate and document_revert (generated from cmd:document.activate and cmd:document.revert) with their capability rows (write.document by M-1), the agent refusal of document_revert (confirmed true refused at decode step 4 by M-14; confirmed false or absent returns err:store.confirmation_required; the destructive flag and mcp.allow_destructive at step 8), and new AC-MCP-047.3 verified by new TEST-MCP-065 (mcp/tests.md; mcp/index.md count updated). The difference between PER's named HistoryRewrite and SEC's REWRITE rule is raised as DEF-SEC-R9-540."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-AUTO-R8-635
+  status: resolved
+  resolution_evidence: "automation/cli.md section 4.2 lists the subcommands document activate <document-id> and document revert <document-id> --confirmed in the spelling text and in a new table with the command run, exit codes (revert without --confirmed exits 4 with err:store.confirmation_required) and the cli actor's authority; new AC-AUTO-001.2 verified by new TEST-AUTO-018 (automation/tests.md); automation/headless.md section 2 states both subcommands and the required flag."
+  resolved_by: conv-r9-mcp
+  reviewed_by: confirm-r9-mcp
+- id: DEF-SEC-R9-540
+  documents: [security/capabilities.md, persistence/commands-document-activate-revert.md, mcp/security.md]
+  description: PER's cmd:document.revert Surfaces text says authorization is HistoryRewrite (the verb revert) and DestructiveConfirm, but SEC's REWRITE rule (capabilities.md section 4.2) gives HistoryRewrite only to the namespaces history, revision, branch and project, so cmd:document.revert falls under the default Write(document) row and MCP computes write.document for the tool document_revert.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Either add cmd:document.revert (and the verb rule for the document namespace) to the HistoryRewrite row of capabilities.md section 4.2, or have PER remove HistoryRewrite from the Surfaces text of cmd:document.revert; then state the single capability set so that MCP rule M-2 or M-1 matches it.
+  raised_by: conv-r9-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,50 @@
+- id: DEF-UI-R1-504
+  status: open
+  resolution_evidence: "decisions/ADR-0019.md (new; the UI range 0950-0999 is full, so the next free principal number, R11.3) records the two-class pair rule (colour-separated at OKLab 0.10, cue-separated at 0.02 with a distinct cue) and states that ADR-0981's threshold sentence and ADR-0996 are read as that rule; frontend/accessibility/colour-blind.md section 2.2 assignment history and section 6.3 cite ADR-0019. AC-UI-605.1 and TEST-UI-621 already state the same two classes, so ADR-0981, ADR-0996, the AC and the test agree. No hand-computed distance table is added: the specification cannot run the simulation, and the distances are the output of TEST-UI-621 in the stack gate. Listing in decisions/README.md: DEF-ARCH-R6-676."
+  resolved_by: conv-r6-ui-viewport
+  reviewed_by: ""
+  confirm_note: "Reopened. ADR-0019 matches AC-UI-605.1 and TEST-UI-621, and no set shares a colour. Round-5 item R5 required either a palette in which every pair reaches 0.10, or the two-class rule recorded in an ADR outside the UI range and ADR-0981 and ADR-0996 made to agree with it. ADR-0981 still states the unqualified 0.10 threshold in its Decision, and ADR-0996 still says ADR-0981 requires pairwise separation with no reference to ADR-0019; only ADR-0019 carries a reading sentence. The pointer notes and the README listing are the open item DEF-ARCH-R6-676. Close DEF-ARCH-R6-676 and re-confirm."
+- id: DEF-UI-R1-516
+  status: open
+  resolution_evidence: "frontend/interactions/state-machines.md section 4.2: row 38 now covers every Pressed Tick that row 30 does not match (a non-touch press at any time, a touch press before TOUCH_LONG_PRESS_MS), the exact complement of row 30's guard; rows 27 and 28 state GestureInfo kind = Pinch and pan_total = zero; section 4.2.1 Pressed/Tick cell states the partition; section 1.3 and frontend/viewport/_interfaces.md state that rulings-r1 R11.1 supersedes the UiTransient gesture placement of ADR-0956 (the gesture state is UiState.interaction)."
+  resolved_by: conv-r6-ui-viewport
+  reviewed_by: ""
+  confirm_note: "Reopened. Committing is no longer a state (state-machines.md 4.3), Gesture rows 18 to 20, 27, 28 and 33 are present, Pressed has row 10 for FocusLost, and the Pressed/Tick complement (row 38) is in place. Totality still fails for the pair (KeyboardArmed, Tick). Row 25's guard is KeyArm::Tool with now - since >= ENTER_TAP_WINDOW_MS. A KeyboardArmed state with KeyArm::Manipulation, and a tool arm inside the window, match no row, and section 4.2.1 says such a Tick 'changes nothing', which is the implicit no-change rule that rounds 4 and 5 rejected. Add a row for the complement of row 25's guard, as row 38 does for Pressed, and list it in the KeyboardArmed/Tick cell."
+- id: DEF-UI-R5-510
+  status: resolved
+  resolution_evidence: "frontend/viewport/manipulation.md section 3.1 Anchor rule rewritten: on a hit the viewport issues qry:sim.body with the hit BodyId and uses the first element of BodyView.anchors; an empty BodyView.anchors means the body is not draggable; SimState::anchor_ids is never read."
+  resolved_by: conv-r6-ui-viewport
+  reviewed_by: confirm-r6-ui-viewport
+- id: DEF-UI-R5-392
+  status: open
+  resolution_evidence: "frontend/viewport/commands.md new section 2.2 tabulates the document field of cmd:render.canonical, cmd:render.preview, cmd:camera.snap_target and the Binding-target camera commands (document = ViewportBinding.document; none for a Viewport target). The panel side (frontend/panels/render-bindings.md) is not in this area's file set: DEF-UI-R6-675 is raised for its owner."
+  resolved_by: conv-r6-ui-viewport
+  reviewed_by: ""
+  confirm_note: "Reopened. The viewport side is in place (commands.md section 2.2, consistent with rendering/commands.md lines 14 to 17 and 224 to 290). The file the deficiency names, frontend/panels/render-bindings.md, is unchanged: its control table (lines 41 to 44) still gives cmd:render.binding_create, cmd:render.binding_update, cmd:render.binding_delete and cmd:render.canonical with no document field. The resolution defers that to DEF-UI-R6-675, which is open. frontend/panels/ is inside the UI area, so the deferral does not close the required resolution. Add the document field to each panel control in render-bindings.md (document of the selected binding, or of the bound document for binding_create), then re-confirm DEF-UI-R5-392 and DEF-UI-R6-675."
+- id: DEF-UI-R5-667
+  status: resolved
+  resolution_evidence: "frontend/viewport/commands.md new section 2.1 (Canvas keymap rows: Delete issues cmd:image.clear; keys 1 to 6 issue cmd:viewport.set_zoom with Level(1), Level(2), Level(4), Level(8), Level(16), Level(32) and ViewCentre anchor, REQ-ASE-807) and the set_zoom Surfaces line; frontend/interactions/input-mapping.md new section 3.6; frontend/viewport/index.md file table; all cite application-shell/focus-and-keyboard.md section 4.1 for the resolution order."
+  resolved_by: conv-r6-ui-viewport
+  reviewed_by: confirm-r6-ui-viewport
+- id: DEF-UI-R6-675
+  documents: [frontend/panels/render-bindings.md, frontend/viewport/commands.md]
+  description: frontend/panels/render-bindings.md names cmd:render.binding_create, cmd:render.binding_update, cmd:render.binding_delete and cmd:render.canonical without the document field that REN requires (rendering/commands.md section 2, rulings-r1 R3.6), so a panel built from it sends payloads that REN refuses with a missing-document error.
+  severity: medium
+  subsystem: UI
+  required_resolution: In frontend/panels/render-bindings.md state the payload of each control, including document = the selected render binding's document (binding_create. document of the bound document), and for binding_update the id and whole value; the viewport side is in viewport/commands.md section 2.2.
+  raised_by: conv-r6-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R6-676
+  documents: [decisions/README.md, decisions/ADR-0019.md]
+  description: decisions/ADR-0019.md (two-class overlay pair separation rule, refining ADR-0981 and ADR-0996) is not listed in decisions/README.md, and ADR-0981 and ADR-0996 carry no pointer to it.
+  severity: low
+  subsystem: ARCH
+  required_resolution: List ADR-0019 in decisions/README.md and add a note to the status or consequences of ADR-0981 and ADR-0996 pointing to ADR-0019; this also closes DEF-ARCH-R5-706.
+  raised_by: conv-r6-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

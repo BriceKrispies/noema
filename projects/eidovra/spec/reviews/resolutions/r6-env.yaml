@@ -1,0 +1,75 @@
+- id: DEF-ENV-R4-698
+  status: resolved
+  resolution_evidence: >-
+    environments/commands-scene.md: the Surfaces of cmd:scene.object_add, cmd:scene.object_update, cmd:scene.object_delete,
+    cmd:scene.object_duplicate and cmd:scene.object_move no longer use the plain-text names outliner, inspector, viewport or
+    scene hierarchy. They name ui:panel.scene_hierarchy (the + control and drop of the Objects group, the Name and Eye controls,
+    the delete and duplicate actions, drag and Alt+Up / Alt+Down), ui:panel.asset_browser (the source of the + control),
+    ui:panel.viewport (place tool, gizmos, Delete, Ctrl+D), ui:panel.properties (object fields of the Properties inspector) and
+    ui:panel.transform (translation, rotation and scale fields). The scene panel commands name ui:panel.scene_settings, one
+    section for each field (Name and extent, Seed, Climate, Atmosphere, Chunking, Level of detail, Wind zones, Delete scene),
+    and cmd:scene.set_layers names ui:panel.depth_layers (band list). environments/index.md section 18 names
+    ui:panel.scatter_rules for scatter rule edits. commands-terrain-biome.md already names registry identifiers only.
+  resolved_by: conv-r6-env
+  reviewed_by: confirm-r6-env
+- id: DEF-ENV-R5-406
+  status: resolved
+  resolution_evidence: >-
+    environments/canonical-fixture.md section 4 now cites the fixture "ground material mat_GROUND" of
+    rendering/art-direction/fixtures.md as the value of mat_0000000000000G00000000000P: name ground, family earth, ramp
+    earth-ochre, pattern null, roughness matte, emissive null, dither_allowed true. It states that the section adds no second
+    value. The sentence that the material is ART's value and that this fixture does not define it is removed.
+  resolved_by: conv-r6-env
+  reviewed_by: confirm-r6-env
+- id: DEF-ENV-R5-558
+  status: resolved
+  resolution_evidence: >-
+    environments/scatter.md section 6.3 and the new file environments/scatter-set.md define
+    scatter_set(scene: &Scene, art: &ArtDirection, rule: &ScatterRule) -> Result<Vec<ScatterPlacement>, EnvError>. It is pure.
+    It runs the candidate, accepted, final, placement and override stages (sections 4.2 to 4.7 and 6.2) over every tile of the
+    scene extent in ascending (ix, iz) order, then sorts the placements by DATA's Ord of DerivationKey (member-key order). art
+    is the only argument beyond the scene and the rule, because feature admission (section 4.7) reads it. The bound
+    MAX_SCATTER_PLACEMENTS_PER_RULE = 1 048 576 is checked after overrides; above it the function returns
+    err:scatter.placement_limit_exceeded and no partial list. Changed identifiers and files: err:scatter.placement_limit_exceeded
+    (environments/errors.md section 5 table row; EnvCode::ScatterPlacementLimitExceeded in the EnvCode enum); the limit row of
+    environments/limits.md section 4. The export that cites scatter_set as the source of ScatterSourceValue.placements is EXP's
+    document: raised as DEF-EXP-R6-510 and DEF-EXP-R6-511.
+  resolved_by: conv-r6-env
+  reviewed_by: confirm-r6-env
+- id: DEF-EXP-R6-510
+  documents: [export/generated-sources.md]
+  description: >-
+    export/generated-sources.md section 3 does not name the function that produces ScatterSourceValue.placements. The source is
+    scatter_set (environments/scatter-set.md), which applies overrides and feature admission. Scatter placements name
+    their member by index, so a content override of a member is read from scene.overrides[key].content, which the export text
+    does not state.
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    In export/generated-sources.md section 3, state that ScatterSourceValue.placements is the result of
+    scatter_set(scene, art, rule) of environments/scatter-set.md section 1, in member-key order. State that a placement's content
+    is rule.members[member] unless scene.overrides[key].content is set, in which case that content is used. Cite scatter-set.md
+    as the definition.
+  raised_by: conv-r6-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R6-511
+  documents: [export/generated-sources.md]
+  description: >-
+    export/generated-sources.md section 3 and section 6 map a scatter placement count above 1,048,576 to
+    err:export.resource_limit (limit scatter_placements). scatter-set.md section 3 now makes scatter_set return
+    err:scatter.placement_limit_exceeded for the same condition before the export receives any list. The two codes for one
+    condition leave the export's error behaviour undefined.
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    In export/generated-sources.md, map err:scatter.placement_limit_exceeded returned by scatter_set (scatter-set.md section 3) to
+    err:export.resource_limit with limit = "scatter_placements" and the count from the scatter details. State that no partial
+    scatter source is written. Keep the 1,048,576 bound text as the export's citation of the ENV limit.
+  raised_by: conv-r6-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

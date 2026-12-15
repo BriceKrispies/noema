@@ -1,0 +1,34 @@
+- id: DEF-PERF-R4-555
+  status: open
+  confirm_note: "Arithmetic and workload rows are correct (checked against animation/limits.md section 5 and techniques-incremental.md section 4). Still open: decisions/ADR-1070.md, in its Decision and Context, names WL-ANI-BAKE as one channel of 65,536 samples as the reference input of AnimBake, which contradicts workloads.md section 3 (two cases: 1,024 channels of 8,192 with reduction, and 16 channels of 65,536 without). The required resolution's consistency with the units of ADR-1070 is not met until ADR-1070 is amended to name the two cases, or its reference-input sentence points to workloads.md section 3. The resolver declined this as outside the writable set; it needs the ADR owner."
+  resolution_evidence: >-
+    performance/workloads.md section 3, row WL-ANI-BAKE now has two cases. Case A (reduce true): D = 8 191 000 us, R = 1000, N = 8 191, M = 8 192, C = 1 024 channels, tolerance 2^-10, the sin source of the row; its counts are U_b = M x C = 8 388 608 AnimBake units (steps of M = 8 192 per channel) and U_r = 1 024 x 33 542 145 = 34 347 156 480 CurveSimplify units, the animation/limits.md section 5 reduce-true row. Case B (reduce false): D = 65 535 000 us, N = 65 535, M = 65 536, C = 16 channels; U_b = 16 x 65 536 = 1 048 576 AnimBake units (steps of 65 536 per channel), U_r = 0, the reduce-false row of animation/limits.md section 5. Row WL-ANI-CURVE cites the curve.simplify row of animation/limits.md section 5 (n = 8 192, U_r = 33 542 145, U_b = 0). Per-step criterion unchanged (every step at most 2^20 units, AC-PERF-045.1). performance/techniques-incremental.md section 4: the AnimBake row of the table names both cases, and the paragraph before REQ-PERF-045 states the totals 8 388 608 (Case A) and 1 048 576 (Case B) and the CurveSimplify total of Case A. Not changed by this round because it is outside the writable set: decisions/ADR-1070.md Decision still names WL-ANI-BAKE as one channel of 65 536 samples, which is one of the two cases; workloads.md section 3 is the authority for the reference inputs.
+  resolved_by: conv-r5-perf
+  reviewed_by: ""
+- id: DEF-PERF-R4-322
+  status: resolved
+  resolution_evidence: >-
+    The required change is present in performance/measurement.md section 3 and was checked by this round. It defines type:FrameTimings (owner PERF; field samples: Vec of FrameSample, at most PERF_WINDOW_FRAMES entries, strictly increasing frame_index, oldest first; boundary state, not in AppState and not in the conformance state hash, INV-PERF-003) and states that no query returns the window, citing ADR-0147 and HostSnapshot.frame_timings. performance/_interfaces.md row CI-PERF-07 is closed by ADR-0147 and cites type:FrameTimings. No text was changed in this round for this item; decisions/ADR-0147.md is unchanged.
+  resolved_by: conv-r5-perf
+  reviewed_by: confirm-r5-perf
+- id: DEF-PERF-R3-264
+  status: open
+  confirm_note: "PERF side verified: TEST-PERF-008 Verifies now includes AC-PERF-054.4 and its Method reads the per-dispatch timers; techniques-gpu.md sections 4 and 13 name the three G1 and one G2 dispatches and the winner buffer unit. Still missing: the timers cannot be produced as specified, because rendering/gpu-architecture.md section 4 PassTimings has only graph-pass entries. That is DEF-REN-R5-615, still open. The required per-pass measurement is not measurable end to end until that REN entry is resolved, so this must be re-confirmed after DEF-REN-R5-615 lands."
+  resolution_evidence: >-
+    performance/tests.md, TEST-PERF-008: Verifies now lists AC-PERF-014.1 to 014.5 and AC-PERF-054.4 and AC-PERF-054.5 (054.5 already named TEST-PERF-008 as its verifier); the Method reads qry:render.pass_timings on each measured frame and records the p95, in microseconds, of the per-dispatch entry for cs_depth_max, cs_ordinal_min, cs_resolve and, with shadows on, cs_shadow_depth_max, plus the Degraded feature list. performance/techniques-gpu.md section 13 lists AC-PERF-054.1 to 054.6 (it listed 054.1 to 054.5); section 4 names the per-dispatch timer entries and the winner buffer budget unit (one u32 per pixel of each winner buffer, one u32 per shadow texel, AC-PERF-054.2 and 054.6). The PERF side is complete. The per-dispatch entries do not yet exist in rendering/gpu-architecture.md section 4, whose PassTimings times graph passes only; that is a REN obligation raised as DEF-REN-R5-615 in this file.
+  resolved_by: conv-r5-perf
+  reviewed_by: ""
+- id: DEF-REN-R5-615
+  documents:
+  - rendering/gpu-architecture.md
+  - rendering/commands.md
+  description: >-
+    PassTimings (gpu-architecture.md section 4) holds one entry per graph pass (G0 to G7 subset), so the three G1 compute dispatches cs_depth_max, cs_ordinal_min and cs_resolve, and the G2 dispatch cs_shadow_depth_max (gpu-shaders.md sections 3 and 4), have no timed entry of their own. performance/techniques-gpu.md AC-PERF-054.4 and performance/tests.md TEST-PERF-008 require the p95 of each of these dispatches, and AC-PERF-054.6 requires the exact dispatch count per frame, so the cost of the exact winner cannot be measured per dispatch.
+  severity: medium
+  subsystem: REN
+  required_resolution: Make PassTimings carry one timed entry, in microseconds, for each dispatch of the visibility path, named cs_depth_max, cs_ordinal_min and cs_resolve (G1) and cs_shadow_depth_max (G2, when the shadows flag is true), in graph order, and state in gpu-architecture.md section 4 and in qry:render.pass_timings (commands.md) that these entries are present whenever supported is true. The graph pass list of section 4 is otherwise unchanged.
+  raised_by: conv-r5-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

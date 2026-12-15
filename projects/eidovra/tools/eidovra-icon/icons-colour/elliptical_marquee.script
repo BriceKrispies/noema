@@ -1,0 +1,38 @@
+size 16 16
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+# elliptical marquee: a dashed wide oval (selection tools use dashes, style.md)
+swatch 6
+pencil 7 3
+pencil 8 3
+pencil 4 4
+pencil 11 4
+pencil 3 5
+pencil 12 5
+pencil 2 8
+pencil 13 8
+pencil 2 9
+pencil 13 9
+pencil 5 12
+pencil 6 12
+pencil 9 12
+pencil 10 12
+swatch 1
+pencil 5 3
+pencil 6 3
+pencil 9 3
+pencil 10 3
+pencil 2 6
+pencil 13 6
+pencil 2 7
+pencil 13 7
+pencil 3 10
+pencil 12 10
+pencil 4 11
+pencil 11 11
+pencil 7 12
+pencil 8 12

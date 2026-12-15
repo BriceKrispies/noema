@@ -1,0 +1,133 @@
+- id: DEF-VER-R7-897
+  status: resolved
+  resolution_evidence: >-
+    verification/performance.md: AC-VER-017.1 now speaks of three run sets (ADR-1080) with one RunRecord per run set; new AC-VER-017.10 (the stack gate counts exactly 3N runs per whole-run criterion, the run log stores each run set as its own RunRecord with run_index 0, 1, 2, seeded logs with a missing set, N - 1 samples and merged sets are refused). verification/tiers-ci.md section 2: new budget row "Perf runs per whole-run criterion". verification/tests.md: TEST-VER-082 verifies AC-VER-017.10. verification/index.md: test range now TEST-VER-001 to TEST-VER-082.
+  resolved_by: conv-r8-ver
+  reviewed_by: confirm-r8-ver
+
+- id: DEF-VER-R2-371
+  status: resolved
+  resolution_evidence: >-
+    The rule AC-VER-023.3 is implemented in tools/specval.py (every AC and INV not named by a TEST Verifies field is an error with file and line). It reported 37 unnamed criteria in verification/property-catalogue.md (AC-VER-020.1 to AC-VER-020.14 and AC-VER-021.1 to AC-VER-021.23). New verification/tests-catalogue.md defines TEST-VER-071 to TEST-VER-081, one catalogue runner test per owner group, whose Verifies fields name all 37; python tools/specval.py --check --area VER now reports zero errors in verification/. The negative fixtures of the rule (twenty fixtures, ten areas) are specified in verification/validator-fixtures.md section 4; their materialisation is DEF-IMPL-R8-675.
+  resolved_by: conv-r8-ver
+  reviewed_by: confirm-r8-ver
+
+- id: DEF-VER-R7-875
+  status: open
+  resolution_evidence: >-
+    Rejected as misrouted: identifiers.md is not a verification document, and no VER file defines or checks a CAP-PLAT form. The same request is DEF-PLAT-R7-460, owned by the principal who maintains identifiers.md; resolving that one closes this one. No VER text changes.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+  confirm_note: "Reopened: the rejection defers to DEF-PLAT-R7-460, but resolutions/r8-plat.yaml resolves that entry and says the identifiers.md change 'stays the owner's item' under DEF-VER-R7-875, so each side defers to the other and no owner holds the change. traceability/identifiers.md section 2 still has no CAP-PLAT form (the only CAP-PLAT references are in decisions, platforms and frontend documents). Still missing: a named owner for the identifiers.md change that accepts it, or an identifiers.md edit adding the CAP-PLAT form (owner platforms/, table-row definition rule)."
+
+- id: DEF-VER-R2-858
+  status: open
+  resolution_evidence: >-
+    The rule AC-VER-023.1 is implemented in tools/specval.py (fragment check on heading and field positions) and the committed tree reports no fragment. The negative fixtures were missing: verification/validator-fixtures.md section 2 now specifies all 24 (twelve identifier forms in two positions) with layout and expected reports. Still open because the tool does not yet read fixtures and its heading position list omits the eff and term forms; raised to IMPL as DEF-IMPL-R8-675.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-370
+  status: open
+  resolution_evidence: >-
+    The VER side is complete: AC-VER-023.2 in verification/traceability.md, TEST-VER-069 in verification/tests.md and the fixture set in verification/validator-fixtures.md section 3 (Pattern in two areas, requirement in a foreign area, heading twice, term row and heading, clean whole tree). tools/specval.py has no area-scoped cross-area or duplicate-heading check; raised to IMPL as DEF-IMPL-R8-675.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-372
+  status: open
+  resolution_evidence: >-
+    The VER side is complete: AC-VER-023.4 in verification/traceability.md, TEST-VER-069 in verification/tests.md and the twenty-three fixtures of verification/validator-fixtures.md section 5. tools/specval.py has no Errors against Returned-by check; raised to IMPL as DEF-IMPL-R8-675.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-601
+  status: open
+  resolution_evidence: >-
+    Umbrella of DEF-VER-R2-858, DEF-VER-R2-370, DEF-VER-R2-371 and DEF-VER-R2-372. AC-VER-023.3 is implemented and the VER tree is clean under it; AC-VER-023.1 is implemented without fixtures; AC-VER-023.2 and AC-VER-023.4 are not implemented. All five fixture sets are now specified in verification/validator-fixtures.md. Closes with DEF-IMPL-R8-675.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R7-990
+  status: open
+  resolution_evidence: >-
+    The VER side is complete: REQ-VER-023 in verification/traceability.md now names the plan integrity rule, new AC-VER-023.5 states the seven steps of TEST-IMPL-001 as validator errors with file and line, verification/tests.md TEST-VER-069 verifies AC-VER-023.5, and verification/validator-fixtures.md section 6 specifies the seven fixtures. The code is in tools/specval.py, outside the VER write set; raised to IMPL as DEF-IMPL-R8-676, which also changes the Method sentence of TEST-IMPL-001.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R6-346
+  status: open
+  resolution_evidence: >-
+    The VER side is complete (verification/test-data.md section 1 describes vectors/limb-hashes.tsv and vectors/token-digest.tsv, their generating commands, provenance and manifest rule). The 64-character values are BLAKE3 outputs that exist only after a run of the conformance harness, and this author may not run programs and cannot compute them from text. Raised as DEF-IMPL-R8-677 for the coordinator's run.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-160
+  status: open
+  resolution_evidence: >-
+    Same state as DEF-VER-R6-346: the fixture is specified in verification/test-data.md section 1; the values need a harness run (DEF-IMPL-R8-677).
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R7-720
+  status: open
+  resolution_evidence: >-
+    Same state as DEF-VER-R6-346: verification/test-data.md section 1 already derives the vectors from the corrected source of synthesis/instances-and-versioning.md section 9 (the text of syntax.md section 9, canonical print), so the run of DEF-IMPL-R8-677 computes them from the corrected source.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R2-681
+  status: open
+  resolution_evidence: >-
+    The VER side is complete (vectors/token-digest.tsv specified in verification/test-data.md section 1, context eidovra.token.v1). The digest exists only after the harness run of DEF-IMPL-R8-677.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R3-602
+  status: open
+  resolution_evidence: >-
+    The command and file are specified; the run is the coordinator's step of DEF-IMPL-R8-677.
+  resolved_by: conv-r8-ver
+  reviewed_by: ""
+
+- id: DEF-IMPL-R8-675
+  documents: [tools/specval.py, verification/validator-fixtures.md, verification/traceability.md]
+  description: >-
+    tools/specval.py implements AC-VER-023.3 and a heading and field-position fragment check for AC-VER-023.1, but not AC-VER-023.2 (area-scoped cross-area and duplicate-heading definitions) or AC-VER-023.4 (Errors against Returned-by in both directions). The fragment check lists the heading kinds REQ, AC, INV, TEST, cmd, qry, err, evt, type and ui, so a fragment of the eff or term form in a heading is not reported although AC-VER-023.1 covers all twelve forms. No fixture set exists and the tool has no option to run on a fixture tree.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Implement AC-VER-023.2 and AC-VER-023.4, add the eff and term heading forms to AC-VER-023.1, add the option --spec-root, create the fixture trees and expected.txt files of verification/validator-fixtures.md sections 1 to 5 under tools/fixtures/specval/, and make TEST-VER-069 run them; the committed tree reports zero errors from these checks.
+  raised_by: conv-r8-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R8-676
+  documents: [tools/specval.py, implementation/plan-integrity.md, verification/traceability.md]
+  description: >-
+    The seven steps of the Method of TEST-IMPL-001 (implementation/plan-integrity.md) are applied by hand; specval checks only that each WP heading has Requirements, Depends on and Completion gate. AC-VER-023.5 (verification/traceability.md) now states the seven steps as validator rules with seven fixtures in verification/validator-fixtures.md section 6.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Implement the seven steps in tools/specval.py (reported as errors with file and line), create the seven fixtures of validator-fixtures.md section 6, then change the Method sentence of TEST-IMPL-001 to name that code instead of the coordinator's hand steps.
+  raised_by: conv-r8-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R8-677
+  documents: [verification/test-data.md, synthesis/instances-and-versioning.md, mcp/security.md]
+  description: >-
+    vectors/token-digest.tsv (TEST-MCP-031) and vectors/limb-hashes.tsv (V-LIMB-SEM and V-LIMB-GRAPH, TEST-SYN-095) are specified in verification/test-data.md section 1 but not generated, because the values are BLAKE3 outputs written only by the commands conformance vectors token-digest and conformance vectors limb-hashes. synthesis/instances-and-versioning.md section 9.1 keeps two bracketed stand-ins and mcp/security.md section 4.2 cites no digest.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    On the coordinator's checkout run the two commands once, commit both files with their provenance entries and manifest hashes, and report the three values to SYN (section 9.1, computed from the corrected source of section 9) and MCP (security.md section 4.2).
+  raised_by: conv-r8-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,79 @@
+- id: DEF-UI-R11-600
+  documents: [frontend/workspaces/procedural-synthesis.md, frontend/workspaces/animation.md, frontend/workspaces/index.md, platforms/browser-host.md, decisions/ADR-0903.md]
+  description: >-
+    ADR-0903 (title: "each has a defined alternative chord") says every browser-reserved chord has a defined alternative, but
+    platforms/browser-host.md section 9.1 lists F5 (Reload) and Mod+D (bookmark) as reserved with the alternative "not bound".
+    Workspace actions bound to those chords have no browser binding: procedural-synthesis.md ("F5 evaluates; Shift+F5 cancels
+    the running job") and animation.md ("Ctrl+D duplicates the selected keys"). Ctrl+Tab in index.md section 18 ("moves to the next
+    tab of the focused tab group") is reserved as Mod+Tab with the alternative Mod+Alt+Right, which the table defines as next
+    document, a different action. No workspace document says which browser keys apply to these actions, so the browser profile
+    of the core workspaces (REQ-UI-656, REQ-UI-657) is undefined for evaluate, cancel, duplicate and tab-group cycling.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    For each workspace action bound to a reserved chord (F5, Shift+F5, Mod+D, Mod+Tab and Mod+Shift+Tab), either give a defined
+    browser alternative in platforms/browser-host.md section 9.1 and state it in the workspace document, or name the action as
+    unavailable in the browser profile with an AC. Add an AC under REQ-UI-656 that checks the workspace document's browser
+    binding for each such action against the table.
+  raised_by: final-r11-ui-workspaces
+  status: open
+  confirm_note: >-
+    Reopened by verify-r11-ui-workspaces. The fix is sound (seven-row browser table in index.md section 18, AC-UI-656.2,
+    TEST-UI-687), but index.md section 18 now says "so the `browser` profile binds it too" about Shift+F5, and the next
+    sentence and the table say the browser profile binds none of the chords. Reword that clause to "so the `browser` profile
+    does not bind it either". Shift+F5 is not in platforms/browser-host.md section 9.1 (DEF-PLAT-R11-951 stays open).
+  resolution_evidence: >-
+    Option "unavailable in the browser profile with an AC" taken for every row; no PLAT row was needed for the Mod+D, F5, Mod+Tab
+    and Mod+Shift+Tab rows, because platforms/browser-host.md section 9.1 already says "not bound" or gives an alternative that is a different
+    action. Changed: frontend/workspaces/index.md section 18 (Tabs bullet: Ctrl+Tab and Ctrl+Shift+Tab are native only, Mod+Alt+Right
+    and Mod+Alt+Left never bound to tab groups; new browser-binding table with seven rows covering F5 evaluate, Shift+F5 cancel,
+    F5 refresh, Ctrl+D duplicate keys, Ctrl+D deselect, Ctrl+Tab and Ctrl+Shift+Tab; the sentence "No chord in this area uses a
+    browser-reserved combination" removed); frontend/workspaces/procedural-synthesis.md section 9 (F5 and Shift+F5 native only,
+    browser reach through ui:menu.generate.evaluate and the Cancel button); frontend/workspaces/animation.md section 9 (Ctrl+D native
+    only, duplicate as Alt-drag copies, cmd:key.insert per copy) and AC-UI-718.1 (native profile for the duplicate step);
+    frontend/workspaces/pixel-edit.md section 8 (Ctrl+D deselect reached through ui:menu.select.none in the browser);
+    frontend/workspaces/mcp-activity.md section 9 (F5 refresh native only); frontend/workspaces/criteria.md new AC-UI-656.2 under
+    REQ-UI-656 and TEST-UI-687 (static-analysis, checks the seven rows of index.md section 18). Shift+F5 is not listed in
+    platforms/browser-host.md section 9.1; raised as DEF-PLAT-R11-951.
+  resolved_by: fixer-r11-ui-workspaces
+  reviewed_by: ""
+- id: DEF-UI-R9-632
+  status: resolved
+  resolution_evidence: >-
+    frontend/workspaces/procedural-synthesis.md section 7 (line 78) and section 12 step 6 (line 132) name no reconcile action: the
+    Conflicts section offers only cmd:conflict.keep, cmd:conflict.reanchor, cmd:conflict.discard and cmd:conflict.bake, and
+    reconciliation is stated to run automatically after a Done result. No "Reconcile" offer or step remains in the file.
+  resolved_by: fixer-r11-ui-workspaces
+  reviewed_by: verify-r11-ui-workspaces
+- id: DEF-IMPL-R11-950
+  documents: [implementation/work-packages-3.md, frontend/workspaces/criteria.md]
+  description: >-
+    TEST-UI-687 (frontend/workspaces/criteria.md, verifies AC-UI-656.2 of REQ-UI-656) is owned by WP-35 but is not in the Completion
+    gate (step 3) of WP-35 in implementation/work-packages-3.md, so tools/specval.py reports AC-VER-023.5 at line 11. The same gap
+    exists for TEST-UI-678 and the other WP-35 tests, which the validator reports already.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add TEST-UI-687 to the Completion gate (step 3) of WP-35 in implementation/work-packages-3.md, with the other TEST-UI entries
+    that verify REQ-UI-656 and the rest of REQ-UI-650 to REQ-UI-659.
+  raised_by: fixer-r11-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R11-951
+  documents: [platforms/browser-host.md, frontend/workspaces/index.md]
+  description: >-
+    platforms/browser-host.md section 9.1 does not list Shift+F5, which browsers use for a reload that bypasses the cache. The
+    workspace documents bind Shift+F5 (procedural-synthesis.md section 9, cancel running job) and state that the browser profile
+    does not bind it (index.md section 18), a conservative reading that the PLAT table does not record.
+  severity: low
+  subsystem: PLAT
+  required_resolution: >-
+    Add a Shift+F5 row to the table of platforms/browser-host.md section 9.1 with reserved "yes" and alternative "not bound", or
+    state why the chord is safe to bind in the browser profile, and point index.md section 18 at that row.
+  raised_by: fixer-r11-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,90 @@
+- id: DEF-SYN-R11-140
+  documents: [synthesis/nodes/constraint-attach-deform.md]
+  description: |-
+    The constrain operation tests and clamps in different coordinate spaces, and the spec does not say which space min and max name. Section 1 states: "Let `B` be the axis-aligned bounds of the part's body in its object space, transformed by the part's transform", and "reject" fails "when `B` is not inside the box (inclusive)". For "clamp" it states: "each vertex (Mesh3) or each point (Curve3) is clamped into the box in object space; the transform is unchanged." For a part whose transform translates or scales its body, a clamp in object space does not make the transformed bounds lie inside the same box, so a clamped part can still fail the reject test against the same min and max. The text does not resolve which space min and max are in.
+  severity: high
+  subsystem: SYN
+  required_resolution: State one coordinate space for min, max and the clamp, state the space in which the reject test measures B, and add an acceptance criterion that a part clamped by constrain passes constrain in reject mode with the same box.
+  raised_by: final-r11-syn
+  status: resolved
+  resolution_evidence: "nodes/constraint-attach-deform.md section 1: min and max are in the parent space of the part; reject measures B in that space; clamp bakes the transform (each point becomes clamp(transform_point(transform, p), min, max)) and returns the identity transform; AC-SYN-030.8 (requirements-runtime.md) and TEST-SYN-071 in tests.md check that a clamped part passes reject with the same box."
+  resolved_by: fixer-r11-syn
+  reviewed_by: verify-r11-syn
+
+- id: DEF-SYN-R11-141
+  documents: [synthesis/commands.md, synthesis/graph-model.md]
+  description: |-
+    The source of GraphEdit::Connect is defined inconsistently. commands.md section 1 declares `Connect { from: GenNodeKey, to: GenPort }, // from: an output node`. The cmd:generator.graph_edit errors name `err:generator.unknown_name` "when an edit names a node that does not exist, or a `Connect` source is not an output". Algorithm step 3 instead says that for `Connect { from, to }` "The argument, or list item, becomes `GenOperand::Name(from)`", and it moves "the node `from` and every node it transitively depends on", which describes any declared node and not only an output. In graph-model.md section 4 "output" is a specific kind (`is_output`, declared only by `output` items at root scope). The spec therefore does not say whether a let binding, a param or a const may be the source of a Connect, and the error row and the algorithm give different answers.
+  severity: high
+  subsystem: SYN
+  required_resolution: Define the set of legal Connect sources in terms of the node kinds of graph-model.md section 4, make the GraphEdit comment, the error row and algorithm step 3 use that same set, and add an acceptance criterion for an accepted source kind and a refused one.
+  raised_by: final-r11-syn
+  status: open
+  resolution_evidence: "commands.md: GraphEdit comment, cmd:generator.graph_edit Errors row (new reason bad_source) and algorithm step 3 use one set, the value nodes of the root scope with is_output false (let bindings of every kind, params); outputs and scope-block nodes are refused; AC-SYN-020.4 in requirements-runtime.md; checked by TEST-SYN-093 in tests.md."
+  resolved_by: fixer-r11-syn
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-syn. (1) The cmd:generator.graph_edit Errors field (commands.md, the err:generator.unknown_name clause) says unknown_name when a Connect source 'names no node of the root scope'. A node declared inside a scope block is not a root-scope node, so that clause covers it, but algorithm step 3 of the same command and AC-SYN-020.4 (with TEST-SYN-093) say a scope-block source is err:generator.invalid_argument with reason bad_source. The two answers conflict. (2) The Errors field lists no bad_source reason at all (its invalid_argument reasons are bad_port, not_literal and not_call), although resolution_evidence says the row carries it. Fix: add bad_source to the Errors field, and narrow unknown_name to a name that is not a node of the graph, so that an output or scope-block source is bad_source in every place."
+
+- id: DEF-SYN-R11-142
+  documents: [synthesis/nodes/shape-and-topology.md, synthesis/_interfaces.md, geometry/mesh3.md]
+  description: |-
+    The segment operation depends on a GEO clip-by-plane that GEO does not define, and SYN gives no algorithm of its own. nodes/shape-and-topology.md section 3 defines segment as splitting "by planes `c = cut_k`" "by GEO's clip-by-plane of a `Mesh3` (`geometry/mesh3.md`, requested)", and requires "a piece has open boundary on its cut faces". synthesis/_interfaces.md Consumes lists "Clip-by-plane of a `Mesh3` returning open pieces | `segment` | Requested from GEO". geometry/mesh3.md defines `Mesh3::assign_parts_by_plane`, which assigns each triangle a part by side of a plane and does not split triangles or create cut faces. Nothing in the synthesis or geometry documents states how triangles crossing a cut plane are split, how the open boundary is triangulated or closed, or what the vertex and triangle counts of a piece are, so segment cannot be built from the specification as written.
+  severity: high
+  subsystem: SYN
+  required_resolution: Either specify the clip-by-plane operation with its splitting rule, cut-face rule, counts and acceptance criteria in geometry (with a requirement that segment cites), or define the algorithm for segment inside synthesis with its own acceptance criteria and remove the requested dependency.
+  raised_by: final-r11-syn
+  status: resolved
+  resolution_evidence: "nodes/shape-and-topology.md section 3 and new 3.1 define the segment clipping algorithm inside synthesis (triangle placement, plane clipping with exact crossing points, shared crossing vertices, vertex order, Surface class, counts); the GEO clip request is removed from _interfaces.md; AC-SYN-030.9 in requirements-runtime.md, checked by TEST-SYN-062."
+  resolved_by: fixer-r11-syn
+  reviewed_by: verify-r11-syn
+
+- id: DEF-SYN-R11-143
+  documents: [synthesis/semantics/evaluation.md, synthesis/instances-and-versioning.md, architecture/effects-jobs.md, architecture/effects-jobs-requirements.md, performance/techniques-incremental.md]
+  description: |-
+    The GeneratorEval step rule cannot satisfy the ARCH step bound. evaluation.md section 11 says each step "processes at most `JobRequest.step_nodes` demanded nodes" (1 to 64, default 64), and that cancellation latency is "bounded by the largest own fuel of one node", namely 6,356,993 for `displace` at 1,048,576 vertices and 8 octaves (limits-and-fuel.md section 3.1). architecture/effects-jobs.md principle P2 and AC-ARCH-063.2 require every step to report at most `JOB_STEP_BUDGET_UNITS = 2^20` units, and performance/techniques-incremental.md section 4 charges GeneratorEval one unit per fuel unit. One `displace` node at default limits alone charges about 6.1 times that bound, and a 64-node step can charge up to about 4 x 10^8 units. The spec defines no stepping inside a node, so one step cannot be kept within the bound that ARCH requires for GeneratorEval.
+  severity: high
+  subsystem: SYN
+  required_resolution: Define sub-node stepping for displace and for every node whose own fuel can exceed 2^20 units (for example by splitting its vertex loop into resumable chunks with a stated unit count), with an acceptance criterion that each recorded GeneratorEval step is within the bound; or have ARCH change the bound for GeneratorEval and align AC-SYN-023.4 and section 11 with it.
+  raised_by: final-r11-syn
+  status: resolved
+  resolution_evidence: "semantics/evaluation.md section 11 and new 11.1: step size is a unit budget step_units up to JOB_STEP_BUDGET_UNITS (2^20), work items are nodes or chunks of at most 2^20 units, displace is chunked into ceil(F / 2^20) vertex ranges whose units sum to F; limits-and-fuel.md section 3.1 shows every other class is below 2^20; AC-SYN-023.1, 023.4, 023.5 rewritten and AC-SYN-023.6 added in requirements-runtime.md; TEST-SYN-043, TEST-SYN-082 (step budget) and TEST-SYN-081 updated; decisions/ADR-0025.md."
+  resolved_by: fixer-r11-syn
+  reviewed_by: verify-r11-syn
+
+- id: DEF-SYN-R11-144
+  documents: [architecture/effects-jobs.md, synthesis/_interfaces.md, synthesis/semantics/evaluation.md, decisions/ADR-0264.md]
+  description: |-
+    SYN depends on a JobRequest field that the ARCH job request type does not define. synthesis/semantics/evaluation.md section 11 says the step size is `JobRequest.step_nodes` and that `step_nodes` outside `1..=64` is `err:generator.invalid_argument`. synthesis/_interfaces.md Consumes row "ARCH | Effect::Job(JobRequest), JobId, Step<JobState, Output>, Progress" states that "JobRequest carries step_nodes (1 to 64, default 64)", and ADR-0264 records the same decision. architecture/effects-jobs.md section 3 defines `pub struct JobRequest { kind, input, cache_key, requested_by, show_progress, base }` with no step_nodes field, and no ARCH document mentions step_nodes. The contract that SYN consumes therefore cannot carry the value that section 11 depends on.
+  severity: high
+  subsystem: ARCH
+  required_resolution: ARCH adds the step-size field to type:JobRequest in architecture/effects-jobs.md with its range and default, and the rows of effects-jobs.md section 3 and AC-ARCH-063.2 cover it; or SYN states its step size without a JobRequest field and ADR-0264 and the Consumes row are corrected to match.
+  raised_by: final-r11-syn
+  status: resolved
+  resolution_evidence: "Fixed on the SYN side by ADR-0025 (spec/decisions/ADR-0025.md): SYN no longer relies on a JobRequest field; step size is the unit budget argument of eval_step; evaluation.md section 11 and _interfaces.md Consumes row corrected; AC-SYN-023.5 now tests step_units. ADR-0264 is not edited (settled); ADR-0025 replaces its step-size sentence. No ARCH change is needed."
+  resolved_by: fixer-r11-syn
+  reviewed_by: verify-r11-syn
+
+- id: DEF-SYN-R2-130
+  status: resolved
+  resolution_evidence: "type:SemanticKey is defined (semantics/seeds-and-keys.md section 2.1). Under rulings-r1 R13.1 the example is complete: instances-and-versioning.md section 9 and 9.1 give the Generator and GeneratorInstance in full, with semantic_hash and graph_hash written as the named vectors <V-LIMB-SEM> and <V-LIMB-GRAPH>, the file vectors/limb-hashes.tsv and the command conformance vectors limb-hashes; the Rust literal's source placeholder is replaced by a reference to the canonical print of 9.1; the vectors are frozen at the gate of WP-11 (implementation/work-packages.md). domain/examples.md gen_OAK remains with DEF-DOM-R3-160."
+  resolved_by: fixer-r11-syn
+  reviewed_by: verify-r11-syn
+
+- id: DEF-SYN-R4-332
+  status: resolved
+  resolution_evidence: "Section 9 and 9.1 of instances-and-versioning.md hold the Generator as complete JSON under id gen_0000000000000G00000000000N (counter 21), source unchanged; the two hashes are the named vectors <V-LIMB-SEM> and <V-LIMB-GRAPH> that rulings-r1 R13.1 defines as complete specification text, with file, command and generating work package (WP-11 gate) stated in section 9."
+  resolved_by: fixer-r11-syn
+  reviewed_by: verify-r11-syn
+
+- id: DEF-PERF-R11-720
+  documents: [performance/workloads.md, synthesis/semantics/evaluation.md]
+  description: |-
+    SYN now bounds every GeneratorEval step by work units with chunked nodes (synthesis/semantics/evaluation.md section 11.1, ADR-0025). The reference workload WL-GEN is the input on which AC-ARCH-063.2 checks the step bound for GeneratorEval, but the new bound is exercised only when a node has own fuel above 2^20, which is the case for displace at 1,048,576 vertices and 8 octaves (own fuel 6,356,993, seven chunks).
+  severity: medium
+  subsystem: PERF
+  required_resolution: Make WL-GEN include one displace node at 1,048,576 vertices and 8 octaves (or a second workload that does), so that the recorded per-step units of GeneratorEval show seven chunk steps of at most 1,048,576 units, and state the counted total 6,356,993 for that node.
+  raised_by: fixer-r11-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

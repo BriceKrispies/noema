@@ -1,0 +1,39 @@
+- id: DEF-IMPL-R3-801
+  status: open
+  resolution_evidence: "The implementation directory now defines the dependency graph (implementation/dependency-graph.md, sections 1 to 12), the edge list (dependency-edges.md) and 49 work packages WP-01 to WP-49 in work-packages.md, work-packages-2.md and work-packages-3.md, each with Requirements, Depends on and Completion gate fields. The realising requirement that was missing is added: REQ-IMPL-001 'Implementation plan integrity' with AC-IMPL-001.1 (fields, single owner of every requirement, gate tests defined) and AC-IMPL-001.2 (dependencies in the same or an earlier gate), verified by TEST-IMPL-001 (static-analysis), all in implementation/plan-integrity.md. REQ-IMPL-001 is owned by WP-49 (work-packages-3.md), which is named in gate G9 (dependency-graph.md section 10). The registry-level realisation of REQ-PRD-116 (its Realised by field) is in requirements/product-platform-quality.md, outside IMPL: raised as DEF-PRD-R4-885."
+  resolved_by: conv-r4-impl
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-impl. The required resolution asks that each work package's Requirements, Depends on and Completion gate fields cite exact REQ and AC identifiers. The packages cite REQ identifiers only (work-packages.md introduction: 'The packages do not repeat the AC identifiers'), and their Completion gates cite TEST identifiers, not AC identifiers. The implied-criteria rule that replaces the AC citations contradicts AC-PRD-116.1, which requires each work package to list the acceptance criterion identifiers it completes; DEF-PRD-R4-885 (open) records that contradiction. The structure, the fields, the single-owner rule (1858 registry REQs, each in exactly one package, plus REQ-IMPL-001 in WP-49), gate ordering (no violation of AC-IMPL-001.2, no cycle) and the gate tests (all defined) were checked and are sound. Still missing: either the packages name the AC identifiers of each requirement, or PRD amends AC-PRD-116.1 and the rule is recorded as the binding reading of brief section 22 (closing DEF-PRD-R4-885)."
+- id: DEF-SCN-R3-950
+  status: resolved
+  resolution_evidence: "Every TEST-SCN-601 to TEST-SCN-614 is now in the Completion gate field of the package that delivers its subsystem, with its owner package and the AC-SCN identifier it verifies written in the same entry: TEST-SCN-601, -609, -614 (AC-SCN-601.1, AC-SCN-605.2, AC-SCN-604.4) in WP-38 (work-packages-3.md); TEST-SCN-602, -603, -608 (AC-SCN-601.2, AC-SCN-603.1 and -603.2, AC-SCN-605.1) in WP-37; TEST-SCN-604 (AC-SCN-604.1) in WP-25 (work-packages-2.md); TEST-SCN-605 (AC-SCN-604.2) in WP-44; TEST-SCN-611 (AC-SCN-607.1) in WP-36; TEST-SCN-612 (AC-SCN-607.2) in WP-39; TEST-SCN-613 (AC-SCN-604.3) in WP-10 (work-packages.md); TEST-SCN-606, -607, -610 (AC-SCN-602.1, AC-SCN-602.2, AC-SCN-606.1) in WP-48. Each scenario clause names SCN-06 accordingly, and dependency-graph.md section 9 (SCN-06 row) and section 5 gate-test counts are updated to match."
+  resolved_by: conv-r4-impl
+  reviewed_by: confirm-r4-impl
+- id: DEF-IMPL-R3-965
+  status: open
+  resolution_evidence: "IMPL side: AC-GRM-070.1 is verified by TEST-GRM-060, which is in the WP-12 completion gate (work-packages.md), and the WP-12 scenario clause states that the cross-reference TEST-037 is not a separate test and is not counted; dependency-graph.md section 12 says the same. The remaining defect is the identifier TEST-037 itself, defined as a heading in synthesis/grammars/fauna/10-verification.md ('Mapping of the earlier humanoid acceptance test'), which is GRM's file. It is raised for the GRM owner as DEF-GRM-R4-886 and is not closed by this entry."
+  resolved_by: conv-r4-impl
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-impl. The gate side is sound: AC-GRM-070.1 is verified by TEST-GRM-060 (Verifies AC-GRM-070.1 and AC-GRM-070.2 in fauna/10-verification.md), TEST-GRM-060 is named in the WP-12 Completion gate, and the TEST-037 cross-reference is stated as not counted (WP-12, dependency-graph.md section 12). The identifier defect itself is not gone: the heading 'Mapping of the earlier humanoid acceptance test' still defines TEST-037 in synthesis/grammars/fauna/10-verification.md, with no area code and no Withdrawn body. The required resolution (withdraw it with the identifiers.md body, or renumber it as TEST-GRM-NNN) is a GRM file change that has not been made. Still missing: that change, tracked as DEF-GRM-R4-886 (open). This entry closes when DEF-GRM-R4-886 does."
+- id: DEF-PRD-R4-885
+  documents: [requirements/product-platform-quality.md, requirements/product.md, implementation/plan-integrity.md, implementation/work-packages.md]
+  description: "REQ-PRD-116 has 'Realised by: none'. The implementation directory now realises it through REQ-IMPL-001 (owned by WP-49, defined in implementation/plan-integrity.md). AC-PRD-116.1 requires that every work package list the requirement and acceptance criterion identifiers it completes. The packages list their requirement identifiers only, under the stated rule in implementation/work-packages.md that a requirement reference includes every AC of that requirement, so AC-PRD-116.1 and the packages disagree on the wording."
+  severity: medium
+  subsystem: PRD
+  required_resolution: "Set REQ-PRD-116 'Realised by' to REQ-IMPL-001, and either amend AC-PRD-116.1 to state the requirement-implies-criteria rule that implementation/work-packages.md uses, or record that the brief reading of section 22 is that rule (requirements/source-brief.md). Either change is in PRD's files."
+  raised_by: conv-r4-impl
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R4-886
+  documents: [synthesis/grammars/fauna/10-verification.md, implementation/work-packages.md]
+  description: "The identifier TEST-037 is still defined as a heading in synthesis/grammars/fauna/10-verification.md ('Mapping of the earlier humanoid acceptance test', about line 668 in the current file). It has no area code and does not match the form TEST-<AREA>-<NNN> of identifiers.md section 2.1, and it has no Withdrawn body. The implementation side is correct: AC-GRM-070.1 is verified by TEST-GRM-060, which is in the WP-12 gate, and WP-12 states that TEST-037 is not counted."
+  severity: medium
+  subsystem: GRM
+  required_resolution: "Withdraw TEST-037 with the body 'Withdrawn: <reason>; superseded by TEST-GRM-060.' as the introduction of identifiers.md requires for withdrawn identifiers, or renumber it as TEST-GRM-NNN from the GRM range and name the new identifier in the WP-12 gate. Either change is in GRM's files."
+  raised_by: conv-r4-impl
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

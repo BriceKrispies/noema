@@ -1,0 +1,33 @@
+# Round-6 convergence resolutions for area SCN, author conv-r6-scn-02 (files SCN-02-*).
+- id: DEF-SCN-R5-557
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-2.md AC-SCN-211.4 criterion restated: the manifest of qry:export.package
+    holds the entries of the tree instance gin_00000000000ZN0000000000003, the bush instance gin_00000000000ZN0000000000004 and
+    the grass instance gin_00000000000ZN0000000000005, each counted as sum over its meshes of (2 + u + j + w) plus the textures of
+    its textured meshes (export/generated-sources.md section 2), and exactly two entries for the scatter rule
+    sct_00000000000ZN0000000000006, its placements and member_of buffers (generated-sources.md section 3). The grass instance is
+    counted as well, although the review named only the tree, the bush and the scatter rule: its AssetDecl is index 3 of
+    ErfManifest.assets and is the member asset of the scatter, so its files are in the package. The ManifestEntry citation is
+    corrected to compile-pipeline.md section 4 (the struct is there, not in sections 2 or 3). The sentence that step 21 lists the
+    new sources is removed. reference-scenarios/SCN-02-interactive-vegetation-3.md step 21 payload: sources.generators and
+    sources.scatters and the RuntimePackage target's generators and scatters are empty lists; the scene source implies the three
+    generator instances and the scatter rule (generated-sources.md section 1 rules 1 and 2; compile-pipeline.md section 2 rule 10
+    exempts implied content). Steps 21, 22 and 23 name ui:panel.export_settings (the + profile button, the Compile button and the
+    Write button, each named in prose) in place of the removed ids ui:panel.export_settings.add_profile, .compile and .write
+    (ruling R10.4; panel-registry.md is the only list of ui:panel ids).
+  resolved_by: conv-r6-scn-02
+  reviewed_by: confirm-r6-scn-02
+- id: DEF-SCN-R5-510
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation.md precondition 5 now names SessionState.sim as the field that holds the
+    SimSession, keyed by the ActorId of the envelope (the absence of the entry is Stopped; physics/commands.md section 1.3 and
+    ADR-0148 item 4). reference-scenarios/SCN-02-interactive-vegetation-3.md rows 15 to 18 name the same field in the State
+    transition column: row 15 sim.init inserts the entry of the envelope actor holding a SimSession in Paused at step 0; row 16
+    sim.reset keeps that entry and rebuilds its SimSession at step 0 with pending and event_log cleared; rows 17 and 18 set and
+    remove the recording of the envelope actor's entry. The key is the ActorId, as physics/commands.md section 1.3 states; the
+    review's wording "ReplicaId-bearing actor" is read as ActorId, because ReplicaId is a separate envelope field and not the key.
+    No file outside reference-scenarios/SCN-02-* was changed.
+  resolved_by: conv-r6-scn-02
+  reviewed_by: confirm-r6-scn-02

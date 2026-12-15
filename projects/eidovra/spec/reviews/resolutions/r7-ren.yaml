@@ -1,0 +1,313 @@
+- id: DEF-REN-R7-220
+  documents: [rendering/pipeline.md, rendering/composition.md, rendering/output-outlines-transparency.md]
+  description: |-
+    RenderInputs cannot carry the EDIT tier values that REN must consume. pipeline.md section 2 defines RenderInputs with only assets (Arc<Asset>), scenes (Arc<Scene>), art, materials and previous. Section 3 step 5 states "An asset is taken as its EffectiveAsset (tiers 0 to 3 applied, composition.md section 2)", and composition.md section 2.1 states it is "computed by EDIT's effective_asset". No field of RenderInputs holds an EffectiveAsset, and no field holds the Active pixel entries that composition.md section 2.4 overlays ("for each Active Pixel entry E ... colour[x] := E.payload.pixels[x]"). RenderRequest.overrides is only a hash (pipeline.md section 2), so S0 cannot resolve the effective geometry and S10 cannot apply tier 4 from the inputs the pipeline is given.
+  severity: critical
+  subsystem: REN
+  required_resolution: Add to RenderInputs the EffectiveAsset value of each referenced asset and object, and the Active pixel entries of each binding frame, with the boundary resolution rule named in pipeline.md section 2. State the error returned when a referenced EffectiveAsset or pixel entry is absent from RenderInputs.
+  raised_by: final-r7-ren
+  status: open
+  resolution_evidence: |-
+    pipeline.md section 2: RenderInputs now holds effective (EffectiveAsset by hash), scenes, overlays (EDIT PixelEdit list), art, materials, previous; RenderRequest.effective defined as the hash of the source's EffectiveAsset hashes. pipeline.md section 3 step 5: absent scene or asset is err:render.source_not_found (reason scene or asset); recomputed effective hash (reason effective) and override_hash of overlays against RenderRequest.overrides (reason overlay) are checked.
+  resolved_by: fixer-r7-ren
+  reviewed_by: ""
+  confirm_note: 'Reopened: composition.md section 2.1 still says RenderRequest.effective is EffectiveAsset.hash, while pipeline.md section 2 defines it as the BLAKE3 hash of the EffectiveAsset.hash values of the source assets, and S0 step 5 compares against that definition. Align composition.md section 2.1 with pipeline.md section 2.'
+
+- id: DEF-REN-R7-221
+  documents: [rendering/pipeline.md, rendering/rasterization.md, rendering/lighting-shadows.md, rendering/gpu-architecture.md]
+  description: |-
+    The type of the S3 output is never defined. pipeline.md section 1 gives S3 as output "RasterScene (integer)", and S5, S6 take "RasterScene" as input. No type:RasterScene heading or Rust block exists in rendering/ (a search finds it only in table cells). The value is therefore undefined in fields: the quantized vertices (X, Y, DC, normal code, uv code, anchor), the triangle lists per part and instance, the draw keys (draw_position, part, triangle index) and primitive ordinals used by S4 and S5, and the light-space quantized coordinates (sx, sy, sd) that S6 must rasterize (lighting-shadows.md section 2.3, "The raster position of a vertex is (sx, sy) - (x0, y0) ... quantised"). rasterization.md section 1.2 names no container for these values.
+  severity: critical
+  subsystem: REN
+  required_resolution: Define type:RasterScene in rendering/rasterization.md (or pipeline.md) with every field S4, S5 and S6 read, including the light-space coordinates quantized at the boundary and the per-triangle draw key and ordinal, with its owner and its size bound.
+  raised_by: final-r7-ren
+  status: open
+  resolution_evidence: |-
+    rasterization.md section 1.4 (new): types InstanceOffset, RasterScene, RasterVertex, Primitive, Caster with fields, ordinal rule (index in primitives), size bounds and planned bytes R = 40V + 24P + 16C + 24I; pipeline.md section 12 byte plan adds R.
+  resolved_by: fixer-r7-ren
+  reviewed_by: ""
+  confirm_note: 'Reopened: rasterization.md section 1.4 declares Primitive with draw_position (u32) and triangle (u32) besides vertices, instance, part, material, nu and nv, which is 32 bytes in memory, but section 1.4 and pipeline.md section 12 plan 24 bytes per primitive (the GPU PrimitiveTable record, which omits both fields). Make the planned byte count match the declared struct, or make the declared CPU struct the 24-byte record.'
+
+- id: DEF-REN-R7-222
+  documents: [rendering/gpu-shaders.md, rendering/gpu-architecture.md, rendering/lighting-shadows.md]
+  description: |-
+    The GPU shadow pass has no light-space vertex data. gpu-shaders.md section 4 gives the bindings of cs_shadow_depth_max as "the instance and vertex buffers of raster_gbuffer (shared layout; the positions and depths are used)", and rasterizes "the casting geometry in the light basis ... (quantised raster positions and light depths)". The only vertex upload is PartVertices (gpu-architecture.md section 4), whose raster X and Y are "relative to the view origin" and whose depth code is the view depth code. The light coordinates sx, sy, sd (lighting-shadows.md section 2.1 and 2.3) appear in no UploadKind, so the GPU would rasterize the shadow map from view positions and produce wrong visibility while feature C is reported Gpu.
+  severity: high
+  subsystem: REN
+  required_resolution: Add an UploadKind (or a second record in PartVertices) carrying the light-space quantized positions and light depth codes of each vertex, state its byte layout, and name it as the input of cs_shadow_depth_max in gpu-shaders.md section 4 and gpu-architecture.md section 4.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    rasterization.md section 1.4: RasterVertex.light and InstanceOffset lx, ly, ld give light-space quantised coordinates; gpu-architecture.md section 4: UploadKind LightVertices, CasterTable and Instances; gpu-shaders.md section 4: cs_shadow_depth_max bindings light_vertices, casters, instances, shadow_key.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-223
+  documents: [rendering/gpu-shaders.md, rendering/gpu-architecture.md, rendering/rasterization.md]
+  description: |-
+    The winner ordinal table needed by the GPU winner rule has no upload. gpu-shaders.md section 3 says cs_ordinal_min and cs_resolve need "the primitive ordinal" and that "the primitive table is the uploaded PartVertices/PartIndices data of section 2 and the per-instance records, with the primitive ordinal written by the core in draw-key order". The ordinal of a triangle is its rank among all triangles of the render (rasterization.md section 5), so it is a global value across parts and instances. The UploadKind list of gpu-architecture.md section 4 (PartVertices, PartIndices, Instances, PaletteRgba, MaterialBandTable, CanonicalColour) carries no ordinal and no mapping from ordinal to (part, triangle, instance). cs_resolve therefore cannot find the three vertices of the winning primitive from the stated data.
+  severity: high
+  subsystem: REN
+  required_resolution: Add an UploadKind that holds, per primitive ordinal, the instance index, part and triangle index, and the three vertex indices, with its byte layout and length check. Reference it from gpu-shaders.md section 3 and gpu-architecture.md section 4.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    gpu-architecture.md section 4: UploadKind PrimitiveTable (24-byte records, record index is the primitive ordinal, vertex indices into PartVertices, part, material, instance, nu, nv); gpu-shaders.md section 3: binding primitives and cs_resolve reads primitives[winner_ordinal]; PartIndices and PartUniform removed.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-224
+  documents: [rendering/gpu-architecture.md, rendering/gpu-shaders.md, rendering/gpu-capabilities.md]
+  description: |-
+    The instanced path and its WebGL2 mode are contradictory. gpu-architecture.md section 10 says the gbuffer pass "draws each part with an instance count ... using per-instance vertex attributes ... No storage buffer and no compute are used, so the same path runs on WebGL2." gpu-shaders.md section 1 gives raster_gbuffer.wgsl only compute entry points (cs_depth_max, cs_ordinal_min, cs_resolve), and section 3 says the winner is "three compute dispatches ... with no fixed-function depth test". AC-REN-077.2 (gpu-architecture.md section 15) requires "The fragment and vertex entry points of the five shaders", which raster_gbuffer does not have. gpu-capabilities.md section 1 lists "Render passes, depth test greater ... Used by G1, G2" while its paragraph below says "The fixed-function depth attachment is not used for features A and C". Feature I (instancing, gpu-capabilities.md section 2) uses raster_gbuffer and has the mode rule "never by rule", so its mode on WebGL2 (where G1 does not run and feature A is Canonical) is not defined.
+  severity: high
+  subsystem: REN
+  required_resolution: State which shader entry points draw the instanced path on WebGL2, whether that path can meet ruling R9.4 (no fixed-function depth for canonical features), and the FeatureModes value of feature I on hosts without compute. Correct the depth-test row of gpu-capabilities.md section 1 and the entry-point claim of AC-REN-077.2 to match.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    gpu-architecture.md section 10 rewritten: instancing via Instances offsets read by the winner passes, no per-instance draw; section 15 REQ-REN-076 statement and AC-REN-077.2 (only vs_fullscreen, fs_shade and fs_composite run on GLSL ES 3.00; raster_gbuffer and shadow_depth have no vertex or fragment entry point); gpu-capabilities.md section 1 rows (fixed-function depth test: none in v1; storage-buffer offsets, no WebGL2), section 2 feature I row (Canonical when compute or atomics are Degraded) and rule 5 with feature I.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-225
+  documents: [rendering/gpu-shaders.md, rendering/gpu-architecture.md, rendering/lighting-shadows.md]
+  description: |-
+    The GPU shade_bands rule does not reproduce the canonical ART rule that it claims to equal. (1) gpu-shaders.md section 5 step 2 decodes the normal to "the integer vector of scale 32767" and step 4 computes diffuse from it, while ART's shade_value (art-direction/pixel-rules.md, shade_value) takes ShadeInput.normal in Q14 and LIGHT_Q14, and lighting-shadows.md section 3.2 converts the normal with round_half_even(n_S * 16384 / 32767). The scales differ, so the dot products differ. (2) gpu-shaders.md step 5 sets "band = number of thresholds t with t <= s" on the linear value s, while pixel-rules.md (Band quantization) quantizes the encoded value e = SRGB_ENCODE_Q16[(s + 4) >> 3] against thresholds in Q16 units of e (ADR-0424). (3) gpu-architecture.md section 4 gives ShadeParams.to_light_q as "in the fixed-point width of lighting-shadows.md section 1", but lighting-shadows.md section 1 states no width; ART defines LIGHT_Q14. The claim of gpu-shaders.md section 5 ("The result equals the canonical base band for every pixel of every request") therefore cannot hold as written.
+  severity: high
+  subsystem: REN
+  required_resolution: Make the GPU shade_bands steps use the ART shade_value formula with Q14 normals and LIGHT_Q14, apply the SRGB_ENCODE_Q16 lookup before the threshold comparison, and name the width of to_light_q by reference to pixel-rules.md. Keep the exactness claim only after the rule matches.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    gpu-shaders.md section 5: ShadeUniform fields (ambient_q15, to_light_q14, thresholds_q16, bias_q), normal to Q14 by round_half_even(n_S * 16384 / 32767), shade_value steps with the operator grouping of pixel-rules.md, band counted on e = SRGB_ENCODE_Q16[(s + 4) >> 3] against Q16 thresholds; binding 4 srgb_encode; gpu-architecture.md section 4: ShadeParams widths and UploadKind SrgbEncodeQ16.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-226
+  documents: [rendering/gpu-shaders.md]
+  description: |-
+    The uniform layouts cannot hold the coefficients they name. gpu-shaders.md section 4 gives ShadowUniform as "coeffs: array<vec4<i32>, 3>" holding "the twelve i64 receiver-map coefficients ... each as a pair of 32-bit words". Twelve i64 values are 24 words, which is six vec4<i32>, not three (three vec4<i32> hold twelve words). Section 5 gives ShadeUniform "receiver_map: array<vec4<i32>, 3>" with the same twelve-coefficient content and the same mismatch. A buffer built from these declarations carries half the receiver map.
+  severity: high
+  subsystem: REN
+  required_resolution: Declare the receiver map as array<vec4<i32>, 6> (or state a single 3-by-4 i64 layout with its word order) in both uniforms, and state the byte offset of each coefficient.
+  raised_by: final-r7-ren
+  status: open
+  resolution_evidence: |-
+    gpu-shaders.md section 5: receiver_map array<vec4<i32>, 6> with coefficient k at byte offset 8k; section 4: ShadowUniform reduced to width and height, which needs no receiver map.
+  resolved_by: fixer-r7-ren
+  reviewed_by: ""
+  confirm_note: 'Reopened: the receiver_map layout is fixed, but the stated ShadeUniform size is wrong. Under WGSL uniform layout, to_light_q14 (vec3 of i32, align 16) starts at offset 128 and thresholds_q16 (array of vec4, align 16) at offset 160, so the struct is 192 bytes, not 176. gpu-shaders.md section 7 and gpu-capabilities.md section 3 both state about 176 bytes and must be corrected.'
+
+- id: DEF-REN-R7-227
+  documents: [rendering/rasterization.md]
+  description: |-
+    The UV interpolation bound is wrong and leaves the width undefined. rasterization.md section 3 says of the UV interpolation "Each vertex code is at most 65535, so every product is below 2^48", and it names no width for this operation. Section 1.3 bounds the triangle area by 2^63 (A2 is a Wide<2> value) and the vertex positions by |X| <= 2^30 (so the differences reach 2^31). A product of a Wide<2> weight of magnitude up to 2^62 or 2^63 with a 16-bit code reaches about 2^78 or 2^79, which needs Wide<3> (ADR-0425, "N = 3 for values below 2^95"). An implementer who follows the stated 2^48 bound uses 64-bit arithmetic and overflows for triangles that reach the view-slab limit, which ADR-0016 forbids.
+  severity: high
+  subsystem: REN
+  required_resolution: Correct the bound to the value implied by the stated area and coordinate limits, state the width of the UV and interpolation products as Wide<3> (or the width that the bound proves), and show the overflow analysis ADR-0016 requires.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    rasterization.md section 3: UV bound stated (weights non-negative and summing to A2, |A2| <= 2^63, codes below 2^16, products and sum below 2^79, Wide<3>); metric bound corrected to products below 2^93 and sum below 2^95.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-228
+  documents: [rendering/pipeline.md, rendering/camera.md, rendering/lighting-shadows.md]
+  description: |-
+    Band parallax offset and band haze, which the scene render source requires, have no place in the canonical pipeline. pipeline.md section 2 says that for RenderSource::Scene with One(band), the render keeps "the objects of that band with their band's parallax offset and band haze as ENV assigns them", and section 3 step 4 says All keeps objects "with the offset and haze of the flattened render". environments/depth-render.md section 5.4 and ADR-0706 define the offset as an integer pair from parallax_offset(band, cam_px) and the haze as a band AtmosphericPerspective. REN never applies a translation by the offset (GatheredInstance has only world: Transform), has no field for the camera delta cam_px, and has no input carrying a band or scene AtmosphericPerspective into shade_pixel (RenderRequest has no haze, and ART's atmosphere is one value of the art direction hash). The stage that applies them is not named.
+  severity: high
+  subsystem: REN
+  required_resolution: Name the stage (S0 or S2) that applies the integer parallax offset to each gathered instance, add the camera delta or the offset to RenderRequest or RenderInputs, and add the per-band atmosphere to the inputs read by shade_pixel, with the error for a band missing from the inputs.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    pipeline.md section 2 (BandSelection parallax and haze are the applied values); section 3 step 4 (render offset 256 times ParallaxOffset as the InstanceOffset of rasterization.md 1.4; render haze from sel.haze, Scene default_haze for All and for None, art.atmosphere for an asset; S7 passes the art direction with that atmosphere); lighting-shadows.md section 4 states the haze input.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-229
+  documents: [rendering/testing.md]
+  description: |-
+    The forest reference scene cannot be built from its text, so its golden digests have no defined input. testing.md section 3, ref-scene-forest, says "2 000 instances on a 45 by 45 grid with spacing 1 m at x = i, z = j (i, j in 0..45 minus 5 at the edges of the grid, 2 000 cells)". A 45 by 45 grid has 2 025 cells, so 2 000 cells means 25 are removed, but "minus 5 at the edges" removes neither 25 cells (the edge ring has 176 cells) nor any stated set. The instance set that the golden digests of AC-REN-076.1 and AC-REN-004.3 depend on is therefore not defined.
+  severity: high
+  subsystem: REN
+  required_resolution: Replace the instance description with an explicit rule or list (for example the exact cell set, in closed form) whose cardinality is stated and checked, so that the scene can be built and its digest recorded by ADR-0421.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    testing.md section 3, ref-scene-forest: explicit cell set, the 45 by 45 grid minus the block i, j in 40..45 (25 cells), cardinality 2000 stated, row-major instance order.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-230
+  documents: [rendering/rasterization.md, rendering/lighting-shadows.md]
+  description: |-
+    The depth range constant does not follow from its stated value. rasterization.md section 1.2 says "Valid range: |depth_m| <= 32767.9999 metres, so |D| <= 2147483583". 32767.9999 * 65536 = 2147483641.4, not 2147483583 (2147483583 corresponds to about 32767.99902 metres). lighting-shadows.md section 2.3 repeats "|sd| <= 32767.9999 metres" for the same limit. An implementer who follows the metre bound and the integer bound will accept or refuse depths in the range of about 2147483583 to 2147483641 differently.
+  severity: medium
+  subsystem: REN
+  required_resolution: State one bound and derive the other from it exactly (the metre value as a rational, the integer as its product with 65536, rounded as stated), and use the same constant in both files.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    rasterization.md section 1.2: valid range stated as |D| <= 2147483583 (2^31 - 65), metre form |depth_m| * 65536.0 < 2147483583.5, i.e. |depth_m| < 32767.99901580810546875; lighting-shadows.md section 2.3 uses the same constant and rule for sd_q.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-231
+  documents: [rendering/composition.md, rendering/lighting-shadows.md, rendering/pipeline.md]
+  description: |-
+    The RenderLayer shadow flags have no effect in the stage that uses shadows. composition.md section 4 defines casts_shadow ("the node's triangles are shadow casters") and receives_shadow ("false: the node's receivers have in_shadow = false in S7"). lighting-shadows.md section 2.2 says the casting geometry is "every posed triangle of the gathered instances ... in v1 every instance casts", and the in_shadow rule of section 3.2 and section 2.4 takes no RenderLayer input. A node with casts_shadow = false therefore still casts, and a node with receives_shadow = false is still shadowed in S7, unless the reader adds a rule that the document does not contain.
+  severity: medium
+  subsystem: REN
+  required_resolution: Either make S6 exclude casts_shadow = false nodes and S7 force in_shadow = false for receives_shadow = false nodes (stating the per-node source in GatheredPart), or state that both flags are inert in v1 and remove the normative text that says otherwise.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    composition.md section 4: casts_shadow and receives_shadow stored and validated, read by no stage in v1, with the text that every node casts and receives (matches lighting-shadows.md sections 2.2 and 3.2).
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-232
+  documents: [rendering/output-outlines-transparency.md, rendering/rasterization.md]
+  description: |-
+    The band stored for a shared texel anchor has no defined winner. output-outlines-transparency.md section 5.2 says "If two covered pixels share an anchor, the winner of rasterization.md section 5 decides the stored band". Section 5 of rasterization.md decides a winner among candidates of one pixel by (DC, key), not among pixels that share a texel. The text therefore names no rule for choosing which pixel's ArtPixel.band is written to band_map_next. The stored band changes the next frame's hysteresis input (lighting-shadows.md section 3.2), so the next frame's output depends on this choice.
+  severity: medium
+  subsystem: REN
+  required_resolution: State the total order used to choose among pixels that share an anchor (for example smallest pixel index, or the pixel with the greatest depth code and then the smallest key), and add an acceptance criterion that exercises the tie.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    output-outlines-transparency.md section 5.2: shared anchor takes the band of the covered pixel with the smallest row-major index; AC-REN-045.3 added under REQ-REN-045; testing.md TEST-REN-045 Verifies lists AC-REN-045.3.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-233
+  documents: [rendering/composition.md, rendering/rasterization.md]
+  description: |-
+    The part surface mode leaves back-face culling without its input. composition.md section 3 says "The projection is not used; ViewSpec.origin is (0, 0)" for RenderMode::PartSurface. rasterization.md section 1.3 step 1 culls a triangle when "dot(n, wn) <= 0", where "wn is the unit depth vector of the projection". No projection is available for PartSurface, so the culling test has no wn. Whether culling applies to texel triangles, and with which direction, is not stated. The validation of the ViewSpec projection (pipeline.md section 7 check 3) also still applies to a field the section says is unused, so it is unclear whether a PartSurface request must carry a valid projection.
+  severity: medium
+  subsystem: REN
+  required_resolution: State whether back-face culling applies to PartSurface, and if so the direction vector used for it. State whether ViewSpec.projection is required and validated for PartSurface requests, and cite the check order accordingly.
+  raised_by: final-r7-ren
+  status: open
+  resolution_evidence: |-
+    rasterization.md section 1.3 step 1 (not run in PartSurface); composition.md section 3 (no projection, ViewSpec.projection not validated, no back-face culling, steps 2 to 4 apply); pipeline.md section 3 step 2 and section 7 check 3 restricted to RenderMode::View.
+  resolved_by: fixer-r7-ren
+  reviewed_by: ""
+  confirm_note: 'Reopened: for RenderMode::PartSurface, pipeline.md section 3 step 2 and section 7 check 9 still apply validate_view, whose origin bound takes r from the projection at target, while composition.md section 3 says the projection is not used and not validated. State that check 9 and the step 2 view validation are skipped for PartSurface, or define r for PartSurface.'
+
+- id: DEF-REN-R7-234
+  documents: [rendering/camera.md, rendering/commands.md, rendering/pipeline.md]
+  description: |-
+    The source time stored in a render binding has no defined meaning. RenderBinding.source is a RenderSource, and RenderSource::Asset and RenderSource::Scene each carry a time field (pipeline.md section 2). camera.md section 5 says "Each frame's time is the frame's start time in the sprite's timeline", so the stored time is never used for a binding, and camera.md section 5.3 says the clock time "is not an input" to the view identity. commands.md section 1 (RenderBindingValue) includes this field in the payload of render.binding_create and render.binding_update without stating whether it is ignored, stored, or validated against err:render.invalid_time (which the binding commands do not list). Two bindings that differ only in this stored field have different stored values and the same renders.
+  severity: medium
+  subsystem: REN
+  required_resolution: Remove time from the RenderSource value stored in a binding (use a separate type for the preview source), or state that the stored value is fixed to zero and validated, and list err:render.invalid_time in the binding command errors.
+  raised_by: final-r7-ren
+  status: open
+  resolution_evidence: |-
+    camera.md section 5 (RenderBinding.source is BindingSource; frame time comes from the frame start, not from the stored value); new type:BindingSource (camera.md section 5.5); commands.md RenderBindingValue.source is BindingSource; cmd:render.preview errors add err:render.invalid_time; pipeline.md section 2 and section 7 check 8 notes.
+  resolved_by: fixer-r7-ren
+  reviewed_by: ""
+  confirm_note: 'Reopened: camera.md (lines 166 and 192) and commands.md (line 52) cite camera.md section 5.5 for BindingSource, but no section 5.5 exists; type:BindingSource is an unnumbered heading between sections 5.3 and 5.4. Point those three references at camera.md section 5 (type:BindingSource).'
+
+- id: DEF-REN-R7-235
+  documents: [rendering/gpu-shaders.md, rendering/gpu-capabilities.md]
+  description: |-
+    The GPU G-buffer channel set and the resource counts disagree with the acceptance criteria. gpu-shaders.md section 3 says cs_resolve "writes five r32uint storage textures, one per G-buffer target", but its target table lists six targets (gb_depth, gb_part, gb_material, gb_normal, gb_object, gb_anchor), and gpu-architecture.md section 3 lists six G1 writes. No GPU output carries uv, yet AC-REN-079.1 (gpu-capabilities.md section 5) requires "the G-buffer channels (part, material, object, depth, normal, uv, anchor) computed on the GPU" to match the canonical G-buffer, and the canonical uv is the [u16; 2] of rasterization.md section 4.2. gpu-shaders.md section 7 says G6 has "2" sampled textures, but its binding list in section 6 has six (band, gb_part, gb_material, material_band_table, palette_texture, canonical_colour).
+  severity: medium
+  subsystem: REN
+  required_resolution: State the exact GPU target list with its count, add the uv target if AC-REN-079.1 keeps uv, or remove uv from that acceptance criterion, and correct the G6 texture count in section 7.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    gpu-shaders.md section 3: cs_resolve writes seven r32uint targets (gb_depth, gb_part, gb_material, gb_object, gb_normal, gb_uv, gb_anchor); section 7: G6 has six sampled textures, G1 seven storage textures; gpu-architecture.md section 3 G1 writes and section 12 list the same seven targets.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-236
+  documents: [rendering/testing.md, rendering/camera.md, rendering/gpu-capabilities.md]
+  description: |-
+    Two acceptance criteria have no test that names them. testing.md lists TEST-REN-053 with "Verifies: AC-REN-053.1" only, while camera.md section 7 defines AC-REN-053.2 (the sprite contract of a binding, with four refusal and acceptance cases). testing.md lists TEST-REN-078 with "Verifies: AC-REN-078.1" only, while gpu-capabilities.md section 5 defines AC-REN-078.2 (degraded atomics select canonical features A and C). REQ-REN-090 and AC-REN-090.1 require every AC of the area to be named by a TEST entry in its Verifies field.
+  severity: medium
+  subsystem: REN
+  required_resolution: Add AC-REN-053.2 to the Verifies field of TEST-REN-053 and AC-REN-078.2 to the Verifies field of TEST-REN-078, or add new TEST entries that name them with a method.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    testing.md: TEST-REN-053 Verifies lists AC-REN-053.1 and AC-REN-053.2; TEST-REN-078 Verifies lists AC-REN-078.1 and AC-REN-078.2.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-237
+  documents: [rendering/testing.md]
+  description: |-
+    The thin-silhouette reference scene is described with a geometric claim the default projection contradicts. testing.md section 3 says of ref-scene-thin-silhouette, one box [-1/32, 1/32] x [0, 1] x [0, 1] metres, that it is "one raster pixel wide at ppm = 16 with the default projection, a silhouette 1 pixel wide". Under projection.md section 2 with DEFAULT_PROJECTION, raster.x = 16 * (X - Z). Over the box, X - Z ranges from -17.03 to 0.03, so the silhouette spans about 17 pixels along x. AC-REN-042.2 is stated against this scene.
+  severity: medium
+  subsystem: REN
+  required_resolution: Correct the scene description (for example by giving the box along the axis whose raster image is one pixel wide, or by stating the true raster width), and recompute the claim in the scene row.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    testing.md section 3, ref-scene-thin-silhouette: Front projection at ppm 16, raster width 16 times 1/16 equals 1 pixel; the default projection statement removed.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-238
+  documents: [rendering/index.md, rendering/commands.md]
+  description: |-
+    The query count is stated three ways. index.md section 2 says "Ten commands, three queries". commands.md defines five queries (qry:render.inspect_pixel, qry:render.cache_status, qry:render.pass_timings, qry:render.source_bounds, qry:camera.get). AC-REN-060.1 says "100% of the 10 commands and 4 queries".
+  severity: low
+  subsystem: REN
+  required_resolution: Make index.md and AC-REN-060.1 state the count of commands.md section 3 (five queries).
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    index.md (commands.md row) states ten commands and five queries; commands.md AC-REN-060.1 states 10 commands and 5 queries, matching the five queries defined in section 3.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-239
+  documents: [rendering/commands.md, rendering/projection.md, rendering/camera.md]
+  description: |-
+    Two error lists do not match the values that produce them. commands.md section 4 gives err:camera.projection_degenerate the payload "kappa", but projection.md section 4 defines ProjectionError::Degenerate with no fields. cmd:render.binding_create (commands.md section 2) lists err:camera.export_too_large, but validate_camera (camera.md section 1.1, checks 1 to 6) has no export-size check, and camera.md section 2 says the export size is checked "before the export stage allocates", which is not part of binding creation.
+  severity: low
+  subsystem: REN
+  required_resolution: Give ProjectionError::Degenerate the kappa field or drop the payload from the table, and remove err:camera.export_too_large from cmd:render.binding_create or add its check to validate_camera with a stated check number.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    commands.md section 4: err:camera.projection_degenerate payload none (ProjectionError::Degenerate has no fields); err:camera.export_too_large removed from cmd:render.binding_create errors and defined as returned by EXP's export command; camera.md section 2 and the CameraError comment state the same.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-240
+  documents: [rendering/rasterization.md, rendering/output-outlines-transparency.md]
+  description: |-
+    The fragment rule for zero alpha is missing. rasterization.md section 6 sends every material with "any effective alpha other than 255" to S5, and output-outlines-transparency.md section 4.1 gives Fragment.alpha the range "1..=254 (255 is opaque; 0 is not stored)". A material with alpha 0 is therefore a blend material whose fragments are neither stored nor refused, and no counter or error records them. Whether the material is refused by validation, drawn as nothing, or counted in RenderDiagnostics is not stated.
+  severity: low
+  subsystem: REN
+  required_resolution: State the behaviour of a fragment with alpha 0 (refused at validation with a named code, or dropped and counted), and add it to the diagnostics or the validation table.
+  raised_by: final-r7-ren
+  status: resolved
+  resolution_evidence: |-
+    rasterization.md section 6: alpha 0 material invisible (removed in S3, counted in triangles_culled, no winner or fragment), blend range 1 to 254; output-outlines-transparency.md AC-REN-043.4 added under REQ-REN-043; testing.md TEST-REN-043 Verifies lists AC-REN-043.4.
+  resolved_by: fixer-r7-ren
+  reviewed_by: verify-r7-ren
+
+- id: DEF-REN-R7-241
+  documents: [rendering/rasterization.md]
+  description: |-
+    The interpolated normal re-encoding has a division by zero that the text does not exclude. rasterization.md section 4.3 says interpolated vectors "are re-encoded by the same encoding rule applied to the integer vector (s = |x| + |y| + |z|, px = x / s, py = y / s as rounded divisions)". Section 3 interpolates normals with weights that are non-negative and sum to A2, so the interpolated integer vector can be (0, 0, 0) (for example, at an edge point between opposite vertex normals). Then s = 0 and the division is undefined. The text gives no result for this case.
+  severity: low
+  subsystem: REN
+  required_resolution: State the result for s = 0 (for example a fixed code of the +Z normal, with its test vector), and add it to the test vectors of AC-REN-025.1.
+  raised_by: final-r7-ren
+  status: open
+  resolution_evidence: |-
+    rasterization.md section 4.3: interpolated integer vector (0, 0, 0) encodes to (0, 0) (the code of +Z), no division; AC-REN-025.1 criterion and the test vector list include it.
+  resolved_by: fixer-r7-ren
+  reviewed_by: ""
+  confirm_note: 'Reopened: rasterization.md section 4.3 gives (0,0,0) as a test vector labelled AC-REN-025.1, but the AC-REN-025.1 criterion in rasterization.md section 12 still says exact for these four cases and omits it; the resolution evidence wrongly says the criterion includes it. Add the (0,0,0) case to the criterion text.'

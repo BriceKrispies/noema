@@ -1,0 +1,62 @@
+size 16 16
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 2
+pencil 12 4
+pencil 12 12
+pencil 4 14
+pencil 6 14
+pencil 8 14
+pencil 10 14
+swatch 4
+line 7 5 8 5
+pencil 11 5
+line 7 6 9 6
+pencil 12 6
+line 6 7 9 7
+line 6 8 10 8
+pencil 12 8
+line 6 9 10 9
+line 7 10 9 10
+pencil 12 10
+pencil 8 11
+pencil 11 11
+pencil 4 12
+pencil 10 12
+pencil 5 13
+pencil 7 13
+pencil 9 13
+swatch 6
+line 7 4 8 4
+pencil 6 5
+pencil 9 5
+pencil 6 6
+pencil 5 7
+pencil 10 7
+pencil 5 8
+pencil 5 9
+pencil 6 10
+pencil 7 11
+swatch 1
+line 7 3 8 3
+pencil 6 4
+pencil 9 4
+pencil 5 5
+pencil 10 5
+pencil 5 6
+pencil 10 6
+pencil 4 7
+pencil 11 7
+pencil 4 8
+pencil 11 8
+pencil 4 9
+pencil 11 9
+pencil 5 10
+pencil 10 10
+pencil 6 11
+pencil 9 11
+line 7 12 8 12

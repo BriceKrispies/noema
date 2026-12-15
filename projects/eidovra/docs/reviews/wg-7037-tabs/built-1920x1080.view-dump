@@ -1,0 +1,580 @@
+view 2
+screen 1920 1080
+ppp 1
+theme dark
+title Sprite - Eidovra
+pointer -
+focus -
+busy 0
+dock-group#0	panel	40 56 320 600	enabled	Dock group	-	hit=40,133,320,523;40,89,239,24;211,63,149,22;40,56,320,5
+dock-group#0/tab-strip#0	group	45 61 314 24	enabled	Tabs	-	hit=211,63,148,22;132,61,227,2
+dock-group#0/tab-strip#0/tab#'Palettes'	tab	45 61 87 24	enabled,selected	Palettes	-	-
+dock-group#0/tab-strip#0/tab#'Tilesets'	tab	132 63 79 22	enabled	Tilesets	-	-
+dock-group#1	panel	40 661 320 395	enabled	Dock group	-	hit=40,686,320,370;129,662,231,24;40,661,320,1;40,662,5,24
+dock-group#1/tab-strip#1	group	45 662 314 24	enabled	Tabs	-	hit=129,662,230,24
+dock-group#1/tab-strip#1/tab#'Brushes'	tab	45 662 84 24	enabled,selected	Brushes	-	-
+dock-group#2	panel	365 56 1250 837	enabled	Dock group	-	hit=458,61,1157,24;706,89,909,24;365,56,1250,5;365,85,1250,4
+dock-group#2/tab-strip#2	group	366 61 1248 24	enabled	Tabs	-	hit=458,61,1156,24
+dock-group#2/tab-strip#2/tab#'Viewport'	tab	366 61 92 24	enabled,selected	Viewport	-	-
+dock-group#3	panel	365 898 1250 158	enabled	Dock group	-	hit=365,1027,1250,29;454,955,1161,24;454,899,1161,24;646,1003,969,24
+dock-group#3/tab-strip#3	group	366 899 1248 24	enabled	Tabs	-	hit=454,899,1160,24
+dock-group#3/tab-strip#3/tab#'Timeline'	tab	366 899 88 24	enabled,selected	Timeline	-	-
+dock-group#4	panel	1620 56 300 1000	enabled	Dock group	-	hit=1620,133,300,923;1620,85,300,24;1620,109,129,24;1620,56,300,5
+dock-group#4/tab-strip#4	group	1621 61 294 24	enabled	Tabs	-	hit=1866,63,49,22;1720,61,195,2
+dock-group#4/tab-strip#4/tab#'Properties'	tab	1621 61 99 24	enabled,selected	Properties	-	-
+dock-group#4/tab-strip#4/tab#'Selection properties'	tab	1720 63 146 22	enabled	Selection properties	-	-
+palettes	panel	45 85 314 570	enabled	Palettes	-	hit=45,133,314,522;45,89,234,24;45,85,314,4;45,113,314,4
+palettes/~text	text	53 89 218 24	-	-	Palette: Sprite (16 colours)	-
+palettes/size	number	279 89 72 24	enabled	Size	16	-
+palettes/~text	text	53 627 298 24	-	-	16 of 256 entries	-
+palettes/swatch#0	button	53 117 16 16	enabled	Index 0	-	-
+palettes/swatch#1	button	71 117 16 16	enabled	Index 1	-	-
+palettes/swatch#2	button	89 117 16 16	enabled	Index 2	-	-
+palettes/swatch#3	button	107 117 16 16	enabled	Index 3	-	-
+palettes/swatch#4	button	125 117 16 16	enabled	Index 4	-	-
+palettes/swatch#5	button	143 117 16 16	enabled	Index 5	-	-
+palettes/swatch#6	button	161 117 16 16	enabled	Index 6	-	-
+palettes/swatch#7	button	179 117 16 16	enabled	Index 7	-	-
+palettes/swatch#8	button	197 117 16 16	enabled	Index 8	-	-
+palettes/swatch#9	button	215 117 16 16	enabled	Index 9	-	-
+palettes/swatch#10	button	233 117 16 16	enabled	Index 10	-	-
+palettes/swatch#11	button	251 117 16 16	enabled	Index 11	-	-
+palettes/swatch#12	button	269 117 16 16	enabled	Index 12	-	-
+palettes/swatch#13	button	287 117 16 16	enabled	Index 13	-	-
+palettes/swatch#14	button	305 117 16 16	enabled	Index 14	-	-
+palettes/swatch#15	button	323 117 16 16	enabled	Index 15	-	-
+brushes	panel	45 686 314 365	enabled	Brushes	-	-
+brushes/~text	text	53 686 298 24	-	-	Brushes	-
+brushes/~text	text	45 710 314 341	-	-	This panel is not drawn in this version.	-
+viewport	panel	366 117 1248 775	enabled	Viewport	-	hit=-:viewport/canvas
+viewport/canvas	canvas	366 117 1248 775	enabled	Canvas	1	surface=64x64 origin=638.00,151.12 scale=11.0000
+timeline	panel	366 923 1248 128	enabled	Timeline	-	hit=366,1027,1248,24;454,955,1160,24;646,1003,968,24;646,979,968,24
+timeline/toolbar	toolbar	374 927 1232 24	enabled	Timeline toolbar	-	hit=786,927,720,24;510,927,16,24;662,927,16,24;398,927,4,24
+timeline/toolbar/first-frame	button	374 927 24 24	-	First frame (Home)	-	-
+timeline/toolbar/prev-frame	button	402 927 24 24	-	Previous frame (Left)	-	-
+timeline/toolbar/play	button	430 927 24 24	-	Play (Ctrl+Alt+P)	-	-
+timeline/toolbar/next-frame	button	458 927 24 24	-	Next frame (Right)	-	-
+timeline/toolbar/last-frame	button	486 927 24 24	-	Last frame (End)	-	-
+timeline/toolbar/new-frame	button	526 927 24 24	enabled	New frame (Alt+N)	-	-
+timeline/toolbar/new-layer	button	554 927 24 24	enabled	New layer (Shift+N)	-	-
+timeline/toolbar/new-group	button	582 927 24 24	-	New group (Ctrl+G)	-	-
+timeline/toolbar/duplicate-layer	button	610 927 24 24	-	Duplicate layer	-	-
+timeline/toolbar/delete-layer	button	638 927 24 24	-	Delete layer (Delete)	-	-
+timeline/toolbar/onion	button	678 927 24 24	-	Onion skin (F3)	-	-
+timeline/toolbar/loop	dropdown	706 927 80 24	-	Loop	Loop: off	-
+timeline/toolbar/loop/~option#0	option	0 0 0 0	enabled,selected,hidden	Loop: off	-	-
+timeline/toolbar/loop/~option#1	option	0 0 0 0	enabled,hidden	Loop: active tag	-	-
+timeline/toolbar/loop/~option#2	option	0 0 0 0	enabled,hidden	Loop: tag range	-	-
+timeline/toolbar/~text	text	802 927 688 24	-	-	Frame 3 of 3 \u{b7} 100 ms	-
+timeline/toolbar/zoom	dropdown	1506 927 72 24	-	Zoom	24 px	-
+timeline/toolbar/zoom/~option#0	option	0 0 0 0	enabled,hidden	8 px	-	-
+timeline/toolbar/zoom/~option#1	option	0 0 0 0	enabled,hidden	12 px	-	-
+timeline/toolbar/zoom/~option#2	option	0 0 0 0	enabled,hidden	16 px	-	-
+timeline/toolbar/zoom/~option#3	option	0 0 0 0	enabled,selected,hidden	24 px	-	-
+timeline/toolbar/zoom/~option#4	option	0 0 0 0	enabled,hidden	36 px	-	-
+timeline/toolbar/zoom/~option#5	option	0 0 0 0	enabled,hidden	48 px	-	-
+timeline/toolbar/configure	button	1582 927 24 24	-	Configure timeline	-	-
+timeline/header	group	374 955 80 24	enabled	Timeline header	-	hit=398,955,4,24;426,955,4,24
+timeline/header/eye-all	button	374 955 24 24	-	Show or hide all layers	-	-
+timeline/header/lock-all	button	402 955 24 24	-	Lock or unlock all layers	-	-
+timeline/header/mode-all	button	430 955 24 24	-	Layer mode of all layers	-	-
+timeline/~text	text	574 955 24 24	-	-	1	-
+timeline/~text	text	598 955 24 24	-	-	2	-
+timeline/~text	text	622 955 24 24	-	-	3	-
+timeline/layer#'8465606864219515418.6'	region	368 979 278 24	enabled	Select layer Layer 1	-	hit=454,979,120,24;598,979,48,24;368,979,6,24;398,979,4,24
+timeline/layer#'8465606864219515418.6'/eye	toggle	374 979 24 24	selected	Hide Layer 1	-	-
+timeline/layer#'8465606864219515418.6'/lock	toggle	402 979 24 24	-	Lock Layer 1	-	-
+timeline/layer#'8465606864219515418.6'/mode	button	430 979 24 24	-	Normal layer, click to change	-	-
+timeline/layer#'8465606864219515418.6'/~text	text	458 979 112 24	-	-	Layer 1	-
+timeline/layer#'8465606864219515418.6'/cel#'8465606864219515418.5'	region	574 979 24 24	enabled	Cel Layer 1, frame 1	-	-
+timeline/layer#'8465606864219515418.10'	region	368 1003 278 24	enabled,selected	Select layer Layer 2	-	hit=454,1003,192,24;368,1003,6,24;398,1003,4,24;426,1003,4,24
+timeline/layer#'8465606864219515418.10'/eye	toggle	374 1003 24 24	selected	Hide Layer 2	-	-
+timeline/layer#'8465606864219515418.10'/lock	toggle	402 1003 24 24	-	Lock Layer 2	-	-
+timeline/layer#'8465606864219515418.10'/mode	button	430 1003 24 24	-	Normal layer, click to change	-	-
+timeline/layer#'8465606864219515418.10'/~text	text	458 1003 112 24	-	-	Layer 2	-
+properties	panel	1621 85 294 966	enabled	Properties	-	hit=1621,133,294,918;1621,85,294,24;1621,109,128,24;1907,109,8,24
+properties/~text	text	1629 85 278 24	-	-	Properties	-
+properties/~text	text	1629 109 120 24	-	-	Name	-
+properties/name	field	1749 109 158 24	enabled	Name	Sprite	-
+properties/~text	text	1629 133 120 24	-	-	Kind	-
+properties/~text	text	1757 133 150 24	-	-	Sprite	-
+properties/~text	text	1629 157 120 24	-	-	Size	-
+properties/~text	text	1757 157 150 24	-	-	64 \u{d7} 64	-
+viewport-toolbar	toolbar	374 89 332 24	enabled	Viewport toolbar	-	hit=398,89,4,24;486,89,4,24;514,89,4,24;678,89,4,24
+viewport-toolbar/centre-view	button	374 89 24 24	enabled	Centre view	-	-
+viewport-toolbar/zoom	dropdown	402 89 84 24	enabled	Zoom	400%	-
+viewport-toolbar/zoom/~option#0	option	0 0 0 0	enabled,hidden	12.5%	-	-
+viewport-toolbar/zoom/~option#1	option	0 0 0 0	enabled,hidden	25%	-	-
+viewport-toolbar/zoom/~option#2	option	0 0 0 0	enabled,hidden	50%	-	-
+viewport-toolbar/zoom/~option#3	option	0 0 0 0	enabled,hidden	100%	-	-
+viewport-toolbar/zoom/~option#4	option	0 0 0 0	enabled,hidden	200%	-	-
+viewport-toolbar/zoom/~option#5	option	0 0 0 0	enabled,selected,hidden	400%	-	-
+viewport-toolbar/zoom/~option#6	option	0 0 0 0	enabled,hidden	800%	-	-
+viewport-toolbar/zoom/~option#7	option	0 0 0 0	enabled,hidden	1600%	-	-
+viewport-toolbar/zoom/~option#8	option	0 0 0 0	enabled,hidden	3200%	-	-
+viewport-toolbar/zoom-out	button	490 89 24 24	enabled	Zoom out	-	-
+viewport-toolbar/zoom-level	slider	518 89 160 24	enabled	Zoom level	7	-
+viewport-toolbar/zoom-in	button	682 89 24 24	enabled	Zoom in	-	-
+tool-strip	toolbar	0 56 40 1000	enabled	Tools	-	hit=0,824,40,232;0,56,40,8;0,88,40,8;0,120,40,8
+tool-strip/tool#'move'	radio	8 64 24 24	enabled	Move	-	-
+tool-strip/tool#'rectangular_marquee'	radio	8 96 24 24	enabled	Rectangular marquee	-	-
+tool-strip/tool#'elliptical_marquee'	radio	8 128 24 24	enabled	Ellipse select	-	-
+tool-strip/tool#'lasso'	radio	8 160 24 24	enabled	Lasso	-	-
+tool-strip/tool#'polygonal_lasso'	radio	8 192 24 24	enabled	Polygonal lasso	-	-
+tool-strip/tool#'magic_wand'	radio	8 224 24 24	enabled	Magic wand	-	-
+tool-strip/tool#'select_by_color'	radio	8 256 24 24	enabled	Select by colour	-	-
+tool-strip/tool#'pencil'	radio	8 288 24 24	enabled,selected	Pencil	-	-
+tool-strip/tool#'eraser'	radio	8 320 24 24	enabled	Eraser	-	-
+tool-strip/tool#'brush'	radio	8 352 24 24	enabled	Brush	-	-
+tool-strip/tool#'spray'	radio	8 384 24 24	enabled	Spray	-	-
+tool-strip/tool#'paint_bucket'	radio	8 416 24 24	enabled	Paint bucket	-	-
+tool-strip/tool#'gradient'	radio	8 448 24 24	enabled	Gradient	-	-
+tool-strip/tool#'line'	radio	8 480 24 24	enabled	Line	-	-
+tool-strip/tool#'rectangle'	radio	8 512 24 24	enabled	Rectangle	-	-
+tool-strip/tool#'ellipse'	radio	8 544 24 24	enabled	Ellipse	-	-
+tool-strip/tool#'blur'	radio	8 576 24 24	enabled	Blur	-	-
+tool-strip/tool#'jumble'	radio	8 608 24 24	enabled	Jumble	-	-
+tool-strip/tool#'eyedropper'	radio	8 640 24 24	enabled	Eyedropper	-	-
+tool-strip/tool#'slice'	radio	8 672 24 24	enabled	Slice	-	-
+tool-strip/tool#'tile_draw'	radio	8 704 24 24	-	Draw tiles	-	-
+tool-strip/tool#'text'	radio	8 736 24 24	enabled	Text	-	-
+tool-strip/tool#'hand'	radio	8 768 24 24	enabled	Hand	-	-
+tool-strip/tool#'zoom'	radio	8 800 24 24	enabled	Zoom	-	-
+tool-options	toolbar	0 24 1920 32	enabled	Tool options	-	hit=618,28,1302,24;0,24,1920,4;0,52,1920,4;60,28,84,24
+tool-options/tool-preset	button	8 28 52 24	-	Tool preset	-	-
+tool-options/~text	text	76 28 64 24	-	-	Brush Size	-
+tool-options/brush-size	spin	144 28 56 24	-	Brush size	1	-
+tool-options/~text	text	216 28 24 24	-	-	Ink	-
+tool-options/ink	dropdown	244 28 92 24	-	Ink	Ink	-
+tool-options/ink/~option#0	option	0 0 0 0	enabled,selected,hidden	Ink	-	-
+tool-options/symmetry	dropdown	352 28 124 24	enabled	Symmetry	Symmetry off	-
+tool-options/symmetry/~option#0	option	0 0 0 0	enabled,selected,hidden	Symmetry off	-	-
+tool-options/symmetry/~option#1	option	0 0 0 0	enabled,hidden	Symmetry X	-	-
+tool-options/pixel-perfect	checkbox	500 28 118 24	enabled	Pixel-Perfect	-	-
+~text	text	8 1056 120 24	-	-	Ready	-
+~text	text	140 1056 300 24	-	-	Pencil	-
+~text	text	1540 1056 240 24	-	-	No selection	-
+~text	text	1792 1056 120 24	-	-	MCP: off	-
+file	menu	4 2 34.71875 19	enabled	File	-	-
+file/new-project	item	0 0 0 0	enabled,hidden	New project\u{2026}	-	-
+file/new-sprite	item	0 0 0 0	enabled,hidden	New sprite\u{2026}	-	-
+file/new-asset	item	0 0 0 0	enabled,hidden	New asset	-	-
+file/open	item	0 0 0 0	enabled,hidden	Open\u{2026}	-	-
+file/open-recent	menu	0 0 0 0	enabled,hidden	Open recent	-	-
+file/open-recent/reopen-closed	item	0 0 0 0	hidden	Reopen Closed File	-	-
+file/import-sprite	item	0 0 0 0	enabled,hidden	Import sprite\u{2026}	-	-
+file/import-palette	item	0 0 0 0	enabled,hidden	Import palette\u{2026}	-	-
+file/import-project	item	0 0 0 0	enabled,hidden	Import project\u{2026}	-	-
+file/save	item	0 0 0 0	hidden	Save	-	-
+file/revert	item	0 0 0 0	hidden	Revert to saved	-	-
+file/save-as	item	0 0 0 0	enabled,hidden	Save as\u{2026}	-	-
+file/close-document	item	0 0 0 0	enabled,hidden	Close document	-	-
+file/close-project	item	0 0 0 0	enabled,hidden	Close project	-	-
+file/export-sheet	item	0 0 0 0	hidden	Export sprite sheet\u{2026}	-	-
+file/export-package	item	0 0 0 0	enabled,hidden	Export package\u{2026}	-	-
+file/export-profiles	item	0 0 0 0	enabled,hidden	Export profiles\u{2026}	-	-
+file/export	item	0 0 0 0	enabled,hidden	Export\u{2026}	-	-
+file/export-as	item	0 0 0 0	enabled,hidden	Export as\u{2026}	-	-
+file/export-profile-new	item	0 0 0 0	enabled,hidden	New export profile\u{2026}	-	-
+file/export-project	item	0 0 0 0	enabled,hidden	Export project\u{2026}	-	-
+file/export-area	item	0 0 0 0	hidden	Export area\u{2026}	-	-
+file/quit	item	0 0 0 0	enabled,hidden	Quit	-	-
+file/place-linked-smart-object	item	0 0 0 0	hidden	Place linked smart object\u{2026}	-	-
+edit	menu	42.71875 2 37.03125 19	enabled	Edit	-	-
+edit/undo	item	0 0 0 0	hidden	Undo	-	-
+edit/redo	item	0 0 0 0	hidden	Redo	-	-
+edit/cut	item	0 0 0 0	hidden	Cut	-	-
+edit/copy	item	0 0 0 0	hidden	Copy	-	-
+edit/copy-merged	item	0 0 0 0	hidden	Copy merged	-	-
+edit/paste	item	0 0 0 0	hidden	Paste	-	-
+edit/paste-as-layer	item	0 0 0 0	hidden	Paste as new layer	-	-
+edit/paste-as-sprite	item	0 0 0 0	hidden	Paste as new sprite	-	-
+edit/new-sprite-from-selection	item	0 0 0 0	hidden	New sprite from selection	-	-
+edit/paste-system	item	0 0 0 0	enabled,hidden	Paste from system clipboard	-	-
+edit/layer-from-selection	item	0 0 0 0	hidden	New layer from selection	-	-
+edit/transform	item	0 0 0 0	hidden	Transform selection	-	-
+edit/flip-horizontal	item	0 0 0 0	hidden	Flip horizontal	-	-
+edit/flip-vertical	item	0 0 0 0	hidden	Flip vertical	-	-
+edit/rotate-quarter	item	0 0 0 0	hidden	Rotate 90\u{b0} clockwise	-	-
+edit/insert-text	item	0 0 0 0	hidden	Insert Text\u{2026}	-	-
+edit/transform-layer	item	0 0 0 0	hidden	Transform layer	-	-
+edit/dither-tile-from-selection	item	0 0 0 0	hidden	Dither tile from selection	-	-
+view	menu	83.75 2 42.21875 19	enabled	View	-	-
+view/zoom-in	item	0 0 0 0	enabled,hidden	Zoom in	-	-
+view/zoom-out	item	0 0 0 0	enabled,hidden	Zoom out	-	-
+view/zoom-actual	item	0 0 0 0	enabled,hidden	Actual size (100 %)	-	-
+view/zoom-fit	item	0 0 0 0	enabled,hidden	Fit to window	-	-
+view/zoom-levels	menu	0 0 0 0	enabled,hidden	Zoom level	-	-
+view/zoom-levels/zoom-level-1	item	0 0 0 0	enabled,hidden	1\u{d7}	-	-
+view/zoom-levels/zoom-level-2	item	0 0 0 0	enabled,hidden	2\u{d7}	-	-
+view/zoom-levels/zoom-level-4	item	0 0 0 0	enabled,hidden	4\u{d7}	-	-
+view/zoom-levels/zoom-level-8	item	0 0 0 0	enabled,hidden	8\u{d7}	-	-
+view/zoom-levels/zoom-level-16	item	0 0 0 0	enabled,hidden	16\u{d7}	-	-
+view/zoom-levels/zoom-level-32	item	0 0 0 0	enabled,hidden	32\u{d7}	-	-
+view/tiled-mode	menu	0 0 0 0	enabled,hidden	Tiled mode	-	-
+view/tiled-mode/tiled-off	item	0 0 0 0	hidden	None	-	-
+view/tiled-mode/tiled-both	item	0 0 0 0	hidden	Both axes	-	-
+view/tiled-mode/tiled-x	item	0 0 0 0	hidden	X axis	-	-
+view/tiled-mode/tiled-y	item	0 0 0 0	hidden	Y axis	-	-
+view/grid	item	0 0 0 0	enabled,hidden	Show grid	-	-
+view/rulers	item	0 0 0 0	enabled,hidden	Show rulers	-	-
+view/guides	item	0 0 0 0	enabled,hidden	Show guides	-	-
+view/grid-settings	item	0 0 0 0	enabled,hidden	Grid settings\u{2026}	-	-
+view/grid-reset	item	0 0 0 0	enabled,hidden	Reset grid	-	-
+view/clear-guides	item	0 0 0 0	enabled,hidden	Clear guides	-	-
+view/onion	item	0 0 0 0	hidden	Onion skin	-	-
+view/canvas-fullscreen	item	0 0 0 0	enabled,hidden	Canvas fullscreen	-	-
+view/window-fullscreen	item	0 0 0 0	enabled,hidden	Full screen window	-	-
+view/status-bar	item	0 0 0 0	enabled,hidden	Status bar	-	-
+view/tool-strip	item	0 0 0 0	enabled,hidden	Tool strip	-	-
+view/show-extras	item	0 0 0 0	enabled,checked,hidden	Show extras	-	-
+view/show	menu	0 0 0 0	enabled,hidden	Show	-	-
+view/show/show-layer-edges	item	0 0 0 0	enabled,hidden	Layer edges	-	-
+view/show/show-selection-edges	item	0 0 0 0	enabled,checked,hidden	Selection edges	-	-
+view/show/show-auto-guides	item	0 0 0 0	enabled,checked,hidden	Auto guides	-	-
+view/show/show-brush-preview	item	0 0 0 0	enabled,checked,hidden	Brush preview	-	-
+view/show-brush-preview-in-preview	item	0 0 0 0	enabled,hidden	Brush preview in Preview window	-	-
+view/reference-boards	item	0 0 0 0	enabled,hidden	Reference boards	-	-
+image	menu	129.96875 2 48.90625 19	enabled	Image	-	-
+image/brightness-contrast	item	0 0 0 0	hidden	Brightness and contrast\u{2026}	-	-
+image/hue-saturation	item	0 0 0 0	hidden	Hue and saturation\u{2026}	-	-
+image/color-curves	item	0 0 0 0	hidden	Color curves\u{2026}	-	-
+image/invert	item	0 0 0 0	hidden	Invert colors	-	-
+image/replace-color	item	0 0 0 0	hidden	Replace color\u{2026}	-	-
+image/outline	item	0 0 0 0	hidden	Outline\u{2026}	-	-
+image/despeckle	item	0 0 0 0	hidden	Despeckle	-	-
+image/convolution	item	0 0 0 0	hidden	Convolution filter\u{2026}	-	-
+image/convert-mode	item	0 0 0 0	hidden	Color mode\u{2026}	-	-
+image/quantize	item	0 0 0 0	hidden	Quantize\u{2026}	-	-
+image/flatten	item	0 0 0 0	hidden	Flatten	-	-
+image/canvas-size	item	0 0 0 0	hidden	Canvas size\u{2026}	-	-
+image/sprite-size	item	0 0 0 0	hidden	Sprite size\u{2026}	-	-
+image/crop	item	0 0 0 0	hidden	Crop to selection	-	-
+image/trim	item	0 0 0 0	hidden	Trim	-	-
+layer	menu	182.875 2 44.875 19	enabled	Layer	-	-
+layer/new	item	0 0 0 0	hidden	New layer	-	-
+layer/new-group	item	0 0 0 0	hidden	New group	-	-
+layer/ungroup	item	0 0 0 0	hidden	Ungroup	-	-
+layer/duplicate	item	0 0 0 0	hidden	Duplicate layer	-	-
+layer/delete	item	0 0 0 0	hidden	Delete layer	-	-
+layer/move-up	item	0 0 0 0	hidden	Move up	-	-
+layer/move-down	item	0 0 0 0	hidden	Move down	-	-
+layer/merge-down	item	0 0 0 0	hidden	Merge down	-	-
+layer/properties	item	0 0 0 0	hidden	Layer properties\u{2026}	-	-
+layer/convert-background	item	0 0 0 0	hidden	Convert background	-	-
+layer/to-tilemap	item	0 0 0 0	hidden	Convert to tilemap	-	-
+layer/new-adjustment-layer	item	0 0 0 0	hidden	New adjustment layer	-	-
+layer/new-vector-layer	item	0 0 0 0	hidden	New vector layer	-	-
+layer/new-text-layer	item	0 0 0 0	hidden	New text layer	-	-
+layer/add-mask	item	0 0 0 0	hidden	Add mask	-	-
+layer/clip-to-layer-below	item	0 0 0 0	hidden	Clip to layer below	-	-
+layer/clone-layer	item	0 0 0 0	hidden	Clone layer	-	-
+layer/convert-to-smart-object	item	0 0 0 0	hidden	Convert to smart object	-	-
+layer/rasterize	item	0 0 0 0	hidden	Rasterize	-	-
+select	menu	231.75 2 48.59375 19	enabled	Select	-	-
+select/all	item	0 0 0 0	hidden	All	-	-
+select/none	item	0 0 0 0	hidden	None	-	-
+select/reselect	item	0 0 0 0	hidden	Reselect	-	-
+select/invert	item	0 0 0 0	hidden	Invert	-	-
+select/modify	item	0 0 0 0	hidden	Modify\u{2026}	-	-
+select/by-color	item	0 0 0 0	hidden	Select by color\u{2026}	-	-
+select/layer-content	item	0 0 0 0	hidden	Select layer content	-	-
+select/save	item	0 0 0 0	hidden	Save selection\u{2026}	-	-
+select/load	item	0 0 0 0	hidden	Load selection\u{2026}	-	-
+select/delete-saved	item	0 0 0 0	hidden	Delete saved selection\u{2026}	-	-
+select/move	item	0 0 0 0	hidden	Move selection\u{2026}	-	-
+sprite	menu	284.34375 2 47.75 19	enabled	Sprite	-	-
+sprite/properties	item	0 0 0 0	hidden	Sprite properties\u{2026}	-	-
+sprite/duplicate	item	0 0 0 0	hidden	Duplicate sprite	-	-
+sprite/delete	item	0 0 0 0	hidden	Delete sprite	-	-
+sprite/new-frame	item	0 0 0 0	hidden	New frame	-	-
+sprite/duplicate-frame	item	0 0 0 0	hidden	Duplicate frame	-	-
+sprite/delete-frame	item	0 0 0 0	hidden	Delete frame	-	-
+sprite/reverse-frames	item	0 0 0 0	hidden	Reverse frames	-	-
+sprite/frame-duration	item	0 0 0 0	hidden	Frame duration\u{2026}	-	-
+sprite/play	item	0 0 0 0	hidden	Play	-	-
+sprite/stop	item	0 0 0 0	hidden	Stop	-	-
+sprite/new-tag	item	0 0 0 0	hidden	New tag\u{2026}	-	-
+sprite/tag-properties	item	0 0 0 0	hidden	Tag properties\u{2026}	-	-
+sprite/delete-tag	item	0 0 0 0	hidden	Delete tag	-	-
+sprite/new-slice	item	0 0 0 0	hidden	New slice\u{2026}	-	-
+sprite/new-tileset	item	0 0 0 0	hidden	New tileset\u{2026}	-	-
+sprite/new-tilemap	item	0 0 0 0	hidden	New tilemap layer	-	-
+sprite/new-guide	item	0 0 0 0	hidden	New guide\u{2026}	-	-
+sprite/transfer-from-document	item	0 0 0 0	hidden	Paste from another document\u{2026}	-	-
+sprite/import-sheet	item	0 0 0 0	enabled,hidden	Import sprite sheet\u{2026}	-	-
+sprite/hardware-profile	item	0 0 0 0	hidden	Hardware profile\u{2026}	-	-
+generate	menu	336.09375 2 65.6875 19	enabled	Generate	-	-
+generate/new-generator	item	0 0 0 0	enabled,hidden	New generator\u{2026}	-	-
+generate/new-instance	item	0 0 0 0	hidden	New generator instance	-	-
+generate/evaluate	item	0 0 0 0	hidden	Evaluate	-	-
+generate/new-seed	item	0 0 0 0	hidden	New seed	-	-
+generate/set-version	item	0 0 0 0	hidden	Generator version\u{2026}	-	-
+generate/new-variation	item	0 0 0 0	hidden	New variation set\u{2026}	-	-
+generate/generate-variations	item	0 0 0 0	hidden	Generate variations	-	-
+generate/materialize	item	0 0 0 0	hidden	Materialize member\u{2026}	-	-
+generate/bake-instance	item	0 0 0 0	hidden	Bake instance	-	-
+generate/check	item	0 0 0 0	hidden	Check generator	-	-
+generate/inspect	item	0 0 0 0	hidden	Inspect generator graph	-	-
+geometry	menu	405.78125 2 69.46875 19	enabled	Geometry	-	-
+geometry/set-shape	item	0 0 0 0	hidden	Set shape\u{2026}	-	-
+geometry/bake-shape	item	0 0 0 0	hidden	Bake shape to mesh	-	-
+geometry/move-vertex	item	0 0 0 0	hidden	Move vertex\u{2026}	-	-
+geometry/add-triangles	item	0 0 0 0	hidden	Add triangles\u{2026}	-	-
+geometry/remove-triangles	item	0 0 0 0	hidden	Remove triangles	-	-
+geometry/extrude	item	0 0 0 0	hidden	Extrude triangles\u{2026}	-	-
+geometry/subdivide	item	0 0 0 0	hidden	Subdivide	-	-
+geometry/assign-parts	item	0 0 0 0	hidden	Assign parts\u{2026}	-	-
+geometry/corner-uv	item	0 0 0 0	hidden	Set corner UVs\u{2026}	-	-
+geometry/surface	item	0 0 0 0	hidden	Surface parameters\u{2026}	-	-
+geometry/check-mesh	item	0 0 0 0	hidden	Check mesh	-	-
+three-d	menu	479.25 2 31.1875 19	enabled	3D	-	-
+three-d/import-model	item	0 0 0 0	enabled,hidden	Import model\u{2026}	-	-
+three-d/reimport-model	item	0 0 0 0	hidden	Re-import model	-	-
+three-d/add-modifier	item	0 0 0 0	hidden	Add modifier\u{2026}	-	-
+three-d/camera-preset-apply	item	0 0 0 0	enabled,hidden	Apply camera preset\u{2026}	-	-
+three-d/camera-preset-save	item	0 0 0 0	enabled,hidden	Save camera preset\u{2026}	-	-
+three-d/render-pixel-preview	item	0 0 0 0	hidden	Render pixel preview	-	-
+three-d/directional-set	item	0 0 0 0	hidden	New direction set\u{2026}	-	-
+three-d/render-directions	item	0 0 0 0	hidden	Render all directions	-	-
+three-d/reference-from-view	item	0 0 0 0	enabled,hidden	Show view as reference	-	-
+three-d/bake-lighting	item	0 0 0 0	enabled,hidden	Bake lit pixels to layers\u{2026}	-	-
+three-d/detach-range	item	0 0 0 0	enabled,hidden	Detach frames to raster	-	-
+rig	menu	514.4375 2 33.125 19	enabled	Rig	-	-
+rig/generate-skeleton	item	0 0 0 0	hidden	Generate skeleton\u{2026}	-	-
+rig/bind-pose	item	0 0 0 0	hidden	Set bind pose	-	-
+rig/add-bone	item	0 0 0 0	hidden	Add bone	-	-
+rig/remove-bone	item	0 0 0 0	hidden	Remove bone	-	-
+rig/ik-chain	item	0 0 0 0	hidden	Create IK chain\u{2026}	-	-
+rig/ik-contact	item	0 0 0 0	hidden	Set foot contact\u{2026}	-	-
+rig/auto-weights	item	0 0 0 0	hidden	Automatic skin weights	-	-
+rig/set-weights	item	0 0 0 0	hidden	Set skin weights\u{2026}	-	-
+rig/socket	item	0 0 0 0	hidden	Create socket\u{2026}	-	-
+rig/reset-pose	item	0 0 0 0	hidden	Reset pose	-	-
+rig/retarget	item	0 0 0 0	hidden	Retarget pose\u{2026}	-	-
+rig/validate	item	0 0 0 0	hidden	Validate rig	-	-
+animation	menu	551.5625 2 71.125 19	enabled	Animation	-	-
+animation/new-clip	item	0 0 0 0	hidden	New clip\u{2026}	-	-
+animation/clip-from-tag	item	0 0 0 0	hidden	Clip from tag	-	-
+animation/duplicate-clip	item	0 0 0 0	hidden	Duplicate clip	-	-
+animation/clip-properties	item	0 0 0 0	hidden	Clip properties\u{2026}	-	-
+animation/delete-clip	item	0 0 0 0	hidden	Delete clip	-	-
+animation/bind	item	0 0 0 0	hidden	Bind to asset\u{2026}	-	-
+animation/add-track	item	0 0 0 0	hidden	Add track\u{2026}	-	-
+animation/add-event	item	0 0 0 0	hidden	Add event marker\u{2026}	-	-
+animation/insert-key	item	0 0 0 0	hidden	Insert key	-	-
+animation/delete-key	item	0 0 0 0	hidden	Delete key	-	-
+animation/key-pose	item	0 0 0 0	hidden	Key pose	-	-
+animation/simplify-curve	item	0 0 0 0	hidden	Simplify curve\u{2026}	-	-
+animation/retime	item	0 0 0 0	hidden	Scale timing\u{2026}	-	-
+animation/play	item	0 0 0 0	hidden	Play	-	-
+animation/pause	item	0 0 0 0	hidden	Pause	-	-
+animation/stop	item	0 0 0 0	hidden	Stop	-	-
+animation/step-forward	item	0 0 0 0	hidden	Step forward	-	-
+animation/step-back	item	0 0 0 0	hidden	Step back	-	-
+animation/speed	item	0 0 0 0	hidden	Playback speed\u{2026}	-	-
+animation/bake	item	0 0 0 0	hidden	Bake animation\u{2026}	-	-
+animation/new-state-machine	item	0 0 0 0	hidden	New state machine\u{2026}	-	-
+physics	menu	626.6875 2 54.15625 19	enabled	Physics	-	-
+physics/body	item	0 0 0 0	hidden	Physics body\u{2026}	-	-
+physics/collider	item	0 0 0 0	hidden	Add collider\u{2026}	-	-
+physics/constraint	item	0 0 0 0	hidden	Add constraint\u{2026}	-	-
+physics/check	item	0 0 0 0	hidden	Check physics setup	-	-
+physics/sim-init	item	0 0 0 0	enabled,hidden	Initialise simulation	-	-
+physics/sim-play	item	0 0 0 0	hidden	Play simulation	-	-
+physics/sim-pause	item	0 0 0 0	hidden	Pause simulation	-	-
+physics/sim-step	item	0 0 0 0	hidden	Step simulation	-	-
+physics/sim-reset	item	0 0 0 0	hidden	Reset simulation	-	-
+physics/sim-config	item	0 0 0 0	hidden	Simulation settings\u{2026}	-	-
+physics/apply-force	item	0 0 0 0	hidden	Apply force\u{2026}	-	-
+physics/record-start	item	0 0 0 0	hidden	Start recording	-	-
+physics/record-stop	item	0 0 0 0	hidden	Stop recording	-	-
+physics/replay	item	0 0 0 0	hidden	Replay recording	-	-
+physics/bake	item	0 0 0 0	hidden	Bake simulation to keys	-	-
+scene	menu	684.84375 2 47.71875 19	enabled	Scene	-	-
+scene/new	item	0 0 0 0	enabled,hidden	New scene\u{2026}	-	-
+scene/delete	item	0 0 0 0	hidden	Delete scene	-	-
+scene/add-object	item	0 0 0 0	hidden	Add object\u{2026}	-	-
+scene/duplicate-object	item	0 0 0 0	hidden	Duplicate object	-	-
+scene/delete-object	item	0 0 0 0	hidden	Delete object	-	-
+scene/extent	item	0 0 0 0	hidden	Scene extent\u{2026}	-	-
+scene/climate	item	0 0 0 0	hidden	Climate\u{2026}	-	-
+scene/lights	item	0 0 0 0	hidden	Add light\u{2026}	-	-
+scene/wind	item	0 0 0 0	hidden	Wind\u{2026}	-	-
+scene/chunking	item	0 0 0 0	hidden	Chunking\u{2026}	-	-
+scene/lod	item	0 0 0 0	hidden	Level of detail\u{2026}	-	-
+scene/terrain	item	0 0 0 0	hidden	New terrain\u{2026}	-	-
+scene/biome	item	0 0 0 0	hidden	New biome\u{2026}	-	-
+scene/bake-scatter	item	0 0 0 0	hidden	Bake scatter tile	-	-
+scene/render	item	0 0 0 0	hidden	Render scene preview	-	-
+tools	menu	736.5625 2 44.21875 19	enabled	Tools	-	-
+tools/tool	menu	0 0 0 0	enabled,hidden	Tool	-	-
+tools/tool/pencil	item	0 0 0 0	enabled,checked,hidden	Pencil	-	-
+tools/tool/eraser	item	0 0 0 0	enabled,hidden	Eraser	-	-
+tools/tool/spray	item	0 0 0 0	enabled,hidden	Spray	-	-
+tools/tool/line	item	0 0 0 0	enabled,hidden	Line	-	-
+tools/tool/curve	item	0 0 0 0	enabled,hidden	Curve	-	-
+tools/tool/rectangle	item	0 0 0 0	enabled,hidden	Rectangle	-	-
+tools/tool/filled-rectangle	item	0 0 0 0	enabled,hidden	Filled rectangle	-	-
+tools/tool/ellipse	item	0 0 0 0	enabled,hidden	Ellipse	-	-
+tools/tool/filled-ellipse	item	0 0 0 0	enabled,hidden	Filled ellipse	-	-
+tools/tool/contour	item	0 0 0 0	enabled,hidden	Contour	-	-
+tools/tool/polygon	item	0 0 0 0	enabled,hidden	Polygon	-	-
+tools/tool/paint-bucket	item	0 0 0 0	enabled,hidden	Paint bucket	-	-
+tools/tool/gradient	item	0 0 0 0	enabled,hidden	Gradient	-	-
+tools/tool/blur	item	0 0 0 0	enabled,hidden	Blur	-	-
+tools/tool/jumble	item	0 0 0 0	enabled,hidden	Jumble	-	-
+tools/tool/eyedropper	item	0 0 0 0	enabled,hidden	Eyedropper	-	-
+tools/tool/hand	item	0 0 0 0	enabled,hidden	Hand	-	-
+tools/tool/zoom	item	0 0 0 0	enabled,hidden	Zoom	-	-
+tools/tool/move	item	0 0 0 0	enabled,hidden	Move	-	-
+tools/tool/rectangular-marquee	item	0 0 0 0	enabled,hidden	Rectangular marquee	-	-
+tools/tool/lasso	item	0 0 0 0	enabled,hidden	Lasso	-	-
+tools/tool/magic-wand	item	0 0 0 0	enabled,hidden	Magic wand	-	-
+tools/tool/slice	item	0 0 0 0	enabled,hidden	Slice	-	-
+tools/tool/draw-tiles	item	0 0 0 0	enabled,hidden	Draw tiles	-	-
+tools/tool/elliptical-marquee	item	0 0 0 0	enabled,hidden	Elliptical marquee	-	-
+tools/tool/polygonal-lasso	item	0 0 0 0	enabled,hidden	Polygonal lasso	-	-
+tools/tool/text	item	0 0 0 0	enabled,hidden	Text	-	-
+tools/tool/brush	item	0 0 0 0	enabled,hidden	Brush	-	-
+tools/tool/select-by-colour	item	0 0 0 0	enabled,hidden	Select by colour	-	-
+tools/tool-settings	item	0 0 0 0	enabled,hidden	Tool options\u{2026}	-	-
+tools/brushes	item	0 0 0 0	enabled,hidden	Brushes	-	-
+tools/new-brush	item	0 0 0 0	hidden	New custom brush\u{2026}	-	-
+tools/delete-brush	item	0 0 0 0	enabled,hidden	Delete brush	-	-
+tools/swap-colors	item	0 0 0 0	enabled,hidden	Swap foreground and background	-	-
+tools/reset-colors	item	0 0 0 0	enabled,hidden	Reset colors	-	-
+tools/palette-add	item	0 0 0 0	enabled,hidden	Add palette entry\u{2026}	-	-
+tools/palette-sort	item	0 0 0 0	enabled,hidden	Sort palette	-	-
+tools/palette-library	item	0 0 0 0	enabled,hidden	New palette library\u{2026}	-	-
+tools/new-material	item	0 0 0 0	enabled,hidden	New material\u{2026}	-	-
+tools/apply-preset	item	0 0 0 0	enabled,hidden	Apply art direction preset\u{2026}	-	-
+tools/set-projection	item	0 0 0 0	enabled,hidden	Projection\u{2026}	-	-
+tools/agent-revoke-all	item	0 0 0 0	hidden	Revoke all agent grants\u{2026}	-	-
+tools/agent-revoke	item	0 0 0 0	hidden	Revoke an agent grant\u{2026}	-	-
+tools/agent-access	item	0 0 0 0	enabled,hidden	Agent access\u{2026}	-	-
+window	menu	784.78125 2 60 19	enabled	Window	-	-
+window/panels	menu	0 0 0 0	enabled,hidden	Panels	-	-
+window/panels/viewport	item	0 0 0 0	enabled,hidden	Viewport	-	-
+window/panels/timeline	item	0 0 0 0	enabled,hidden	Timeline	-	-
+window/panels/properties	item	0 0 0 0	enabled,hidden	Properties	-	-
+window/panels/jobs	item	0 0 0 0	enabled,hidden	Jobs	-	-
+window/panels/log	item	0 0 0 0	enabled,hidden	Log	-	-
+window/panels/diagnostics	item	0 0 0 0	enabled,hidden	Diagnostics	-	-
+window/panels/asset-browser	item	0 0 0 0	enabled,hidden	Asset browser	-	-
+window/panels/project-explorer	item	0 0 0 0	enabled,hidden	Project explorer	-	-
+window/panels/document-hierarchy	item	0 0 0 0	enabled,hidden	Document hierarchy	-	-
+window/panels/layer-hierarchy	item	0 0 0 0	enabled,hidden	Layer hierarchy	-	-
+window/panels/scene-hierarchy	item	0 0 0 0	enabled,hidden	Scene hierarchy	-	-
+window/panels/generator-graph	item	0 0 0 0	enabled,hidden	Generator graph	-	-
+window/panels/generation-parameters	item	0 0 0 0	enabled,hidden	Generation parameters	-	-
+window/panels/transform	item	0 0 0 0	enabled,hidden	Transform	-	-
+window/panels/geometry	item	0 0 0 0	enabled,hidden	Geometry	-	-
+window/panels/skeleton	item	0 0 0 0	enabled,hidden	Skeleton	-	-
+window/panels/joint-constraints	item	0 0 0 0	enabled,hidden	Joint constraints	-	-
+window/panels/preview	item	0 0 0 0	enabled,hidden	Preview	-	-
+window/panels/ik-targets	item	0 0 0 0	enabled,hidden	IK targets	-	-
+window/panels/physics-parameters	item	0 0 0 0	enabled,hidden	Physics parameters	-	-
+window/panels/selection-properties	item	0 0 0 0	enabled,hidden	Selection properties	-	-
+window/panels/materials	item	0 0 0 0	enabled,hidden	Materials	-	-
+window/panels/palettes	item	0 0 0 0	enabled,hidden	Palettes	-	-
+window/panels/brushes	item	0 0 0 0	enabled,hidden	Brushes	-	-
+window/panels/colour	item	0 0 0 0	enabled,hidden	Colour	-	-
+window/panels/animation-curves	item	0 0 0 0	enabled,hidden	Animation curves	-	-
+window/panels/frames-and-cels	item	0 0 0 0	enabled,hidden	Frames and cels	-	-
+window/panels/tilesets	item	0 0 0 0	enabled,hidden	Tilesets	-	-
+window/panels/art-direction	item	0 0 0 0	enabled,hidden	Art direction	-	-
+window/panels/export-settings	item	0 0 0 0	enabled,hidden	Export settings	-	-
+window/panels/revision-history	item	0 0 0 0	enabled,hidden	Revision history	-	-
+window/panels/performance-profiling	item	0 0 0 0	enabled,hidden	Performance profiling	-	-
+window/panels/mcp-operations	item	0 0 0 0	enabled,hidden	MCP operations	-	-
+window/panels/agent-generated-changes	item	0 0 0 0	enabled,hidden	Agent-generated changes	-	-
+window/panels/tool-options	item	0 0 0 0	enabled,hidden	Tool options	-	-
+window/panels/animation-layers	item	0 0 0 0	enabled,hidden	Animation layers	-	-
+window/panels/animation-states	item	0 0 0 0	enabled,hidden	Animation states	-	-
+window/panels/art-metrics	item	0 0 0 0	enabled,hidden	Art metrics	-	-
+window/panels/document-overrides	item	0 0 0 0	enabled,hidden	Document overrides	-	-
+window/panels/reference-scenes	item	0 0 0 0	enabled,hidden	Reference scenes	-	-
+window/panels/projection	item	0 0 0 0	enabled,hidden	Projection	-	-
+window/panels/colour-ramps	item	0 0 0 0	enabled,hidden	Colour ramps	-	-
+window/panels/biomes	item	0 0 0 0	enabled,hidden	Biomes	-	-
+window/panels/scene-settings	item	0 0 0 0	enabled,hidden	Scene settings	-	-
+window/panels/depth-layers	item	0 0 0 0	enabled,hidden	Depth layers	-	-
+window/panels/scatter-rules	item	0 0 0 0	enabled,hidden	Scatter rules	-	-
+window/panels/lights	item	0 0 0 0	enabled,hidden	Lights	-	-
+window/panels/physics-bodies	item	0 0 0 0	enabled,hidden	Physics bodies	-	-
+window/panels/force-fields	item	0 0 0 0	enabled,hidden	Force fields	-	-
+window/panels/simulation-timeline	item	0 0 0 0	enabled,hidden	Simulation timeline	-	-
+window/panels/simulation-controls	item	0 0 0 0	enabled,hidden	Simulation controls	-	-
+window/panels/skin-weights	item	0 0 0 0	enabled,hidden	Skin weights	-	-
+window/panels/surface-inspector	item	0 0 0 0	enabled,hidden	Surface inspector	-	-
+window/panels/variations	item	0 0 0 0	enabled,hidden	Variations	-	-
+window/panels/variation-set	item	0 0 0 0	enabled,hidden	Variation set	-	-
+window/panels/generator-source	item	0 0 0 0	enabled,hidden	Generator source	-	-
+window/panels/palette-usage	item	0 0 0 0	enabled,hidden	Palette usage	-	-
+window/panels/palette-remap	item	0 0 0 0	enabled,hidden	Palette remap	-	-
+window/panels/patterns	item	0 0 0 0	enabled,hidden	Patterns	-	-
+window/panels/pattern-editor	item	0 0 0 0	enabled,hidden	Pattern editor	-	-
+window/panels/agent-sessions	item	0 0 0 0	enabled,hidden	Agent sessions	-	-
+window/panels/agent-permissions	item	0 0 0 0	enabled,hidden	Agent permissions	-	-
+window/panels/render-bindings	item	0 0 0 0	enabled,hidden	Render bindings	-	-
+window/panels/terrain	item	0 0 0 0	enabled,hidden	Terrain	-	-
+window/panels/recover-files	item	0 0 0 0	enabled,hidden	Recover files	-	-
+window/workspaces	menu	0 0 0 0	enabled,hidden	Workspaces	-	-
+window/workspaces/pixel-editing	item	0 0 0 0	enabled,checked,hidden	Pixel editing	-	-
+window/workspaces/procedural-synthesis	item	0 0 0 0	enabled,hidden	Procedural synthesis	-	-
+window/workspaces/asset-variations	item	0 0 0 0	enabled,hidden	Asset variations	-	-
+window/workspaces/geometry-editing	item	0 0 0 0	enabled,hidden	Geometry editing	-	-
+window/workspaces/skeletal-rigging	item	0 0 0 0	enabled,hidden	Skeletal rigging	-	-
+window/workspaces/animation	item	0 0 0 0	enabled,hidden	Animation	-	-
+window/workspaces/physics-experimentation	item	0 0 0 0	enabled,hidden	Physics experimentation	-	-
+window/workspaces/material-and-palette-editing	item	0 0 0 0	enabled,hidden	Material and palette editing	-	-
+window/workspaces/scene-composition	item	0 0 0 0	enabled,hidden	Scene composition	-	-
+window/workspaces/art-direction	item	0 0 0 0	enabled,hidden	Art direction	-	-
+window/workspaces/export-and-compilation	item	0 0 0 0	enabled,hidden	Export and compilation	-	-
+window/workspaces/mcp-activity-and-inspection	item	0 0 0 0	enabled,hidden	MCP activity and inspection	-	-
+window/save-workspace	item	0 0 0 0	enabled,hidden	Save workspace as\u{2026}	-	-
+window/reset-workspace	item	0 0 0 0	enabled,hidden	Reset workspace	-	-
+window/manage-workspaces	item	0 0 0 0	enabled,hidden	Manage workspaces\u{2026}	-	-
+window/palette	item	0 0 0 0	enabled,hidden	Command palette\u{2026}	-	-
+window/focus-menu	item	0 0 0 0	enabled,hidden	Focus menu bar	-	-
+window/next-region	item	0 0 0 0	enabled,hidden	Next region	-	-
+window/previous-region	item	0 0 0 0	enabled,hidden	Previous region	-	-
+window/jobs	item	0 0 0 0	enabled,hidden	Jobs	-	-
+window/reference-board	item	0 0 0 0	enabled,hidden	Reference board	-	-
+window/timelapse-start	item	0 0 0 0	hidden	Timelapse: start recording	-	-
+window/timelapse-stop	item	0 0 0 0	hidden	Timelapse: stop recording	-	-
+window/timelapse-export	item	0 0 0 0	hidden	Timelapse: export\u{2026}	-	-
+settings	menu	848.78125 2 59.75 19	enabled	Settings	-	-
+settings/preferences	item	0 0 0 0	enabled,hidden	Preferences\u{2026}	-	-
+settings/keymap	item	0 0 0 0	enabled,hidden	Keyboard shortcuts\u{2026}	-	-
+settings/theme	menu	0 0 0 0	enabled,hidden	Theme	-	-
+settings/theme/theme-system	item	0 0 0 0	enabled,hidden	Match system	-	-
+settings/theme/theme-light	item	0 0 0 0	enabled,hidden	Light	-	-
+settings/theme/theme-dark	item	0 0 0 0	enabled,hidden	Dark	-	-
+settings/ui-scale	item	0 0 0 0	enabled,hidden	Interface scale\u{2026}	-	-
+settings/gpu-backend	item	0 0 0 0	enabled,hidden	Graphics backend\u{2026}	-	-
+settings/reset-layouts	item	0 0 0 0	enabled,hidden	Reset all workspace layouts	-	-
+settings/reset-preferences	item	0 0 0 0	enabled,hidden	Reset preferences	-	-
+settings/pen-and-touch	item	0 0 0 0	enabled,hidden	Pen and touch\u{2026}	-	-
+help	menu	912.53125 2 40.9375 19	enabled	Help	-	-
+help/documentation	item	0 0 0 0	enabled,hidden	Documentation	-	-
+help/keyboard	item	0 0 0 0	enabled,hidden	Keyboard shortcuts	-	-
+help/show-log	item	0 0 0 0	enabled,hidden	Show log	-	-
+help/log-level	menu	0 0 0 0	enabled,hidden	Log level	-	-
+help/log-level/level-trace	item	0 0 0 0	enabled,hidden	Trace	-	-
+help/log-level/level-debug	item	0 0 0 0	enabled,hidden	Debug	-	-
+help/log-level/level-info	item	0 0 0 0	enabled,hidden	Info	-	-
+help/log-level/level-warn	item	0 0 0 0	enabled,hidden	Warning	-	-
+help/log-level/level-error	item	0 0 0 0	enabled,hidden	Error	-	-
+help/clear-log	item	0 0 0 0	enabled,hidden	Clear log	-	-
+help/report-issue	item	0 0 0 0	enabled,hidden	Report an issue	-	-
+help/changelog	item	0 0 0 0	enabled,hidden	Changelog	-	-
+help/licenses	item	0 0 0 0	enabled,hidden	Third-party licenses	-	-
+help/about	item	0 0 0 0	enabled,hidden	About Eidovra\u{2026}	-	-
+~text	text	1578 0 52 24	-	-	Eidovra	-
+~text	text	1654 0 124 24	-	-	Sprite	-
+~text	text	1780 0 8 24	-	-	\u{2022}	-
+~text	text	1790 0 54 24	-	-	64 \u{d7} 64	-
+~text	text	1846 0 8 24	-	-	\u{2022}	-
+~text	text	1856 0 56 24	-	-	3 frames	-

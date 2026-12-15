@@ -1,0 +1,16 @@
+- id: DEF-SCN-R4-630
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-05-autonomous-mcp-3.md steps 3, 14 and 15 now use cmd:artdir.set_pattern_tune (rendering/art-direction/pattern-tunes.md, REQ-ART-035) on the document override installed by P7, with the corrected Stripes duty 0.55, accepted from the agent envelope in dry run and apply, one Transaction revision moving B only, Libraries and the ContentHash of ProjectState unchanged (persistence/library-scope.md section 2.1). reference-scenarios/SCN-05-autonomous-mcp.md Expected result no longer says Blocked. reference-scenarios/SCN-05-autonomous-mcp-2.md AC-SCN-505.1, AC-SCN-501.2 and the traceability rows of steps 14 and 15 match (REQ-ART-035 replaces the library command rows)."
+  resolved_by: conv-r5-scn-05
+  reviewed_by: confirm-r5-scn-05
+- id: DEF-SCN-R4-526
+  status: open
+  confirm_note: "Reopened. Step 12 (SCN-05-autonomous-mcp-3.md) and AC-SCN-504.2 now restrict the absence of ik_unreached_at_rest to creature-01 and creature-03, and step 13 names the rule correctly. But TEST-SCN-504 (SCN-05-autonomous-mcp-2.md, Method) still requires 'the absence of ik_unreached_at_rest issues in step 12' with no member restriction, so the test contradicts the step for creature-02, whose step 12 result is deliberately not asserted. The resolution evidence claim that TEST-SCN-504 states the same values is therefore false. Still missing: restrict TEST-SCN-504 to creature-01 and creature-03, as AC-SCN-504.2 does."
+  resolution_evidence: "reference-scenarios/SCN-05-autonomous-mcp-3.md step 12 expects no RigIssue with rule ik_unreached_at_rest for creature-01 and creature-03 (rigging/pixels-validation.md section 4.1), creature-02 not asserted; step 13 keeps the qry:rig.evaluate IkReport.reached check at the rest pose and both gait samples and names the step 12 rule. reference-scenarios/SCN-05-autonomous-mcp-2.md AC-SCN-504.2 states the same values."
+  resolved_by: conv-r5-scn-05
+  reviewed_by: ""
+- id: DEF-SCN-R5-407
+  status: resolved
+  resolution_evidence: "Same change as DEF-SCN-R4-630: SCN-05-autonomous-mcp.md, SCN-05-autonomous-mcp-2.md (AC-SCN-505.1, traceability rows 14 and 15) and SCN-05-autonomous-mcp-3.md (steps 3, 14, 15). The override exists by P7, so no cmd:artdir.override_create step is added."
+  resolved_by: conv-r5-scn-05
+  reviewed_by: confirm-r5-scn-05

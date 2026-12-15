@@ -1,0 +1,18 @@
+Round-3 convergence work list for 'edit' (area EDIT; files editor/non-destructive/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (1), most severe first
+- DEF-EDIT-R2-343 [high] docs=['editor/non-destructive/_interfaces.md', 'editor/non-destructive/reconciliation.md', 'editor/non-destructive/precedence.md']: Row ART-1 of editor/non-destructive/_interfaces.md still requires cmd:artdir.set_palette to return the PaletteIndexMap it applied and to run remap_pixel_payloads, and DEF-EDIT-R1-033 names ArtDirectionView as an undefined input. ART now answers with index stability (INV-ART-011, REQ-ART-034, ADR-0427) and defines ArtDirectionView (model.md). || REQUIRED: Change row ART-1 to the stability rule: set_palette returns no index map, and override payloads that store palette indices need no remap. Name ArtDirectionView (rendering/art-direction/model.md) as the input type of effective_asset and reconcile_document. Remove the remap step, or state that it applies only to a palette removal that ART refuses, and cite REQ-ART-034 and TEST-ART-042.
+
+## C. New principal rulings (R9) — apply those naming your area
+## R9. Rulings on items raised in round 2
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R9.1 | **Lights** (DEF-ARCH-R2-102). `Document` has no `lights` table. The key light is the art direction's `LightConvention` (ADR-0417). Additional point and spot lights are scene objects of an ENV `Scene` (`SceneObjectKind::Light`), placed and selected like other scene objects. ADR-0132 is superseded on this point. `SelectionTarget::SceneObject` covers lights, and `SelectionScope::AllLights` selects the light scene objects of the active scene (DEF-ARCH-R1-500). | ARCH, ENV, REN, UI |
+| R9.2 | **Sprites are separate store objects** (DEF-PER-R2-131). Each sprite is its own content-addressed object, and the document body references it by hash. Cel pixel buffers are separate blobs referenced by hash from the sprite object. Identical cels and sprites are therefore shared between revisions and branches, and a small edit rewrites only the touched cel blob, the sprite object and the document body. | PER, DATA |
+| R9.3 | **Wide integer words** (DEF-REN-R2-310). ADR-0425 is confirmed. ADR-0016's "intermediates fit in 32 bits" means every primitive operation is a 32-bit word operation. Multi-word values (`Wide<2>`, `Wide<3>`) built from 32-bit words with defined carry, borrow and multiply-high algorithms are allowed, provided each algorithm is specified once and emitted for CPU and GPU alike. | REN, ART, VER |
+| R9.4 | **Exact GPU visibility** (DEF-REN-R2-311). The GPU canonical-feature path does not use the fixed-function depth test. It rasterizes in compute passes over the quantized primitives with the canonical top-left coverage rule. Pass 1 takes a storage-buffer `atomicMax` of the 32-bit quantized depth per pixel. Pass 2 takes an `atomicMin` of the primitive ordinal among fragments whose depth equals the stored maximum. Pass 3 shades the winners. This equals the canonical CPU winner rule (greatest depth, then smallest primitive ordinal) bit for bit. A host without compute shaders (a WebGL2-only browser) reports the features `Degraded` and shows canonical CPU output for them (contracts §13). Display-only overlays (gizmos, grids) may use the fixed-function pipeline. | REN, PLAT, PERF |
+

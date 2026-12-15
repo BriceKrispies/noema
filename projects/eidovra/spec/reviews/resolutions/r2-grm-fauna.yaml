@@ -1,0 +1,120 @@
+- id: DEF-GRM-R1-001
+  status: resolved
+  resolution_evidence: "SemanticKey is no longer defined in GRM. The type:SemanticKey heading in synthesis/grammars/fauna/01-plan-model.md was removed (ruling R3.4, owner SYN); the grammar used is the one of data-model/identity.md section 3.2 (1 to 64 bytes, first character [a-z0-9]). 01 section 2.1 adds the paragraph 'Grammar of the type (ADR-0299)' and sets the bound to 64 bytes in the semantic key syntax, the element rule and REQ-GRM-008; 08 section 2 row err:grm.plan_key_syntax and 08 section 3 row 'Semantic key' use 64 bytes and the identity grammar; 01 section 3.4 ExpandedSegment.key comment updated. New decision ADR-0299 (decisions/ADR-0299.md). TEST-GRM-100 (10-verification.md) gains a 64 and 65 byte case."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-557
+  status: open
+  resolution_evidence: "Adopted the copy identity of 01 section 2.5 (ancestor path, key, ordinal), which puts the parent copies' ordinals into the derived-id node path (02 section 5, node_path = grm.<stage> followed by one '<ancestor key>#<ancestor ordinal>' per ancestor), so every DerivationKey is unique. Edited 01 section 3.5 (ordinal paragraph states that equal (key, ordinal) pairs under different parents are distinct copies), REQ-GRM-009 and AC-GRM-009.1 (twelve copies, pairwise distinct copy identities and derived ids). INV-GRM-003 and AC-GRM-008.1 unchanged and consistent. 08 section 2 row err:grm.semantic_key_collision (S11) and 10 section 2 fixture neg-semantic-collision already exist. TEST-GRM-013 (10-verification.md) restated to check uniqueness of copy identity and DerivationKey, listing each repeated (key, ordinal) pair with differing ancestor paths; ref-insect-hexapod named as the reference case. 03 section 2.1 and 02 section 5.1 bone names are unique by the expansion index."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: ""
+  confirm_note: "Region names and region order are still not unique under the adopted copy identity. 04 section 6 names each region key#ordinal and says the name is unique because the semantic key and the ordinal are unique (INV-GRM-003); 02 section 1 RegionRecord.name and the sort of region_id by key bytes then ordinal, and AC-GRM-056.1, rely on the same pair. Since 01 section 2.5 and TEST-GRM-013 now allow a repeated (key, ordinal) under different parent copies (ref-insect-hexapod has three thorax.leg.right.shin copies with ordinal 0), two regions can share a name (EXP material name) and the sort has ties. Required: name and sort regions by the copy identity (for example the expansion index or the ancestor path), and correct the uniqueness sentence of 04 section 6."
+- id: DEF-GRM-R1-003
+  status: open
+  resolution_evidence: "Adopted ADR-0298 (decisions/ADR-0298.md): the contact point is the leaf tail, and the contact radius r_c(leaf) is the depth of the lowest point of the extremity geometry below the tail. Edited 04 section 5.4 (table of r_c: Paw = max(pad_radius_m, 0.4 pad_radius_m + toe_radius_m); Hoof = height_m; Tip = radius_m; Tarsus = max(shank radius, 0.3 claw_len_m) with claws; others 0), 04 section 5.2 unchanged in geometry, 04 section 5.4 sentence on Hoof and Tip; 03 section 3 contact definition, ground formula; 03 section 6 foot sphere centred at the tail (L, 0, 0) with radius r_c; 03 section 7.2 (target is RIG's default, tail); 03 section 7.3 (RIG contact point, r_c as the GRM value, threshold issue raised as DEF-GRM-R2-191); AC-GRM-032.1 (min over Foot leaves of tail.y - r_c and no vertex below -1e-12); AC-GRM-038.1 and REQ-GRM-038; AC-GRM-055.1 (contact radius per variant and lowest vertex at tail.y - r_c); 05 section 2 AC-GRM-070.2 (min over Foot leaves of tail.y - r_c). Hoof defect resolved by tying the contact radius to height_m, the frustum lowest point."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: ""
+  confirm_note: "The claw frusta of two extremities have no axis in 04 section 5.2: the Paw claw is at the toe tip and the Tarsus claw is at (claw_len_m, 0, z_i), and neither states its direction. The lowest point of a claw, and therefore the contact radius r_c of 04 section 5.4 for Paw and Tarsus, cannot be derived from the table, so AC-GRM-055.1 (lowest vertex at tail.y - r_c within 1e-12 m) cannot be checked as written. Required: state the axis of every claw frustum (for example along +X from its base) and confirm that the lowest point of each Paw and Tarsus variant equals the r_c of 04 section 5.4."
+- id: DEF-GRM-R1-013
+  status: resolved
+  resolution_evidence: "PartMesh.primitive_roles (one MaterialRole per triangle of an Extremity mesh, produced by S3, 04 section 5.5) is in 02 section 1 with its owner PartMesh.key and ordinal; AC-GRM-054.4 requires one role per triangle. Added the missing Tarsus shank row to the role table of 04 section 6 (Tarsus shank -> Base) and an explicit statement that every primitive of every variant of 04 section 5.2 has one row, so every triangle has exactly one role. The Hoof and Hand rows are unchanged."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-017
+  status: resolved
+  resolution_evidence: "Adopted the RIG contract: CreatureArtifacts.articulation is the RIG SkeletonPlan (02 section 1, S4 and S8), and build_skeleton of RIG is the only constructor (rigging/generation.md section 1.2). Removed the GRM fields ik_chains, ik_targets, pole_targets and contacts from CreatureArtifacts (02 section 1), and the S8 writes column of 02 section 2 now says PlanLimb.pole inside articulation. 03 section 2.1 maps PlanJoint fields (name, parent, head, direction, length, roll, role, side as BoneSide, ordinal, limit, limb). 03 section 7.5 replaces the invented IkChain record with the RIG PlanLimb fields chain_name (RigName of the leaf joint), links (u8), solver (IkSolver) and pole (Option of PoleTarget). The mapping from semantic keys to RigName is 02 section 5.1 only (03 section 2.1 refers to it). 09 section 4 row for IK chains updated. Contract issue 9 in _interfaces.md is closed."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-018
+  status: open
+  resolution_evidence: "10-verification.md section 3 rewritten: fictional draws are constructive (1 to 6 bilateral pairs; chains of 1 to 4 links; an IK role only on the leaf of a 2 to 4 link chain with a valid 03 section 7.1 pairing; no IK role on Wing or Antenna; no IK role on a non-leaf link), so they pass S0 without rejection. Family draws are subject to the cross-field rules H1 to H4 (05 section 2.3), Q1 to Q5 (05 section 3.3), B1 to B4 (05 section 4.3), IN, BI, RP (06) and FI2 (06) with rejection sampling and a stated bound of 64 attempts per plan, the attempt index field_ordinal + attempt times 1000, and the failure rule Err(GeneratorExhausted) with the 1 percent skip limit. The section partitions the tests into those that use valid plans only and the negative fixtures of section 2. AC-GRM-002.1 refers to these generators."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: ""
+  confirm_note: "AC-GRM-002.1 in 01 section 6 still draws its valid plans from 'the generators of 10 section 2'. Section 2 of 10 is the reference inputs and negative fixtures; the generator is 10 section 3 (random_plan, which TEST-GRM-003 uses). Required: change the reference in AC-GRM-002.1 to 10 section 3 and check the other property ACs that draw plans against it."
+- id: DEF-GRM-R1-019
+  status: resolved
+  resolution_evidence: "Accepted the native library form as ADR-0296 (decisions/ADR-0296.md), which extends ADR-0292 and is consistent with ADR-0015. It fixes: stages are Noema definitions of the library, emitted as Rust, with no catalog version; node keys are grm.<stage> (02 section 5); fuel is one job charged to ResourceLimits (ADR-0292); callers may lower each budget of 08 section 3 per run and never raise it, with err:grm.budget_exceeded at the lowered limit and err:grm.param_out_of_range for an invalid lowered value; diagnostics are GrmDiagnostic (common.md section 3), wrapped by SYN at the registry boundary; versioning by GRM_GRAMMAR_VERSION (common.md section 1). Edited 08 section 3 (lowering paragraph), 09 section 1 (descriptor grammar_version u32, rules 5 to 7), 02 section 4.2 (job paragraph). Consumer requirement raised as DEF-GRM-R2-192."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-030
+  status: resolved
+  resolution_evidence: "04 section 2.2 already uses the ART signature fn(&Pattern, [f64; 2]) -> Result<PatternSample, ArtDirError>, and 08 section 2 already has err:grm.pattern_sample_failed at S9 (the ART error code as detail). Completed the handling: 04 section 2.3 and section 3 (SURFACE algorithm) write sample_pattern(...)? with the failure stated; 02 section 2 table S9 unchanged. _interfaces.md Consumes (ART) row now gives the Result signature and the error code. 10 section 2 fixture neg-pattern-sample covers the path."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-031
+  status: resolved
+  resolution_evidence: "04 section 2.2 states rule R-WRAP: the circumferential coordinate of a cell is v_c times N times P_v, with N = round_half_even(P / P_v) whole periods, so a periodic pattern is continuous across the seam; the perimeter P of a non-circular section is Ramanujan's approximation with ry and rz at the mid station (exact for ry = rz). _interfaces.md contract issue 6 is closed by R-WRAP (not left open as the superseded v in [0, 2 pi r_max) design). ART is named as owner of the missing field Pattern.circumferential_period_m through the deficiency DEF-GRM-R2-190."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: confirm-r2-grm-fauna
+- id: DEF-GRM-R1-033
+  status: open
+  resolution_evidence: "(a) 10-verification.md section 2: neg-extremity-65 replaced by neg-extremity-toes-6 (Paw with toes = 6, range 0 to 5, err:grm.plan_extremity_invalid); neg-family-invalid redefined to a SYN parameter update naming the family dragon, which is none of the eight names of 09 section 1, with err:grm.plan_family_invalid at S0 (family resolution), and 08 section 2 row err:grm.plan_family_invalid now names that trigger; neg-rig-name rewritten as a valid 63-byte semantic key whose RigName exceeds 64 bytes (its old 60-element key was itself invalid). Every code of 08 section 2 has a fixture (TEST-GRM-084). (b) TEST-GRM-105 verifies INV-GRM-002; new TEST-GRM-106 verifies INV-GRM-009 and INV-GRM-010; TEST-GRM-107 verifies INV-GRM-011; TEST-GRM-108 verifies INV-GRM-012. (c) TEST-GRM-037 now verifies AC-GRM-029.1 only, and its method is the static check of the emitted code. (d) AC-GRM-041.2 (index buffers identical, skin weights differ, for joint_blend_m) is checkable; TEST-GRM-050 now varies joint_blend_m, not a joint limit. (e) REQ-GRM-070 statement now names the default and the sampled sets of AC-GRM-070.1, and the rejection of the others by AC-GRM-071.1. TEST-GRM-100 to 103 remapped to the ACs they test (INV-009 to INV-012 mapping corrected)."
+  resolved_by: integ-r2-grm-fauna
+  reviewed_by: ""
+  confirm_note: "Fixture neg-quad-q3 (10 section 2) sets leg_radius_m = 0.2, which is above the leg_radius_m range [0.008, 0.12] of 05 section 3. S0 therefore raises err:grm.param_out_of_range at its range step and never reaches the cross-field rule Q3, so the fixture does not trigger err:grm.param_relation_violated and the one-fixture-per-code requirement of item (a) is still not met for that code. Required: use a value inside the range that violates Q3 (for example leg_radius_m = 0.10 with front_upper_m = 0.21, since 0.10 is greater than 0.25 times 0.21) and state the expected code."
+- id: DEF-GRM-R2-190
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+  documents: [rendering/art-direction/materials-patterns.md, synthesis/grammars/fauna/04-surface.md]
+  description: Rule R-WRAP of 04 section 2.2 needs each pattern bound by a plan to declare circumferential_period_m, the metric period of the pattern in its circumferential coordinate. ART's materials-patterns.md defines no such field, so the rule cannot be satisfied by a pattern that ART creates.
+  severity: medium
+  subsystem: ART
+  required_resolution: Add a circumferential_period_m field (metres, positive, finite) to ART's Pattern definition, state that every sampled pattern repeats with that period in its circumferential coordinate, and give the validation rule at pattern creation.
+  raised_by: integ-r2-grm-fauna
+- id: DEF-GRM-R2-191
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+  documents: [rigging/generation.md, synthesis/grammars/fauna/03-articulation.md]
+  description: RIG's build_skeleton gives each Foot joint a contact point at its tail with a threshold of 0.002 m. GRM's ground rule and foot sphere use a contact radius r_c per leaf (04 section 5.4, ADR-0298), which the contact point does not carry, so the radius of the built contact point is not the radius that GRM checks.
+  severity: medium
+  subsystem: RIG
+  required_resolution: Let the contact point of a Foot joint carry a radius supplied by the plan (PlanJoint or PlanLimb field, with the value r_c of 04 section 5.4), separate from the threshold, and state that the ground of the built skeleton is the minimum over Foot contacts of (position.y - radius).
+  raised_by: integ-r2-grm-fauna
+- id: DEF-GRM-R2-192
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+  documents: [synthesis/grammars/fauna/08-pixel-scale-validation.md, synthesis/grammars/fauna/09-library-exposure.md, decisions/ADR-0296.md, decisions/ADR-0254.md]
+  description: ADR-0296 lets a caller lower any budget of the fauna library for one run (never raise it). SYN's ResourceLimits and the generator registry do not yet state that a native library's budgets may be passed lower for one run, nor that the registry rejects a raised value.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Accept per-run lowered budgets for native generator libraries under ADR-0254 (a caller may lower a limit within its bounds and never raise it), and state how the registry reports a rejected raised value.
+  raised_by: integ-r2-grm-fauna
+- id: DEF-GRM-R2-193
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+  documents: [synthesis/_interfaces.md, synthesis/language/types.md, synthesis/grammars/fauna/01-plan-model.md]
+  description: Ruling R3.4 makes SYN the owner of the type SemanticKey, and the grammar of the type is that of data-model/identity.md section 3.2. No heading in SYN's directory defines type:SemanticKey. GRM references it (01 section 2.1, 3.4) and does not define it.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Define type:SemanticKey in SYN's directory as a heading with its owner, a rust code block and its constructor, with the grammar of identity.md section 3.2 and the 1 to 64 byte bound (ADR-0299). Make synthesis/language/types.md section 1 refer to that definition.
+  raised_by: integ-r2-grm-fauna
+- id: DEF-GRM-R2-194
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+  documents: [synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/flora-env/14-output-types.md, synthesis/grammars/common.md]
+  description: Ruling R6.7 makes synthesis/grammars/common.md the single definition of GrmPlanHeader, GrmKind, GrmStage, GrmDiagnostic and of the shared err:grm.param_out_of_range, param_relation_violated, nonfinite_value, unknown_grammar_version and budget_exceeded. flora-env/01-common-model.md section 10 and section 1 and flora-env/14-output-types.md section 2 still define those types and codes, and flora-env/14-output-types.md also defines type:ContentHash, which ruling R8 gives to DATA.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Delete those definitions in the flora files and reference common.md (section numbers of common.md as they stand). Keep flora-only kinds, stages and codes in the flora files. Delete the flora type:ContentHash and reference DATA.
+  raised_by: integ-r2-grm-fauna
+- id: DEF-GRM-R2-195
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+  documents: [data-model/identity.md]
+  description: identity.md section 3.1 (line 193) says SemanticKey is the grammar-owned type of GRM (synthesis/grammars/), which conflicts with ruling R3.4 (owner SYN). The grammar in section 3.2 is the one fauna adopts, so the owner sentence is the only inconsistency.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Change the owner sentence after the DerivationKey block to name SYN as the owner of SemanticKey (ruling R3.4), keeping the grammar of section 3.2 unchanged. Make the reference from DerivationKey to SYN's type heading (DEF-GRM-R2-193).
+  raised_by: integ-r2-grm-fauna

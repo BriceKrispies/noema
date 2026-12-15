@@ -1,0 +1,223 @@
+- id: DEF-PERF-R11-480
+  documents: [performance/input-to-photon.md, architecture/contracts.md]
+  description: >-
+    The brush preview query writes into the derived store, which contradicts the query contract. input-to-photon.md section 2.1 says: "The query changes no state (ASE REQ-ASE-042), so no dab is a command and no dab adds a history entry. The preview tiles are placed in the derived store under their `FlattenedTileKey`, and the viewport shows them." contracts.md section 4 says: "`query` never changes state and has no effects." contracts.md section 3 makes the derived layer part of `AppState`. An implementation that follows section 2.1 writes state from a query, so the stage S2 path (qry:draw.preview with tiles placed in DerivedStore) cannot be built as written. The statement that a query changes no state and the statement that it places tiles in the derived store cannot both hold.
+  severity: critical
+  subsystem: PERF
+  required_resolution: >-
+    State where the preview tiles live without a query writing state. Either the query returns the flattened tiles in its QueryResult and the viewport holds them as boundary display state, or the tiles enter DerivedStore through a command or an EffectResult path that contracts.md section 5 allows. Name the chosen path in input-to-photon.md section 2.1, state its effect on the S2 and S3 stamps, and align AC-PERF-051.3 and INV-PERF-006 with it.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "input-to-photon.md section 2: a dab above INLINE_FLATTEN_TILES_MAX is not flattened by the query; the query returns the touched-tile list without bytes, and the flatten is Effect::Job(JobKind::FlattenTiles) returned by the transition of cmd:draw.stroke on commit (contracts 4 and 5). Section 2.1: qry:draw.preview returns the flattened preview tiles in QueryResult, keyed by FlattenedTileKey, held in the viewport preview slot of the boundary adapter, outside AppState and DerivedStore, cleared at commit or cancel; S3 uploads from that slot; the query writes no DerivedStore entry. AC-PERF-051.3 (zero DerivedStore inserts and an unchanged AppState state hash across preview queries) and INV-PERF-006 in techniques-incremental.md section 7 state the same path. Follow-ups raised: DEF-ARCH-R11-891, DEF-ASE-R11-892, DEF-UI-R11-894."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R11-481
+  documents: [performance/workloads.md, performance/budgets-interactive.md, performance/budgets-scale.md, performance/techniques-structural.md]
+  description: >-
+    The forest reference workloads cannot be built from the specification. workloads.md section 3 defines WL-FOR-S, WL-FOR-M and WL-FOR-L by naming the assets TREE-REF (one trunk, 20 branches, 200 nodes), BUSH-REF (40 nodes) and ROCK-REF (12 nodes), by naming a terrain with 4 biomes and 512 x 512 samples and by stating that "Scatter rules with densities set so that the accepted counts are: trees 200, bushes 600, rocks 100". The geometry of the three assets, the terrain height function, the biome definitions and the scatter rule parameters are defined nowhere in the specification; a search of the specification finds TREE-REF, BUSH-REF and ROCK-REF only in performance/workloads.md. workloads.md section 3 also says "the targets in the table are the counts the rules are tuned to reach, and the manifest records the accepted counts as the authority". REQ-PERF-003 and the formula rule of workloads.md section 1 require each workload to be reproduced from its definition, so WL-FOR-S, WL-FOR-M and WL-FOR-L have no definition from which a fixture can be built. Those workloads are the inputs of AC-PERF-014.2, AC-PERF-014.3, AC-PERF-018.3, AC-PERF-018.4, AC-PERF-020.1 to AC-PERF-020.3, AC-PERF-022.1 to AC-PERF-022.2, AC-PERF-041.2, AC-PERF-048.x, AC-PERF-053.x and AC-PERF-025.2.
+  severity: critical
+  subsystem: PERF
+  required_resolution: >-
+    Define in workloads.md each forest input as a formula over PERF_WORKLOAD_ROOT: the geometry of TREE-REF, BUSH-REF and ROCK-REF (node counts, positions, radii, the seed stream for each), the terrain height function and the four biome assignments, and the exact scatter rule parameters with the accepted counts they produce. Alternatively, cite a normative ENV definition that holds each of these values by identifier. Then state the expected counts so that AC-PERF-003.2 can check them.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "workloads.md new section 3.2 (Forest inputs): WL-FOR-TERRAIN (256 m, 512 x 512 samples at 0.5 m, height formula, quadrant biomes), TREE-REF (200 nodes), BUSH-REF (40 nodes), ROCK-REF (12 nodes) with exact positions and radii, scatter rules with stream keys wl-for/tree, wl-for/bush and wl-for/rock, spacing 0.9 m, 0.5 m and 0.9 m, density equal to target over 65 536 m2, the density-spacing feasibility bound checked, and field patch origins from PERF_WORKLOAD_ROOT. The forest rows of section 3 cite section 3.2. AC-PERF-003.2 now checks accepted counts within 10 % of target and patch counts exactly. Follow-up raised: DEF-ENV-R11-895 (realized counts of the scatter rule)."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R11-482
+  documents: [performance/measurement.md, performance/budgets-interactive.md, performance/budgets-scale.md]
+  description: >-
+    The sample-count rule of AC-PERF-060.1 contradicts the event-benchmark sample counts of the budget criteria. measurement.md AC-PERF-060.1 says: "for an event benchmark (dab, transition, query) the first 20 events are discarded and at least 1000 are recorded". Several event criteria record fewer than 1000 samples: AC-PERF-013.1 "over n = 200 operations", AC-PERF-016.1 "over n = 500 seeks", AC-PERF-016.3 "over n = 200 inserts", AC-PERF-019.2 "over n = 200 commands", AC-PERF-022.1 "over n = 500 moves", AC-PERF-022.2 "over n = 500 adds", and AC-PERF-053.1 and AC-PERF-053.3 "n = 500". The verdict of measurement.md section 2.1 is then computed over three run sets of differing size, and an implementer cannot tell whether a criterion with n = 500 must record 500 samples or at least 1000.
+  severity: high
+  subsystem: PERF
+  required_resolution: >-
+    Choose one rule and apply it everywhere. Either the protocol minimum for event benchmarks is the n of each criterion (with AC-PERF-060.1 restated per kind), or each event criterion is raised to at least 1000 recorded events. Make the verdict statement of each event criterion explicit about the number of run sets and the samples per run set, and align measurement.md section 2.1.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "measurement.md AC-PERF-060.1: event benchmarks record exactly the n their criterion states (the fixed minimum of 1000 is removed). measurement.md section 2.1: an event criterion states its n, and its verdict is the median over three run sets, each the statistic over that n. Each event criterion states its n and verdict: budgets-interactive.md AC-PERF-013.1 (n = 200), AC-PERF-016.1 (n = 500), AC-PERF-016.3 (n = 200); budgets-scale.md AC-PERF-019.2 (n = 200), AC-PERF-022.1 (n = 500), AC-PERF-022.2 (n = 500), AC-PERF-053.1 (500 edits; 100 bakes), AC-PERF-053.3 (n = 500)."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R11-483
+  documents: [performance/budgets-interactive.md, performance/techniques-gpu.md, performance/input-to-photon.md, performance/tests.md]
+  description: >-
+    The 1000-dab input sequence behind the brush budget is undefined. AC-PERF-011.1 says "Over n = 1000 dabs at pointer positions drawn from the seeded stream of `WL-SPR-A`", but workloads.md defines WL-SPR-A only as cel contents (streams "wl-spr-a/cel/l/f") and defines no pointer or dab stream for it. The other brush criteria depend on the same undefined sequence: AC-PERF-049.1 ("For a dab that touches 4 tiles on `WL-SPR-A` at zoom 4 ... over 1000 dabs"), AC-PERF-051.1 ("1000 dabs on `WL-SPR-A` (4 tiles each)") and AC-PERF-051.2 ("1000 dabs that touch at most 4 tiles"). Neither the stream key, the mapping from draws to pointer coordinates, the dab diameter and hardness for the 16 px brush (only WL-STK's brush is stated), nor the way the criteria enforce a touched-tile count of 4 is given. An implementation of TEST-PERF-006 and TEST-PERF-037 cannot reproduce the sample set.
+  severity: high
+  subsystem: PERF
+  required_resolution: >-
+    Add a workload id for the brush dab sequence to workloads.md, with its formula over PERF_WORKLOAD_ROOT: the stream key, the map from draw values to dab centres on WL-SPR-A at zoom 4, the brush parameters (16 px round, hardness and opacity), and the rule that makes each dab touch four tiles or at most four. Cite that id in AC-PERF-011.1, AC-PERF-049.1, AC-PERF-051.1 and AC-PERF-051.2.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "workloads.md new row WL-DAB-SPR: 1000 round dabs of 16 px, hardness 100 %, the WL-STK brush, one pointer sample each at tile-corner positions 64 * (1 + draw_u64 mod 3) from PERF_WORKLOAD_ROOT.derive(wl-dab-spr/dab/k), so each dab touches exactly 4 tiles. Cited by AC-PERF-011.1 (budgets-interactive.md), AC-PERF-049.1 (techniques-gpu.md), AC-PERF-051.1 and AC-PERF-051.2 (input-to-photon.md). tests.md methods for TEST-PERF-006, 035 and 037 cite it."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R11-484
+  documents: [performance/memory.md, performance/techniques-gpu.md, rendering/rasterization.md, rendering/gpu-shaders.md, rendering/index.md]
+  description: >-
+    The GPU instance record size used by the forest buffer bound disagrees with the normative record of REN. memory.md AC-PERF-025.2 says "each translation-only instance is one 16-byte record of REN `UploadKind::Instances` ... so 1 440 000 bytes for 90 000 such records". techniques-gpu.md section 1 says "The GPU instance record is the 16-byte record of `UploadKind::Instances`". rasterization.md section 1.4 defines `InstanceOffset` as six `i32` fields (x, y, d, lx, ly, ld) and gives its size as 24 bytes, and gpu-shaders.md binding 2 says "`InstanceOffset` records of `Instances` (24 bytes)". gpu-architecture.md section 10 gives no 16-byte size. Under REN's record, the 90 000 instances occupy 2 160 000 bytes, not 1 440 000. REN's own index (rendering/index.md) gives 16 bytes, so REN is internally inconsistent, and PERF adopted the index figure. The 128 MiB bound still holds, but the stated byte count of the exact check is wrong and the record size an implementer uses is not determined.
+  severity: high
+  subsystem: PERF
+  required_resolution: >-
+    Use the record size of the normative definition (InstanceOffset, 24 bytes, per rasterization.md section 1.4 and gpu-shaders.md binding 2) and restate the byte count of AC-PERF-025.2 and the record text of techniques-gpu.md section 1 from it. Ask REN to correct rendering/index.md to the same value, and to resolve the 16-byte claim in gpu-architecture.md section 10 so that one value is used everywhere.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "memory.md AC-PERF-025.2: 24-byte InstanceOffset records (rasterization.md section 1.4, gpu-shaders.md binding 2, gpu-architecture.md section 10), 2 160 000 bytes for 90 000 records, the 128 MiB bound unchanged. techniques-gpu.md section 1 names the 24-byte InstanceOffset with six i32 fields. performance/_interfaces.md REN rows restated. Correction of rendering/index.md line 138 raised to REN: DEF-REN-R11-890."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R11-485
+  documents: [performance/workloads.md, persistence/pack-format.md]
+  description: >-
+    The record size of the pack workload WL-PACK-A does not follow the pack format. workloads.md WL-PACK-A says "Record `k` ... has an opaque `Object` payload of 212 bytes" and "Each record occupies 24 + 212 + 32 = 268 bytes (`pack-format.md` section 3), so the file is 268 000 000 bytes". pack-format.md section 4.1 defines the Object payload as "payload = hash (32 bytes, ContentHash) || object_bytes", and says the writer checks that BLAKE3 of object_bytes equals the hash. Read literally, the 212 bytes are object_bytes, so each record payload is 244 bytes and each record is 300 bytes, giving a file of about 300 000 000 bytes (about 286 MiB). Read as the whole record payload, the 212 bytes include the 32-byte hash and the 212-byte payload is not "opaque" because bytes 0 to 31 must equal a hash of bytes 32 to 211. Either reading changes the fixture, and AC-PERF-065.1 (which opens this file in 3000 ms) and the "about 256 MiB" size of the pack depend on it.
+  severity: high
+  subsystem: PERF
+  required_resolution: >-
+    State the exact payload layout of each WL-PACK-A record in workloads.md: the bytes of object_bytes, the hash field computed from them, and the resulting record and file lengths. Restate the file length in AC-PERF-065.1 and the size sentence of WL-PACK-A from that layout, so that the record count and the size agree with pack-format.md section 4.1.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "workloads.md WL-PACK-A: object_bytes of 212 bytes, hash = blake3::hash(object_bytes), Object payload hash || object_bytes of 244 bytes (pack-format.md section 4.1), record 300 bytes (section 3), file 300 000 064 bytes including the 64-byte header. budgets.md AC-PERF-065.1 restates the record layout and file length; the REQ-PERF-065 index row and the PER row of section 3 cite the same file. PER's own 256 MiB wording raised: DEF-PER-R11-893."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R11-486
+  documents: [performance/budgets-interactive.md, performance/budgets.md, performance/input-to-photon.md, decisions/ADR-1063.md]
+  description: >-
+    Inline stroke commits and whole-canvas fills run in the frame loop without a cost bound that ADR-1063 requires. ADR-1063 says pure work "may run inside `transition` when its worst-case cost is bounded by a named constant that its owner defines, when the owner states that bound, and when a perf-regression criterion verifies it. Work without such a bound stays a job." AC-PERF-014.5(b) treats the stroke commit as an inline command of the native frame loop with a 50.0 ms bound. The stroke commit is admissible up to 65 536 points per stroke (editor/pixel-editor/tools/stroke-model.md section 6 table: "Points per stroke | 65,536"), and its worst-case work is "Stamp work per command | 50,000,000 mask cells visited". Neither named bound gives a time within 50 ms, and the perf criterion (AC-PERF-012.1) verifies only one 10 000-point stroke. A stroke of 65 536 points therefore runs inline in the frame loop with no verified bound, which ADR-1063 forbids. The whole-canvas fill is bounded by the 16 777 216-cell limit of ASE REQ-ASE-052, which matches WL-LRG, but that constant is not the one budgets.md section 2 must hold (ADR-1063 requires each inline rule's constant in budgets.md section 2).
+  severity: high
+  subsystem: PERF
+  required_resolution: >-
+    Either route strokes above a named point-count constant, whose cost the owner states and PERF verifies within 50 ms, to a job, or define such a constant in budgets.md section 2 and make AC-PERF-012.1 and AC-PERF-014.5(b) verify the admitted maximum. Do the same for the fill, with its cell-count constant in budgets.md section 2 and the verification at that constant. Record the chosen constants in ADR-1063's consequences.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "decisions/ADR-1087.md (new, PERF range) items 1 and 2: STROKE_INLINE_POINTS_MAX = 10 000 and FILL_INLINE_CELLS_MAX = 16 777 216 added to budgets.md section 2 (now 25 of 25 constants, AC-PERF-027.1 and 027.2 updated); a stroke above 10 000 points commits as JobKind::StrokeCommit with the unit of techniques-incremental.md section 4 (WL-STK-MAX). AC-PERF-012.1 verifies WL-STK at 10 000 points and AC-PERF-015.3 verifies WL-LRG at 16 777 216 cells, the admitted maxima. Follow-ups: DEF-ARCH-R11-891, DEF-ASE-R11-892. ADR-1063 consequences should cite ADR-1087; decisions/ is not writable from this area."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R11-487
+  documents: [performance/budgets.md, performance/budgets-interactive.md, architecture/runtime.md]
+  description: >-
+    Inline admission of transactions in the native frame loop is decided by sub-command count, not by cost, so the frame bound does not hold for admitted inputs. budgets.md section 2 defines `UI_INLINE_TXN_COMMANDS_MAX` as "100 | commands | Largest transaction the native frame loop applies inline", and runtime.md section 2.1 applies anything at or below 100 sub-commands inline. AC-PERF-014.5(b) then names the only inline commands as "the stroke commit of AC-PERF-012.1, the whole-canvas fill of AC-PERF-015.3 and the 100-update scene transaction of AC-PERF-022.3". A transaction of 100 `cmd:draw.stroke` commands with 65 536 points each is at most 100 sub-commands, so it is admitted inline, yet none of its work is bounded and no criterion verifies it. The named inline set in AC-PERF-014.5(b) is therefore not the set that the count rule admits, and the frame bound of AC-PERF-014.5(b) is not verifiable for the rule as stated.
+  severity: high
+  subsystem: PERF
+  required_resolution: >-
+    Bound the inline admission by a cost constant that the owners state, as ADR-1063 requires, and not by sub-command count alone, or route every transaction whose worst-case cost exceeds the bound to the off-frame turn. Make AC-PERF-014.5(b) enumerate the admitted inline set by that rule and verify its worst case, not three examples.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "decisions/ADR-1087.md item 3: an inline transaction has at most UI_INLINE_TXN_COMMANDS_MAX (100) sub-commands, at most UI_INLINE_TXN_STROKE_POINTS_MAX (10 000) stroke points in total, and no cmd:draw.fill; all other transactions are off the frame loop. budgets.md section 2 defines UI_INLINE_TXN_STROKE_POINTS_MAX. budgets-interactive.md AC-PERF-014.5 now enumerates the admitted inline set (single stroke, single fill, transaction), verifies its worst members (100 scene updates of AC-PERF-022.3; 100 strokes of 100 points) and clause (c) counts both limits."
+  resolved_by: fixer-r11-perf
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-perf. The fix bounds inline admission by sub-command count, stroke points and the absence of cmd:draw.fill (ADR-1087 item 3), but not by cost. AC-PERF-014.5(iii) admits any other command kind up to 100 sub-commands, for example 100 cmd:scatter.bake_tile of AC-PERF-053.1 (about 50 ms each) in one transaction, which runs inline with a frame stall of about 5 s. Only two worst cases are verified, so "worst members" is unsupported for the admitted set. Required: bound the admitted set by a cost constant owned per command kind (ADR-1063), or route every transaction whose worst-case cost exceeds the bound to the off-frame turn, and verify that worst case.
+
+- id: DEF-PERF-R11-488
+  documents: [performance/input-to-photon.md, performance/_interfaces.md, performance/techniques-incremental.md, architecture/contracts.md, rendering/band-steps.md]
+  description: >-
+    The large-dab path names a job that does not exist for its input. input-to-photon.md section 2 says that for a dab above the inline tile limit "the runtime submits `Effect::Job(JobKind::CanonicalRender)` for that set through the job adapter, a runtime-issued request that ARCH must allow". Three gaps follow. (a) contracts.md sections 4 and 5 say that effects are produced by a transition, and that results re-enter as commands; no runtime-issued job exists in architecture/effects-jobs.md, and performance/_interfaces.md lists it as an open ARCH dependency. (b) JobKind::CanonicalRender is REN's render of a view in ordered band steps (rendering/band-steps.md, rendering/_interfaces.md), whose input is a render request, not a set of touched 64 x 64 tiles. (c) techniques-incremental.md section 1 gives the canonical flatten of one tile as a DerivedKind::Render keyed by FlattenedTileKey, owned by RAS, not a job kind. The large-dab criterion AC-PERF-011.5 ("its job wall time is at most 50 ms") therefore has no defined job kind, input type or owner to measure.
+  severity: high
+  subsystem: PERF
+  required_resolution: >-
+    Name the job kind and input for the touched-tile flatten of a large dab, and its owner (RAS flatten through a DerivedKind::Render job, or a new JobKind with an ARCH row). Define how the transition hands the touched-tile set to the job (for example as the effect of the stroke command, so that contracts.md section 4 holds), and state the job's counted unit and reference input in techniques-incremental.md section 4. Align AC-PERF-011.5 and the stamp model of input-to-photon.md section 1 with it.
+  raised_by: final-r11-perf
+  status: open
+  resolution_evidence: "input-to-photon.md section 2: the flatten of a large dab is Effect::Job(JobKind::FlattenTiles) returned by the transition of cmd:draw.stroke on commit, its input the touched-tile set by value, and its EffectResult re-enters as Command::EffectResult; the preview returns only the touched-tile list. techniques-incremental.md section 4 table: FlattenTiles row with counted unit one composited pixel of one layer in one tile, RAS's composite counter, reference WL-DAB-LRG. budgets-interactive.md AC-PERF-011.5 measures the job wall time from submission to EffectResult, with its verdict. performance/_interfaces.md ARCH row. ARCH admission pending: DEF-ARCH-R11-891; RAS counter: DEF-RAS-R11-896."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R7-480
+  status: open
+  resolution_evidence: "AC-PERF-022.4 and AC-PERF-022.5 (budgets-scale.md section 6) now state the verdict: the median of three run sets, each the p95 over n = 30 runs, as the other whole-run criteria do. The R9 items (015.1, 015.2, 018.3, 019.1, 020.3, 021.1, 022.3, 029.1, 029.3) and the n = 5 and n = 10 maximum rule (measurement.md section 2.1) were already in place, and AC-PERF-018.2 names its run set. Awaiting confirmation by a reviewer."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-PERF-R8-390
+  status: resolved
+  resolution_evidence: "No change needed. techniques-incremental.md section 4 already states the per-phase sum of Geometry on WL-GEO-CHK (2 093 058 + 1 048 576 + 1 048 576 + 1 048 576 + 6 279 174 + 0 = 11 517 960) and attributes 2 093 058 to the triangle pass only; the table covers every CheckMesh phase, Command, Triangulate and BuildBvh. Confirmed earlier by confirm-r10-perf."
+  resolved_by: fixer-r11-perf
+  reviewed_by: verify-r11-perf
+
+- id: DEF-REN-R11-890
+  documents: [rendering/index.md]
+  description: "rendering/index.md line 138 gives the GPU instance record as 16 bytes. The normative InstanceOffset record of rendering/rasterization.md section 1.4 and gpu-shaders.md binding 2 is 24 bytes, and performance/memory.md AC-PERF-025.2 uses 24 bytes (2 160 000 bytes for 90 000 records)."
+  severity: medium
+  subsystem: REN
+  required_resolution: "Correct the record size in rendering/index.md to 24 bytes, and resolve the 16-byte claim wherever it remains in the REN documents so that one value is used everywhere."
+  raised_by: fixer-r11-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R11-891
+  documents: [architecture/effects-jobs.md, architecture/contracts.md]
+  description: "performance/techniques-incremental.md section 4 and ADR-1087 need two JobKind variants that are not in the closed enumeration of effects-jobs.md section 3.2: FlattenTiles (flatten of the touched-tile set of a stroke commit, unit one composited pixel of one layer in one 64 x 64 tile, reference WL-DAB-LRG) and StrokeCommit (commit of a stroke above STROKE_INLINE_POINTS_MAX, unit one stamped mask cell, reference WL-STK-MAX). Until they are admitted they have no step bound."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Add FlattenTiles and StrokeCommit to the enumeration with the units above and steps bounded by JOB_STEP_BUDGET_UNITS. Let the transition of cmd:draw.stroke return Effect::Job for them (contracts 4 and 5). AC-PERF-045.1 then covers sixteen kinds. The principal architect is asked to cite ADR-1087 in ADR-1063 consequences."
+  raised_by: fixer-r11-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R11-892
+  documents: [editor/pixel-editor/tools/stroke-model.md, editor/pixel-editor/tools/navigation-picking.md]
+  description: "performance/input-to-photon.md section 2 and section 2.1 and ADR-1087 need three ASE behaviours: qry:draw.preview returns the flattened preview tiles in QueryResult (keyed by FlattenedTileKey) and, for a dab above INLINE_FLATTEN_TILES_MAX, the touched-tile list without bytes; cmd:draw.stroke with more than STROKE_INLINE_POINTS_MAX (10 000) points returns Effect::Job(JobKind::StrokeCommit) instead of committing inline; and the cell count of stroke commits is the counted unit of StrokeCommit."
+  severity: high
+  subsystem: ASE
+  required_resolution: "State these in stroke-model.md section 5 (preview result), section 6 (inline limit of 10 000 points, job above it) and section 11 (stroke timing target, which PERF verifies at 10 000 points). The job's unit and its stamp counter follow DEF-ARCH-R11-891."
+  raised_by: fixer-r11-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PER-R11-893
+  documents: [persistence/pack-format.md, persistence/tests.md]
+  description: "pack-format.md AC-PER-015.3 and persistence/tests.md say a pack of 1 000 000 Object records of 256 MiB. Under pack-format sections 3 and 4.1 (payload = 32-byte hash plus object bytes, 24-byte header, 32-byte digest) the WL-PACK-A file that PERF measures is 300 000 064 bytes (about 286 MiB) for the same record count."
+  severity: medium
+  subsystem: PER
+  required_resolution: "Restate the size in AC-PER-015.3 and its test from the record layout, or name the layout that gives 256 MiB, so that PERF's WL-PACK-A manifest and PER's criterion describe the same file."
+  raised_by: fixer-r11-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R11-894
+  documents: [frontend/panels/performance-profiling.md, frontend/viewport, architecture/contracts.md]
+  description: "input-to-photon.md section 2.1 places the flattened preview tiles of a live stroke in a viewport preview slot of the boundary adapter, outside AppState and DerivedStore. contracts section 3 lists viewport cameras in the ui layer, and stroke-model section 5 calls the window UI viewport state. The slot's owner, its clearing rule and its place relative to AppState are not stated by UI. ADR-1087 item 3 also limits inline transactions (no fill, at most 10 000 stroke points) that the runtime and UI must enforce."
+  severity: high
+  subsystem: UI
+  required_resolution: "Define the preview slot in the viewport documents as boundary display state, outside AppState and every core crate, read only by the upload of S3, and cleared at commit and cancel. State the inline transaction limits of ADR-1087 item 3 where the frame loop is specified (runtime.md section 6)."
+  raised_by: fixer-r11-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ENV-R11-895
+  documents: [environments/scatter.md, environments/requirements-scatter.md]
+  description: "performance/workloads.md section 3.2 sets each scatter rule's density_per_m2 to the target count divided by 65 536 m2, with spacing 0.9 m (trees, rocks) and 0.5 m (bushes), and uses no field and no filter. REQ-ENV-046 bounds only the upper realized density, so the accepted counts of WL-FOR-S, M and L may fall short of their targets. AC-PERF-003.2 requires counts within 10 % of target."
+  severity: medium
+  subsystem: ENV
+  required_resolution: "State the realized count, or the rule parameters that give counts within 10 % of target, for the forest inputs of workloads.md section 3.2, or name a different count rule that ENV defines for them."
+  raised_by: fixer-r11-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-RAS-R11-896
+  documents: [raster/compositing.md]
+  description: "The counted unit of JobKind::FlattenTiles (performance/techniques-incremental.md section 4) is one composited pixel of one layer in one 64 x 64 tile of raster/compositing.md section 7. For the job's steps to be bounded by JOB_STEP_BUDGET_UNITS, RAS's flatten needs a per-tile entry point that can be split into steps of at most 2^20 units, and a composite counter."
+  severity: medium
+  subsystem: RAS
+  required_resolution: "Define the per-tile flatten entry point and its composite counter in compositing.md section 7, with the step split, and state the counter's value on WL-DAB-LRG."
+  raised_by: fixer-r11-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

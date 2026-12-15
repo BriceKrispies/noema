@@ -1,0 +1,5 @@
+- id: DEF-GRM-R7-161
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/08-pixel-scale-validation.md section 3 already states RIG_MAX_SOCKETS = 256 and RIG_MAX_CONTACTS = 32 by name. TEST-GRM-108 in synthesis/grammars/fauna/10-verification.md now states 'RIG_MAX_SOCKETS = 256 sockets' and 'RIG_MAX_CONTACTS = 32 contacts' (the 1 024 and 64-contact values are removed). A search of synthesis/grammars/fauna/ and synthesis/grammars/common.md finds no other 1 024 sockets or 64 contacts."
+  resolved_by: conv-r9-grm-fauna
+  reviewed_by: confirm-r9-grm-fauna

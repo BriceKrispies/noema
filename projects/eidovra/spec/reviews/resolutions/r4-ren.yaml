@@ -1,0 +1,78 @@
+# Round-4 convergence resolutions for area REN (author: conv-r4-ren). Only the REN convergence author writes this file.
+# reviewed_by is left empty: the reviewing label is filled by the reviewer, who must differ from resolved_by.
+# New deficiencies for other areas are listed at the end as full entries (identifiers.md section 7); they are not written to reviews/deficiencies/.
+
+- id: DEF-REN-R1-201
+  status: resolved
+  resolution_evidence: "REN side confirmed and unchanged in round 4: rendering/camera.md section 5 (RenderBinding.detached_frames, REN-1), section 5.3 (view identity inputs and the ViewState fields REN supplies: view_width, view_height, frame_count, REN-3), rendering/pipeline.md section 2 (RenderRequest.overrides = override_hash, REN-2; RenderRequest.effective = EffectiveAsset.hash), rendering/composition.md sections 2.1 to 2.5 (tiers 2 to 4, shaded_band, override hash). The record that REN-1 to REN-3 are satisfied is EDIT's file editor/non-destructive/_interfaces.md, which REN cannot write; it stays open as DEF-EDIT-R3-260."
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+
+- id: DEF-REN-R3-120
+  status: resolved
+  resolution_evidence: "rendering/commands.md section 3, qry:render.pass_timings: the query reads session.gpu_timings (SessionState.gpu_timings: Option<PassTimings>, ADR-0140) and nothing else; the presentation result (Command::EffectResult carrying GpuOutput::Presented.timings) writes that field and no other command does; None gives supported = false with no pass list. rendering/_interfaces.md Consumes row for ARCH and the Requests row for ARCH (session field) now cite ADR-0140 as the answer."
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+
+- id: DEF-REN-R3-280
+  status: resolved
+  resolution_evidence: "rendering/lighting-shadows.md section 3.3: pattern_lattice(p, ppm)? is called once per resolved material's pattern before the boundary (S0 step 8 of rendering/pipeline.md section 3, table GatheredScene.lattices, ADR-0428 decision 2); S7 calls sample_pattern(&lattices[i], surface_metric_q)? with the integer surface_metric_q of section 3.2 and no f64. rendering/lighting-shadows.md section 4 and REQ-REN-034 / AC-REN-034.1 use ShadeInput.view_distance_q (units of 1/256 metre) instead of view_distance_m. rendering/pipeline.md section 2 ViewSpec comment and rendering/lighting-shadows.md section 2.1a comment updated. rendering/_interfaces.md ART rows name sample_pattern(&PatternLattice, [i32; 2]) and pattern_lattice."
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+
+- id: DEF-REN-R2-645
+  status: open
+  resolution_evidence: "New ADR decisions/ADR-0432.md (REN range 0400-0449; ADR-0428 is ART's and is no longer cited for depth) records the depth decision: stored depth code DC = D + 2^31 as u32, NO_DEPTH = 0, |depth_m| <= 32767.9999 giving codes in [65, 4294967231], and the shadow map uses the same unsigned form SC = sd_q + 2^31 with SHADOW_NO_DEPTH = 0. ADR-0016 is satisfied as written and is not amended. Changed: rendering/rasterization.md section 1.2; rendering/pipeline.md section 6 (NO_DEPTH comment); rendering/output-outlines-transparency.md section 4.1; rendering/lighting-shadows.md sections 2.3, 2.4 and 3.1 (ShadowMap.depth Arc<[u32]>, SHADOW_NO_DEPTH: u32 = 0, exact i64 lookup); rendering/gpu-architecture.md (G2 shadow_key target, r32uint, and the target list); rendering/gpu-capabilities.md rows 13 and 14 (r32uint only); rendering/gpu-shaders.md sections 4 and 5 and the header of section 2 (r32uint shadow key, SC - 2^31). No r32sint target remains in rendering/."
+  resolved_by: conv-r4-ren
+  reviewed_by: ""
+  confirm_note: "Still open: rendering/rasterization.md section 1.2 (and the ADR-0432 item 1 claim that D is never stored) says the vertex carries the signed D, but the quantised vertex record still stores D as i32: rendering/gpu-architecture.md section 4 (PartVertices, line 80), rendering/gpu-shaders.md section 2 (line 41) and binding 0 of section 2 (line 47), and the per-instance depth offset as i32 (gpu-architecture.md line 84). ADR-0016 requires every per-vertex depth to be unsigned 32-bit and ADR-0432 says D is an intermediate that is never stored. Store the vertex depth as the code DC (or state an explicit exception in ADR-0432, with the range and the bias) and align those three places. The export side is already aligned (export/raster-maps.md section 5 writes DC as u32; DEF-EXP-R4-422 may be closed on that text)."
+
+- id: DEF-REN-R3-281
+  status: resolved
+  resolution_evidence: "rendering/output-outlines-transparency.md section 3 names the pass outline_pass(policy, width, height, samples, pixels) of ART (pixel-rules.md, Outline pass) and states that REN builds one OutlineSample { covered, family, asset, depth, colour } per pixel from the G-buffer (covered, material family, asset of the winner's object, DC depth, colour = outline_colour(policy, art, material)) and calls it once; the S8 description of section 3 is kept. rendering/lighting-shadows.md section 5 names the same OutlineSample fields. rendering/_interfaces.md ART rows and the Requests row for the outline pass name the same signature."
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+
+- id: DEF-REN-R3-460
+  status: resolved
+  resolution_evidence: "rendering/pipeline.md section 2: RenderSource::Scene field is bands: BandSelectionSet (ENV, environments/depth-render.md section 5.4, pub enum BandSelectionSet { All, One(BandSelection) }); the text states that All is the flattened render with parallax (0, 0) and default_haze only, no band haze (ADR-0711), and One(band) is one band with its parallax and haze. Section 3 step 4 and section 8 (err:render.unknown_band, now 'a BandSelectionSet::One names a band the scene does not have') updated. rendering/_interfaces.md ENV Consumes row and ENV Requests row use BandSelectionSet."
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+
+- id: DEF-REN-R3-847
+  status: resolved
+  resolution_evidence: "New rendering/camera.md section 5.4 (sprite contract, both source kinds): (1) the sprite canvas width and height equal Camera.view_width and view_height, else err:render.invalid_view reason sprite_size; (2) the sprite has every frame of frame_range, else err:render.invalid_view reason frames_missing; (3) the sprite holds at least one ASE image layer with the derived flag (REQ-ASE-213), else err:render.sprite_layer_missing. A scene render writes to the sprite exactly as an asset render. Matching AC-REN-053.2 added to camera.md section 7 (four refusal and acceptance cases for each source kind). New error row err:render.sprite_layer_missing in rendering/commands.md section 4, and cmd:render.binding_create errors list it. RenderBindingValue comment in commands.md section 1 cites section 5.4. The derived-flag creation is ASE's: DEF-ASE-R4-421."
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+
+- id: DEF-REN-R3-121
+  status: resolved
+  resolution_evidence: "rendering/commands.md section 1, new subsection 'Lights and the commands that place them': REN defines no cmd:light.* and no qry:light.*; no light table exists in Document (ruling R9.1). The key light is ART's (ArtDirection.light, cmd:artdir.*, ADR-0417); additional point and spot lights are ENV SceneObjectKind::Light objects placed by the ENV scene-object commands cmd:scene.* (environments/commands-scene.md), selected through SelectionTarget::SceneObject and SelectionScope::AllLights (UI). Light objects are never gathered (pipeline.md section 3 step 4). rendering/_interfaces.md interface notes state the same. rendering/camera.md section 1 already states it; the light entry of contracts.md section 9.1 is a contract text REN cannot edit (noted to the coordinator)."
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+
+# New deficiencies raised by this round for other areas (identifiers.md section 7).
+
+- id: DEF-ASE-R4-421
+  documents: [rendering/camera.md, rendering/_interfaces.md, editor/pixel-editor/selection/state.md]
+  description: The render binding of REN needs a sprite that holds an image layer with the derived flag (REQ-ASE-213), and REN writes the request hash of each frame into that layer. ASE refers to the derived flag and to derived layers of a bound sprite (REQ-ASE-213, ADR-0486), but defines neither how a layer becomes derived nor a command that creates one, and REN's binding_create cannot be satisfied without it.
+  severity: high
+  subsystem: ASE
+  required_resolution: Define how an image layer of a sprite is made derived (its flag, the command or the binding-time creation that sets it, its name and its cels per frame) and its error codes, with an AC that a binding on a sprite with no derived layer is refused by render.binding_create with err:render.sprite_layer_missing and that the command creates the layer for a sprite that has none.
+  raised_by: conv-r4-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R4-422
+  documents: [export/raster-maps.md, rendering/rasterization.md, decisions/ADR-0432.md]
+  description: export/raster-maps.md section 5 and REQ-EXP-013 specify the depth channel as REN's DepthImage read as i32 little-endian with NO_DEPTH = i32::MIN. REN now stores the depth code DC as an unsigned 32-bit word with NO_DEPTH = 0 (ADR-0432, rendering/rasterization.md section 1.2, rendering/pipeline.md section 6). Export would write a different encoding from the one REN produces.
+  severity: high
+  subsystem: EXP
+  required_resolution: Write the depth channel as u32 little-endian of the depth code DC of ADR-0432, with NO_DEPTH = 0 and the code range [65, 4294967231] stated in DepthSpec, cite ADR-0432 (not ADR-0428) and update REQ-EXP-013 and AC-EXP-013.1 to the unsigned form. This also answers DEF-EXP-R3-262 with the correct citation.
+  raised_by: conv-r4-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

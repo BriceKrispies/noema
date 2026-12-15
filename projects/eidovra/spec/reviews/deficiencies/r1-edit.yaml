@@ -1,0 +1,752 @@
+- id: DEF-EDIT-R1-001
+  documents:
+  - editor/non-destructive/bake.md
+  - editor/non-destructive/model.md
+  - editor/non-destructive/requirements-model.md
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/tests.md
+  description: bake.md section 5 materializes a Parked entry with conflict.bake. Section 1 rule 1 and INV-EDIT-009 require every successful bake to leave EffectiveHash unchanged, and precedence.md section
+    2 applies only Active entries, so a parked entry's offset is absent from the EffectiveHash before the bake. Section 5 writes that offset into the stored mesh, so the EffectiveHash changes and the exactness
+    check of bake.md section 2.3 always returns err:bake.hash_mismatch. The only success path that model.md section 7.1 grants conflict.bake (kind SurfaceKindChanged, Geometry payload) is therefore unreachable
+    as written. Section 5 also requires an anchor node that exists in authored data, while the node of a SurfaceKindChanged conflict is usually generated; the generated closure of section 2.1 would have
+    to be baked first, and section 5 does not say so.
+  severity: critical
+  subsystem: EDIT
+  required_resolution: Define the exactness baseline of conflict.bake as the effective tree with the parked entry applied, or state the expected EffectiveHash change explicitly. Name conflict.bake as the
+    only bake whose hash changes, and amend INV-EDIT-009, AC-EDIT-019.1 and TEST-EDIT-040 to match. State whether a generated anchor node is first baked with its closure of section 2.1. Add an acceptance
+    criterion that a conflict.bake on a SurfaceKindChanged Geometry conflict succeeds and stores the offset.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: bake.md section 1 rule 1, section 5 (conflict.bake baseline is effective_asset_with_forced of precedence.md section 3.1 with last_good; closure stored first; err:bake.shared_node);
+    model.md section 9.1; ADR-0514 section 1; INV-EDIT-009 restated in requirements-model.md; AC-EDIT-014.4 added in requirements-behaviour.md; TEST-EDIT-040 and TEST-EDIT-052.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-002
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/bake.md
+  - geometry/vectors-transform.md
+  - data-model/asset-node.md
+  - data-model/commands-node.md
+  description: 'precedence.md section 3.1 types EffectiveNode.transform as the GEO Transform (translation, quaternion, per-axis scale), and section 3.2 step 3 sets node.transform := node.transform composed
+    with D, where D = T R S carries a per-axis scale (model.md section 4, TransformDelta scale: Vec3). geometry/vectors-transform.md REQ-GEO-003 states that composed transforms must be stored as Affine3
+    because non-uniform scale under rotation produces shear. DATA stores node transforms as Transform (data-model/asset-node.md line 70) and cmd:node.set_transform takes a Transform. A rotated node with
+    a non-uniform scale delta, or two composed bone or placement deltas, therefore has a composed transform that Transform cannot represent. effective_asset has no defined result for such inputs, bake.layer
+    step 3b cannot store its result exactly, and AC-EDIT-007.1 compares against a GEO composition that is not a Transform.'
+  severity: critical
+  subsystem: EDIT
+  required_resolution: 'Make the composed result of tier 2 an Affine3 in EffectiveNode and in FrameKey delta composition (RIG-1 and ENV-1 consume it). State how bake.layer stores a shear result: either
+    record a DATA change that stores Affine3 in stored nodes (as a cross-area need in _interfaces.md) or refuse with a new err:bake code and an acceptance criterion. Amend AC-EDIT-007.1 and AC-EDIT-020.1
+    to the chosen type.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: precedence.md section 3.1 EffectiveNode::transform is Affine3 and section 3.2 step 3 composes with Affine3::from_transform; bake.layer refuses Transform payloads (bake.md section
+    4, err:bake.unsupported_payload); model.md section 6.2 note; ADR-0513 sections 1 and 4; _interfaces.md Contract issue 6; AC-EDIT-007.1 and AC-EDIT-020.2 amended.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-003
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/requirements-model.md
+  - geometry/vectors-transform.md
+  - data-model/_interfaces.md
+  description: model.md section 4 TransformDelta requires the quaternion to satisfy abs(norm^2 - 1) <= 1e-9 (QUAT_NORM_TOLERANCE in the section 6.1 table, and AC-EDIT-007.2). geometry/vectors-transform.md
+    validates a unit quaternion as abs(norm - 1) <= 1e-12, and data-model/_interfaces.md names the unit-quaternion tolerance of DATA as 1e-12. A delta accepted by EDIT can have a norm error near 5e-10,
+    which DATA rejects when the delta is composed into a stored Transform. The text says the delta is 'validated, not normalized silently' but gives no rule for the composed quaternion, so the composition
+    result has no defined validity.
+  severity: high
+  subsystem: EDIT
+  required_resolution: Use the GEO tolerance (abs(norm - 1) <= 1e-12) for TransformDelta, or define an explicit normalization rule for the composed quaternion that yields a value DATA accepts. Make QUAT_NORM_TOLERANCE,
+    AC-EDIT-007.2 and the composition rule consistent with GEO and DATA.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: model.md section 4 TransformDelta and section 6.1 QUAT_NORM_TOLERANCE = 1e-12 on abs(norm - 1), the GEO tolerance; AC-EDIT-007.2 amended to that rule; ADR-0513 section 2.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-004
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/model.md
+  - editor/non-destructive/requirements-behaviour.md
+  - editor/non-destructive/worked-example.md
+  description: 'reconciliation.md section 4 sets record := refreshed from the current tree on every Resolved{stretched: false} outcome, and section 2.1 says the record is the baseline of the next comparison.
+    The stretch test of section 2 compares extent_new with extent_recorded, so the baseline moves at each successful step. A sequence of 1.1x extent changes never reaches a ratio outside [0.5, 2.0], so
+    SurfaceStretched is never raised for cumulative drift, although the total ratio exceeds 2.0. AC-EDIT-013.2 tests only a single ratio, so it does not detect this. The worked example section 4 relies
+    on the refresh to a new extent.'
+  severity: high
+  subsystem: EDIT
+  required_resolution: Define the stretch baseline as the extent at the time the author last accepted the entry (entry_add, entry_set, reanchor or keep), stored in the record, and refresh it only by those
+    commands. Add an acceptance criterion with a multi-step drift sequence whose cumulative ratio is outside the bounds and that must raise SurfaceStretched.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: reconciliation.md section 2 (stretch against record.surface, the acceptance baseline), section 4 (record unchanged on Resolved), section 2.1 (records written only by acceptance commands),
+    section 5 (keep on SurfaceStretched re-baselines); ADR-0511; AC-EDIT-013.4 added; worked-example.md section 4 baseline (0.12, 0.20).
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-005
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/requirements-model.md
+  - decisions/ADR-0504.md
+  - editor/non-destructive/model.md
+  description: reconciliation.md section 2 says the pixel payload 'is remapped first' when a palette_map is given, but ReconcileOutcome (section 1) carries only entries with updated state and record, and
+    INV-EDIT-004 says reconciliation never changes a payload. AC-EDIT-010.2 requires that after a palette reordering every pixel of every Pixel payload holds M(old index), and ADR-0504 says the map remaps
+    every pixel payload. Nothing says whether the remapped payload is stored, in which transaction, or with which undo step. The palette_map is supplied only to the one reconciliation that follows the reordering,
+    so an unstored remap is lost on the next run. Section 2 also reports a remap failure as ViewChanged with no candidates, which would park an entry for a palette reason.
+  severity: high
+  subsystem: EDIT
+  required_resolution: Decide whether the palette remap is a stored payload change. If it is, make it an explicit undoable step of the palette command's transaction, add the remapped payload to ReconcileOutcome,
+    and exempt it from INV-EDIT-004 by name. If it is not, change AC-EDIT-010.2 and ADR-0504. Give remap failure its own rule and kind rather than ViewChanged.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: reconciliation.md section 1 (palette_map removed from ReconcileInput; new remap_pixel_payloads run in the palette transaction); precedence.md section 7.2 palette rows; ADR-0512 section
+    4; AC-EDIT-010.2 (non-total map refused), AC-EDIT-010.4; INV-EDIT-004 exempts the remap by name; ART-1 in _interfaces.md; err:override.palette_remap_invalid in errors.md.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-006
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/requirements-model.md
+  - decisions/ADR-0504.md
+  - rendering/pipeline.md
+  - architecture/contracts.md
+  description: model.md section 4 says a PixelEdit holds replacement values 'in the sprite's colour mode (RAS PixelBuffer)'. RGBA is a valid colour mode (contracts.md section 11; RenderOutputSpec.colour
+    in rendering/pipeline.md accepts Rgba), and an RGBA PixelBuffer stores encoded colour values. REQ-EDIT-010 and ADR-0504 say that pixel overrides store sprite palette indices and that no override stores
+    a colour value, and AC-EDIT-010.3 requires that PixelEdit contain no colour type, which an RGBA PixelBuffer violates. For RGBA pixel edits the palette remap rule of AC-EDIT-010.2 has no meaning, so
+    the art-direction behaviour of those edits is undefined.
+  severity: high
+  subsystem: EDIT
+  required_resolution: 'Decide the RGBA case explicitly: either restrict Pixel payloads to Indexed mode, or define RGBA pixel payloads as colour values exempt from AC-EDIT-010.3 with identity remap under
+    palette changes. Rewrite REQ-EDIT-010, AC-EDIT-010.3 and ADR-0504 to match, and give the rule for Grayscale if it is allowed.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: model.md section 4 PixelEdit::pixels in the sprite colour mode (palette indices for Indexed, encoded RGBA or Grayscale otherwise); reconciliation.md section 2 Pixel rule; REQ-EDIT-010
+    statement; AC-EDIT-010.3 and AC-EDIT-010.5; ADR-0512 section 1 (supersedes the pixel clause of ADR-0504).
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-007
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/conflicts-commands.md
+  - editor/non-destructive/requirements-behaviour.md
+  description: model.md section 7.1 offers Reanchor for PartRemoved (candidate on the same node), SurfaceKindChanged (same node), FrameRemoved (candidate frame), BoneRemoved (bone candidate), SceneObjectRemoved
+    (candidate placement), RampMissing (candidate ramp step) and MaterialMissing (candidate material). reconciliation.md section 3 generates candidates only for AnchorRemoved and AnchorMoved, from the index
+    of generated nodes. conflicts-commands.md says re-anchoring does not change the payload, and ramp step and material are payload fields, so the RampMissing and MaterialMissing candidates cannot be applied
+    by conflict.reanchor. The candidate lists the table promises therefore have no algorithm, and AC-EDIT-014.1 (52 combinations) cannot be checked against them.
+  severity: high
+  subsystem: EDIT
+  required_resolution: Give each kind that allows Reanchor a candidate-generation rule in reconciliation.md section 3 and a rule for what the reanchor changes. For RampMissing and MaterialMissing either
+    define a payload-changing resolution in conflicts-commands.md or remove the Reanchor cell. Update AC-EDIT-014.1 to the final table.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'model.md section 7.1: Reanchor refused for RampMissing and MaterialMissing (corrected with entry_set), candidate kinds named; reconciliation.md section 3.1 candidate rules for PartRemoved,
+    SurfaceKindChanged, FrameRemoved, BoneRemoved, SceneObjectRemoved; AC-EDIT-011.4 added; AC-EDIT-014.1 counted against the table; ENV-2 in _interfaces.md.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-008
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/precedence.md
+  description: reconciliation.md section 3 builds the candidate index 'for each generated node n' of each effective asset of the document'. Object and Surface anchors are asset-relative (section 2 resolves
+    them in effective[asset(l)].nodes), but the candidate search is not restricted to the host asset of the layer. A candidate in another asset with the same instance and semantic key can be proposed for
+    an entry of a different asset, and a reanchor to it would move the edit onto another object.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Restrict the candidate index to the asset of the entry's layer host, and add an acceptance criterion with two assets sharing a generator instance that shows no cross-asset candidate.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: reconciliation.md section 3 candidate index restricted to the host asset of the layer; AC-EDIT-011.4 two-asset criterion; TEST-EDIT-017.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-009
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/precedence.md
+  - rendering/camera.md
+  - rendering/pipeline.md
+  - decisions/ADR-0508.md
+  description: 'model.md section 9.1 defines view_hash as ViewSpec, Camera, Projection and frame count only. The RenderBinding type (rendering/camera.md lines 135-143) also holds sprite, source (RenderSource:
+    asset, pose, clip, time), lights and output (RenderOutputSpec: colour mode and palette hash). A change of sprite, of colour mode, of palette hash, or a re-pointing of the source asset changes what the
+    pixel edits mean, yet view_hash is unchanged, so the pixel entries stay Active and are applied silently. precedence.md section 7.2 lists ''sprite change (REN)'' as a ViewChanged trigger, but ViewState
+    (reconciliation.md section 1) carries only view_hash and frame_count, and no ConflictKind covers colour mode or source. This breaks ADR-0508 and brief section 9, which forbid silent movement of pixel
+    edits.'
+  severity: high
+  subsystem: EDIT
+  required_resolution: 'Include in the pixel identity every input that changes what a raster coordinate means: the sprite id, the colour mode, the palette hash and the source identity (or state why a source
+    change is intended to keep pixels). Add a ConflictKind or a documented reuse of ViewChanged for these changes, add a reconciliation rule, and add an acceptance criterion for each. Confirm r1: no acceptance
+    criterion parks pixel entries when the sprite id, the sprite colour mode or the render source identity changes; AC-EDIT-018.2 covers only view size and projection. Add one criterion for each of these
+    three inputs (the palette is excluded by ADR-0512 section 2).'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'model.md section 7 (type:ConflictKind, ViewChanged) now names every input of view_hash(binding): view, camera, projection, sprite id, sprite colour mode and render source identity
+    (ADR-0512 section 2); view_hash in model.md section 9.1 is unchanged and excludes frame count and palette. reconciliation.md section 2 (Pixel rule, new paragraph) reuses ViewChanged for sprite id, colour
+    mode and render source identity changes and states that clip time and frame count do not change view_hash. requirements-behaviour.md adds AC-EDIT-018.5 (sprite id parks), AC-EDIT-018.6 (colour mode
+    parks; conflict.keep refused with err:override.pixel_mode_mismatch while the modes differ), AC-EDIT-018.7 (render source asset, pose or clip id parks; clip time does not) and AC-EDIT-018.8 (palette
+    entry change without reorder moves nothing). tests.md TEST-EDIT-029 verifies AC-EDIT-018.1 to 018.8 with method property.'
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-010
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/requirements-behaviour.md
+  description: model.md section 9.1 includes the frame count in view_hash. Adding a frame to a sprite therefore changes view_hash for every pixel entry of that binding, and reconciliation marks each of
+    them ViewChanged, so pixel_paint refuses further strokes with err:override.pixel_view_mismatch and each entry needs conflict.keep. Frame count is a separate input in ViewState and frame changes already
+    have the FrameRemoved kind, and ADR-0508 says a changed view parks entries, so the frame count does not belong in the view hash. The spec gives no rule for frame addition.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Remove the frame count from view_hash, and state the result of adding frames (other frames' entries stay Active). Add an acceptance criterion for frame addition that expects no conflict.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: model.md section 9.1 frame count removed from view_hash; reconciliation.md section 8 frame addition row; AC-EDIT-018.4 added (frame addition creates no conflict); ADR-0512 section
+    2.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-011
+  documents:
+  - editor/non-destructive/bake.md
+  - editor/non-destructive/overrides-commands.md
+  - decisions/ADR-0506.md
+  - editor/non-destructive/requirements-behaviour.md
+  description: bake.md section 6.2 step 4 removes every Pixel entry of (binding, frame) from every layer after the composed pixels are written. Parked pixel entries (ViewChanged, BindingRemoved, FrameRemoved
+    and others) are not part of the composition, and the algorithm has no gate for them. Section 9 says such an entry is impossible on this path, but nothing enforces it, so a parked edit the author has
+    not resolved is silently deleted, which brief section 9 and INV-EDIT-004 forbid. In addition the hash check is 'skipped and recorded in the receipt' when no cached render exists, but EditReceipt::Baked
+    (overrides-commands.md section 1) has no field to record that.
+  severity: high
+  subsystem: EDIT
+  required_resolution: Refuse bake.raster_detach with a new err:bake code when any entry of the frame is Parked, and list the code in the bake.md section 8 table and in BakePlan refusals. Add a skipped_hash_check
+    flag to the Baked receipt. Add an acceptance criterion that a parked pixel entry blocks the detach and survives it when refused.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'bake.md section 6 gate: a Parked Pixel entry of the frame refuses with err:bake.parked_entries; the hash check is never skipped (fresh canonical render when no stored render exists),
+    so no skipped flag is needed; bake.md section 8 and errors.md rows; AC-EDIT-021.4 added; ADR-0514 section 1.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-012
+  documents:
+  - editor/non-destructive/overrides-commands.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/model.md
+  description: overrides-commands.md cmd:override.entry_set says the new payload is validated 'against the existing anchor (same rules as entry_add, anchor already resolved)' and that 'a payload change
+    on a parked entry does not unpark it'. A parked entry's anchor is by definition unresolved, so the validation rule cannot run as stated. Reconciliation section 4 closes a conflict and sets the entry
+    Active whenever it resolves, so a payload change that fixes RampMissing or MaterialMissing does unpark the entry on the next reconciliation. The two rules contradict each other, and the outcome of entry_set
+    on a parked entry is undefined.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: 'Define entry_set on a parked entry: which validation runs, and whether a payload that makes the anchor resolve unparks the entry in the same transaction. Correct the ''does not unpark
+    it'' sentence and add an acceptance criterion for both cases.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'overrides-commands.md cmd:override.entry_set algorithm: a parked payload is validated without anchor resolution, reconciliation decides unparking in the same transaction; the does-not-unpark
+    sentence removed; reconciliation.md section 5 row; AC-EDIT-014.5 added.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-013
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/model.md
+  - editor/non-destructive/conflicts-commands.md
+  description: reconciliation.md section 4 sets last_good = e.payload on every Unresolved pass, while section 4.2 says last_good is 'the payload of the entry as it was at its last Resolved state', and model.md
+    section 7 describes it as the snapshot as of the last successful reconciliation. Because the upsert rewrites last_good from the current payload on each pass, it always equals the current payload, so
+    the stated meaning is lost. entry_set on a parked entry (see DEF-EDIT-R1-012) changes the current payload while the entry stays parked, which makes the two definitions differ. conflict.bake reads last_good
+    (bake.md section 5), so the difference changes what gets materialized.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Choose one definition. If last_good means the payload at the transition into Parked, store it only at that transition and state its behaviour under entry_set. Update the section 4
+    algorithm, section 4.2 and model.md section 7 to match, and add an acceptance criterion for a parked entry whose payload is edited.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: reconciliation.md section 4 algorithm writes last_good only on the Active to Parked transition and section 4.2 states the consequences; model.md Conflict::last_good comment; AC-EDIT-014.5
+    checks that entry_set leaves last_good unchanged.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-014
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/conflicts-commands.md
+  - editor/non-destructive/bake.md
+  description: model.md section 7.1 says keep on SurfaceStretched 'closes it'. reconciliation.md section 5 and conflicts-commands.md section 2 say the conflict 'stays open and acknowledged until the next
+    stretch change'. bake.md section 4 and its section 8 table refuse bake.layer when any conflict exists for the layer, and SurfaceStretched is raised for every Surface-anchored entry, including Geometry
+    entries (section 2 applies the stretch test to all Surface anchors). A geometry layer with a stretched surface therefore cannot be baked until the stretch changes or the entry is discarded or reanchored,
+    although keep is the only resolution offered and the stretch is informational.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Make keep close SurfaceStretched or keep it open, and say which in every file. Either exclude informational kinds from the bake.layer refusal or state that an acknowledged SurfaceStretched
+    does not block the bake. Add an acceptance criterion for baking a geometry layer whose surface is stretched.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'model.md section 7.1 and reconciliation.md section 5: keep on SurfaceStretched closes the conflict and re-baselines; bake.layer refuses only on conflicts other than SurfaceStretched
+    (bake.md section 4, err:bake.open_conflicts); AC-EDIT-020.5 added; ADR-0511 sections 3 and 4.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-015
+  documents:
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/bake.md
+  - editor/non-destructive/worked-example.md
+  - geometry/surface.md
+  description: precedence.md section 3.2 step 2b computes c := mesh_surface_point(node.geometry, part, u, v) inside the loop over entries, and step 2d replaces node.geometry, so each entry's centre is evaluated
+    on the geometry already displaced by earlier offsets. The point the author picked therefore moves with every earlier offset, and the result depends on the order of entries. Section 8 covers only the
+    case of two identical centres. bake.layer replay (bake.md section 4 step 3a) and the worked example (section 2.4) inherit the same ambiguity. mesh_surface_point is a GEO cross-area need (GEO-1) that
+    geometry/ does not define under that name.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: State whether the centre is evaluated on the tier-0 mesh before any tier-2 offset or on the progressively displaced mesh. Give the chosen rule in step 2b with its consequence for
+    the preview. Ask GEO to define mesh_surface_point as in _interfaces.md GEO-1, or record the cross-area need as open.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: precedence.md section 3.2 step 1 (M0, the tier-0 mesh) and step 2b (centre evaluated once on M0); model.md section 4 GeometryOffset; ADR-0510 section 1; worked-example.md section
+    2.4.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-016
+  documents:
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/requirements-model.md
+  description: precedence.md section 3.2 step 2a says 'mark the conflict and skip E' and step 2b says 'error => conflict PartRemoved/NoGeometry', but effective_asset is declared pure, returns Result<EffectiveAsset,
+    EditError>, and INV-EDIT-008 requires it to depend only on its inputs. Conflicts are created only by reconcile_document (reconciliation.md section 4). The document does not say whether effective_asset
+    returns an error or skips the entry when an Active entry no longer resolves, nor whether reconciliation always runs before composition, so the effective tree for that input is undefined.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Define effective_asset's result for an Active entry whose anchor fails (error value, or skip with a reported list returned to the caller), and state that it is evaluated only on the
+    post-reconciliation state. Remove the phrase 'mark the conflict' from the composition algorithm.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: precedence.md section 3.1 precondition (post-reconciliation state only) and guard error err:override.anchor_unresolved; section 3.2 step 2a no longer marks conflicts; precedence.md
+    section 8 edge row.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-017
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/model.md
+  - editor/non-destructive/errors.md
+  description: 'reconciliation.md section 1 declares reconcile_document to return Result<ReconcileOutcome, EditError>, and sections 2 and 13 say reconciliation never fails. model.md section 6.1 says MAX_CONFLICTS_PER_DOCUMENT
+    (4,096) is enforced by reconciliation with err:override.limit_exceeded (limit conflicts), but errors.md section 2 does not list reconciliation as raising any code. The document does not say what happens
+    to a transition that would exceed the conflict limit: the command is refused, or the excess entries stay Parked without a conflict record, which breaks INV-EDIT-005 and INV-EDIT-006.'
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Make reconcile_document infallible, or name the error and the command that returns it. State the behaviour at the conflict limit, add the code to errors.md section 2 with its raising
+    command, and add an acceptance criterion at the limit.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'reconciliation.md section 1: reconcile_document returns ReconcileOutcome infallibly with conflict_limit_exceeded; the command is refused with err:override.limit_exceeded (limit conflicts);
+    model.md section 6.1 row; AC-EDIT-023.3 added; overrides-commands.md note.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-018
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/requirements-model.md
+  - persistence/diff-merge.md
+  - architecture/contracts.md
+  description: OverrideEntryKey is a u64 local to one layer, allocated by OverrideLayer::next_entry_key (model.md sections 2 and 3, INV-EDIT-002). It is not replica-scoped. Two branches, written by agents
+    with different replicas, that both add entries to the same layer each allocate the same next key with different payloads, which contradicts the contracts.md section 6.2 promise that branches merge without
+    id collisions. persistence/diff-merge.md section 1.1 accepts only typed ids or field names as DiffKey segments, so an entry key has no stable path for the three-way merge, and the merge rule for layers,
+    entries and conflicts is not stated anywhere in EDIT.
+  severity: high
+  subsystem: EDIT
+  required_resolution: 'Allocate entry identity from the replica (for example a (ReplicaId, u64) key or an authored id per entry), give entries a DiffKey segment, and state the three-way merge rule for
+    layers, entries, pixel entries and conflicts. Add a merge acceptance criterion with two branches editing one layer. Confirm r1: no acceptance criterion or test checks a three-way merge of two branches
+    that edit one layer; PER-1 in _interfaces.md states the rule only. Add a merge criterion with two replicas editing one layer and a test that verifies it.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'Entry identity is (ReplicaId, u64) per ADR-0509 (model.md section 3, OverrideEntryKey, next_entry_key per replica). New file merge.md gives the DiffKey paths of layers, layer fields,
+    entries (segment Key(OverrideEntryKey)) and conflicts (section 1), and the three-way merge rule (section 2: layers by Id, fields, next_entry_key as per-replica maximum, entries by key, both-sided differences
+    reported as merge conflicts, two Pixel entries for one (binding, frame) reported, conflict records recomputed by reconciliation). model.md section 3 points to merge.md. requirements-behaviour.md adds
+    REQ-EDIT-027 with AC-EDIT-027.1 (two replicas adding entries to one layer merge without collision), AC-EDIT-027.2 (both-sided differences and pixel uniqueness reported) and AC-EDIT-027.3 (symmetry).
+    tests.md adds TEST-EDIT-053 (property) verifying all three. _interfaces.md row PER-1 is rewritten to refer to merge.md; the DiffKey acceptance is requested as DEF-PER-R2-490.'
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-019
+  documents:
+  - editor/non-destructive/bake.md
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/requirements-behaviour.md
+  - editor/non-destructive/overrides-commands.md
+  description: 'bake.md section 4 replays only the entries of the layer being baked onto the stored nodes and then deletes the layer. Precedence section 2 applies tier-2 entries in ascending layer id order,
+    so another enabled layer with a lower id that touches the same node, or whose Surface centre depends on the baked geometry, is applied before the baked entries in the original order and after them in
+    the stored order. The exactness check then refuses the bake for a reason the spec never states. The same applies to a disabled layer, whose entries are not in the effective tree at all: baking it would
+    either add its effect or refuse, and the document chooses neither. AC-EDIT-020.1 tests a single layer only.'
+  severity: medium
+  subsystem: EDIT
+  required_resolution: State the result of bake.layer when another enabled layer has an entry on the same node or an earlier layer id, and when the layer is disabled. Either refuse with a named code or
+    define the replay order. Add acceptance criteria for two layers sharing a node and for a disabled layer.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'bake.md section 4 preconditions: err:bake.layer_disabled, err:bake.shared_node for any other layer''s Geometry or Transform entry on a touched node, replay in key order with tier-0
+    centres; errors.md and bake.md section 8 rows; AC-EDIT-020.3 and AC-EDIT-020.4 added; ADR-0514 sections 2 and 3.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-020
+  documents:
+  - editor/non-destructive/worked-example.md
+  - editor/non-destructive/bake.md
+  description: worked-example.md section 8 says that bake.layer on ovl_SHAPE 'stores the paw node as Baked'. bake.md section 4 step 2 and section 2.1 bake the closure of the anchor node, which includes
+    every generated ancestor up to the root (torso, leg, lower leg and root in this scenario) and the generated subtree. The section therefore freezes the whole chain above the paw, so later leg_length
+    changes no longer reach those nodes, and the ovl_PAINT entries anchored to them become anchors on frozen data. The scenario does not state this consequence, although bake.md section 2.4 requires the
+    preview to list it as frozen_nodes.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Correct worked-example.md section 8 to list the closure (ancestors, the paw and its subtree) and state the freeze consequence for later regeneration, including the frozen_nodes preview.
+    Add a worked-example check that a later leg_length change leaves the frozen nodes bit-identical.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: worked-example.md section 8 lists the closure (generated ancestors, the paw and its subtree) as frozen_nodes, states the freeze consequence for later leg_length changes and for the
+    ovl_PAINT anchors; AC-EDIT-019.3 freeze check.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-021
+  documents:
+  - editor/non-destructive/bake.md
+  - editor/non-destructive/overrides-commands.md
+  - editor/non-destructive/errors.md
+  description: bake.md section 3 gives the result of cmd:bake.instance as EditReceipt::Reconciled. overrides-commands.md section 1 says EditReceipt::Baked is 'returned by bake.* commands', and bake.node
+    and bake.layer return Baked. The MCP and CLI receipt contract for bake.instance is therefore ambiguous.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Make bake.instance return EditReceipt::Baked with baked_nodes set, and correct bake.md section 3 and the EditReceipt comment, or state why it returns Reconciled and extend the contract.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: bake.md section 3 Result is EditReceipt::Baked with baked_nodes, layers_removed 0 and detached None; bake.md section 7 expected-hash text updated.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-022
+  documents:
+  - editor/non-destructive/overrides-commands.md
+  - editor/non-destructive/errors.md
+  - editor/non-destructive/model.md
+  description: For pixel_paint, overrides-commands.md lists err:override.anchor_unresolved for an absent binding, while errors.md section 2 lists err:override.target_not_found for pixel_paint (host or binding
+    absent) and anchor_unresolved for pixel_paint (or the binding is absent). Two codes are given for one condition. In addition, the only parked-entry case the command defines is pixel_view_mismatch (ViewChanged).
+    A pixel entry parked for BindingRemoved, FrameRemoved, RampMissing or any other kind has no defined pixel_paint result.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Give each absent-binding condition one code in both files. Define pixel_paint for every parked kind, returning a named error that names the conflict and its kind, and list it in the
+    errors table.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'overrides-commands.md cmd:override.pixel_paint errors and algorithm: an absent binding is err:override.target_not_found only; a Parked pixel entry gives pixel_view_mismatch for ViewChanged
+    and the new err:override.pixel_entry_parked for any other kind (errors.md rows).'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-023
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/requirements-model.md
+  - editor/non-destructive/precedence.md
+  - rendering/art-direction/model.md
+  - decisions/ADR-0504.md
+  description: SurfaceAttr::ShadingBias(i8) is described as 'shading band offset, in whole bands, clamped by the art direction's band count', but section 6.1 refuses |b| > 2 (SHADING_BIAS_MAX) with err:override.surface_invalid,
+    so the text says both clamp and refuse. No section of EDIT gives the render effect of a bias (precedence.md sections 5 and 6 define only the Ramp case), and ART's ShadingBands (rendering/art-direction/model.md
+    lines 175-178) define band_steps, not an offset rule. The value range -128..127 in AC-EDIT-008.3 is accepted by the type and refused by validation, so there is no defined behaviour for an attribute
+    the spec stores.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Define the render effect of ShadingBias (for example band index plus bias clamped to the valid band range), state clamp versus refuse once, and state which owner applies it. Add an
+    acceptance criterion that renders a surface with a bias.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: model.md section 4 SurfaceAttr::ShadingBias refused for abs(b) > 2 and never clamped, with the shaded_band function (integer clamp of the band index); REN-4 in _interfaces.md; AC-EDIT-008.3
+    and AC-EDIT-008.4.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-024
+  documents:
+  - editor/non-destructive/conflicts-commands.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/requirements-behaviour.md
+  description: conflict.keep on a ViewChanged pixel conflict re-stamps payload.view_hash and makes the entry Active. The coverage and pixels were painted on the old raster grid, and the new view can be
+    smaller or differently positioned, but the command does not check that every covered pixel still lies inside the new view raster. The check of overrides-commands.md (pixel_outside_view) runs only at
+    paint time, so an Active entry with pixels outside the view can be produced, which precedence.md section 5 says is impossible ('Coverage outside the view raster is impossible by validation').
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Make conflict.keep on ViewChanged refuse with err:override.pixel_outside_view when any covered pixel lies outside the new view, and add an acceptance criterion for a smaller view.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: conflicts-commands.md section 2 keep on ViewChanged refuses with err:override.pixel_outside_view when a covered pixel lies outside the new view (ViewState view_width and view_height,
+    reconciliation.md section 1); reconciliation.md section 5 row; AC-EDIT-014.6 added.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-025
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - data-model/asset-node.md
+  - architecture/contracts.md
+  - editor/non-destructive/requirements-model.md
+  description: reconciliation.md section 8 says that when a layer's host asset is absent, 'reconciliation does not remove the layer', and that 'DATA asset.delete removes the entries that name its nodes
+    (R20)'. That leaves a layer whose host is absent, which the same section calls invalid under INV-EDIT-001, and it deletes user edits silently, with no conflict and no preserved record, which contracts.md
+    section 3 and brief section 9 forbid. 'R20' is not defined in any file of this part. contracts.md section 6.4 requires each reference field to state cascade, nullify or reject, and the EDIT document
+    does not say which applies to Document::overrides when an asset is deleted.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: 'State the cascade for an asset deletion: the layer is deleted with its entries and conflicts, the deletion is one undoable command, and the deleted entries are listed in the receipt.
+    Or reject the asset deletion while layers host it. Remove the R20 reference and cite the DATA rule by identifier.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'ADR-0514 section 4 and reconciliation.md section 8: asset.delete is refused with err:override.host_in_use while a layer hosts the asset (DATA-1 in _interfaces.md); the R20 reference
+    is removed; contracts section 6.4 cascade rule stated for Document::overrides.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-026
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/requirements-behaviour.md
+  description: reconciliation.md section 1 runs reconcile_document after every transition whose inputs changed, and section 3 rebuilds the candidate index over all assets of the document. precedence.md
+    section 3 recomputes effective_asset for every asset, and step 2 costs O(V) per geometry entry (up to 256 entries per node). A pixel_paint stroke is one command (overrides-commands.md) and therefore
+    triggers this whole recomputation. The spec states complexity but gives no time or memory budget, no incremental rule that limits recomputation to the affected asset, and no acceptance criterion about
+    cost. A stroke-rate hazard is therefore unbounded by the document, although PERF owns budgets.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Specify the affected-asset scope of reconciliation and composition per command, state which results are cached by key and how the cache is invalidated (the derived store is the only
+    permitted cache), and reference the PERF budget for a pixel_paint stroke with an acceptance criterion.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'reconciliation.md section 1 step 4: pixel_paint re-resolves only its binding entries and recomputes no effective asset, other commands recompute changed assets only with derived-store
+    caching; AC-EDIT-009.4 with the PERF-1 budget cross-area need; overrides-commands.md pixel_paint step 7.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-027
+  documents:
+  - editor/non-destructive/requirements-behaviour.md
+  - editor/non-destructive/requirements-model.md
+  - editor/non-destructive/tests.md
+  - editor/non-destructive/errors.md
+  description: 'Several behaviours have no acceptance criterion or test: err:override.output_unavailable (raised by entry_add, the effective_trace and effective_hash queries and every bake command, with
+    no AC); qry:override.layer_list and layer_get (no AC; REQ-EDIT-016 covers only dependencies); the Clear pixel mode, whose transparent-value hiding of the derived pixel is not tested by AC-EDIT-009.1;
+    the informational SurfaceStretched kind on Active entries; a disabled layer with pixel entries; a palette remap of a parked entry; and the MAX_CONFLICTS limit. AC-EDIT-010.3 is verified by static-analysis
+    but TEST-EDIT-016 lists property as its method, and AC-EDIT-021.1 is unit but TEST-EDIT-033 is golden-image.'
+  severity: medium
+  subsystem: EDIT
+  required_resolution: 'Add acceptance criteria and tests for each listed behaviour, with a named verification method and class, and make each test''s Method match the method of the criterion it verifies.
+    Confirm r1: the rule stated in tests.md (Method equals the method of every criterion verified) is still violated by TEST-EDIT-039 (integration for INV-EDIT-001, which is property), TEST-EDIT-042 (integration
+    for AC-EDIT-011.1, AC-EDIT-012.1 and AC-EDIT-010.1, which are property), TEST-EDIT-043 (integration for AC-EDIT-013.1 and AC-EDIT-014.1, which are exhaustive), TEST-EDIT-045 (replay for AC-EDIT-019.1,
+    which is property) and TEST-EDIT-046 (golden-image for AC-EDIT-005.1 and INV-EDIT-008, which are property). Also TEST-EDIT-053 is missing from the range the resolution cites (047 to 059); add it or
+    state the gap.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'Behaviours without criteria now have them: err:override.output_unavailable (AC-EDIT-023.4, TEST-EDIT-035); qry:override.layer_list and layer_get (AC-EDIT-016.3, TEST-EDIT-054); Clear
+    pixel mode (AC-EDIT-009.5, TEST-EDIT-050); informational SurfaceStretched (AC-EDIT-013.5, TEST-EDIT-021); disabled pixel layer (AC-EDIT-001.4, TEST-EDIT-002); palette remap of a parked entry (AC-EDIT-010.4,
+    TEST-EDIT-048); MAX_CONFLICTS (AC-EDIT-023.3, TEST-EDIT-035). Method alignment in tests.md: TEST-EDIT-039 now verifies only AC-EDIT-016.2 (integration; INV-EDIT-001 stays with TEST-EDIT-002, property);
+    TEST-EDIT-042 verifies only AC-EDIT-017.1 (integration); TEST-EDIT-043 verifies AC-EDIT-013.6 and AC-EDIT-014.7, two new integration criteria for the worked-example failure branch (requirements-behaviour.md);
+    TEST-EDIT-045 verifies only AC-EDIT-022.1 (replay); TEST-EDIT-046 has method property for AC-EDIT-005.1 and INV-EDIT-008. TEST-EDIT-053 is added (property) so the 047 to 059 range has no gap. AC-EDIT-010.3
+    is verified by TEST-EDIT-047 (static-analysis) and AC-EDIT-021.1 by TEST-EDIT-056 (unit), with AC-EDIT-021.2 on TEST-EDIT-033 (golden-image).'
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-028
+  documents:
+  - editor/non-destructive/requirements-behaviour.md
+  - editor/non-destructive/precedence.md
+  - rigging/_interfaces.md
+  - editor/non-destructive/_interfaces.md
+  description: 'REQ-EDIT-017 says surface entries follow the skinned surface through deformation, and AC-EDIT-017.1 checks the world position of an entry centre. The spec never says in which space tier-2
+    geometry offsets are applied: precedence.md step 2 displaces node.geometry before skinning, but RIG is not asked to skin the displaced geometry, the offset vertices'' skin weights are not stated, and
+    RIG-1 defines only frame deltas. Whether a geometry offset survives a pose change, and whether it is in rest pose, is therefore undefined, although the brief asks for survival through deformation.'
+  severity: medium
+  subsystem: EDIT
+  required_resolution: State that tier-2 geometry offsets are applied to the rest-pose mesh before skinning and that the offset vertices use the skin weights of the rest mesh, or state the alternative.
+    Add an acceptance criterion for a posed mesh with a geometry offset, and record the required RIG behaviour in _interfaces.md.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'ADR-0510 section 3: geometry offsets are rest-pose displacements with the rest-pose skin weights of the same vertex index; AC-EDIT-017.4 added; RIG-2 recorded in _interfaces.md.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-029
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/conflicts-commands.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/requirements-model.md
+  description: 'Several section references do not exist: model.md section 5.1 (PixelEdit says its binding and frame equal ''the anchor''s PixelAnchor (section 5.1)''; section 5 has no 5.1 and no PixelAnchor
+    type); model.md section 5.2 (cited by AC-EDIT-002.2 and by conflicts-commands.md section 2 for canonical equality); model.md section 4.3 (cited by worked-example.md section 2.2); and ''R20'' (reconciliation.md
+    section 8). model.md''s section 4 headings number 4.5 but not 4.1 to 4.4, which are unnumbered type headings.'
+  severity: low
+  subsystem: EDIT
+  required_resolution: 'Replace each dangling reference with the existing heading or type name, define PixelAnchor or remove the name, and number the section 4 headings consistently. Confirm r1: model.md
+    section 4 still has one numbered heading, ''### 4.5 Node addition and removal'', while the other section 4 headings are unnumbered; number all section 4 headings consistently or remove the numbers.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'model.md section 4 has no numbered heading: ''### 4.5 Node addition and removal are not overrides in version 1'' is now unnumbered, and the reference to model.md section 4.5 in _interfaces.md
+    contract issue 5 names the heading. model.md ''### 5.3 Why ids, not positions'' is unnumbered (section 5 has no 5.1 or 5.2). The dangling references are gone: no PixelAnchor type or section 5.1 remains
+    in model.md (PixelEdit carries no anchor copy, ADR-0512 section 3); no model.md section 5.2 or 4.3 is cited; worked-example.md no longer cites 4.3; ''R20'' does not appear in reconciliation.md. requirements-model.md
+    REQ-EDIT-006 cites the Falloff of model.md section 4 instead of section 4.1.'
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-030
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/precedence.md
+  description: 'The same fact is stored twice in several types: PixelEdit carries binding and frame, which must equal the anchor''s Pixel fields (model.md section 4); Conflict carries layer and entry, which
+    equal the entry it names; and OverrideEntry.payload''s SurfaceRegionEdit.rect.part equals the anchor''s part. contracts.md section 17 rule 2 forbids a second representation of a concept. Each duplicate
+    is a state that can disagree, and the spec makes its consistency a rule (INV-EDIT-001, INV-EDIT-003) rather than removing it.'
+  severity: low
+  subsystem: EDIT
+  required_resolution: 'Remove the duplicated fields from the payloads (derive them from the anchor) or justify each duplicate against contracts.md section 17 rule 2, and state the single source. Confirm
+    r1: worked-example.md section 2.2 still constructs SurfaceRect with a part field (SurfaceRect { part: PartId(3), ... }), which model.md section 4 removes; remove it so that the anchor is the single
+    source of the part.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'model.md section 4: PixelEdit has no binding or frame (the anchor EditAnchor::Pixel is the single source) and SurfaceRect has no part (the anchor Surface part is the single source).
+    worked-example.md section 2.2 constructs SurfaceRect without part (rect: SurfaceRect { u0, v0, u1, v1 }). requirements-model.md INV-EDIT-011 no longer requires a rectangle part; the corner equality
+    (rect.u0, rect.v0 equal the anchor u and v) is the only duplicate and is justified in model.md section 4 as the one contracts section 17 rule 2 exception, because composition reads only the payload
+    (precedence.md section 3.2 step 4). Conflict layer and entry are references to the entry, stated in model.md section 7 (not copies of its data).'
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-031
+  documents:
+  - editor/non-destructive/worked-example.md
+  - editor/non-destructive/requirements-model.md
+  - reference-scenarios/
+  description: worked-example.md uses identifiers that are not in canonical text form (prj_ZOO, doc_QUAD, rbd_IDLE_FRONT, ovl_PAINT, and placeholders such as nod_...QUAD_TORSO), but contracts.md section
+    6.1 and data-model/prefixes.md require <prefix>_<26 Crockford characters>. The requirements header says that every requirement traces to 'reference-scenarios ids in worked-example.md', but reference-scenarios/
+    is empty and no SCN identifier for scenario 1 exists, so the reference scenario is not defined where identifiers.md section 2 requires it.
+  severity: low
+  subsystem: EDIT
+  required_resolution: Write the worked example's identifiers in canonical text form, or label them as illustrative names with a mapping. Define the creature synthesis scenario as an SCN identifier with
+    its required fields, and point the requirements header at it.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: worked-example.md section 0 labels its identifiers as illustrative names mapped to the canonical form of data-model/prefixes.md; requirements-model.md header cites the creature-synthesis
+    scenario with SCN-1 recorded as a cross-area need in _interfaces.md.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-032
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/precedence.md
+  - geometry/vectors-transform.md
+  description: TransformDelta.scale allows any component with |c| >= MIN_SCALE and |c| <= SCALE_DELTA_MAX, including negative values, so a delta can mirror geometry. The spec does not say what a mirroring
+    tier-2 transform does to triangle winding, vertex normals or the determinant sign of the node transform, and does not state whether GEO's inverse and normal rules apply. The sign is therefore an undocumented
+    implementation decision.
+  severity: low
+  subsystem: EDIT
+  required_resolution: State whether a negative scale component is allowed in a delta, and if so, which winding and normal rule the geometry applies. Add an acceptance criterion for a mirrored delta.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: model.md section 4 TransformDelta requires each scale component to be positive; section 6.1 MIN_SCALE row with reason scale_not_positive; errors.md TransformIssue gains ScaleNotPositive;
+    AC-EDIT-007.2; ADR-0513 section 3.
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-EDIT-R1-033
+  documents:
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/reconciliation.md
+  - rendering/art-direction/model.md
+  - editor/non-destructive/_interfaces.md
+  description: effective_asset (precedence.md section 3.1) takes an ArtDirectionView and reconcile_document (reconciliation.md section 1) takes one as well, and the type's fields (ramp steps, material ids,
+    band count) are relied on by section 6 and by RampMissing. No file in the spec defines ArtDirectionView, and rendering/art-direction does not name it. The input of both pure functions is therefore an
+    undefined type, and the ART-1 map that cmd:artdir.set_palette must return (_interfaces.md) has no ART or RAS identifier that EDIT can name.
+  severity: medium
+  subsystem: ART
+  required_resolution: Define ArtDirectionView in rendering/art-direction with its fields (ramps and steps, materials, band count, palette), and define the PaletteIndexMap return value of cmd:artdir.set_palette
+    and cmd:palette.sort as a named output. Update EDIT's _interfaces.md to name them.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'ART side: model.md defines type:ArtDirectionView (palette, ramps with steps, band_count, materials to ramp) and the pure function art_direction_view; cmd:artdir.set_palette returns
+    no index map (commands-artdir.md, Index identity; ADR-0427); PaletteIndexMap is therefore not an ART output. The lists of cmd:palette.sort are RAS''s and are not changed here. The EDIT interface update
+    (naming ArtDirectionView as the input of effective_asset and reconcile_document, and the stability rule as the ART-1 answer) is raised as DEF-EDIT-R2-343.'
+  resolved_by: integ-r2-art
+  reviewed_by: confirm-r2-art
+- id: DEF-EDIT-R1-034
+  documents:
+  - editor/non-destructive/precedence.md
+  - editor/non-destructive/model.md
+  - rendering/pipeline.md
+  - rendering/camera.md
+  - raster/palette.md
+  description: precedence.md section 7 makes a pixel entry depend on PaletteMap(sprite of b), which keys the palette to the sprite. In REN, the palette that a render uses belongs to the binding's RenderOutputSpec,
+    identified by a content hash (rendering/pipeline.md line 106), and an Indexed render uses that palette, not the sprite's. The colour mode that decides the payload type is likewise RenderOutputSpec.colour
+    in REN and the sprite's mode in model.md section 4. Two owners disagree on which object owns the palette and colour mode of a pixel edit, so the dependency and the palette remap of AC-EDIT-010.2 can
+    target the wrong palette.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Choose the owner of the pixel colour mode and palette for an edit (the binding's RenderOutputSpec, which REN defines, or the sprite) and make model.md, precedence.md section 7 and
+    the Dependency enum use it. Record the chosen source in _interfaces.md.
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'Palette ownership decided: the palette and colour mode of a pixel edit are the bound sprite''s (ASE and RAS), not the render output''s. model.md section 9.1 and precedence.md section
+    7.1 no longer depend on a palette map (PaletteMap dependency removed); ADR-0512 section 4 and the palette-ownership sentence of ADR-0512 section 1 state the choice; REN-5 in _interfaces.md requires
+    that the binding''s RenderOutputSpec name the sprite palette for pixel entries.'
+  resolved_by: fix-r1-edit
+  reviewed_by: confirm-r1-edit
+- id: DEF-REN-R1-201
+  documents:
+  - rendering/pipeline.md
+  - rendering/camera.md
+  - editor/non-destructive/_interfaces.md
+  - editor/non-destructive/bake.md
+  description: EDIT requires REN to render (binding, frame) with tiers 0 to 3 applied (_interfaces.md, REN row), to provide RenderBinding::detached_frames (REN-1), and to include override_hash(binding)
+    in the render request hash (REN-2). rendering/pipeline.md and rendering/camera.md never mention EDIT, EffectiveAsset, surface maps, frame deltas, overrides or detached frames. RenderBinding (camera.md
+    lines 135-143) has no detached_frames field. Without these, the canonical render cannot consume the EDIT tiers, bake.raster_detach has no defined render path, and the derived cache cannot be invalidated
+    by an override change.
+  severity: high
+  subsystem: REN
+  required_resolution: 'Add to REN a section that consumes EffectiveAsset for tiers 0 to 3 (with the RenderSource rule for each source kind), add detached_frames to RenderBinding with its rule that a detached
+    frame is not procedural, and add override_hash to the RenderRequest hash. Record the three REN items in EDIT''s _interfaces.md as satisfied by identifier. Confirm r1: rendering/pipeline.md and rendering/camera.md
+    contain no section consuming the EDIT tiers, no detached_frames field on RenderBinding and no override_hash in the render request hash; camera.md line 147 still says override layers are not touched
+    by a binding. The resolution cites palette-ownership text that does not address these items. Add the REN section and the three items, and record them as satisfied in editor/non-destructive/_interfaces.md.
+    [R2 confirm: Still missing: (1) the record that the three REN items are satisfied is not in editor/non-destructive/_interfaces.md; rows REN-1, REN-2 and REN-3 (lines 27 to 29) still read as cross-area
+    needs. Record each as satisfied by identifier there (REN-1: camera.md section 5 detached_frames; REN-2: pipeline.md RenderRequest.overrides and composition.md section 2.5; REN-3: the view_hash and ViewState
+    fields). (2) REN-3 is claimed in rendering/_interfaces.md (line 90) to be answered by ViewState and view_hash fields, but no REN document defines ViewState, view_hash, frame_count or the view fields
+    of the EDIT view identity; add them to the REN section or to camera.md. The composition.md tier 2 to 4 section, the detached_frames field and the override hash are confirmed.] [R3: Reopened: the REN
+    side is confirmed (camera.md sections 5 and 5.3, pipeline.md section 2 RenderRequest.overrides, composition.md sections 2.1 to 2.5). Still missing: editor/non-destructive/_interfaces.md rows REN-1,
+    REN-2 and REN-3 still read as cross-area needs, and their record is deferred to DEF-EDIT-R3-260, which is open. Close this entry once EDIT records the three items as satisfied by identifier.]'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'REN side confirmed and unchanged in round 4: rendering/camera.md section 5 (RenderBinding.detached_frames, REN-1), section 5.3 (view identity inputs and the ViewState fields REN
+    supplies: view_width, view_height, frame_count, REN-3), rendering/pipeline.md section 2 (RenderRequest.overrides = override_hash, REN-2; RenderRequest.effective = EffectiveAsset.hash), rendering/composition.md
+    sections 2.1 to 2.5 (tiers 2 to 4, shaded_band, override hash). The record that REN-1 to REN-3 are satisfied is EDIT''s file editor/non-destructive/_interfaces.md, which REN cannot write; it stays open
+    as DEF-EDIT-R3-260.'
+  resolved_by: conv-r4-ren
+  reviewed_by: confirm-r4-ren
+- id: DEF-ARCH-R1-201
+  documents:
+  - architecture/transition.md
+  - architecture/runtime.md
+  - decisions/ADR-0503.md
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/_interfaces.md
+  description: EDIT's reconciliation (reconciliation.md section 1, ADR-0503, _interfaces.md ARCH-1) must run as a post-transition step inside the same transition as the command that changed its inputs,
+    and DryRun must return its outcome. architecture/transition.md defines no post-transition step, no list of steps that run after each Execute transition, and no rule for which documents are passed. ARCH
+    has not defined the hook that EDIT names as ARCH-1, so the place where reconciliation runs, and its replay order relative to other steps, is undefined.
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Define in transition.md a post-transition hook: its signature, the list of owners that register steps, the order of steps, whether it runs for DryRun, and how replay reproduces it.
+    Name the EDIT step by identifier and record the link in EDIT''s _interfaces.md ARCH-1. Confirm r1: architecture/transition.md section 2.3 (Finalisation) lists only the wake and job-record steps; it
+    defines no post-transition hook, no step registration, no order and no DryRun rule for EDIT reconciliation. The resolution cites palette-ownership text that does not address the hook. Define the hook
+    in transition.md and name it in editor/non-destructive/_interfaces.md ARCH-1.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'architecture/transition.md §2.5 is the post-transition hook: POST_TRANSITION_STEPS registry (ADR-0127), owners register steps, order by name, run once after dispatch and before the
+    bookkeeping of step 6, run in DryRun and Execute alike, replay by INV-ARCH-010. The EDIT step is named edit.reconcile in §2.5. Naming the hook in editor/non-destructive/_interfaces.md ARCH-1 is raised
+    as DEF-EDIT-R3-120.'
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ASE-R1-705
+  documents:
+  - editor/pixel-editor/index.md
+  - editor/non-destructive/_interfaces.md
+  - editor/non-destructive/overrides-commands.md
+  description: EDIT's cross-area need ASE-2 requires the ASE draw and tool commands to accept DrawTarget::Override { layer, binding, frame }. editor/pixel-editor/index.md lists DrawTarget among its data structures,
+    but no file in editor/pixel-editor defines an enum DrawTarget, so the Override variant has no definition. The pixel-editor path of cmd:override.pixel_paint (overrides-commands.md section 2, Surfaces) therefore
+    depends on a type that ASE does not specify.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Define DrawTarget with its variants, including Override { layer, binding, frame } naming the EDIT ids, and state which ASE draw commands accept it and how they translate it into
+    override.pixel_paint. Confirm r1: no file in editor/pixel-editor defines DrawTarget or its Override variant; DrawTarget appears only in editor/pixel-editor/index.md line 64 and in editor/pixel-editor/_interfaces.md.
+    The resolution cites palette-ownership text that does not address it. Define DrawTarget with Override { layer, binding, frame } and state which draw commands accept it.'
+  raised_by: review-r1-edit
+  status: resolved
+  resolution_evidence: 'editor/pixel-editor/tools/stroke-model.md section 2: enum DrawTarget { Cel(CelTarget), Override { layer: Id<OverrideLayer>, binding: Id<RenderBinding>, frame: u32 } } and type:CelTarget
+    (the former struct). Section 4.2 (new) gives the translation: gates of cmd:override.pixel_paint, view-raster canvas, source snapshot, and one override.pixel_paint with PixelPatch { pixels, coverage,
+    mode: PixelMode::Replace } in the same transaction. Commands accepting it: cmd:draw.stroke and qry:draw.preview (stroke-model.md section 5), cmd:draw.fill and cmd:draw.gradient (tools/fill-gradient-effects.md),
+    with their EDIT codes written out; errors.md section 1.5 lists the EDIT codes. AC-ASE-040.4 and TEST-ASE-074 (stroke-model.md) check the translation. editor/pixel-editor/_interfaces.md Consumes (EDIT row)
+    and Provides (EDIT row) record the cross-area need. Part B''s ADR-0473 (Cels(Vec<DrawTarget>)) must move to CelTarget; that edit is part B''s and is recorded in _interfaces.md.'
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a

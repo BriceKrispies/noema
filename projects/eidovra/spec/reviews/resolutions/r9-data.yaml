@@ -1,0 +1,10 @@
+- id: DEF-RAS-R7-204
+  status: resolved
+  resolution_evidence: 'data-model/prefixes.md section 1 row pal is LibraryPalette (owner RAS) and is the only palette row; Palette is stated to be a value with no id and no prefix. data-model/project-document.md type:Libraries keys palettes by Id<LibraryPalette>. Same change as DEF-DATA-R7-204 (resolved in r8-data.yaml), re-filed under this id as the R8 note requires. RAS restates the prefix in raster/palette.md section 6 and raster/_interfaces.md in its own files.'
+  resolved_by: conv-r9-data
+  reviewed_by: confirm-r9-data
+- id: DEF-DATA-R8-585
+  status: resolved
+  resolution_evidence: 'data-model/references.md: new rows R38 (ExportSources.sprites, Sprite), R39 (clips, Clip), R40 (generators, GeneratorInstance), R41 (scatters, ScatterRule), each scope project, deletion Reject, duplication Keep, import Keep and must resolve in the destination project (ADR-0778); list of rows declared by other areas and import rule 5 extended to R38 to R41; new paragraph "Export profile source lists" confirming that the outgoing derivation of ADR-0220 is unchanged because a profile is not document content.'
+  resolved_by: conv-r9-data
+  reviewed_by: confirm-r9-data

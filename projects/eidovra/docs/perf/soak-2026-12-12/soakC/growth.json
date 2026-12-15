@@ -1,0 +1,231 @@
+{
+  "windows": 18,
+  "frames": 540,
+  "wall_s": 18.839,
+  "phases_ms": {
+    "total.p50": {
+      "slope_per_1000_frames": 23.679153766769875,
+      "first_quarter": 25.653,
+      "last_quarter": 36.536,
+      "ratio": 1.4242388804428334
+    },
+    "total.p95": {
+      "slope_per_1000_frames": 42.24595803233574,
+      "first_quarter": 30.009,
+      "last_quarter": 52.946,
+      "ratio": 1.7643373654570296
+    },
+    "total.p99": {
+      "slope_per_1000_frames": 14.186584107327139,
+      "first_quarter": 43.94,
+      "last_quarter": 55.502,
+      "ratio": 1.2631315430132
+    },
+    "interval.p50": {
+      "slope_per_1000_frames": 23.74809081527348,
+      "first_quarter": 25.683,
+      "last_quarter": 36.5875,
+      "ratio": 1.4245804617840594
+    },
+    "interval.p95": {
+      "slope_per_1000_frames": 36.188854489164086,
+      "first_quarter": 32.59025,
+      "last_quarter": 52.873999999999995,
+      "ratio": 1.6223870636156519
+    },
+    "interval.p99": {
+      "slope_per_1000_frames": 12.308221534227721,
+      "first_quarter": 43.96475,
+      "last_quarter": 54.28375,
+      "ratio": 1.2347107625995826
+    },
+    "view.p50": {
+      "slope_per_1000_frames": 23.21809425524596,
+      "first_quarter": 25.1545,
+      "last_quarter": 35.852000000000004,
+      "ratio": 1.4252718201514643
+    },
+    "view.p95": {
+      "slope_per_1000_frames": 44.55875472996217,
+      "first_quarter": 28.17375,
+      "last_quarter": 51.964999999999996,
+      "ratio": 1.8444474022804915
+    },
+    "view.p99": {
+      "slope_per_1000_frames": 44.29676642586859,
+      "first_quarter": 30.07075,
+      "last_quarter": 54.513999999999996,
+      "ratio": 1.8128580098600797
+    },
+    "draw.p50": {
+      "slope_per_1000_frames": 0.10935672514619885,
+      "first_quarter": 0.28975,
+      "last_quarter": 0.3385,
+      "ratio": 1.1682484900776533
+    },
+    "draw.p95": {
+      "slope_per_1000_frames": -0.3204334365325078,
+      "first_quarter": 0.63775,
+      "last_quarter": 0.55325,
+      "ratio": 0.8675029400235201
+    },
+    "draw.p99": {
+      "slope_per_1000_frames": -2.388992088063296,
+      "first_quarter": 1.6547500000000002,
+      "last_quarter": 0.6535,
+      "ratio": 0.3949237044870826
+    },
+    "step.p50": {
+      "slope_per_1000_frames": 0.0,
+      "first_quarter": 0.0,
+      "last_quarter": 0.0,
+      "ratio": null
+    },
+    "step.p95": {
+      "slope_per_1000_frames": 0.40165118679050554,
+      "first_quarter": 0.8542500000000001,
+      "last_quarter": 1.072,
+      "ratio": 1.2549019607843137
+    },
+    "step.p99": {
+      "slope_per_1000_frames": -40.106054351565184,
+      "first_quarter": 19.349,
+      "last_quarter": 1.18575,
+      "ratio": 0.06128223680810378
+    },
+    "dispatch.p50": {
+      "slope_per_1000_frames": 0.0,
+      "first_quarter": 0.0,
+      "last_quarter": 0.0,
+      "ratio": null
+    },
+    "dispatch.p95": {
+      "slope_per_1000_frames": 0.40227038183694525,
+      "first_quarter": 0.85625,
+      "last_quarter": 1.0745,
+      "ratio": 1.2548905109489052
+    },
+    "dispatch.p99": {
+      "slope_per_1000_frames": -40.106776745786036,
+      "first_quarter": 19.35175,
+      "last_quarter": 1.1885000000000001,
+      "ratio": 0.061415634244964934
+    },
+    "advance.p50": {
+      "slope_per_1000_frames": 0.0,
+      "first_quarter": 0.0,
+      "last_quarter": 0.0,
+      "ratio": null
+    },
+    "advance.p95": {
+      "slope_per_1000_frames": 0.0009631922944616443,
+      "first_quarter": 0.0005,
+      "last_quarter": 0.001,
+      "ratio": 2.0
+    },
+    "advance.p99": {
+      "slope_per_1000_frames": 7.956534690869429e-21,
+      "first_quarter": 0.001,
+      "last_quarter": 0.001,
+      "ratio": 1.0
+    },
+    "validate.p50": {
+      "slope_per_1000_frames": 0.0020983832129342983,
+      "first_quarter": 0.02325,
+      "last_quarter": 0.02425,
+      "ratio": 1.043010752688172
+    },
+    "validate.p95": {
+      "slope_per_1000_frames": -0.006329549363605089,
+      "first_quarter": 0.03725,
+      "last_quarter": 0.03975,
+      "ratio": 1.0671140939597317
+    },
+    "validate.p99": {
+      "slope_per_1000_frames": 0.011867905056759548,
+      "first_quarter": 0.04125,
+      "last_quarter": 0.0495,
+      "ratio": 1.2
+    }
+  },
+  "per_frame": {
+    "steps": {
+      "slope_per_1000_frames": 0.03319573443412453,
+      "first_quarter": 0.23324999999999999,
+      "last_quarter": 0.25,
+      "ratio": 1.0718113612004287
+    },
+    "nodes": {
+      "slope_per_1000_frames": 129.0264877880977,
+      "first_quarter": 183.55,
+      "last_quarter": 243.0,
+      "ratio": 1.3238899482429856
+    },
+    "canvas_px": {
+      "slope_per_1000_frames": 308.500171998624,
+      "first_quarter": 113.075,
+      "last_quarter": 256.0,
+      "ratio": 2.263984081361928
+    },
+    "allocs": {
+      "slope_per_1000_frames": 225896.98314413484,
+      "first_quarter": 273542.225,
+      "last_quarter": 378249.37500000006,
+      "ratio": 1.3827824022415556
+    }
+  },
+  "sizes_that_grow": {
+    "host_transcript_lines": {
+      "slope_per_1000_frames": 250.94599243206056,
+      "first_quarter": 16.5,
+      "last_quarter": 122.0,
+      "ratio": 7.393939393939394,
+      "first": 5,
+      "mid": 73,
+      "last": 133,
+      "second_half_growth": 60
+    },
+    "host_transcript_bytes": {
+      "slope_per_1000_frames": 4353.388372893017,
+      "first_quarter": 392.0,
+      "last_quarter": 2224.0,
+      "ratio": 5.673469387755102,
+      "first": 121,
+      "mid": 1391,
+      "last": 2411,
+      "second_half_growth": 1020
+    },
+    "session_trace_frames": {
+      "slope_per_1000_frames": 1000.0,
+      "first_quarter": 75.0,
+      "last_quarter": 495.0,
+      "ratio": 6.6,
+      "first": 30,
+      "mid": 300,
+      "last": 540,
+      "second_half_growth": 240
+    },
+    "session_trace_inputs": {
+      "slope_per_1000_frames": 748.469212246302,
+      "first_quarter": 52.75,
+      "last_quarter": 367.0,
+      "ratio": 6.957345971563981,
+      "first": 20,
+      "mid": 221,
+      "last": 401,
+      "second_half_growth": 180
+    }
+  },
+  "heap_live": {
+    "slope_per_1000_frames": 155561.4035087719,
+    "first_quarter": 796922.25,
+    "last_quarter": 865854.5,
+    "ratio": 1.086498086858536
+  },
+  "private_bytes_over_seconds": {
+    "slope_per_1000_frames": 31572474.560785,
+    "first_quarter": 4017720.888888889,
+    "last_quarter": 4481024.0,
+    "ratio": 1.115314907113729
+  }
+}

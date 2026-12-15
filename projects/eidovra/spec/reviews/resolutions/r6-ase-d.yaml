@@ -1,0 +1,20 @@
+- id: DEF-ASE-R2-936
+  status: resolved
+  resolution_evidence: "decisions/ADR-0483.md Decision and Consequences amended to the literal R6.4 rule (zero stored as 1 ms with FrameDurationRaised, header speed never used); formats/ase-chunks.md section 4.1 rule 11, formats/types.md section 6, REQ-ASE-614 and AC-ASE-614.1 already agree"
+  resolved_by: conv-r6-ase-d
+  reviewed_by: confirm-r6-ase-d
+- id: DEF-ASE-R4-495
+  status: resolved
+  resolution_evidence: "decisions/ADR-0483.md Decision and Consequences amended in place (no free ASE-range number for a superseding ADR); consistent with formats/ase-chunks.md rule 11 and AC-ASE-614.1"
+  resolved_by: conv-r6-ase-d
+  reviewed_by: confirm-r6-ase-d
+- id: DEF-ASE-R4-870
+  status: resolved
+  resolution_evidence: "shortcuts/index.md section 5: rows of cmd:tool.set_symmetry and cmd:tool.set_tiled_mode repaired (one well-formed row each); table has 135 distinct cmd rows = 125 editor/pixel-editor commands + 10 others, matching the 125/135 statements and AC-ASE-701.1; keys 1 to 6, hold-zoom, cmd:sprite.reopen_closed and cmd:clipboard.new_sprite_from_selection rows present; parity/part-d-preferences.md carries files.closed_retention_min and files.recent_limit 0..=16 default 16"
+  resolved_by: conv-r6-ase-d
+  reviewed_by: confirm-r6-ase-d
+- id: DEF-ASE-R5-825
+  status: resolved
+  resolution_evidence: "shortcuts/index.md section 2.1 adds the optional DragValueSetup field of a Hold binding (direction Up/Down/Left/Right, points_per_unit 4 to 200, defaults Up and 24 for zoom, err:prefs.value_out_of_range); formats/ase-chunks.md section 3 key eidovra.colour_profile.gamma states Float = q / 65536 and read back round_half_even(value * 65536) of 0x2007, citing REQ-ASE-815"
+  resolved_by: conv-r6-ase-d
+  reviewed_by: confirm-r6-ase-d

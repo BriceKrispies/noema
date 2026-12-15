@@ -1,0 +1,82 @@
+# Round-4 convergence resolutions for area MCP and AUTO (author conv-r4-mcp).
+# Only conv-r4-mcp writes this file. reviewed_by stays empty until a different reviewer confirms.
+
+- id: DEF-ARCH-R2-101
+  status: resolved
+  resolution_evidence: "Types type:AgentCommand, type:AgentQuery, type:AgentQueryResult and type:AgentSession are heading definitions in spec/mcp/agent-sessions.md (sections 9 and 10), placed in core crate eidovra-agent (ADR-0107). Reopened part: the Audit variant is removed from AgentQueryResult in spec/mcp/agent-sessions.md section 9. AuditPage is host state, not a core crate, and is the host-answered result of qry:agent.audit in the host result envelope (agent-sessions.md sections 6.1, 9 and 10). spec/mcp/_interfaces.md Provides table: AuditPage, AuditEntry and AuditOutcome moved to a host row; AgentCommand, AgentQuery, AgentQueryResult, AgentSession and OpenOrClosed listed as core."
+  resolved_by: conv-r4-mcp
+  reviewed_by: confirm-r4-mcp
+
+- id: DEF-AUTO-R2-790
+  status: open
+  resolution_evidence: "spec/automation/cli.md section 2 (credential rule: Human base rights minus every host.* capability, no profile, cli-unauthenticated without credential), section 4.6 (profile sentence replaced; new option --include-unaccepted, default off, honoured for the cli actor because export.unaccepted is a Human base right), section 9 (credential and base rights), header (ADR-0816 amendment). spec/automation/sdk.md section 2 (in-process sdk actor with base rights and no credential; remote client is an agent session under ADR-0817, which supersedes the SdkRun clause of ADR-0816 point 4 for remote transports; no profile). spec/automation/_interfaces.md SEC row and CI-AUTO-04 (profile names removed). Profile withdrawal is recorded in spec/decisions/ADR-0816.md point 2 and spec/decisions/ADR-1017.md item 5, and the new ADR is spec/decisions/ADR-0817.md."
+  resolved_by: conv-r4-mcp
+  reviewed_by: ""
+  confirm_note: "Still open: automation/_interfaces.md CI-AUTO-04 still says the host.user right is the one that pair-host uses and cites cli.md section 4.5, which has had no pair-host row since ADR-0816 point 3. Remove that statement so that no AUTO document names pair-host."
+
+- id: DEF-AUTO-R3-100
+  status: resolved
+  resolution_evidence: "spec/automation/sdk.md section 2 and header: the Streamable HTTP transport is kept; the SDK names no HTTP crate; it is built only after PLAT pins one HTTP client crate and ARCH allows it by ADR; until then the stdio child process of eidovra-headless mcp --stdio is the only remote transport. Decision recorded in spec/decisions/ADR-0817.md point 2. Interfaces: spec/automation/_interfaces.md Consumes rows for PLAT and ARCH. The PLAT pin and the crate-graph row are raised as DEF-PLAT-R4-600 and DEF-ARCH-R4-601 below."
+  resolved_by: conv-r4-mcp
+  reviewed_by: confirm-r4-mcp
+
+- id: DEF-MCP-R2-130
+  status: resolved
+  resolution_evidence: "spec/mcp/generic-tools.md section 12 composition now names ExportMeta.acceptance with value Accepted on the asset root node (spec/export/compile-pipeline.md section 4.1, acceptance gate step 2a) in place of the undefined export_metadata.accepted flag. spec/mcp/worked-session.md names asset_set_export_metadata with export_meta.acceptance = Accepted, which is the DATA payload of cmd:asset.set_export_metadata (spec/data-model/commands-asset.md)."
+  resolved_by: conv-r4-mcp
+  reviewed_by: confirm-r4-mcp
+
+- id: DEF-AUTO-R3-542
+  status: open
+  resolution_evidence: "spec/automation/headless.md header and section 2: new Trust class paragraph (every subcommand other than mcp runs as actor cli with Human trust and the ccr_ credential, ADR-0816; no headless subcommand runs with Host trust; mcp subcommands start the MCP host process whose host actor is Host, agent-sessions.md section 1) and new Autosave paragraph (CLI surface eidovra-headless autosave run <project>; needs host.clock; cli refused with err:permission.denied before the store is touched, exit 6). spec/automation/cli.md section 4.5 autosave row now reads autosave run <project>. Rejected part: the Host trust class proposed by the deficiency, because ADR-0816 point 1 and capabilities.md section 3.2 give no host.* capability to a cli run."
+  resolved_by: conv-r4-mcp
+  reviewed_by: ""
+  confirm_note: "Still open: persistence/commands-history-revision-branch.md cmd:autosave.run (line 312) says the headless host issues eidovra-headless autosave run under Host trust when its own timer fires, which contradicts headless.md section 2 (no headless run autosaves). ADR-0816 point 3 names autosave flush as the headless form of autosave.run, while cli.md section 4.5 names autosave run and has no flush row. Align PER, ADR-0816, cli.md and headless.md on one surface and one trust class."
+
+- id: DEF-MCP-R3-876
+  status: resolved
+  resolution_evidence: "spec/mcp/worked-session.md: new status and precedence banner (illustrative sketch; spec/reference-scenarios/SCN-05-autonomous-mcp.md governs) and a mapping table from each undefined name to its defined counterpart: cmd:ik.chain_update, cmd:material.pattern_update (PatternSpec), cmd:generator.instance_set_params, qry:asset.get, qry:rig.evaluate, qry:validate.asset, IkReport.reached, and the RuntimePackage erf.json of spec/export/runtime-format.md section 1 in place of creatures/creature-01.glb."
+  resolved_by: conv-r4-mcp
+  reviewed_by: confirm-r4-mcp
+
+- id: DEF-AUTO-R3-584
+  status: resolved
+  resolution_evidence: "spec/automation/cli.md section 9 cites AC-SEC-015.5 (spec/security/filesystem-scope.md, under REQ-SEC-015) as the SEC side of the CLI exception for export and render --out, names AC-AUTO-011.3 as the AUTO side, and drops the needs-amendment wording."
+  resolved_by: conv-r4-mcp
+  reviewed_by: confirm-r4-mcp
+
+- id: DEF-PLAT-R4-600
+  documents: [platforms/technology-baseline.md, automation/sdk.md]
+  description: "The SDK Streamable HTTP transport (automation/sdk.md section 2) needs one HTTP client crate. Section 2.2 of the technology baseline pins none, so the transport cannot be built and the stdio child process is the only remote transport."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "Pin one HTTP client crate in platforms/technology-baseline.md section 2.2 with its exact version, licence, the class of client needed (HTTP/1.1 over loopback, no TLS requirement, sync or async stated), and its verified facts, or state that no HTTP client is pinned and that the SDK stays stdio-only (ADR-0817 point 2)."
+  raised_by: conv-r4-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R4-601
+  documents: [architecture/crate-graph.md, automation/sdk.md]
+  description: "crate-graph section 4 says the Streamable HTTP transport of eidovra-sdk stays unimplemented until AUTO and PLAT decide. AUTO has decided (ADR-0817 point 2), so the crate-graph text and the allowed-crate table must name the condition and, once PLAT pins a client, allow that crate for eidovra-sdk."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "When PLAT pins the client (DEF-PLAT-R4-600), add the crate-graph section 4 row for it by ADR and list it for eidovra-sdk. Until then replace the sentence about AUTO and PLAT deciding with the ADR-0817 condition, citing spec/decisions/ADR-0817.md point 2."
+  raised_by: conv-r4-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SEC-R4-602
+  documents: [security/capabilities.md, automation/sdk.md, decisions/ADR-0816.md]
+  description: "A remote SDK client is an agent session under ADR-0817 and MCP REQ-MCP-042. security/capabilities.md still defines ConnectionKind::SdkRun as an SDK run presenting the CLI credential with Human trust, and ADR-0816 point 4 maps a connected client to SdkRun. Both contradict sdk.md section 2 for remote transports."
+  severity: medium
+  subsystem: SEC
+  required_resolution: "Remove SdkRun from ConnectionKind, or restrict it to the in-process SDK client that holds no connection, and state that a remote SDK call is authorized by the grants of its agent session (agent-sessions.md section 4). Record the change against ADR-0816 point 4, which ADR-0817 supersedes for remote transports."
+  raised_by: conv-r4-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

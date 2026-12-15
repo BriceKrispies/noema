@@ -1,0 +1,22 @@
+- id: DEF-GEO-R7-188
+  status: open
+  resolution_evidence: "geometry/mesh3.md: REQ-GEO-030 statement (payload positions refused at construction, AC-GEO-030.3); Error behaviour paragraph (construction runs the finiteness check first, then the coordinate limit; V1 non-finite reports concern meshes held in memory); Algorithm: validation step V1 (one issue per vertex, non_finite_value excludes parameter_out_of_range for the same vertex, the algorithm stops after V1 when any non_finite_value is reported, stop fields stated); AC-GEO-037.2 (second case positions[2] = (NaN, 1e7, 0) gives the same single-entry report). New AC-GEO-030.3 in mesh3.md. geometry/tests.md: TEST-GEO-030 Verifies AC-GEO-030.3 with its method; TEST-GEO-037 method covers the mixed case."
+  resolved_by: conv-r8-geo
+  reviewed_by: ""
+  confirm_note: "Reopened: the fix defines a NaN-holding Mesh3 in memory (AC-GEO-037.2, and mesh3.md Error behaviour: V1 reports 'concern meshes held in memory that were not built from a payload'), but contracts.md section 10.4 forbids NaN and infinity in domain state, and Mesh3 is domain state. The spec does not say how such a mesh can exist, so AC-GEO-037.2 tests a state the binding contract excludes. Still missing: either state that V1's non-finite branch is a defensive check for input that never reaches a stored Mesh3 (and that AC-GEO-037.2 is a direct call on the raw position array, not on a Mesh3 value), or narrow it to the rule the contract already gives. The V1 stop rule itself is concrete and consistent."
+- id: DEF-GEO-R7-895
+  status: resolved
+  resolution_evidence: "geometry/commands.md: new REQ-GEO-087 (triangle pass of CheckMesh visits each triangle once, counter visits incremented per triangle, a step visits at most JOB_STEP_BUDGET_UNITS triangles and reports them as units, ceil(T / JOB_STEP_BUDGET_UNITS) unit steps, T units in total) with AC-GEO-087.1 (WL-GEO-CHK: V = 1 048 576, T = 2 093 058, two unit steps of 1 048 576 and 1 044 482) and AC-GEO-087.2 (100 seeded meshes, job equals check_mesh, summed units and counter equal T); section 5 type TriangleVisitor (Rust counter with visit) and the Counted work bullet, which names the vertex-indexed phases as uncounted and Command, Triangulate and BuildBvh as having no counted unit in GEO. geometry/tests.md: TEST-GEO-087. geometry/index.md: commands row lists TriangleVisitor and REQ-GEO-087. The uncounted vertex phases and the three other forms are raised as DEF-PERF-R8-390."
+  resolved_by: conv-r8-geo
+  reviewed_by: confirm-r8-geo
+- id: DEF-PERF-R8-390
+  documents: [performance/techniques-incremental.md, geometry/commands.md]
+  description: "ADR-1082 fixes the counted unit of Geometry as one triangle visited by the CheckMesh pass. GEO now counts triangles only (REQ-GEO-087). The vertex-indexed phases of CheckMesh (V0, V1, F, R, C and Sort) and the other GeometryJob forms (Command, Triangulate and BuildBvh) report no counted unit, so AC-PERF-045.1 cannot bound their steps by JOB_STEP_BUDGET_UNITS."
+  severity: medium
+  subsystem: PERF
+  required_resolution: "PERF decides whether the vertex-indexed phases of CheckMesh and the three other GeometryJob forms are counted under Geometry, by an amendment of ADR-1082 or a new decision, and states the unit and reference input of each. GEO then adds the counters for the forms PERF names, under REQ-GEO-087 or a successor."
+  raised_by: conv-r8-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

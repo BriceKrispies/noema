@@ -1,0 +1,1070 @@
+{
+ "name": "wg-6699-e2",
+ "task": "WG-6699",
+ "description": "cmd:/qry: sections of data-model, persistence, architecture, security, mcp, export, frontend.",
+ "decision_tables": [
+  "cmd:app.quit",
+  "cmd:app.tick",
+  "cmd:app.timer_set",
+  "cmd:app.timer_clear",
+  "cmd:txn.apply",
+  "cmd:diag.record",
+  "cmd:diag.set_level",
+  "cmd:diag.clear",
+  "qry:diag.records",
+  "cmd:effect.result",
+  "cmd:job.cancel",
+  "cmd:job.progress",
+  "qry:app.status",
+  "qry:job.get",
+  "qry:job.list",
+  "cmd:asset.create",
+  "cmd:asset.delete",
+  "cmd:asset.duplicate",
+  "cmd:asset.rename",
+  "cmd:asset.set_export_metadata",
+  "cmd:component.add",
+  "cmd:component.remove",
+  "cmd:component.set",
+  "cmd:node.create",
+  "cmd:node.delete",
+  "cmd:node.reparent",
+  "cmd:node.reorder",
+  "cmd:node.rename",
+  "cmd:node.set_transform",
+  "cmd:node.set_semantic_tags",
+  "qry:asset.list",
+  "qry:asset.get",
+  "qry:node.get",
+  "qry:node.world_transforms",
+  "qry:component.get",
+  "qry:validate.asset",
+  "qry:validate.document",
+  "qry:validate.project",
+  "cmd:export.profile_create",
+  "cmd:export.profile_update",
+  "cmd:export.profile_delete",
+  "cmd:export.compile",
+  "cmd:export.write",
+  "qry:export.profile_list",
+  "qry:export.profile_get",
+  "qry:export.package",
+  "qry:export.validate_package",
+  "cmd:ui.palette_open",
+  "cmd:ui.palette_close",
+  "cmd:ui.modal_open",
+  "cmd:ui.modal_close",
+  "cmd:ui.notify_post",
+  "cmd:ui.notify_dismiss",
+  "cmd:ui.focus_set",
+  "cmd:ui.fullscreen_set",
+  "cmd:ui.rail_overlay_set",
+  "cmd:ui.open_external",
+  "cmd:workspace.activate",
+  "cmd:workspace.save_preset",
+  "cmd:workspace.delete_preset",
+  "cmd:workspace.reset_layout",
+  "cmd:workspace.dock_move",
+  "cmd:workspace.group_move",
+  "cmd:workspace.resize_split",
+  "cmd:workspace.select_tab",
+  "cmd:workspace.export",
+  "cmd:workspace.import",
+  "cmd:panel.open",
+  "cmd:panel.close",
+  "cmd:panel.set_collapsed",
+  "cmd:prefs.set",
+  "cmd:prefs.reset",
+  "cmd:prefs.keymap_bind",
+  "cmd:prefs.recent_add",
+  "cmd:prefs.recent_clear",
+  "qry:ui.palette_search",
+  "qry:ui.menu_state",
+  "qry:ui.menu_context",
+  "qry:ui.status_bar",
+  "qry:ui.notifications",
+  "qry:ui.modal",
+  "qry:ui.canvas_cursor",
+  "qry:ui.keymap",
+  "qry:workspace.list",
+  "qry:workspace.current",
+  "qry:workspace.get",
+  "qry:panel.list",
+  "qry:prefs.get",
+  "cmd:ui.export_pick_destination",
+  "cmd:ui.export_cancel",
+  "cmd:ui.sampler_pause",
+  "cmd:selection.set",
+  "cmd:selection.clear",
+  "cmd:selection.prune",
+  "cmd:selection.set_primary",
+  "qry:selection.get",
+  "cmd:selection.select_all",
+  "cmd:selection.remove_missing",
+  "qry:selection.contains",
+  "cmd:viewport.bind",
+  "cmd:viewport.set_view",
+  "cmd:viewport.set_zoom",
+  "cmd:viewport.pan",
+  "cmd:viewport.fit",
+  "cmd:viewport.set_overlays",
+  "cmd:viewport.set_overlay",
+  "cmd:viewport.set_inspect",
+  "cmd:viewport.isolate",
+  "cmd:viewport.set_pixel_probe",
+  "cmd:viewport.set_perspective",
+  "cmd:viewport.reset_perspective",
+  "cmd:viewport.set_gizmo",
+  "cmd:viewport.sync_set",
+  "cmd:viewport.compare_set",
+  "qry:viewport.get",
+  "qry:viewport.hit_test",
+  "qry:viewport.pixel_at",
+  "cmd:agent.open",
+  "cmd:agent.close",
+  "qry:agent.session",
+  "qry:agent.sessions",
+  "qry:agent.audit",
+  "qry:agent.bridge",
+  "cmd:agent.pair_browser",
+  "cmd:agent.unpair_browser",
+  "cmd:autosave.probe",
+  "qry:autosave.recoverable",
+  "cmd:autosave.recover",
+  "cmd:document.activate",
+  "cmd:document.revert",
+  "cmd:history.undo",
+  "cmd:history.redo",
+  "cmd:history.goto",
+  "cmd:history.configure",
+  "cmd:revision.checkpoint",
+  "cmd:revision.checkpoint_delete",
+  "cmd:revision.load",
+  "cmd:revision.revert",
+  "cmd:revision.compare",
+  "cmd:branch.create",
+  "cmd:branch.checkout",
+  "cmd:branch.load",
+  "cmd:branch.load_history",
+  "cmd:branch.unload",
+  "cmd:branch.fast_forward",
+  "cmd:branch.merge",
+  "cmd:branch.delete",
+  "cmd:autosave.configure",
+  "cmd:autosave.run",
+  "cmd:autosave.flush",
+  "qry:project.list",
+  "qry:project.get",
+  "qry:document.list",
+  "qry:document.head",
+  "qry:history.list",
+  "qry:revision.get",
+  "qry:revision.list",
+  "qry:revision.checkpoints",
+  "qry:branch.list",
+  "qry:autosave.status",
+  "cmd:project.new",
+  "cmd:project.open",
+  "cmd:project.save",
+  "cmd:project.save_as",
+  "cmd:project.export",
+  "cmd:project.import",
+  "cmd:project.close",
+  "cmd:project.compact",
+  "cmd:project.discard_recovery",
+  "cmd:document.create",
+  "cmd:document.open",
+  "cmd:document.close",
+  "cmd:document.rename",
+  "cmd:document.set_kind",
+  "cmd:document.set_description",
+  "cmd:document.delete",
+  "qry:revision.diff",
+  "cmd:permission.grant",
+  "cmd:permission.revoke",
+  "cmd:permission.revoke_all",
+  "cmd:permission.apply_profile",
+  "cmd:permission.set_policy",
+  "qry:permission.actor",
+  "qry:permission.check",
+  "qry:permission.policy"
+ ],
+ "behaviour_fields": {
+  "cmd:app.quit": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:app.tick": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:app.timer_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:app.timer_clear": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:txn.apply": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:diag.record": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:diag.set_level": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:diag.clear": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:diag.records": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:effect.result": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:job.cancel": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:job.progress": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:app.status": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:job.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:job.list": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:asset.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:asset.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:asset.duplicate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:asset.rename": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:asset.set_export_metadata": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:component.add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:component.remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:component.set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:node.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:node.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:node.reparent": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:node.reorder": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:node.rename": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:node.set_transform": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:node.set_semantic_tags": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:asset.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:asset.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:node.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:node.world_transforms": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:component.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:validate.asset": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:validate.document": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:validate.project": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:export.profile_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:export.profile_update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:export.profile_delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:export.compile": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:export.write": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:export.profile_list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:export.profile_get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:export.package": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:export.validate_package": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:ui.palette_open": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.palette_close": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.modal_open": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.modal_close": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.notify_post": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.notify_dismiss": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.focus_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.fullscreen_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.rail_overlay_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.open_external": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.activate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.save_preset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.delete_preset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.reset_layout": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.dock_move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.group_move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.resize_split": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.select_tab": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.export": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:workspace.import": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:panel.open": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:panel.close": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:panel.set_collapsed": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:prefs.set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:prefs.reset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:prefs.keymap_bind": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:prefs.recent_add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:prefs.recent_clear": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:ui.palette_search": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:ui.menu_state": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:ui.menu_context": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:ui.status_bar": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:ui.notifications": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:ui.modal": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:ui.canvas_cursor": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:ui.keymap": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:workspace.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:workspace.current": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:workspace.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:panel.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:prefs.get": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:ui.export_pick_destination": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.export_cancel": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:ui.sampler_pause": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:selection.set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:selection.clear": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:selection.prune": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:selection.set_primary": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:selection.get": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:selection.select_all": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:selection.remove_missing": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:selection.contains": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:viewport.bind": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_view": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_zoom": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.pan": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.fit": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_overlays": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_overlay": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_inspect": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.isolate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_pixel_probe": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_perspective": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.reset_perspective": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.set_gizmo": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.sync_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:viewport.compare_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:viewport.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:viewport.hit_test": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:viewport.pixel_at": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:agent.open": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:agent.close": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:agent.session": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:agent.sessions": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:agent.audit": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:agent.bridge": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:agent.pair_browser": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:agent.unpair_browser": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:autosave.probe": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:autosave.recoverable": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:autosave.recover": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.activate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.revert": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:history.undo": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:history.redo": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:history.goto": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:history.configure": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:revision.checkpoint": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:revision.checkpoint_delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:revision.load": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:revision.revert": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:revision.compare": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.checkout": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.load": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.load_history": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.unload": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.fast_forward": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.merge": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:branch.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:autosave.configure": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:autosave.run": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:autosave.flush": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:project.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:project.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:document.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:document.head": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:history.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:revision.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:revision.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:revision.checkpoints": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:branch.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:autosave.status": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:project.new": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.open": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.save": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.save_as": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.export": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.import": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.close": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.compact": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:project.discard_recovery": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.open": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.close": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.rename": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.set_kind": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.set_description": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:document.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:revision.diff": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:permission.grant": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:permission.revoke": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:permission.revoke_all": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:permission.apply_profile": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:permission.set_policy": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:permission.actor": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:permission.check": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:permission.policy": [
+   "Gating",
+   "Limits"
+  ]
+ },
+ "text_tables": [],
+ "blocks": [],
+ "generators": {},
+ "kernel_images": []
+}

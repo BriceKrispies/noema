@@ -1,0 +1,32 @@
+- id: DEF-GRM-R4-345
+  status: resolved
+  resolution_evidence: "Defined type:GrmArtifacts in synthesis/grammars/common.md section 5 (variant Fauna(CreatureArtifacts) and one GrmOutput variant per flora and environment kind). Rule 2 states that the chain count, links, poles and contact points are read from CreatureArtifacts.articulation.joints (limb Some, limb.links, limb.pole, role Foot) and agree with RIG's build_skeleton (rigging/generation.md section 1.2, AC-RIG-040.2); rule 3 names the SCN-01 step 9 counts as these readings. Updated fauna/09-library-exposure.md section 4 (the nonexistent field skeleton became articulation.joints) and fauna/02-pipeline.md section 1."
+  resolved_by: conv-r5-grm-fauna
+  reviewed_by: confirm-r5-grm-fauna
+- id: DEF-GRM-R3-280
+  status: open
+  confirm_note: "Reopened: the Result propagation and the 'each ART call' wording are fixed (04-surface.md lines 62-64, 82, 148; _interfaces.md ART row), but 04-surface.md section 2.2 line 67 now defines K = lat.circumference_q (lattice units per circumferential period) while K is the sides count everywhere else (02-pipeline.md section 2.3 'sides', 04-surface.md section 2.1 'C = R * K', section 2.2 line 70 'cell centres (k + 0.5)/K', section 3 'for k in 0..K'). The same section uses K for both. Still missing: a distinct symbol for the lattice circumference (for example Q = lat.circumference_q) in the R-WRAP sentence of line 73 and in line 67, with K left as the sides count."
+  resolution_evidence: "synthesis/grammars/fauna/04-surface.md section 2.2 (lines 63, 67-68), section 2.3 and the section 3 pseudo-code now write metric_fixed(point, ppm)? and sample_pattern(&lat, metric_fixed(point, ppm)?)?, with the wording 'each ART call (pattern_lattice, metric_fixed and sample_pattern)'. fauna/_interfaces.md Consumes row for ART gives metric_fixed -> Result<[i32; 2], ArtDirError> and the same wording."
+  resolved_by: conv-r5-grm-fauna
+  reviewed_by: ""
+- id: DEF-GRM-R4-886
+  status: resolved
+  resolution_evidence: "TEST-037 in synthesis/grammars/fauna/10-verification.md is withdrawn with the body 'Withdrawn: ...; superseded by TEST-GRM-060.' AC-GRM-070.1 stays verified by TEST-GRM-060, which is in the WP-12 gate."
+  resolved_by: conv-r5-grm-fauna
+  reviewed_by: confirm-r5-grm-fauna
+- id: DEF-GRM-R4-346
+  status: resolved
+  resolution_evidence: "synthesis/grammars/common.md section 6 gives, for each of the fourteen GrmKind variants, the descriptor name (fauna, flora.tree, flora.bush, flora.grass, flora.flower, flora.root_system, flora.vine, flora.rock, flora.terrain_formation, flora.water_body, flora.building, flora.prop, flora.particles, flora.fog), grammar_version 1 (GRM_GRAMMAR_VERSION) and the declared output parts of type GenType::Parts, all within [a-z0-9][a-z0-9._-]* and 1 to 64 bytes. SCN-02 and SCN-03 names are confirmed unchanged."
+  resolved_by: conv-r5-grm-fauna
+  reviewed_by: confirm-r5-grm-fauna
+- id: DEF-GRM-R5-360
+  documents: [synthesis/grammars/flora-env/01-common-model.md, synthesis/libraries-and-mounts.md, reference-scenarios/SCN-03-environment-synthesis.md]
+  description: "flora-env/01-common-model.md section 1.4 fixes generator ids gen_01HZY3A5K2H4TA7XY1BP6CV9QJ and seven others for the shipped flora entries, as authored ids with default overrides. synthesis/libraries-and-mounts.md section 2 fixes one native id per GrmKind position (for example gen_00000000000000000000000002 for Tree), and the names of those libraries are the descriptor names of grammars/common.md section 6. The two tables give two ids for the same library."
+  severity: high
+  subsystem: GRM
+  required_resolution: "In flora-env/01-common-model.md section 1.4, replace the id column by the native ids of libraries-and-mounts.md section 2 (or state that the entry names are the descriptor names of common.md section 6 and cite the native ids), and update SCN-03 and SCN-02 ids accordingly through their owners."
+  raised_by: conv-r5-grm-fauna
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

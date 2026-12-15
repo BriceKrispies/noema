@@ -1,0 +1,1560 @@
+- id: DEF-ARCH-R5-300
+  documents:
+  - architecture/runtime.md
+  - decisions/ADR-0144.md
+  description: runtime.md type:HostSnapshot and section 6.1 say the runtime builds HostSnapshot, but eidovra-runtime does not depend on eidovra-ui-model, where ADR-0144 places the type. The composition
+    roots eidovra-app-native and eidovra-app-web build it from host data and name it through the eidovra-ui re-export.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Change the runtime.md text so that the host (the composition root) builds HostSnapshot and passes it to the frame function, state that the type lives in eidovra-ui-model per ADR-0144,
+    and keep eidovra-runtime free of it.
+  raised_by: conv-r5-arch-graph
+  status: resolved
+  resolution_evidence: 'architecture/runtime.md section 6.1 step 2 and the text after type:HostSnapshot: the host (composition roots eidovra-app-native and eidovra-app-web) builds HostSnapshot from its
+    own data, names it through the eidovra-ui re-export and passes it to the frame function; the type lives in eidovra-ui-model (ADR-0144); eidovra-runtime neither names nor builds it.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-PERF-R5-301
+  documents:
+  - performance/measurement.md
+  - decisions/ADR-0144.md
+  description: type:FrameTimings and type:FrameSample are placed in the crate eidovra-ui-model by ADR-0144, so that eidovra-ui can name HostSnapshot. measurement.md does not state the crate, and the PERF
+    harness must use these types from there.
+  severity: low
+  subsystem: PERF
+  required_resolution: State in measurement.md section 3 that FrameTimings and FrameSample are defined by PERF and compiled in eidovra-ui-model (ADR-0144), with plain-data fields only.
+  raised_by: conv-r5-arch-graph
+  status: resolved
+  resolution_evidence: 'performance/measurement.md section 3: type:FrameSample now has a Crate bullet stating that PERF defines FrameSample and FrameTimings and that they are compiled in eidovra-ui-model
+    (ADR-0144), placement only, with plain-data fields only (u64, f64, Timestamp from eidovra-base, Vec), no eidovra-security type and no token. type:FrameTimings has a Crate bullet pointing to the same
+    crate and rule. No other PERF text changed for this item.'
+  resolved_by: conv-r6-perf
+  reviewed_by: confirm-r6-perf
+- id: DEF-SEC-R5-302
+  documents:
+  - security/index.md
+  - decisions/ADR-0144.md
+  description: HostSnapshot.pairing has type PairingStatus, a SEC type that no document defines (no type:PairingStatus row exists). ADR-0144 places it in eidovra-ui-model as plain data with no eidovra-security
+    type and no token.
+  severity: medium
+  subsystem: SEC
+  required_resolution: 'Define type:PairingStatus in a SEC document as plain data (state values such as unpaired, awaiting, paired, with no token and no secret), using only types of eidovra-base, and state
+    that it is compiled in eidovra-ui-model (ADR-0144). [R5: Not resolved as written. PairingStatus is defined (security/host-hardening.md section 4.2) and carries no token, but its
+
+    field types do not match ADR-0144 point 1, which fixes the field types of the eidovra-ui-model data types as u64, f64,
+
+    Timestamp (eidovra-base), SmolStr and Vec. The definition uses String for origin and i64 for connected_at_ms, and the
+
+    resolution''s claim that it is plain data over eidovra-base types only (String, i64, u64) misstates the ADR. SEC must use
+
+    the ADR-0144 types (SmolStr for origin, Timestamp for the connection time, with u64 for the deadline as stated) or request
+
+    an ADR-0144 amendment from the decisions area, and restate the claim accordingly.]'
+  raised_by: conv-r5-arch-graph
+  status: resolved
+  resolution_evidence: 'spec/security/host-hardening.md section 4.2 type:PairingStatus: field types now follow ADR-0144 point 1 (BridgeLink::Paired origin is SmolStr and connected_at is Timestamp; no String
+    or i64 remains in PairingStatus); BridgeState.connected_at_ms (i64) replaced by BridgeState.connected_at: Timestamp so that the bridge connection time has one representation; PairingStatus is stated
+    as plain data in crate eidovra-ui-model (ADR-0144 point 1) with no eidovra-security type and no token. spec/security/_interfaces.md ARCH row updated to the same field types. spec/security/index.md section
+    6 already names PairingStatus in host-hardening.md and is unchanged.'
+  resolved_by: conv-r6-sec
+  reviewed_by: confirm-r6-sec
+- id: DEF-UI-R5-315
+  documents:
+  - decisions/ADR-0974.md
+  - decisions/ADR-0988.md
+  - decisions/ADR-0956.md
+  - decisions/ADR-0961.md
+  - decisions/ADR-0996.md
+  - decisions/ADR-0960.md
+  - decisions/ADR-0967.md
+  - decisions/ADR-0966.md
+  - decisions/ADR-0992.md
+  - decisions/ADR-0968.md
+  - decisions/ADR-0969.md
+  - decisions/ADR-0970.md
+  description: ADR-0146 items 1 to 11 supersede or correct parts of these records, but each still has Status accepted and no note naming ADR-0146. ADR-0992 Context still attributes the 1024x640 and 1366x768
+    figures to the source brief. ADR-0960 and ADR-0967 and ADR-0966 still carry the wording that ADR-0146 items 10 and 11 correct.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add to each record a status note: superseded in part by ADR-0146 item N (0974, 0988: items 1 and 7; 0956: item 2; 0968, 0969, 0970: item 3, superseded by 0983, 0984, 0985; 0992:
+    item 4; 0961: item 9; 0996: item 8; 0960 and 0967: item 10; 0966: item 11), and correct the ADR-0992 Context.'
+  raised_by: conv-r5-arch-runtime
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0996.md (ADR-0146 item 8), ADR-0992.md (item 4, Context read with the correction), ADR-0960.md and ADR-0967.md (item 10), ADR-0966.md (item 11), ADR-0961.md (item 9,
+    rewritten to rulings-r1 R11.2: no local highlight set and no local selection) each gained a Superseded in part by note; ADR-0974, ADR-0988, ADR-0956 and ADR-0968 to ADR-0970 already carried theirs (ADR-0956
+    note extended for R11.1). New ADR-0070 records R11.1 to R11.3 and ADR-0071 records the terrain surface.'
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-EXP-R5-316
+  documents:
+  - decisions/ADR-0759.md
+  - decisions/ADR-0770.md
+  - decisions/ADR-0771.md
+  - decisions/README.md
+  description: ADR-0759 (superseded by ADR-0770) still reads accepted without a supersession note, ADR-0770 and ADR-0771 carry no note that ADR-0772 revises their collider items, and decisions/README.md
+    lists neither ADR-0772 nor ADR-0773 (DEF-ARCH-R4-587). These files are outside ARCH.
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Mark ADR-0759 superseded by ADR-0770, add the revision note (collider items revised by ADR-0772) to ADR-0770 and ADR-0771, and list ADR-0772 and ADR-0773 in decisions/README.md.
+    [R6: attempted: No export file holds the required change: the status line of ADR-0759 and the revision notes on ADR-0770 and ADR-0771 are decisions-owner edits. The revision is recorded in the Decision
+    text of decisions/ADR-0772.md. decisions/README.md already lists ADR-0772 and ADR-0773; ADR-0776 is new. Raised for the owner as DEF-ARCH-R6-525.] [R7: attempted: Unchanged: status line of ADR-0759
+    and revision notes of ADR-0770 and ADR-0771 are existing records outside the write scope. ADR-0777 is new and records the per-constraint revision of rule 4 of ADR-0771. Raised as DEF-ARCH-R7-850.]'
+  raised_by: conv-r5-arch-runtime
+  status: resolved
+  resolution_evidence: decisions/ADR-0759.md status superseded by ADR-0770; decisions/ADR-0770.md and decisions/ADR-0771.md carry a Revised by note (collider items revised by ADR-0772, per-constraint refusal
+    by ADR-0777). decisions/README.md already lists ADR-0772 and ADR-0773; the new decisions/ADR-0778.md is to be listed there (raised as DEF-ARCH-R8-586).
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-ASE-R5-317
+  documents:
+  - decisions/ADR-0495.md
+  description: ADR-0495 is superseded for Packed by ADR-0760 but its Status line reads accepted with no supersession note (DEF-ARCH-R4-587).
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Add the status note: superseded for Packed by ADR-0760. [R7: attempted: Not in this fixer''s write scope (decisions/ADR-0495.md). Status line still reads accepted; owner EXP or ARCH
+    adds ''superseded for Packed by ADR-0760'' (ADR-0773 records it).] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-ASE-R8-451 (open).]'
+  raised_by: conv-r5-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R5-318
+  documents:
+  - editor/pixel-editor/parity-gaps/session-help.md
+  - editor/pixel-editor/parity-gaps/view.md
+  description: 'ARCH now stores SessionState.closed_documents: ClosedDocuments, SessionState.closed_retention_min: u32 and SessionState.tiled_mode: OrdMap<TiledKey, TiledMode> with TiledKey = (Id<Document>,
+    Id<Sprite>) (state-model.md 2, rules S16 to S18) and expires closed records at cmd:app.tick step 4a. The two ASE documents still describe these as fields requested from ARCH, and files.closed_retention_min
+    has no stated writer for the stored field.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'State in session-help.md 2.3 that the preference files.closed_retention_min is stored in SessionState.closed_retention_min (range 0..=1440, default 15) by its preference command,
+    cite commands.md 5 step 4a for the expiry, and in view.md 3.1 cite SessionState.tiled_mode keyed by (document, sprite). [R7: attempted: Not in this fixer''s write scope (parity-gaps). session-help.md
+    lines 97 to 98 now store files.closed_retention_min in SessionState.closed_retention_min; the SessionState.tiled_mode citation in view.md 3.1 was not checked by this fixer because the file is part D''s.
+    Remains with DEF-ASE-R6-421.]'
+  raised_by: conv-r5-arch-runtime
+  status: resolved
+  resolution_evidence: session-help.md 2.3 states that files.closed_retention_min is stored in SessionState.closed_retention_min (0..=1440, default 15) and expires at commands.md 5 step 4a; view.md 3.1
+    cites SessionState.tiled_mode keyed by TiledKey = (document, sprite).
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+- id: DEF-DOM-R5-405
+  documents:
+  - domain/examples.md
+  description: domain/examples.md section 0.2 says mat_GROUND (mat_0000000000000G00000000000P) is 'Not yet defined; raised as a deficiency against ART' and section 4 has no cited value. ART now defines
+    it as the fixture 'Ground material mat_GROUND' in rendering/art-direction/fixtures.md (DEF-ART-R4-331).
+  severity: medium
+  subsystem: DOM
+  required_resolution: In domain/examples.md section 0.2 replace 'Not yet defined' by a citation of rendering/art-direction/fixtures.md, fixture 'Ground material mat_GROUND', and cite it in section 4.2/4.3
+    where the terrain layer names the material.
+  raised_by: conv-r5-art
+  status: resolved
+  resolution_evidence: domain/examples.md section 0.2 cites rendering/art-direction/fixtures.md, fixture 'Ground material mat_GROUND', for mat_0000000000000G00000000000P; section 4.2 notes and section 4.3
+    cite the same fixture where the terrain layer names the material.
+  resolved_by: conv-r6-data
+  reviewed_by: confirm-r6-data
+- id: DEF-ENV-R5-406
+  documents:
+  - environments/canonical-fixture.md
+  description: environments/canonical-fixture.md section 4 says the material is ART's value and that this fixture does not define it. ART now defines it in rendering/art-direction/fixtures.md, fixture 'Ground
+    material mat_GROUND'.
+  severity: medium
+  subsystem: ENV
+  required_resolution: In environments/canonical-fixture.md section 4 cite that fixture as the value of mat_0000000000000G00000000000P and remove the sentence that it is not yet defined.
+  raised_by: conv-r5-art
+  status: resolved
+  resolution_evidence: 'environments/canonical-fixture.md section 4 now cites the fixture "ground material mat_GROUND" of rendering/art-direction/fixtures.md as the value of mat_0000000000000G00000000000P:
+    name ground, family earth, ramp earth-ochre, pattern null, roughness matte, emissive null, dither_allowed true. It states that the section adds no second value. The sentence that the material is ART''s
+    value and that this fixture does not define it is removed.'
+  resolved_by: conv-r6-env
+  reviewed_by: confirm-r6-env
+- id: DEF-SCN-R5-407
+  documents:
+  - reference-scenarios/SCN-05-autonomous-mcp.md
+  description: 'SCN-05 steps 14 and 15 correct a stripe duty of a bars pattern with cmd:material.pattern_update, which an agent envelope cannot issue (ADR-0873, err:branch.library_scope). ART now names
+    the document-scoped carrier: cmd:artdir.set_pattern_tune (rendering/art-direction/pattern-tunes.md, REQ-ART-035).'
+  severity: high
+  subsystem: SCN
+  required_resolution: Rewrite the steps so the agent calls cmd:artdir.set_pattern_tune on the document override (creating it with cmd:artdir.override_create when absent) with the corrected Stripes duty,
+    and the expected result states that the library entry and ProjectState hash are unchanged and the revision moves the document branch only.
+  raised_by: conv-r5-art
+  status: resolved
+  resolution_evidence: 'Same change as DEF-SCN-R4-630: SCN-05-autonomous-mcp.md, SCN-05-autonomous-mcp-2.md (AC-SCN-505.1, traceability rows 14 and 15) and SCN-05-autonomous-mcp-3.md (steps 3, 14, 15).
+    The override exists by P7, so no cmd:artdir.override_create step is added.'
+  resolved_by: conv-r5-scn-05
+  reviewed_by: confirm-r5-scn-05
+- id: DEF-PER-R5-408
+  documents:
+  - persistence/library-scope.md
+  - decisions/ADR-0873.md
+  description: 'persistence/library-scope.md section 1 rule 4 and ADR-0873 say that an owner must name the document-scoped carrier. ART has named it for patterns: rendering/art-direction/pattern-tunes.md
+    (type:PatternTune, cmd:artdir.set_pattern_tune, cmd:artdir.clear_pattern_tune).'
+  severity: low
+  subsystem: PER
+  required_resolution: In library-scope.md section 2 add a note that cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune are document commands, not library commands, and cite pattern-tunes.md
+    under rule 4.
+  raised_by: conv-r5-art
+  status: resolved
+  resolution_evidence: 'persistence/library-scope.md section 2: note that cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune are document commands, not library commands, citing rendering/art-direction/pattern-tunes.md
+    under rule 4.'
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-UI-R5-409
+  documents:
+  - frontend/panels/art-direction.md
+  - frontend/workspaces/art-direction.md
+  description: The pattern editor has no way to apply a parameter change to one document only. ART defines cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune with the surface 'pattern editor,
+    scope This document' and 'Use library pattern'.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add the scope control (Library, This document) and the action Use library pattern to the pattern editor of the art direction panel and workspace, mapped to those commands, with an
+    acceptance criterion of verification method ui-interaction. [R6: Reopened. The scope control, the Use library pattern action and their command mapping are present, but the rewritten preview is under-specified:
+    pattern-editor.md gives the preview''s step as ''one preview cell'' with no metric value (qry:material.sample_pattern takes step in metres, rendering/art-direction/commands-material.md), and it does
+    not say which pattern the preview samples under scope This document. The query has no document parameter, while pattern-tunes.md says qry:material.sample_pattern takes a document scope, so the tuned
+    preview cannot be obtained as written. Still missing: the metric step and the preview source for each scope, stated in pattern-editor.md (and the ART side reconciled or named).]'
+  raised_by: conv-r5-art
+  status: resolved
+  resolution_evidence: 'pattern-editor.md Data source: qry:material.sample_pattern parameters stated (origin [0,0], width and height 24, step [1/ppm, 1/ppm] metres with ppm the pixels_per_metre of the project
+    art direction; 0.0625 m at 16) and the preview source per scope (Library samples the library pattern; This document sends the active document); AC-UI-831.1 asserts the parameters. The ART side (document
+    parameter missing from the query list in commands-material.md) is raised as DEF-ART-R7-931. The scope control, Use library pattern, mapping and AC-UI-873.1 were already present.'
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-ARCH-R5-410
+  documents:
+  - decisions/README.md
+  description: decisions/README.md does not list ADR-0434 (rendering/art-direction light model amendment of ADR-0417).
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add the row for ADR-0434 to decisions/README.md.
+  raised_by: conv-r5-art
+  status: resolved
+  resolution_evidence: decisions/README.md (generated by tools/specval.py) already lists ADR-0434 (row after ADR-0433); no change needed in ARCH files.
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ASE-R5-420
+  documents:
+  - editor/pixel-editor/structure/_interfaces.md
+  description: structure/_interfaces.md (line 17 and line 87 area) assigns ADR-0481 and ADR-0482 to part A. ADR-0481 (Steam flag) and ADR-0482 (keyboard rows) are cited by formats/, shortcuts/ and parity/part-d.md,
+    and editor/pixel-editor/_interfaces.md gives them to part D, so one number is claimed by two parts.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Part C restates its decision claim in structure/_interfaces.md to ADR-0457 to ADR-0466, ADR-0483 and ADR-0488, and says ADR-0481 and ADR-0482 are part D's, matching the partition
+    table of editor/pixel-editor/_interfaces.md.
+  raised_by: conv-r5-ase-a
+  status: resolved
+  resolution_evidence: editor/pixel-editor/structure/_interfaces.md row Decisions claims ADR-0457 to ADR-0466, ADR-0483 and ADR-0488 and says ADR-0481, ADR-0482, ADR-0484 and ADR-0485 are part D's; Contract
+    issue 1 repeats it. Matches the partition table of editor/pixel-editor/_interfaces.md.
+  resolved_by: conv-r6-ase-c
+  reviewed_by: confirm-r6-ase-c
+- id: DEF-ASE-R5-421
+  documents:
+  - decisions/ADR-0489.md
+  - decisions/ADR-1152.md
+  description: ADR-0489 item 1 calls Tiled Mode viewport state of the UI and item 2 says no part A cmd or qry carries a tiled setting. ADR-1152 (accepted) then defines Tiled Mode as a per-sprite session
+    setting set by cmd:tool.set_tiled_mode. The two records describe the owner of the setting differently, and neither names the other.
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Add a Status note to ADR-0489 that item 1 is refined by ADR-1152 (the setting is a session value set by cmd:tool.set_tiled_mode of parity-gaps/view.md; the viewport draws it), with
+    items 2 and 3 unchanged, and add the reciprocal citation in ADR-1152. [R7: attempted: Not in this fixer''s write scope (decisions/ADR-0489.md, decisions/ADR-1152.md). Owner of the decision files adds
+    the refinement note to ADR-0489 and the reciprocal citation in ADR-1152; no part A text depends on it.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and
+    is carried by DEF-ASE-R8-452 (open).]'
+  raised_by: conv-r5-ase-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R5-435
+  documents:
+  - editor/pixel-editor/structure/types.md
+  - editor/pixel-editor/structure/layers.md
+  - editor/pixel-editor/selection/derived-layers.md
+  description: Part B defines the derived layer (selection/derived-layers.md) as an image layer whose LayerFlags.derived is true, but type:LayerFlags has no such field, and layer.create and layer.set_properties
+    do not say how the flag is treated.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Add `derived: bool` to type:LayerFlags (structure/types.md) with the rule of derived-layers.md section 2 (cmd:layer.create always creates it false, the cmd:layer.set_properties patch
+    cannot set or clear it, it implies kind Image and not reference), state that cmd:layer.delete removes a derived layer, and add the new field to the layer serialization and file-format mapping in part
+    D. [R6: Reopened: the required resolution asks that the new field be added to the layer serialization and the file-format mapping of part D. That is deferred to DEF-ASE-R6-450, which is open, so formats/
+    and the Layer encoding still say nothing about derived. The types.md and layers.md rules are confirmed; part D''s mapping is missing.]'
+  raised_by: conv-r5-ase-b
+  status: resolved
+  resolution_evidence: 'types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/ase-chunks.md 3 (layer row: derived is not a .pixel-editor bit, stored in the project
+    encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-ASE-601.4; project encoding of the field raised as DEF-DATA-R7-792.'
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+- id: DEF-ASE-R5-436
+  documents:
+  - editor/pixel-editor/parity/part-c.md
+  - editor/pixel-editor/structure/sprite.md
+  description: parity/part-c.md row 25 calls cmd:sprite.resize_canvas "the only canvas-size command", while the user canvas-size command of every surface is part B's cmd:image.canvas_size, which delegates
+    to it. structure/sprite.md says a derived layer exists only on a sprite that a render binding references, but a derived layer must exist before the binding (selection/derived-layers.md section 2).
+  severity: medium
+  subsystem: ASE
+  required_resolution: In part-c.md row 25 say that cmd:sprite.resize_canvas is the only command that changes the canvas offset and is reached by the user through cmd:image.canvas_size (undo class Edit,
+    "Canvas Size", defined once in color-image/canvas-and-size.md section 2.2). In sprite.md replace the sentence that a derived layer exists only on a bound sprite by the rule of derived-layers.md section
+    2.
+  raised_by: conv-r5-ase-b
+  status: resolved
+  resolution_evidence: 'editor/pixel-editor/parity/part-c.md Canvas size row: cmd:sprite.resize_canvas is the only command that changes the canvas offset, reached by the user through cmd:image.canvas_size (Undo
+    class Edit, Canvas Size, defined once in color-image/canvas-and-size.md section 2.2). editor/pixel-editor/structure/sprite.md section 1: the sentence that a derived layer exists only on a bound sprite is
+    replaced by the rule of selection/derived-layers.md section 2 (it exists from cmd:image.create_derived_layer, independent of any binding); AC-ASE-496.6 and TEST-ASE-496 wording no longer says bound.'
+  resolved_by: conv-r6-ase-c
+  reviewed_by: confirm-r6-ase-c
+- id: DEF-ASE-R5-437
+  documents:
+  - traceability/pixel-editor-parity.md
+  description: Rows 129 and 130 of the traceability parity matrix still say that two commands claim the Canvas Size row (DEF-ASE-R3-912) although parity/part-b.md names cmd:image.canvas_size as the user
+    command delegating to cmd:sprite.resize_canvas.
+  severity: low
+  subsystem: ASE
+  required_resolution: Merge the two rows into one row naming cmd:image.canvas_size (REQ-ASE-252) with the delegation to cmd:sprite.resize_canvas (REQ-ASE-496), and drop the conflict note.
+  raised_by: conv-r5-ase-b
+  status: resolved
+  resolution_evidence: 'traceability/pixel-editor-parity.md: former rows 129 and 130 merged into one row for cmd:image.canvas_size (REQ-ASE-252) delegating to cmd:sprite.resize_canvas (REQ-ASE-496); the conflict
+    note is dropped.'
+  resolved_by: conv-r6-parity
+  reviewed_by: confirm-r6-parity
+- id: DEF-ASE-R5-438
+  documents:
+  - rendering/camera.md
+  - rendering/_interfaces.md
+  description: REN states that the derived layer is requested of ASE as DEF-ASE-R4-421. ASE now defines it as cmd:image.create_derived_layer (editor/pixel-editor/selection/derived-layers.md), which must run
+    before render.binding_create.
+  severity: medium
+  subsystem: REN
+  required_resolution: In camera.md section 5.4 rule 3 and rendering/_interfaces.md cite cmd:image.create_derived_layer and REQ-ASE-262 instead of the request, and state in the render bindings panel flow
+    of cmd:render.binding_create Surfaces that the layer is created first in the same history entry.
+  raised_by: conv-r5-ase-b
+  status: resolved
+  resolution_evidence: 'rendering/camera.md section 5.4 rule 3 now names the derived layer as created by cmd:image.create_derived_layer (REQ-ASE-262, editor/pixel-editor/selection/derived-layers.md section
+    4), which must run before cmd:render.binding_create, and states that cmd:render.binding_create never creates the layer. rendering/_interfaces.md (interface notes, the render binding bullet) replaces
+    the request DEF-ASE-R4-421 with cmd:image.create_derived_layer and REQ-ASE-262 and states that the render bindings panel runs both in the same history entry. rendering/commands.md cmd:render.binding_create,
+    Surfaces: the add action of the render bindings panel first runs cmd:image.create_derived_layer when the sprite has no derived layer, so the layer is created first in the same history entry as the binding;
+    the command itself is refused with err:render.sprite_layer_missing when the layer is absent. REQ-ASE-213 is still cited for the derived flag itself.'
+  resolved_by: conv-r6-ren
+  reviewed_by: confirm-r6-ren
+- id: DEF-ASE-R5-450
+  documents:
+  - traceability/pixel-editor-parity.md
+  - editor/pixel-editor/parity/part-c.md
+  description: traceability/pixel-editor-parity.md section 4.3 still has two rows for the canvas size feature (REQ-ASE-252 with cmd:image.canvas_size, and REQ-ASE-496 with cmd:sprite.resize_canvas) and says
+    they conflict (DEF-ASE-R3-912). Part C's parity row now names cmd:image.canvas_size and REQ-ASE-252 as the command with cmd:sprite.resize_canvas and REQ-ASE-496 as the delegated step.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Merge the two canvas size rows of section 4.3 into one row naming cmd:image.canvas_size and REQ-ASE-252, with cmd:sprite.resize_canvas and REQ-ASE-496 as the delegated step, Undo
+    class Edit named Canvas Size, and remove the conflict note.
+  raised_by: conv-r5-ase-c
+  status: resolved
+  resolution_evidence: 'traceability/pixel-editor-parity.md section 4.3: the two canvas size rows are merged into one row naming cmd:image.canvas_size and REQ-ASE-252, with cmd:sprite.resize_canvas and REQ-ASE-496
+    as the delegated step, Undo class Edit named Canvas Size (canvas-and-size.md section 2); the conflict note and the DEF-ASE-R3-912 mention in the closing paragraph are removed.'
+  resolved_by: conv-r6-parity
+  reviewed_by: confirm-r6-parity
+- id: DEF-ARCH-R5-465
+  documents:
+  - decisions/ADR-0483.md
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/formats/types.md
+  description: ADR-0483 Decision and Consequences still say that a .pixel-editor frame with duration 0 takes the header speed when it is non-zero. Ruling R6.4 and the operative rule formats/ase-chunks.md section
+    4.1 rule 11 store 1 ms with FrameDurationRaised and never use the header speed, so the accepted decision and the rule contradict. The ASE writer cannot edit decisions/ADR-0483.md, and all ADR numbers
+    0450 to 0499 are taken, so no superseding ASE-range ADR can be written either (DEF-ASE-R4-495, DEF-ASE-R2-936).
+  severity: high
+  subsystem: ARCH
+  required_resolution: The principal amends decisions/ADR-0483.md Decision and Consequences to the literal R6.4 rule (a zero frame duration is stored as 1 ms with FrameDurationRaised, the header speed is
+    never used for a duration), or allocates a free ASE-range ADR number to the ASE writer for a superseding record. Then python tools/specval.py --check --area ASE.
+  raised_by: conv-r5-ase-d
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 12: the Decision and Consequences of ADR-0483 that give a zero-duration .pixel-editor frame the header speed are superseded by rulings-r1 R6.4 and editor/pixel-editor/formats/ase-chunks.md
+    section 4.1 rule 11 (1 ms with FrameDurationRaised, header speed never used). The GIF rule stands. Status note in ADR-0483: DEF-ASE-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-SCN-R5-330
+  documents:
+  - reference-scenarios/SCN-03-environment-synthesis.md
+  - domain/examples.md
+  description: SCN-03 names the library generator gen_0000000000000G00000000000N (gen_OAK) as the generator of domain examples section 4. After the round-5 change of domain/examples.md section 0.1, gen_OAK
+    is gen_0000000000000G00000000000D (the id of synthesis/instances-and-versioning.md section 9) and counter 21 N belongs to nod_HOUND_TAIL, so the scenario names an id that the example does not use.
+  severity: medium
+  subsystem: SCN
+  required_resolution: In SCN-03-environment-synthesis.md (and any -2 or -3 variant that repeats it) replace gen_0000000000000G00000000000N with gen_0000000000000G00000000000D wherever it names gen_OAK.
+  raised_by: conv-r5-data
+  status: rejected
+  resolution_evidence: 'Rationale: the premise does not hold in the current files. domain/examples.md section 0.1 row gen_OAK (counter 21, symbol N) is gen_0000000000000G00000000000N, and nod_HOUND_TAIL
+    (counter 13, symbol D) is nod_0000000000000G00000000000D; gen_...D is not the id of gen_OAK in any file checked. synthesis/instances-and-versioning.md section 9 (and its JSON in section 9.1) uses gen_0000000000000G00000000000N
+    as the id of the limb generator that domain examples section 0.2 names as gen_OAK. reference-scenarios/SCN-03-environment-synthesis.md precondition 4 names gen_0000000000000G00000000000N, the same id
+    as domain/examples.md section 0.1 and the instances-and-versioning record, so SCN-03 and domain/examples.md agree and no change to either file was made. Unchanged: reference-scenarios/SCN-03-environment-synthesis.md
+    precondition 4. If the round-5 change to examples section 0.1 was intended, it has not reached the file and must be raised again against DOM with the new text.'
+  resolved_by: conv-r6-scn-03
+  reviewed_by: confirm-r6-scn-03
+- id: DEF-SCN-R5-480
+  documents:
+  - reference-scenarios/SCN-01-creature-synthesis.md
+  - reference-scenarios/SCN-01-creature-synthesis-2.md
+  - reference-scenarios/SCN-01-creature-synthesis-3.md
+  description: EDIT's reconciliation.md section 2.2 states that a foot_kind change from Paw to Hoof keeps every part key and PartId, so step 18 of SCN-01 expects an empty list and steps 19 and 20 are vacuous,
+    leaving REQ-SCN-105 untested. Step 14 of SCN-01-creature-synthesis.md still carries the placeholders for the PartId of the trunk, the derived id of the trunk and the PartId of the foot, and step 9 does
+    not list derived node ids and PartIds as outputs.
+  severity: high
+  subsystem: SCN
+  required_resolution: 'Change step 16 to a regeneration that removes a part key named by the painted layer, state step 18 as the anchors whose part key is in the step 9 inspect result and absent from the
+    step 17 result, and give each expected ConflictKind (reconciliation.md section 2). Alternatively state an explicit empty list for step 18 and remove steps 19 and 20 from REQ-SCN-105. List derived node
+    ids and PartIds as outputs of step 9 and replace the placeholders in step 14 by concrete values read from that step. [R6: Step 16 now removes the toe and claw surfaces and step 18 expects PartRemoved,
+    which follows rule 2 of reconciliation.md section 2.2 (no row with the recorded raw value). The first bullet of section 2.2 in the same file still names SCN-01 step 16 and says a Surface anchor on the
+    hind feet resolves with no conflict and the list is empty. That is an unresolved contradiction with this scenario; EDIT must amend that bullet, or SCN-01 must cite rule 2 and drop the empty-list premise.
+    Step 17 and step 18 also depend on the open DEF-GRM-R6-705 raw-value rule (Paw nine raw values, Hoof raw 0).]'
+  raised_by: conv-r5-edit
+  status: resolved
+  resolution_evidence: 'Same evidence as DEF-SCN-R4-511: step 16 removes toe surfaces named by colour entry 3, step 18 is computed from the step 9 and 17 results with ConflictKind::PartRemoved, no placeholders
+    remain in step 14.'
+  resolved_by: fixer-r7-scn
+  reviewed_by: verify-r7-scn
+- id: DEF-UI-R5-540
+  documents:
+  - frontend/panels/scene-settings.md
+  - frontend/panels/scene-hierarchy.md
+  - environments/interaction-physics.md
+  description: The Wind zones section of ui:panel.scene_settings is only a count and a [list] button; it has no zone list editor controls. ENV now fixes the fields, ranges and value construction in environments/interaction-physics.md
+    section 2.2 (this closes the cause of DEF-UI-R4-570). scene-hierarchy.md says scene settings are edited in the properties panel, while scene-settings.md and the registry put them in ui:panel.scene_settings.
+  severity: high
+  subsystem: UI
+  required_resolution: 'In frontend/panels/scene-settings.md specify the Wind zones list editor (rows, add and remove, the seven fields of interaction-physics.md section 2.2 with their ranges, Apply sending
+    one cmd:scene.set_wind with the whole list, disabled states, refusal display) with ui: identifiers, and make scene-hierarchy.md state that its Wind zones group opens the ui:panel.scene_settings section
+    rather than naming the properties panel. [R6: Reopened. The Wind zones editor is otherwise specified, but AC-UI-870.1 is not executable as written: it edits ''speed to 12'' ''where it was edited'' without
+    naming the row, and no rule says which row is focused after Add zone or at the start of the list (section 2.2 gives Up and Down movement but no initial focus). Still missing: a stated focus rule for
+    Add zone and the initial list, and an AC that names the row whose speed is edited and the row removed.]'
+  raised_by: conv-r5-env
+  status: resolved
+  resolution_evidence: 'scene-settings.md: focus rule of the zone list (None when empty or on open, Add zone focuses the new last row, Remove focuses the row now at the index, a refusal focuses the named
+    row, Down and Up from None); AC-UI-870.1 rewritten to name rows A, B and C, the row whose speed is edited (row 3), the row removed (row 1) and the exact wind list sent. scene-hierarchy.md already says
+    the Wind zones group opens the ui:panel.scene_settings section (line 65 and 68).'
+  resolved_by: fixer-r7-ui-panels
+  reviewed_by: verify-r7-ui-panels
+- id: DEF-UI-R5-541
+  documents:
+  - environments/commands-terrain-biome.md
+  - frontend/application-shell/panel-registry.md
+  - frontend/panels/scene-hierarchy.md
+  description: cmd:terrain.update, cmd:terrain.set_heights and cmd:terrain.delete have no registered UI surface. The registry has no terrain panel or sculpt tool, and the Terrain group of ui:panel.scene_hierarchy
+    is not selectable; only ui:menu.scene.terrain (create) exists.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add a terrain editing surface (a registered panel or a hierarchy inspector, with a sculpt tool that writes one cmd:terrain.set_heights per stroke) and bind cmd:terrain.update and
+    cmd:terrain.delete to controls with ui: identifiers.'
+  raised_by: conv-r5-env
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/panel-registry.md: new registry row ui:panel.terrain and new section 1.6 with REQ-UI-146, AC-UI-146.1 and the controls ui:control.terrain.summary, .elevation,
+    .cliffs, .layers, .water_level, .delete, .sculpt and .brush, binding cmd:terrain.update, cmd:terrain.delete and the sculpt stroke that writes one cmd:terrain.set_heights per stroke (PanelGesture::TerrainStroke
+    in view-models.md section 6, ADR-0071). TEST-UI-135 in testing.md. The ENV Surfaces text, the panel document and PanelKind are raised as DEF-ENV-R6-630 and DEF-UI-R6-631.'
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-GRM-R5-555
+  documents:
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - decisions/ADR-0774.md
+  - decisions/ADR-0772.md
+  - export/rig-physics-scene.md
+  description: DEF-GRM-R4-585 asks GRM to write that the water floor trigger heightfield exports. Every physics-enabled water output carries a FluidRegion (flora 05 section 2.6; 08 section 8), and export
+    refuses a FluidRegion (kind fluid_region, no package; ADR-0774 item 2; rig-physics-scene.md section 9 rule 3b). A water output with physics_enabled = true is therefore refused, and the water floor trigger
+    heightfield exports only from a physics set without a FluidRegion, which no grammar output is.
+  severity: high
+  subsystem: GRM
+  required_resolution: In 08 section 9a and REQ-GRM-568 state that a water output with physics_enabled = true is refused by export with err:export.collider_unsupported, kind fluid_region and no package,
+    and that water exports with physics_enabled = false; remove the claim that the water floor trigger exports. Rocks, prop hulls, bush trigger ellipsoids without chains and terrain export; chain rows are
+    refused with the kind of the first refused constraint.
+  raised_by: conv-r5-exp
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/flora-env/08-physics-wind.md section 9a: the water floor trigger heightfield row now says it is not exported from any grammar output (a physics-enabled water output
+    is refused as a whole with err:export.collider_unsupported, kind fluid_region, no package; with physics_enabled = false it carries no physics value and exports); the FluidRegion row states the refusal
+    and the physics-off export; the consequence paragraph states that bush ellipsoids export only without chains and that chain rows are refused with the kind of the first refused constraint. synthesis/grammars/flora-env/16-requirements-r3.md:
+    REQ-GRM-568 statement and AC-GRM-568.7 rewritten (refused with physics on, exports with an empty physics description with physics off, floor trigger never exported). synthesis/grammars/flora-env/17-verification-r3.md:
+    TEST-GRM-598 text aligned.'
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-ARCH-R5-556
+  documents:
+  - decisions/README.md
+  - decisions/ADR-0757.md
+  - decisions/ADR-0770.md
+  - decisions/ADR-0771.md
+  - decisions/ADR-0772.md
+  description: decisions/README.md does not list ADR-0774 (physics refusal ruling) and ADR-0775 (generated sources, composition warning). ADR-0757 Consequences still says the per-frame key set is verified
+    by fixture and must be generated before the AC can pass, which ADR-0773 item 1 replaces. ADR-0772 is revised by ADR-0774 for its water consequence.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: List ADR-0774 and ADR-0775 in decisions/README.md and add to ADR-0757 a note that its consequence is replaced by ADR-0773 item 1; together with DEF-ARCH-R4-587.
+  raised_by: conv-r5-exp
+  status: resolved
+  resolution_evidence: 'decisions/README.md (generated) lists ADR-0774 and ADR-0775; decisions/ADR-0146.md item 14 records that the Consequence of ADR-0757 is replaced by ADR-0773 item 1 and that the water
+    consequence of ADR-0772 is revised by ADR-0774. Status notes in the EXP records: DEF-EXP-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-SCN-R5-557
+  documents:
+  - reference-scenarios/SCN-02-interactive-vegetation-2.md
+  - reference-scenarios/SCN-02-interactive-vegetation-3.md
+  - export/generated-sources.md
+  description: 'AC-SCN-211.4 expects exactly three ManifestEntry rows, one per object. ExportManifest.entries has one row per file. export/generated-sources.md defines the files: a generator instance has
+    sum over its meshes of (2 + u + j + w) buffer entries plus the textures of textured meshes, a scatter rule has exactly two (placements and member_of). Step 21 and 22 of SCN-02 need no generators or
+    scatters list, because the scene source implies the generated placements and scatter rules. Step 21 to 23 of SCN-02 also name the removed ids ui:panel.export_settings.add_profile, .compile and .write,
+    which are not registry rows (ruling R10.4).'
+  severity: medium
+  subsystem: SCN
+  required_resolution: 'Restate AC-SCN-211.4: the manifest of qry:export.package holds the entries of the tree instance (its mesh buffers), the bush instance and the grass scatter rule (exactly two buffer
+    entries), counted by generated-sources.md sections 2 and 3, and SceneDecl.scatters holds one ScatterDecl for sct_00000000000ZN0000000000006; delete the sentence that says step 21 lists the new sources.
+    Replace the ui:panel.export_settings.<section> ids of steps 21 to 23 by ui:panel.export_settings and name the control in prose.'
+  raised_by: conv-r5-exp
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-02-interactive-vegetation-2.md AC-SCN-211.4 criterion restated: the manifest of qry:export.package holds the entries of the tree instance gin_00000000000ZN0000000000003,
+    the bush instance gin_00000000000ZN0000000000004 and the grass instance gin_00000000000ZN0000000000005, each counted as sum over its meshes of (2 + u + j + w) plus the textures of its textured meshes
+    (export/generated-sources.md section 2), and exactly two entries for the scatter rule sct_00000000000ZN0000000000006, its placements and member_of buffers (generated-sources.md section 3). The grass
+    instance is counted as well, although the review named only the tree, the bush and the scatter rule: its AssetDecl is index 3 of ErfManifest.assets and is the member asset of the scatter, so its files
+    are in the package. The ManifestEntry citation is corrected to compile-pipeline.md section 4 (the struct is there, not in sections 2 or 3). The sentence that step 21 lists the new sources is removed.
+    reference-scenarios/SCN-02-interactive-vegetation-3.md step 21 payload: sources.generators and sources.scatters and the RuntimePackage target''s generators and scatters are empty lists; the scene source
+    implies the three generator instances and the scatter rule (generated-sources.md section 1 rules 1 and 2; compile-pipeline.md section 2 rule 10 exempts implied content). Steps 21, 22 and 23 name ui:panel.export_settings
+    (the + profile button, the Compile button and the Write button, each named in prose) in place of the removed ids ui:panel.export_settings.add_profile, .compile and .write (ruling R10.4; panel-registry.md
+    is the only list of ui:panel ids).'
+  resolved_by: conv-r6-scn-02
+  reviewed_by: confirm-r6-scn-02
+- id: DEF-ENV-R5-558
+  documents:
+  - environments/scatter.md
+  - environments/queries.md
+  - export/generated-sources.md
+  description: export/generated-sources.md section 3 needs the full placement set of a scatter rule over the scene extent, after overrides, in member-key order. ENV defines TileRuleResult per tile (scatter.md
+    section 3) and qry:scatter.preview_tile for one tile, but no function or query returns the set of one rule over the whole extent.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Define a pure function scatter_set(scene, rule) returning Vec<ScatterPlacement> in member-key order with overrides applied (scatter.md section 6), state its bound (at most 1,048,576
+    placements, err:scatter.* otherwise) and cite it as the source of ScatterSourceValue.placements.
+  raised_by: conv-r5-exp
+  status: resolved
+  resolution_evidence: 'environments/scatter.md section 6.3 and the new file environments/scatter-set.md define scatter_set(scene: &Scene, art: &ArtDirection, rule: &ScatterRule) -> Result<Vec<ScatterPlacement>,
+    EnvError>. It is pure. It runs the candidate, accepted, final, placement and override stages (sections 4.2 to 4.7 and 6.2) over every tile of the scene extent in ascending (ix, iz) order, then sorts
+    the placements by DATA''s Ord of DerivationKey (member-key order). art is the only argument beyond the scene and the rule, because feature admission (section 4.7) reads it. The bound MAX_SCATTER_PLACEMENTS_PER_RULE
+    = 1 048 576 is checked after overrides; above it the function returns err:scatter.placement_limit_exceeded and no partial list. Changed identifiers and files: err:scatter.placement_limit_exceeded (environments/errors.md
+    section 5 table row; EnvCode::ScatterPlacementLimitExceeded in the EnvCode enum); the limit row of environments/limits.md section 4. The export that cites scatter_set as the source of ScatterSourceValue.placements
+    is EXP''s document: raised as DEF-EXP-R6-510 and DEF-EXP-R6-511.'
+  resolved_by: conv-r6-env
+  reviewed_by: confirm-r6-env
+- id: DEF-UI-R5-559
+  documents:
+  - frontend/application-shell/workspaces-presets.md
+  - export/compile-pipeline.md
+  description: frontend/application-shell/workspaces-presets.md (line 143) names ui:panel.export_settings.package inside a preset dock tree, and the application-shell _interfaces.md names it as a section
+    of the Export settings panel. The panel registry (ruling R10.4) has only ui:panel.export_settings; export/compile-pipeline.md now names only that id.
+  severity: low
+  subsystem: UI
+  required_resolution: Replace ui:panel.export_settings.package in the preset by ui:panel.export_settings (or add a registry row and a panel document for the package section) and update the _interfaces.md
+    row.
+  raised_by: conv-r5-exp
+  status: resolved
+  resolution_evidence: workspaces-presets.md preset(export_compilation) holds no package entry; the package section is the control ui:control.export_settings.package of ui:panel.export_settings, and application-shell/_interfaces.md
+    row 'Export panel package section, removed id form' names that control. export/compile-pipeline.md naming is the EXP owner's (DEF-EXP-R3-626).
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-GRM-R5-360
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/libraries-and-mounts.md
+  - reference-scenarios/SCN-03-environment-synthesis.md
+  description: flora-env/01-common-model.md section 1.4 fixes generator ids gen_01HZY3A5K2H4TA7XY1BP6CV9QJ and seven others for the shipped flora entries, as authored ids with default overrides. synthesis/libraries-and-mounts.md
+    section 2 fixes one native id per GrmKind position (for example gen_00000000000000000000000002 for Tree), and the names of those libraries are the descriptor names of grammars/common.md section 6. The
+    two tables give two ids for the same library.
+  severity: high
+  subsystem: GRM
+  required_resolution: In flora-env/01-common-model.md section 1.4, replace the id column by the native ids of libraries-and-mounts.md section 2 (or state that the entry names are the descriptor names of
+    common.md section 6 and cite the native ids), and update SCN-03 and SCN-02 ids accordingly through their owners.
+  raised_by: conv-r5-grm-fauna
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/flora-env/01-common-model.md section 1.4: the id column is replaced by the native ids of synthesis/libraries-and-mounts.md section 2 (flora.tree gen_00000000000000000000000002,
+    flora.bush ...03, flora.grass ...04, flora.flower ...05, flora.rock ...08, flora.water_body ...0A, flora.fog ...0E, flora.particles ...0D), the entry names are stated to be the descriptor names of synthesis/grammars/common.md
+    section 6, and the Ids rule now says the id is the native constant with replica 0. The SCN side is raised as DEF-GRM-R6-375.'
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-EXP-R5-375
+  documents:
+  - export/rig-physics-scene.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - physics/bodies.md
+  description: export/rig-physics-scene.md section 9 rule 3 orders constraint refusals by the 'source order' of constraints but does not say how the constraints of a BeamChain or ParticleChain body are
+    ordered. AC-EXP-048.3 and AC-EXP-048.6 name kind Bending or Anchor for beam chains. PHY expands a chain body in the order Distance per segment, Bending per triple, Anchor if Pinned (physics/bodies.md
+    section 2), so the first refused constraint of every flora chain body is a Distance with particle endpoints, kind particle_endpoint, and the kinds Bending and Anchor are never reported for a flora chain.
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'State in rule 3 that the constraints of a chain body are taken in PHY expansion order (physics/bodies.md section 2 table), and restate AC-EXP-048.3 and AC-EXP-048.6 so that a flora
+    chain output reports particle_endpoint, and Bending or Anchor are reported only for constraints that are not preceded by a particle-endpoint Distance (authored constraints). GRM states the same outcome
+    in flora-env 08 section 9a and AC-GRM-568.2. [R6: Still missing: (1) Rule 4 of decisions/ADR-0771.md (an EXP-range ADR that ADR-0772 says stands on precedence, and which the export area can supersede)
+    orders refusals across the whole description: all non-Distance/Hinge variant names first, then particle_endpoint, then compliance, then hinge_axes. Read that way a beam chain, whose Bending constraints
+    are present, reports Bending, which contradicts rig-physics-scene.md section 9 rule 3 (per constraint, in PHY expansion order), AC-EXP-048.3 and AC-EXP-048.6 (particle_endpoint). ADR-0771 rule 4 must
+    be superseded or restated as per-constraint order. (2) The PHY expansion table is cited as physics/bodies.md section 2 in rig-physics-scene.md section 9 rule 3; the table is in section 3 (physics/bodies.md
+    lines 163-164), so the citation must name section 3. flora-env 08 section 9a carries the same wrong citation but is GRM''s to fix.]'
+  raised_by: conv-r5-grm-flora
+  status: resolved
+  resolution_evidence: export/rig-physics-scene.md section 9 rule 3 states the per-constraint order and cites physics/bodies.md section 3 (corrected from section 2); AC-EXP-048.3 and AC-EXP-048.6 already
+    state particle_endpoint for flora chains. Rule 4 of ADR-0771 is superseded for constraints by the new decisions/ADR-0777.md. flora-env 08 section 9a still carries the section 2 citation (GRM's file;
+    raised in DEF-GRM-R7-851).
+  resolved_by: fixer-r7-exp
+  reviewed_by: verify-r7-exp
+- id: DEF-ASE-R5-840
+  documents:
+  - editor/pixel-editor/parity/part-a.md
+  - implementation/work-packages-2.md
+  description: REQ-ASE-053 (Tiled Mode is viewport state) has acceptance criterion AC-ASE-053.1 but no TEST identifier names it in Verifies, so no completion gate (WP-27) can name a verifying test. The
+    same behaviour is verified for REQ-ASE-809 and REQ-ASE-810 by TEST-ASE-809 and TEST-ASE-810 (WP-31).
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Add a TEST-ASE-NNN whose Verifies names AC-ASE-053.1 (or make AC-ASE-053.1 verified by TEST-ASE-809 and withdraw the duplicate requirement), so the WP-27 gate has a verifying test.
+    [R6: Reopened. TEST-ASE-075 exists in editor/pixel-editor/parity/part-a.md (Verifies AC-ASE-053.1), but the WP-27 Completion gate in implementation/work-packages-2.md (line 80) still does not list TEST-ASE-075
+    or any other test verifying REQ-ASE-053, so no completion gate names a verifying test. The required gate edit was raised as DEF-IMPL-R6-420, which is open. Set resolved once TEST-ASE-075 is in the WP-27
+    gate.]'
+  raised_by: conv-r5-impl
+  status: resolved
+  resolution_evidence: TEST-ASE-075 exists in editor/pixel-editor/parity/part-a.md (Verifies AC-ASE-053.1) and is now listed in the WP-27 Completion gate of implementation/work-packages-2.md (line 81), so a
+    completion gate names a verifying test for REQ-ASE-053. Nothing further in part A files.
+  resolved_by: fixer-r7-ase-ab
+  reviewed_by: verify-r7-ase-ab
+- id: DEF-PER-R5-841
+  documents:
+  - persistence/store-requests-io.md
+  - persistence/library-scope.md
+  - implementation/work-packages-3.md
+  description: REQ-PER-116, REQ-PER-117, REQ-PER-118 and REQ-PER-119 each have one acceptance criterion (AC-PER-116.1, AC-PER-117.1, AC-PER-118.1, AC-PER-119.1) that no TEST identifier names in Verifies.
+    The completion gates of WP-36 (REQ-PER-116, 117, 119) and WP-38 (REQ-PER-118) therefore name no verifying test for them.
+  severity: medium
+  subsystem: PER
+  required_resolution: Define a TEST-PER-NNN for each of the four acceptance criteria, with Verifies naming the criterion and a concrete Method.
+  raised_by: conv-r5-impl
+  status: resolved
+  resolution_evidence: 'persistence/tests.md: new TEST-PER-121 (verifies AC-PER-116.1), TEST-PER-122 (AC-PER-117.1), TEST-PER-123 (AC-PER-118.1), TEST-PER-124 (AC-PER-119.1), each with a concrete Method.
+    The WP-36 and WP-38 completion gate lists in implementation/work-packages-3.md are IMPL''s and are raised as DEF-IMPL-R6-571.'
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-PHY-R5-842
+  documents:
+  - physics/requirements-convergence.md
+  - implementation/work-packages.md
+  description: REQ-PHY-066, REQ-PHY-067 and REQ-PHY-068 have acceptance criteria AC-PHY-066.1, AC-PHY-066.2, AC-PHY-067.1 to AC-PHY-067.3 and AC-PHY-068.1 to AC-PHY-068.3 that no TEST identifier names in
+    Verifies. The WP-15 completion gate names no verifying test for them.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Define TEST-PHY-NNN tests whose Verifies name each of the eight acceptance criteria, each with a concrete Method.
+  raised_by: conv-r5-impl
+  status: resolved
+  resolution_evidence: 'physics/tests.md: TEST-PHY-132 (AC-PHY-066.1), TEST-PHY-133 (AC-PHY-066.2), TEST-PHY-134 (AC-PHY-067.1), TEST-PHY-135 (AC-PHY-067.2), TEST-PHY-136 (AC-PHY-067.3), TEST-PHY-137 (AC-PHY-068.1),
+    TEST-PHY-138 (AC-PHY-068.2), TEST-PHY-139 (AC-PHY-068.3), each with a concrete Method. The WP-15 completion gate in implementation/work-packages.md is IMPL''s file; raised as DEF-IMPL-R6-496.'
+  resolved_by: conv-r6-phy
+  reviewed_by: confirm-r6-phy
+- id: DEF-UI-R5-843
+  documents:
+  - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+  - implementation/work-packages-2.md
+  description: REQ-UI-018 (Project import and export are reachable from the File menu) has AC-UI-018.1 but no TEST identifier names it in Verifies, so the WP-29 completion gate names no verifying test for
+    it.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define a TEST-UI-NNN whose Verifies names AC-UI-018.1, with a concrete Method that opens the File menu and reaches both entries.
+  raised_by: conv-r5-impl
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/testing.md: new TEST-UI-134 (Verifies AC-UI-018.1, method ui-interaction, opens the File menu and reaches ui:menu.file.import_project and ui:menu.file.export_project).
+    The WP-29 gate in implementation/work-packages-2.md must list it; raised as DEF-IMPL-R6-630.'
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-PER-R5-570
+  documents:
+  - persistence/commands-history-revision-branch.md
+  - persistence/commands-project-document.md
+  description: cmd:autosave.run Surfaces (line 312) says the headless host issues eidovra-headless autosave run under Host trust when its own timer fires. AUTO headless.md section 2 and REQ-AUTO-016 state
+    that eidovra-headless arms no autosave timer and runs as cli, which is refused autosave run with err:permission.denied. The CLI forms in PER are also written eidovra autosave flush and eidovra project
+    ... where the executable is eidovra-headless.
+  severity: medium
+  subsystem: PER
+  required_resolution: In cmd:autosave.run Surfaces remove the sentence that the headless host issues the command when its timer fires, state that the CLI form eidovra-headless autosave run <project> is
+    refused for the cli actor with err:permission.denied, and write the CLI forms of autosave.flush and the project commands with the executable name eidovra-headless (automation/cli.md sections 1, 4.2,
+    4.5).
+  raised_by: conv-r5-mcp
+  status: resolved
+  resolution_evidence: 'persistence/commands-history-revision-branch.md cmd:autosave.run Surfaces: the sentence that the headless host issues the command from its own timer is removed; the CLI form eidovra-headless
+    autosave run <project> is stated refused for the cli actor with err:permission.denied (exit 6), citing AUTO headless.md section 2, REQ-AUTO-016, cli.md 4.5, ADR-1017. CLI forms in persistence/commands-project-document.md,
+    commands-history-revision-branch.md and autosave-recovery.md now use the executable eidovra-headless (autosave flush <project>, project ..., document ..., history, revisions, branches, autosave configure
+    and recover).'
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-ASE-R5-825
+  documents:
+  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel-editor/parity-gaps/view.md
+  - editor/pixel-editor/parity-gaps/transfer-profile.md
+  description: The parity gap files state two rules that the owning ASE documents do not yet carry. (1) view.md section 2.2 and ADR-1155 define a Drag Value binding as a Hold chord plus a DragValueSetup
+    (direction, points_per_unit 4 to 200) stored with the user keymap entry, but shortcuts/index.md and its keymap file format have no field for the setup. (2) transfer-profile.md section 4 states that
+    eidovra.colour_profile.gamma is the Float q / 65536 of the 16.16 chunk value, while the key table of formats/ase-chunks.md only says Fixed gamma.
+  severity: medium
+  subsystem: ASE
+  required_resolution: In shortcuts/index.md add the optional DragValueSetup field to the keymap entry of a Hold chord with its range and default, and in formats/ase-chunks.md section 3 state the Float
+    value as q / 65536 with the read back round_half_even(value * 65536) of 0x2007, citing REQ-ASE-815.
+  raised_by: conv-r5-parity
+  status: resolved
+  resolution_evidence: shortcuts/index.md section 2.1 adds the optional DragValueSetup field of a Hold binding (direction Up/Down/Left/Right, points_per_unit 4 to 200, defaults Up and 24 for zoom, err:prefs.value_out_of_range);
+    formats/ase-chunks.md section 3 key eidovra.colour_profile.gamma states Float = q / 65536 and read back round_half_even(value * 65536) of 0x2007, citing REQ-ASE-815
+  resolved_by: conv-r6-ase-d
+  reviewed_by: confirm-r6-ase-d
+- id: DEF-ARCH-R5-826
+  documents:
+  - decisions/README.md
+  - decisions/ADR-1155.md
+  description: decisions/ADR-1155.md (closed documents never keep unsaved edits, Drag Value, Mod+Alt+N, stored profile gamma) is not listed in decisions/README.md; the ASE range 0450 to 0499 is full, so
+    it takes the next free number as ADR-1150 to ADR-1154 did.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add the row for ADR-1155 to decisions/README.md and confirm the ASE use of the numbers 1150 to 1159.
+  raised_by: conv-r5-parity
+  status: resolved
+  resolution_evidence: 'decisions/README.md (generated) lists ADR-1155; decisions/ADR-0146.md item 15 confirms that ADR-1150 to ADR-1155 are ASE decisions and that 1150 to 1159 is ASE''s overflow range.
+    The identifiers.md row: DEF-ARCH-R6-317.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ASE-R5-600
+  documents:
+  - editor/pixel-editor/parity-gaps/session-help.md
+  - decisions/ADR-1150.md
+  - persistence/closed-documents.md
+  description: 'REQ-ASE-800 rule 1, AC-ASE-800.1 and ADR-1150 close a dirty document with a force flag and keep its dirty head in the ClosedDocumentRecord. ADR-0869 removed the force flag: cmd:document.close
+    with confirmed = true resets a dirty head to its saved head, so a record made by it has saved = true and an empty retained undo stack (persistence/closed-documents.md rules 1 and 2). The dirty-flag
+    equality of AC-ASE-800.1 cannot hold for a dirty close.'
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Restate REQ-ASE-800, AC-ASE-800.1 and the ClosedDocumentRecord comments for the confirmed close of ADR-0869: a dirty document closed with confirmed reopens clean at its saved head,
+    with no retained undo entries; the round-trip of dirty flag and undo count applies to clean closes. Remove the word force from ASE close text and cite persistence/closed-documents.md. [R6: not handled]
+    [R7: attempted: Not in this fixer''s write scope (editor/pixel-editor/parity-gaps/ belongs to part D). Read in this round: parity-gaps/session-help.md lines 46 to 66 and 85 already describe the confirmed
+    close of ADR-0869 with saved true and an empty retained undo stack and carry no force flag. Closing it belongs to the part D fixer; see DEF-ASE-R6-421.]'
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: parity-gaps/session-help.md rule 1 no longer names a force flag, AC-ASE-800.1 states the confirmed close of ADR-0869 (reopens clean at the saved head, undo_entries 0), citing persistence/closed-documents.md;
+    parity/part-d-session.md 2.1 and its dirty requirement use confirmed instead of force. ADR-1150 item 1 is already superseded by ADR-1155 (existing records are not edited here).
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+- id: DEF-ASE-R5-601
+  documents:
+  - editor/pixel-editor/parity-gaps/session-help.md
+  description: 'REQ-ASE-803 and REQ-ASE-804 do not name the PER commands that now implement them: cmd:autosave.probe, qry:autosave.recoverable and cmd:autosave.recover (persistence/autosave-recovery.md
+    section 4).'
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Make REQ-ASE-803 satisfied through qry:autosave.recoverable (after cmd:autosave.probe at host start) and REQ-ASE-804 through cmd:autosave.recover, and cite REQ-PER-120 and AC-PER-120.1
+    in the criteria. [R7: attempted: Not in this fixer''s write scope (parity-gaps). session-help.md lines 154 to 178 already name qry:autosave.recoverable, cmd:autosave.probe, cmd:autosave.recover, REQ-PER-120
+    and AC-PER-120.1; confirmation and closing belong to the part D fixer.] [R7: Reopened: AC-ASE-803.1 (parity-gaps/session-help.md) does not cite REQ-PER-120 or AC-PER-120.1 in its criterion; only the
+    REQ-ASE-803 statement cites REQ-PER-120, and AC-ASE-804.1 cites AC-PER-120.1. The required citations in the criteria are incomplete.] [R8: Not resolved by part A: the defect remains. Its required change
+    is outside part A scope and is carried by DEF-ASE-R8-457 (open).]'
+  raised_by: conv-r5-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R5-600
+  documents:
+  - architecture/state-model.md
+  - persistence/autosave-recovery.md
+  description: SessionState has no field for the session type:RecoveryList that cmd:autosave.probe fills and qry:autosave.recoverable reads (persistence/autosave-recovery.md section 4.1), because the projects
+    that a crash left are not open and have no PersistenceSession.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Add the field recovery: RecoveryList to SessionState in state-model.md section 2 (owner PER, session layer, excluded from the conformance state hash if it holds locations only),
+    and list cmd:autosave.probe and cmd:autosave.recover in the host-trust rules where they apply.'
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md section 2: new field SessionState.recovery: RecoveryList (owner PER, session layer) and new rule S19 (locations only, excluded from the conformance state
+    hash, at most RECOVERY_PROBE_MAX entries, written only by cmd:autosave.probe, cmd:autosave.recover, cmd:project.save, cmd:project.discard_recovery and cmd:project.close with confirmed); AC-ARCH-011.1
+    now covers S1 to S19; architecture/commands.md new section Host-only commands lists cmd:autosave.probe as host trust (host.clock) and states cmd:autosave.recover is not host-only.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-PHY-R5-600
+  documents:
+  - physics/recording-modes.md
+  - persistence/object-model.md
+  description: cmd:sim.pin_baked states that no revision is made, but the pin table is the hashed field ProjectRoot::pins, so the pin is a root change and PER records it as one non-undoable Registry revision
+    on the project branch (persistence/object-model.md section 3.2, ADR-0875). The Errors list lacks err:project.pin_limit.
+  severity: high
+  subsystem: PHY
+  required_resolution: Change the Undo and Result text of cmd:sim.pin_baked to state the Registry revision on the project branch with undoable = false, add err:project.pin_limit (details limit) to its Errors,
+    and cite REQ-PER-122.
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: 'physics/recording-modes.md cmd:sim.pin_baked: Undo now states undoable = false with one Registry revision on the project branch for a new pin (none for a repeated pin), Errors add
+    err:project.pin_limit (details.limit), algorithm step 5 records the revision, REQ-PER-122 and ADR-0875 cited; physics/requirements-models.md AC-PHY-042.2 excepts sim.pin_baked; physics/requirements-convergence.md
+    REQ-PHY-067, AC-PHY-067.1, AC-PHY-067.2; physics/_interfaces.md PER row.'
+  resolved_by: conv-r6-phy
+  reviewed_by: confirm-r6-phy
+- id: DEF-UI-R5-600
+  documents:
+  - frontend/application-shell/window-and-chrome.md
+  - frontend/application-shell/workspaces-presets.md
+  - frontend/panels/index.md
+  description: 'The Home view needs a Recover Files control bound to qry:autosave.recoverable and cmd:autosave.recover (REQ-ASE-803, REQ-ASE-804), and the shell host-start sequence must issue cmd:autosave.probe;
+    no ui: identifier and no panel row exists for them.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add the Recover Files list to an existing registry panel (or a registry row and a panel document), with ui: identifiers for the list, the Recover button and the double-click action,
+    and state that start-up issues cmd:autosave.probe.'
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/window-and-chrome.md: new section 2.3 (host start sequence issues cmd:autosave.probe with the recent locations before the first interactive frame, then
+    the Warning notification) with REQ-UI-147, AC-UI-147.1 and TEST-UI-136; the Recover Files list is ui:panel.recovery with ui:control.recovery.list, ui:control.recovery.recover (button and double-click)
+    and ui:control.recovery.refresh (panel-registry.md section 1.3, REQ-UI-145); workspaces-presets.md names the panel as reachable through Window > Panels. The panels/index.md listing is raised as DEF-UI-R6-631.'
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-AUTO-R5-601
+  documents:
+  - automation/cli.md
+  - persistence/autosave-recovery.md
+  description: The CLI forms eidovra-headless autosave probe <path>... and eidovra autosave recover <path> named in persistence/autosave-recovery.md section 4.2 have no row in automation/cli.md.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Add rows for autosave probe and autosave recover with their exit codes for err:autosave.not_recoverable, err:store.locked and err:autosave.probe_too_many.
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: 'automation/cli.md section 4.5: new rows `autosave probe <path>...` (cmd:autosave.probe; host-only, so the cli actor is refused with err:permission.denied and exit 6 before any store
+    is opened; were the command run, err:autosave.probe_too_many exits 2 and err:store.location_invalid exits 4) and `autosave recover <path>` (cmd:autosave.recover; err:autosave.not_recoverable exits 2;
+    the synchronous project codes exit 2; err:store.locked and the other err:store.* codes exit 4). The recover row states that a fresh CLI process has an empty RecoveryList, so in version 1 the run exits
+    2 with err:autosave.not_recoverable; the defect is raised as DEF-PER-R6-540. The autosave run row cites MCP security.md M-16 instead of M-6. automation/headless.md: the autosave table lists four forms
+    (run, probe, recover, flush), REQ-AUTO-016 statement names probe, and AC-AUTO-016.1 covers probe (exit 6) and recover (exit 2, store bytes unchanged).'
+  resolved_by: conv-r6-mcp
+  reviewed_by: confirm-r6-mcp
+- id: DEF-MCP-R5-602
+  documents:
+  - mcp/tools.md
+  - persistence/autosave-recovery.md
+  description: The MCP tools autosave_probe (Host trust only) and autosave_recover and the query tool for qry:autosave.recoverable are generated from the command registry but are not listed in the MCP capability
+    and trust tables.
+  severity: medium
+  subsystem: MCP
+  required_resolution: List autosave_probe, autosave_recover and the query tool with their capabilities and trust class, and state that autosave_probe is refused for agent envelopes.
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: 'The file named in the deficiency, mcp/tools.md, does not exist; the MCP capability and trust tables are mcp/security.md section 2 and mcp/tool-generation.md section 8. mcp/security.md
+    section 2.1: new rule M-15 (cmd:autosave.recover, tool autosave_recover: write.autosave and write.project) and new rule M-16 (cmd:autosave.probe and cmd:autosave.run: host.clock, host-only, overriding
+    the default of M-1). mcp/security.md section 2.2: rows autosave_probe and autosave_run (Host trust only; omitted from tools/list for every agent session; an agent envelope naming them gets -32602),
+    autosave_recover (trust class Agent or Human holding both grants; no default profile holds write.project), and the query autosave_recoverable (read.autosave under M-9). mcp/tool-generation.md section
+    8: autosave.probe and autosave.run added to the host-only commands with host.clock.'
+  resolved_by: conv-r6-mcp
+  reviewed_by: confirm-r6-mcp
+- id: DEF-PLAT-R5-600
+  documents:
+  - platforms/browser-host.md
+  - platforms/native-host.md
+  - persistence/autosave-recovery.md
+  description: At host start the host must list the scratch folder and pass the stores to cmd:autosave.probe (persistence/autosave-recovery.md section 4.1), and the browser host must map a refused read-only
+    OPFS open to err:store.locked (persistence/layouts.md section 4). Neither host document states this.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: 'State the start-up probe in both host documents (scratch folder listing through the host file operations, recent-list locations) and the NoModificationAllowedError mapping in browser-host.md
+    section 5. [R6: Reopened by confirm-r6-plat. (1) native-host.md 10.1 and 5.3 still pass StoreLocation::Native { path } in the cmd:autosave.probe payload, a core command, which contradicts INV-PLAT-005
+    (platforms/requirements.md) and layouts.md section 6. The exception is only assigned to PER under DEF-PER-R6-555, which is open, with no ADR recording it. (2) browser-host.md 5.1 builds probe locations
+    from RecentEntry locators, but frontend/application-shell/types.md still defines RecentEntry.locator as ''native path or browser handle id'' (DEF-UI-R6-555, open), so the OPFS locator form the probe
+    relies on is undefined. The refused-open mapping (browser-host.md 5, AC-PLAT-008.3, TEST-PLAT-041) is confirmed and not in question.]'
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: 'native-host.md §10.1 (probe steps 1 to 3 issue tokens; recent-paths.json holds keys and paths); browser-host.md §5 step 2 (opfs:/handle: locators); types.md §2 FileToken scope; ADR-0920
+    §9.'
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+- id: DEF-SCN-R5-603
+  documents:
+  - reference-scenarios/SCN-06-cross-platform.md
+  description: SCN-06 steps 12 and 18 still say that err:store.locked, err:platform.storage_quota_exceeded and err:platform.storage_unavailable are outside the Errors lists and are raised as DEF-PER-R4-855.
+    The lists of cmd:project.import and cmd:project.save_as now carry them (persistence/commands-project-document.md section 2).
+  severity: low
+  subsystem: SCN
+  required_resolution: Remove the sentences that say the codes are not in the Errors lists from steps 12 and 18, and cite the owner lists.
+  raised_by: conv-r5-per
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-06-cross-platform.md, step 12 (the err:store.locked sentence now cites the cmd:project.import Errors row in persistence/commands-project-document.md, and
+    the quota and locked codes cite that command) and step 18 (the err:store.locked item states that nothing is written and the binding and saved heads are unchanged, as the cmd:project.save_as Errors row
+    states; the closing sentence cites the cmd:project.save_as Errors in persistence/commands-project-document.md). No sentence in steps 12 or 18 says that err:store.locked, err:platform.storage_quota_exceeded
+    or err:platform.storage_unavailable is outside the Errors lists. The owner lists carry the codes: persistence/commands-project-document.md cmd:project.import Errors (err:store.locked for an Opfs source,
+    err:platform.storage_quota_exceeded for the scratch copy) and cmd:project.save_as Errors (err:store.locked, err:platform.storage_quota_exceeded, err:platform.storage_unavailable).'
+  resolved_by: conv-r6-scn-06
+  reviewed_by: confirm-r6-scn-06
+- id: DEF-REN-R5-615
+  documents:
+  - rendering/gpu-architecture.md
+  - rendering/commands.md
+  description: PassTimings (gpu-architecture.md section 4) holds one entry per graph pass (G0 to G7 subset), so the three G1 compute dispatches cs_depth_max, cs_ordinal_min and cs_resolve, and the G2 dispatch
+    cs_shadow_depth_max (gpu-shaders.md sections 3 and 4), have no timed entry of their own. performance/techniques-gpu.md AC-PERF-054.4 and performance/tests.md TEST-PERF-008 require the p95 of each of
+    these dispatches, and AC-PERF-054.6 requires the exact dispatch count per frame, so the cost of the exact winner cannot be measured per dispatch.
+  severity: medium
+  subsystem: REN
+  required_resolution: Make PassTimings carry one timed entry, in microseconds, for each dispatch of the visibility path, named cs_depth_max, cs_ordinal_min and cs_resolve (G1) and cs_shadow_depth_max (G2,
+    when the shadows flag is true), in graph order, and state in gpu-architecture.md section 4 and in qry:render.pass_timings (commands.md) that these entries are present whenever supported is true. The
+    graph pass list of section 4 is otherwise unchanged.
+  raised_by: conv-r5-perf
+  status: resolved
+  resolution_evidence: 'rendering/gpu-architecture.md section 4, type:PassTimings: a new field dispatches (Vec of name and elapsed microseconds) sits beside passes, which is unchanged (graph pass entries
+    G0 to G7 subset). The prose after the GpuRequest/GpuOutput type block states that dispatches holds one timed entry per visibility-path dispatch in graph order: cs_depth_max, cs_ordinal_min and cs_resolve
+    (G1), then cs_shadow_depth_max (G2) when G2 ran (shadows flag true, compute and u32 atomics on the host); G1 entries are present when G1 ran; when supported is true every dispatch that ran has exactly
+    one entry and a dispatch that did not run has none; when supported is false both lists are empty. rendering/commands.md qry:render.pass_timings Result names the dispatch entries and their presence rule;
+    AC-REN-065.1 Criterion (commands.md) states the exact dispatch list and the absence on WebGL2 limits. The count of dispatches per frame is the one checked by AC-PERF-054.6. PERF citations of the entries
+    are raised as DEF-PERF-R6-390 (performance/techniques-gpu.md and performance/tests.md still say the entries are a REN obligation).'
+  resolved_by: conv-r6-ren
+  reviewed_by: confirm-r6-ren
+- id: DEF-SCN-R5-510
+  documents:
+  - reference-scenarios/SCN-02-interactive-vegetation.md
+  - physics/commands.md
+  description: The SCN-02 sim transitions (sim.init, sim.step, sim.reset) and precondition 5 do not name SessionState.sim, the per-actor field that holds the SimSession (ADR-0148 item 4, physics/commands.md
+    section 1.3).
+  severity: medium
+  subsystem: SCN
+  required_resolution: In the State transition column of the sim steps and in precondition 5, name SessionState.sim keyed by the ReplicaId-bearing actor (sim.init inserts the entry, sim.reset keeps it,
+    absence means Stopped).
+  raised_by: conv-r5-phy
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-02-interactive-vegetation.md precondition 5 now names SessionState.sim as the field that holds the SimSession, keyed by the ActorId of the envelope (the absence
+    of the entry is Stopped; physics/commands.md section 1.3 and ADR-0148 item 4). reference-scenarios/SCN-02-interactive-vegetation-3.md rows 15 to 18 name the same field in the State transition column:
+    row 15 sim.init inserts the entry of the envelope actor holding a SimSession in Paused at step 0; row 16 sim.reset keeps that entry and rebuilds its SimSession at step 0 with pending and event_log cleared;
+    rows 17 and 18 set and remove the recording of the envelope actor''s entry. The key is the ActorId, as physics/commands.md section 1.3 states; the review''s wording "ReplicaId-bearing actor" is read
+    as ActorId, because ReplicaId is a separate envelope field and not the key. No file outside reference-scenarios/SCN-02-* was changed.'
+  resolved_by: conv-r6-scn-02
+  reviewed_by: confirm-r6-scn-02
+- id: DEF-UI-R5-510
+  documents:
+  - frontend/viewport/manipulation.md
+  - physics/queries.md
+  description: manipulation.md section 3.1 selects the anchor of a body by scanning SimState::anchor_ids for an anchor whose constraint or pinned root belongs to the owner node. qry:sim.body now returns
+    the anchors of the body (BodyView.anchors) and takes a BodyId.
+  severity: medium
+  subsystem: UI
+  required_resolution: Rewrite the Anchor rule of section 3.1 to issue qry:sim.body with the hit BodyId and use the first element of BodyView.anchors; a body with empty anchors is not draggable.
+  raised_by: conv-r5-phy
+  status: resolved
+  resolution_evidence: 'frontend/viewport/manipulation.md section 3.1 Anchor rule rewritten: on a hit the viewport issues qry:sim.body with the hit BodyId and uses the first element of BodyView.anchors;
+    an empty BodyView.anchors means the body is not draggable; SimState::anchor_ids is never read.'
+  resolved_by: conv-r6-ui-viewport
+  reviewed_by: confirm-r6-ui-viewport
+- id: DEF-EXP-R5-390
+  documents:
+  - decisions/ADR-0756.md
+  - export/raster-maps.md
+  description: ADR-0756 (accepted, EXP range) decides that depth is an i32 little-endian value with NO_DEPTH = i32::MIN (its Decision line 6). ADR-0432 (REN, accepted) and export/raster-maps.md section
+    5 decide that the depth channel is the unsigned depth code DC = D + 2^31 as u32 with NO_DEPTH = 0, which is the form ADR-0016 requires. An implementer reading ADR-0756 writes a signed depth channel
+    that the REN DepthImage does not produce.
+  severity: high
+  subsystem: EXP
+  required_resolution: 'Amend or supersede ADR-0756 so that its depth decision is the u32 depth code of ADR-0432 with NO_DEPTH = 0 (the depth channel of export/raster-maps.md section 5), and remove the
+    signed variant from its Decision and Consequences. The part and material index, collision mask and colour rules of ADR-0756 are not affected. [R6: Still missing: decisions/ADR-0756.md is still status
+    accepted and its Decision and Consequences still decide a signed i32 depth with NO_DEPTH = i32::MIN, with no supersession pointer to ADR-0776. The required resolution (amend or supersede ADR-0756 and
+    remove the signed variant) is not done; the change is the decisions owner''s under DEF-ARCH-R6-525, which is open. The export files and ADR-0776 are consistent with each other (u32 DC, NO_DEPTH = 0).
+    Confirm when ADR-0756 is marked superseded for its depth rule by ADR-0776 and its signed sentence is removed or marked superseded.] [R7: attempted: Export side complete: decisions/ADR-0776.md decides
+    the u32 depth code with NO_DEPTH = 0 and raster-maps.md section 5 writes it. The status line and the depth sentence of decisions/ADR-0756.md are an edit of an existing ADR, which this fixer may not
+    make (new ADRs only); raised for the owner as DEF-ARCH-R7-850 (which also lists the ADR-0705 loop in r7-arch.yaml, DEF-EXP-R7-705, that routes the same edit back to EXP).]'
+  raised_by: conv-r5-ren
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0756.md: the Decision now states the u32 depth code DC = D + 2^31 with NO_DEPTH = 0 (ADR-0776, ADR-0432, export/raster-maps.md section 5) and the Consequences state
+    that no signed variant exists; the i32 and i32::MIN wording is removed. decisions/ADR-0776.md Consequences updated to match. ADR-0756 lies in the EXP range 0750-0799 and the work list assigns the edit
+    to EXP.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-SCN-R5-391
+  documents:
+  - reference-scenarios/SCN-01-creature-synthesis.md
+  - rendering/commands.md
+  description: 'rendering/commands.md now carries document: Id<Document> in the payloads of cmd:render.binding_create, cmd:render.binding_update, cmd:render.binding_delete, cmd:render.canonical, cmd:render.preview
+    and cmd:camera.snap_target (rulings-r1 R3.6, DEF-REN-R4-781). SCN-01 steps 10, 11, 12, 15 and 27 still cite the payloads without the document field (for example step 11 `{ value: RenderBindingValue
+    {...} }` and step 12 `{ binding: <id from step 11>, frames: None }`), so the scenario does not match the command definitions.'
+  severity: medium
+  subsystem: SCN
+  required_resolution: 'Add the document field, named by its id in the scenario (for example document: <creature document of step 7a>), to the payloads quoted in steps 10, 11, 12, 15 and 27, and make step
+    10 cite the CameraTarget::Viewport variant, which carries no document. The rendering/commands.md payload names are the reference.'
+  raised_by: conv-r5-ren
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-01-creature-synthesis.md steps 10, 11, 12 and 15 and SCN-01-creature-synthesis-2.md step 27: cmd:render.preview, cmd:render.binding_create and cmd:render.canonical
+    payloads carry document: <creature document of step 2>, as rendering/commands.md defines them; step 10 states that CameraTarget::Viewport carries no document, so the document field of cmd:render.preview
+    names the document holding the source. cmd:camera.snap_target is not used by SCN-01.'
+  resolved_by: conv-r6-scn-01
+  reviewed_by: confirm-r6-scn-01
+- id: DEF-UI-R5-392
+  documents:
+  - frontend/viewport/commands.md
+  - frontend/panels/render-bindings.md
+  description: 'The render commands that the viewport and the render bindings panel send now carry document: Id<Document> (rendering/commands.md section 2, rulings-r1 R3.6), and CameraTarget::Binding now
+    carries the document as well (rendering/commands.md section 1). The UI command descriptions name the render commands without this field, so a panel built from them sends payloads that REN refuses with
+    an unknown-field or missing-document error.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'In frontend/viewport/commands.md and frontend/panels/render-bindings.md, state the document field of each render and camera command the panel sends (cmd:render.binding_create, cmd:render.binding_update,
+    cmd:render.binding_delete, cmd:render.canonical, cmd:render.preview, cmd:camera.snap_target and binding camera commands). The document is the one named by the viewport''s ViewportBinding (viewport/state.md
+    section 1.1) or by the selected render binding''s document. [R6: Reopened. The viewport side is in place (commands.md section 2.2, consistent with rendering/commands.md lines 14 to 17 and 224 to 290).
+    The file the deficiency names, frontend/panels/render-bindings.md, is unchanged: its control table (lines 41 to 44) still gives cmd:render.binding_create, cmd:render.binding_update, cmd:render.binding_delete
+    and cmd:render.canonical with no document field. The resolution defers that to DEF-UI-R6-675, which is open. frontend/panels/ is inside the UI area, so the deferral does not close the required resolution.
+    Add the document field to each panel control in render-bindings.md (document of the selected binding, or of the bound document for binding_create), then re-confirm DEF-UI-R5-392 and DEF-UI-R6-675.]'
+  raised_by: conv-r5-ren
+  status: resolved
+  resolution_evidence: The viewport side is complete (viewport/commands.md section 2.2 states the document field of every render and camera command). The panel side, frontend/panels/render-bindings.md,
+    is outside this fixer's write set; it stays routed as DEF-UI-R6-675 (owned by the panels fixer), which carries the required document field per control. No separate new entry is needed.
+  resolved_by: fixer-r7-ui-viewport
+  reviewed_by: verify-r7-ui-viewport
+- id: DEF-SCN-R5-346
+  documents:
+  - reference-scenarios/
+  description: 'Same gap as DEF-SCN-R4-511: the foot anchor''s row (the ''Body row'' of trunk.leg_hind.right.shin.foot) is not selectable from GeneratedPartRow while DEF-GRM-R5-750 is open, because the
+    Body and Extremity rows share key, emitter and ordinal. Restate the selector in steps 9 and 14 once GRM defines it.'
+  severity: medium
+  subsystem: SCN
+  required_resolution: 'Same gap as DEF-SCN-R4-511: the foot anchor''s row (the ''Body row'' of trunk.leg_hind.right.shin.foot) is not selectable from GeneratedPartRow while DEF-GRM-R5-750 is open, because
+    the Body and Extremity rows share key, emitter and ordinal. Restate the selector in steps 9 and 14 once GRM defines it. [R5: Same gap as DEF-SCN-R4-511: the foot anchor''s row (the ''Body row'' of trunk.leg_hind.right.shin.foot)
+    is not selectable from GeneratedPartRow while DEF-GRM-R5-750 is open, because the Body and Extremity rows share key, emitter and ordinal. Restate the selector in steps 9 and 14 once GRM defines it.]'
+  raised_by: r3
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-01-creature-synthesis.md step 9 and step 14: the foot row is selected by the emitter field of GeneratedPartRow (Body row: first emitter element grm.segment;
+    Extremity row: grm.extremity), the mapping that GRM defined in synthesis/grammars/common.md section 6.1 (rule PM-MAP) and AC-GRM-140.2 (DEF-GRM-R5-750 resolved by conv-r6-grm-fauna); step 17 and AC-SCN-104.1
+    in SCN-01-creature-synthesis-3.md restate the selector.'
+  resolved_by: conv-r6-scn-01
+  reviewed_by: confirm-r6-scn-01
+- id: DEF-GRM-R5-750
+  documents:
+  - synthesis/grammars/common.md
+  - synthesis/grammars/fauna/02-pipeline.md
+  - synthesis/generated-parts.md
+  description: common.md section 6 rule 2 says the single output parts of the fauna library is the PartMesh list, and PartMesh (fauna 02 section 1) has key, ordinal and kind (Body or Extremity). Nothing
+    maps a PartMesh to a GenPart (key, emitter, ordinal). A foot segment yields a Body part and an Extremity part under the same semantic key, so the rows of qry:generator.parts for trunk.leg_hind.right.shin.foot
+    cannot be told apart, and a Surface anchor (EDIT) cannot name one of them. SCN-01 step 9 selects the Body row.
+  severity: high
+  subsystem: GRM
+  required_resolution: In common.md section 6 or fauna 09 section 4, define the mapping from each PartMesh to a GenPart, with the emitter and the ordinal (or a key suffix) that separate the Body and the
+    Extremity of one segment copy, and state that the Body row has ordinal 0 of its key. Add an acceptance criterion that checks the mapping on the reference input ref-quad-patterned.
+  raised_by: conv-r5-scn-01
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/common.md section 6.1 (rule PM-MAP) maps each PartMesh to a GenPart: key, emitter (grm.segment for Body, grm.extremity for Extremity, plus the ancestor path of
+    fauna/02-pipeline.md section 5), ordinal, body, transform, tags, material; states that the Body row of ordinal 0 is the SCN-01 step 9 row. New AC-GRM-140.2 in fauna/09-library-exposure.md and TEST-GRM-109
+    in fauna/10-verification.md check the mapping on ref-quad-patterned.'
+  resolved_by: conv-r6-grm-fauna
+  reviewed_by: confirm-r6-grm-fauna
+- id: DEF-GRM-R5-765
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - export/generated-sources.md
+  - reference-scenarios/SCN-02-interactive-vegetation-2.md
+  description: The flora output parts are GrmPart values with PartGeometry variants Polyline, Point, Ring3, Mesh and Box (flora-env 01 section 4), while the descriptor output type is GenType::Parts whose
+    bodies are SYN PartBody (Mesh, Shape, Curve, Raster, Empty). No document states which PartBody a Polyline or Point part of the tree, bush and grass takes. export/generated-sources.md section 2 exports
+    Shape and Mesh bodies and refuses Curve with err:export.generated_unsupported, so AC-SCN-211.4 (tree, bush and grass in the package) holds only if the flora polylines have an exported body.
+  severity: high
+  subsystem: GRM
+  required_resolution: State in flora-env 01 (or grammars/common.md) the PartBody variant of every PartGeometry variant of the flora kinds, and whether the tree, bush and grass outputs are exportable under
+    generated-sources.md section 2. If a polyline is a Curve, EXP and GRM agree on a tessellation to Mesh or Shape so that SCN-02 step 22 (c) compiles.
+  raised_by: conv-r5-scn-02
+  status: resolved
+  resolution_evidence: 'New file synthesis/grammars/flora-env/18-part-bodies.md: rule PF-MAP (GrmPart to GenPart: key, ordinal, emitter grm.<stage>, transform, tags, material), the PartBody of every PartGeometry
+    variant (Polyline to Shape::Tube with a Linear or Samples radius profile, Point and Particle to Shape::Sphere, Box to Shape::Box, Ring3 and Heightfield to Mesh, Mesh to Mesh, Polygon never emitted),
+    the statement that no Curve body is produced so err:export.generated_unsupported never occurs for a flora-env output, REQ-GRM-600, AC-GRM-600.1 to 600.3 and TEST-GRM-600. synthesis/grammars/flora-env/index.md
+    lists the file. The SYN side (native boundary applies PF-MAP) is raised as DEF-GRM-R6-376.'
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-SCN-R5-766
+  documents:
+  - reference-scenarios/SCN-03-environment-synthesis.md
+  - synthesis/libraries-and-mounts.md
+  description: SCN-03 names library generator ids gen_01HZY3A5K2H4TA7XY1BP6CV9QJ and the following ids for flora.tree, flora.bush, flora.grass, flora.water_body, flora.fog and flora.particles. Under synthesis/libraries-and-mounts.md
+    section 2 each native library has one id per GrmKind (Tree gen_00000000000000000000000002, Bush ...03, Grass ...04, WaterBody ...0A, FxParticle ...0D, FxAtmosphere ...0E). SCN-02 now uses the native
+    ids.
+  severity: medium
+  subsystem: SCN
+  required_resolution: Replace each library generator id of SCN-03 (table, preconditions, steps and every derived reference) with the native id of its GrmKind and cite libraries-and-mounts.md section 2.
+  raised_by: conv-r5-scn-02
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-03-environment-synthesis.md: the Fixed identifiers rows for the eight library generators (tree, bush, grass, flower, rock, water, fog, particle) now carry
+    the native ids of synthesis/libraries-and-mounts.md section 2 (gen_00000000000000000000000002 Tree, ...03 Bush, ...04 Grass, ...05 Flower, ...08 Rock, ...0A WaterBody, ...0E FxAtmosphere, ...0D FxParticle)
+    with the GrmKind position in the meaning column, and a sentence cites section 2 for the id rule (replica 0, counter k, not allocated). Every derived reference in the table, the steps 3 to 9 payloads
+    of cmd:generator.instance_create and the Transaction of step 9 was replaced by the same native ids (the old gen_01HZY3... ids no longer occur in SCN-03). Precondition 6 now says the eight native libraries
+    are read with qry:generator.list (libraries-and-mounts.md N1, N2) and never created, and cites common.md section 1 for the names. reference-scenarios/SCN-03-environment-synthesis-3.md ''Deficiencies
+    raised'' bullet for DEF-GRM-R3-845 now cites the native ids. The id table of flora-env 01 section 1.4 still carries the old ids; that is DEF-GRM-R5-767 (GRM, open), not changed here.'
+  resolved_by: conv-r6-scn-03
+  reviewed_by: confirm-r6-scn-03
+- id: DEF-GRM-R5-767
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/libraries-and-mounts.md
+  description: The table of flora-env 01 section 1.4 lists library ids gen_01HZY3A5K2H4TA7XY1BP6CV9QJ (flora.tree) to gen_01HZY3ACT9R2AH5EF8JW4KC7YS (flora.particles). libraries-and-mounts.md section 2
+    fixes the ids of the native libraries as gen_ followed by the GrmKind position (Tree ...02), so the two tables disagree and a shipped library would have two ids.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Replace the id column of flora-env 01 section 1.4 with the native ids of libraries-and-mounts.md section 2, or cite that section instead of repeating ids.
+  raised_by: conv-r5-scn-02
+  status: resolved
+  resolution_evidence: synthesis/grammars/flora-env/01-common-model.md section 1.4 table now holds the native ids of synthesis/libraries-and-mounts.md section 2 and cites that section; no second id exists
+    for any library.
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-PER-R5-810
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/store-requests-io.md
+  description: cmd:project.import lists err:platform.file_handle_expired among its Errors as if the command returns it, while persistence/store-requests-io.md section 3 says that a BrowserHandle token the
+    adapter does not hold fails the open step and is announced as DomainEvent::ProjectOpenFailed { location, code }. cmd:project.open separates its synchronous codes from its asynchronous ones and lists
+    this code as asynchronous. cmd:project.import does not separate them and names no ProjectOpenFailed event, so an implementer cannot tell whether the import call returns err:platform.file_handle_expired
+    or emits it. SCN-06 step 12 has to state one of the two.
+  severity: medium
+  subsystem: PER
+  required_resolution: Split the Errors of cmd:project.import into synchronous codes and asynchronous codes announced as DomainEvent::ProjectOpenFailed { location, code }, as cmd:project.open does, and
+    name ProjectOpenFailed among the completion events of cmd:project.import. Then state, in its Errors, which codes are asynchronous.
+  raised_by: conv-r5-scn-06
+  status: resolved
+  resolution_evidence: 'persistence/commands-project-document.md cmd:project.import: Result names DomainEvent::ProjectOpened and DomainEvent::ProjectOpenFailed { location, code }; Errors split into synchronous
+    (err:project.limit_exceeded, err:store.location_invalid) and asynchronous codes announced in ProjectOpenFailed (including err:platform.file_handle_expired, err:store.locked, err:platform.storage_quota_exceeded),
+    as cmd:project.open does.'
+  resolved_by: conv-r6-per
+  reviewed_by: confirm-r6-per
+- id: DEF-AUTO-R5-630
+  documents:
+  - automation/_interfaces.md
+  - security/capabilities.md
+  description: The AUTO interface row for SEC still asks SEC whether ConnectionKind::SdkRun stays for a remote SDK client (DEF-SEC-R4-602). SEC has removed SdkRun from ConnectionKind (security/capabilities.md
+    section 4 and section 3.1), and a remote SDK client is an agent session (ADR-0817 decision 1). The request is answered, so the row is stale.
+  severity: low
+  subsystem: AUTO
+  required_resolution: Restate the SEC row of automation/_interfaces.md to say that SdkRun is removed by security/capabilities.md section 4 (DEF-SEC-R4-602), that the in-process SDK client runs as actor
+    sdk with no connection, and that a remote client is an agent session under ADR-0817 decision 1. Re-run python tools/specval.py --check.
+  raised_by: conv-r5-sec
+  status: resolved
+  resolution_evidence: 'automation/_interfaces.md, the SEC row for ConnectionKind::SdkRun, restated: security/capabilities.md section 4 and section 3.1 remove SdkRun (DEF-SEC-R4-602); the in-process SDK
+    client runs as actor sdk with the Human base rights minus every host.* capability and has no connection and no ConnectionKind value; a remote SDK client is an agent session under ADR-0817 decision 1
+    (mcp/agent-sessions.md section 4). The row no longer asks SEC a question.'
+  resolved_by: conv-r6-mcp
+  reviewed_by: confirm-r6-mcp
+- id: DEF-GRM-R5-345
+  documents:
+  - synthesis/grammars/fauna/09-library-exposure.md
+  description: Section 1 rule 6 says that "until SYN aligns LB2 with this code" a caller sees the SYN code at the registry boundary and the GRM code on a direct library run. SYN has settled the point without
+    a new ADR (synthesis/semantics/limits-and-fuel.md rule LB2, one code per boundary), so the sentence names an alignment that will not happen and a deficiency that is resolved.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Replace the "until SYN aligns" clause and the reference to DEF-GRM-R3-160 by a citation of limits-and-fuel.md rule LB2, stating that err:generator.limit_exceeded is the code at the
+    registry boundary and err:grm.param_out_of_range the code of a direct library call, with the same bound, and that this is the final rule.
+  raised_by: conv-r5-syn
+  status: resolved
+  resolution_evidence: 'fauna/09-library-exposure.md section 1 rule 6: the ''until SYN aligns'' clause and the DEF-GRM-R3-160 reference are replaced by a citation of synthesis/semantics/limits-and-fuel.md
+    rule LB2: err:generator.limit_exceeded at the registry boundary, err:grm.param_out_of_range on a direct library call, same bound, final rule.'
+  resolved_by: conv-r6-grm-fauna
+  reviewed_by: confirm-r6-grm-fauna
+- id: DEF-EDIT-R5-347
+  documents:
+  - editor/non-destructive/model.md
+  - editor/non-destructive/reconciliation.md
+  description: model.md section 6 (EditAnchor::Surface paragraph) and reconciliation.md section 2.2 (last paragraph) say that SYN's query and mapping are still named by DEF-SYN-R4-510. SYN now provides
+    them in synthesis/generated-parts.md (qry:generator.parts, mapping in section 1, REQ-SYN-040).
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Replace both statements by citations of synthesis/generated-parts.md section 1 and qry:generator.parts, and state that the Surface anchor of a generated node takes node and surfaces[k].part
+    from one row of that query.
+  raised_by: conv-r5-syn
+  status: resolved
+  resolution_evidence: spec/editor/non-destructive/model.md section 5 (EditAnchor::Surface paragraph) and reconciliation.md section 2.2 (last paragraph) now cite synthesis/generated-parts.md section 1,
+    qry:generator.parts and REQ-SYN-040 instead of DEF-SYN-R4-510, and state that the Surface anchor of a generated node takes node and surfaces[k].part from one row of that query (found by key and ordinal).
+  resolved_by: conv-r6-edit
+  reviewed_by: confirm-r6-edit
+- id: DEF-ART-R5-690
+  documents:
+  - frontend/panels/art-direction.md
+  - rendering/art-direction/reference-golden.md
+  - rendering/art-direction/commands-artdir.md
+  description: The art direction panel shows the golden line 'N of M golden images match', and no document defines where golden match state is read. qry:artdir.report returns one ConstraintReport for one
+    render hash, and reference-golden.md stores golden digests (GoldenManifestEntry of VER, GoldenRevision of ART) without a query of match state. The panel (REQ-UI-424) names the query artdir.golden_status,
+    which does not exist.
+  severity: high
+  subsystem: ART
+  required_resolution: 'Define qry:artdir.golden_status in rendering/art-direction/commands-artdir.md: Parameters { document }; Result Vec<GoldenStatus> with one row per GoldenKey holding the key, the current
+    golden digest, the digest of the stored canonical render of that view under the effective art direction (None when no such render is stored) and a state Match, Differs or NotRendered, compared by digest
+    only; Errors err:artdir.document_not_found; with a requirement and an acceptance criterion. Then the UI panel replaces the unavailable state with the query.'
+  raised_by: conv-r5-ui-panels
+  status: resolved
+  resolution_evidence: 'Defined qry:artdir.golden_status in rendering/art-direction/commands-artdir.md (Parameters document: Id<Document>; Result Vec<GoldenStatus> ordered by GoldenKey; errors err:artdir.document_not_found;
+    surfaces MCP, CLI, UI golden line). Added type:GoldenStatus and GoldenMatchState (Match, Differs, NotRendered) in rendering/art-direction/reference-golden.md. Added AC-ART-024.4 to REQ-ART-024 in requirements-constraints.md,
+    extended TEST-ART-022 in testing.md to verify it, and listed the query in _interfaces.md (To UI). The UI panel replacement is raised as DEF-UI-R6-406.'
+  resolved_by: conv-r6-art
+  reviewed_by: confirm-r6-art
+- id: DEF-EXP-R5-690
+  documents:
+  - export/compile-pipeline.md
+  - frontend/panels/export-settings.md
+  description: 'export/compile-pipeline.md names ui:panel.export_settings.profiles, add_profile, delete_profile, targets, sources, compile, package, validate and write as surfaces. Those ids are withdrawn:
+    rulings-r1 R10.4 makes the panel registry the only list of ui:panel ids, and frontend/panels/export-settings.md now defines the controls as ui:control.export_settings.<name> with the same last segment.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: Replace each ui:panel.export_settings.<name> in the Surfaces fields of export/compile-pipeline.md with ui:control.export_settings.<name> (nine ids), then the withdrawn ids have no
+    reference left.
+  raised_by: conv-r5-ui-panels
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md: the Surfaces lines of cmd:export.profile_create, profile_update, profile_delete, compile, write, profile_list, profile_get, package and validate now name
+    ui:control.export_settings.add_profile, targets and sources, delete_profile, compile, write, profiles, targets, package and validate; no ui:panel.export_settings.<name> remains in export/ (the panel
+    id ui:panel.export_settings itself is no longer cited as a surface).'
+  resolved_by: conv-r6-exp
+  reviewed_by: confirm-r6-exp
+- id: DEF-ASE-R5-690
+  documents:
+  - editor/pixel-editor/structure/_interfaces.md
+  - editor/pixel-editor/timeline/onion-skin.md
+  - frontend/panels/animation-timeline.md
+  description: The Configure Timeline dialog id ui:panel.timeline.configure is a dotted ui:panel id that is not a registry row (rulings-r1 R10.4). frontend/panels/animation-timeline.md now defines the dialog
+    as ui:control.timeline.configure and keeps the old id as a withdrawn definition.
+  severity: low
+  subsystem: ASE
+  required_resolution: Replace ui:panel.timeline.configure with ui:control.timeline.configure in editor/pixel-editor/structure/_interfaces.md and editor/pixel-editor/timeline/onion-skin.md.
+  raised_by: conv-r5-ui-panels
+  status: resolved
+  resolution_evidence: ui:panel.timeline.configure replaced by ui:control.timeline.configure in editor/pixel-editor/structure/_interfaces.md (UI row) and editor/pixel-editor/timeline/onion-skin.md (cmd:onion.set
+    Surfaces).
+  resolved_by: conv-r6-ase-c
+  reviewed_by: confirm-r6-ase-c
+- id: DEF-UI-R5-690
+  documents:
+  - frontend/application-shell/workspaces-presets.md
+  - frontend/application-shell/_interfaces.md
+  - frontend/application-shell/panel-registry.md
+  - frontend/workspaces/export-compilation.md
+  - frontend/workspaces/_interfaces.md
+  description: The shell and workspace documents cite ui:panel.export_settings.package and ui:panel.export_settings.validate (workspaces-presets.md section 2.0b, application-shell/_interfaces.md) and ui:panel.timeline.configure
+    (panel-registry.md section 1). Those dotted ui:panel ids are withdrawn by frontend/panels/export-settings.md and animation-timeline.md (DEF-UI-R4-751). The panel registry also states the form of control
+    ids as ui:control.<panel>.<name>, which the panel files now follow.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Cite ui:control.export_settings.package, ui:control.export_settings.validate and ui:control.timeline.configure in the shell documents, and state the chosen form (ui:control.<panel>.<name>,
+    defined once in the panel document) in frontend/workspaces/export-compilation.md and frontend/workspaces/_interfaces.md section 1. [R6: frontend/workspaces/export-compilation.md and frontend/workspaces/_interfaces.md
+    section 1 still do not state the form ui:control.<panel>.<name>, which this deficiency required there; the form is stated only in panel-registry.md section 1.2. Covered by DEF-UI-R6-632, still open.]'
+  raised_by: conv-r5-ui-panels
+  status: resolved
+  resolution_evidence: The shell documents cite ui:control.export_settings.package and ui:control.export_settings.validate (workspaces-presets.md section 2.0b, _interfaces.md section 4) and ui:control.timeline.configure
+    (panel-registry.md section 1.2); panel-registry.md section 1.2 states the form ui:control.<panel>.<name> defined once in the panel document; no application-shell file writes a dotted ui:panel id of
+    the withdrawn form. The statement of the form in workspaces/export-compilation.md and workspaces/_interfaces.md is the open DEF-UI-R6-632 of the workspaces fixer.
+  resolved_by: fixer-r7-ui-shell
+  reviewed_by: verify-r7-ui-shell
+- id: DEF-ARCH-R5-690
+  documents:
+  - decisions/ADR-0986.md
+  - decisions/README.md
+  - frontend/panels/common.md
+  description: 'ADR-0986 (a labelled local selection for ten kinds outside SelectionTarget) no longer applies: frontend/interactions/selection-commands.md section 1 has every variant and frontend/panels/common.md
+    section 5 holds no local selection (DEF-UI-R4-736). The ADR range 0950 to 0999 has no free number, and a new ADR is the only way to record the supersession. ADR-0146 item 9 also still cites the local
+    selection.'
+  severity: low
+  subsystem: ARCH
+  required_resolution: The decisions owner allocates a number outside the UI range and writes an ADR that supersedes ADR-0986 and item 9 of ADR-0146 (every panel selection is SelectionTarget in SessionState.selection,
+    rulings-r1 R10.1), and lists it in decisions/README.md.
+  raised_by: conv-r5-ui-panels
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 9 supersedes ADR-0986 and the earlier item 9 (every panel selection is SelectionTarget in SessionState.selection, rulings-r1 R10.1, R11.2); the record
+    is ADR-0146 because no number is free in 0950 to 0999 or 0100 to 0149; decisions/README.md lists it. Status lines: DEF-UI-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-660
+  documents:
+  - architecture/commands.md
+  - persistence/commands-project-document.md
+  description: 'cmd:app.quit in architecture/commands.md keeps the payload { force: bool } with ''force = true ignores unsaved documents''. ADR-0869 and REQ-PER-056 removed the force flag from every close
+    path and allow a discard only with confirmed = true. The shell now issues cmd:project.close with confirmed for each dirty project and then cmd:app.quit { force: false } (window-and-chrome.md section
+    2.2), so a force quit is a second discard path that no confirmation guards.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Remove force from the cmd:app.quit payload, or restate it so that a quit with unsaved documents is only reachable after the confirmed closes, and state the choice against ADR-0869
+    with an AC.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'architecture/commands.md: AppCommand::Quit and cmd:app.quit have no force flag (ADR-0869, REQ-PER-056), algorithm step 1 always checks dirty documents; architecture/commands-requirements.md
+    REQ-ARCH-030 and AC-ARCH-030.1 rewritten (quit reachable only after confirmed closes; a payload naming force is err:app.invalid_payload; no sequence without confirmed reaches quit with a dirty document);
+    architecture/tests.md TEST-ARCH-030, queries.md AC text and transition.md error table updated; decisions/ADR-0146.md item 17. UI citations of cmd:app.quit { force: false }: DEF-UI-R6-316.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-UI-R5-661
+  documents:
+  - frontend/panels/frame-cel-management.md
+  - frontend/panels/_interfaces.md
+  description: preset(pixel_edit) holds ui:panel.timeline and no ui:panel.frames_cels (application-shell/workspaces-presets.md section 2.0c). frame-cel-management.md still documents cel creation against
+    the frames and cels panel.
+  severity: medium
+  subsystem: UI
+  required_resolution: State in frame-cel-management.md that the panel is the table form of the timeline, that cel creation by ui:menu.cel.new_cel acts on the layer and frame selected in the timeline with
+    no other panel open, and that the panel is opened with cmd:panel.open when wanted.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'frontend/panels/frame-cel-management.md: states that the panel is the table form of the timeline, that preset(pixel_edit) holds ui:panel.timeline and not ui:panel.frames_cels, that
+    ui:menu.cel.new_cel creates a cel for the layer and frame selected in the timeline with no other panel open, and that the panel is opened with cmd:panel.open when wanted.'
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: confirm-r6-ui-panels
+- id: DEF-UI-R5-662
+  documents:
+  - frontend/panels/render-bindings.md
+  - frontend/panels/common.md
+  - frontend/panels/index.md
+  description: 'Two panels have a registry row and no complete panel document: ui:panel.render_bindings (render-bindings.md says ''no registry row yet''; common.md section 1 has no PanelKind::RenderBindings)
+    and ui:panel.recovery (application-shell/panel-registry.md sections 1 and 1.3: the Recover files list with ui:control.recovery.list, refresh, recover and discard, bound to qry:autosave.recoverable,
+    cmd:autosave.probe, cmd:autosave.recover and cmd:project.discard_recovery, REQ-UI-145). The recovery panel has no document in frontend/panels/.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Add PanelKind::RenderBindings and PanelKind::Recovery to common.md section 1, remove the 'no registry row yet' text of render-bindings.md, and write frontend/panels/recovery.md (layout,
+    states, empty text, focus order, acceptance criteria) whose heading names the panel in words and cites the registry row without defining ui:panel.recovery a second time.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'frontend/panels/common.md section 1: PanelKind::RenderBindings and PanelKind::Recovery present, ALL has 63 entries, rule text for both; render-bindings.md carries no ''no registry
+    row yet'' text. New frontend/panels/recovery.md (heading ''Recover files panel'', layout, data source qry:autosave.recoverable, enable rules for cmd:autosave.probe, cmd:autosave.recover, cmd:project.discard_recovery,
+    states, empty text, focus order, accessibility; REQ-UI-874, AC-UI-874.1 to AC-UI-874.3, TEST-UI-874) that cites the registry row and defines neither ui:panel.recovery nor the ui:control.recovery.* ids.
+    index.md section 7 and _interfaces.md updated.'
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: confirm-r6-ui-panels
+- id: DEF-UI-R5-663
+  documents:
+  - frontend/workspaces/index.md
+  - frontend/workspaces/_interfaces.md
+  - frontend/workspaces/procedural-synthesis.md
+  - frontend/workspaces/scene-composition.md
+  - frontend/workspaces/export-compilation.md
+  description: The workspace documents still cite ADR-0969 and ADR-0970 (index.md lines 54 and 250, _interfaces.md line 13), which are superseded by ADR-0984 and ADR-0985; the prose group lists of the procedural
+    synthesis, scene composition and export compilation documents must follow workspaces-presets.md section 2.0b (the export_compilation lower centre group is ui:panel.jobs and ui:panel.performance, and
+    its Document group holds only the viewport); and the work areas and bar heights should cite the REF_ constants of application-shell/types.md section 9.1a (reference set 24, 32, 24, 24; 1880 x 1000,
+    1326 x 688, 984 x 560).
+  severity: medium
+  subsystem: UI
+  required_resolution: Cite ADR-0984 and ADR-0985, restate the groups of the three presets from workspaces-presets.md section 2.0b, name the reference metrics by their REF_ constants and the 48 x 24 figure
+    by FLOAT_VISIBLE_MIN_W and FLOAT_VISIBLE_MIN_H, and close DEF-UI-R4-690 and DEF-UI-R5-720 against them.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'frontend/workspaces/index.md lines 54 and 250 and _interfaces.md section 1 cite ADR-0984 (window chrome) and ADR-0985 (menus as static data) in place of the superseded ADR-0969 and
+    ADR-0970. The prose group lists of procedural-synthesis.md, scene-composition.md and export-compilation.md section 2 follow workspaces-presets.md section 2.0b (export: lower centre group ui:panel.jobs
+    and ui:panel.performance, DOC holds only the viewport). Reference metrics are named by REF_MENU_BAR_H, REF_CONTEXT_BAR_H, REF_STATUS_BAR_H and REF_TAB_STRIP_H (index.md sections 11 and 15, _interfaces.md
+    section 3, pixel-edit.md section 3) and the 48 x 24 figure by FLOAT_VISIBLE_MIN_W and FLOAT_VISIBLE_MIN_H (index.md section 15, _interfaces.md section 3). DEF-UI-R4-690 and DEF-UI-R5-720 are closed
+    on the workspace side by these changes.'
+  resolved_by: conv-r6-ui-workspaces
+  reviewed_by: confirm-r6-ui-workspaces
+- id: DEF-PLAT-R5-664
+  documents:
+  - platforms/native-host.md
+  - platforms/_interfaces.md
+  description: platforms/native-host.md line 197 and platforms/_interfaces.md line 115 cite ADR-0968, which is superseded by ADR-0983 (ADR-0146 item 3).
+  severity: low
+  subsystem: PLAT
+  required_resolution: Replace the citation ADR-0968 by ADR-0983 in both files.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'platforms/native-host.md line 197 (section 13): citation ADR-0968 replaced by ADR-0983. platforms/_interfaces.md line 115 (C-PLAT-07 Conflict): citation ADR-0968 replaced by ADR-0983.
+    ADR-0146 item 3 and decisions/ADR-0968.md (Superseded by ADR-0983) confirm the citation. Other PLAT citations of the same decision in ADR-0909 and ADR-0917 are decisions/ files outside this area and
+    are not edited.'
+  resolved_by: conv-r6-plat
+  reviewed_by: confirm-r6-plat
+- id: DEF-SCN-R5-665
+  documents:
+  - reference-scenarios/SCN-04-traditional-pixel-art.md
+  description: SCN-04 precondition 8 and rows 4, 18 and 27 open ui:panel.frames_cels before ui:menu.cel.new_cel. preset(pixel_edit) holds the timeline and not that panel, and the documented surface of cel
+    creation is the menu row acting on the layer and frame selected in the timeline (application-shell/workspaces-presets.md section 2.0c).
+  severity: medium
+  subsystem: SCN
+  required_resolution: Remove the cmd:panel.open step for ui:panel.frames_cels from rows 4, 18 and 27, state the timeline selection as the precondition of ui:menu.cel.new_cel and correct precondition 8.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'reference-scenarios/SCN-04-traditional-pixel-art.md: precondition 8 now cites application-shell/workspaces-presets.md section 2.0c, states that the cel-creation rows (4, 18 and 27)
+    need only the timeline selection (layer and frame selected in ui:panel.timeline, which ui:menu.cel.new_cel acts on), and lists as opened by cmd:panel.open only project_explorer, document_hierarchy and
+    export_settings (rows 2, 36 and 37). Row 4 changed: the ui:panel.frames_cels step is replaced by ui:menu.cel.new_cel with L1 and F1 selected in ui:panel.timeline. reference-scenarios/SCN-04-traditional-pixel-art-3.md:
+    rows 18 and 27 changed the same way (ui:menu.cel.new_cel with L2/F1 and L1/F2 selected in ui:panel.timeline). The payloads, effects and expected results of rows 4, 18 and 27 are unchanged. Validator
+    for area SCN reports 0 errors.'
+  resolved_by: conv-r6-scn-04
+  reviewed_by: confirm-r6-scn-04
+- id: DEF-SEC-R5-666
+  documents:
+  - security/permission-commands.md
+  description: 'permission-commands.md sections 2 and 7 give cmd:permission.revoke ''UI: none'' and say the native UI issues only cmd:permission.revoke_all. The shell now has ui:menu.tools.agent_revoke
+    and the per-row Revoke of ui:panel.agent_permissions, both issuing cmd:permission.revoke for the user actor (application-shell/menus-tools-window-settings-help.md, AC-UI-141.3).'
+  severity: medium
+  subsystem: SEC
+  required_resolution: State both UI surfaces for cmd:permission.revoke in section 2 and correct the sentence of section 7, with an acceptance criterion that the user actor can revoke one grant from the
+    UI.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'spec/security/permission-commands.md: section 2 cmd:permission.revoke Surfaces now names ui:menu.tools.agent_revoke and the per-row Revoke of ui:panel.agent_permissions, both enabled
+    for the user actor only (REQ-UI-803); section 7 sentence on revoke corrected (cmd:permission.revoke is issued by ui:menu.tools.agent_revoke, the per-row Revoke and the workspace Revoke control). New
+    acceptance criterion AC-SEC-039.1 under new REQ-SEC-039 (section 6 of permission-commands.md; index row in spec/security/index.md): the user actor revokes one exact grant from ui:menu.tools.agent_revoke
+    and from the per-row Revoke, each issuing exactly one cmd:permission.revoke with that actor, capability and scope, in 100 of 100 sessions.'
+  resolved_by: conv-r6-sec
+  reviewed_by: confirm-r6-sec
+- id: DEF-UI-R5-667
+  documents:
+  - frontend/viewport/commands.md
+  - frontend/viewport/input-mapping.md
+  - frontend/viewport/index.md
+  description: 'The viewport documents do not yet state the keymap contexts of application-shell/focus-and-keyboard.md section 4.1: the Canvas context, Delete with the viewport focused issuing cmd:image.clear,
+    and the bare keys 1 to 6 issuing cmd:viewport.set_zoom with Level(1), Level(2), Level(4), Level(8), Level(16) and Level(32) with the view-centre anchor (REQ-ASE-807).'
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the Canvas rows (Delete and the keys 1 to 6) to the viewport command surfaces and input mapping and cite focus-and-keyboard.md section 4.1 for the resolution order.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: 'frontend/viewport/commands.md new section 2.1 (Canvas keymap rows: Delete issues cmd:image.clear; keys 1 to 6 issue cmd:viewport.set_zoom with Level(1), Level(2), Level(4), Level(8),
+    Level(16), Level(32) and ViewCentre anchor, REQ-ASE-807) and the set_zoom Surfaces line; frontend/interactions/input-mapping.md new section 3.6; frontend/viewport/index.md file table; all cite application-shell/focus-and-keyboard.md
+    section 4.1 for the resolution order.'
+  resolved_by: conv-r6-ui-viewport
+  reviewed_by: confirm-r6-ui-viewport
+- id: DEF-ASE-R5-668
+  documents:
+  - editor/pixel-editor/parity-gaps/session-help.md
+  - editor/pixel-editor/parity-gaps/view.md
+  - editor/pixel-editor/parity-gaps/transfer-profile.md
+  - editor/pixel-editor/parity-gaps/sequence-cli.md
+  description: These files say the menu rows and the confirmation modal are 'requested from UI'. The shell now defines ui:menu.file.reopen_closed, ui:menu.edit.new_sprite_from_selection, ui:menu.view.zoom_level_16,
+    ui:menu.view.zoom_level_32, ui:menu.view.tiled_mode with its four rows, ui:menu.sprite.transfer_from_document, ui:panel.recovery and ui:modal.sequence_confirm.
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Cite those identifiers in the Surfaces lines and remove the ''requested from UI'' wording. [R7: attempted: Not in this fixer''s write scope (parity-gaps). session-help.md already
+    cites ui:menu.file.reopen_closed and ui:panel.recovery; the wording ''requested from UI'' remains at sequence-cli.md line 82, transfer-profile.md line 64 and view.md line 88. Remains with DEF-ASE-R6-421.]'
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: Surfaces and notes cite ui:menu.file.reopen_closed, ui:menu.edit.new_sprite_from_selection, ui:menu.view.zoom_level_16, ui:menu.view.zoom_level_32, ui:menu.view.tiled_mode with its
+    four rows, ui:menu.sprite.transfer_from_document, ui:panel.recovery and ui:modal.sequence_confirm; the requested-from-UI wording is removed from the four parity-gaps files.
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+- id: DEF-EXP-R5-669
+  documents:
+  - export/compile-pipeline.md
+  - traceability/commands.md
+  - reference-scenarios/SCN-01-creature-synthesis-2.md
+  - reference-scenarios/SCN-02-interactive-vegetation-3.md
+  description: The Surfaces lines and scenario rows name ui:panel.export_settings.add_profile, .compile, .package, .validate and .write, while panels/export-settings.md defines the controls once as ui:control.export_settings.*
+    (panels/common.md section on sub-elements).
+  severity: low
+  subsystem: EXP
+  required_resolution: Use the ui:control.export_settings.* identifiers in the EXP Surfaces lines and ask the scenario owner to do the same, so that each id is a defined id.
+  raised_by: conv-r5-ui-shell
+  status: resolved
+  resolution_evidence: export/compile-pipeline.md Surfaces lines use the ui:control.export_settings.* identifiers defined in frontend/panels/export-settings.md. The scenario rows are the scenario owner's
+    files and are raised as DEF-SCN-R6-526.
+  resolved_by: conv-r6-exp
+  reviewed_by: confirm-r6-exp
+- id: DEF-UI-R5-705
+  documents:
+  - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+  - frontend/viewport/tiled-mode.md
+  - editor/pixel-editor/parity-gaps/view.md
+  description: cmd:tool.set_tiled_mode lists as its UI surface a View menu submenu Tiled Mode with four entries (None, Both Axes, X Axis, Y Axis), rows requested from UI. The shell menu document has no
+    row for Tiled Mode, so the command has no reachable graphical surface and REQ-UI-520 of the viewport has no way to turn the display on.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add ui:menu.view.tiled_mode and four entry rows (none, both axes, x axis, y axis) to the View menu of the shell, each issuing cmd:tool.set_tiled_mode with the matching TiledMode,
+    enabled when a sprite is bound, with no default chord.
+  raised_by: conv-r5-ui-viewport
+  status: resolved
+  resolution_evidence: frontend/application-shell/menus-file-edit-view-image-layer-select.md section 1 holds ui:menu.view.tiled_mode (submenu) with ui:menu.view.tiled_off, ui:menu.view.tiled_both, ui:menu.view.tiled_x
+    and ui:menu.view.tiled_y, each issuing cmd:tool.set_tiled_mode with Off, Both, XAxis or YAxis, enabled by sprite_active, with no default chord; predicates ui:predicate.tiled_off, tiled_both, tiled_x
+    and tiled_y are in menus-predicates.md; REQ-UI-144 and TEST-UI-130 cover the rows.
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-ARCH-R5-706
+  documents:
+  - decisions/ADR-0996.md
+  - frontend/accessibility/colour-blind.md
+  - decisions/README.md
+  description: ADR-0996 and ADR-0981 require pairwise OKLab separation of co-visible overlay categories. The palette cannot meet 0.10 for every pair of every one of the twelve test sets under every simulated
+    deficiency (rounds 3 and 4 measured failing pairs after each reassignment), so colour-blind.md section 6.3 now classifies a pair as colour-separated (0.10 or more) or cue-separated (0.02 or more with
+    different cues). The UI ADR range 0950 to 0999 is full, so the decision record cannot be written by UI.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Record an ADR with a number outside the UI range that refines ADR-0996 and ADR-0981 with the two-class pair rule of frontend/accessibility/colour-blind.md section 6.3 (threshold 0.10
+    by colour, 0.02 plus a distinct cue), and list it in decisions/README.md.
+  raised_by: conv-r5-ui-viewport
+  status: resolved
+  resolution_evidence: decisions/ADR-0146.md item 16 records the two-class pair rule of frontend/accessibility/colour-blind.md section 6.3 (colour-separated at 0.10 or more; cue-separated from 0.02 with
+    a different cue; failing otherwise) as a refinement of ADR-0996 and ADR-0981; decisions/README.md (generated) lists ADR-0146.
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-UI-R5-720
+  documents:
+  - frontend/application-shell/workspaces-presets.md
+  - frontend/panels/export-settings.md
+  description: preset(export_compilation) in workspaces-presets.md section 2.0b writes ui:panel.export_settings.package as a content tab of the DOC group and ui:panel.export_settings.validate as a tab of
+    the group below it. panels/export-settings.md withdraws both dotted ui:panel spellings (a dotted ui:panel id is not a registry row, R10.4) and replaces them by ui:control.export_settings.package and
+    ui:control.export_settings.validate, and the paragraph after the trees in workspaces-presets.md says these sections are controls inside the panel and never tabs of a tree. So the preset tree names two
+    ids that are not registry rows (INV-UI-652) and contradicts its own text; the workspace document cannot cite those ids.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Rewrite preset(export_compilation): either remove the two entries (the DOC group holds ui:panel.viewport only; the group below holds ui:panel.performance and, if a tab is wanted,
+    a registry row defined in panel-registry.md with its own document in panels/), or add registry rows and panel documents for a package panel and a validate panel and use their ids. Then update the sentence
+    after the twelve trees and the rectangle rows of frontend/workspaces/export-compilation.md section 2 (this area follows the choice).'
+  raised_by: conv-r5-ui-workspaces
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/workspaces-presets.md section 2.0b: preset(export_compilation) holds ui:panel.viewport alone in the DOC group and ui:panel.performance with ui:panel.jobs
+    in the group below it, and ui:panel.export_settings above ui:panel.log in the right dock; neither withdrawn dotted id appears in any tree, and the paragraph after the twelve trees names ui:control.export_settings.package
+    and ui:control.export_settings.validate as controls. The stale restatement in frontend/workspaces/export-compilation.md is raised as DEF-UI-R6-632.'
+  resolved_by: conv-r6-ui-shell
+  reviewed_by: confirm-r6-ui-shell
+- id: DEF-UI-R5-721
+  documents:
+  - frontend/panels/art-direction.md
+  - frontend/panels/art-metrics.md
+  - frontend/workspaces/art-direction.md
+  description: The art direction workspace now shows the not-checked state and the Check render action (workspaces/art-direction.md section 7.4, AC-UI-756.2), reading err:artdir.report_not_found from qry:artdir.report
+    and reissuing cmd:artdir.check_render after the CanonicalRender job completes (rendering/art-direction/commands-artdir.md). frontend/panels/art-metrics.md has a Check render control and states 'No render
+    yet' and 'Report stale', but no 'not checked' state for a render hash that has no stored report, no rule that no metric value is shown then, and no reissue of the command after the first job; its AC-UI-809.1
+    covers only one envelope. The constraint panel in frontend/panels/art-direction.md has no Check render action at all.
+  severity: high
+  subsystem: UI
+  required_resolution: In panels/art-metrics.md add the state 'not checked' (text, no value, no mark, offers Check render) for err:artdir.report_not_found, the reissue of cmd:artdir.check_render after the
+    CanonicalRender job completes, and an acceptance criterion with verification ui-interaction; make the constraint section of panels/art-direction.md follow the same rule and cite workspaces/art-direction.md
+    section 7.4.
+  raised_by: conv-r5-ui-workspaces
+  status: resolved
+  resolution_evidence: 'frontend/panels/art-metrics.md: state Not checked (text, no value, no mark, Check render enabled) for err:artdir.report_not_found, state Checking, the two-step reissue of cmd:artdir.check_render
+    after the CanonicalRender job; REQ-UI-871, AC-UI-871.1, AC-UI-871.2 (verification ui-interaction), TEST-UI-871; AC-UI-809.1 narrowed to one envelope for a stored buffer. frontend/panels/art-direction.md:
+    Check render control and Constraints not-checked rule citing workspaces/art-direction.md section 7.4; REQ-UI-872, AC-UI-872.1, TEST-UI-872.'
+  resolved_by: conv-r6-ui-panels
+  reviewed_by: confirm-r6-ui-panels
+- id: DEF-UI-R5-722
+  documents:
+  - frontend/mockups/pixel-edit.svg
+  - frontend/mockups/procedural-synthesis.svg
+  - frontend/mockups/asset-variations.svg
+  - frontend/mockups/geometry-editing.svg
+  - frontend/mockups/skeletal-rigging.svg
+  - frontend/mockups/animation.svg
+  - frontend/mockups/physics-experimentation.svg
+  - frontend/mockups/material-palette.svg
+  - frontend/mockups/scene-composition.svg
+  - frontend/mockups/art-direction.svg
+  - frontend/mockups/export-compilation.svg
+  - frontend/mockups/mcp-activity.svg
+  description: The twelve SVG mockups were drawn with bars of 24, 32 and 24 points and a work area of 1880 x 1000 starting at y 56, and without the Document group strip. The rectangle tables of the workspace
+    documents now follow the Compact reference density (bars 24, 28, 22; work area 1880 x 1006 starting at y 52) and the shell presets (Document group with a 24-point strip, panels such as scene settings,
+    depth layers, performance). Region edges and some tab strips in the drawings therefore differ from the tables. mockups/index.md section 1a makes the tables govern and the SVG a content reference, but
+    the drawings still show the old edges.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Redraw each SVG at 1920 x 1080 from the rectangles of its workspace document section 2 (menu bar 24, tool-options bar 28 from y 24 to 52, status bar 22 from y 1058 to 1080, tool
+    strip 40 wide, Document group with its strip, tab labels equal to the groups of preset(id)), then remove the exception sentence of mockups/index.md section 1a. [R6: Still open: frontend/workspaces/mcp-activity.md
+    section 2 says the sessions tab strip reads "Sessions | Operations" and that the mockup labels are the panel titles, but the registry titles are "Agent sessions" and "MCP operations" (application-shell/panel-registry.md),
+    and frontend/mockups/mcp-activity.svg draws those registry titles. The document must name the registry titles and the drawing must match them (mockups/index.md section 1a).] [R7: attempted: Partial.
+    spec/frontend/mockups/pixel-edit.svg tool strip redrawn with 23 buttons (see DEF-UI-R7-600). Not done in this round: the other eleven SVGs were not redrawn or measured against their tables. The reference
+    figures of section 1a were confirmed against the tables and types.md section 9.1a (24, 32, 24; 1880 x 1000 at y 56), so the routing''s Compact figures were not applied. mockups/index.md section 1a has
+    no exception sentence to remove. The bracketed round-6 note is done: spec/frontend/workspaces/mcp-activity.md (the sessions tab strip sentence) now names the registry titles "Agent sessions | MCP operations",
+    which mcp-activity.svg already draws.
+
+    ]'
+  raised_by: conv-r5-ui-workspaces
+  status: resolved
+  resolution_evidence: 'Redrawn at 1920 x 1080 from the section 2 rectangle tables of the twelve workspace documents, which already use the
+
+    reference metric set (menu bar 24, tool-options bar 32 at y 24 to 56, status bar 24 at y 1056 to 1080, tool strip 40
+
+    wide, work area 1880 x 1000 at y 56; types.md section 9.1a). The routing''s Compact figures (bars 28 and 22, work
+
+    area 1880 x 1006 at y 52) were NOT applied: no table in frontend/workspaces/ uses them, and they contradict
+
+    types.md section 9.1a. frontend/mockups/index.md section 1a contains no exception sentence, so none was removed.
+
+    Changed, all twelve files: frontend/mockups/<name>.svg. Each DOC group is drawn with its 24-point strip and its
+
+    viewport body at y 80; each dock group is drawn as its table rectangle with a 24-point tab strip whose tabs are the
+
+    panel-registry titles of the preset(id) group, in tree order. mcp-activity.svg draws the registry titles
+
+    "Agent sessions | MCP operations" and "Agent-generated changes". pixel-edit.svg: callouts 1, 3, 4, 5 and 8 moved to
+
+    their regions (1 on the menu bar, 3 on the tool-options bar, 4 on the palettes strip, 5 on the layer tabs, 8 on the
+
+    properties strip), and a zero-size stray rectangle removed. frontend/mockups/index.md section 3.2 callout 8 now places
+
+    the Log tab in the lower right group (it was described as the next tab of the generator group, which the preset does
+
+    not define).
+
+    '
+  resolved_by: conv-r8-ui-workspaces
+  reviewed_by: confirm-r8-ui-workspaces

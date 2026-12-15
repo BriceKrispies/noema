@@ -1,0 +1,48 @@
+- id: DEF-SYN-R4-510
+  status: open
+  confirm_note: "Still missing: a sound stability claim for Mesh bodies. generated-parts.md 1.4 and AC-SYN-040.2 state that PartId(k) for k > 0 is stable when the body variant and surface count at that position are unchanged. For a PartBody::Mesh, PartId is the rank of a raw Mesh3::parts value among its distinct values (1.2), so a regeneration that keeps the part key but changes which raw part id exists can move a PartId to a different surface with the same count. AC-SYN-040.2 only checks that equal positions carry equal values, which holds by construction, so it cannot detect this. EDIT reconciliation (editor/non-destructive/reconciliation.md 2.2) relies on the PartId following the part key. Needed: a stored rule that pins each surface to a stable raw part identity across regeneration, or a narrowed claim for Mesh bodies with an acceptance criterion that tests the pinned behaviour. The routing to DEF-SCN-R5-346 and DEF-EDIT-R5-347 stays open and is not a reason to close this entry."
+  resolution_evidence: "New spec/synthesis/generated-parts.md: section 1 defines the mapping from a generated part (key, emitter, ordinal) to its derived node (seeds-and-keys.md section 5) and to PartId values (PartId(0) is the part's first surface; Shape bodies take GEO's REQ-GEO-073 table, Mesh bodies a dense renumbering with kind Patch) and its stability under AC-SYN-017.1; type:GeneratedPartRow and qry:generator.parts return node id, part key, PartId and SurfaceKind of each generated node; REQ-SYN-040 with AC-SYN-040.1 (mcp-contract) and AC-SYN-040.2 (property); TEST-SYN-100 in synthesis/tests.md; synthesis/index.md and synthesis/_interfaces.md list the file and the EDIT provision. The SCN-01 step and the EDIT texts that name the query are raised as DEF-SCN-R5-346 and DEF-EDIT-R5-347."
+  resolved_by: conv-r5-syn
+  reviewed_by: ""
+- id: DEF-SYN-R4-360
+  status: open
+  confirm_note: "Still missing: the required single code recorded by a superseding ADR (number allocated by the principal), with LB2 and the criterion at requirements-runtime.md line 534 changed to match. The resolution keeps two codes and says ADR-0296 item 4 stands unchanged, but ADR-0296 item 4 says a budget above the 08 section 3 value 'is rejected by the caller's request with err:grm.param_out_of_range', and a request through cmd:generator.evaluate is a caller's request. LB2 says that same request receives only err:generator.limit_exceeded and that no SYN surface yields the grm code. ADR-0272 Consequences requires GRM to choose one code and align. So two accepted decisions still name two codes for one refusal of one request, and the fauna 09 section 1 rule 6 still says the two are the same refusal. The scoping also leaves the code choice to a reading rather than to the principal's decision that the work list required. Needed: principal-allocated superseding ADR or an amendment of ADR-0296 item 4 wording, plus the GRM alignment (DEF-GRM-R5-345, open)."
+  resolution_evidence: "No number of the SYN and GRM ADR range 0250 to 0299 is free, so no superseding ADR is written; the conflict is removed by scoping instead. synthesis/semantics/limits-and-fuel.md rule LB2 now states one code per boundary: err:generator.limit_exceeded for every request through a SYN surface (the registry refuses first), err:grm.param_out_of_range only for the library's own argument check on a direct crate call that no SYN surface makes, with the same bound, so no request can receive both and the registry never rewrites one into the other. synthesis/requirements-runtime.md AC-SYN-036.1 names cmd:generator.evaluate as the entry. ADR-0272 and ADR-0296 item 4 both stand unchanged. The stale 'until SYN aligns' sentence in the fauna 09 section 1 rule 6 is raised as DEF-GRM-R5-345. python tools/specval.py --check --area SYN reports 0 errors."
+  resolved_by: conv-r5-syn
+  reviewed_by: ""
+- id: DEF-GRM-R5-345
+  documents: [synthesis/grammars/fauna/09-library-exposure.md]
+  description: Section 1 rule 6 says that "until SYN aligns LB2 with this code" a caller sees the SYN code at the registry boundary and the GRM code on a direct library run. SYN has settled the point without a new ADR (synthesis/semantics/limits-and-fuel.md rule LB2, one code per boundary), so the sentence names an alignment that will not happen and a deficiency that is resolved.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Replace the "until SYN aligns" clause and the reference to DEF-GRM-R3-160 by a citation of limits-and-fuel.md rule LB2, stating that err:generator.limit_exceeded is the code at the registry boundary and err:grm.param_out_of_range the code of a direct library call, with the same bound, and that this is the final rule.
+  raised_by: conv-r5-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R5-346
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md]
+  description: Step 14 uses the placeholders "<derived id of trunk>", "<PartId of trunk>" and the same for the hind foot. SYN now defines qry:generator.parts (synthesis/generated-parts.md section 2, REQ-SYN-040), which returns for each generated node the derived node id, part key, PartId and SurfaceKind, and PartId(0) of a node is the part's first surface.
+  severity: high
+  subsystem: SCN
+  required_resolution: Add qry:generator.parts with { document, instance, output } to the step 9 or step 14 query column, read the row whose key is trunk and the row whose key is trunk.leg_hind.right.shin.foot, and use node and surfaces[0].part of each row as the values of the two EditAnchor::Surface anchors in place of the placeholders. List REQ-SYN-040 in the step's requirement coverage.
+  raised_by: conv-r5-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R2-130
+  status: open
+  confirm_note: "not handled"
+- id: DEF-EDIT-R5-347
+  documents: [editor/non-destructive/model.md, editor/non-destructive/reconciliation.md]
+  description: model.md section 6 (EditAnchor::Surface paragraph) and reconciliation.md section 2.2 (last paragraph) say that SYN's query and mapping are still named by DEF-SYN-R4-510. SYN now provides them in synthesis/generated-parts.md (qry:generator.parts, mapping in section 1, REQ-SYN-040).
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Replace both statements by citations of synthesis/generated-parts.md section 1 and qry:generator.parts, and state that the Surface anchor of a generated node takes node and surfaces[k].part from one row of that query.
+  raised_by: conv-r5-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

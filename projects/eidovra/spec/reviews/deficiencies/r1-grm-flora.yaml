@@ -1,0 +1,1173 @@
+- id: DEF-PHY-R1-500
+  documents:
+  - physics/colliders.md
+  - physics/_interfaces.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - environments/interaction-physics.md
+  - environments/_interfaces.md
+  description: physics/colliders.md section 1 defines ColliderShape with only Sphere, Capsule, Box, Cylinder, Prism (a convex XZ polygon extruded over [y_min, y_max]) and Plane. GRM needs a 3D convex hull
+    of up to 32 vertices (08 section 5.2, 04 section 3.4), a trigger ellipsoid (08 section 5.3, 03 section 1.5) and a heightfield collider (08 section 5.4, 05 sections 1.7 and 2.6). A search of physics/
+    finds no heightfield, ellipsoid or general convex hull collider. ENV consumes Collider::Heightfield { size, cell_m, heights } by name (environments/_interfaces.md, row PHY) and interaction-physics.md
+    expects it for terrain. Grammar collision output for trees, rocks, terrain, bushes and water therefore has no PHY kind to be built into.
+  severity: critical
+  subsystem: PHY
+  required_resolution: 'PHY adds the collider kinds that GRM and ENV consume: a heightfield collider (size, cell size, heights, trigger flag), an ellipsoid, and a general convex hull with the 32-vertex
+    bound and the containment rule of 04 section 3.4, each with its derivation and AC in physics/colliders.md. Alternatively PHY and GRM agree a mapping of each GRM proxy onto the existing kinds, and 08
+    section 5 and 04 section 3.4 are rewritten to it. Either way the chosen kinds are named in 08 section 1 and ENV section 5.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'physics/colliders.md §1: ColliderShape gains ConvexHull { vertices } (4..=MAX_CONVEX_HULL_VERTICES = 32, facet rule §1.1, volume and inertia rule in bodies.md §4.1 and §4.2, support
+    §4.2 step 1, manifold §5.1 generic rule) and Ellipsoid { radii } (closed-form support). Decision recorded in spec/decisions/ADR-0617.md. Mesh colliders stay out. Constants: sim-state.md §8 MAX_CONVEX_HULL_VERTICES.
+    Requirement REQ-PHY-053 with AC-PHY-053.1 and AC-PHY-053.2 (requirements-sandbox.md), tests TEST-PHY-119.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-501
+  documents:
+  - physics/index.md
+  - physics/models.md
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - environments/interaction-physics.md
+  description: 05 section 2.6 and 08 section 8 require one 'PHY fluid-region value (name fixed by PHY)' carrying the flow and wave parameters, and environments/interaction-physics.md section 5 consumes
+    a 'PHY fluid region'. physics/index.md says PHY 'does not model fluids beyond the water height field of models.md section 8'. No fluid-region type, constructor or name exists in physics/. GRM and ENV
+    therefore reference a PHY value that PHY does not define, and the GRM flow fields have no PHY home.
+  severity: high
+  subsystem: PHY
+  required_resolution: PHY defines the water descriptor that GRM emits (its name, fields, the meaning of flow and of wave parameters, and whether it is the height field of models.md section 8), with its
+    constructor and an AC. GRM 05 section 2.6 and ENV interaction-physics.md section 5 then name that type.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'physics/forces-fields.md §7a: type FluidRegion { water: DisplacementFieldSpec, flow: Vec2 } with validated constructor FluidRegion::new (flow components finite, |flow| <= MAX_FLOW_SPEED
+    = 5.0). flow is carried as data, not simulated; physics/models.md §8 (water height) is not yet edited to cite it; the GRM side and the models §8 citation are part of DEF-GRM-R2-550.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-EXP-R1-500
+  documents:
+  - decisions/ADR-0759.md
+  - export/_interfaces.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  description: ADR-0759 fixes physics export v1 to Sphere, Capsule and Box colliders and Fixed, Hinge, Ball and Distance constraints, and says unsupported kinds are errors. GRM emits Bending and Anchor
+    constraints (08 section 2, REQ-GRM-553.2), convex hulls (04 section 3.4), trigger ellipsoids (08 section 5.3), heightfields (08 section 5.4) and prisms (08 section 5.5 via 06). Every tree, bush, rock,
+    building, terrain and water output with physics would therefore fail export, and no document states which grammar physics kinds are exportable.
+  severity: high
+  subsystem: EXP
+  required_resolution: 'EXP states, for each physics kind a grammar can emit, how it is exported. Either ADR-0759 is superseded so that v1 includes the kinds grammars need (for example Bending as a Hinge-based
+    or distance-chain encoding, Anchor as Fixed, and the collider kinds of PHY section 1 once DEF-PHY-R1-500 is resolved), or GRM restricts its emission to exportable kinds. Add an export AC per grammar
+    physics kind. [R2 confirm: Still missing: the refusal kind for a particle-endpoint constraint is not unambiguous. rig-physics-scene.md section 9 rule 3 gives details kind as ''the PHY variant name,
+    compliance or particle_endpoint'', and AC-EXP-048.3 accepts ''particle_endpoint or the PHY variant name'' for Bending and Anchor on particle endpoints. The criterion must be concrete and measurable.
+    State one kind per refused PHY kind (for example kind = the PHY variant name for Bending and Anchor on particle endpoints, and kind = compliance only for alpha > 0), and make AC-EXP-048.3 exact against
+    that rule. The per-kind mapping and the ADR-0770 encodings are otherwise confirmed.] [R3: Still missing: AC-EXP-048.1 (export/rig-physics-scene.md, REQ-EXP-048) lists ''Heightfield of flora 05 section
+    2.6'' among the kinds encoded exactly. Flora 05 section 2.6 is the water basin trigger heightfield, which AC-EXP-048.4 and rule 3b of section 9 refuse with kind trigger. The two criteria therefore claim
+    the same collider. Cite the static terrain heightfield instead (flora 05 section 1.7 and 08 section 5.4 for terrain only) and state that the water floor trigger is refused under AC-EXP-048.4. Everything
+    else in the per-kind table and ADR-0771 is confirmed.]'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 9 rule 3 states one kind per refused PHY kind and the constraint kind as a function of the first refused constraint in source order: a Bending
+    or Anchor constraint is always kind Bending or Anchor (rule 3a), never particle_endpoint; particle_endpoint only for Distance or Hinge with a particle endpoint (3b); compliance only for rigid Distance
+    or Hinge with alpha > 0 (3c). AC-EXP-048.3 is restated exactly against that rule. AC-EXP-048.1 cites the static terrain heightfield (flora 05 section 1.7, 08 section 5.4, terrain only) and sends the
+    water floor trigger heightfield to AC-EXP-048.4. decisions/ADR-0772.md records the mapping.'
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-ENV-R1-500
+  documents:
+  - environments/model-scene.md
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: environments/model-scene.md section 8 defines the vine anchor as the 'attachment point' of the target part, the first point of a Polyline or the position of a Point, returned as target_transform.apply(part.attachment)
+    + offset in world coordinates, and errors for any other geometry. 04 section 2.2 says the vine's p_0 is an 'anchor_world_position_in_object_space', and 04 section 2.3 gives position + offset without
+    naming a frame or an attachment point. 01 section 6 does not define an attachment point. The frame (world or the vine's object space) and the anchor point for Ring3, Mesh and Heightfield parts are therefore
+    decided differently by the two documents.
+  severity: medium
+  subsystem: ENV
+  required_resolution: ENV and GRM agree one frame for the resolved anchor (object space of the vine, with the transform applied by ENV before the call) and one attachment-point rule per GrmPart geometry
+    kind, stated in 04 section 2.3 and environments/model-scene.md section 8. The vine's AnchorSpec input type is given the same field names in both.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'spec/environments/model-scene.md section 8 rewritten: resolve_anchor(anchor, target, target_transform) returns target_transform.apply(attachment + offset); anchor_in_vine_space gives
+    the vine frame; attachment per PartGeometry kind (Polyline first point, Point position, none for others, err:grm.anchor_unresolved). spec/environments/_interfaces.md GRM row and Provides row. Conforming
+    change to flora-env 04 section 2.3 is requested as DEF-GRM-R2-610 (new, below).'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-GRM-R1-500
+  documents:
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - physics/bodies.md
+  - physics/constraints.md
+  - decisions/ADR-0276.md
+  description: 08 section 2 derives every chain's A, I, EA, EI, the distance stiffness k_axial = EA / L and the bending stiffness k_bend, with flex_scale multiplying E (08 section 2.1), and says these are
+    emitted to PHY. physics/bodies.md section 6.1 derives the compliances inside PHY from material.youngs_modulus and ChainSpec::radius (alpha_stretch = L / (E A), alpha_bend = L / (E I)), and PHY's ChainSource::Polyline
+    already accepts the node polyline. So PHY would compute a second stiffness from the same geometry with no flex_scale term, and the stiffness form (stiffness versus compliance) differs. ADR-0276 says
+    there must be one physics representation and that the derivation formulas are GRM's. The two documents conflict on which side derives the values.
+  severity: high
+  subsystem: GRM
+  required_resolution: Choose one owner of chain stiffness. Either GRM emits a PHY ChainSpec (polyline, radius, material key, and a named flex multiplier that PHY accepts), or PHY accepts GRM's derived
+    values and 08 section 2 states the mapping to PHY compliance. Remove the duplicate formulas from whichever side does not own them, and make REQ-GRM-553.1 test only the emitted fields.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '08 section 2.2 and 2.4 and ADR-0289: GRM derives and emits per-edge stretch compliances and per-interior-particle bending compliances explicitly, so PHY never re-derives stiffness
+    for grammar chains. Changed: synthesis/grammars/flora-env/08-physics-wind.md, decisions/ADR-0289.md, 12 AC-GRM-553.1. Cross-area need to PHY (per-element arrays on ChainSpec) recorded in flora-env/_interfaces.md.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-501
+  documents:
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/10-worked-parameter-sets.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 08 section 2.2 says depth-1 and deeper tree chains are 'not anchored; they hang from their junctions'. Section 2 emits each BranchChain as an independent beam chain with its own particles,
+    and its only constraints are distance and bending inside one chain plus an anchor to ground. Nothing joins a child chain's first particle to the parent chain's particle at the junction (a shared node
+    in 02 section 5.1 is not a shared particle), and INV-GRM-551 forbids constraints across chains. The branches are therefore separate physics bodies with no joint. 10 section 5 item 3 ('every chain is
+    connected to the trunk by construction') holds only for the geometry.
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Define how child chains attach at a junction in physics: a joint constraint of a kind PHY supports between the junction particles, or a single PhysicsBody for the whole tree whose
+    branch chains are particle topology. Update 08 section 2.2, INV-GRM-551, REQ-GRM-553.2 and the check in 10 section 5. Confirm r1: INV-GRM-551 in 12-requirements-kinds.md still says every constraint
+    refers to two particles of the same chain, which the junction constraints of 08 section 2.4 (rest-zero Distance between two chains) contradict; restate it for the output as 08 section 9 does. The evidence
+    cites the water change (05 section 2.6 and 2.7), not the junction change, so cite 08 section 2.4 and AC-GRM-553.3 instead.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'Junctions are PHY distance constraints of rest zero, emitted in GrmOutput.joints: synthesis/grammars/flora-env/08-physics-wind.md sections 2.4, 2.5 (Free child roots held by the
+    junction), 8 (joints per kind) and 9. INV-GRM-551 restated for the output as 08 section 9 states it (12-requirements-kinds.md). AC-GRM-553.3 (14-requirements-review-r1.md) and TEST-GRM-587 (15-verification-review-r1.md)
+    cover junction constraints. 10-worked-parameter-sets.md section 5 item 3 now states that the physics connection is kept by the junctions of 08 section 2.4. The DEF named REQ-GRM-553.2, which does not
+    exist; the junction criterion is AC-GRM-553.3.'
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-502
+  documents:
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  description: 02 section 4 says a kernel that ends with the root as its only node 'fails with err:grm.budget_exceeded (budget = trunk_nodes) ... never returning a trunkless tree', and calls this unreachable
+    for trees because trunk pre-growth always creates k >= 1 nodes. 04 section 1.1 sets pre-growth to 0 for roots ('c = 0 in 02 section 3.3'), so a root collar has no trunk. A root plan whose attractors
+    are all out of reach (for example attractor_count 50, influence_distance_m 0.05, depth_m 3.0) stalls at iteration 1 with no node created. 02 section 8 calls that case valid for trees, and 04 section
+    4 has no root row, so the root result is either an error through the 02 section 4 guard or a valid empty system, and no requirement chooses.
+  severity: high
+  subsystem: GRM
+  required_resolution: 'State the stalled-root result in 04 section 4 (valid output with collars and no chains, or a named err:grm.* code with details). Make the 02 section 4 defect guard apply only to
+    trees and bushes. Add a root fixture for the stalled case to REQ-GRM-519 and REQ-GRM-533. Confirm r1: no stalled-root fixture was added. AC-GRM-519.3 (14-requirements-review-r1.md) covers only a run
+    that stops beyond the trunk pre-growth, which root systems do not have, and REQ-GRM-519 (11-requirements-core.md) and REQ-GRM-533 (12-requirements-kinds.md) name no root stalled case; add a root fixture
+    to both (collars only, no chain, one UnreachedAttractors, no physics, colliders or wind).'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'Stalled root result: 04-roots-vines-rocks.md section 1.4 (valid collars-only output, one UnreachedAttractors, no physics, colliders or wind; the 02 section 4 guard does not apply
+    to roots) and new edge-case rows in section 4. 02-trees.md section 4 edge cases restrict the trunkless-tree guard to trees and bushes. Root fixtures added: 11-requirements-core.md REQ-GRM-519 / AC-GRM-519.1
+    (root fixture ends in Stalled at iteration 1), 12-requirements-kinds.md AC-GRM-533.2 (new, collars-only fixture), 14-requirements-review-r1.md AC-GRM-519.3 (root case), 13-verification.md TEST-GRM-519
+    and TEST-GRM-533, 15-verification-review-r1.md TEST-GRM-570.'
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-503
+  documents:
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: 02 section 3.5 item 3 stops growth at NodeCap and says 'The last iteration's children are kept'. Step 2 of section 3.4 creates one child for every active node in the same iteration, so the
+    node count can exceed max_nodes by up to the number of active nodes. INV-GRM-511 states 'A skeleton never contains more than KERNEL_NODE_CEILING nodes', and 01 section 8.1 treats the ceiling as a hard
+    budget. The invariant and the algorithm contradict each other, and REQ-GRM-519 tests NodeCap only by fixture.
+  severity: high
+  subsystem: GRM
+  required_resolution: Either truncate the last iteration at max_nodes in a stated order (for example ascending parent index) so the invariant holds, or weaken INV-GRM-511 and 01 section 8.1 to a stated
+    overshoot bound. Add a boundary AC at max_nodes.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '02 section 3.5 NodeCap rule: children of the last iteration are created in ascending index order and creation stops at max_nodes, so the cap invariant holds exactly. Changed: 02-trees.md,
+    14-requirements-review-r1.md AC-GRM-519.2, 12 INV-GRM-511 unchanged.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-504
+  documents:
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/10-worked-parameter-sets.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: 02 section 3.2 says attractor queries visit only the 27 cells around a point, and section 3.6 gives the cost in terms of cells. Step 3 of section 3.4 instead says an alive attractor is removed
+    when dist(a, n) < d_k 'for some node n (checked against all nodes, including nodes created in step 2)', and step 4 counts one work unit per distance evaluation. Read literally, step 3 costs alive attractors
+    times nodes per iteration. For the worked oak (3000 attractors, 400 iterations, 10 section 1) and the full attractor range (up to 20 000 attractors, 2000 iterations) that sum can be far above MAX_WORK_UNITS
+    = 50 000 000 (01 section 8.1). The spec gives no work estimate for the worked set, so the oak may fail its own budget.
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Specify step 3 with the same cell query as step 1 (the cell size d_i is at least d_k, so 27 cells suffice), state the work units counted by each query, and add to 10 section 1 the
+    expected work count of the oak. If the count exceeds the budget, change the budget or the worked set. Confirm r1: the oak''s expected work count is still not in the spec. 10-worked-parameter-sets.md
+    section 1 defers it to a fixture from a later run and gives no bound, so whether the oak meets MAX_WORK_UNITS is unanswered. State the expected work_units for seed 0x0A4B_0001 (or an analytic upper
+    bound from 02 section 3.4 step 4 that is at most MAX_WORK_UNITS) in 10 section 1, and name the budget or worked-set change that follows if it is exceeded. [R2 confirm: Structural part is fixed (02-trees.md
+    section 3.2 and step 3 of section 3.4 use the 27-cell query; step 4 counts each evaluation). Still missing: the required expected work_units of the oak (seed 0x0A4B_0001) or an analytic upper bound
+    against MAX_WORK_UNITS in 10-worked-parameter-sets.md section 1, which the deficiency asked for. Section 1 (lines 70-76) defers it to a later conforming run, so whether the worked set meets its budget
+    is still unanswered.] [R3: not handled] [R4: not handled]'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'New synthesis/grammars/flora-env/02a-colonization-kernel.md (section 3 of the tree grammar, split from 02-trees.md, numbering kept): attractors live in a spatial hash, each node
+    is registered once in the 27-cell query (section 3.2), attractors cache their nearest node, step 1 reads the cache, step 3 applies the kill list, step 4 states the work units per source, and section
+    3.6 gives the analytic bound A * (I + max_nodes + 4) + max_nodes. 02-trees.md section 2.2 counts sampling batches. 10-worked-parameter-sets.md section 1 gives the bound table for the oak (kernel 48
+    989 600, total 49 429 600, below MAX_WORK_UNITS = 50 000 000) and sets attractor_count to 2400 so that the bound holds; the rule for a revision that exceeds the bound is stated. 01-common-model.md section
+    8.1 restates the unit counted. New REQ-GRM-569 with AC-GRM-569.1 and TEST-GRM-599 (16-requirements-r3.md, 17-verification-r3.md).'
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: confirm-r5-grm-flora
+- id: DEF-GRM-R1-505
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - architecture/contracts.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  description: 01 section 9 defines the jittered value as clamp(default * (1 + jitter * (2u - 1)), min, max) with no rounding. Many jittered fields are Count rows (attractor_count, growth_iterations, blade_count,
+    stem_count, root_count, count, petal_count and others in 02 to 07), stored as u32 (01 section 2.1, 'Count ... stored as u32'). The result is generally not an integer, and 01 section 2.2 step 5 says
+    only that 'a fractional value cannot occur in the typed field'. contracts section 10.7 requires the owner to state the rounding rule of every quantised value. REQ-GRM-514.1 demands a bit-exact f64 value
+    for every field with jitter > 0, which has no defined integer form for Count fields.
+  severity: high
+  subsystem: GRM
+  required_resolution: Add the rounding rule for Count jitter to 01 section 9 (for example round half to even, then clamp, as contracts section 10.7 uses for f64 to integer), and restate REQ-GRM-514.1 for
+    Count fields with the integer value.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01 section 9: Count jitter rounds half to even and then clamps, stated before the clamp in the formula. Changed: 01-common-model.md section 9, 11 AC-GRM-514.1.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-506
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  description: 01 section 9 says jitter is applied before validate(), and says nothing about a family member whose jittered plan fails a cross-field relation (for example kill_distance_m < influence_distance_m,
+    tip_radius_m < trunk_radius_base_m, the bush and grass relations of 03, or the relations of 06 section 1.3). The member is rejected, re-drawn or clamped by no stated rule, and REQ-GRM-514 does not cover
+    it. Also 06 section 4.1 requires Barrel and Sack to satisfy width_m == depth_m, but both fields have jitter 0.15 and are jittered independently, so nearly every Barrel or Sack family member fails validation.
+  severity: high
+  subsystem: GRM
+  required_resolution: Define the family failure rule (for example one bounded re-draw with a stated draw index, then a named family error), and state that relation failures are never silent. Make the Barrel
+    and Sack width and depth a single field, or derive depth from width, and add an AC that every family member of every kind validates or reports the named error.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01 section 9: family retry uses draw index r = 1 to 8 on the retry stream, err:grm.family_member_invalid after nine attempts, relation failures never silent. Changed: 01-common-model.md
+    section 9, 14-requirements-review-r1.md AC-GRM-514.3, 15 TEST-GRM-568.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-507
+  documents:
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 06 section 4.3 gives no dimensions for the Bench legs (prop.leg), the Fence posts (prop.post) and rails (prop.rail) beyond their positions, no depth for the Signpost post, no thickness for
+    the Bench seat (only its top at 0.45 height_m), and no convention for whether hoop heights are bases or centres. The Lantern frame is a solid Box of the full extent with the Glow box inside it, so the
+    glow is not visible. The Fence posts sit at x = 0, 1, 2, ... width_m, which contradicts the last sentence of section 4.3 that all prop coordinates are 'centred on the origin in x and z'. No AC checks
+    any prop layout beyond the primitive counts of REQ-GRM-549.
+  severity: high
+  subsystem: GRM
+  required_resolution: Give every primitive's dimensions as a formula of the plan fields, state base or centre for each height, make the Lantern frame open or state the opening through which the glow shows,
+    centre the Fence posts consistently with section 4.3, and add a layout AC for every PropKind.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '06 section 4.1 and 4.3: every primitive of the Bench, Fence, Lantern, Signpost and Barrel layouts has a dimension formula of the plan fields, and each height states base or centre.
+    Changed: 06-buildings-props.md, 14-requirements-review-r1.md AC-GRM-549.3, 15 TEST-GRM-584.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-508
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - decisions/ADR-0606.md
+  - physics/models.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 05 section 2.7 gives water displacement as a closed-form deep-water sinusoid, h = A sin(2 pi ((p.x cos d + p.z sin d) / lambda - t c / lambda)), which PHY evaluates as a 'sampling rule'.
+    05 section 2.6 and 08 section 2.6 pass surface flow to PHY for surface particles. ADR-0606 (accepted) says water is an explicit five-point height-field wave equation with mirror boundaries and a Courant
+    check, that water does not flow and that the field is a preview-able displacement. GRM therefore defines a second water response that is not PHY's model, and the flow fields have no PHY model to apply
+    them.
+  severity: high
+  subsystem: GRM
+  required_resolution: Either GRM emits only parameters for PHY's height-field model under ADR-0606 and drops the sinusoid and the flow semantics, or a superseding ADR accepts the analytic wave and removes
+    the wave equation. REQ-GRM-545.2 then tests the chosen formula, and 05 section 2.7 states its source.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 2.7 wave and flow removed: the grammar defines no sinusoid, no flow field and no wave_amplitude field; ADR-0290. Changed: 05-terrain-water.md, decisions/ADR-0290.md, 12
+    AC-GRM-545.2.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-509
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 05 section 2.1 defines the edge-pair test as 'o1 * o2 <= 0 and o3 * o4 <= 0', with touching counted. When two non-adjacent edges are collinear all four orientation signs are 0, so the test
+    reports an intersection even when the two edges are disjoint (for example the two arms of a U-shaped ring lying on one line). The ring is then rejected as self_intersection. 06 section 1.2 step 4 reuses
+    this test for building footprints. The same passage says orientations are computed 'in f64 with exact sign', but an f64 cross product is not exact (contracts section 10.2 gives only correct rounding
+    per operation), so the sign of a near-zero orientation is not determined by the stated arithmetic. REQ-GRM-543 has no collinear fixture.
+  severity: high
+  subsystem: GRM
+  required_resolution: 'Add the collinear case: when an orientation is zero, test the overlap of the two edges'' bounding intervals on that line. State an exact predicate (integer arithmetic on the stated
+    grid, or a stated tolerance with a tie rule). Add a validating fixture ring whose non-adjacent edges are collinear and disjoint, and a rejecting one whose edges overlap. Confirm r1: the validating fixture
+    is missing. AC-GRM-543.2 (14-requirements-review-r1.md) and TEST-GRM-580 (15-verification-review-r1.md) cover only the overlapping collinear rejection. Add a validating ring whose non-adjacent edges
+    are collinear and disjoint (for example a U-shaped ring) to AC-GRM-543.2 and TEST-GRM-580.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/flora-env/05-terrain-water.md section 2.1: exact orientation by Shewchuk expansion arithmetic; when all four orientations are zero the edges intersect only if
+    their x and z intervals overlap (touching counts), so a collinear disjoint pair does not intersect. 14-requirements-review-r1.md AC-GRM-543.2 now requires a collinear disjoint U-shaped ring to validate
+    and the overlapping pair to be rejected. 15-verification-review-r1.md TEST-GRM-580 carries both cases. The footprint test of 06 section 1.2 step 4 reuses the same predicate.'
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-510
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 05 section 2.1 gives Outline floor_m and level_m each in [-200, 200] with no relation between them. 05 section 2.3 defines depth = level_m - floor_m on wet cells. If floor_m >= level_m there
+    are no wet cells, or the depth is not positive, so the maximum depth in 05 section 2.5 is 0 and the band formula divides by zero. INV-GRM-541 and REQ-GRM-545.1 assume max_depth > 0 'for a non-empty
+    water component', but no check guarantees it for outline water, and 05 section 4 has no row for it.
+  severity: high
+  subsystem: GRM
+  required_resolution: Add the relation floor_m < level_m as err:grm.param_relation_violated (with its row in 05 section 2.1), and state the result for any other empty outline.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 1.2a and 2.1: relation floor_m < level_m added to the outline relations with err:grm.param_relation_violated; a footprint with no wet cell is rejected by it. Changed:
+    05-terrain-water.md, 11 AC-GRM-515.1 relation list.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-511
+  documents:
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  description: 03 section 2.2 gives the blade height factor f_h = 1 + blade_height_variance * (2u - 1), and the table allows blade_height_variance up to 1.0. f_h then reaches 0, so h = blade_height_m *
+    f_h can be zero and every point of the blade coincides with its root. 08 section 2 asserts 'every m_j is strictly positive because every V_s > 0', and 08 section 4.1 divides nothing but requires positive
+    section values. A zero-length blade violates both claims. No validation rule or stage covers it.
+  severity: high
+  subsystem: GRM
+  required_resolution: Bound the height factor to a positive minimum in the table or by a relation, or state that a zero-length blade is omitted with a diagnostic. Add an AC for the chosen rule at blade_height_variance
+    = 1.0.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '03 section 2.1: blade_height_variance table maximum 0.9, so the height factor 1 +- variance stays positive; AC-GRM-529.4 bounds the blade height band. Changed: 03-bushes-grass-flowers.md,
+    14-requirements-review-r1.md AC-GRM-529.4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-512
+  documents:
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/index.md
+  - synthesis/semantics/limits-and-fuel.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  description: '04 section 3.1 allows RockPlan.subdivisions up to 5 (REQ-GRM-528 and 04 section 3.2 treat k = 5 as valid, 10 242 vertices). SYN''s ResourceLimits default caps subdivision levels at 4 (synthesis/index.md
+    section 15; limits-and-fuel.md section 2: ''default 4 min 0 max 4''), and SYN limits may only be lowered. A rock produced through SYN generator commands with k = 5 is therefore rejected by the caller''s
+    limits, and the upper part of the GRM range cannot be reached on the surface 01 section 11 names.'
+  severity: high
+  subsystem: GRM
+  required_resolution: Lower RockPlan.subdivisions to a maximum of 4 (and adjust REQ-GRM-528 and TEST-GRM-528 to the levels reachable), or have SYN raise its cap by a superseding ADR. Name the chosen bound
+    in 04 section 3.1 and in the rock row of the ParamSpec table.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '04 section 3.1: RockPlan.subdivisions is 1 to 4; REQ-GRM-528 and AC-GRM-528.1 now cover k = 0 to 4 (2 562 vertices and 5 120 faces at k = 4). Changed: 04-roots-vines-rocks.md, 12
+    REQ-GRM-528, 13 TEST-GRM-528.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-513
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/index.md
+  - synthesis/semantics/limits-and-fuel.md
+  description: 01 section 8.1 sets MAX_PARTS = 200 000 parts per output. SYN's ResourceLimits default caps 'list and parts' at 4096 (synthesis/index.md section 15), and limits may only be lowered, so a
+    grammar output above 4096 parts cannot be produced through SYN generator commands, which 01 section 11 names as the only surface. Separately, 01 section 8.1 gives MAX_WORK_UNITS = 50 000 000, the same
+    value as SYN's fuel default, with no statement of which budget governs grammar work or how the two relate.
+  severity: high
+  subsystem: GRM
+  required_resolution: Set MAX_PARTS to at most the SYN parts limit, or have SYN raise its parts limit by ADR. State which budget governs grammar work (GRM work units or SYN fuel), and the mapping between
+    them, in 01 section 8.1.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01 section 8.1: MAX_PARTS = 4 096, equal to SYN''s default parts limit, with the relation of grammar work units to SYN fuel stated; index.md section 15 corrected from 200 000. Changed:
+    01-common-model.md, index.md.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-514
+  documents:
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/13-verification.md
+  description: AC-GRM-506.2 requires that changing leaf_size_m leaves 'every cluster centre' bit-identical, and TEST-GRM-506 checks it. 02 section 6 step 3 places each cluster at n.position + (0.5 * leaf_size_m)
+    * (2d - 1) on each axis, so changing leaf_size_m moves every cluster centre. The acceptance criterion is false under the specification it verifies.
+  severity: high
+  subsystem: GRM
+  required_resolution: Either change 02 section 6 so the offset is a fraction of the leaf size drawn independently of it (the size is then the only quantity that changes), or correct AC-GRM-506.2 to require
+    only that cluster sizes change and centres do not. TEST-GRM-506 then checks the chosen rule.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '02 section 6: cluster centre offset uses 0.5 * segment_length_m and is independent of leaf_size_m, so changing leaf size leaves every centre bit-identical (AC-GRM-506.2). Changed:
+    02-trees.md section 6.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-515
+  documents:
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/_interfaces.md
+  description: 'The vine''s physics anchor and rest pose depend on the resolved world position of its anchor (04 section 2.2: p_0 is the anchor position that ENV passes in). That position is not a field
+    of VinePlan (AnchorSpec is the plan field and is resolved outside the grammar), and the stage fingerprint of 01 section 7.1 hashes only plan fields and parent outputs. So REQ-GRM-500''s rule that output
+    is a pure function of (plan, seed, grammar version) is not met as stated; a moved target does not invalidate the cached vine; and 04 section 2.4 says the physics is ''anchored at p_0 with AnchorSpec'',
+    while 04 section 2.3 says AnchorSpec is never stored in any output and the physics anchor is the resolved p_0.'
+  severity: high
+  subsystem: GRM
+  required_resolution: Add the resolved anchor position (or the target's output fingerprint together with anchor key and ordinal) to the vine's fingerprint inputs in 01 section 7.1 and to the pure inputs
+    of REQ-GRM-500. Remove 'with AnchorSpec' from 04 section 2.4.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01 section 7.1 (line on the resolved anchor position as an input of Skeleton and every later stage, part of in(Skeleton)) and REQ-GRM-500 statement now list the anchor as the only
+    other input for a vine; 04 section 2.4 has no AnchorSpec wording. Changed: 01-common-model.md, 11-requirements-core.md REQ-GRM-500, 04-roots-vines-rocks.md.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-516
+  documents:
+  - synthesis/grammars/flora-env/09-readability.md
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/10-worked-parameter-sets.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 09 section 3 rule R2 removes a sub-pixel chain 'with its subtree (every descendant chain)'. It does not say what happens to the leaf.cluster points of section 6 of 02, whose positions are
+    the positions of nodes in the removed subtree. Those clusters would remain in the output with no branch under them. 10 section 5 item 3 requires that 'no fragment floats detached from the tree', and
+    REQ-GRM-557.1 ('the removed parts are exactly ...') does not say whether these clusters are removed. 09 section 3 also gives one diagnostic per removed root of a subtree, while REQ-GRM-557.1 requires
+    each removed part to be recorded in GrmOutput.removed.
+  severity: high
+  subsystem: GRM
+  required_resolution: State that clusters attached to nodes of a removed subtree are removed and recorded (or are re-attached to the nearest kept node, with the rule given). Make 09 section 3 and REQ-GRM-557.1
+    agree on which parts and diagnostics are recorded in removed.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '09 section 3 rule R2: a removed chain removes every foliage cluster attached to its subtree, each recorded in GrmOutput.removed with ThinPartDropped; the Foliage stage records the
+    node index internally. Changed: 09-readability.md section 3, 12 AC-GRM-557.1.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-517
+  documents:
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/13-verification.md
+  description: 04 section 1.3 defines the root attractor volume as an ellipsoid with vertical semi-axis depth_m centred at (0, -depth_m, 0). That ellipsoid spans y from -2 * depth_m to 0, so the attractor
+    volume is twice as deep as the parameter name says. The 'lower half' wording and the rule 'discard draws with y > 0' never discard anything, because the whole ellipsoid already satisfies y <= 0. REQ-GRM-532.2
+    and TEST-GRM-532 check the discard rule, which can never fire.
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Choose the intended volume and state its centre and semi-axes: either centre at (0, 0, 0) with the lower half discarded, or centre at (0, -depth_m / 2, 0) with semi-axis depth_m
+    / 2. Make depth_m the stated depth and REQ-GRM-532.2 test the chosen rule.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '04 section 1.3: root attractor volume is an ellipsoid centred at the origin with semi-axes (spread/2, depth, spread/2), with y > 0 discarded. Changed: 04-roots-vines-rocks.md.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-518
+  documents:
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  description: 02 section 11 states that every edge has length D exactly 'up to f64 rounding', and REQ-GRM-517.2 asserts it for tree and bush kernels only. 04 section 1.1 clamps a root node's y to ceiling_y
+    after the step, so a root edge is shorter than D and is zero-length when the direction is vertical. Nothing in the root rules handles a zero-length edge, which affects the pipe radii of 02 section 4
+    (division by a zero length is not used, but the chain polyline and its bounds are then degenerate).
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'State the length of a clamped root edge and the rule for a zero-length edge (for example reject the step and keep the node, with a diagnostic). Narrow the claim of 02 section 11
+    to the unclamped kernel. Confirm r1: the normative text contradicts itself. 04 section 1.4 and 02 section 3.4 say a zero-length root step is not created, but AC-GRM-517.3 (14-requirements-review-r1.md)
+    still requires the step to be taken as 1e-9 m along +Y, and TEST-GRM-569 (15-verification-review-r1.md) repeats that. The evidence also says 04 section 1.4 uses 1e-9 m along the default direction, which
+    it does not. Make AC-GRM-517.3 and TEST-GRM-569 match 04 section 1.4.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/flora-env/04-roots-vines-rocks.md section 1.4 states the rule: a root child clamped to less than 1e-9 m from its parent is not created, its attractors stay alive,
+    and no zero-length edge exists. 02-trees.md section 11 already restricts the unit-length claim to unclamped kernels. 14-requirements-review-r1.md AC-GRM-517.3 retitled and rewritten to that rule; 15-verification-review-r1.md
+    TEST-GRM-569 rewritten to match.'
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-519
+  documents:
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 06 section 2.2 says 'The pitch is applied to the half-depth without overhang, so the overhang extends the eave and does not change the slope', but the Gable quads run from z = -D/2 (which
+    includes the overhang) to z = 0 with rise H_R = (d / 2) tan(pitch). The slope is then H_R / (D / 2), which is less than tan(pitch) whenever the overhang is non-zero. For Hip the text says 'ridge height
+    H_R as above with D', which is ambiguous between d and D. No AC checks the roof slope or the Hip geometry.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Make the rise and the run use the same extent (either both without overhang, with the overhang added as a separate eave segment, or both with it), state the Hip rise in terms of d
+    or D explicitly, and add ACs for Gable and Hip ridge height and slope.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '06 section 2.2: the pitch is applied to the extent including the overhang for both the rise and the run, so each plane''s slope equals tan(roof_pitch_rad) exactly; Hip ridge uses
+    the same extent. Changed: 06-buildings-props.md section 2.2, 14-requirements-review-r1.md AC-GRM-547.3 and 547.4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-520
+  documents:
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 06 section 2.2 triangulates a Flat roof by ear clipping and clips 'the first ear whose triangle contains no other vertex'. The test omits the convexity requirement of an ear (the corner must
+    be a convex turn of the ring). A reflex corner whose triangle happens to contain no vertex is clipped, producing a triangle with the wrong orientation that lies outside the footprint for a concave polygon.
+    No AC covers the Flat roof.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Require the ear's corner to be a convex turn (same orientation as the ring) and that no other vertex lies inside or on the triangle. Add an AC that the roof triangles cover the footprint
+    area exactly for a concave fixture polygon.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '06 section 2.2: a Flat roof ear must be a convex turn with the ring''s orientation and contain no other ring vertex inside or on its boundary; ears are tested in ascending index.
+    Changed: 06-buildings-props.md section 2.2, 14-requirements-review-r1.md AC-GRM-546.2, 15 TEST-GRM-582.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-521
+  documents:
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 06 section 4.2 defines the octagonal prism's bottom cap as the fan (0, k+1, k) and its top cap as (8, 8+k, 8+k+1), with 'indices mod 8 within each ring' for the sides. A fan of an octagon
+    has 6 triangles, from (0, k, k+1) for k = 1 .. 6. The stated fan with k = 0 gives the degenerate triangle (0, 1, 0), and the side triangle (k, k+1, k+9) for k = 7 uses index 16, which is outside the
+    16 vertices, unless the 'mod 8 within each ring' rule is applied to the top-ring index. REQ-GRM-549.1 asserts '32 triangles (16 side, 8 per cap)', which contradicts a correct fan (16 + 6 + 6 = 28 triangles).
+  severity: medium
+  subsystem: GRM
+  required_resolution: Give the cap fans as (0, k, k+1) for k = 1 .. 6 and (8, 8+k+1, 8+k) for the top, define the side indices with an explicit ring-wrap formula, and correct REQ-GRM-549.1 to the triangle
+    count the construction produces.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '06 section 4.2: explicit index lists for the octagonal prism, bottom fan (0, k, k+1), top fan (8, 8+k+1, 8+k), 16 side triangles and 28 triangles in total. Changed: 06-buildings-props.md
+    section 4.2, 12 AC-GRM-549.1 (28 triangles), 13 TEST-GRM-549.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-522
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - synthesis/grammars/flora-env/09-readability.md
+  description: '05 section 1.7 says the terrain surface part ''has no region of its own; per-cell regions are in HeightGrid.regions''. 01 section 6 defines GrmPart with a required field ''material: RegionKind'',
+    so the terrain part cannot be built as specified. 05 section 1.2 says Colliders is skipped for terrain, but section 1.7 and 08 section 5.4 derive the heightfield collider ''in Assemble'', which 01 section
+    3 reserves for keys and ordinals. 09 section 5 says terrain colour bands are ''governed by 05 section 1.6 and R4'', but R4 clamps only the per-part colour_band, not the per-cell HeightGrid.bands, which
+    can exceed the ramp length.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: Make GrmPart.material optional (or give the terrain part a region), state in which stage the heightfield collider is derived, and extend R4 to HeightGrid.bands or state how per-cell
+    bands are clamped to ramp_len.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 1.7: the terrain heightfield part has material None, its heightfield collider is derived in the Colliders stage (08 section 5.4), and 09 R4 clamps HeightGrid.bands as
+    well. Changed: 05-terrain-water.md section 1.7, 08-physics-wind.md section 5.4, 09-readability.md R4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-523
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 05 section 1.1 allows grid_exponent up to 9 (513 samples per side, 263 169 samples) and erosion_iterations up to 200. 05 section 1.4 costs one work unit per cell per pass. The largest in-range
+    terrain therefore needs 263 169 * 200 = 52 633 800 units, above MAX_WORK_UNITS = 50 000 000 (01 section 8.1), so a valid in-range plan always fails its budget. The table ranges and the budget are inconsistent.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Lower the erosion_iterations maximum for grid_exponent 9 (a relation between grid_exponent and erosion_iterations), or raise MAX_WORK_UNITS with its justification. Add the relation
+    to 05 section 1.1 and a boundary AC.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 1.2a: erosion relation (2^k + 1)^2 * erosion_iterations <= MAX_WORK_UNITS; for k = 9 the largest admissible erosion_iterations is 189 (190 is rejected). Changed: 05-terrain-water.md
+    section 1.2a, 14-requirements-review-r1.md AC-GRM-540.4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-524
+  documents:
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 02 section 5.2 gives the key trunk.base for 'exactly one chain', but section 5.1 splits any chain longer than MAX_CHAIN_SEGMENTS = 256 edges, and a default-range trunk can reach 560 edges
+    (28 m trunk at 0.05 m spacing). The pieces of a split trunk have no stated key, ordinal or region, and REQ-GRM-523.1 covers only the chain with is_trunk. Separately, 08 section 5.1 groups the trunk's
+    N edges in runs of ceil(N / g) for g = min(8, N) capsules. For N = 10, ceil(10 / 8) = 2 gives 5 capsules, not 8, and REQ-GRM-554.1 requires exactly min(8, N) capsules. The grouping rule cannot produce
+    g capsules in general.
+  severity: medium
+  subsystem: GRM
+  required_resolution: State the key, ordinal and region of every split piece (for example the piece keeps the parent key with the next ordinal). Replace the grouping in 08 section 5.1 with a rule that
+    yields exactly min(8, N) non-empty groups, such as group boundaries at floor(q * N / g), and keep REQ-GRM-554.1.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '02 section 5.1 and 5.2: split pieces keep the parent key with consecutive ordinals 0 to m-1 and trunk.base has one ordinal per piece; 08 section 5.1 capsule groups are floor(qN/g)
+    boundaries. Changed: 02-trees.md, 08-physics-wind.md section 5.1, 14-requirements-review-r1.md AC-GRM-522.2 and 523.2, 12 AC-GRM-554.3.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-525
+  documents:
+  - synthesis/grammars/flora-env/07-effects.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  description: 07 section 1.1 says speed_mps * lifetime_s <= 40.0 'bounds the bounds of the output' because 'a sample travels at most 40 m in its lifetime'. The law of 07 section 1.4 adds the gravity term
+    0.5 * g * age^2, which with gravity_mps2 up to 20 and lifetime_s up to 10 gives a displacement of up to 1000 m. The stated bound is false, and 07 section 1.5 gives the output bounds as the box over
+    the full law without a bound on its size.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Either bound speed_mps * lifetime_s + 0.5 * |gravity_mps2| * lifetime_s^2 <= 40 m in the validation relation, or drop the claim and state the bounds computation. Name how the extremes
+    of the parabola are found for the bounds box.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '07 section 2.1 relation: speed_mps * lifetime_s + 0.5 * |gravity_mps2| * lifetime_s^2 <= 40 m, and 07 section 2.3 bounds use the extremes of the quadratic law. Changed: 07-effects.md
+    sections 2.1 and 2.3, 14-requirements-review-r1.md AC-GRM-551.2.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-526
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/grammars/flora-env/07-effects.md
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - environments/spatial-lod.md
+  description: 01 section 6 defines bounds only for Polyline, Polygon, Mesh and Point. PartGeometry also has Ring3 (flower petals, windows, doors), Heightfield (terrain and water surface), Particle (07
+    section 1.5) and Box (07 section 2.2). Their bounds are undefined, though environments/spatial-lod.md uses GrmOutput::bounds for tile content, and the terrain heightfield is the largest part of a terrain
+    output. REQ-GRM-509.1 then cannot be checked for those outputs.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Extend the bounds rule in 01 section 6 to every PartGeometry variant (Ring3 by its vertices, Heightfield by its cell extent and heights, Particle by its box over the law, Box by its
+    half extents), and state which rule applies to Particle samples.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01 section 6: the bounds rule is stated per PartGeometry variant (Polyline, Mesh, Point, Ring3, Heightfield, Particle, Box). Changed: 01-common-model.md section 6.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-527
+  documents:
+  - synthesis/grammars/flora-env/09-readability.md
+  - decisions/ADR-0410.md
+  description: 09 section 1 says the grammar takes the pixel scale as ppm 'in every direction, which is conservative for the horizontal axis'. ADR-0410 defines a parametric axonometric family whose ground
+    and vertical parameters can differ, with a 2:1 dimetric default, so the projected length of one metre differs by axis. The sentence assumes one scale for all axes and calls it conservative without a
+    stated direction of error; the readability thresholds of 09 section 3 depend on it.
+  severity: medium
+  subsystem: GRM
+  required_resolution: State the visible-extent rule per axis in terms of the projection's scale (or the minimum projected scale over the axes used), citing ADR-0410's parameters, and remove 'conservative'
+    unless it is proved for the stated direction.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '09 section 1: decisions use ppm_max = pixels_per_metre * s_max over the projection''s axis scales (ADR-0410), and a part is pruned only if it is sub-pixel along every axis. Changed:
+    09-readability.md section 1, 14-requirements-review-r1.md AC-GRM-564.2.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-528
+  documents:
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  - decisions/ADR-0605.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  description: 03 section 2.4 emits a physics particle chain of segments + 1 particles for every blade (up to MAX_BLADES = 1000, so up to 7 particles each). ADR-0605 (accepted) limits per-blade simulation
+    to a hero tier of at most MAX_HERO_BLADES = 256 blades as three-particle chains, with a displacement field for the rest, and says the grass cost is independent of the blade count. The grammar's per-blade
+    physics output for every blade contradicts that tiering and its cost model.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Emit physics only for the blades ENV's tier selects (up to 256, three particles each), or state that the full blade set is emitted as parameters and the tier is chosen by ENV from
+    them. Align 03 section 2.4 and REQ-GRM-553 with ADR-0605.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '03 section 2.4: physics only for the first 256 blades (MAX_HERO_BLADES, ADR-0605), each a three-particle chain through p_0, p_m, p_segments; the remaining blades have no physics
+    and the tier limit is reported as HeroTierLimit. Changed: 03-bushes-grass-flowers.md section 2.4, 08-physics-wind.md section 4.1, 14 AC-GRM-553.4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-529
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - data-model/identity.md
+  - data-model/_interfaces.md
+  description: 'data-model/identity.md section 3.2 is the grammar that DATA requires of SemanticKey, the type GRM owns: 1 to 64 bytes, first character in [a-z0-9], every character in [a-z0-9._-]. 01 section
+    5.1 gives a different grammar: dot-separated segments [a-z][a-z0-9-]*, so a leading digit is rejected and an underscore is rejected. 01 section 5.1 does not state the length limit. A key that GRM accepts
+    under its own grammar can be rejected by DATA, and the reverse for underscores is not produced by GRM, so the two grammars must be made identical.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Restate 01 section 5.1 as exactly the DATA section 3.2 grammar (length 1 to 64 bytes, first character [a-z0-9], then [a-z0-9._-]), and add a test that every key the grammar emits
+    satisfies it. Confirm r1: no test or AC checks that emitted semantic keys satisfy the DATA grammar. 01 section 5.1 cites TEST-GRM-506 and AC-GRM-506.3 for this, but AC-GRM-506.3 (14-requirements-review-r1.md)
+    covers stream keys only, TEST-GRM-506 verifies AC-GRM-506.1 and 506.2, and TEST-GRM-565 checks stream keys only. Add an AC and a TEST that every emitted SemanticKey is 1 to 64 bytes, starts with [a-z0-9]
+    and uses only [a-z0-9._-], and correct the citation in 01 section 5.1. [R2 confirm: The grammar text in 01 section 5.1, AC-GRM-506.4 and TEST-GRM-593 are present, but the citation is wrong: data-model/identity.md
+    section 3.2 (line 265 onward) now says DATA does not define or restate the SemanticKey grammar and that SYN owns it. 01 section 5.1 still says the grammar ''of data-model/identity.md section 3.2''.
+    Correct the citation to the SYN definition (open DEF-SYN-R2-221) or to the stated source.]'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: synthesis/grammars/flora-env/01-common-model.md section 5.1 restates the SYN grammar of synthesis/semantics/seeds-and-keys.md section 2.1 (1 to 64 bytes, first character in [a-z0-9],
+    other characters in [a-z0-9._-]) and no longer cites data-model/identity.md section 3.2, which defers to SYN. The citation in synthesis/grammars/flora-env/14-requirements-review-r1.md (criteria under
+    REQ-GRM-506) and synthesis/grammars/flora-env/15-verification-review-r1.md (TEST-GRM-593) is corrected to the same source. AC-GRM-506.4 and TEST-GRM-593 already check emitted keys against this grammar.
+  resolved_by: conv-r3-grm-flora
+  reviewed_by: confirm-r3-grm-flora
+- id: DEF-GRM-R1-530
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - data-model/identity.md
+  - decisions/ADR-0259.md
+  - architecture/contracts.md
+  description: Three documents disagree on ordinals and collisions. data-model/identity.md section 3.2 says 'SYN assigns ordinals in generator evaluation order over sorted inputs'. 01 section 3 says the
+    Assemble stage 'is the only stage that writes semantic keys and ordinals', and 01 section 5.2 defines ordinals by creation order. ADR-0259 (accepted) says every part-collection operation renumbers ordinals
+    over its input sequence and that 'no duplicate-identity error exists', but 01 section 5.3 defines err:grm.semantic_key_collision and TEST-GRM-512 treats a repeat as a defect. ADR-0259 also gives the
+    ordinal as the number of earlier parts with the same emitter and key, not the (generator_instance, node_path, semantic_key) form used in 01 section 5.2. 01 section 5.3 also does not state the node_path
+    for grammar output, saying only that GRM 'names its nodes by stage in section 3', which section 3 does not do.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Name the owner of ordinal assignment (GRM Assemble, as ADR-0259 requires), state the ordinal rule once in terms of the ADR-0259 form, remove the collision error or cite the ADR that
+    replaces ADR-0259, and define node_path for each grammar stage (the GenNodeKey sequence) so DerivationKey is fully specified.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01 section 5.2: ordinals are the count of earlier parts with the same key (ADR-0259 form), assigned by the Assemble stage; the collision error is removed from the error table and
+    TEST-GRM-512 asserts no collision error. Changed: 01-common-model.md sections 5.2 and 10, 13 TEST-GRM-512.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-531
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - decisions/ADR-0277.md
+  - decisions/ADR-0287.md
+  description: 01 section 10 says 'GRM owns the error namespace grammar' and every code in its table is err:grm.*. 01 section 12 describes ADR-0277 as 'Error namespace grammar without a command namespace',
+    but ADR-0277's title and decision say the namespace is grm. 01 section 11 cites '(section 11 of ADR-0277 explains why)', and ADR-0277 has no section 11. ADR-0287 records that the coordinator must resolve
+    the prose-versus-table conflict, and 01 is still unresolved on it.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Change 01 section 10 and section 12 to the grm namespace (ADR-0277 and ADR-0287 both use it), remove the bad ADR-0277 cross-reference in 01 section 11, and state the namespace once
+    in 01 section 10.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01 section 10 and the output types: every error is err:grm.* under the grm namespace (ADR-0277, ADR-0287), and GrmError in 14-output-types.md section 5 is the typed union of those
+    codes. Changed: 01-common-model.md section 10, 14-output-types.md section 5.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-532
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/grammars/flora-env/09-readability.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 'Several types used in signatures and outputs are never defined in the grammars: ReadabilityReport (01 section 6 field readability, 09 section 3 thin_kept, REQ-GRM-557.2), StageFingerprint
+    (01 section 6), StageState and StageOutput (01 section 3 stage contract), GrmError (01 sections 2.2 and 3, index section 7), and the Rust type of PartRef''s removed-part reason. Each is used to define
+    a required output or a test (REQ-GRM-513, REQ-GRM-557.2). An implementer must invent their fields.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Define each type in its owning document with fields and the rule that fills it (ReadabilityReport in 09 section 3, StageFingerprint and StageState in 01 sections 3 and 7, GrmError
+    as the union of the err:grm codes of 01 section 10), and reference them by name everywhere. Confirm r1: StageValues (14-output-types.md section 1) names nine payload types that are defined nowhere:
+    EnvelopeValues, SkeletonValues, RadiiValues, SurfaceValues, FoliageValues, DisplaceValues, MaterialsValues, PhysicsValues and CollidersValues. StageState and StageOutput therefore still have undefined
+    fields. Define each payload type in its owning document, with its fields and the rule that fills it.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/flora-env/14-output-types.md: section 1 defines the payloads named by StageValues (EnvelopeValues with DerivedQuantity, SkeletonValues, RadiiValues, SurfaceValues,
+    FoliageValues, DisplaceValues, MaterialsValues, ReadabilityValues, PhysicsValues, CollidersValues) and PendingPart, Primitive and EmitterSample; StageState and StageOutput use them, StageOutput.diagnostics
+    is GrmDiagnostic. Section 2 ReadabilityReport and RemovalReason, section 3 FootprintReason, section 4 GrmMaterial and RockMaterial, section 5 GrmError (one variant per err:grm code of 01 section 10).
+    The local ContentHash and Diagnostic definitions are removed: ContentHash is the DATA type (rulings-r1 R8), and the diagnostic type is GrmDiagnostic of 01 section 6. GrmStage and GrmPlanHeader stay
+    provisional until synthesis/grammars/common.md exists (rulings-r1 R6.7; new DEF-GRM-R2-223).'
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-533
+  documents:
+  - synthesis/grammars/flora-env/09-readability.md
+  - decisions/ADR-0286.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: ADR-0286 (accepted) is titled 'readability is a warning' and says readability problems are warnings while only hard budget and structural failures are errors. 09 section 3 rule R6 returns
+    err:grm.readability_unsatisfiable, an error, when a mandatory set is empty, and 01 section 10 lists it as an error. The ADR's classification and the grammar's classification of the same condition disagree.
+    R6 is a defect guard, so the sentence 'Under R1 this cannot happen' needs to say which rule makes it impossible for each kind.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Either reclassify the R6 condition as a defect (a panic-free internal error with its own code that is never returned for a validated plan), or state in ADR-0286 that this one structural
+    guard is an error. Name, per kind, the R1 rule that prevents the condition.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '09 section 3 rule R6: the empty mandatory set is a defect guard returning err:grm.readability_unsatisfiable, a structural failure classed as an error by ADR-0286, never returned
+    for validated plans (AC-GRM-558.1). Changed: 09-readability.md section 3 R6, 12 AC-GRM-558.1.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-534
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/07-effects.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: '01 section 2.1 says every numeric plan field is declared in a constant ParamSpec row, and REQ-GRM-501 says every numeric plan field has one row. Several numeric or vector fields have no
+    row: the payloads of FormationKind (falloff_power, plateau_fraction, terrace_levels, width_fraction, ridge_angle_rad, ridge_wavelength_m, slope_direction_rad, 05 section 1.1), the Footprint rectangle
+    dimensions and the Polygon ring, EmitterShape radius_m and half_extents (07 section 1.1), and the Vec3 fields direction and velocity_mps. Their ranges appear only in comments. REQ-GRM-539.1 asks for
+    ''default parameters'' of each formation, which the spec does not define.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add ParamSpec rows for every payload field and vector component (or state the table for each enum variant), with the default for each formation, shape and emitter shape, and make
+    REQ-GRM-501.1 cover them.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 1.2a adds ParamSpec rows for every FormationKind payload field and the water shape rows with defaults; 07 section 1.1 has rows for the Disc radius and Box half extents.
+    Changed: 05-terrain-water.md section 1.2a, 07-effects.md section 1.1, 11 AC-GRM-501.1 covers them.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-535
+  documents:
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  - synthesis/grammars/flora-env/13-verification.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: 'Acceptance criteria are missing for several rules the specification states: (a) REQ-GRM-510 says every budget that a stage can reach is checked, but only the particle count (REQ-GRM-510.1)
+    is tested, with none for MAX_WORK_UNITS, MAX_PARTS, MAX_SKELETON_NODES, KERNEL_NODE_CEILING, MAX_ATTRACTORS, MAX_BLADES, MAX_HEIGHTFIELD_CELLS, MAX_CHAIN_SEGMENTS or MAX_ITERATIONS; (b) the Gable, Hip
+    and Flat roof geometry of 06 section 2.2; (c) the vine rest pose of 04 section 2.2; (d) the grass blade shape of 03 section 2.3 apart from the tip radius; (e) the emitter birth and launch laws of 07
+    sections 1.2 and 1.3; (f) prop layouts (06 section 4.3); (g) the flower and bush stage edge cases listed in 03. Each rule is therefore unverified.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Add one AC with a method and class for each budget, roof form, vine pose, blade shape, emitter law and prop layout, and a TEST-GRM for each, in 12 and 13. Confirm r1: three ACs are
+    wrong or missing. AC-GRM-510.9 (14-requirements-review-r1.md) requires a 257-segment plan to be rejected, but no plan can produce that: chains are split (02 section 5.1) and vine segment counts are
+    clamped (04 section 2.1). AC-GRM-550.4 measures the launch cone from -Y, but 07 section 1.3 measures it from the plan direction d. No AC covers the vine rest pose of 04 section 2.2; AC-GRM-534.3 checks
+    only p_0. Correct AC-GRM-510.9 and AC-GRM-550.4 and add a vine rest-pose AC with a TEST. [R2 confirm: Items (a) to (f) now have ACs and TESTs. Item (g) is not covered: 03-bushes-grass-flowers.md section
+    1.6 (stem placement failure and bush edge cases), section 2.5 (grass blade_count 1 and blade_height_variance 0) and section 3.4 (flower head edge cases: head_tilt 0, petal_cup 1 with petal_length_ratio
+    1, petal_count 4 at head_tilt 1.2) have no AC or TEST; only AC-GRM-526.3 (zero leaves) exists. Add an AC and a TEST for each listed edge case.]'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'Item (g) edge cases now have criteria: synthesis/grammars/flora-env/16-requirements-r3.md REQ-GRM-565 (AC-GRM-565.1, AC-GRM-565.2, AC-GRM-565.3: 03 section 1.6), REQ-GRM-566 (AC-GRM-566.1,
+    AC-GRM-566.2, AC-GRM-566.3: 03 section 2.5), REQ-GRM-567 (AC-GRM-567.1, AC-GRM-567.2, AC-GRM-567.3: 03 section 3.4). Tests in synthesis/grammars/flora-env/17-verification-r3.md: TEST-GRM-595, TEST-GRM-596,
+    TEST-GRM-597. Items (a) to (f) were already covered by earlier criteria and are unchanged.'
+  resolved_by: conv-r3-grm-flora
+  reviewed_by: confirm-r3-grm-flora
+- id: DEF-GRM-R1-536
+  documents:
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 04 section 2.4 places vine leaf clusters 'at segment midpoints using draw index k on stream S(foliage, cluster)' and says they follow 'the same rule and independence property as 02 section
+    6'. No offset or size stream is given for vine clusters, so cluster positions and sizes are undefined (02 section 6 uses S(foliage, offset) and S(foliage, size)). REQ-GRM-534.2 requires that 'a vine
+    plan given an anchor that matches no part returns err:grm.anchor_unresolved', but 04 section 2.3 says the grammar never looks up parts (ENV does), so the grammar has no input with which to detect the
+    error.
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Specify vine cluster offset and size draws on named streams, with indices, following 02 section 6. Move REQ-GRM-534.2 to ENV (its AC then belongs to ENV''s resolve_anchor) or give
+    the grammar the target part list as an input. Confirm r1: REQ-GRM-534.2 and AC-GRM-534.2 (12-requirements-kinds.md) still require a vine plan with an unmatched anchor to return err:grm.anchor_unresolved,
+    but the grammar receives no target parts (04 section 2.3; AC-GRM-534.3 says GRM does not resolve the anchor). Move that requirement to ENV''s resolve_anchor, as the required resolution allows, and remove
+    it from the grammar requirement.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/flora-env/04-roots-vines-rocks.md section 2.4 names the vine cluster streams and indices: centre offset from S(foliage, offset) at index 3k + a, size from S(foliage,
+    size) at index k, cluster draw from S(foliage, cluster) at index k, following 02 section 6. REQ-GRM-534 (12-requirements-kinds.md) no longer requires the grammar to detect an unmatched anchor; AC-GRM-534.2
+    now covers only a non-finite resolved anchor position. The unmatched anchor is ENV''s resolve_anchor, raised as DEF-ENV-R2-220.'
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-537
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 05 section 2.4 says the shoreline contour 'passes between cell centres' and is at the iso-level 0 of f = depth (wet) or -1 (dry), but does not say where on the segment between two centres
+    the crossing lies (midpoint, or linear interpolation of depth, and in which direction). The shoreline point positions, and so the Polyline output and its bounds, are therefore not determined. REQ-GRM-544.1
+    checks only the order and closure of chains, not positions.
+  severity: medium
+  subsystem: GRM
+  required_resolution: State the crossing rule (for example linear interpolation of f between the two centres, with a stated tie rule when f is equal), and add a fixture AC that checks the position of one
+    crossing.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 2.4: crossing point t = f_a / (f_a - f_b), saddle rule by the mean of the four corners, and chain start rule by smallest (row, column, edge) key; fixture criterion in
+    AC-GRM-544.2 and TEST-GRM-580. Changed: 05-terrain-water.md section 2.4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-538
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  description: 05 section 2.1 says min_depth_m is a plan field whose comment reads 'water at depth below this is treated as shoreline'. 05 section 2.6 then gives the WaterBody region for 'deep cells (depth
+    above min_depth_m)', and section 2.4 defines the shoreline purely by wet/dry adjacency with no depth test. The field's stated meaning and its use disagree, and a shallow cell well inside the lake gets
+    WaterSurface in one reading and Shoreline in the other.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Choose one meaning of min_depth_m (region threshold only, or a shoreline rule that adds depth-based shoreline cells), state it once, and correct the field comment or section 2.6 to
+    match.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 2.1 and 2.6: min_depth_m is a region threshold only (wet cells deeper than it take WaterBody) and its field comment states that meaning. Changed: 05-terrain-water.md sections
+    2.1 and 2.6.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-539
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: '05 section 2.1 gives WaterSource::Basin { grid: HeightGrid } inside the plan, so the basin''s heights, bands and regions are plan data. No rule validates that grid: size must be 2^k + 1
+    with the budget of 01 section 8.1 (err:grm.heightfield_size_invalid is defined only for terrain), heights.len() must equal size squared, every height must be finite (01 section 2.2 applies only to numeric
+    fields), and bands must be below strata_layers. A malformed basin grid would reach the flood fill and the band formula unchecked.'
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add the validation steps for HeightGrid inputs (size, length, finiteness, band range, region vocabulary) to 01 section 2.2 and to 05 section 2.2, with the error codes used, and an
+    AC for each.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 2.2 validation steps 1 to 5 (size, array lengths, finiteness, region vocabulary, cell_m); 01 section 2.2 step 7 requires the same structured-input checks with their err:grm
+    codes. Changed: 05-terrain-water.md section 2.2, 01-common-model.md section 2.2, 14-requirements-review-r1.md AC-GRM-542.3 and 542.4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-540
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  - environments/depth-render.md
+  - environments/_interfaces.md
+  description: environments/depth-render.md section 5.2 says 'formations placed on a terrain are composed over the terrain's heights by GRM, not by ENV', and environments/depth-render.md also says so for
+    a terrain formation. No GRM section defines a composition of a formation's HeightGrid with a terrain grid (sampling, blending, which height wins, which regions and bands are kept). The formation of
+    05 section 1 is a standalone grid, so the required composition is absent from the grammar's scope.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add a composition rule to 05 (inputs, sampling of the base grid at the formation's cells, the blend or max rule, region and band precedence, and failure cases), with an AC, or have
+    ENV own the composition and remove the sentence from its depth-render document.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 1.8 states that composition of a formation onto a base terrain is not a grammar function and is ENV''s composition, consuming HeightGrid; _interfaces.md ENV row records
+    it. Cross-area action for ENV, not owned here: remove the composition sentence from environments/depth-render.md section 5.2 or specify ENV''s rule there.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-541
+  documents:
+  - synthesis/grammars/flora-env/02-trees.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  description: 02 section 2.2 gives the Irregular crown shape as the Oval mapping with the horizontal coordinates multiplied by f_k = 1 + 0.2(2u - 1), so an Irregular attractor can lie up to 20 percent
+    outside the ellipsoid of section 2.1. REQ-GRM-516.1 requires that 'every accepted attractor satisfies the ellipsoid inequality ... for every shape'. For Irregular plans that acceptance criterion is
+    false.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Either test Irregular attractors against the ellipsoid scaled by 1.2, or change REQ-GRM-516.1 to 'for Oval, Columnar and Umbrella, and within 1.2 times the horizontal semi-axis for
+    Irregular'.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '11 AC-GRM-516.1: for Irregular, the ellipsoid inequality is checked on the horizontal coordinates scaled by f_k in [0.8, 1.2] (02 section 2.1), so the criterion matches the shape
+    rule. Changed: 11-requirements-core.md AC-GRM-516.1.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-542
+  documents:
+  - synthesis/grammars/flora-env/09-readability.md
+  - synthesis/grammars/flora-env/10-worked-parameter-sets.md
+  - synthesis/grammars/flora-env/02-trees.md
+  description: 02 section 4 scales every radius by s = trunk_radius_base_m / r(0), so the final tip radius is tip_radius_m * s and not tip_radius_m. 09 section 6 states that 'a twig chain whose thickest
+    node has radius 0.012 m (the oak tip radius of 10 section 1) has X_px = 0.384', and 10 section 1 states the twig threshold 0.0156 m as a pruning boundary, both using the unscaled tip radius. The worked-value
+    derivations of 09 section 6 and REQ-GRM-564.1 are therefore not the output values the spec's own formulas produce, and the stated pruning outcome for the oak is not derived.
+  severity: medium
+  subsystem: GRM
+  required_resolution: 'Compute the worked oak''s final tip and twig radii from 02 section 4 (state the value of r(0) for the worked set) and restate the 09 section 6 values and the 10 section 1 pruning
+    consequences from those radii. Keep REQ-GRM-564.1 for the constants and formula checks only. Confirm r1: a stale factor remains in the normative radius invariant. INV-GRM-512 (11-requirements-core.md)
+    and 02 section 10 still bound every radius below by tip_radius_m * s, but s is no longer defined after the 02 section 4 rescale. Restate the bound as tip_radius_m, which the rescale guarantees. [R2
+    confirm: The 02 section 4 rescale, INV-GRM-512 in 11 and the 09 section 6 twig example are fixed, but 02-trees.md section 10 (line 487) still bounds every radius by tip_radius_m * s, and s is undefined
+    after the section 4 rescale. Restate that bound as tip_radius_m. Also the worked oak''s r(0) and its final tip and twig radii are not stated in 10 section 1 (deferred to a run), so the required restatement
+    of the pruning consequences is incomplete.] [R5: Reopened by confirm-r5-grm-flora. 02-trees.md section 4 computes r(n) = max(t, S/rho) with S = t at a leaf, so a leaf''s unscaled radius is t/rho (about
+    0.0121827 m), not t, and the rescale does not return it to 0.012 m. This contradicts the resolution''s claim, 02 section 4''s sentence ''a leaf radius is exactly t'', 10 section 1 (''every leaf node
+    exactly 0.012 m'') and AC-GRM-569.2 (''every node without children has radius 0.012 exactly''). Fix the leaf case of the section 4 formula and restate 10 section 1 and AC-GRM-569.2 from it. Still missing:
+    the final tip and twig radii of the worked oak that the deficiency required (r_u0 is deferred to the TEST-GRM-561 fixture), so the 09 section 6 and 10 section 1 pruning values are not derived for the
+    worked set.]'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'synthesis/grammars/flora-env/02-trees.md section 4: the leaf case of the formula is r(n) = t (no division by rho), so the rescale returns a leaf to exactly t and the section 4 sentence,
+    10 section 1 and AC-GRM-569.2 are consistent; the section 10 bound is tip_radius_m (stale s already removed). synthesis/grammars/flora-env/11-requirements-core.md REQ-GRM-521 statement restated. synthesis/grammars/flora-env/10-worked-parameter-sets.md
+    section 1: new table with r(0) = 0.3 m, leaf radius 0.012 m, lambda = 0.288 / (r_u0 - 0.012), the smallest start radius of a depth-2 chain (two leaf children, unscaled sqrt(2) * 0.012 / 0.985 = 0.017229)
+    and its closed-form pruning condition r_u0 > 0.42744, so the pruning consequences are derived from the final radii; the value r_u0 itself remains a kernel output, see DEF-GRM-R1-556. synthesis/grammars/flora-env/09-readability.md
+    section 6: the 0.384 example restated as a hypothetical extent, with the boundary 0.015625 m. synthesis/grammars/flora-env/16-requirements-r3.md AC-GRM-569.2 adds the leaf and two-leaf unscaled radii.'
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-GRM-R1-543
+  documents:
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  description: 06 section 5 makes Crate, Barrel, Bench and Sack dynamic bodies when physics is enabled, and 04 section 3.5 makes the rock a static body and says releasing it to dynamic motion is ENV's placement
+    decision. The two policies differ for free-standing objects of similar kind (a crate and a rock both sit on the ground), and nothing says which one ENV expects from a grammar. A Bench or Crate emitted
+    as dynamic falls through the ground unless ENV changes it.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Choose one rule for initial body kind of grammar objects (the grammar always emits static anchored bodies and ENV releases them, or the grammar emits dynamic bodies for portable kinds),
+    state it in 01 section 6 for all kinds, and align 04 section 3.5 and 06 section 5.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '06 section 5 and 08 section 8: fixed kinds (Building, Bench, Lantern, Signpost, Fence) are static anchored; only Crate, Barrel and Sack are dynamic, and ENV releases a portable object.
+    Rock is static anchored in 04 section 3.5. Changed: 06-buildings-props.md section 5, 08-physics-wind.md section 8.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-544
+  documents:
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  description: INV-GRM-512 says the root radius equals trunk_radius_base_m, or stem_radius_base_m for bushes. 03 section 1.4 scales a bush by s = stem_radius_base_m / max_j r(root_j), so only the thickest
+    stem root has radius stem_radius_base_m, and the others are thinner. The invariant as written is false for every bush with more than one stem of unequal radius.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Restate INV-GRM-512 for bushes as 'the maximum root radius equals stem_radius_base_m and every root radius is at most that', and add it to REQ-GRM-527 or a new AC.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 'INV-GRM-512 restated per kind: for a bush the largest stem root radius equals stem_radius_base_m and every stem root radius is at most that value; for a tree the trunk root equals
+    trunk_radius_base_m. Changed: 11-requirements-core.md INV-GRM-512.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-545
+  documents:
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  - synthesis/grammars/flora-env/01-common-model.md
+  description: The grass and flower libraries have no stage table, no edge-case table, and no stage list in the common model's stage sense. 03 section 2 gives the blade shape directly, and section 3 gives
+    the flower geometry, but neither says which of the 11 stages of 01 section 3 they use, what they skip, or what their fingerprint inputs are (01 section 7.2 needs them). The grass has no edge cases at
+    all, although 01 section 14 points to 03 section 1.6 and 3.4 only. The grass 'no kernel' path and the flower stem have no failure behaviour for zero-length or zero-radius inputs.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Add a stage table and an edge-case table to 03 section 2 (grass) and section 3 (flower), listing the stages used and skipped, the fingerprint inputs per stage, and the failure behaviour
+    for the zero and minimum cases.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '03 section 2.5 grass stage table with fingerprint inputs and edge cases, and 03 section 3.5 flower stage table with fingerprint inputs and minimum-value failure behaviour. Changed:
+    03-bushes-grass-flowers.md sections 2.5 and 3.5.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-546
+  documents:
+  - synthesis/grammars/flora-env/01-common-model.md
+  - decisions/ADR-0252.md
+  - architecture/contracts.md
+  description: 01 section 4.3 builds the lattice hash as mix(s XOR i), mix(h XOR j), mix(h XOR k) with mix the SplitMix64 finalizer, and says the constants are the contracts section 12 constants. contracts
+    section 12 defines draws only through draw_u64(seed, index) and Seed::derive, and ADR-0252 (the Eidos noise, same area range) says the lattice hash is built 'from draw_u64 chained over the three lattice
+    coordinates'. XOR of a seed with a small integer and a bare finalizer is a weak hash with correlated lattice values near each other, and the two documents describe different lattice hashes.
+  severity: low
+  subsystem: GRM
+  required_resolution: State the lattice hash as draw_u64 chained over the coordinates (as ADR-0252 says), or justify the bare mix in 01 section 4.3 with a quality test, and make the golden lattice fixtures
+    of REQ-GRM-537.1 match the stated form.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '01a section 4.3 lattice hash: h1 = draw_u64(Seed(s), i), h2 = draw_u64(Seed(h1), j), h3 = draw_u64(Seed(h2), k), value from draw_u64(Seed(h3), 0), as ADR-0252 states; the bare SplitMix
+    mix is removed. Changed: 01a-streams-and-noise.md section 4.3.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-547
+  documents:
+  - synthesis/grammars/flora-env/07-effects.md
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  description: 07 section 1.2 uses the draw u5 both for the z coordinate of a Box birth (the Box uses u1, u2 and u5) and for the size of the sample (size_i = size_m * (1 + 0.2 (2 u5 - 1)), section 1.4).
+    The two quantities are therefore correlated in every Box emitter. 07 section 1.1 gives gravity_mps2 the unit MetrePerSecond, which is a velocity unit, not an acceleration. 05 section 2.7 and 07 section
+    1.1 write pi as decimal constants (wave_direction_rad max 6.2831853, spread_rad max 3.1415926) that are not the constant 2 pi and pi, so the maximum is not the stated bound.
+  severity: low
+  subsystem: GRM
+  required_resolution: Give the size draw its own index (for example u6 with a sixth draw in the block) and make the block size 7, give gravity an acceleration unit, and write the angle maxima as the exact
+    constants.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '07 section 1.2: size draw is its own index u6 and the block size is 7 (k = 0 to 6); gravity_mps2 is typed MetrePerSecondSquared in 07 section 1.1 and in ParamUnit (01 section 2).
+    Changed: 07-effects.md sections 1.1 and 1.2, 01-common-model.md.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-548
+  documents:
+  - synthesis/grammars/flora-env/07-effects.md
+  description: 07 section 2.1 says Mist 'is a slab ... same output shape as Fog, distinguished only by the band the plan sets', so Fog and Mist with the same band are identical outputs. The count default
+    of AtmosphericEffectPlan is 800, but count must be 0 for Fog and Mist, so a Fog plan with default values is invalid. The kind has no default. Section 2.3 says the wrap is 'exact for the ranges of section
+    2.1 (|v t| <= 12 t)', but t is an unbounded explicit input (contracts section 8), and no bound on t is given.
+  severity: low
+  subsystem: GRM
+  required_resolution: Give Mist a distinct law or remove the kind; give count and kind a default that validates; state the admissible range of t for the wrap or the precision it guarantees.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '07 section 2.1: Mist is removed from AtmosphereKind; the default AtmosphericEffectPlan is Rain with count 800; section 2.3 admits |t| <= 86400 s for the wrap, with the precision
+    bound. Changed: 07-effects.md sections 2.1 and 2.3, 14-requirements-review-r1.md AC-GRM-552.3 and 552.4.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-549
+  documents:
+  - synthesis/grammars/flora-env/06-buildings-props.md
+  description: 06 section 3.1 says a window must satisfy 'top <= storey_height_m vertically', but 'top' is not defined for a window (the top of its span is sill plus window_height). Windows on one edge
+    are placed at t_k = (k + 1) L / (n + 1) with width ww, and nothing forbids two windows from overlapping or a window from crossing a footprint corner. The overlap omission rule applies only to the door
+    edge of storey 0.
+  severity: low
+  subsystem: GRM
+  required_resolution: Define the vertical test on the window's top edge explicitly, and state whether overlapping windows on one edge are rejected (with an error code) or allowed.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '06 section 1.3 and 3.1: a window''s top is sill + height and must be at most storey height minus 0.1 m; windows on one edge must not overlap (err:grm.opening_out_of_bounds); the
+    door omits overlapping windows on storey 0 deterministically. Changed: 06-buildings-props.md sections 1.3 and 3.1.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-550
+  documents:
+  - synthesis/grammars/flora-env/05-terrain-water.md
+  description: 05 section 2.2 says the flood fill starts 'from the lowest cell', but when several cells share the lowest height (a flat basin), the start cell is not specified, so the component is not determined
+    by the rule. 05 section 2.6 says the outline surface's terrain elsewhere takes 'the terrain heights elsewhere', although an Outline source has no terrain grid.
+  severity: low
+  subsystem: GRM
+  required_resolution: State the tie rule for the lowest cell (lowest index in row-major order), and in 2.6 give the Outline's outside height as level_m (as 05 section 2.3 does) instead of 'terrain heights'.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '05 section 2.2: the flood fill starts at the lowest cell, ties broken by the smallest row-major index; 05 section 2.6: an outline''s dry cells take level_m as height. Changed: 05-terrain-water.md
+    sections 2.2 and 2.6.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-551
+  documents:
+  - synthesis/grammars/flora-env/03-bushes-grass-flowers.md
+  - synthesis/grammars/flora-env/10-worked-parameter-sets.md
+  description: 03 section 1.6 has the edge case 'stem_count larger than the number of valid placements', but stem roots are placed by random rejection in a disc (03 section 1.3), which has no count of valid
+    placements. The failure is reported with the name attractor_placement_failed, which is for attractors. 03 section 1.2 says the bush's region rule of 02 section 5.2 uses trunk_radius_base_m, which a
+    bush does not have (it has stem_radius_base_m). 03 section 1.3 and 10 section 2 do not say how stems are ordered when their draws coincide.
+  severity: low
+  subsystem: GRM
+  required_resolution: Replace the placement edge case with the real failure (64 rejected attempts, with the count and an error name for stems), state the bush region rule in terms of stem_radius_base_m,
+    and state the stem order rule for equal draws.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '03 section 1.3 and the edge-case row: stem placement fails with err:grm.attractor_placement_failed at 64 attempts (the code is shared, 01 section 10), with no partial bush; 03 section
+    1.2 bush region rule uses 0.5 * stem_radius_base_m. Changed: 03-bushes-grass-flowers.md sections 1.2, 1.3, 1.6.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-552
+  documents:
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 'INV-GRM-551 is used with two meanings: in 08 section 9 it covers constraints referring to particles of one body and, in the same section, pruning. 08 section 2.3 reports a non-positive body
+    volume with err:grm.nonfinite_value, which describes a non-finite value and not a zero or negative one, so the code does not match the failure.'
+  severity: low
+  subsystem: GRM
+  required_resolution: 'Give the pruning invariant its own identifier, and add a non-positive-value error code (or name the failure precisely in 01 section 10). Confirm r1: INV-GRM-551 (12-requirements-kinds.md)
+    still combines both meanings. It says every constraint refers to two particles of the same chain, which is false for junctions (08 section 2.4), and it keeps the pruning clause that INV-GRM-555 now
+    owns. Keep only the constraint-scope rule, stated for the output as 08 section 9 does, and drop the pruning clause.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: INV-GRM-551 (12-requirements-kinds.md) now states only the constraint-scope rule for the output, as 08 section 9 does; the pruning clause is removed and is carried by INV-GRM-555.
+    08-physics-wind.md section 2.3 reports a non-positive density or volume as err:grm.nonpositive_value, which 01-common-model.md section 10 defines; the non-finite code is not used for that case.
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-553
+  documents:
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/09-readability.md
+  description: 04 section 2.1 says that when N is clamped to MAX_CHAIN_SEGMENTS 'the diagnostic ChainSplit is emitted', but no chain is split, and section 4 says ChainSplit is not required for the other
+    clamp. The diagnostic is therefore used for a case it does not describe. 04 section 2.2 with wander = 1.0 gives horizontal directions only, so the vine does not hang as section 2.1 calls it ('hanging
+    chains' in the description), and the spec does not say what a fully horizontal rest pose means for the anchor.
+  severity: low
+  subsystem: GRM
+  required_resolution: Add a diagnostic code for the clamp (or state that clamping is silent), and state the vine's rest direction when wander is 1.0.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '04 section 2.1: a vine whose N is clamped emits SegmentCountClamped in either direction (DiagnosticCode in 01 section 6); the wander 1.0 rest direction is stated in 04 section 2.1.
+    Changed: 04-roots-vines-rocks.md section 2.1, 01-common-model.md section 6.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-554
+  documents:
+  - synthesis/grammars/flora-env/04-roots-vines-rocks.md
+  - synthesis/grammars/flora-env/08-physics-wind.md
+  - physics/bodies.md
+  description: RockPlan.material is a free SmolStr with no validation rule, and its example 'stone.granite' is not one of the PhysicalMaterial keys that 08 section 6.1 and the interface note require PHY
+    to provide. The rock's mass is computed from the convex proxy's volume (04 section 3.4), not from the displaced mesh, so a rock is lighter than its visible volume by an amount the spec does not state.
+    PHY's BodyKind and MassSpec names (Rigid, Anchored, FromDensity) do not match the names GRM uses (dynamic, static, density_kg_m3).
+  severity: low
+  subsystem: GRM
+  required_resolution: Validate material against the key list (or add stone.granite to PHY's keys), state the mass basis for rocks, and align the body-kind and field names with PHY's physics/bodies.md.
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: '04 section 3.1 RockPlan.material is the closed RockMaterial enumeration (granite, basalt, limestone) of 14-output-types.md section 4, so the stone.granite key is gone; 04 section
+    3.5 states the convex proxy mass basis; 08 section 8 uses the PhysicsBody names of physics/bodies.md. Changed: 04-roots-vines-rocks.md, 14-output-types.md, 08-physics-wind.md.'
+  resolved_by: fix-r1-grm-flora
+  reviewed_by: confirm-r1-grm-flora
+- id: DEF-GRM-R1-555
+  documents:
+  - synthesis/grammars/flora-env/09-readability.md
+  - synthesis/grammars/flora-env/11-requirements-core.md
+  - synthesis/grammars/flora-env/index.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: 'Editorial inconsistencies: 09 section 3 rule R1 lists the mandatory parts but omits the flower head centre and the atmosphere slab, which 09 section 5 marks as mandatory; 09 section 3 keeps
+    the diagnostic name ThinPartMerged for a ''kept, below 2 px'' condition, and 01 section 6 gives ThinPartMerged the meaning ''not merged''; REQ-GRM-515 lists the relations of 02, 03, 04, 05, 06 section
+    1.3 and 07 but not the prop kind relations of 06 section 4.1 or the overhang relation of 06 section 1.2 step 6; the requirement header of 11 gives the range REQ-GRM-500 to 516 plus 523 to 525 and omits
+    REQ-GRM-517 to 522.'
+  severity: low
+  subsystem: GRM
+  required_resolution: 'Make R1 and section 5 agree, rename or redefine ThinPartMerged, add the missing relations to REQ-GRM-515, and correct the identifier range in 11. Confirm r1: REQ-GRM-515 (11-requirements-core.md)
+    still omits the prop kind relations of 06 section 4.1 (Barrel and Sack depth, Fence height, Lantern size) and the overhang relation of 06 section 1.2 step 6. Add them to its list of relations.'
+  raised_by: review-r1-grm-flora
+  status: resolved
+  resolution_evidence: 09-readability.md section 3 R1 lists the flower head centre and the atmosphere slab, matching section 5. The diagnostic is ThinPartKept (01 section 6 and 09 R3). 11-requirements-core.md
+    REQ-GRM-515 and 14-requirements-review-r1.md AC-GRM-515.1 list 06 section 1.2 step 6, 06 section 1.3 and 06 section 4.1, with the code each document names. The 11 header gives the range REQ-GRM-500
+    to REQ-GRM-525, which includes REQ-GRM-517 to 522.
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-556
+  documents:
+  - synthesis/grammars/flora-env/10-worked-parameter-sets.md
+  - synthesis/grammars/flora-env/12-requirements-kinds.md
+  description: REQ-GRM-563.1 requires at least six surviving depth-1 chains in the oak, and 10 section 1 gives no derived count of depth-1 chains for the worked seed, so the threshold cannot be checked
+    from the specification without running it. 10 section 1 also lists 'expected output shape' without any expected counts (parts, clusters, capsules, wind frequency), so the worked set does not serve as
+    an oracle for TEST-GRM-561 or the golden fixtures of REQ-GRM-505.
+  severity: low
+  subsystem: GRM
+  required_resolution: 'State the expected output counts and the first-mode frequency of the worked oak for seed 0x0A4B_0001 in 10 section 1, as golden values stored with their digest, and derive the depth-1
+    threshold from them. Confirm r1: 10-worked-parameter-sets.md section 1 still states no expected output counts, first-mode frequency or depth-1 chain count; it defers them to a fixture from a later run,
+    so the depth-1 threshold of AC-GRM-563.1 (12-requirements-kinds.md) is not derived. State the golden values in 10 section 1 with their digest, and derive the threshold from them. [R2 confirm: 10-worked-parameter-sets.md
+    section 1 still gives no expected parts, clusters, capsules, depth-1 chains, work_units, first-mode frequency or BLAKE3 digest; it defers them to the TEST-GRM-561 fixture, so the depth-1 threshold of
+    AC-GRM-563.1 is not derived. The required golden values are not in the spec.]'
+  raised_by: review-r1-grm-flora
+  status: rejected
+  resolution_evidence: Rejected in part, with rationale. The expected parts, clusters, capsules, depth-1 chains, work_units, first-mode frequency and BLAKE3 digest of the worked oak are outputs of the space
+    colonization kernel run on 2400 attractors drawn from the seed streams; they have no closed form, and a specification that states numbers it cannot derive or run would state invented values. They exist
+    only after the reference implementation (Noema definitions, ADR-0015) runs seed 0x0A4B_0001. The normative mechanism is therefore the recorded fixture of AC-GRM-569.3 (counts, r_u0, first-mode frequency
+    bits, BLAKE3 digest), recorded only when the run meets the derived checks of REQ-GRM-569 and AC-GRM-563.1 (g1 >= 6, work bound 49 429 600, radii of 10 section 1), and reproduced exactly on every platform
+    afterwards. What this round made derivable is now stated in synthesis/grammars/flora-env/10-worked-parameter-sets.md section 1 (r(0), leaf radius, rescale scale, twig pruning condition in terms of r_u0,
+    work bound, trunk nodes) and AC-GRM-569.2. The depth-1 threshold g1 >= 6 stays a recording condition, not a derived count.
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora

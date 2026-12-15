@@ -1,0 +1,23 @@
+- id: DEF-SCN-R4-636
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-06-cross-platform.md step 12: ui:menu.file.import_project with mode KeepIds; cmd:project.import with source BrowserHandle { token } taken only from the FileRef of the FilePickOutput::Opened pick (REQ-PER-119, persistence/store-requests-io.md section 3); err:platform.file_handle_expired reported as DomainEvent::ProjectOpenFailed { location, code}; the copy is an unsaved scratch store at eidovra/drafts/<project-text>.eidovra with location None (persistence/import-export.md section 2.1). Step 13 expects saved null and dirty true, the unsaved scratch state. Expected result 1 states the same. Step 21 states that the native pick gives cmd:project.open with Native { path }, that BrowserHandle and err:platform.file_handle_expired do not apply on this host, and that asynchronous failures arrive as ProjectOpenFailed; step 21 is an open, so the scratch copy rule is stated as not applicable to it. reference-scenarios/SCN-06-cross-platform-2.md AC-SCN-601.1 now expects saved null and dirty true; trace row 12 to 13 adds REQ-PER-119. The scenario's step 12 failure list drops err:store.locked for a BrowserHandle source, as commands-project-document.md cmd:project.import states."
+  resolved_by: conv-r5-scn-06
+  reviewed_by: confirm-r5-scn-06
+- id: DEF-SCN-R4-699
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-06-cross-platform.md steps 12, 18 and 19 cite the File menu rows ui:menu.file.import_project (step 12), ui:menu.file.save_as with Browser row 1, Browser storage (this site), which sets Opfs { name } (step 18), and ui:menu.file.export_project with Browser row 3, Download, which sets Download { file_name } (step 19), per frontend/application-shell/menus-file-edit-view-image-layer-select.md sections 1 and 8. The statements that no row exists are removed. Step 19 now names the browser application as its actor, as its download route requires (it said the native host). reference-scenarios/SCN-06-cross-platform-2.md trace rows 18 and 19 cite the same rows."
+  resolved_by: conv-r5-scn-06
+  reviewed_by: confirm-r5-scn-06
+- id: DEF-PER-R5-810
+  documents:
+  - persistence/commands-project-document.md
+  - persistence/store-requests-io.md
+  description: "cmd:project.import lists err:platform.file_handle_expired among its Errors as if the command returns it, while persistence/store-requests-io.md section 3 says that a BrowserHandle token the adapter does not hold fails the open step and is announced as DomainEvent::ProjectOpenFailed { location, code }. cmd:project.open separates its synchronous codes from its asynchronous ones and lists this code as asynchronous. cmd:project.import does not separate them and names no ProjectOpenFailed event, so an implementer cannot tell whether the import call returns err:platform.file_handle_expired or emits it. SCN-06 step 12 has to state one of the two."
+  severity: medium
+  subsystem: PER
+  required_resolution: "Split the Errors of cmd:project.import into synchronous codes and asynchronous codes announced as DomainEvent::ProjectOpenFailed { location, code }, as cmd:project.open does, and name ProjectOpenFailed among the completion events of cmd:project.import. Then state, in its Errors, which codes are asynchronous."
+  raised_by: conv-r5-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

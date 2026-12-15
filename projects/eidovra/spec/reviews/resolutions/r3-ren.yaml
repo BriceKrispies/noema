@@ -1,0 +1,162 @@
+# Round-3 convergence resolutions for area REN (author: conv-r3-ren). Only the REN convergence author writes this file.
+# reviewed_by is left empty: the reviewing label is filled by the reviewer, who must differ from resolved_by.
+
+- id: DEF-REN-R0-001
+  status: resolved
+  resolution_evidence: "rendering/lighting-shadows.md section 11: the GPU shadow preview is feature C of exact class with 0 differing visibility values and no tolerance (was 'approximate class'). No REN document now specifies a GPU tolerance: rendering/gpu-capabilities.md rules 1 to 5, rendering/testing.md 'Exact agreement' bullet and rendering/gpu-architecture.md REQ-REN-072 are exact; AC-REN-022.2 (normal encoding) and AC-REN-052.2 are canonical-encoding and geometry criteria, not GPU criteria."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R1-201
+  status: open
+  resolution_evidence: "REN side complete: rendering/camera.md section 5.3 (view identity inputs of EDIT REN-3: ViewSpec, Camera, Projection, sprite id and colour mode, RenderSource identity; view_width, view_height and frame_count supplied; ViewState and view_hash remain EDIT's, reconciliation.md section 2 and model.md section 9.1); rendering/camera.md section 5 (RenderBinding.detached_frames, REN-1); rendering/pipeline.md section 2 (RenderRequest.overrides, REN-2) and composition.md sections 2 to 2.5 (tiers, shaded_band). The record that REN-1 to REN-3 are satisfied in editor/non-destructive/_interfaces.md is in EDIT's file, not REN's, and is raised as DEF-EDIT-R3-260."
+  resolved_by: conv-r3-ren
+  reviewed_by: ""
+  confirm_note: "Reopened: the REN side is confirmed (camera.md sections 5 and 5.3, pipeline.md section 2 RenderRequest.overrides, composition.md sections 2.1 to 2.5). Still missing: editor/non-destructive/_interfaces.md rows REN-1, REN-2 and REN-3 still read as cross-area needs, and their record is deferred to DEF-EDIT-R3-260, which is open. Close this entry once EDIT records the three items as satisfied by identifier."
+
+- id: DEF-REN-R2-342
+  status: resolved
+  resolution_evidence: "rendering/lighting-shadows.md section 3.2: ShadeInput fields are integers only (normal Q14 from the scale-32767 code, surface_metric_q = metric_fixed of the rest-pose metric, view_distance_q and depth in 1/256 metre from the signed depth D = DC - 2^31, saturated as ART's pixel-rules.md); new paragraph states dither and pattern read surface_metric_q only (AC-ART-019.4, TEST-ART-043), the texel anchor keys temporal memory only, and bands are not taken from luminance (ADR-0424). rendering/lighting-shadows.md section 3.3 calls sample_pattern(pat, surface_metric_q). rendering/rasterization.md section 4.4 states the anchor role. commands.md cmd:render.canonical stores the RenderRequest beside its output for cmd:artdir.check_render. ART's signatures remain DEF-ART-R2-310 and DEF-ART-R2-311 (ART owns them)."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R2-130
+  status: resolved
+  resolution_evidence: "rendering/camera.md section 1 (Camera is a value; no table of cameras in any document) and a new bullet stating that REN defines no light entity and no light table: the key light is ArtDirection.light (ADR-0417), additional lights are ENV SceneObjectKind::Light objects (ruling R9.1), carry no geometry and are never gathered (rendering/pipeline.md section 3 step 4). rendering/lighting-shadows.md section 1 already states the absence of a REN light type; rendering/_interfaces.md Interface notes confirm Camera is inline in RenderBinding. No prefix 'lit' is allocated by REN."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R2-921
+  status: resolved
+  resolution_evidence: "rendering/gpu-architecture.md section 4: type:GpuRequest gains a Placement line (a core crate, rulings-r1 R1.1, named by Effect::Gpu), and a paragraph places UploadRequest, UploadKind, GpuPart, ShadeParams, PreviewRequest and ShadingRuleFlags, and the enums PresentedFrom, FeatureModes, FeatureMode and GpuError, in that same core crate. GpuOutput, PassTimings and GpuLimits already carried Placement lines."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R2-940
+  status: resolved
+  resolution_evidence: "rendering/commands.md section 3: qry:render.source_bounds (Satisfies REQ-REN-053, Parameters, Result SourceBounds, Errors, Surfaces) gives the integer content box of a binding source in canonical pixels of its view; rendering/commands.md section 1: type:SourceBounds. JobKind::PixelDiffCount input and output: type:PixelDiffInput (width, height, ColorMode, two colour byte buffers) and type:PixelDiffOutput (compared, differing), with the refusal rule err:render.invalid_view reason size_mismatch. rendering/_interfaces.md Provides and Consumes rows name them for UI and ARCH."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R2-941
+  status: resolved
+  resolution_evidence: "rendering/camera.md section 1.1 check 6 (display_zoom in [0.0625, 64.0]), the DisplayZoom comment of section 1 (range [0.0625, 64.0], integer pixel-perfect levels 1..=64) and section 2 already carry rulings R5.3; no zoom bound of 0.25 or 16.0 remains in rendering/ (the 16.0 found is pixels_per_metre in projection.md). ZoomLevel 1..=8 (ADR-0414) is unchanged (camera.md section 1 and REQ-REN-050)."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-ARCH-R2-110
+  status: resolved
+  resolution_evidence: "rendering/commands.md section 1: type:RenderReceipt (BindingCreated, BindingUpdated, BindingDeleted, CanonicalPlanned, PreviewRequested) owned by REN and carried as CommandReceipt::Render; type:CameraReceipt { target, camera } carried as CommandReceipt::Camera. LightReceipt is not defined: no light.* command exists (ADR-0417, ruling R9.1, commands.md opening paragraph), so the Light variant listed in architecture/commands.md section 4.2 has no owner command. Removing that variant is raised to ARCH as DEF-ARCH-R3-261."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R2-613
+  status: resolved
+  resolution_evidence: "rendering/rasterization.md section 5: the winner key is (draw_position, part, triangle_index) with draw_position descending, so a later object in Scene::object_order wins an exact depth-code tie; primitive ordinal defined as the rank of the key. rendering/pipeline.md section 2 GatheredInstance.draw_position, section 3 step 4 (object_order, Light objects not gathered, scatter members by ENV's member-key order) and section 5 (draw key). rendering/rasterization.md AC-REN-021.2 (object-internal tie) and new AC-REN-021.3 (two objects at exact depth tie, property, 1 000 cases); rendering/testing.md TEST-REN-021 verifies AC-REN-021.3. New decision decisions/ADR-0430.md. ENV side is DEF-ENV-R3-265."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R2-645
+  status: open
+  resolution_evidence: "REN changed, ADR-0016 not edited (principal range): rendering/rasterization.md section 1.2 defines the signed D and the unsigned depth code DC = D + 2^31 (the ADR-0016 unsigned 32-bit depth) with valid codes [65, 4294967231] and sentinel NO_DEPTH = 0; section 3 interpolates signed D and forms DC after it; section 4.1 GBuffer.depth is Arc<[u32]>; section 9 table is u32. rendering/pipeline.md section 6 DepthImage.data is Arc<[u32]> and NO_DEPTH: u32 = 0. rendering/output-outlines-transparency.md section 4.1 Fragment.depth is u32. rendering/commands.md PixelInspection.depth is u32. rendering/lighting-shadows.md keeps the signed shadow depth with SHADOW_NO_DEPTH (section 2.4). New decision decisions/ADR-0428.md records the choice and its consequence in one place. Export is DEF-EXP-R3-262."
+  resolved_by: conv-r3-ren
+  reviewed_by: ""
+  confirm_note: "Reopened: ADR-0428 is cited as the new decision for the depth code (rasterization.md section 1.2, pipeline.md section 6, output-outlines-transparency.md section 4.1, commands.md), but decisions/ADR-0428.md is ART's pattern and outline decision and contains no depth text, so the depth choice is recorded nowhere. ADR-0016 consequences are not aligned. lighting-shadows.md sections 2.3 and 2.4 keep a signed i32 shadow depth (SHADOW_NO_DEPTH = i32::MIN), which ADR-0016 (unsigned 32-bit depth for every quantised attribute) does not allow and no ADR records. Record the depth and shadow-depth choice in an ADR in the REN range that is not ADR-0428, cite it in rasterization.md section 1.2, and align the citations."
+
+- id: DEF-REN-R2-767
+  status: resolved
+  resolution_evidence: "rendering/index.md section 15 (instance record) now reads 16 bytes, citing rendering/gpu-architecture.md section 10 and the UploadKind::Instances record of section 4. A search of rendering/ found no other 112-byte instance record (the only 112 in REN documents was this line)."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+- id: DEF-REN-R2-942
+  status: resolved
+  resolution_evidence: "rendering/commands.md section 3: qry:render.inspect_pixel takes request: ContentHash of a stored canonical RenderRequest (the viewport_request_hash of viewport/state.md section 1.4.1), returns PixelInspection of that stored output whether or not the GPU presented it, and returns err:render.cache_miss when no output is stored under the hash (CI-UI-10 confirmed). PixelInspection.depth is now u32 (depth code)."
+  resolved_by: conv-r3-ren
+  reviewed_by: confirm-r3-ren
+
+# New deficiencies raised by the REN convergence author for other owners (full entries, identifiers.md section 7).
+
+- id: DEF-EDIT-R3-260
+  documents: [editor/non-destructive/_interfaces.md, rendering/camera.md]
+  description: "REN answered REN-1, REN-2 and REN-3 (rendering/camera.md sections 5 and 5.3, rendering/pipeline.md section 2 RenderRequest.overrides, rendering/composition.md sections 2.3 and 2.5), but EDIT's _interfaces.md rows REN-1 to REN-3 still read as cross-area needs. Also, model.md section 9.1 names only asset, pose and clip identities of RenderSource for view_hash; REN's RenderSource::Scene carries scene id and band selection, which EDIT does not state as part of or outside the view identity."
+  severity: medium
+  subsystem: EDIT
+  required_resolution: "Record REN-1, REN-2 and REN-3 as satisfied by identifier in editor/non-destructive/_interfaces.md (REN-1: camera.md section 5 detached_frames; REN-2: pipeline.md RenderRequest.overrides; REN-3: camera.md section 5.3 inputs of view_hash, ViewState fields view_width, view_height, frame_count supplied by REN). State in model.md section 9.1 whether a Scene source's scene id and bands are in view_hash, and align reconciliation.md section 2."
+  raised_by: conv-r3-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R3-261
+  documents: [architecture/commands.md]
+  description: "architecture/commands.md section 4.2 lists Light(LightReceipt) for the light namespace. No light.* command exists (ADR-0417, rulings R9.1); the render and camera receipts are now defined by REN (rendering/commands.md section 1 RenderReceipt and CameraReceipt), so the light variant has no owner."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Remove the Light(LightReceipt) variant of CommandReceipt from architecture/commands.md section 4.2 and the LightReceipt line of the receipt table; keep Render(RenderReceipt) and Camera(CameraReceipt) as REN defines them."
+  raised_by: conv-r3-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R3-262
+  documents: [export/raster-maps.md, rendering/rasterization.md, decisions/ADR-0428.md]
+  description: "export/raster-maps.md section 5 (Depth channel) writes the depth as i32. REN now defines the depth code of rendering/rasterization.md section 1.2 as the unsigned 32-bit DC = D + 2^31 with NO_DEPTH = 0 (ADR-0428), so the exported depth channel must carry the code, or state an explicit conversion, to agree with the canonical output bit for bit."
+  severity: high
+  subsystem: EXP
+  required_resolution: "Change export/raster-maps.md section 5 Depth channel to the u32 depth code of rendering/rasterization.md section 1.2 (NO_DEPTH = 0), state the signed-depth conversion DC - 2^31 if a signed depth is also offered, and update the depth payload types accordingly."
+  raised_by: conv-r3-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PLAT-R3-263
+  documents: [platforms/browser-host.md, platforms/_interfaces.md, rendering/gpu-capabilities.md]
+  description: "The exact GPU winner (ADR-0429) needs compute shaders and u32 storage-buffer atomics on native backends and WebGPU, and is absent on WebGL2, where features A and C are reported degraded and shown from canonical output (rendering/gpu-capabilities.md rule 5). The platform capability rows and the backend selection do not yet report these two capabilities."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "Add compute shaders and u32 storage-buffer atomics to the capability table of platforms/ (native and browser rows), have the GPU adapter report them through GpuLimits or the capability record, and state the WebGL2 degraded presentation (presented from canonical output, degraded = true, status line) in platforms/browser-host.md."
+  raised_by: conv-r3-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PERF-R3-264
+  documents: [performance/techniques-gpu.md, rendering/gpu-architecture.md]
+  description: "ADR-0429 replaces the fixed-function winner with three G1 compute dispatches and a G2 shadow dispatch, each reading and writing two u32 winner buffers. The per-pass counters and the GPU budget do not yet name these passes or buffers, so the cost of the exact winner cannot be measured in the same way as the other passes."
+  severity: low
+  subsystem: PERF
+  required_resolution: "Add the three G1 dispatches (cs_depth_max, cs_ordinal_min, cs_resolve) and the G2 dispatch (cs_shadow_depth_max) to the per-pass timing set and to the GPU budget in performance/techniques-gpu.md, with the winner buffer size (one u32 per pixel each) as the budget unit."
+  raised_by: conv-r3-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ENV-R3-265
+  documents: [environments/model-scene.md, environments/spatial-lod.md, environments/_interfaces.md]
+  description: "REN's render now depends on three ENV facts: Scene::object_order gives the draw position of the tie-break (rendering/pipeline.md section 3 step 4, ADR-0430); SceneObjectKind::Light objects carry no geometry and are never gathered; and scatter members are ordered in object_order by member key. environments/_interfaces.md row for REN requests the tie input but does not state the light or scatter-order facts."
+  severity: medium
+  subsystem: ENV
+  required_resolution: "State in environments/model-scene.md that SceneObjectKind::Light objects have no geometry and take no part in rendering, and state in environments/spatial-lod.md or model-scene.md that scatter members are placed in Scene::object_order in ascending member-key order. Confirm the tie input REN requests (environments/_interfaces.md) is the object's position in object_order."
+  raised_by: conv-r3-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R3-266
+  documents: [frontend/viewport/state.md, frontend/viewport/manipulation.md, frontend/viewport/_interfaces.md]
+  description: "The viewport needs REN identifiers that now exist: qry:render.source_bounds (SourceBounds) for FitTarget::Content, and type:PixelDiffInput and type:PixelDiffOutput for the compare count. The viewport text still names them in plain form (render.source_bounds, the PixelDiffCount input), and its probe readout must read PixelInspection.depth as the u32 depth code."
+  severity: medium
+  subsystem: UI
+  required_resolution: "In frontend/viewport/state.md section 3.5 and frontend/viewport/manipulation.md section 6.2, cite qry:render.source_bounds, type:SourceBounds, type:PixelDiffInput and type:PixelDiffOutput by identifier, and state that the probe readout shows the depth code only as a derived value (the signed depth is DC - 2^31), per rendering/commands.md section 1 PixelInspection."
+  raised_by: conv-r3-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

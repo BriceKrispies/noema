@@ -1,0 +1,310 @@
+# Round 4 resolutions for the parity area (ASE gap requirements 800 to 899). Written only by conv-r4-parity.
+# Part A: the 17 open deficiencies of the work list. Part B: new deficiencies for other owners.
+
+- id: DEF-ASE-R3-970
+  status: resolved
+  resolution_evidence: |-
+    New file traceability/pixel-editor-parity-cli.md has one row for each of the 53 option rows of the pixel editor CLI page,
+    including the 18 named (--dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height,
+    --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid,
+    --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop), each with a REQ-ASE (REQ-ASE-650 to
+    REQ-ASE-692 and the new REQ-ASE-819 and REQ-ASE-820) and a status. --crop and --slice had no requirement: REQ-ASE-820
+    (editor/pixel-editor/parity-gaps/sequence-cli.md section 5, AC-ASE-820.1, TEST-ASE-820) now states them. pixel-editor-
+    parity.md sections 1 to 3 and pixel-editor-parity-tools.md section 7 point to the new file; counts recomputed (315 rows).
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-905
+  status: open
+  resolution_evidence: |-
+    REQ-ASE-800 (reopen command), REQ-ASE-801 (retention of the closed document and its undo information, limit
+    files.closed_retention_min default 15 minutes on tick times, at most 16 records), REQ-ASE-802 (Open Recent order, one
+    entry per path, limit min(files.recent_limit, ShellLimits::RECENT_MAX)) in editor/pixel-editor/parity-gaps/session-
+    help.md; cmd:sprite.reopen_closed, qry:sprite.closed_documents, type:ClosedDocumentRecord, type:ClosedDocuments,
+    err:sprite.closed_not_found; undo class NoEntry; ADR-1150. Matrix rows in pixel-editor-parity.md section 4.1 split per
+    DEF-ASE-R3-945. Rows for other owners are raised as DEF-ARCH-R4-870, DEF-PER-R4-870, DEF-UI-R4-870 and DEF-ASE-R4-870.
+  resolved_by: conv-r4-parity
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-parity. REQ-ASE-800 rule 1, AC-ASE-800.1 and the dirty-head semantics of type:ClosedDocumentRecord close a dirty document with a force flag and keep its unsaved head. persistence/commands-project-document.md gives cmd:document.close the payload {document, confirmed} with no force flag (ADR-0869), resets a dirty head to its saved head when confirmed, and refuses an unconfirmed dirty close with err:document.unsaved_changes. The dirty-restore rule is therefore unreachable or contradicts PER as written. The PER and ARCH sides remain open as DEF-PER-R4-870 and DEF-ARCH-R4-870."
+
+- id: DEF-ASE-R3-906
+  status: resolved
+  resolution_evidence: |-
+    REQ-ASE-803 (list of recoverable sessions: projects with recovery_pending) and REQ-ASE-804 (recovery to the last
+    committed batch, Keep action of REQ-PER-072) with AC-ASE-803.1 and AC-ASE-804.1 (simulated crash from AC-PER-073.1),
+    TEST-ASE-803, in editor/pixel-editor/parity-gaps/session-help.md section 3. The PER list and recover commands and the UI
+    panel are requested as DEF-PER-R4-870 and DEF-UI-R4-871; the requirement states the behaviour and names the existing
+    recovery path (cmd:project.open with the Keep action). Matrix row in pixel-editor-parity.md section 4.1.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-907
+  status: resolved
+  resolution_evidence: |-
+    REQ-ASE-805 (every Help entry mapped to a ui:menu.help row or refused with a reason; table in session-help.md section
+    4) and REQ-ASE-806 (full reset restores every group and the keymap and rewrites the preferences file; AC-ASE-806.1 on
+    a fresh profile), TEST-ASE-805, TEST-ASE-806, ADR-1150. Narrowed per DEF-ASE-R3-944: the existing rows ui:menu.help.*
+    and ui:menu.settings.reset_preferences are cited, and only the Quick Reference, FAQ, Tutorial, Troubleshooting and
+    Data Recovery decisions and the file effect of the reset are new.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-908
+  status: open
+  resolution_evidence: |-
+    REQ-ASE-807 (keys 1 to 6 in the Canvas context set display zoom 1, 2, 4, 8, 16, 32 through cmd:viewport.set_zoom with
+    Level(n); AC-ASE-807.1) and REQ-ASE-808 (hold-key zoom bound as Hold:<chord>, 24 logical points per ladder step,
+    anchored at the press point; AC-ASE-808.1) in editor/pixel-editor/parity-gaps/view.md section 2; ADR-1151. The shortcut
+    rows and the 16 and 32 menu rows are requested as DEF-ASE-R4-870 and DEF-UI-R4-870.
+  resolved_by: conv-r4-parity
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-parity. The keys 1 to 6 are not bound in editor/pixel-editor/shortcuts/index.md section 5 (open as DEF-ASE-R4-870), so REQ-ASE-807 (keys bound) conflicts with the default-table completeness of REQ-ASE-701. The required Drag Value binding is not named: REQ-ASE-808 substitutes Hold:<chord> and does not say how the pixel editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification."
+
+- id: DEF-ASE-R3-909
+  status: resolved
+  resolution_evidence: |-
+    REQ-ASE-811 (transfer of frames, layers or cels into another document), REQ-ASE-812 (id remapping order and link
+    handling), REQ-ASE-813 (one target history entry labelled Transfer, source unchanged) and cmd:sprite.transfer,
+    type:TransferItems, type:TransferReceipt, eight err:sprite.transfer_* codes, in editor/pixel-editor/parity-gaps/transfer-
+    profile.md section 2; ADR-1153; TEST-ASE-811 to TEST-ASE-813. Matrix row in pixel-editor-parity.md section 4.5.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-910
+  status: open
+  resolution_evidence: |-
+    cmd:clipboard.new_sprite_from_selection and REQ-ASE-814 (AC-ASE-814.1 equals copy merged then paste as new sprite, AC-
+    ASE-814.2 no selection) in editor/pixel-editor/parity-gaps/transfer-profile.md section 3; shares the SpriteCreate
+    constructor of selection/clipboard.md section 4.3; default size and mode rule (mask bounds, source mode and palette);
+    undo as paste as new sprite; chord Mod+Alt+N requested as DEF-ASE-R4-870 because shortcuts/index.md is another
+    writer's file; ADR-1153.
+  resolved_by: conv-r4-parity
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-parity. The required shortcut row for Mod+Alt+N is not in editor/pixel-editor/shortcuts/index.md section 5 (open as DEF-ASE-R4-870). frontend/application-shell/menus-predicates.md binds Mod+Alt+N to cmd:project.new on the web, and the requirement defers that conflict to DEF-UI-R4-870 without resolving it in its own text."
+
+- id: DEF-ASE-R3-911
+  status: open
+  resolution_evidence: |-
+    cmd:sprite.assign_profile, cmd:sprite.convert_profile, type:ColourProfile, REQ-ASE-815 and REQ-ASE-816 (AC-ASE-815.1,
+    AC-ASE-816.1 exhaustive table check, AC-ASE-816.2) in editor/pixel-editor/parity-gaps/transfer-profile.md section 4. The
+    boundary question is answered: no PLAT boundary converts, because Eidovra stores only none, sRGB and a fixed gamma
+    (REQ-ASE-609, formats/ase-chunks.md section 3) and RAS applies no profile; conversion is a core table lookup between
+    sRGB and gamma 1.0, 1.8 and 2.2, ICC is not offered; pixel values after conversion are the table composition, alpha
+    and the transparent index unchanged. ADR-1153. REQ-ASE-609 is named as already present (DEF-ASE-R3-949).
+  resolved_by: conv-r4-parity
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-parity. Stored gamma representation conflicts: editor/pixel-editor/formats/ase-chunks.md (key table) defines eidovra.colour_profile.gamma as Float, while parity-gaps/transfer-profile.md type:ColourProfile uses a 16.16 u32 and REQ-ASE-815 AC-ASE-815.1 requires the stored key to equal the payload. The stored value type and its conversion (for example Float equal to gamma/65536) must be stated in ase-chunks.md or in the requirement. The profile-of-none case also cannot carry a gamma, so the err:sprite.profile_invalid_gamma row 'or is given with a profile that has none' is unreachable."
+
+- id: DEF-ASE-R3-947
+  status: resolved
+  resolution_evidence: |-
+    Tiled Mode specified: REQ-ASE-809 (state, display rule, copies within 8 of the canvas, pointer in a copy is outside
+    the canvas) and REQ-ASE-810 (never reaches an export, a sheet, a file, a revision or the canonical renderer; AC-
+    ASE-810.1), cmd:tool.set_tiled_mode, qry:tool.tiled_mode, type:TiledMode in editor/pixel-editor/parity-gaps/view.md
+    section 3; decision ADR-1152. The matrix row of pixel-editor-parity-tools.md section 1 is specified-with-difference, the
+    totals of pixel-editor-parity.md section 3 are recounted, and gap G8 is closed in section 5.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-953
+  status: resolved
+  resolution_evidence: |-
+    Same change as DEF-ASE-R3-947: REQ-ASE-809, REQ-ASE-810, cmd:tool.set_tiled_mode, ADR-1152, view.md; gap G8 in
+    pixel-editor-parity.md section 5 is closed and the Tiled Mode row of pixel-editor-parity-tools.md section 1 cites the
+    requirements.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-948
+  status: resolved
+  resolution_evidence: |-
+    REQ-ASE-817 (numbering rule), REQ-ASE-818 (load as one sprite, one frame per file), REQ-ASE-819 (confirmation surface
+    and batch behaviour) with cmd:sprite.import_sequence, qry:sprite.sequence, type:SequenceFile,
+    err:sprite.sequence_invalid_name, err:sprite.sequence_not_consecutive, err:sprite.sequence_mismatch in
+    editor/pixel-editor/parity-gaps/sequence-cli.md; ADR-1154. Matrix row added to pixel-editor-parity.md section 4.1 and gap G9
+    closed in section 5.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-954
+  status: resolved
+  resolution_evidence: |-
+    Same change as DEF-ASE-R3-948. The naming rule the pixel editor page does not state is decided in sequence-cli.md section
+    2 (trailing digit run, zero-padded or plain form of the picked name, ascending, no gap bridged, series from the picked
+    file) and recorded in ADR-1154; the confirmation is a UI surface (section 4); acceptance criteria AC-ASE-817.1, AC-
+    ASE-818.1, AC-ASE-818.2 and AC-ASE-819.1 check frame count and order.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-944
+  status: resolved
+  resolution_evidence: |-
+    pixel-editor-parity.md section 4.8 now cites ui:menu.help.documentation, report_issue, changelog, licenses, keyboard,
+    about and show_log and ui:menu.settings.reset_preferences, one row per Help entry; pixel-editor-parity-tools.md section 8
+    reset row cites ui:menu.settings.reset_preferences and REQ-ASE-806. G3 is narrowed and then closed by REQ-ASE-805 and
+    REQ-ASE-806, which state the remaining decisions (Quick Reference, FAQ, Tutorial and Data Recovery refused with
+    reasons; the full reset rewrites the preferences file with defaults and does not delete it; owner UI cmd:prefs.reset
+    with PLAT writing the file). DEF-ASE-R3-907 is resolved on that basis (see its entry).
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-945
+  status: resolved
+  resolution_evidence: |-
+    pixel-editor-parity.md section 4.1 splits the row: Open Recent cites ui:menu.file.open_recent, cmd:prefs.recent_add,
+    cmd:prefs.recent_clear and REQ-ASE-802 as specified; Reopen Closed File and the retention are their own row citing
+    REQ-ASE-800 and REQ-ASE-801. Gap G1 in section 5 covers only the reopen command, the undo retention and its time
+    limit, closed by session-help.md. DEF-ASE-R3-905 is resolved on that narrowed basis.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-946
+  status: open
+  resolution_evidence: |-
+    pixel-editor-parity.md section 4.7: the presets row cites ui:menu.view.zoom_actual (Mod+1), zoom_fit (Mod+0),
+    zoom_level_2, _4 and _8 (no chord) and states keys 1 to 6 (REQ-ASE-807), the missing menu entries for levels 16 and 32
+    and the status specified-with-difference; hold-key zoom is a separate row (REQ-ASE-808). The decision for the bare
+    keys 1 to 6 is ADR-1151 (ADR-0497 covers only the tool keys).
+  resolved_by: conv-r4-parity
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-parity. The required naming of the decision for keys 1 to 6 in shortcuts/index.md is not done: editor/pixel-editor/shortcuts/index.md does not bind keys 1 to 6 or cite ADR-1151 (open as DEF-ASE-R4-870). The matrix split and the view.md presets are resolved."
+
+- id: DEF-ASE-R3-949
+  status: resolved
+  resolution_evidence: |-
+    pixel-editor-parity.md section 4.3 colour profile row cites REQ-ASE-609 as the stored-profile chunk (partial coverage) and
+    REQ-ASE-815 and REQ-ASE-816 for assignment and conversion; G7 covers only assignment and conversion and is closed by
+    transfer-profile.md section 4. DEF-ASE-R3-911 is resolved on that basis and names REQ-ASE-609 as already present.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ASE-R3-950
+  status: resolved
+  resolution_evidence: |-
+    pixel-editor-parity.md section 4.5 onion rows cite REQ-ASE-540, REQ-ASE-541 and REQ-ASE-545. Every cited requirement of
+    the three matrix files was checked against its registry title in round 4; mismatches corrected: the Export As row now
+    cites REQ-ASE-626 (GIF export), REQ-ASE-623 (GIF timing) and REQ-ASE-629 (sequence names) in place of REQ-ASE-627
+    (direction); the Open row adds REQ-ASE-640 (format set); the Open Recent row cites REQ-ASE-802 in place of REQ-
+    ASE-721; the Files preference row adds REQ-ASE-801 and REQ-ASE-802.
+  resolved_by: conv-r4-parity
+  reviewed_by: confirm-r4-parity
+
+- id: DEF-ARCH-R4-870
+  documents: [architecture/state-model.md, architecture/transition.md, editor/pixel-editor/parity-gaps/session-help.md, editor/pixel-editor/parity-gaps/view.md]
+  description: |-
+    SessionState has no field for the closed-document list of REQ-ASE-801 (type:ClosedDocuments, at most 16 records,
+    newest first) nor for the per-sprite tiled preview mode of REQ-ASE-809 (type:TiledMode), and the tick handler of
+    Command::App(AppCommand::Tick) has no step that removes closed-document records older than files.closed_retention_min
+    minutes.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: |-
+    Add SessionState.closed_documents: ClosedDocuments and a per-sprite tiled mode map in the tool settings family to the
+    state model; add to the tick handler the expiry step of session-help.md section 2.3 (remove records with now -
+    closed_at >= limit * 60000 ms and release their undo information); list both in the state hash rules (the tiled mode
+    is excluded from every export and render input).
+  raised_by: conv-r4-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PER-R4-870
+  documents: [persistence/commands-project-document.md, persistence/autosave-recovery.md, persistence/history-undo.md, editor/pixel-editor/parity-gaps/session-help.md]
+  description: |-
+    Three PER behaviours that REQ-ASE-800 to REQ-ASE-804 rely on do not exist: cmd:document.close does not append a
+    ClosedDocumentRecord to the session list nor retain the document's UndoStack while the record exists; no query lists
+    the projects left with recovery_pending by a crash (REQ-ASE-803); and no command recovers one listed project with the
+    Keep action as one step (REQ-ASE-804).
+  severity: high
+  subsystem: PER
+  required_resolution: |-
+    In persistence/: (1) make cmd:document.close append the record of type:ClosedDocumentRecord (ASE) and keep the undo
+    stack until the record is removed, releasing it when the record leaves the list; (2) add a query in the autosave
+    namespace that lists the recoverable projects (name, time of the last autosave marker, dirty document count) found at
+    host start; (3) add a command in the autosave namespace that opens one listed project with the Keep action of REQ-
+    PER-072; state errors, undo class NoEntry and an acceptance criterion that a project left by a simulated crash is
+    listed and recovers to the last committed batch.
+  raised_by: conv-r4-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R4-870
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/application-shell/menus-tools-window-settings-help.md, editor/pixel-editor/parity-gaps/view.md, editor/pixel-editor/parity-gaps/session-help.md, editor/pixel-editor/parity-gaps/transfer-profile.md]
+  description: |-
+    The menus lack rows for commands that REQ-ASE-800, REQ-ASE-807, REQ-ASE-809 and REQ-ASE-814 define: Reopen Closed File
+    in the Open Recent submenu (cmd:sprite.reopen_closed, disabled when qry:sprite.closed_documents is empty), the zoom-
+    level submenu rows for levels 16 and 32 (cmd:viewport.set_zoom with Level(16) and Level(32)), the View > Tiled Mode
+    submenu with four entries (cmd:tool.set_tiled_mode), and Edit > New Sprite from Selection
+    (cmd:clipboard.new_sprite_from_selection). The timeline copy and paste between document tabs for cmd:sprite.transfer
+    has no row either.
+  severity: high
+  subsystem: UI
+  required_resolution: |-
+    Add the ui:menu rows with their chord (Mod+Shift+T for reopen, dropped on the web, and Mod+Alt+N for new sprite from
+    selection, with the web conflict with project.new resolved), the zoom_level_16 and zoom_level_32 rows and the updated
+    zoom_levels description (levels 1, 2, 4, 8, 16 and 32), the Tiled Mode submenu, and the timeline paste-from-another-
+    document control; update the viewport command surfaces for the keys 1 to 6 of REQ-ASE-807.
+  raised_by: conv-r4-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R4-871
+  documents: [frontend/application-shell/panel-registry.md, frontend/application-shell/commands-queries.md, editor/pixel-editor/parity-gaps/session-help.md, editor/pixel-editor/parity-gaps/sequence-cli.md]
+  description: |-
+    Two UI surfaces required by the parity gaps have no registry row: the Recover Files list of REQ-ASE-803 and REQ-
+    ASE-804 (a panel or a Home view section listing recoverable projects with Recover and Discard), and the load-sequence
+    confirmation modal of REQ-ASE-819 (count, first and last name, Yes and No, closing is No).
+  severity: high
+  subsystem: UI
+  required_resolution: |-
+    Add the panel registry row and panel document for the recovery list, bound to the PER list and recover commands once
+    they exist, and a modal kind for the sequence confirmation that issues cmd:sprite.import_sequence on Yes and
+    cmd:sprite.import on No or close; state their ui rows, focus order and acceptance criteria.
+  raised_by: conv-r4-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R4-870
+  documents: [editor/pixel-editor/shortcuts/index.md, editor/pixel-editor/parity/part-d-preferences.md, editor/pixel-editor/parity-gaps/view.md, editor/pixel-editor/parity-gaps/session-help.md]
+  description: |-
+    The default keymap table of shortcuts/index.md section 5 has no rows for the keys 1 to 6 in the Canvas context (REQ-
+    ASE-807, ADR-1151), the unbound hold-zoom binding (REQ-ASE-808), cmd:sprite.reopen_closed (Mod+Shift+T, dropped on the
+    web by section 4.3) and cmd:clipboard.new_sprite_from_selection (Mod+Alt+N), and part-d-preferences.md lacks the key
+    files.closed_retention_min (integer minutes, 0 to 1440, default 15) that REQ-ASE-801 registers. The range of
+    files.recent_limit (0 to 50, default 20) exceeds ShellLimits::RECENT_MAX = 16, so values above 16 have no effect (REQ-
+    ASE-802).
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    Add the rows to the default table and the preference key to the per-option table, count them in the 116-identifier
+    statement, and either cap files.recent_limit at 16 with default 16 or record in the table that the effective limit is
+    the smaller of the two.
+  raised_by: conv-r4-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R4-871
+  documents: [traceability/identifiers.md, decisions/ADR-1150.md, decisions/ADR-1151.md, decisions/ADR-1152.md, decisions/ADR-1153.md, decisions/ADR-1154.md]
+  description: |-
+    The ASE ADR range 0450 to 0499 of identifiers.md section 1.1 is fully allocated (ADR-0450 to ADR-0499 all exist), so
+    the parity convergence author had to record five decisions as ADR-1150 to ADR-1154, outside every range.
+  severity: low
+  subsystem: ARCH
+  required_resolution: |-
+    Assign the range 1150 to 1159 to ASE in identifiers.md section 1.1, or renumber the five records into a range the
+    principal allocates and update the citations in editor/pixel-editor/parity-gaps/ and traceability/pixel-editor-parity*.md.
+  raised_by: conv-r4-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+

@@ -1,0 +1,820 @@
+- id: DEF-ASE-R1-200
+  documents:
+  - decisions/ADR-0457.md
+  - decisions/ADR-0458.md
+  - decisions/ADR-0459.md
+  - decisions/ADR-0460.md
+  - decisions/ADR-0461.md
+  - decisions/ADR-0462.md
+  - editor/pixel-editor/selection/state.md
+  - editor/pixel-editor/selection/modify-and-slots.md
+  - editor/pixel-editor/selection/clipboard.md
+  - editor/pixel-editor/parity/part-b.md
+  - editor/pixel-editor/selection/_interfaces.md
+  description: 'Part B cites ADR-0457 for MaskState and OpScope, ADR-0458 for saved slots, ADR-0459 for the morphology, ADR-0460 for the wand tolerance metric, ADR-0461 for the atomic paste and ADR-0462
+    for the conversion and quantisation defaults. The files with those numbers are not part B decisions: ADR-0457 is the sprite layer-tree structure, ADR-0458 the cel z-index rule, ADR-0459 linked cels,
+    ADR-0460 the background layer, ADR-0461 reference layers and ADR-0462 frame durations and drag gestures. selection/_interfaces.md section 4 says part B wrote 0457 to 0462, which the files contradict.
+    Six citations therefore point to decisions about other subsystems, and part B''s own decisions are not recorded in decisions/.'
+  severity: critical
+  subsystem: ASE
+  required_resolution: Give part B's six decisions new, unused numbers in the ASE range 0450 to 0499 (not 0457 to 0466), write each as its own ADR-NNNN.md with Status, Context, Decision and Consequences,
+    and replace every citation of ADR-0457 to ADR-0462 in the part B files and parity/part-b.md. Correct the ADR allocation in selection/_interfaces.md sections 1 and 4 and record the mapping there. Re-run
+    tools/specval.py --check --area ASE.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: Part B's six decisions are now ADR-0473 (MaskState, OpScope, combine rules), ADR-0474 (saved slots), ADR-0475 (morphology), ADR-0476 (wand metric), ADR-0477 (atomic paste), ADR-0478
+    (conversion and quantisation), each a new file in decisions/. Every citation of ADR-0457 to ADR-0462 in selection/state.md, selection/commands.md, selection/modify-and-slots.md, selection/shapes-and-wand.md,
+    selection/clipboard.md, selection/index.md, color-image/convert-replace.md and parity/part-b.md was replaced. selection/_interfaces.md sections 1, 4 record the mapping. ADR-0479 and ADR-0480 are also
+    new and in range.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-201
+  documents:
+  - editor/pixel-editor/transform/transform.md
+  description: 'transform.md section 4 writes only destination pixels inside the destination box, the axis-aligned box of the transformed source region S, and says nothing about source pixels of S that
+    the destination does not cover. cmd:transform.move and cmd:transform.apply (section 5) therefore leave the original pixels in place wherever the moved box does not overwrite them: a move by (5, 0) keeps
+    the original left strip and a 90-degree rotation keeps the original square. The section 9 edge case ''ops that map everything outside the canvas give changed_pixels = 0'' only holds if the source is
+    cleared, which the text never states. The mask rule in section 4 also does not say what happens to old mask pixels outside the new box.'
+  severity: critical
+  subsystem: ASE
+  required_resolution: 'State the write rule: every pixel of S in every scope cel is set to the transparent value before the destination pixels of the box are written; the new mask is exactly the set defined
+    in section 4 and the old mask is replaced. Add an AC that moves one opaque pixel by (dx, dy) and checks the source pixel is transparent and the destination is opaque, and correct the section 9 edge
+    case to the consequence of that rule.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'transform/transform.md section 4 rewritten: section 4.2 clears every stored pixel of each scope cel before the destination box is written (step 1), section 4.3 gives the new mask
+    as exactly the back-mapped set and replaces the old mask, and section 9 edge case restated as the cleared-source count. AC-ASE-230.2 added (one opaque pixel moved by (dx, dy): source transparent, destination
+    opaque).'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-202
+  documents:
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  - editor/pixel-editor/transform/resampling.md
+  - editor/pixel-editor/parity/part-b.md
+  - decisions/ADR-0470.md
+  - raster/scaling-rotation.md
+  - editor/pixel-editor/selection/_interfaces.md
+  description: canvas-and-size.md section 3.3, ADR-0470 and the part-b.md rows for sprite size claim that Bilinear and RotSprite scaling are 'RAS's, consumed'. raster/scaling-rotation.md says 'Bilinear
+    and other smooth filters are not provided', defines RotSprite only as a rotation (section 8.3, input rotation angle) and has no scaling entry. resampling.md section 3.3 sets a RotSprite source region
+    limit of 1024 x 1024 and derives the 8192 side from it, while raster/scaling-rotation.md section 15 sets MAX_SOURCE_SIDE to 256 and enforces it through RotSpriteConfig::MAX_SOURCE_SIDE. Sprite size
+    with Bilinear or RotSprite therefore has no implementable algorithm, and the RotSprite limit is 16 times too large in area.
+  severity: critical
+  subsystem: ASE
+  required_resolution: 'Either remove Bilinear and RotSprite scaling from REQ-ASE-253, the cmd:image.sprite_size payload and the part-b.md rows until RAS specifies them (recording a deliberate difference
+    by a superseding ADR), or ask RAS to specify a bilinear scaler with exact integer rules and a RotSprite scaling entry and cite those sections. In resampling.md section 3.3 replace the 1024 x 1024 limit
+    with the limit RAS states, and recompute the side argument from it. Confirm r1: selection/index.md section 6 (line 80) still lists the type:ResizeMethod variants as Nearest, Bilinear, RotSprite; it
+    must list Nearest only, as canvas-and-size.md section 3.1 states.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: transform/resampling.md already limits RotSprite to rotation (no scale or skew) and to a 256 side and 65,536 area source; transform/transform.md section 4.4 and section 5 (cmd:transform.apply
+    and cmd:transform.rotate_quarter Errors) now name err:transform.not_pure_rotation and err:transform.work_limit_exceeded, and REQ-ASE-235 / AC-ASE-235.1 test the rejection.
+  resolved_by: integ-r2-ase-b
+  reviewed_by: confirm-r2-ase-b
+- id: DEF-ASE-R1-203
+  documents:
+  - editor/pixel-editor/selection/shapes-and-wand.md
+  - editor/pixel-editor/selection/state.md
+  - raster/fill-and-masks.md
+  description: shapes-and-wand.md section 4.2 defines the Indexed distance as 0 for equal indices and 256 otherwise, 'so that tolerance 0 to 255 never matches a different index'. Section 7 repeats that
+    an Indexed sample with tolerance 255 matches only the same index, and state.md section 2 (WandOptions) assumes the same range. raster/fill-and-masks.md section 8.1 defines d_idx as 255 for different
+    indices and says tolerance 255 matches every index. A magic wand or select-by-colour at tolerance 255 on an Indexed sample therefore selects the whole palette under RAS and only the seed index under
+    part B.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Adopt the RAS rule in shapes-and-wand.md section 4.2 and section 7: Indexed distance is 0 or 255, tolerance 255 matches every index, and tolerance 0 to 254 matches equal indices
+    only. Remove the 256 sentinel and add an AC for tolerance 255 on an Indexed sample that selects every pixel of the sample.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/shapes-and-wand.md section 4.2 and section 7 now use the RAS Indexed distance 0 or 255 (fill-and-masks.md 8.1); tolerance 255 selects every index. AC-ASE-205.1 includes
+    Indexed images at tolerance 255; ADR-0476 records the metric.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-204
+  documents:
+  - editor/pixel-editor/color-image/convert-replace.md
+  description: convert-replace.md section 4.2 step 3 reduces the octree 'while the number of leaves exceeds max_colors − reserved'. max_colors may be 1 (section 4.4), and with with_alpha true and a transparent
+    pixel present the reserved count is 1, so the limit is 0 leaves. A merge reduces the tree only to a single leaf, which never meets a limit of 0 while opaque pixels exist, so the loop has no exit. The
+    spec does not say whether max_colors 1 with alpha is refused or what palette results.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Define the case: either refuse max_colors 1 when with_alpha is true with err:image.invalid_parameter, or define the result as a palette holding only the transparent entry, with every
+    opaque pixel mapped to index 0 and no reduction loop. Add an AC for max_colors 1 with and without alpha and for an all-transparent composite.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/convert-replace.md section 4.2 defines the transparent and opaque classes (alpha below 128, RAS 8.5), reserved entry rules, max_colors 1 with alpha refused with err:image.invalid_parameter,
+    all-transparent composite behaviour and the loop bound. AC-ASE-242.3 added. ADR-0478.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-205
+  documents:
+  - editor/pixel-editor/color-image/convert-replace.md
+  description: convert-replace.md section 4.3 keeps the most frequent reduced colours when more than max_colors distinct colours occur, then says 'Pixels map to their reduced colour's entry directly; the
+    nearest-colour search is not used for them'. A pixel whose reduced colour was dropped has no entry, so its index is undefined. AC-ASE-242.2 says every pixel maps to its reduced colour, which cannot
+    hold for dropped colours. The section also does not say whether with_alpha has any effect on the Rgb5a3 palette, although the reduced colour carries a 3-bit alpha.
+  severity: high
+  subsystem: ASE
+  required_resolution: Define the index of a pixel whose reduced colour was dropped, for example the nearest kept reduced colour by the OKLab rule of section 4.2 step 5 with ties to the lowest index. State
+    how with_alpha applies to Rgb5a3, and change AC-ASE-242.2 to test the dropped-colour rule as well as the kept colours.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/convert-replace.md section 4.2 step 5 and section 4.3 define the index of dropped reduced colours (OKLab nearest kept entry, ties to lowest index) and the effect of with_alpha
+    on Rgb5a3. AC-ASE-242.2 now tests kept and dropped colours.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-206
+  documents:
+  - editor/pixel-editor/selection/clipboard.md
+  description: clipboard.md section 4.1 step 2 chooses the default paste position as 'the clipboard origin when the clipboard came from this sprite'. ClipboardContent (section 2) holds mode, size, pixels,
+    origin and source_palette only, and INV-ASE-203 forbids any sprite, layer or cel id in it. The condition 'came from this sprite' cannot be computed from the state, so two pastes of one clipboard into
+    two sprites with equal origins cannot be told apart. section 4.2 (paste as new layer) and section 4.4 (layer from selection) inherit the same undefined default.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Pick a rule that the state can compute: for example the origin when the copy command stored it and the paste supplies no position, otherwise (0, 0), with no reference to a sprite
+    id. Write the rule once in section 4.1 step 2, refer to it from sections 4.2 and 4.4, and add an AC that pastes one clipboard into two sprites and checks the default position.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/clipboard.md section 4.1 step 2 default position is the clipboard origin when it is Some, else (0, 0); no sprite id is used. section 4.2 and 4.4 refer to it. AC-ASE-222.3
+    added (one clipboard pasted into two sprites).
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-207
+  documents:
+  - editor/pixel-editor/selection/_interfaces.md
+  - editor/pixel-editor/structure/types.md
+  - editor/pixel-editor/structure/layers.md
+  - editor/pixel-editor/selection/errors.md
+  - editor/pixel-editor/selection/state.md
+  - decisions/ADR-0461.md
+  description: 'selection/_interfaces.md section 2 (Part C row) lists LayerKind as ''Image, Group, Tilemap, Reference''. structure/types.md section 2 defines LayerKind as Image, Group and Tilemap only,
+    and structure/layers.md section 5 with ADR-0461 makes a reference layer an image layer with a ''reference'' flag. errors.md (err:image.layer_not_paintable: ''a group, tilemap or reference layer'') and
+    state.md section 3.2 (OpScope skipping) follow the _interfaces list, so whether a reference layer is refused by kind or by flag depends on which file a reader trusts.'
+  severity: high
+  subsystem: ASE
+  required_resolution: Use the part C definition. Remove Reference from the LayerKind list in _interfaces.md; state in errors.md and state.md that a layer with the reference flag is not paintable and is
+    refused or skipped as a non-paintable layer; add an AC with a reference image layer in an OpScope::Sprite scope and in an explicit Cels scope.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/_interfaces.md section 2 LayerKind row now lists Image, Group, Tilemap; the reference flag is named as the paintability rule (selection/state.md section 2 and section 3,
+    errors.md image and clipboard rows). AC-ASE-212.3 covers a reference layer in Sprite and Cels scopes.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-208
+  documents:
+  - editor/pixel-editor/selection/state.md
+  - editor/pixel-editor/selection/_interfaces.md
+  - editor/pixel-editor/structure/types.md
+  description: state.md section 2 says MaskState is 'a field of the sprite (Sprite.mask, Part C adds it)' and every mask and pixel command reads it. The Sprite struct in structure/types.md section 2 has
+    no mask field, and no part C file lists one in its Provides. The owner of the field, its serialisation with the sprite (named in _interfaces section 2 as a PER requirement) and the undo of saved slots
+    (AC-ASE-200.1) therefore have no definition in the owning file.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Ask part C to add ''pub mask: MaskState'' to the Sprite struct in structure/types.md section 2 and to list it in structure/_interfaces.md Provides, or move the field into selection/state.md
+    with a one-line cross-reference from types.md. Name the field in the PER serialisation row.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'selection/state.md section 2 names the field Sprite.mask: MaskState and states the request to part C; selection/_interfaces.md section 2 Part C row (add pub mask: MaskState to structure/types.md
+    Sprite and to structure/_interfaces.md Provides) and PER row (serialised with the sprite) record it. Part C''s file is not edited by part B.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-209
+  documents:
+  - editor/pixel-editor/color-image/adjustments.md
+  description: adjustments.md section 5 gives the RGB to HSL saturation (S = d / (1 − |2L − 1|)) and says HSV 'uses C = V · S, m = V − C, and V = max, with the same hue formulas'. The RGB to HSV saturation
+    (S = d / max, with S = 0 when max = 0) and the HSV hue and sector rules for the inverse are not stated. HSV hue and saturation adjustments cannot be implemented from the text, and AC-ASE-246.2 (HSV
+    round trip) cannot be checked for black or grey pixels.
+  severity: high
+  subsystem: ASE
+  required_resolution: Write the RGB to HSV formulas (V = max, S = d / max, S = 0 and H = 0 when max = 0 or d = 0), the hue formulas and the inverse sector rule in the same form as section 5's HSL block,
+    and add ACs for the HSV round trip on black and grey pixels.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/adjustments.md section 5 gives the RGB to HSV formulas (V = max, S = d / max, S = 0 when max = 0, H rule), the inverse for HSV and HSL with one sector table; AC-ASE-246.2
+    covers black and grey triples.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-210
+  documents:
+  - editor/pixel-editor/selection/shapes-and-wand.md
+  - editor/pixel-editor/selection/commands.md
+  description: shapes-and-wand.md section 2.2 gives the ellipse test dx²·h² + dy²·w² ≤ w²·h². For w = 1 the column with dx = 0 is covered whenever dy² ≤ h², which covers the whole column. The prose at the
+    end of the same section says that for w = 1 the column is 'covered exactly when dy = 0' and calls this 'the required result'. The formula and the prose disagree for every one-pixel-wide or one-pixel-high
+    ellipse, and AC-ASE-202.1 (random rectangles, width 1 to 300) cannot tell which reading the implementer chose.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Keep the formula (it is exact) and replace the prose with the result it gives: the whole column for w = 1 and the whole row for h = 1. Add a unit test with expected pixel sets written
+    in the test for w = 1 and h = 1, and for w = 2 and h = 2. Confirm r1: shapes-and-wand.md section 7 (edge-case row Ellipse with w = 1) still says the column is covered where dy = 0, which contradicts
+    the formula of section 2.2; replace that row with the whole-column result for w = 1 and the whole-row result for h = 1.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/shapes-and-wand.md section 2.2 replaces the contradictory ellipse prose with the exact integer test dx^2 h^2 + dy^2 w^2 <= w^2 h^2 (i128) and a table of expected pixel sets
+    for the degenerate sizes w=1, h=1, w=2, h=2, w=3, h=3.
+  resolved_by: integ-r2-ase-b
+  reviewed_by: confirm-r2-ase-b
+- id: DEF-ASE-R1-211
+  documents:
+  - editor/pixel-editor/selection/commands.md
+  - editor/pixel-editor/selection/state.md
+  - editor/pixel-editor/selection/shapes-and-wand.md
+  description: commands.md section 5 cmd:mask.move shifts the selection edges by (dx, dy) and rejects the command only when a coordinate leaves the coordinate range. shapes-and-wand.md section 1 and state.md
+    section 3.3 say a command never stores a mask with pixels outside the canvas ('the result is intersected with the canvas'). The move text does not say whether the moved mask is clipped, so a move can
+    leave pixels outside the canvas or empty the selection, and the empty result is not handled. AC-ASE-211.1 (move then move back gives the original) fails for any clipped mask that touches an edge, and
+    it only restricts offsets to the coordinate range, not to the canvas.
+  severity: high
+  subsystem: ASE
+  required_resolution: Decide and write the rule. If the moved mask is clipped to the canvas, state that an empty result is None, restrict AC-ASE-211.1 to offsets that keep the mask on the canvas, and add
+    a case to commands.md. If it is not clipped, state the exception to the section 1 rule and to the clipping rule of state.md section 3.3.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'selection/commands.md cmd:mask.move: shifted mask clipped to the canvas, empty result is None (successful), err:mask.result_out_of_range for coordinate range. AC-ASE-211.1 split
+    into in-canvas offsets and clipped offsets.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-212
+  documents:
+  - architecture/contracts.md
+  - editor/pixel-editor/selection/index.md
+  - editor/pixel-editor/selection/state.md
+  - editor/pixel-editor/transform/transform.md
+  - editor/pixel-editor/color-image/convert-replace.md
+  - requirements/source-brief.md
+  description: contracts.md section 3.1 says a bound sprite's derived layers are rendered and read-only, its override layers hold manual edits anchored in an edit space, and 'the pixel editor edits overrides
+    and plain raster layers with the same tools'. Part B's writing commands take an OpScope of explicit cels or 'every paintable, unlocked image layer' and rewrite cels, but no part B file says whether
+    a derived layer is refused, how an override layer is written (in which edit space), or what OpScope::Sprite means on a bound sprite. Brief section 9 requires destructive raster edits to be explicit
+    and manual edits to survive regeneration, and part B's transform, adjustment and mode-conversion commands have no such statement.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Add a section to selection/index.md stating, for every writing command, whether derived layers are refused (with a named error), override layers are written in their edit space,
+    and plain layers are written directly. State what OpScope::Sprite does on a bound sprite, cross-reference the EDIT destructive-edit and conflict rules, and add an AC on a bound sprite. Confirm r1: the
+    clipboard writing commands cut, paste, paste_as_new_layer and layer_from_selection with cut have no derived-layer rule (clipboard.md sections 3.4 and 4.1 are silent, and errors.md lists err:image.derived_layer
+    only for image and transform commands); state for each whether a derived layer is refused, with a named error, and add an AC on a bound sprite. [R2 confirm: The bound-sprite rules are present (selection/index.md
+    section 13, clipboard.md section 3.4, AC-ASE-213.2, AC-ASE-220.4), but the cited decision is wrong. decisions/ADR-0482.md records the keyboard-row decision and contains none of these rules. index.md
+    section 13 and errors.md, clipboard.md, canvas-and-size.md, convert-replace.md, filters.md and transform.md all cite ADR-0482 for them. Either write the bound-sprite decision as a new ADR in the 0450-0499
+    range and cite it, or drop the citations. Then correct the evidence string.]'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/index.md section 13 rewritten to cite ADR-0486 (Scoped writes, OpScope::Sprite on a bound sprite, whole-sprite refusal, paste_as_new_layer and copy/copy_merged stated, Checks
+    names AC-ASE-213.1, AC-ASE-213.2, AC-ASE-220.4 and AC-ASE-226.2); selection/state.md OpScope bullets (Sprite skips derived layers, counted in skipped_layers), AC-ASE-212.2 (skipped count includes derived
+    layers), REQ-ASE-213, AC-ASE-213.1, AC-ASE-213.2; selection/clipboard.md section 3.4 (cut, paste, layer_from_selection with cut refuse with err:clipboard.derived_layer; paste_as_new_layer creates a
+    plain layer; copy and copy_merged read) cites ADR-0486; selection/errors.md (err:clipboard.derived_layer, err:transform.derived_layer, err:image.derived_layer, with image.clear added) cites ADR-0486;
+    override layers are written in their stored edit space per ADR-0486 item 4 (REQ-EDIT-002, REQ-EDIT-009); destructive path is EDIT cmd:bake.raster_detach (REQ-EDIT-021). New decisions/ADR-0486.md (accepted)
+    records the bound-sprite rules; ADR-0482 citations removed from selection/index.md, selection/clipboard.md, selection/errors.md, color-image/adjustments.md, color-image/canvas-and-size.md, color-image/convert-replace.md,
+    color-image/filters.md and transform/transform.md.
+  resolved_by: conv-r3-ase-b
+  reviewed_by: confirm-r3-ase-b
+- id: DEF-ASE-R1-213
+  documents:
+  - editor/pixel-editor/selection/clipboard.md
+  description: clipboard.md section 3.3 says copy merged takes the RAS flatten 'over the rectangle R defined in section 3.1' but never says whether the selection mask clips the composite, although section
+    3.1 clips the cel copy to the mask. It also says 'A composite with Indexed mode and no transparent pixel in the rectangle is kept as Indexed with source_palette set', which gives no result for an Indexed
+    composite that contains transparent pixels. AC-ASE-221.1 checks only the unmasked flatten, so the masked and transparent-Indexed cases are untested.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State whether the composite is masked per pixel as in section 3.1 (and the transparent value outside the mask), state the result mode and palette for an Indexed composite with transparent
+    pixels, and add ACs for a masked copy merged and for an Indexed composite with a transparent pixel.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/clipboard.md section 3.3 defines copy merged with and without a mask and the Indexed result (mode kept, source_palette set, transparent index kept). AC-ASE-221.2 added for
+    a masked copy and an Indexed composite with transparent pixels.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-214
+  documents:
+  - editor/pixel-editor/selection/commands.md
+  - editor/pixel-editor/selection/modify-and-slots.md
+  - editor/pixel-editor/selection/shapes-and-wand.md
+  - editor/pixel-editor/selection/state.md
+  - editor/pixel-editor/color-image/convert-replace.md
+  - editor/pixel-editor/color-image/adjustments.md
+  - editor/pixel-editor/color-image/filters.md
+  - editor/pixel-editor/transform/transform.md
+  - editor/pixel-editor/transform/resampling.md
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  - editor/pixel-editor/selection/clipboard.md
+  - editor/pixel-editor/selection/index.md
+  description: Many acceptance criteria use the verification method 'exhaustive' for a check over random samples (for example AC-ASE-202.1 over 1,000 random rectangles, AC-ASE-205.1, AC-ASE-206.1, AC-ASE-208.1,
+    AC-ASE-209.1, AC-ASE-220.1, AC-ASE-222.1, AC-ASE-240.1, AC-ASE-241.1, AC-ASE-246.1, AC-ASE-247.1, AC-ASE-249.1, AC-ASE-250.1, AC-ASE-251.1, AC-ASE-253.1, AC-ASE-256.1). identifiers.md section 5 defines
+    exhaustive as checking every case, so these criteria are weaker than their label, and a reader cannot tell which checks the test budget must cover.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Use the method that matches each criterion: ''property'' for seeded random sampling with a stated seed and count, ''exhaustive'' only for enumerated domains such as all 256 values
+    or all 201 by 201 parameter pairs. Relabel each listed AC and the matching TEST entry, and keep the sample counts in the criterion text.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: Every random-sample criterion relabelled from exhaustive to property with a fixed seed recorded in the test, in selection/commands.md (AC-202.1, 203.1, 205.1, 206.1, 208.1 via modify-and-slots,
+    209.1), selection/state.md, selection/clipboard.md (AC-220.1, 222.1), transform/transform.md (AC-230.1, 237.1), color-image/canvas-and-size.md (AC-253.1, 256.1), color-image/convert-replace.md (AC-240.1,
+    241.1, 242.1, 242.2), color-image/filters.md (AC-249.1, 250.1, 251.1), color-image/adjustments.md (AC-246.1, 246.2 and 247.2). The test entries TEST-ASE-203 to 224 and 218 to 222 state the same method.
+    Exhaustive kept only for enumerated domains.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-215
+  documents:
+  - editor/pixel-editor/selection/state.md
+  - editor/pixel-editor/selection/commands.md
+  description: TEST-ASE-200 (state.md section 7) requires an 'exhaustive combine table over masks of a 4 × 4 canvas', and TEST-ASE-204 (commands.md section 9) repeats it. Masks of a 4 × 4 canvas number
+    2^16 and the pairs number 2^32, times four modes, which is not a test that can run in any routine budget. AC-ASE-204.1 is stated as 1,000 random pairs and labelled exhaustive. The test and the criterion
+    therefore disagree about the check, and neither can be run as written.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Choose one: an exhaustive table over 2 × 2 or 3 × 3 canvases (a stated, runnable count) with the stated class, or 1,000 seeded random pairs labelled property. Make TEST-ASE-200 and
+    TEST-ASE-204 state the same check as AC-ASE-204.1 and give its run count.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/state.md AC-ASE-204.1 is an exhaustive check over the 16 values of a 2 x 2 canvas (256 pairs, four modes, 1,024 checks); TEST-ASE-200 and TEST-ASE-204 state that same check.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-216
+  documents:
+  - editor/pixel-editor/selection/commands.md
+  - editor/pixel-editor/selection/state.md
+  description: state.md section 3.1 says 'previous' is set to the old current by every command that replaces or removes a non-empty current, and lists deselect, select with Replace, invert, modify and load.
+    cmd:mask.reselect (commands.md section 5) sets current := previous and previous := None, so the non-empty current that it replaces is lost and not kept as previous. That is a command that replaces a
+    non-empty current without following the stated rule. It is also not listed in section 3.1.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Decide whether reselect keeps the replaced current as previous (so that a second reselect toggles) and state it in commands.md and in the list of state.md section 3.1. Add an AC that
+    deselect, reselect and reselect again returns the same current as the original selection.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/state.md section 3.1 gives the general previous rule (rules 1 to 4); selection/commands.md cmd:mask.reselect sets current := previous and applies the rule; AC-ASE-207.2
+    added (deselect, reselect, reselect).
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-217
+  documents:
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  - editor/pixel-editor/color-image/filters.md
+  - editor/pixel-editor/selection/clipboard.md
+  description: canvas-and-size.md section 2.1 with trim_outside false keeps cel pixels outside the new canvas, and section 5 defines trim as the bounding rectangle of 'every non-transparent pixel of every
+    cel'. Those off-canvas pixels can therefore enlarge the trimmed canvas beyond the previous size, which the text does not forbid. The same off-canvas pixels are then read by sprite size (section 3.2
+    maps only the canvas), flatten (section 6 composites the canvas) and crop (section 4 deletes them). The text never says how off-canvas pixels enter these operations.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'State one rule for off-canvas cel pixels that every image command follows: trim and crop consider only on-canvas pixels, or trim considers all pixels and states the resulting canvas
+    bounds. State the rule for sprite size and flatten, and add an AC for trim of a sprite with off-canvas pixels.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/canvas-and-size.md section 2.0 defines the treatment of off-canvas cel pixels for every image command; section 5 trim considers on-canvas pixels only so the canvas never
+    grows; AC-ASE-255.2 added.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-218
+  documents:
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  description: canvas-and-size.md section 4 says crop sets the canvas to 'r ∩ canvas' and moves cel origins by −(r.x, r.y). When r starts before the canvas origin (r.x < 0), the new canvas origin in old
+    coordinates is 0, not r.x, so the stated shift misplaces every cel. AC-ASE-254.1 checks 'every remaining pixel equals its source pixel at the shifted position' without saying which shift, and its random
+    rectangles are described only as intersecting the canvas, which includes negative origins.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Define the shift as −(max(r.x, 0), max(r.y, 0)) using the intersected rectangle's origin, or refuse rectangles that extend before the origin. Write the formula in section 4 and make
+    AC-ASE-254.1 use it.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/canvas-and-size.md section 4 defines R = r intersect canvas and the shift -(R.x, R.y) with R.x = max(r.x, 0); AC-ASE-254.1 uses it, including negative starts.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-219
+  documents:
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  description: canvas-and-size.md section 3.2 maps each destination column X to the source column floor(((2X + 1) · W) / (2 · width)), where W is the canvas width, and says the destination pixel is 'the
+    source pixel at (sx_col, sy_row) of the cel image'. Section 3.3 maps each cel's rectangle to [floor(x0 · width / W), floor(x1 · width / W)), which gives the cel its own, different width. The Nearest
+    formula is written in canvas units while its source is the cel image, so the two sections do not define the same resampling for a cel that does not cover the canvas.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Define Nearest per cel: the destination cel image of width w'' = floor(x1 · width / W) − floor(x0 · width / W) takes its source column from the cel image of width w with the same
+    centre rule, and give the formula in cel units. Add an AC on a cel that starts away from the canvas origin.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/canvas-and-size.md section 3.2 is the per-cel Nearest rule in cel units (mapped rectangle, cel size w and w', source u = floor(((2X'+1) w)/(2 w'))); AC-ASE-253.3 added
+    for a cel away from the origin.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-220
+  documents:
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  description: 'canvas-and-size.md section 4 and section 5 do not say whether the flatten of section 6 includes reference layers. Section 6 step 1 includes ''every image layer'', and a reference layer is
+    an image layer (ADR-0461 and structure/layers.md section 5), so the editor''s flatten would include reference images, while ADR-0461 excludes them from export flattens. Hidden layers are also handled
+    inconsistently: with visible_only = true section 6 excludes hidden layers from the composite, but the result ''removes all layers and groups'', so hidden content is silently deleted and undo is the
+    only recovery.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: State whether image.flatten includes reference layers, and whether hidden layers that visible_only excludes are kept or deleted. If they are deleted, say so in the Errors and Result
+    of cmd:image.flatten and add an AC. Cross-reference ADR-0461 for the export case.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'color-image/canvas-and-size.md section 6: reference layers refused by flatten (err:image.layer_not_paintable), hidden content removed by visible_only = true with its pixel count
+    in changed_pixels; AC-ASE-256.2 added; errors.md updated.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-221
+  documents:
+  - editor/pixel-editor/color-image/filters.md
+  - editor/pixel-editor/color-image/convert-replace.md
+  - decisions/ADR-0460.md
+  - editor/pixel-editor/structure/layers.md
+  description: filters.md section 2.2 says the background layer 'has no alpha' and defines the outline default as the top-left pixel of the cel on the background layer. ADR-0460 and structure/layers.md
+    make the background layer root_layers[0], opaque, and say its transparent pixels composite as the background colour, which implies transparent pixels exist. The filters text also depends on a 'background
+    layer' that the LayerKind list of structure/types.md does not contain. convert-replace.md section 3.2 converts every layer with no background rule at all.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Use the part C background definition: identify the background by its position and flag, state whether it may hold transparent pixels, and make the outline default and the convert-mode
+    rules refer to it by that name. Add an AC for outline Outside on a background layer with transparent pixels.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/filters.md section 2.2 background layer identified by the background flag (ADR-0460, structure/layers.md), default outline colour from the top-left pixel of B; AC-ASE-249.2
+    added (Outside on background with transparent pixels); convert rule in convert-replace.md section 3.2 notes the background is converted like any layer (see section 3.4 for tilesets).
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-222
+  documents:
+  - editor/pixel-editor/color-image/convert-replace.md
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  description: The rule that sprites with tilesets or tilemap layers are refused by sprite size and flatten (err:image.tileset_present) is not applied to cmd:image.convert_mode, which the text says 'applies
+    to every cel of every layer of every frame'. Tilemap layers hold tile references, not pixels, and the convert table in section 3.2 does not say how a tileset's tile pixels change mode or palette. A
+    mode change can therefore rewrite a tileset's pixels or leave tilemap cells pointing at changed tiles, and the spec is silent.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Add err:image.tileset_present to cmd:image.convert_mode and state that the command refuses a sprite with tilesets or tilemap layers, or specify how tile pixels convert with the tileset's
+    palette. Add the error to convert_mode's Errors list in convert-replace.md and an AC.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/convert-replace.md section 3.4 and the Errors list of cmd:image.convert_mode carry err:image.tileset_present; AC-ASE-241.3 added.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-223
+  documents:
+  - editor/pixel-editor/transform/transform.md
+  description: 'For cmd:transform.flip and cmd:transform.rotate_quarter with target Sprite, section 5 says the whole canvas is mirrored or rotated ''about the canvas''. The payload still carries a scope:
+    OpScope, but the text does not say whether the scope selects the cels that move. The Cw90 and Cw270 mapping of section 5 also contains a top-left shift floor((w − h)/2) that is defined for a mask region,
+    and the text applies ''the mapping above'' to the canvas without saying whether the shift applies, which would move every cel origin. The mask target that the flip uses also defaults to ''scope bounds''
+    without defining them when no mask exists.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: For target Sprite, state that the scope is ignored (or is a required full scope) and that every cel of every layer moves, state the canvas mapping without the top-left shift (the
+    canvas origin stays fixed and the origin of each cel maps by the same integer rule), and define 'scope bounds' in section 4. Add an AC for a sprite rotation with two cels at different origins.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'transform/transform.md section 5: target Sprite requires OpScope::Sprite, uses the canvas maps of a table (origin fixed at (0, 0), new canvas sizes), cel origin rules per turn, mask
+    moves with the same map; mask-target region and shift defined; AC-ASE-234.2 added.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-224
+  documents:
+  - editor/pixel-editor/transform/transform.md
+  - editor/pixel-editor/selection/state.md
+  description: 'transform.md section 4 defines the source region S as ''the bounding box of every cel''s stored pixels in the scope, united with the mask bounds'', and the destination mapping uses canvas
+    coordinates. Cel origins (part C) are not mentioned: it is not stated whether stored pixels are in cel coordinates or canvas coordinates, whether the origin is added before the matrix is applied, or
+    whether the pivot and the matrix act in canvas coordinates. state.md section 3.4 says a cel origin must never be added twice, which makes the omission matter.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: State that S, the pivot and the matrix are in canvas coordinates; state that each cel's pixel at cel-local (u, v) is at canvas (origin.x + u, origin.y + v) before the transform and
+    that the result is stored at canvas minus the new origin, or give the exact rule. Add an AC for a cel with a non-zero origin.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: transform/transform.md section 4.1 defines canvas coordinates, the cel region (origin added once) and scope bounds; section 4.2 step 5 gives the cel update.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-225
+  documents:
+  - editor/pixel-editor/transform/transform.md
+  - editor/pixel-editor/transform/resampling.md
+  - raster/scaling-rotation.md
+  description: resampling.md section 3.2 passes the RotSprite call 'the destination box of transform.md section 4 step 3 computed for the rotation alone, then the translation offset applied'. transform.md
+    computes that box from the four transformed corners with floor and ceil. RAS scaling-rotation.md section 8.3 instead defines the output size as W' = ceil(w·|cos θ| + h·|sin θ|) and H' = ceil(w·|sin
+    θ| + h·|cos θ|) and centres the rotation on its own grid. The two boxes can differ by one pixel for non-multiple-of-90 angles, and the spec does not say which box the output lands in.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Use the RAS size and centre for RotSprite and state explicitly how the RAS output is placed in the transform's destination box (its top-left at the floor of the transformed corner,
+    and whether the box is the RAS size or the corner box). Add an AC that compares a RotSprite result of a 45-degree rotation with the RAS output.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: transform/resampling.md section 3.4 places the RAS RotSprite output by the centre rule (W' and H' of scaling-rotation.md 8.3 step 2 centred on M of the cel centre); transform.md section
+    4.2 and AC-ASE-231.3 (45-degree comparison) added; mask stays Nearest (documented).
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-226
+  documents:
+  - editor/pixel-editor/selection/clipboard.md
+  - editor/pixel-editor/selection/errors.md
+  - platforms/types.md
+  - platforms/errors.md
+  description: clipboard.md sections 3.1 and 6 accept copies up to 8192 pixels per side and 16,777,216 pixels in area (AC-ASE-225.2), and section 5.1 says a failed system write is an EffectResult failure
+    that does not change the command result. platforms/types.md defines ClipboardImage with 'length = 4 · width · height' and platforms/errors.md (err:platform.clipboard_image_too_large) refuses any image
+    wider or taller than 4096 pixels. A copy of a 5000-pixel-wide selection therefore succeeds in the core, the system write is refused, and the spec does not say the user sees that or that the internal
+    clipboard still holds it. The payload field is also named rgba8 in ASE and rgba in PLAT.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Set the ASE clipboard side limit to the PLAT limit of 4096 for the system write, or state that the internal clipboard holds larger copies that are not written to the system clipboard
+    and the command reports that through its result. Align the field name (rgba8 or rgba) with platforms/types.md and cite the PLAT error in the copy command''s Errors. Confirm r1: AC-ASE-224.1 in clipboard.md
+    (line 363) still names the emitted field rgba8; it must say rgba, the name used by platforms/types.md and section 5.1. [R2 confirm: The substance is present: clipboard.md section 5.1 gives the 4096
+    system-write limit, the 8192 internal limit and the result flag, and section 5.2 the import limit, with rgba aligned in AC-ASE-224.1. The cited record is wrong. decisions/ADR-0483.md records the frame-duration
+    decision (ruling R6.4), not the clipboard limits, yet the evidence, clipboard.md sections 5.2 and 6 and index.md section 15 all cite it. Add a clipboard-limit ADR in the 0450-0499 range or drop the
+    citations, then correct the evidence string.]'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/clipboard.md section 5.1 (system write only when width and height are at most 4096, the limit of platforms/types.md ClipboardImage::validate; a larger copy is held on the
+    internal clipboard with ClipboardInfo.system_write_requested false and the boundary notifies the user; the field is rgba as in platforms/types.md; the platform code is not returned by any clipboard
+    command), section 5.2 (import bound 3,145,728 bytes), section 6 cmd:clipboard.copy Errors (cites err:platform.clipboard_image_too_large in platforms/errors.md), AC-ASE-224.1 (rgba), AC-ASE-224.2, AC-ASE-224.3;
+    selection/errors.md err:clipboard.too_large row; selection/index.md section 15 rows; all cite the new decisions/ADR-0487.md (accepted, clipboard limits), replacing the citations of ADR-0483 in selection/clipboard.md
+    and selection/index.md.
+  resolved_by: conv-r3-ase-b
+  reviewed_by: confirm-r3-ase-b
+- id: DEF-ASE-R1-227
+  documents:
+  - editor/pixel-editor/selection/clipboard.md
+  - architecture/effects-jobs.md
+  description: clipboard.md section 4.3 says cmd:clipboard.paste_as_new_sprite returns 'the SpriteCreate payload for part D' as its Result, so a command returns a value that the caller must then submit
+    as another command. No part of the spec states who submits it, whether it is an effect, or how the undo history of part D is linked to the command's single history entry. section 6 lists the command
+    as 'Not undoable here', which makes the paste atomic only if the caller submits the payload in the same transaction.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Make paste_as_new_sprite a command that returns Command::Transaction-compatible output, or emit a Store or document-creation effect owned by PER or Part D, and state in clipboard.md
+    section 4.3 and section 6 which command creates the document, that both are one transaction, and how the undo entry is shared.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'selection/clipboard.md section 4.3 and section 6: paste_as_new_sprite is one transition using the part D pure constructor, returns Id<Document>, undoable as one entry on the created
+    document; ADR-0477; part D request in _interfaces.md section 2.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-228
+  documents:
+  - editor/pixel-editor/selection/shapes-and-wand.md
+  description: shapes-and-wand.md section 2.3 decides a degenerate polygon by testing whether the shoelace signed area computed in f64 is equal to zero. Floating-point evaluation of collinear vertices with
+    non-representable coordinates rarely yields exactly 0, so 'collinear vertices only' (section 7, err:mask.degenerate_shape) is not reliably detected, and the even-odd result for such a path is an empty
+    or near-empty set rather than an error. The rule is deterministic, but it does not match its own edge-case statement.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Define the degeneracy test exactly: for example, every pair of edges has zero cross product computed in exact rational arithmetic on the f64 inputs (or on their binary expansions),
+    or a stated tolerance. Add an AC with a collinear polygon of non-dyadic coordinates that must return err:mask.degenerate_shape. Confirm r1: no AC checks a collinear polygon of non-dyadic coordinates
+    returning err:mask.degenerate_shape (commands.md has none), and errors.md line 19 still defines degenerate as zero signed area; add the AC and align errors.md with the exact test of shapes-and-wand.md
+    section 2.3 step 4.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/errors.md err:mask.degenerate_shape defines the test as an exact zero cross product after the 2^-16 snap (step 4), not zero signed area; selection/commands.md AC-ASE-203.2
+    gives collinear integer triples Q_k with non-dyadic offsets inside 2^-18 that must return err:mask.degenerate_shape; TEST-203 Verifies includes AC-ASE-203.2; selection/shapes-and-wand.md section 2.3
+    states the exact test.
+  resolved_by: integ-r2-ase-b
+  reviewed_by: confirm-r2-ase-b
+- id: DEF-ASE-R1-229
+  documents:
+  - editor/pixel-editor/color-image/filters.md
+  description: filters.md section 4.2 applies the convolution to 'the cel's stored bounds B extended by 1 in each direction', so the output of the ring is defined, but no rule says whether the cel grows
+    to include the ring (the outline text says 'part C's cel growth rule applies', and that rule does not exist in structure/cels.md). The offset of Emboss (128) is added to every selected channel, which
+    includes alpha when it is selected, so a fully transparent pixel can become partly opaque. Section 4.2 says alpha is convolved when selected but does not exclude the offset from alpha.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State whether convolution changes the cel's stored bounds, and if so the rule for the grown cel. State whether the offset applies to alpha, and if not, exclude alpha from the offset.
+    Add an AC for Emboss on a fully transparent ring.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/filters.md section 2.3 (outline cel growth) and section 4.2 (convolution working region, cel bounds grow, offset on colour channels only, zeroing rule); AC-ASE-250.2 (Emboss
+    on a transparent ring) added.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-230
+  documents:
+  - editor/pixel-editor/color-image/filters.md
+  - editor/pixel-editor/selection/clipboard.md
+  - editor/pixel-editor/structure/cels.md
+  - editor/pixel-editor/parity/part-b.md
+  description: filters.md section 2.2 says a cel grows by one ring under 'part C's cel growth rule', clipboard.md sections 4.1 and 4.2 rely on 'cel creation of part C' when a paste writes into a frame without
+    a cel, and transform and paste write into cels that may not exist. structure/cels.md section 4 defines creation only for frame and layer commands and cel.create (which refuses an existing crossing),
+    and contains no growth or write-creates-cel rule. stroke-model.md cites a 'cel-creation rule of part C' that is not in the cels file. The part B operations that create or grow cels have no owning rule.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Ask part C to state the cel growth rule and the write-creates-cel rule (or the refusal) in structure/cels.md, with an identifier, and cite it from filters.md section 2.2, clipboard.md
+    section 4.1 and transform.md section 4. Until then, make each part B command state whether it creates a cel and with what size and origin.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'Each part B command states whether it creates a cel and with what origin and size: clipboard.md section 4.1 step 2a (paste), filters.md section 2.3 (outline and convolution growth),
+    transform.md section 4.2 step 5 (never creates). The cel-growth and removal rules of part C are requested with identifiers in selection/_interfaces.md section 2 (Part C row).'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-231
+  documents:
+  - editor/pixel-editor/formats/_interfaces.md
+  - editor/pixel-editor/selection/commands.md
+  - editor/pixel-editor/selection/index.md
+  description: formats/_interfaces.md line 36 names 'PART B (ASE)' as owner of 'type:Mask' and 'cmd:mask.clear', and lists 'palette commands cmd:palette.*' as Part B. Part B defines no cmd:mask.clear and
+    no type:Mask (its type is MaskState), and cmd:palette.* belongs to RAS. The validator reports both as undefined references (formats/_interfaces.md lines 35 and 36), so the format file's legacy-mask
+    conversion has no command to map to.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Map the legacy mask record to MaskState and to cmd:mask.save, cmd:mask.select_rect and cmd:mask.load in formats/_interfaces.md, or define a clear command in commands.md with its
+    Undo and Surfaces. Remove the palette commands from the part B list and cite RAS. Re-run tools/specval.py --check --area ASE. [R2 confirm: The evidence describes transform/transform.md and color-image/canvas-and-size.md,
+    which are not this deficiency (it concerns formats/_interfaces.md). The fix itself is on formats/_interfaces.md line 52: it maps the legacy mask to type:MaskState and cmd:mask.save, load, select_rect,
+    select_all, deselect, drops the palette commands and the paste-in-place name, and raises the clear as DEF-ASE-R2-461. Re-submit the evidence naming formats/_interfaces.md line 52 and the palette removal.
+    DEF-ASE-R2-402 and R2-403 appear addressed on that line, so they can be re-checked with it.] [R2 confirm: parity/part-d-session.md line 310 still names the palette commands as part B (''Palette edits
+    (palette.*, part B)''). Part B does not own palette; the deficiency asked for palette to be removed from part B and cited to RAS. Correct that row.]'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'formats/_interfaces.md Consumes PART B row (line 52) lists type:MaskState with its saved slots, cmd:mask.save, cmd:mask.load,
+
+    cmd:mask.select_rect, cmd:mask.select_all, cmd:mask.deselect and the clipboard commands; cmd:clear, cmd:clipboard.paste_in_place
+
+    and the palette commands are removed, and the palette commands are not in part B. parity/part-d-session.md section 4.1
+
+    palette row now names RAS (raster/palette.md) and not part B (the R2 confirm). The Delete clear command is raised as
+
+    DEF-ASE-R2-461 (part B owner).'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d
+- id: DEF-ASE-R1-232
+  documents:
+  - editor/pixel-editor/color-image/convert-replace.md
+  - raster/colour-modes.md
+  description: convert-replace.md section 4.2 step 5 maps 'each opaque pixel' to its nearest entry, with opaque undefined for partly transparent pixels, and does not say what index a transparent pixel receives
+    when with_alpha is true (it presumably takes the reserved entry 0) or when with_alpha is false (the pixel is either dropped or mapped as its colour). RAS colour-modes.md section 8.5 gives a different
+    alpha threshold (alpha below 128 returns the transparent index) that part B does not cite.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Define the octree mapping of every pixel: transparent (alpha below the RAS threshold of colour-modes.md section 8.5) pixels take the reserved entry 0 when with_alpha is true and
+    are mapped as their colour otherwise, and partly transparent pixels follow the same threshold. Add an AC covering a semi-transparent pixel and both with_alpha values. Confirm r1: AC-ASE-242.3 in convert-replace.md
+    checks the transparent-pixel mapping only for with_alpha true; no AC checks the with_alpha false mapping of transparent pixels or the mapping of a semi-transparent pixel (alpha 128 to 254) for both
+    with_alpha values; add them.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/convert-replace.md section 4.2 and new AC-ASE-242.4 fix the mapping of transparent pixels (alpha below 128 maps to index 0 with with_alpha true, and to the nearest entry
+    by RGB as an opaque colour with with_alpha false) and of partly transparent pixels (alpha 128 to 254 maps by RGB in both modes).
+  resolved_by: integ-r2-ase-b
+  reviewed_by: confirm-r2-ase-b
+- id: DEF-ASE-R1-233
+  documents:
+  - editor/pixel-editor/selection/state.md
+  - editor/pixel-editor/selection/commands.md
+  - editor/pixel-editor/selection/clipboard.md
+  description: 'state.md section 2 says OpScope::Sprite writes ''every paintable, unlocked image layer'' and that OpScope::Cels names explicit cels. Reference layers (paintable: no, by ADR-0461), tilemap
+    layers and groups are skipped and counted, but the spec does not define the skipped count for layers that are not paintable by flag versus by kind, and clipboard.md has no OpScope at all, so the clipboard
+    commands'' treatment of locked and hidden layers differs from the image commands. A hidden layer is neither skipped nor refused by any rule in the part B files.'
+  severity: low
+  subsystem: ASE
+  required_resolution: State in state.md section 2 whether hidden layers are written by an OpScope::Sprite (and by a Cels entry naming them), and make the clipboard commands use the same locked and hidden
+    rules as the image commands. Add an AC for a hidden layer in each scope.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'selection/state.md section 2 (OpScope): hidden layers are written by both scopes; visibility affects composites only; selection/clipboard.md section 3.4 gives the locked and hidden
+    rules for clipboard commands; AC-ASE-212.3 and AC-ASE-220.3 cover them.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-234
+  documents:
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  - editor/pixel-editor/color-image/adjustments.md
+  description: AC-ASE-253.2 (identity size) says that resizing to the current size 'with any method returns the input bit-identically' for 500 random sprites, but section 3.4 rejects Bilinear on Indexed
+    content with err:image.mode_unsupported. For an Indexed sprite, a Bilinear identity resize must either return the input or the error, and the criterion allows neither.
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Restate AC-ASE-253.2 as: identity resize with Nearest, and with Bilinear and RotSprite on RGBA and Grayscale sprites; a Bilinear identity resize on an Indexed sprite returns err:image.mode_unsupported.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/canvas-and-size.md AC-ASE-253.2 restated for Nearest with off-canvas pixels (Bilinear removed by ADR-0479).
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-235
+  documents:
+  - editor/pixel-editor/transform/transform.md
+  - editor/pixel-editor/transform/resampling.md
+  description: 'transform.md section 9 says ''Ops that map everything outside the canvas: changed_pixels = 0 (not an error)'', and section 5 ''Flip'' says a mask target with no mask uses the scope bounds.
+    The ''scope bounds'' are not defined anywhere in transform.md (section 4 defines only the source region S), and the changed-pixel count depends on the source-clearing rule that DEF-ASE-R1-201 asks for.
+    The edge case cannot be checked until both are fixed.'
+  severity: low
+  subsystem: ASE
+  required_resolution: Define scope bounds as the union of stored-pixel bounds of the scope cels (the same set as S without the mask), and restate the edge case with the source-clearing rule of section
+    4.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: transform/transform.md section 4.1 defines scope bounds; section 9 edge case restated with the cleared-source count; mask target with empty scope bounds is a no-op.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-236
+  documents:
+  - editor/pixel-editor/color-image/adjustments.md
+  description: adjustments.md section 6 (and its reference list in section 15) cites Fritsch and Carlson (1980) for the monotone cubic. The interior tangent rule given in section 6 step 2 (harmonic mean
+    2 δ_{k−1} δ_k / (δ_{k−1} + δ_k)) is the Fritsch–Butland (1984) form, not the 1980 paper's limiter. The end tangents m_0 = δ_0 and m_{n−1} = δ_{n−2} are not the one-sided three-point end conditions of
+    the 1980 paper. AC-ASE-247.2 (monotone table) depends on which form is used, and the citation does not identify the formula the text states.
+  severity: low
+  subsystem: ASE
+  required_resolution: Name the exact formula and its source (Fritsch and Butland 1984 for the harmonic mean), state the end-tangent rule, and cite the paper that states the monotonicity result for it.
+    Keep AC-ASE-247.2 and add a case with a flat segment at each end.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/adjustments.md section 6 step 2 names the Fritsch and Butland (1984) interior tangent, step 3 gives end tangents and the alpha-squared bound (alpha and beta at most 2,
+    sum of squares at most 8 below 9); AC-ASE-247.3 added for flat ends; references updated.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-237
+  documents:
+  - editor/pixel-editor/selection/_interfaces.md
+  - decisions/ADR-0470.md
+  - editor/pixel-editor/color-image/canvas-and-size.md
+  description: selection/_interfaces.md sections 2 and 5 say that raster/fill-and-masks.md and raster/scaling-rotation.md are 'not yet present' and that part B depends on them. Both files now exist and
+    have the functions part B needs (or lack them, see DEF-ASE-R1-202). ADR-0470 says the tileset resizing gap is 'recorded in selection/_interfaces.md', but _interfaces.md does not mention tilesets; the
+    gap appears only in canvas-and-size.md section 3.4.
+  severity: low
+  subsystem: ASE
+  required_resolution: Update _interfaces.md section 2 and section 5 to cite the present RAS sections and to record the outcome of DEF-ASE-R1-202, and record the tileset resizing gap in _interfaces.md section
+    5 or correct ADR-0470's consequences to name canvas-and-size.md section 3.4.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: selection/_interfaces.md sections 2 and 5 cite the present RAS files (fill-and-masks.md, scaling-rotation.md) and the outcome for DEF-202; the tileset resizing gap is recorded in
+    _interfaces.md section 5 item 5.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-238
+  documents:
+  - editor/pixel-editor/transform/transform.md
+  description: 'AC-ASE-231.2 is labelled approximate and says rotating by 2π changes ''at most the pixels within 1e-9 of a pixel boundary'' while requiring ''the differing pixel count is 0'' for 200 random
+    cels. The criterion states a tolerance and a zero count, which together do not give a measurable tolerance: a pixel within 1e-9 of a boundary is either counted or not, so the criterion does not say
+    which check passes.'
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Restate the criterion as exact: rotate by f64::TAU reduced by eidovra-math, sample with Nearest, and require the output equal to the input for 200 seeded random cels; and state the
+    tolerance separately if it is kept as a second criterion.'
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'transform/transform.md AC-ASE-231.2 restated as exact: Nearest with Rotate(f64::TAU) returns the input for 200 seeded cels.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-239
+  documents:
+  - editor/pixel-editor/color-image/convert-replace.md
+  - editor/pixel-editor/selection/errors.md
+  description: convert-replace.md section 3.3 lists err:image.palette_required ('a conversion to Indexed was given no palette') for cmd:image.convert_mode, but the payload type ConvertTarget::Indexed carries
+    a required palette field, so the state the error describes cannot be expressed through the typed payload. The error is reachable only from a decoder that the spec does not describe.
+  severity: low
+  subsystem: ASE
+  required_resolution: Either state that the decoder raises err:image.palette_required when the Indexed target has no palette field, or remove the code from the convert_mode Errors list and the errors.md
+    table.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'color-image/convert-replace.md section 3.3 Errors and selection/errors.md: err:image.palette_required is raised by the decoder only, because the typed ConvertTarget::Indexed requires
+    a palette.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-240
+  documents:
+  - editor/pixel-editor/color-image/filters.md
+  - editor/pixel-editor/color-image/adjustments.md
+  description: filters.md section 5.2 says 'output pixels that are transparent in every channel stay transparent with value 0', which sets RGB to 0 on transparent pixels even when those channels are not
+    selected in ChannelSet. adjustments.md section 3 rule 2 and filters.md section 2.2 both say an unselected channel keeps its value bit-identically. The two rules conflict for an unselected colour channel
+    of a transparent pixel.
+  severity: low
+  subsystem: ASE
+  required_resolution: State that the zeroing applies only to selected channels, or that a transparent output pixel keeps its unselected channels, and add an AC for an unselected colour channel of a transparent
+    pixel.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: color-image/filters.md section 4.2 zeroing rule applies to selected channels only, and section 5.2 states the same; color-image/adjustments.md AC-ASE-248.2 added for unselected channels
+    of transparent pixels.
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ASE-R1-241
+  documents:
+  - editor/pixel-editor/transform/transform.md
+  description: 'transform.md section 5 ''Flip'' and section 4 give the flip mapping x'' = 2·x0 + w − 1 − x for a region, and say a mask flip ''mirrors about the centre of the mask bounds'', but the Sprite
+    target and the Mask target share one command, FlipContent, and the payload''s scope is still required for the Sprite target. The result for a Sprite target with a non-empty mask is unstated: the mask
+    is not part of the sprite mirror, and the spec does not say whether the mask is left alone.'
+  severity: low
+  subsystem: ASE
+  required_resolution: State whether a Sprite-target flip also changes the mask (mirror it about the canvas centre, or leave it), and add an AC for a sprite flip with an active mask.
+  raised_by: review-r1-ase-b
+  status: resolved
+  resolution_evidence: 'transform/transform.md section 5: a Sprite-target flip moves the mask with the same map (AC-ASE-232.2); a Mask-target flip uses the region of section 5 and the scope bounds of section
+    4.1.'
+  resolved_by: fix-r1-ase-b
+  reviewed_by: confirm-r1-ase-b
+- id: DEF-ARCH-R1-200
+  documents:
+  - decisions/README.md
+  - architecture/contracts.md
+  description: contracts.md section 17 and identifiers.md section 1.1 require each ADR to be listed in decisions/README.md, and the ASE part B citations depend on that list. decisions/README.md lists only
+    ADR-0001 to ADR-0015. ADR-0100 to ADR-0470 and the later files (for example ADR-0497 and ADR-0903) are not indexed, so a reader cannot find the decision that a citation names, and the collision of DEF-ASE-R1-200
+    is not visible from the index.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Generate or extend decisions/README.md so that every ADR file in decisions/ has a row with its number, title and status, and add a specval check that fails when an ADR file is missing
+    from the index.
+  raised_by: review-r1-ase-b
+  status: rejected
+  resolution_evidence: 'Rejected for ARCH: spec/decisions/README.md is generated by tools/specval.py, and ARCH may not edit tools/ or the generated index. The missing ADR-0100 and later rows are raised
+    to the tooling owner as DEF-ARCH-R2-107.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ASE-R1-242
+  documents:
+  - decisions/ADR-0464.md
+  - editor/pixel-editor/_interfaces.md
+  description: A zero-byte file named ADR-0464 (no extension) sits in decisions/ next to ADR-0464.md, which holds the tile-reference decision. A tool that lists ADR files by number reads two entries for
+    0464 with different contents, one empty. The part A partition in editor/pixel-editor/_interfaces.md line 11 also gives parts B to D the range 0457 to 0499, which overlaps the number used by the empty file.
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Delete the zero-byte file named ADR-0464 (after checking that no citation names it), and state the ADR allocation for parts B to D by exact ranges in editor/pixel-editor/_interfaces.md
+    section 1 so that no number is claimed by two parts. [R3: Reopened. The partition text now names the zero-byte file, but decisions/ADR-0464 (0 bytes, no extension) still exists beside decisions/ADR-0464.md,
+    so a tool still reads two entries for 0464. The required deletion has not been done. It is tracked as DEF-ASE-R3-302 (open, coordinator action). Keep this item open until that file is removed.] [R7:
+    attempted: Not in this fixer''s write scope. The partition text of editor/pixel-editor/_interfaces.md names the zero-byte file; decisions/ADR-0464 (0 bytes) still exists next to decisions/ADR-0464.md and
+    its deletion is a coordinator action (DEF-ASE-R3-302).] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-ASE-R8-455 (open).]'
+  raised_by: review-r1-ase-b
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

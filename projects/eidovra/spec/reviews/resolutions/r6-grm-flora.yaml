@@ -1,0 +1,52 @@
+- id: DEF-GRM-R5-555
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/08-physics-wind.md section 9a: the water floor trigger heightfield row now says it is not exported from any grammar output (a physics-enabled water output is refused as a whole with err:export.collider_unsupported, kind fluid_region, no package; with physics_enabled = false it carries no physics value and exports); the FluidRegion row states the refusal and the physics-off export; the consequence paragraph states that bush ellipsoids export only without chains and that chain rows are refused with the kind of the first refused constraint. synthesis/grammars/flora-env/16-requirements-r3.md: REQ-GRM-568 statement and AC-GRM-568.7 rewritten (refused with physics on, exports with an empty physics description with physics off, floor trigger never exported). synthesis/grammars/flora-env/17-verification-r3.md: TEST-GRM-598 text aligned."
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-GRM-R5-360
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md section 1.4: the id column is replaced by the native ids of synthesis/libraries-and-mounts.md section 2 (flora.tree gen_00000000000000000000000002, flora.bush ...03, flora.grass ...04, flora.flower ...05, flora.rock ...08, flora.water_body ...0A, flora.fog ...0E, flora.particles ...0D), the entry names are stated to be the descriptor names of synthesis/grammars/common.md section 6, and the Ids rule now says the id is the native constant with replica 0. The SCN side is raised as DEF-GRM-R6-375."
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-GRM-R5-765
+  status: resolved
+  resolution_evidence: "New file synthesis/grammars/flora-env/18-part-bodies.md: rule PF-MAP (GrmPart to GenPart: key, ordinal, emitter grm.<stage>, transform, tags, material), the PartBody of every PartGeometry variant (Polyline to Shape::Tube with a Linear or Samples radius profile, Point and Particle to Shape::Sphere, Box to Shape::Box, Ring3 and Heightfield to Mesh, Mesh to Mesh, Polygon never emitted), the statement that no Curve body is produced so err:export.generated_unsupported never occurs for a flora-env output, REQ-GRM-600, AC-GRM-600.1 to 600.3 and TEST-GRM-600. synthesis/grammars/flora-env/index.md lists the file. The SYN side (native boundary applies PF-MAP) is raised as DEF-GRM-R6-376."
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-GRM-R5-767
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md section 1.4 table now holds the native ids of synthesis/libraries-and-mounts.md section 2 and cites that section; no second id exists for any library."
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-GRM-R1-542
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/02-trees.md section 4: the leaf case of the formula is r(n) = t (no division by rho), so the rescale returns a leaf to exactly t and the section 4 sentence, 10 section 1 and AC-GRM-569.2 are consistent; the section 10 bound is tip_radius_m (stale s already removed). synthesis/grammars/flora-env/11-requirements-core.md REQ-GRM-521 statement restated. synthesis/grammars/flora-env/10-worked-parameter-sets.md section 1: new table with r(0) = 0.3 m, leaf radius 0.012 m, lambda = 0.288 / (r_u0 - 0.012), the smallest start radius of a depth-2 chain (two leaf children, unscaled sqrt(2) * 0.012 / 0.985 = 0.017229) and its closed-form pruning condition r_u0 > 0.42744, so the pruning consequences are derived from the final radii; the value r_u0 itself remains a kernel output, see DEF-GRM-R1-556. synthesis/grammars/flora-env/09-readability.md section 6: the 0.384 example restated as a hypothetical extent, with the boundary 0.015625 m. synthesis/grammars/flora-env/16-requirements-r3.md AC-GRM-569.2 adds the leaf and two-leaf unscaled radii."
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-GRM-R1-556
+  status: rejected
+  resolution_evidence: "Rejected in part, with rationale. The expected parts, clusters, capsules, depth-1 chains, work_units, first-mode frequency and BLAKE3 digest of the worked oak are outputs of the space colonization kernel run on 2400 attractors drawn from the seed streams; they have no closed form, and a specification that states numbers it cannot derive or run would state invented values. They exist only after the reference implementation (Noema definitions, ADR-0015) runs seed 0x0A4B_0001. The normative mechanism is therefore the recorded fixture of AC-GRM-569.3 (counts, r_u0, first-mode frequency bits, BLAKE3 digest), recorded only when the run meets the derived checks of REQ-GRM-569 and AC-GRM-563.1 (g1 >= 6, work bound 49 429 600, radii of 10 section 1), and reproduced exactly on every platform afterwards. What this round made derivable is now stated in synthesis/grammars/flora-env/10-worked-parameter-sets.md section 1 (r(0), leaf radius, rescale scale, twig pruning condition in terms of r_u0, work bound, trunk nodes) and AC-GRM-569.2. The depth-1 threshold g1 >= 6 stays a recording condition, not a derived count."
+  resolved_by: conv-r6-grm-flora
+  reviewed_by: confirm-r6-grm-flora
+- id: DEF-GRM-R6-375
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-02-interactive-vegetation.md, synthesis/grammars/flora-env/01-common-model.md]
+  description: SCN-03 lines 32 to 39 fix the library generator ids gen_01HZY3A5K2H4TA7XY1BP6CV9QJ and seven others for flora.tree, flora.bush, flora.grass, flora.flower, flora.rock, flora.water_body, flora.fog and flora.particles. The native libraries have the fixed ids of synthesis/libraries-and-mounts.md section 2 (for example gen_00000000000000000000000002 for Tree), and flora-env 01 section 1.4 now lists those ids. The scenario ids are not native ids, so the scenario names ids that no project holds.
+  severity: high
+  subsystem: SCN
+  required_resolution: Replace every library generator id of SCN-03 (and any such id in SCN-02 and its parts) by the native id of the same GrmKind from synthesis/libraries-and-mounts.md section 2 (Tree 02, Bush 03, Grass 04, Flower 05, Rock 08, WaterBody 0A, FxParticle 0D, FxAtmosphere 0E, each as gen_ followed by 26 characters), and update every command payload and expected result that carries them.
+  raised_by: conv-r6-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R6-376
+  documents: [synthesis/libraries-and-mounts.md, synthesis/language/types.md, export/generated-sources.md]
+  description: flora-env 18-part-bodies.md fixes rule PF-MAP, the conversion of every GrmPart of a flora or environment GrmOutput to a GenPart (Polyline to Shape::Tube, Point and Particle to Shape::Sphere, Box to Shape::Box, Ring3 and Heightfield to Mesh). SYN's native library rule N3 says the job result holds the descriptor's output values but does not name PF-MAP for the flora and environment kinds, as common.md section 6.1 does name PM-MAP for the fauna library.
+  severity: medium
+  subsystem: SYN
+  required_resolution: In synthesis/libraries-and-mounts.md section 3 (rule N3), state that the output parts of the thirteen flora and environment native libraries are produced from GrmOutput.parts by rule PF-MAP of synthesis/grammars/flora-env/18-part-bodies.md and the fauna library by rule PM-MAP, and that the resulting bodies are Shape or Mesh only, so export/generated-sources.md section 2 accepts them.
+  raised_by: conv-r6-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,19 @@
+Round-5 convergence work list for 'scn-05' (area SCN; files reference-scenarios/SCN-05).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (2), most severe first
+- DEF-SCN-R4-630 [high] docs=['reference-scenarios/SCN-05-autonomous-mcp-3.md', 'reference-scenarios/SCN-05-autonomous-mcp.md']: SCN-05 steps 14 and 15 correct the bars stripe duty with cmd:material.pattern_update on the agent branch. persistence/library-scope.md (REQ-PER-118, ADR-0873) refuses library commands from agent envelopes with err:branch.library_scope, in dry-run mode too, so both steps fail as written. Step 15 also expects the pattern entry to be replaced in the project library. || REQUIRED: Re-point steps 14 and 15 to the document-scoped carrier that the owner names under DEF-ART-R4-631 (persistence/library-scope.md section 1 rule 4), state its revision behaviour, and update the expected results and the REQ-SCN-501 and REQ-SCN-505 checks to match.
+- DEF-SCN-R4-526 [medium] docs=['reference-scenarios/SCN-05-autonomous-mcp-2.md', 'reference-scenarios/SCN-05-autonomous-mcp.md', 'rigging/pixels-validation.md']: SCN-05 step 12 reads the articulation result through qry:rig.validate, and the rig now reports an unreachable chain at the rest pose as the warning ik_unreached_at_rest (pixels-validation.md section 4.1). The step's expected result does not name that code, and step 13 does not say which report carries the pose-dependent reach, so the check cannot be written as an exact expected value. || REQUIRED: In step 12 state the expected result as the absence of an issue with rule ik_unreached_at_rest for the fixture's chains, or the exact list of such issues. In step 13 keep the qry:rig.evaluate IkReport.reached check for the poses of the locomotion sample, and name the rule code that step 12 checks. Keep the expected values in TEST-SCN-504 consistent with those steps.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+

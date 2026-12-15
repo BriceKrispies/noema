@@ -1,0 +1,46 @@
+- id: DEF-VER-R1-803
+  status: resolved
+  resolution_evidence: "verification/fuzzing.md: the header paragraph binds the target set to ADR-1111 as amended by ADR-1113 and ADR-1114 over SEC U1 to U21; the section 2.1 intro and the paragraph after the table name SEC U1 to U14 as the entry points of rows 1 to 17, rows 18 to 23 as registry rows U15 to U20, and the stdio frame of U21 as the target fuzz_mcp_frame; section 2.2 intro and the fuzz_mcp_frame row state that SEC registers it as U21; AC-VER-013.6 criterion now binds the bijection to U1 to U21 with no fixed count. New decisions/ADR-1114.md amends ADR-1111 rules 1 and 2 and ADR-1113 rule 1 to the full registry range U1 to U21 and keeps the one-list rule (fuzzing.md section 2). The SEC side (security/untrusted-input.md section 4 naming the same 29 targets) is tracked by DEF-SEC-R2-820 and DEF-SEC-R3-600 and is not changed here."
+  resolved_by: conv-r4-ver
+  reviewed_by: confirm-r4-ver
+- id: DEF-VER-R2-790
+  status: resolved
+  resolution_evidence: "verification/test-kinds-tooling.md section 1.2: the input set X of every catalogue function is finite. Capability::parse has the defined finite set X_parse (parts (a) the canonical name table of security/capabilities.md section 8.1 and read/write for each namespace of contracts section 9.1, (b) all 20 440 texts of 0 to 3 bytes over 27 symbols, (c) ten enumerated boundary texts), with the record listing count and canonical encoding of each input. The authorize row fixes the drawing rule of property tests (stated count and seed); the decoder row uses the committed corpora (at most 64 KiB per file). AC-VER-001.4 criterion states that X is finite. The agreement definition, the exact class and the regression statement of the section are unchanged; TEST-VER-067 covers them."
+  resolved_by: conv-r4-ver
+  reviewed_by: confirm-r4-ver
+- id: DEF-VER-R3-543
+  status: resolved
+  resolution_evidence: "verification/performance.md AC-VER-017.6 states the required behaviour: a miss, the diagnostic store.derived_corrupt recorded with the key, a recomputed output equal to the original (output_hash equal to the expected value), and no head, revision or document value change (matches persistence AC-PER-093.2 and ADR-0871). verification/tests.md TEST-VER-028 (Verifies includes AC-VER-017.6) now states the same expected result in its Method, replacing the shorter expectation."
+  resolved_by: conv-r4-ver
+  reviewed_by: confirm-r4-ver
+- id: DEF-VER-R3-817
+  status: open
+  resolution_evidence: "verification/golden-snapshot-subjective.md section 1.1 (new): scenario goldens, scenario scene-name grammar admitting '-', dotted view segments with the end-anchored file-name parse, the frame-sequence rule (eight SCN-01 walk frames as one record of height eight times the frame height), and value goldens under goldens/values/ with their manifest. Its table registers scn01-creature.side.64.golden (source step 12), scn01-creature-coloured.side.64.golden (step 15) and scn01-creature-walk.side.64.golden (step 27), each at view side, width 64, with the SCN-01 step as the scene input. verification/types.md adds type:ValueGoldenKey, type:ValueGoldenValue, type:ValueGoldenRecord and type:ValueGoldenManifestEntry; verification/test-data.md section 1 adds the golden row for scenario fixtures. The golden records and manifest entries are produced by the golden update process of section 2 (conformance golden update) when the coordinator runs it; the keys and rules that process uses are fixed by these changed files. ART's rule that nothing else is a golden is raised as DEF-ART-R4-675."
+  resolved_by: conv-r4-ver
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-ver: the scenario goldens are keyed and listed clearly, but the resolution introduces a contradiction with rendering/art-direction/reference-golden.md line 150 ('nothing else is a golden'), which is still unamended (DEF-ART-R4-675, open). Re-confirm once ART amends that sentence to admit the section 1.1 scenario goldens."
+- id: DEF-VER-R3-879
+  status: open
+  resolution_evidence: "verification/golden-snapshot-subjective.md section 1.1: the scenario scene grammar admits 'scn-05' and dotted views, so the three SCN-05 image goldens have the keys scene scn-05, view creature-01.before.side (width 256), creature-01.after.side (256) and creature-03.before.side (256); the five SCN-05 value goldens are registered under goldens/values/ with their record kinds (family.members as Hashes, creature-01.locomotion.1200 as StateHash, revisions and creature-01.delta as Count, creature-02.payload as Hash). verification/types.md defines the value record type (type:ValueGoldenRecord, with type:ValueGoldenKey, type:ValueGoldenValue and type:ValueGoldenManifestEntry), and the manifest of values is goldens/values/manifest.bin, sorted by ValueGoldenKey, with the review rule of GoldenManifestEntry. The rule that a scenario's goldens are not reference scenes is stated in section 1.1; ART's contrary sentence is raised as DEF-ART-R4-675."
+  resolved_by: conv-r4-ver
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-ver: the SCN-05 keys and record kinds are now concrete and match reference-scenarios/SCN-05 (steps 7, 10, 15, 16, 18 and AC-SCN-505.3, 508.1), but the golden set they rely on contradicts rendering/art-direction/reference-golden.md line 150 ('nothing else is a golden'), still unamended (DEF-ART-R4-675, open). Re-confirm once ART amends that sentence."
+- id: DEF-VER-R3-581
+  status: resolved
+  resolution_evidence: "verification/fuzzing.md section 2.1 paragraph after the table: rows 1 to 17 are the entry points of SEC section 1 U1 to U14, rows 18 to 23 are the format readers U15 to U20 of security/untrusted-input.md section 1 in the same order. Section 2.2 sentence on fuzz_mcp_frame states that SEC registers the stdio frame as row U21 of security/untrusted-input.md section 1 and that this target is that entry point's target (ADR-1114 rule 2). The target count of 29 is unchanged (23 decoder rows, 6 function and text rows)."
+  resolved_by: conv-r4-ver
+  reviewed_by: confirm-r4-ver
+- id: DEF-ART-R4-675
+  documents: [rendering/art-direction/reference-golden.md, verification/golden-snapshot-subjective.md]
+  description: "reference-golden.md states that a golden exists for every (scene, view) pair of its table and that nothing else is a golden. verification/golden-snapshot-subjective.md section 1.1 (round 4) adds scenario goldens of SCN-01 and SCN-05, both image goldens with scenario scene names and value goldens under goldens/values/. Those are goldens outside the ART table, so the sentence contradicts the registry of scenario goldens."
+  severity: medium
+  subsystem: ART
+  required_resolution: "Amend the rule in reference-golden.md to say that the golden set is the table of that file plus the scenario goldens registered in verification/golden-snapshot-subjective.md section 1.1, and that ART's table holds reference scenes only."
+  raised_by: conv-r4-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R2-858
+  status: open
+  confirm_note: "not handled"

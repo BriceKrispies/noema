@@ -1,0 +1,210 @@
+# Round-4 convergence resolutions for area UI, work list 'ui-viewport' (author: conv-r4-ui-viewport). Only the
+# conv-r4-ui-viewport author writes this file. reviewed_by is left empty for a reviewer whose label differs from resolved_by.
+# The author ran no program except `specval --check`; no OKLab distance was computed by hand (see DEF-UI-R1-504).
+
+- id: DEF-UI-R1-504
+  status: open
+  confirm_note: "Palette still fails AC-UI-605.1 (TEST-UI-621, pair distance at least 0.10 after each simulation). Recomputed with colour-blind.md 2.1, 2.2 and 6.2 to 6.3 (Machado matrices on linear RGB, OKLab Euclidean; the section 6.2 golden values reproduce). The edit set of gizmo handles alone fails: gizmo Z vs gizmo centre under protanopia 0.095, gizmo centre vs gizmo rings under tritanopia 0.086. Edit plus scene fails gizmo centre vs grid (protanopia 0.061) and gizmo Y vs guides (tritanopia 0.072). Edit plus physics, edit plus rig and the compare sets fail 13 to 24 pairs each (151 pair instances over the twelve sets). The resolution defers the pass to the stack gate and section 6 tabulates no distance. Re-assign until every pair of every set passes, then tabulate the distances in section 6."
+  resolution_evidence: |-
+    accessibility/colour-blind.md: section 2.1 now defines two lightness variants (dark: half the OKLab lightness; light: half way
+    to 1); section 2.2 re-assigns the three categories behind the four failing pairs of the R3 computation: gizmo Y axis is light
+    bluish green (was #009E73, 0.076 from the centre handle and 0.031 from the grid under deuteranopia), anchors are light purple
+    (was dark purple, 0.034 from static colliders under deuteranopia), contact points are light purple (was dark bluish green,
+    0.028 from the even-depth bone colour under protanopia). Anchors and contact points are never in one test set (section 6.1), so
+    sharing the colour is allowed; no two categories of any of the twelve sets share a colour. Rule 5 of section 1 states that sky
+    blue is the exact colour of guides alone. viewport/manipulation.md section 4.3 (axis colours) and
+    viewport/overlays-inspection.md section 6.5 (ContactPoints, Anchors rows) use the same colours. The pairwise OKLab distances
+    after each simulation are the output of TEST-UI-621 (colour-blind.md section 6.3), not hand-computed here; a pair that fails
+    there is re-assigned again. No free ADR number exists in the UI range, so the refinement of ADR-0996 is recorded in
+    colour-blind.md section 2.2 and raised as DEF-ARCH-R4-735.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: ""
+
+- id: DEF-UI-R1-516
+  status: open
+  confirm_note: "Transition table is still not one row per pair: row 26 (any state other than Gesture, GestureEnd or PanChange, same state) and row 32 (Idle or Hover, PanChange, to Gesture of kind Pan) both match (Idle, PanChange), against the rule of section 4.2 that no pair has two rows. Totality still rests on the implicit no-change rule of section 4.2 for unlisted pairs. Narrow row 26 so each pair has one row, and list the remaining pairs explicitly or make the no-change rule the one stated totality rule."
+  resolution_evidence: |-
+    interactions/state-machines.md: section 1.2 InteractionState keeps Gesture and GestureInfo gains `kind: GestureKind { Pinch, Pan }`
+    and `pan_total`; section 4.1 adds the event `PanChange { delta }` and section 2.2 defines the two-finger pan as a Gesture of kind
+    Pan committed once at GestureEnd; section 4.2 row 3 now covers Idle PointerMove with no hit, new row 36 enters Hover from Idle
+    (hit under the pointer), row 16 moves Hover to Idle or to the new Hover target, rows 32 to 35 cover PanChange and the pinch-pan
+    mix, row 19 commits set_zoom and pan as one transaction, rows 37 to 42 cover Hover and Pressed and Dragging key events, Hover
+    focus loss and a press during a gesture; rows 13 to 15 release a Streamed body drag with cmd:sim.drag_release once; a totality
+    paragraph states that every unlisted pair is an explicit no-change. Committing is not a state (section 4.3: the release is
+    one synchronous transition). Pressed has CaptureLost or FocusLost in row 10. Storage: section 1.3 now names `UiState.interaction`
+    (rulings-r1 R4.3, application-shell/types.md), consistent with the shell; viewport/_interfaces.md states the same.
+    interactions/input-mapping.md G-23 cites the rows.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: ""
+
+- id: DEF-UI-R3-641
+  status: resolved
+  resolution_evidence: |-
+    accessibility/colour-blind.md: the palette roles of section 2 list no focus ring colour and no black and white focus pair; black
+    and white are listed only for the selection outline and the light outline, and section 4 states that the focus indicator is the
+    single focus ring of design-system/color.md section 5, the `focus_ring` token, with no black or white pair and the contrast check
+    of AC-DS-013.1. Confirmed against the current lines of the file (section 4, last bullet).
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-643
+  status: resolved
+  resolution_evidence: |-
+    accessibility/reduced-motion.md section 2: the row "Tooltip, panel show and hide, gizmo hover" is removed, and a bullet states that
+    the chrome has no transitions and no duration (ADR-0959 item 3), so the only eased motion is the viewport zoom (120 ms,
+    Motion::view_zoom_ease_ms) and fit (200 ms, Motion::view_fit_ease_ms), both 0 under reduced motion.
+    accessibility/requirements.md AC-UI-606.1 no longer names a tooltip or a panel transition (it uses a selection, a progress
+    indicator and a viewport zoom) and AC-UI-606.2 lists only the two view easings and Style::animation_time 0.0.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-420
+  status: resolved
+  resolution_evidence: |-
+    viewport/manipulation.md section 1: ManipulationTarget::PhysicsBody { body: BodyId, anchor: AnchorRef }, PhysicsImpulse
+    { body: BodyId } and PhysicsCollider { collider: ColliderId }, citing physics/sandbox-control.md sections 2 and 2.1; no
+    Id<PhysicsBody> or u32 body reference remains. Section 3.1 states the anchor rule, the BodyId tie-break and at_step.
+    viewport/commands.md HitTarget::Body { body: BodyId, anchor: Option<AnchorRef> } and Collider(ColliderId).
+    interactions/selection-commands.md SelectionTarget::Body(BodyId) and Collider(ColliderId). viewport/_interfaces.md Consumes row
+    for PHY. The anchor of a body is read from SimState::anchor_ids; a query for it is requested of PHY as DEF-PHY-R4-737.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-660
+  status: resolved
+  resolution_evidence: |-
+    interactions/selection-commands.md section 1: SelectionTarget gains Socket, Constraint, Tag, Tileset, Tile, PaletteEntry, Asset,
+    Material, Key and GenNode with the id types of frontend/panels/_interfaces.md CR-2, and a table gives every variant, its id
+    type, its owner and its list order. The panels remove the local selection kinds (common.md sections 5.4 and 5.5, CR-2 rows)
+    in one change as CR-2 states; raised as DEF-UI-R4-736.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-665
+  status: resolved
+  resolution_evidence: |-
+    interactions/selection-commands.md header and section 6: the selection set is SessionState.selection per (actor, document)
+    (rulings-r1 R10.1, ADR-0148, architecture/state-model.md section 2.3); UiState holds only UiState.selection_primary as
+    presentation. SelectionSet keeps its document key and says it is one set per (actor, document). The panels read the set through
+    qry:selection.get. Section 4 adds SR-2 (membership prune), which state-model.md cites. interactions/index.md and _interfaces.md
+    name the same location.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R2-854
+  status: open
+  confirm_note: "ADR-0974 still states the display bound [0.25, 16.0], the 14-entry DISPLAY_ZOOM_STEPS table and the integer-only fit rule (decisions/ADR-0974.md lines 4 and 5), so the decision record contradicts rulings R5.3. The amendment exists only as the section Amendment to ADR-0974 in frontend/viewport/index.md, which says it stands in until the decisions owner records an ADR. That ADR and its number are the open DEF-ARCH-R4-735. Reopen until the amendment is recorded in decisions/ and decisions/README.md lists it."
+  resolution_evidence: |-
+    viewport/index.md section "Amendment to ADR-0974" records the display range [0.0625, 64.0], the 68-entry DISPLAY_ZOOM_STEPS
+    table and the single fit rule of viewport/state.md section 3.5, and confirms that ui:menu.view.zoom_fit in
+    frontend/application-shell/menus-file-edit-view-image-layer-select.md states the same rule word for word (integer level, capped
+    at 64, from fit 1.0; below 1.0 the largest of 0.0625, 0.125, 0.25 or 0.5; 0.0625 when none fits). viewport/state.md section 3.2
+    points to it. The ADR number itself is outside the UI range and is raised as DEF-ARCH-R4-735.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: ""
+
+- id: DEF-UI-R3-121
+  status: resolved
+  resolution_evidence: |-
+    interactions/selection-commands.md section 1: one table of SelectionTarget variants with the id type of each and its list order,
+    reconciled with ADR-0148 (selection items, Frame and Cel included, in SessionState.selection) and ADR-0138 (lights are
+    SceneObject; no Light variant; KeyLight for the key light). The text that kept frame and cel selection as UiState is removed.
+    Note: the deficiency cites ADR-0137 for the selection storage; the record is ADR-0148 (ADR-0137 is crate-graph corrections).
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-421
+  status: resolved
+  resolution_evidence: |-
+    interactions/requirements.md REQ-UI-556 statement and AC-UI-556.2 name cmd:sim.drag_release (physics/commands.md), issued
+    exactly once per cancelled body drag, and state that cmd:sim.release_forces is issued zero times. viewport/manipulation.md section
+    3.1 and interactions/state-machines.md rows 13 to 15 and section 3.3 say the same.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-266
+  status: resolved
+  resolution_evidence: |-
+    viewport/state.md section 3.5 (FitTarget::Content cites qry:render.source_bounds and type:SourceBounds with the half-open box and
+    the empty case; the probe depth rule), viewport/manipulation.md section 6.2 (type:PixelDiffInput, type:PixelDiffOutput and its
+    `differing` field), viewport/commands.md cmd:viewport.fit, viewport/_interfaces.md Consumes rows and CI-UI-10 and CI-UI-17
+    (closed). viewport/overlays-inspection.md section 5: the Depth row reads PixelInspection.depth as the u32 depth code DC, shown
+    with the derived signed depth DC - 2^31 only as a derived value; the Luminance row, which PixelInspection no longer has, is
+    derived from the colour (colour-blind.md section 8).
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-661
+  status: resolved
+  resolution_evidence: |-
+    interactions/selection-commands.md section 1: SelectionSet gains `primary: Option<SelectionTarget>`, filled by qry:selection.get
+    and by the commands from UiState.selection_primary (rulings-r1 R10.1 keeps the primary item in UiState as presentation, so the
+    stored session value has none); cmd:selection.set_primary writes UiState.selection_primary; INV-UI-512 holds. No SelectionView
+    type is cited in the interactions files, so none is replaced (the panels files cited SelectionView before; the panels owner
+    reads SelectionSet).
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-663
+  status: resolved
+  resolution_evidence: |-
+    TEST-UI-649 is defined in interactions/requirements.md (Verifies AC-UI-554.3, Method ui-interaction) and the validator reports
+    no error for it; state-machines.md sections 8 and 10 cite that definition, and the rows it covers are 29 and 30.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-624
+  status: resolved
+  resolution_evidence: |-
+    viewport/_interfaces.md CI-UI-06 and CI-UI-07 are closed, citing editor/pixel-editor/tools/navigation-picking.md section 4,
+    StrokeSample, PLAT's PointerKind (rulings-r1 R5.5), and ToolState.active (editor/pixel-editor/colour.md section 3).
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: confirm-r4-ui-viewport
+
+- id: DEF-UI-R3-681
+  status: open
+  confirm_note: "The ADR-0974 addendum is not recorded in decisions/: ADR-0974 and decisions/README.md are unchanged, and the text exists only in frontend/viewport/index.md. The ADR number is the open DEF-ARCH-R4-735. Reopen until the coordinator-numbered ADR (or the ADR-0974 addendum) exists in decisions/ with its README row."
+  resolution_evidence: |-
+    The amendment text of ADR-0974 (range, 68-entry table, fit rule) is in viewport/index.md section "Amendment to ADR-0974" and
+    viewport/state.md sections 3.2 and 3.5. The ADR file, its number and its decisions/README.md row are outside this area's write
+    set (no free number in 0950 to 0999); raised as DEF-ARCH-R4-735.
+  resolved_by: conv-r4-ui-viewport
+  reviewed_by: ""
+
+# New deficiencies for other owners, raised by conv-r4-ui-viewport.
+
+- id: DEF-ARCH-R4-735
+  documents: [decisions/ADR-0974.md, decisions/ADR-0996.md, decisions/README.md, frontend/viewport/index.md, frontend/accessibility/colour-blind.md]
+  description: "The UI and DS ADR range 0950 to 0999 has no free number. Two decision records need a new ADR that this area could not write. (a) An amendment of ADR-0974 (and ADR-0988) with the display range [0.0625, 64.0], the 68-entry DISPLAY_ZOOM_STEPS table and the single fit rule; its text is in frontend/viewport/index.md, section \"Amendment to ADR-0974\". (b) A refinement of ADR-0996 that records the round-4 palette re-assignment (gizmo Y axis light bluish green; anchors and contact points light purple; the light lightness variant of colour-blind.md section 2.1); its text is in frontend/accessibility/colour-blind.md section 2.2."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "The decisions owner allocates numbers outside the UI range, writes the two ADRs from the cited text (status accepted, Supersedes lines naming ADR-0974 and ADR-0996 on the points named), and lists them in decisions/README.md."
+  raised_by: conv-r4-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R4-736
+  documents: [frontend/panels/common.md, frontend/panels/_interfaces.md, frontend/panels/asset-browser.md, frontend/panels/frame-cel-management.md, frontend/panels/animation-curves.md, frontend/panels/skeleton-hierarchy.md, frontend/panels/joint-constraints.md, frontend/panels/materials.md, frontend/panels/palettes.md, frontend/panels/tilesets.md, frontend/panels/generator-graph.md]
+  description: "frontend/interactions/selection-commands.md section 1 now has SelectionTarget variants Asset, Tag, Key, Socket, Constraint, Material, PaletteEntry, Tile, Tileset and GenNode with the id types of CR-2. The panels still describe a local selection for those ten kinds (common.md sections 5.4 and 5.5, CR-2 and contract issue 1 of panels/_interfaces.md), so the same entity can be in two sets."
+  severity: high
+  subsystem: UI
+  required_resolution: "In one change, remove the local selection kinds (common.md sections 5.4 and 5.5, LocalKind, LocalTarget and the \"(local selection)\" footer), mark CR-2 accepted, and make each panel of the table use selection.items through qry:selection.get and cmd:selection.set."
+  raised_by: conv-r4-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PHY-R4-737
+  documents: [physics/queries.md, physics/sandbox-control.md, frontend/viewport/manipulation.md]
+  description: "A body drag (viewport/manipulation.md section 3.1) moves one PHY anchor target with cmd:sim.drag_attachment { anchor: AnchorRef, ... }, but a hit test returns a BodyId. The viewport selects the first AnchorRef of SimState::anchor_ids that belongs to the body's owner node, and no PHY query returns the anchors of a body, so a client cannot do this lookup without reading SimState."
+  severity: medium
+  subsystem: PHY
+  required_resolution: "Add the anchors of a body (a Vec<AnchorRef> in AnchorRef order) to qry:sim.body or to a new query in physics/queries.md, and state that a body without an anchor cannot be dragged with cmd:sim.drag_attachment."
+  raised_by: conv-r4-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,47 @@
+Round-4 convergence work list for 'ras' (area RAS; files raster/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (2), most severe first
+- DEF-RAS-R2-490 [high] docs=['raster/palette.md', 'editor/non-destructive/reconciliation.md', 'editor/non-destructive/_interfaces.md']: Pixel overrides of an Indexed sprite store palette indices (ADR-0512). When cmd:palette.sort or another cmd:palette.* command reorders the sprite palette, EDIT's remap_pixel_payloads must run inside the same transaction, before reconciliation (ADR-0512 section 4, ADR-0516). palette.md does not name this call. || REQUIRED: State in palette.md that every cmd:palette.* command returning a PaletteIndexMap (cmd:palette.sort, cmd:palette.import and the other reordering commands) calls EDIT's remap_pixel_payloads(document, M) in its transaction, stores the result in the same revision, and refuses with err:override.palette_remap_invalid when M is not total. Name the call as RAS-2 in its interfaces file and add a test that checks a sort on an Indexed sprite with a pixel entry. [R3: Reopened by confirm-r3-ras. raster/palette.md section 8.6 step 1 (cmd:palette.import, a sprite target) counts only the stored cel indices i != t when it refuses with palette.entry_in_use. It does not count the index values of the Indexed Pixel payloads (section 8.4 RAS-2). A pixel override at an index >= len_new therefore passes the import checks, reaches remap_pixel_payloads as None, and is refused only as err:override.palette_remap_invalid. Section 8.4 says that an index used by a pixel override is refused with palette.entry_in_use before any remap, and that a stored index never reaches the remap as None; that holds for remove (8.3 step 4) and resize (8.7 step 3) but not for import. Required: extend the import check in palette.md section 8.6 step 1 to the Indexed Pixel payloads (add an AC to palette-criteria.md for an import of a 6-entry palette over a pixel override at index 7 that returns palette.entry_in_use), and name the section 8.6 check in the section 8.4 sentence.]
+- DEF-RAS-R3-860 [high] docs=['raster/palette.md', 'editor/pixel-editor/structure/sprite.md']: SCN-04 step 3 creates an Indexed sprite with transparent index 0, whose palette is 'the RAS default palette for the colour mode'. raster/palette.md does not define that default palette: no entry count, no entry colours, no statement that index 0 is the transparent entry for the chosen transparent index, and no statement whether palette.resize keeps the transparent entry when it shrinks the palette to four entries (step 5). An implementer must choose these values, so the scenario cannot be replayed to a fixed result. || REQUIRED: Define the default palette per colour mode (Indexed, Rgba, Grayscale): entry count, the RGBA value of every default entry, and how the transparent index of an Indexed mode is represented. State whether cmd:palette.resize with new_len 4 keeps index 0 when it is the transparent entry. Add an AC with the exact values.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel-editor/structure/errors.md:133, editor/pixel-editor/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

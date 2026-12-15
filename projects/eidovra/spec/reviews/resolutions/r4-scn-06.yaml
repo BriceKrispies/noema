@@ -1,0 +1,62 @@
+# Round-4 convergence resolutions for area SCN, SCN-06 (cross-platform workflow), label conv-r4-scn-06.
+# Validator before the round: 0 errors for SCN, and no open deficiency in the register names SCN-06 as its
+# subsystem. Changed files: reference-scenarios/SCN-06-cross-platform.md (only). SCN-06-cross-platform-2.md needed no change.
+# Open items that name SCN-06 steps and belong to other owners are listed in the new entries below or stay open with their owner.
+
+- id: DEF-ARCH-R3-894
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-06-cross-platform.md: the notation paragraph that stated that eff: identifiers were not defined
+    now names the eff:<Name> identifier (contracts section 5, one table row per Effect variant, added by ADR-0017). Every
+    effect cell of the step table cites eff:Store, eff:Job, eff:Gpu, eff:WriteFiles, eff:PickFile or eff:Emit, each of which
+    is one of the twelve eff: rows of architecture/contracts.md section 5 (validator: definitions eff=12, 0 errors for SCN).
+  resolved_by: conv-r4-scn-06
+  reviewed_by: confirm-r4-scn-06
+
+# Not listed as resolved here: DEF-SCN-R3-942 (an SCN-05 entry, already resolved) and DEF-UI-R3-890 (UI owns the File menu
+# table). SCN-06 steps 12, 18 and 19 now point at DEF-PER-R4-855 for the codes the owner's Errors lists omit.
+
+- id: DEF-PER-R4-855
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/commands-project-document.md, persistence/store-api.md]
+  description: >-
+    SCN-06 steps 12 and 18 rely on error codes that the owner's Errors lists do not carry. cmd:project.import (Errors:
+    err:project.limit_exceeded, err:validate.import_invalid, err:store.corrupt, err:store.unsupported_format,
+    err:store.source_too_large, err:platform.file_handle_expired, err:store.location_invalid) has no err:store.locked and no
+    err:platform.storage_quota_exceeded, though a second tab holding the source and a full origin quota are both reachable
+    in the browser. cmd:project.save_as (Errors: err:project.not_found, err:validate.project_not_open,
+    err:project.target_exists, err:store.corrupt, err:store.write_failed, err:store.location_invalid) has no
+    err:store.locked, no err:platform.storage_quota_exceeded and no err:platform.storage_unavailable, although the OPFS save
+    of SCN-06 step 18 can meet each of them. The scenario cannot name a code the owner does not list (rule of the scenario
+    notation: codes are those of the command definition).
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    Add err:store.locked and err:platform.storage_quota_exceeded to the Errors of cmd:project.import, and add
+    err:store.locked, err:platform.storage_quota_exceeded and err:platform.storage_unavailable to the Errors of
+    cmd:project.save_as, each with the condition under which it is returned and whether the source or the saved heads
+    change. Re-point SCN-06 steps 12 and 18 at the list only if an owner-named code replaces one of these.
+  raised_by: conv-r4-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R4-856
+  documents: [frontend/panels/_interfaces.md, frontend/panels/common.md, frontend/application-shell/panel-registry.md, reference-scenarios/SCN-06-cross-platform.md]
+  description: >-
+    frontend/panels/_interfaces.md line 16 lists ui:panel.new_sprite among the panel sub-elements named by other areas,
+    while its line 161 and frontend/panels/common.md line 80 say that new_sprite is not a panel and that it is the
+    new-sprite modal opened by ui:menu.file.new_sprite. frontend/application-shell/panel-registry.md has no row for it. Under
+    R10.4 the registry is the only list of ui:panel.* identifiers, so the panels document must not name the id as a panel.
+    SCN-06 step 3 previously cited the id as a panel; it now cites ui:menu.file.new_sprite.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Remove ui:panel.new_sprite from the list at frontend/panels/_interfaces.md line 16 and state that the new-sprite form is
+    opened by ui:menu.file.new_sprite (File menu row 36 of menus-file-edit-view-image-layer-select.md). Make no other change
+    to the registry.
+  raised_by: conv-r4-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

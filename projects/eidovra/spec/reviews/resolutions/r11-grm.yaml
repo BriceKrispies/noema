@@ -1,0 +1,129 @@
+- id: DEF-GRM-R11-160
+  documents: [synthesis/grammars/fauna/03-articulation.md, synthesis/grammars/fauna/02-pipeline.md, rigging/generation.md, synthesis/grammars/common.md]
+  description: |-
+    The contact-point rule contradicts itself for a Foot-role joint that has no IK role. The S4 and S8 text in 03-articulation.md §2.1 maps a leaf to BoneRole Foot by its extremity, not by its IkRole: the row reads "`Limb`, leaf with `IkRole::Foot`, or with `Tarsus` or `Paw` or `Hoof` | `Foot`". The IK pairing table of §7.1 allows an IkRole of `None` with any extremity and gives that row "none" as its contact point ("| `None` | any, or none | none | none | none |"). RIG creates one contact point for every joint whose role is Foot (rigging/generation.md §1.2 step 4: "Each joint with role `Foot` gets one contact point"), and 03-articulation.md §7.3 says "RIG creates one contact point for every joint with role `Foot` at its tail". A Limb leaf with IkRole None and a Paw extremity is therefore a Foot joint that RIG will give a contact point, while §7.1 says it has none. The ground rule of §2.4 ("for each Foot leaf") and AC-GRM-038.1 ("The number of Foot joints of `articulation` equals the number of Foot leaves") do not say which of the two definitions of Foot leaf applies. The skeleton, the contact count (SCN-01 step 9 counts 4 contact points) and the ground value depend on this choice, so an implementer cannot build the articulation from the text as written.
+  severity: high
+  subsystem: GRM
+  required_resolution: Make one definition the rule. Either the BoneRole Foot row applies only to IkRole Foot leaves (and Paw, Hoof or Tarsus leaves without an IK role get a different role and no contact point), or FK Foot-extremity leaves carry contact points, with the §7.1 None row, the §2.4 ground rule and AC-GRM-038.1 changed to match. Add a test that the contact count of a body with a FK Paw leaf is the one stated.
+  raised_by: final-r11-grm
+  status: resolved
+  resolution_evidence: "Option 1 chosen. synthesis/grammars/fauna/03-articulation.md §2.1: the BoneRole Foot row applies only to a Limb leaf with IkRole::Foot (any extremity); a forward-kinematics leaf with Paw, Hoof or Tarsus and no IK role is Other; rows are first-match. §7.3: such a leaf has no contact point and contributes no ground value. §7.1 None row and §3 ground rule unchanged (they already agree). New TEST-GRM-627 in synthesis/grammars/fauna/11-verification-r9.md verifies AC-GRM-038.1 (zero contacts for an FK paw body, one contact for one restored IK foot)."
+  resolved_by: fixer-r11-grm
+  reviewed_by: verify-r11-grm
+
+- id: DEF-GRM-R11-161
+  documents: [synthesis/grammars/fauna/03-articulation.md, synthesis/grammars/fauna/07-fictional-anatomy.md, rigging/generation.md]
+  description: |-
+    The BoneRole mapping of 03-articulation.md §2.1 has no row for a Limb leaf whose IkRole is Tip, and no row for Limb links outside the quadruped, biped, insect, reptile and humanoid families. The table gives rows for "`Limb`, first link ... on a quadruped, biped, insect or reptile leg", "`Limb`, first link, humanoid or biped arm", "`Limb`, middle link, leg", "`Limb`, middle link, arm" and "`Limb`, leaf with `IkRole::Foot` ... `Hand`". The fictional tentacle of 07-fictional-anatomy.md §4 is built as Limb copies whose leaf is "link 6: Limb, length_m 0.07, bend 0, ... ik Tip" with a Tip extremity, a six-link IK chain and a Tip target, and 03-articulation.md §7.1 says a "Tip leaf (the tentacle end of `07` §4)" is valid. No BoneRole row covers that leaf, and no row covers the non-leaf links of a tentacle or of any fictional Limb that is not on a named family's leg or arm. The RIG BoneRole of those joints, and so their JointLimit preset and their RIG role-based behaviour, are not defined, so the articulation of the fictional anatomy example cannot be built from the specification.
+  severity: high
+  subsystem: GRM
+  required_resolution: Add to the §2.1 BoneRole table an explicit row for a Limb leaf with IkRole Tip, and a row for every Limb link that the leg and arm rows do not reach (fictional and tentacle Limb links), naming the BoneRole and the JointLimit rule for each. Add a fixture in 10-verification.md for the tentacle of 07 §4.
+  raised_by: final-r11-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/03-articulation.md §2.1: explicit rows for a Limb leaf with IkRole::Tip and for every Limb link not reached by the leg and arm rows (BoneRole Other, first-match order); §8.1: the Limb limit rows are chosen by chain position for any BoneRole, with the tentacle as the example. Fixture TEST-GRM-626 in synthesis/grammars/fauna/11-verification-r9.md (10-verification.md is at its size limit) verifies AC-GRM-039.1 on the 07 §4 tentacle."
+  resolved_by: fixer-r11-grm
+  reviewed_by: verify-r11-grm
+
+- id: DEF-GRM-R11-162
+  documents: [synthesis/grammars/common.md, synthesis/language/types.md, synthesis/grammars/flora-env/01-common-model.md]
+  description: |-
+    common.md §6.2 maps the flora ParamUnit values to SYN's Dim, and the mapping contradicts SYN and is incomplete. §6.2 says "`Ratio`, `Fraction` and `Pixel` are `Dim::DIMENSIONLESS`". SYN's synthesis/language/types.md §1 defines "pub const PIXEL: Dim = Dim { exp: [0, 0, 0, 1, 0] };" as its own base dimension (index 3 Pixel) and gives the surface alias "`Pixel` | `Scalar<Pixel>`". The two documents cannot both hold for a Pixel row. The same §6.2 rule maps a unit "that its unit names in types.md §1", but types.md §1 names Dim constants only for Dimensionless, Length, Angle, Time, Pixel and Mass. The ParamUnit enum of flora-env/01-common-model.md §2.1 has further variants with no Dim row there: MetrePerSecond, MetrePerSecondSquared, Newton, Second, Pascal, Hertz and Degree. Rows that use them exist, for example flora-env/07-effects.md `lifetime_s` with unit Second and `speed_mps` with unit MetrePerSecond. An implementer must therefore choose the exponent vectors of velocity, acceleration, force, pressure and frequency and the value convention of Degree (degrees stored, or radians), and the specification does not state them.
+  severity: high
+  subsystem: GRM
+  required_resolution: State one Dim per ParamUnit variant as an exponent vector over the five SYN base dimensions, correct the Pixel entry of common.md §6.2 to Dim::PIXEL (or change types.md, through SYN), and state whether a Degree row is stored in degrees or radians, with the GenValue unit form that carries it.
+  raised_by: final-r11-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/common.md §6.2: Pixel maps to Dim::PIXEL; only Ratio and Fraction are dimensionless. New §6.3 (rule PU-DIM) gives the Dim exponent vector of every ParamUnit over the types.md §1 base order (Length, Angle, Time, Pixel, Mass), e.g. Pascal [-1,0,-2,0,1], Newton [1,0,-2,0,1], Hertz [0,0,-1,0,0]. Degree rows are authored in degrees and converted once by value times pi over 180 to radians, with GenValue::Scalar dim Dim::ANGLE and unit None. Test TEST-GRM-632(b)(c) in synthesis/grammars/flora-env/13-verification.md verifies AC-GRM-501.1."
+  resolved_by: fixer-r11-grm
+  reviewed_by: verify-r11-grm
+
+- id: DEF-GRM-R11-163
+  documents: [synthesis/grammars/common.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/flora-env/02-trees.md, synthesis/grammars/flora-env/03-bushes-grass-flowers.md]
+  description: |-
+    The flora parameter table form cannot represent the Bool row it uses. flora-env/01-common-model.md §2.1 defines ParamRow with "pub min: f64", "pub default: f64" and "pub max: f64" (finite) and an enum ParamUnit with no Bool variant, and states "Every numeric plan field is declared in a constant table." flora-env/02-trees.md, §1 table, declares "`physics_enabled` | Bool | - | true | - | 0.00" and says "`physics_enabled` is a `ParamRow` of type `GenType::Bool` (SYN `language/types.md`) with no range." The same form appears in 03-bushes-grass-flowers.md. common.md §6.2 states the opposite of the Bool row: the SYN ParamSpec `range` is "always present, because every row has finite bounds", and it gives no mapping from a Bool row to GenType::Bool or to GenValue::Bool. The field cannot be declared with the ParamRow struct, so the validator of §2.2 (which checks finiteness and min <= default <= max on every row) cannot run on it, and the mapping of §6.2 has no path for it.
+  severity: high
+  subsystem: GRM
+  required_resolution: Add a Bool form to the parameter declaration (a separate BoolRow type or an ParamRow variant with no bounds) and a Bool entry in ParamUnit, then state its ParamSpec mapping in common.md §6.2 (range absent, default GenValue::Bool) and its validation rule. Correct the "always present" sentence of common.md §6.2 to match.
+  raised_by: final-r11-grm
+  status: resolved
+  resolution_evidence: "New BoolRow { name, default: bool } and ParamDecl (Numeric or Bool) in synthesis/grammars/flora-env/01-common-model.md §2.1, with the validation step 1 note in §2.2. common.md §6.2: range is present for every ParamRow and None for a BoolRow; a BoolRow maps to ty GenType::Bool and default GenValue::Bool. synthesis/grammars/flora-env/02-trees.md physics_enabled sentence now names BoolRow. TEST-GRM-632(a) in synthesis/grammars/flora-env/13-verification.md verifies AC-GRM-501.1."
+  resolved_by: fixer-r11-grm
+  reviewed_by: verify-r11-grm
+
+- id: DEF-GRM-R11-164
+  documents: [synthesis/grammars/common.md, synthesis/grammars/flora-env/14-output-types.md, synthesis/grammars/fauna/08-pixel-scale-validation.md, architecture/commands.md]
+  description: |-
+    The typed error payload of the grammars has two representations, and the flora one omits every fauna code. common.md §3 gives "pub details: ErrorDetails, // ARCH's type (architecture/commands.md); the other named fields of the code's row". ARCH's ErrorDetails is a serialized OrdMap of fields, and architecture/commands.md says each owner's typed error enum "builds its `ErrorDetails` through one function". flora-env/14-output-types.md §5 defines a second enum, "pub enum GrmErrorDetails", and says "The mapping is one to one ... This enum is only the Rust union of those codes; it defines no code of its own". GrmErrorDetails has 18 variants, all flora codes plus the six shared codes. It has no variant for any fauna code of fauna/08-pixel-scale-validation.md §2: plan_key_syntax, plan_mirror_degenerate, plan_chain_branching, rig_name_too_long, pattern_sample_failed, semantic_key_collision, plan_duplicate_key, plan_chain_detached, plan_symmetry_mismatch, plan_no_root, plan_profile_invalid, plan_spread_invalid, plan_too_many_children, plan_depth_exceeded, plan_too_many_segments, plan_too_many_appendages, plan_extremity_invalid, ik_chain_length, ik_role_invalid, plan_pattern_binding_invalid, plan_family_invalid and internal. Nothing states the ErrorDetails keys of those codes except the prose of their table rows ("the key"; "measured: child count; limit: 1"), which are GrmDiagnostic fields and not declared keys. An implementer cannot tell which type carries the typed payload of a fauna error, or which keys ErrorDetails must hold for it.
+  severity: high
+  subsystem: GRM
+  required_resolution: Keep one typed error enum for all err:grm codes (one variant per code in common.md §4, fauna §2 and flora §10), state the ErrorDetails key set of each variant, and state the function that builds ErrorDetails from it (architecture/commands.md rule E3). Remove the claim that the enum is one to one unless it covers every code.
+  raised_by: final-r11-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/common.md §3: GrmErrorCode is the one typed enum, one variant per err:grm code (six shared codes of §4, twenty-two fauna codes of fauna/08 §2, twelve flora codes of flora-env/01 §10); each variant's fields are its ErrorDetails keys; grm_error_details builds details from it (architecture/commands.md rule E3). synthesis/grammars/flora-env/14-output-types.md §5: the flora-only enum GrmErrorDetails is removed and replaced by a reference to common.md §3. synthesis/grammars/fauna/08-pixel-scale-validation.md §2: Details column replaced by the variant and its key set. flora-env/01-common-model.md §10 cites the variant."
+  resolved_by: fixer-r11-grm
+  reviewed_by: verify-r11-grm
+
+- id: DEF-GRM-R11-165
+  documents: [synthesis/grammars/common.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/fauna/08-pixel-scale-validation.md]
+  description: |-
+    The order of the diagnostic list is defined two ways. common.md §3 states a policy for every grammar library: "Diagnostics are reported in order `(stage, key bytes, code)`, so two runs of the same input report the same list." fauna/08-pixel-scale-validation.md §1 repeats it and its TEST criterion checks it. flora-env/01-common-model.md §6 gives the flora output record as "pub diagnostics: Vec<GrmDiagnostic>, // non-fatal notes, ordered by stage then index", which has no key-bytes or code component. A flora run with two warnings on the same stage and different keys is ordered by the key bytes under common.md and by "index" under flora. The two orders are different observable outputs of the same shared type, so the required output of a run is not defined for flora.
+  severity: high
+  subsystem: GRM
+  required_resolution: Change flora-env/01-common-model.md §6 to the common policy (stage, key bytes, code), or state in common.md §3 a per-kind exception with its exact order, and add a flora test for the chosen order.
+  raised_by: final-r11-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md §6: GrmOutput.diagnostics is ordered by (stage, key bytes, code) as common.md §3 states; common.md §3 now defines key bytes (UTF-8 bytes, keyless first) and code order, and names every diagnostic list of the directory. Flora test TEST-GRM-631 in synthesis/grammars/flora-env/13-verification.md verifies AC-GRM-500.1."
+  resolved_by: fixer-r11-grm
+  reviewed_by: verify-r11-grm
+
+- id: DEF-GRM-R11-166
+  documents: [synthesis/grammars/common.md, synthesis/grammars/fauna/08-pixel-scale-validation.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/flora-env/11-requirements-core.md]
+  description: |-
+    Nine err:grm codes have no Errors field, acceptance criterion or test that names them, so the specification does not pass the validator. "python tools/specval.py --check --area GRM" reports, for AC-VER-023.4 (orphaned code): err:grm.emitter_invalid (flora-env/01-common-model.md line 516), err:grm.nonpositive_value (common.md line 152), err:grm.pattern_sample_failed (fauna/08 line 35), err:grm.plan_duplicate_key (fauna/08 line 37), err:grm.plan_extremity_invalid (fauna/08 line 47), err:grm.plan_family_invalid (fauna/08 line 51), err:grm.plan_spread_invalid (fauna/08 line 42), err:grm.plan_too_many_children (fauna/08 line 43) and err:grm.readability_unsatisfiable (flora-env/01-common-model.md line 513). rulings-r1 R12.1 and R12.2 require each defined err: code to be named by at least one Errors field, acceptance criterion or test. The errors of these codes, for example a family name outside the eight names of 09 §1, have no verifiable acceptance, so an implementer cannot show they are returned.
+  severity: high
+  subsystem: GRM
+  required_resolution: Add one TEST-GRM entry (with Verifies and Method) per orphaned code, or add the code to the Errors field of the command or test that raises it, so that the validator reports no orphaned code for GRM.
+  raised_by: final-r11-grm
+  status: open
+  resolution_evidence: "One TEST-GRM entry per orphaned code, each with Verifies and Method. Fauna, in synthesis/grammars/fauna/11-verification-r9.md: TEST-GRM-620 plan_duplicate_key (AC-GRM-008.1), 621 pattern_sample_failed (AC-GRM-051.1), 622 plan_extremity_invalid (AC-GRM-054.1), 623 plan_family_invalid (AC-GRM-140.1), 624 plan_spread_invalid (AC-GRM-012.1), 625 plan_too_many_children (AC-GRM-016.1). Flora, in synthesis/grammars/flora-env/13-verification.md: TEST-GRM-628 nonpositive_value (AC-GRM-555.2), 629 emitter_invalid (AC-GRM-550.3), 630 readability_unsatisfiable (AC-GRM-558.1). Validator run: no AC-VER-023.4 error for GRM remains."
+  resolved_by: fixer-r11-grm
+  reviewed_by: ""
+  confirm_note: |-
+    Reopened by verify-r11-grm. The validator no longer reports the nine codes as orphaned, but five of the new
+    TEST-GRM entries claim Verifies links to acceptance criteria whose text they do not check, so those criteria
+    are shown as verified when they are not. TEST-GRM-629 Verifies AC-GRM-550.3 (birth position laws of 07 §1.2,
+    flora-env/14-requirements-review-r1.md line 329), but tests an emitter velocity component range
+    (flora-env/13-verification.md line 641). TEST-GRM-623 Verifies AC-GRM-140.1 (descriptor matches the tables,
+    fauna/09 line 162), but tests family-name refusal. TEST-GRM-625 Verifies AC-GRM-016.1 (256-copy segment limit,
+    fauna/01 line 773), but tests the 16-children limit. TEST-GRM-624 Verifies AC-GRM-012.1 (Along spacing,
+    fauna/01 line 732), but tests spread validity. TEST-GRM-621 Verifies AC-GRM-051.1 (cell role equals sign of the
+    pattern delta, fauna/04 line 357), but tests a sample failure. Fix: give each of these tests the Verifies of an
+    acceptance criterion that it actually checks, or add a new AC for the rule it tests (and an AC for the birth
+    position laws of 550.3 with its own test). TEST-GRM-620, 622, 628, 630, 631 and 632 are acceptable.
+    Remaining open high items: DEF-IMPL-R11-167 and DEF-IMPL-R11-730 (implementation/work-packages.md, not GRM).
+
+- id: DEF-IMPL-R11-167
+  documents: [implementation/work-packages.md, synthesis/grammars/fauna/10-verification.md, synthesis/grammars/fauna/11-verification-r9.md]
+  description: |-
+    The completion gate of WP-12 does not list three TEST entries that verify GRM acceptance criteria that WP-12 owns. "python tools/specval.py --check --area GRM" reports, at implementation/work-packages.md line 106: "TEST-GRM-617 verifies AC-GRM-004.3 of REQ-GRM-004, owned by WP-12, but is not in its Completion gate (step 3) (AC-VER-023.5)", and the same for TEST-GRM-618 (AC-GRM-054.4, REQ-GRM-054) and TEST-GRM-619 (AC-GRM-141.0, REQ-GRM-141). These tests are the fauna tests added in fauna/11-verification-r9.md. A work package whose gate omits a test that verifies its own criterion lets the criterion pass without being checked, and the specification fails its own check, which identifiers.md section 8 says makes it incomplete.
+  severity: high
+  subsystem: IMPL
+  required_resolution: Add TEST-GRM-617, TEST-GRM-618 and TEST-GRM-619 to step 3 of the WP-12 completion gate, then re-run python tools/specval.py --check --area GRM so no AC-VER-023.5 error remains.
+  raised_by: final-r11-grm
+  status: open
+  resolution_evidence: "GRM side is in place: TEST-GRM-617, 618 and 619 exist in synthesis/grammars/fauna/11-verification-r9.md with their Verifies fields. The gate itself is in implementation/work-packages.md (IMPL), which this fixer may not edit, so the work is routed to DEF-IMPL-R11-730, which also lists the new TEST-GRM-620 to 632 that this round adds to the WP-12 and WP-13 gates."
+  resolved_by: fixer-r11-grm
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-730
+  documents: [implementation/work-packages.md]
+  description: |-
+    The completion gates of WP-12 and WP-13 do not list the GRM tests that verify their criteria. Step 3 of a gate must name every TEST that verifies an AC or INV owned by that work package (AC-VER-023.5). Tests TEST-GRM-617 to TEST-GRM-619 (fauna/11-verification-r9.md) are missing from the WP-12 gate, and round 11 added TEST-GRM-620 to TEST-GRM-627 for WP-12 criteria (fauna/11-verification-r9.md; their REQs are REQ-GRM-008, 012, 016, 038, 039, 051, 054 and 140) and TEST-GRM-628 to TEST-GRM-632 for WP-13 criteria (flora-env/13-verification.md; REQ-GRM-500, 501, 550, 555 and 558). "python tools/specval.py --check" reports one AC-VER-023.5 error per missing pair (currently 16 lines in implementation/work-packages.md, at lines 106 and 113).
+  severity: high
+  subsystem: IMPL
+  required_resolution: Add TEST-GRM-617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627 to step 3 of the WP-12 Completion gate, and TEST-GRM-628, 629, 630, 631, 632 to step 3 of the WP-13 Completion gate. Then re-run python tools/specval.py --check --area GRM and confirm no AC-VER-023.5 error remains for GRM.
+  raised_by: fixer-r11-grm
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

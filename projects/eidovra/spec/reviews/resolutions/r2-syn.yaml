@@ -1,0 +1,205 @@
+- id: DEF-SYN-R1-505
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/instances-and-versioning.md: new heading type:GeneratorInstance (section 3, with Owner and the rust block) and new
+    heading type:GenParamDescriptor with the kind mapping (section 2.4: GenParamKind Scalar, Int, Bool, Str; Str is not animatable,
+    so ANI refuses it with err:clip.target_invalid). spec/synthesis/language/graph-model.md section 2: new heading type:GenNodeKey
+    with its canonical encoding (postcard string). spec/synthesis/_interfaces.md Provides lists both for ANI. The validator no longer
+    reports reference to undefined type:GeneratorInstance in animation/_interfaces.md.
+  resolved_by: integ-r2-syn
+  reviewed_by: confirm-r2-syn
+- id: DEF-SYN-R1-001
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/nodes/shape-and-topology.md rewritten: section 1.1 states that every primitive builds the GEO Shape of its row and
+    tessellates it with Tessellation { max_chord_error: chord_error, ..Tessellation::DEFAULT }; the argument mapping (caps to CapKind,
+    taper_end to top_scale) and the single GEO error mapping are in one place; the ring-band revolution (round-1 section 1.1), the
+    sweep frames (round-1 section 1.2 and 5) and the segments and rings arguments are removed; section 2 rows for ellipsoid, sphere,
+    capsule, box, frustum, tube, lathe and extrude call GEO (geometry/shapes.md, geometry/tube.md). Decision recorded in
+    spec/decisions/ADR-0271.md. spec/synthesis/semantics/errors.md section 3 note refers to the single mapping. New criterion
+    AC-SYN-030.7 in spec/synthesis/requirements-runtime.md compares each primitive with its GEO shape bit for bit; verified by
+    TEST-SYN-092 in spec/synthesis/tests.md. lathe needs GEO Shape::Lathe, which is requested as DEF-GEO-R2-163.
+  resolved_by: integ-r2-syn
+  reviewed_by: confirm-r2-syn
+- id: DEF-SYN-R1-002
+  status: open
+  confirm_note: "Not confirmed. architecture/crate-graph.md still has no eidovra-synth-render row, and its eidovra-synth dependency row (line 125) omits eidovra-rig. The r1 evidence requires the placement recorded in crate-graph.md before confirmation; that record is DEF-ARCH-R2-160 (open). SYN-side text in synthesis/_interfaces.md and ADR-0270 is consistent. Reopened until ARCH records the graph and AC-SYN-035.2 can be checked."
+  resolution_evidence: |-
+    Placement decided and recorded in spec/synthesis/_interfaces.md (Crate placement section, which states the final eidovra-synth
+    dependencies including eidovra-rig, the absence of eidovra-render-core and eidovra-env, the RasterizeProvider trait in eidovra-synth,
+    and the new crate eidovra-synth-render implementing it and wired by the job adapter) and in spec/decisions/ADR-0270.md (evaluate takes
+    the provider as an argument, so no job input holds a trait object) amending ADR-0262. spec/synthesis/nodes/noise-pattern-material.md
+    section 5.1 and spec/synthesis/nodes/constraint-attach-deform.md section 4 are aligned. Acyclicity and the absence of an
+    eidovra-render-core dependency are AC-SYN-035.2 and TEST-SYN-083. Condition still open for ARCH: architecture/crate-graph.md must
+    record eidovra-synth-render and the eidovra-rig dependency, which SYN cannot edit; this is DEF-ARCH-R2-160. This resolution is
+    complete for the SYN side only; the crate-graph record is required before the crate-graph confirmation the r1 evidence asks for.
+  resolved_by: integ-r2-syn
+  reviewed_by: ""
+- id: DEF-SYN-R1-030
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/nodes/shape-and-topology.md: the references to section 4.4 are removed. The tube row of section 2 now refers to GEO
+    (geometry/tube.md) and section 1.2 and section 5 of the round-1 file no longer exist; no section 4.4 remains in that file. The
+    reference in spec/synthesis/index.md section 9 and its References entry now point to GEO's tube (geometry/tube.md). Checked by a
+    search of spec/synthesis for the string section 4.4 of that file.
+  resolved_by: integ-r2-syn
+  reviewed_by: confirm-r2-syn
+- id: DEF-SYN-R1-300
+  status: open
+  confirm_note: "Not confirmed. python tools/specval.py --check --area SYN reports 2 errors: ERROR synthesis/commands.md:349 and synthesis/_interfaces.md:61, reference to undefined ui:panel.generation_parameters. SYN now names that id as the deficiency required, but no UI heading defines it: frontend/application-shell/panel-registry.md line 123 names the panel ui:panel.generation_params, and frontend/panels/index.md names ui:panel.generation_parameters without a matching heading. The id must be defined or aligned by UI (a new UI deficiency is needed) before this entry can be confirmed. The graph_edit definition itself (commands.md section 1 and 3, AC-SYN-020.3, TEST-SYN-093) is consistent with the rulings."
+  resolution_evidence: |-
+    spec/synthesis/commands.md: new types GraphEdit, GenPort and NewNodeKind (section 1); GeneratorCommand gains the variant
+    GraphEdit { generator, version, edits } (section 2); new command cmd:generator.graph_edit (section 3) with Payload, Result
+    { version, new_version, allocated }, Errors (including err:generator.not_latest_version), Undo, Surfaces naming
+    ui:panel.generator_graph, and an algorithm that allocates each key as "n" plus the decimal of next_node_index, skipping bound keys,
+    with the layout record and the forward-move rule for Connect. cmd:generator.evaluate Surfaces now name
+    ui:panel.generation_parameters. spec/synthesis/instances-and-versioning.md section 2 Generator gains next_node_index and layout
+    (presentation record, rulings-r1 R4.6), with section 2.0. spec/synthesis/semantics/errors.md section 3 adds
+    err:generator.not_latest_version. New criterion AC-SYN-020.3 and TEST-SYN-093. The "usual semantic-hash rule" is the version rule of
+    instances-and-versioning.md section 2.2.
+  resolved_by: integ-r2-syn
+  reviewed_by: ""
+- id: DEF-ARCH-R2-160
+  documents: [architecture/crate-graph.md]
+  description: |-
+    The crate graph has no eidovra-synth-render crate, which the synthesis subsystem needs (ADR-0262, ADR-0270): it implements
+    RasterizeProvider with eidovra-synth and eidovra-render-core and is wired by the job adapter. The eidovra-synth row (line 104) also
+    omits the dependency on eidovra-rig, which joint_chain needs (ADR-0262). AC-SYN-035.2 and TEST-SYN-083 check the recorded graph, so
+    the synthesis requirement cannot be verified against the current file.
+  severity: high
+  subsystem: ARCH
+  required_resolution: |-
+    Add the row eidovra-synth-render with dependencies eidovra-synth and eidovra-render-core, placed in the boundary or job-adapter
+    layer, and add eidovra-rig to the eidovra-synth dependency row. Confirm that the graph stays acyclic (eidovra-env depends on
+    eidovra-synth; eidovra-synth must not depend on eidovra-env or eidovra-render-core).
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-161
+  documents: [architecture/effects-jobs.md, architecture/contracts.md]
+  description: |-
+    effects-jobs.md section 3.2 names the GeneratorEval job input as the EvalRequest fields. The synthesis subsystem now defines evaluate
+    as evaluate(req, rasterizer: &dyn RasterizeProvider) (ADR-0270): the provider is an argument of the pure function, and no job input
+    holds a trait object, because a job input is exchanged as canonical bytes (contracts section 14). The job adapter in
+    eidovra-synth-render supplies the REN canonical provider. ARCH's description must not list a provider among the job input fields.
+  severity: high
+  subsystem: ARCH
+  required_resolution: |-
+    State in effects-jobs.md section 3.2 that the GeneratorEval input is the owned fields graph, semantic_hash, params, seed, art, limits and
+    cache by value, with no provider object, and that the boundary job adapter calls evaluate with the REN provider. Keep the lint
+    configuration of the synthesis crate as a regression check only (ADR-0015).
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-162
+  documents: [architecture/commands.md]
+  description: |-
+    Rulings R2.12 requires every namespace that returns a receipt to have a CommandReceipt variant, and ARCH lists them all. The synthesis
+    namespaces now return values that a caller needs: cmd:generator.graph_edit returns version, new_version and the allocated keys
+    (synthesis/commands.md section 3), and cmd:variation.materialize returns the created instance ids. The receipt list does not name them.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add the generator and variation receipt variants to the CommandReceipt list of architecture/commands.md, with the payloads named in synthesis/commands.md.
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GEO-R2-163
+  documents: [geometry/shapes.md, synthesis/nodes/shape-and-topology.md]
+  description: |-
+    Synthesis lathe revolves a profile polyline about the Y axis and tessellates it with GEO's Tessellation (ADR-0271). GEO's Shape enum
+    has no revolution variant, so SYN has no GEO shape to call for lathe. Round 1 gave SYN its own ring-band revolution, which ADR-0271
+    withdraws because it duplicated GEO's tessellation rules.
+  severity: medium
+  subsystem: GEO
+  required_resolution: |-
+    Add Shape::Lathe { profile: Polyline } to geometry/shapes.md, with its validity (profile in the x equals radius, y plane, non-negative x,
+    at least two points after removing repeated consecutive points), its tessellation by the sides rule of REQ-GEO-041 applied to the largest
+    radius, and its part and UV layout, with an acceptance criterion. Then SYN's lathe row (shape-and-topology.md section 2) is complete.
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-164
+  documents: [frontend/panels/generator-graph.md, frontend/panels/_interfaces.md]
+  description: |-
+    type:NodeView is defined by two areas. rulings-r1 R8 names SYN as the keeper (synthesis/commands.md section 1, the inspect row of
+    qry:generator.inspect). The UI panel defines its own type:NodeView (frontend/panels/generator-graph.md, the NodeView struct of the
+    panel's section 6), and the panel index lists it in the view-model types. The validator reports the duplicate.
+  severity: high
+  subsystem: UI
+  required_resolution: Rename the UI view type to GraphNodeView in frontend/panels/generator-graph.md section 6 and in the view-model type list of frontend/panels/_interfaces.md, and reference SYN's type:NodeView for the inspect rows, as rulings-r1 R8 requires.
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-165
+  documents: [frontend/mockups/index.md, frontend/workspaces/_interfaces.md]
+  description: |-
+    The generator diagnostics name err:generator.parse_error, which no area defines. The error of the syntax phase is err:generator.syntax
+    (synthesis/semantics/errors.md section 3, the syntax row). err:variation.already_materialized is now defined by synthesis/variation.md
+    section 6, so that reference is correct.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace err:generator.parse_error with err:generator.syntax in frontend/mockups/index.md line 48 and frontend/workspaces/_interfaces.md line 18.
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-166
+  documents: [frontend/panels/generator-graph.md, frontend/panels/_interfaces.md]
+  description: |-
+    The editor's CR-5 payload is now defined by SYN with these types: AddNode { kind: NewNodeKind, pos } (the panel wrote a kind string);
+    Connect { from, to: GenPort } where GenPort is { node, arg, index } (the panel wrote a node port); Disconnect { to: GenPort }; and
+    the result { version, new_version, allocated } (synthesis/commands.md sections 1 and 3). The panel also states that graph editing is
+    read-only until SYN lists cmd:generator.graph_edit as implemented; SYN now does.
+  severity: medium
+  subsystem: UI
+  required_resolution: Use SYN's GraphEdit, GenPort and NewNodeKind names and shapes in the Editing section and in the CR-5 entry of frontend/panels/_interfaces.md, and remove the read-only fallback condition once the command is implemented.
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R2-167
+  documents: [data-model/identity.md, data-model/components.md]
+  description: |-
+    rulings-r1 R3.2 makes DerivationKey.root a DerivationRoot, with the variants GeneratorInstance(Id<GeneratorInstance>) and
+    ScatterRule(Id<ScatterRule>). identity.md still has generator_instance: Id<GeneratorInstance> (lines 181 and 182), and no owner defines
+    DerivationRoot. rulings-r1 R3.1 also requires derive-key mode in identity.md. The synthesis subsystem now uses
+    DerivationRoot::GeneratorInstance (seeds-and-keys.md section 5). SemanticKey is defined by SYN (seeds-and-keys.md section 2.1, rulings
+    R3.4), so identity.md should refer to it instead of stating the grammar as its own rule (DEF-DATA-R1-023 is related).
+  severity: high
+  subsystem: DATA
+  required_resolution: |-
+    Make DerivationKey.root: DerivationRoot, define DerivationRoot in data-model (the variants of rulings R3.2), use blake3::derive_key for
+    derived ids, and refer to SYN's type:SemanticKey. Synthesis needs the change in identity.md section 3 and in its DerivationKey listing.
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R2-168
+  documents: [synthesis/grammars/fauna/04-surface.md, synthesis/nodes/shape-and-topology.md]
+  description: |-
+    The primitive operations changed their arguments (ADR-0271): ellipsoid, sphere, capsule, frustum, tube and lathe no longer take
+    segments or rings counts, and take chord_error instead; box has no counts; tube takes caps "round" as well. The fauna surface
+    grammar fixes explicit counts for extremity primitives (DEF-GRM-R1-047, section 5.1 of 04-surface.md), which now contradicts the catalog.
+  severity: medium
+  subsystem: GRM
+  required_resolution: |-
+    Remove explicit segment and ring counts from grammar calls of the primitives, and take a chord_error where a tolerance is needed. Use
+    the catalog signatures of nodes/shape-and-topology.md section 2 exactly.
+  raised_by: integ-r2-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

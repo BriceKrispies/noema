@@ -1,0 +1,100 @@
+# Round 5 convergence, label conv-r5-sec. Area SEC files security/*.md. Only conv-r5-sec writes this file.
+- id: DEF-SEC-R3-501
+  status: resolved
+  resolution_evidence: |-
+    The text forms of the SEC TokenKind now match MCP security.md section 4.2 and ADR-0815 decision 1: Agent is `ags_`
+    (agent-sessions.md section 2.2), Discovery is `mct_` (security.md section 4.2), Pairing is `ppt_`, Cli is `ccr_`.
+    Changed: security/host-hardening.md section 2.1 (type:TokenKind comments); security/audit-and-secrets.md section 1 (Agent
+    and Discovery rows) and AC-SEC-026.1; security/threat-model.md section 3 diagram (L3 bearer `ags_`, L6 discovery bearer
+    `mct_`); security/untrusted-input.md U-criterion of section 4 (token-shaped strings `ags_`, `mct_`, `ccr_`);
+    security/_interfaces.md Consumes row MCP (text forms ppt_, ags_, mct_; ccr_ owned by SEC), CI-SEC-10 row, and the
+    CI-SEC-22 SEC position (TokenKind text forms stated, `mcd_` withdrawn). The carriage and context of CI-SEC-22 (T7, T8,
+    T2, T10; TokenRecord kinds Agent carrying the session actor and Discovery carrying bootstrap, host-hardening.md section
+    2.1) were already correct and are unchanged. No `mcd_` text remains in security/.
+  resolved_by: conv-r5-sec
+  reviewed_by: confirm-r5-sec
+- id: DEF-SEC-R3-582
+  status: resolved
+  resolution_evidence: |-
+    Verified, not edited by SEC (spec/decisions/ is outside the SEC write scope). spec/decisions/ADR-1017.md and
+    ADR-1018.md no longer contain cmd:agent.audit_append (grep of both files); ADR-1018 names the host audit write of
+    ADR-0810 instead. spec/decisions/README.md has the ADR-1019 row. spec/security/ has no reference to
+    cmd:agent.audit_append (checked in this round). python tools/specval.py --check reports no error in ADR-1017, ADR-1018
+    or ADR-1019. The change was applied by the coordinator, so resolved_by here records the verification only.
+  resolved_by: conv-r5-sec
+  reviewed_by: confirm-r5-sec
+- id: DEF-SEC-R3-628
+  status: open
+  confirm_note: |-
+    Not resolved. Section 7 of security/permission-commands.md still says the native UI issues cmd:permission.revoke_all only
+    and that grant, revoke, apply_profile and set_policy have no native UI control. Section 2 still gives UI: none for
+    cmd:permission.revoke, cmd:permission.grant, cmd:permission.apply_profile and cmd:permission.set_policy. The UI area
+    defines controls for them: frontend/application-shell/menus-tools-window-settings-help.md section 6 row
+    ui:menu.tools.agent_revoke (cmd:permission.revoke, AC-UI-141.3); frontend/panels/agent-permissions.md Controls table (Revoke
+    per row, Revoke all, Apply profile, Policy menu, Grant, user actor only); frontend/workspaces/mcp-activity.md section 7
+    (Revoke for one capability). security/_interfaces.md UI row also requests the ui: controls for revoke and revoke_all
+    (DEF-UI-R1-402). SEC must state the native UI controls of each permission command in its Surfaces (section 2) and in
+    section 7 to match the UI documents, or the UI area must remove them; the section 7 sentence must then be restated.
+  resolution_evidence: |-
+    Prior attempt (conv-r5-sec): cmd:permission.revoke_all Surfaces names ui:menu.tools.agent_revoke_all (permission-commands.md
+    section 2), and section 7 states the native UI controls. Reopened by confirm-r5-sec: section 7 contradicts the UI documents.
+  resolved_by: conv-r5-sec
+  reviewed_by: ''
+- id: DEF-SEC-R4-327
+  status: resolved
+  resolution_evidence: |-
+    Same state as DEF-SEC-R3-582, which it duplicates. spec/decisions/ADR-1017.md and ADR-1018.md no longer name
+    cmd:agent.audit_append; python tools/specval.py --check reports no error in either file. Verified by SEC, not edited by SEC.
+  resolved_by: conv-r5-sec
+  reviewed_by: confirm-r5-sec
+- id: DEF-SEC-R4-602
+  status: resolved
+  resolution_evidence: |-
+    spec/security/capabilities.md section 2 (type:ConnectionKind): the SdkRun variant is removed. Section 3.1 table: the SdkRun
+    row is removed. Section 3.2 rules: the SdkRun bullet is replaced by a bullet stating that the in-process SDK client has no
+    connection and no ConnectionKind value, runs as actor sdk with Human base rights minus host.*, presents no credential, and
+    that a remote SDK client is bound to one agent session and holds that session's grants (agent-sessions.md section 4).
+    The bullet records the removal against ADR-0816 point 4 for remote transports (ADR-0817 decision 3). Consequential
+    edits: security/host-hardening.md K3 (remote SDK client is an agent session; in-process client has no credential) and
+    the connection-kind count in AC-SEC-037.1 (7 kinds, 42 of 42); security/tests.md TEST-SEC-050
+    method (7 connection kinds); security/audit-and-secrets.md section 2 SecurityEvent CliRun comment and C7 (CLI runs only);
+    security/index.md (SDK row and the credential row); security/threat-model.md L2 row and section 3 diagram (CLI run;
+    in-process sdk; remote SDK clients are agent sessions); security/_interfaces.md AUTO row and
+    security/permission-commands.md section 5 (sdk actor wording).
+    Remaining reference: automation/_interfaces.md row SEC asks for this decision; raised as DEF-AUTO-R5-630.
+  resolved_by: conv-r5-sec
+  reviewed_by: confirm-r5-sec
+- id: DEF-SEC-R4-660
+  status: resolved
+  resolution_evidence: |-
+    Same state as DEF-SEC-R3-582 (see there). spec/decisions/ADR-1017.md and ADR-1018.md name no cmd:agent.audit_append, and
+    spec/decisions/README.md lists ADR-1019. spec/security/ has no reference to cmd:agent.audit_append. Verified by SEC.
+  resolved_by: conv-r5-sec
+  reviewed_by: confirm-r5-sec
+- id: DEF-SEC-R5-302
+  status: open
+  confirm_note: |-
+    Not resolved as written. PairingStatus is defined (security/host-hardening.md section 4.2) and carries no token, but its
+    field types do not match ADR-0144 point 1, which fixes the field types of the eidovra-ui-model data types as u64, f64,
+    Timestamp (eidovra-base), SmolStr and Vec. The definition uses String for origin and i64 for connected_at_ms, and the
+    resolution's claim that it is plain data over eidovra-base types only (String, i64, u64) misstates the ADR. SEC must use
+    the ADR-0144 types (SmolStr for origin, Timestamp for the connection time, with u64 for the deadline as stated) or request
+    an ADR-0144 amendment from the decisions area, and restate the claim accordingly.
+  resolution_evidence: |-
+    Prior attempt (conv-r5-sec): type:PairingStatus defined in security/host-hardening.md section 4.2 (owner SEC), with
+    BridgeLink and PairingTokenStatus; indexed in security/index.md and provided to ARCH in security/_interfaces.md.
+  resolved_by: conv-r5-sec
+  reviewed_by: ''
+- id: DEF-AUTO-R5-630
+  documents:
+  - automation/_interfaces.md
+  - security/capabilities.md
+  description: The AUTO interface row for SEC still asks SEC whether ConnectionKind::SdkRun stays for a remote SDK client (DEF-SEC-R4-602). SEC has removed SdkRun from ConnectionKind (security/capabilities.md section 4 and section 3.1), and a remote SDK client is an agent session (ADR-0817 decision 1). The request is answered, so the row is stale.
+  severity: low
+  subsystem: AUTO
+  required_resolution: Restate the SEC row of automation/_interfaces.md to say that SdkRun is removed by security/capabilities.md section 4 (DEF-SEC-R4-602), that the in-process SDK client runs as actor sdk with no connection, and that a remote client is an agent session under ADR-0817 decision 1. Re-run python tools/specval.py --check.
+  raised_by: conv-r5-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

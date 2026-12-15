@@ -1,0 +1,142 @@
+- id: DEF-REN-R0-001
+  status: open
+  confirm_note: "Still missing: rendering/lighting-shadows.md section 11 (line 383) says the GPU preview of shadows is 'feature C, approximate class', a tolerance class that rendering/gpu-capabilities.md section 2 no longer allows (feature C is exact, 0 differing bytes). Change that sentence to exact, with no tolerance, so no REN document still specifies a GPU tolerance. The other removals are confirmed."
+  resolution_evidence: "ADR-0016 and rulings R5.1 adopted: the canonical pixel pipeline is integer after the quantization boundary (rendering/pipeline.md section 1.2 and the boundary paragraph after the stage table). Edge functions Wide<2>, depth Wide<3>, integer normal and uv interpolation (rendering/rasterization.md sections 2 and 3); exact wide integers recorded in ADR-0425. Tolerances removed from rendering/gpu-capabilities.md (REQ-REN-079, AC-REN-079.1 to .3 exact), rendering/gpu-architecture.md (REQ-REN-072 exact), rendering/testing.md (exact agreement bullet; AC-REN-022.2 is the only approximate criterion, bound 0.005 degrees). Open part carried as DEF-REN-R2-311."
+  resolved_by: integ-r2-ren
+  reviewed_by: ""
+- id: DEF-REN-R1-001
+  status: resolved
+  resolution_evidence: "rendering/gpu-architecture.md section 9 defines GpuLimits (max_texture_dimension_2d, max_buffer_size, max_uniform_buffer_binding_size, max_storage_buffers_per_shader_stage, max_compute_workgroups_per_dimension) with placement in a core crate (rulings-r1 R1.1), read at start-up by the adapter (section 6). Presentation rule of section 9 (presentation needs a GPU adapter, rulings R5.2). Crate-graph and contracts section 9.2 listing requested as DEF-ARCH-R2-311; PLAT consumption as DEF-PLAT-R2-310."
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-003
+  status: resolved
+  resolution_evidence: "rendering/camera.md section 5: the camera is inline in RenderBinding (contracts section 3.1 has no camera table; rulings R4.5 and ADR-0417 with no camera or light rows in Document). Sprite references are Reject, asset references Cascade on delete (rendering/camera.md section 5 policy table). rendering/_interfaces.md Requests asks DATA to withdraw Document::cameras, row R15 and the lights table (DEF-DATA-R2-310, DEF-DATA-R2-312). Duplicate DEF-REN-R1-003 id in data/r1-data.yaml is for the coordinator to renumber."
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-004
+  status: resolved
+  resolution_evidence: "rendering/camera.md section 5 and rendering/_interfaces.md Consumes (DATA rows): clip and scene references inside RenderSource are Reject; the sprite is Reject; the asset cascades. Reference rows requested from DATA as DEF-DATA-R2-312. RenderBinding.detached_frames: OrdSet<u32> added (REN-1, camera.md section 3 undo text covers bake.raster_detach)."
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-005
+  status: resolved
+  resolution_evidence: "rendering/composition.md section 4 defines type:RenderLayer { order: u16 (0..=1023), casts_shadow: bool, receives_shadow: bool } with Default, and section 5 errors err:render.invalid_layer. rendering/_interfaces.md Requests asks DATA to declare it in components.md section 2 (DEF-DATA-R2-311). Duplicate DEF-REN-R1-005 id in data/r1-data.yaml is for the coordinator to renumber."
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-055
+  status: resolved
+  resolution_evidence: "rendering/gpu-architecture.md section 6: a view whose larger side exceeds max_texture_dimension_2d is presented from the canonical output, integer-downscaled by k = ceil(max(width, height) / max_texture_dimension_2d) with nearest sampling, degraded = true, status line naming rule P2 (gpu-capabilities.md section 8). No tiling (REQ-REN-075, AC-REN-075.1 exact). The browser-host statement of the same rule is requested from PLAT (DEF-PLAT-R2-310)."
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-101
+  status: resolved
+  resolution_evidence: "rendering/gpu-architecture.md sections 4 and 9: GpuOutput (renamed from GpuResult, rulings-r1 R1.1 placement in a core crate, Effect::Gpu and EffectOutput::Gpu name it), PassTimings, GpuLimits and their placement lines. rendering/index.md and rendering/gpu-capabilities.md updated to the new name; _interfaces.md Provides lists the types. The contracts section 9.2 listing and the CanonicalRender job kind are requested from ARCH (DEF-ARCH-R2-311)."
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R1-201
+  status: open
+  confirm_note: "Still missing: (1) the record that the three REN items are satisfied is not in editor/non-destructive/_interfaces.md; rows REN-1, REN-2 and REN-3 (lines 27 to 29) still read as cross-area needs. Record each as satisfied by identifier there (REN-1: camera.md section 5 detached_frames; REN-2: pipeline.md RenderRequest.overrides and composition.md section 2.5; REN-3: the view_hash and ViewState fields). (2) REN-3 is claimed in rendering/_interfaces.md (line 90) to be answered by ViewState and view_hash fields, but no REN document defines ViewState, view_hash, frame_count or the view fields of the EDIT view identity; add them to the REN section or to camera.md. The composition.md tier 2 to 4 section, the detached_frames field and the override hash are confirmed."
+  resolution_evidence: "rendering/composition.md section 2: tier 2 and frame deltas consumed (RIG and ENV, REN-1 and REN-3), section 2.1 request effective hash, section 2.3 tier 3 SurfaceAttr table with ShadingBias via shaded_band (REN-4), section 2.4 tier 4 overlay after S10 on colour only, section 2.5 override hash. rendering/pipeline.md RenderRequest adds overrides: ContentHash and effective: ContentHash. rendering/camera.md RenderBinding.detached_frames (REN-1). Requirements REQ-REN-015 to REQ-REN-019 with AC-REN-015.1 to AC-REN-019.1; tests TEST-REN-015 to TEST-REN-019."
+  resolved_by: integ-r2-ren
+  reviewed_by: ""
+- id: DEF-REN-R1-202
+  status: resolved
+  resolution_evidence: "rendering/rasterization.md section 4.3: the octahedral normal encoding is in world space (S = 32767, integer decode), with the normal test vectors (1,0,0) to (32767,0), (0,0,1) to (0,0), (0,0,-1) to (32767,32767) in REQ-REN-025 and AC-REN-022.2 (bound 0.005 degrees, the only approximate criterion). rendering/gpu-shaders.md and rendering/lighting-shadows.md section 3.2 use the same integer scale. The EXP reading of world-space normals is requested as DEF-EXP-R2-310."
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-REN-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: principal
+  summary: "ADR-0016 requires that every canonical operation after the quantization boundary be integer arithmetic 'with stated bit widths'. ADR-0425 (accepted by this round, flagged for principal confirmation) widens the boundary width clause to 32-bit words: Wide<2> below 2^63 and Wide<3> below 2^95. The principal must confirm this realisation of ADR-0016 or choose another representation."
+  failure_scenario: "If ADR-0425 is not confirmed, the rasterization and lighting formulas of rendering/rasterization.md sections 2 and 3 have no accepted width, and the exact agreement criteria of REQ-REN-072 and AC-REN-022.2 cannot be implemented."
+- id: DEF-REN-R2-311
+  status: open
+  raised_by: integ-r2-ren
+  owner: principal
+  summary: "Exact GPU winner selection has no mechanism. WebGL2 and WebGPU have no integer depth test; rendering/gpu-shaders.md section 3 and rendering/gpu-capabilities.md section 1 state the open point. Features A (geometry) and B/C (shading and shadows) cannot be exact on the GPU until a winner rule is specified. Until then the presentation is canonical for those features (REQ-REN-073)."
+  failure_scenario: "A WebGL2 build computes the winner with floating-point depth; a pixel whose depths differ by one unit in the integer rule can select another triangle, so the GPU output differs from the canonical output and REQ-REN-072 fails on that feature."
+- id: DEF-DATA-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: DATA
+  summary: "Withdraw Document::cameras and reference row R15 (camera) and the lights table, as ADR-0417 and rulings R4.5 require. Camera is inline in RenderBinding (rendering/camera.md section 5); contracts section 3.1 has no camera or light table. Document.render_bindings: OrdMap<Id<RenderBinding>, RenderBinding> is the table REN requires."
+  failure_scenario: "DATA keeps Document::cameras, so a camera is stored twice (inline and in the table) and undo of a binding's camera diverges from the table value."
+- id: DEF-DATA-R2-311
+  status: open
+  raised_by: integ-r2-ren
+  owner: DATA
+  summary: "Declare Component::RenderLayer in data-model/components.md section 2 with its payload type of rendering/composition.md section 4 (order u16 in 0..=1023, casts_shadow, receives_shadow) and its validation (err:render.invalid_layer). Without this citation the component variant index is undefined (DEF-REN-R1-005)."
+  failure_scenario: "A document stores a RenderLayer with order 2000 because no validation is cited; the render path rejects it only at render time."
+- id: DEF-DATA-R2-312
+  status: open
+  raised_by: integ-r2-ren
+  owner: DATA
+  summary: "Add reference rows for clip and scene inside RenderSource with the policy of rendering/camera.md section 5 (Reject on delete), and keep the sprite row Reject and the asset row Cascade. The rows R14 and R16 must match that table."
+  failure_scenario: "Deleting a clip referenced by a render binding leaves a dangling RenderSource; the render fails at request time with no validator error."
+- id: DEF-ART-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: ART
+  summary: "ShadeInput in art-direction/pixel-rules.md must match the REN fields of rendering/lighting-shadows.md section 3.2: surface_metric_q (metric_fixed of the rest-pose metric, rendering/rasterization.md section 4.4), view_distance_q and depth in 1/256 metre, normal as Q14 (rendering/lighting-shadows.md section 3.2), temporal_band: Option<u8>. ART confirms these field types and the bound 2^30 on surface_metric_q."
+  failure_scenario: "REN produces normal scale 32767 while ART reads Q14, so shading bands are shifted by a factor of 2^14 / 32767 and the golden images differ."
+- id: DEF-ART-R2-311
+  status: open
+  raised_by: integ-r2-ren
+  owner: ART
+  summary: "Confirm the signatures REN calls: sample_pattern(pat, surface_metric_q) (rendering/lighting-shadows.md section 3.3; art-direction/materials-patterns.md currently takes [f64; 2]), shade_pixel(art, ShadeInput, Material, PatternSample), and the named outline pass outline_pass(coverage, band) of rendering/output-outlines-transparency.md section 3."
+  failure_scenario: "sample_pattern takes [f64; 2] after the boundary, which the integer pipeline forbids; REN cannot call it without reading f64 after S3."
+- id: DEF-ARCH-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: ARCH
+  summary: "Add a session field for the last PassTimings of a Gpu presentation, written from GpuOutput::Presented.timings and read by qry:render.pass_timings (rendering/commands.md section 3, REQ-REN-065). The query reads session state and never the adapter."
+  failure_scenario: "qry:render.pass_timings needs the adapter, so a query depends on the GPU adapter and the core stops being pure in its query path."
+- id: DEF-ARCH-R2-311
+  status: open
+  raised_by: integ-r2-ren
+  owner: ARCH
+  summary: "Contracts section 9.2 and the crate graph must list GpuOutput, PassTimings and GpuLimits in the core crate (rulings-r1 R1.1), and contracts section 14 must name JobKind::CanonicalRender for the ordered frames of a render chain (rulings R2.7, rendering/commands.md render.canonical)."
+  failure_scenario: "The adapter crate defines GpuOutput itself, so Effect::Gpu cannot name it without a dependency cycle."
+- id: DEF-PLAT-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: PLAT
+  summary: "platforms/browser-host.md section 3 must state the oversize rule of rendering/gpu-architecture.md section 6 (integer downscale of the canonical output, degraded = true, status line rule P2), and consume GpuLimits (rendering/gpu-architecture.md section 9) from PlatformHost as data. Presentation needs a GPU adapter, software adapters acceptable (rulings R5.2)."
+  failure_scenario: "The browser host tiles an oversize view, which the rendering area forbids (REQ-REN-075), and the status line shows no degradation."
+- id: DEF-UI-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: UI
+  summary: "Define the viewport controls and render elements named in rendering/commands.md Surfaces as ui: identifiers of the panel that hosts them: ui:panel.viewport (camera fields, zoom, pan, reset, preview mode, status), the render menu entries and the render bindings panel. Until defined they are plain text in REN and any reference must stay plain text."
+  failure_scenario: "A UI spec names ui:menu.render without defining it, and the validator reports an undefined reference in rendering/commands.md."
+- id: DEF-UI-R2-311
+  status: open
+  raised_by: integ-r2-ren
+  owner: UI
+  summary: "Remove the cmd:light.* commands and qry:light.list from the workspace and panel specifications (frontend/workspaces/_interfaces.md line 54, frontend/workspaces/scene-composition.md line 140, frontend/panels/_interfaces.md C-8, C-17, C-27). They are withdrawn by ADR-0417. The light panel belongs to ART's key light (LightConvention.to_light), not to a light registry."
+  failure_scenario: "A light panel dispatches cmd:light.add, which no command defines; the dispatch fails at validation after the UI has changed."
+- id: DEF-ENV-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: ENV
+  summary: "Scene render source: publish BandSelection (rendering/pipeline.md section 2) and the view-slab query used by the instance cull (rendering/pipeline.md section 3 step 4). Remove cmd:light.* references from the scene workflow; the key light is ART's (ADR-0417)."
+  failure_scenario: "A scene render source names BandSelection that ENV does not define, so the scene gather fails validation."
+- id: DEF-EXP-R2-310
+  status: open
+  raised_by: integ-r2-ren
+  owner: EXP
+  summary: "EXP reads normals as world space with the octahedral encoding of rendering/rasterization.md section 4.3 (rulings R5.6), and drives part surface export with RenderMode::PartSurface (rendering/composition.md section 3, rulings R5.7). The export driver applies rendering/camera.md section 3 for integer zoom."
+  failure_scenario: "EXP reads view-space normals and writes engine export normals that disagree with the canonical render by a rotation of the view."
+- id: DEF-REN-R2-921
+  documents: rendering/gpu-architecture.md section 4
+  description: "Rulings R1.1 place GpuRequest in a core crate, because Effect::Gpu names it. The type:GpuRequest block has an Owner line and no Placement line, unlike GpuOutput, PassTimings and GpuLimits. Its payload types (UploadRequest, UploadKind, GpuPart, ShadeParams, PreviewRequest, ShadingRuleFlags) and the enums that GpuOutput names (PresentedFrom, FeatureModes, FeatureMode, GpuError) have no placement line either."
+  severity: high
+  subsystem: REN
+  required_resolution: "Add a Placement line to type:GpuRequest stating a core crate (rulings-r1 R1.1), and state that the payload types and enums of section 4 named by GpuRequest and GpuOutput are placed in that same core crate."
+  raised_by: confirm-r2-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,61 @@
+- id: DEF-DOM-R3-461
+  status: resolved
+  resolution_evidence: >-
+    domain/examples.md section 4.1 and 4.2 write kind as the one-key JSON of SceneObjectKind::Placement(ObjectContent) citing
+    environments/model-scene.md section 3.x; section 0.1 has the row mat_0000000000000G00000000000P (counter 22); section 4.3 no
+    longer has the Rust-name mapping table or the 'until that lands' sentence, and states that the section 4.2 JSON of climate,
+    atmosphere, layers, chunking, lod and the terrain is identical to environments/canonical-fixture.md sections 2 to 4 (now in the
+    serialization.md section 6 form), with the material cited to rendering/art-direction/fixtures.md.
+  resolved_by: conv-r6-data
+  reviewed_by: confirm-r6-data
+- id: DEF-DATA-R3-541
+  status: resolved
+  resolution_evidence: >-
+    data-model/serialization.md section 4.1 adds the 'Kind 3, outgoing field' item: outgoing is part of the kind-3 body (PER S3),
+    last in field order after the Document fields in project-document.md section 2 declaration order, encoded as an OrdSet of
+    Id<Document>, recomputed by the decoder with err:store.corrupt on mismatch. data-model/tests.md TEST-DATA-043 gains a vector
+    with a non-empty outgoing set and the mismatch refusal. PER's StoredDocument listing places outgoing after sprites: raised as
+    DEF-PER-R6-330.
+  resolved_by: conv-r6-data
+  reviewed_by: confirm-r6-data
+- id: DEF-DOM-R3-160
+  status: open
+  confirm_note: >-
+    Reopened by confirm-r6-data. The generator id is now agreed (gen_...N in domain/examples.md section 0.1 and in
+    synthesis/instances-and-versioning.md section 9 and 9.1), but the required resolution said the GeneratorInstance choice must be
+    the same in both places. domain/examples.md keeps gin_0000000000000G00000000000G (section 0.1, 3.1, 3.2) and says that
+    section 9 uses gin_...H; synthesis/instances-and-versioning.md still gives the instance as gin_0000000000000G00000000000H
+    (lines 307 and 505). gin_...H is counter 17, which the example assigns to ter_0000000000000G00000000000H, so the SYN text
+    collides with the terrain id and must change to gin_...G. Still missing: SYN section 9 and 9.1 changed to gin_...G (a SYN
+    deficiency for the SYN reviewer), then the same instance id stated in both files.
+  resolution_evidence: >-
+    domain/examples.md sections 0.1, 0.2, 2.1 (tail node children and key), 3.1 and 3.1 notes: gen_OAK is gen_0000000000000G00000000000N
+    (counter 21), the id synthesis/instances-and-versioning.md section 9 and its JSON form in section 9.1 give the limb.tapered
+    Generator; nod_HOUND_TAIL takes counter 13 (D). domain/tests.md names gen_...N. The instance stays gin_...G, stated in section 3.1.
+    This also makes DEF-SCN-R5-330 moot, because SCN-03 already names gen_...N for gen_OAK.
+  resolved_by: conv-r6-data
+  reviewed_by: ""
+- id: DEF-DOM-R5-405
+  status: resolved
+  resolution_evidence: >-
+    domain/examples.md section 0.2 cites rendering/art-direction/fixtures.md, fixture 'Ground material mat_GROUND', for
+    mat_0000000000000G00000000000P; section 4.2 notes and section 4.3 cite the same fixture where the terrain layer names the material.
+  resolved_by: conv-r6-data
+  reviewed_by: confirm-r6-data
+- id: DEF-PER-R6-330
+  documents: [persistence/object-model.md, data-model/serialization.md]
+  description: >-
+    persistence/object-model.md section 3 lists StoredDocument with id, assets, sprites, outgoing and then 'every other field' inline,
+    which does not fix the position of outgoing. data-model/serialization.md section 4.1 now fixes the kind-3 body as the Document
+    fields in project-document.md section 2 declaration order followed by outgoing last, so the two texts can disagree on byte order.
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    In object-model.md section 3 reorder the StoredDocument listing to id, kind, assets, sprites, generators, scenes, clips,
+    render_bindings, overrides, conflicts, art_direction, export_profiles, metadata, outgoing (outgoing last), and state that this
+    is the field order of the kind-3 body as in data-model/serialization.md section 4.1.
+  raised_by: conv-r6-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

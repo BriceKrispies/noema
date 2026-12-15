@@ -1,0 +1,101 @@
+- id: DEF-ASE-R1-001
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/brushes.md: the brush copy buffer type is renamed type:BrushImage (section 2 heading, struct BrushImage, BrushBody::Pattern(BrushImage)); section 1 lists BrushImage and states that type:Pattern is ART's (rendering/art-direction/materials-patterns.md). editor/pixel-editor/index.md section 6 lists BrushImage and not Pattern. The area-scoped duplicate check that specval lacks is raised as DEF-VER-R2-370 (tools/specval.py is not in this part's write scope)."
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-ASE-R1-004
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/tools/stroke-model.md section 4.1 is the single statement of the source value per stamp body (Silhouette: the body tint, colour not read; Pattern: the pattern pixel; built-in: colour), and section 4 step 8 refers to it. tools/pencil-eraser-spray.md section 2.1 cites section 4.1. editor/pixel-editor/brushes.md AC-ASE-026.2 now names Pencil (Silhouette output equals the output with colour set to tint, for any two colours; Pattern output independent of colour) and AC-ASE-026.3 names Shading (output independent of colour and tint). TEST-ASE-021 Verifies lists AC-ASE-026.1, 026.2 and 026.3."
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-ASE-R1-028
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/tools/errors.md: Returned-by cells of err:draw.stroke_empty, err:draw.target_not_found, err:draw.layer_not_paintable, err:tool.setting_out_of_range and err:tool.invalid_combination now match the Errors fields of cmd:draw.stroke, cmd:draw.fill, cmd:draw.gradient, cmd:draw.preview and cmd:tool.* (draw.preview is named wherever the stroke names the code); section 1.5 (new) lists the EDIT override codes that draw commands return for an Override target; rule 5 is restated. editor/pixel-editor/tools/stroke-model.md cmd:draw.stroke and qry:draw.preview Errors lists are written out. editor/pixel-editor/tools/fill-gradient-effects.md cmd:draw.fill and cmd:draw.gradient Errors lists are written out. editor/pixel-editor/colour.md qry:color.sample no longer names the retired code. The retired color.mode_mismatch is not defined anywhere in this part. The area-scoped traceability check is raised as DEF-VER-R2-372."
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-ASE-R1-035
+  status: resolved
+  resolution_evidence: "AC-ASE-047.1 is named by TEST-ASE-001 (editor/pixel-editor/tools/stroke-model.md). INV-ASE-009 is named by TEST-ASE-032 (editor/pixel-editor/tools/pencil-eraser-spray.md). AC-ASE-014.3, AC-ASE-014.4 and AC-ASE-014.5 are named by new TEST-ASE-073 (editor/pixel-editor/tools/fill-gradient-effects.md). A scan of this part's files finds every AC-ASE and INV-ASE heading named by a TEST Verifies field. The generic coverage check that the validator must enforce is raised as DEF-VER-R2-371."
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-ASE-R1-047
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/brushes.md no longer defines type:Pattern; the brush copy buffer is type:BrushImage (section 2). The only type:Pattern definition in the spec is rendering/art-direction/materials-patterns.md (ART, line 140), which DATA's Libraries::patterns uses. The keeper rule of rulings-r1 R6.6 is applied."
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-ASE-R1-705
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/tools/stroke-model.md section 2: enum DrawTarget { Cel(CelTarget), Override { layer: Id<OverrideLayer>, binding: Id<RenderBinding>, frame: u32 } } and type:CelTarget (the former struct). Section 4.2 (new) gives the translation: gates of cmd:override.pixel_paint, view-raster canvas, source snapshot, and one override.pixel_paint with PixelPatch { pixels, coverage, mode: PixelMode::Replace } in the same transaction. Commands accepting it: cmd:draw.stroke and qry:draw.preview (stroke-model.md section 5), cmd:draw.fill and cmd:draw.gradient (tools/fill-gradient-effects.md), with their EDIT codes written out; errors.md section 1.5 lists the EDIT codes. AC-ASE-040.4 and TEST-ASE-074 (stroke-model.md) check the translation. editor/pixel-editor/_interfaces.md Consumes (EDIT row) and Provides (EDIT row) record the cross-area need. Part B's ADR-0473 (Cels(Vec<DrawTarget>)) must move to CelTarget; that edit is part B's and is recorded in _interfaces.md."
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-ASE-R1-706
+  status: resolved
+  resolution_evidence: "editor/pixel-editor/_interfaces.md Consumes (RAS row): 'composite' is replaced by flatten(mode, layers, rect, palette) of raster/compositing.md section 8.5, with the arguments ASE passes (sprite colour mode, visible layers bottom to top, canvas rectangle, sprite palette when Indexed). editor/pixel-editor/tools/fill-gradient-effects.md section 1.2 states the same call for SampleSource::VisibleComposite."
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a
+- id: DEF-VER-R2-370
+  documents: ["tools/specval.py", "editor/pixel-editor/brushes.md", "rendering/art-direction/materials-patterns.md"]
+  description: "specval --check --area ASE reports 0 errors while type:Pattern is defined in two areas (ART materials-patterns.md and, before round 2, ASE brushes.md). A duplicate type definition is found only by a whole-spec run; an area-scoped check does not report it, so the collision survived round 1 (DEF-ASE-R1-001, DEF-ASE-R1-047)."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Make the area-scoped check report every identifier that is defined in a file of another area, or whose heading is defined twice, and add a fixture that fails when two areas define one type name."
+  raised_by: integ-r2-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R2-371
+  documents: ["tools/specval.py", "traceability/requirements-index.md"]
+  description: "Nothing checks that every AC-<AREA> and INV-<AREA> of an area is named by a TEST Verifies field. The index claims that every AC has a TEST, but the validator does not enforce it, so AC-ASE-014.3, AC-ASE-014.4 and AC-ASE-014.5 had no TEST until round 2 (DEF-ASE-R1-035)."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Add a per-area check that every AC and INV heading is named by some TEST Verifies field, and report each unnamed one with its file and line."
+  raised_by: integ-r2-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R2-372
+  documents: ["tools/specval.py", "editor/pixel-editor/tools/errors.md"]
+  description: "Nothing checks that the Errors field of each command matches the Returned-by column of its error catalogue. Round 1 left eight mismatches in editor/pixel-editor/tools/errors.md (DEF-ASE-R1-028), found only by review."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Add a check: every code named in a command's Errors field appears in the area's error catalogue (or a catalogue table of codes owned by another area, listed by identifier in a non-first column) with that command in its Returned-by column, and every Returned-by entry names a command whose Errors field names the code."
+  raised_by: integ-r2-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DS-R2-373
+  documents: ["frontend/design-system/icons.md"]
+  description: "icons.md section 5 maps icons to the names fill, rect, brush, select_rect, select_lasso and select_wand, none of which is a ToolId variant. editor/pixel-editor/tools/stroke-model.md section 2 is the complete registry of 24 variants (serial names pencil, eraser, spray, line, curve, rectangle, filled_rectangle, ellipse, filled_ellipse, contour, polygon, paint_bucket, gradient, blur, jumble, eyedropper, hand, zoom, move, rectangular_marquee, lasso, magic_wand, slice, tile_draw). DEF-ASE-R1-010 stays open until this is corrected."
+  severity: high
+  subsystem: DS
+  required_resolution: "Map one icon to each of the 24 ToolId serial names, remove the six non-variant names, and cite editor/pixel-editor/tools/stroke-model.md section 2."
+  raised_by: integ-r2-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-374
+  documents: ["frontend/application-shell/types.md", "frontend/viewport/_interfaces.md"]
+  description: "structure/_interfaces.md, tilemaps/tilemap-edit.md, timeline and other part C and D files refer to ui:tool.slice, ui:tool.tile_draw and to ui:menu/ui:panel elements that no UI file defines (validator errors in editor/pixel-editor). Part A's ToolId (24 variants) needs one toolbar surface per variant. frontend/viewport/_interfaces.md CI-UI-06 and CI-UI-07 ask ASE to rename PointerSample and InputDevice; ASE now uses StrokeSample and PLAT's PointerKind, so those notes are resolved on ASE's side."
+  severity: high
+  subsystem: UI
+  required_resolution: "Define a ui:tool.<serial name> element for each of the 24 ToolId variants (identifiers.md 2.2 ui: form) and state that active_tool is ToolState.active (editor/pixel-editor/colour.md section 3). Close CI-UI-06 and CI-UI-07 in frontend/viewport/_interfaces.md by citing editor/pixel-editor/tools/navigation-picking.md section 4 and StrokeSample."
+  raised_by: integ-r2-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R2-375
+  documents: ["platforms/types.md", "editor/pixel-editor/tools/navigation-picking.md"]
+  description: "platforms/types.md section 5 defines PointerSample with device, pos, pressure and source only. Rulings-r1 R5.4 and R5.5 require PointerSample to carry an eraser flag and a PointerPhase, and PointerKind is the only input kind. editor/pixel-editor/tools/navigation-picking.md section 4 now consumes eraser (the stylus eraser end maps to Secondary) and phase (press, drag, release) from it, so the type is incomplete until PLAT adds them."
+  severity: high
+  subsystem: PLAT
+  required_resolution: "Add eraser: bool and phase: PointerPhase to PointerSample, define PointerPhase, and state the binding per host (rulings-r1 R5.4) and the fallback pressure 1.0."
+  raised_by: integ-r2-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

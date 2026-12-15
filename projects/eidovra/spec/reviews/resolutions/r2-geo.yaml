@@ -1,0 +1,126 @@
+- id: DEF-GEO-R1-001
+  status: resolved
+  resolution_evidence: "vectors-transform.md: GEO_COND_MAX = 1e3 (tolerances.md section 1, ADR-0311) bounds the Frobenius condition number on Affine3::inverse, which returns err:geometry.singular_transform above it. AC-GEO-003.2 is restated for the accepted class; AC-GEO-003.3 samples s_i in [1e-2, 1] with kappa_F <= 142 (the corner of the first-round range is excluded)."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-002
+  status: resolved
+  resolution_evidence: "tolerances.md names every threshold: GEO_SCALE_MAX, GEO_COND_MAX, GEO_SLERP_PARALLEL_EPS, GEO_FRAME_TANGENT_MIN_SQ, GEO_BVH_EXPAND, EXTRUDE_SCALE_MAX, GEO_CUT_MIN_SPACING, GEO_CHORD_MIN, GEO_CHORD_MAX (section 1) and SHAPE_SIDES_MIN/MAX, SHAPE_BANDS_MIN/MAX, PROFILE_SAMPLES_MIN, TUBE_SAMPLES_MIN, MAX_TUBE_SAMPLES, CLOSED_LOOP_POINTS_MIN, LOOP_VALENCE_MIN (section 2). shapes.md REQ-GEO-041 now reads B = max(SHAPE_BANDS_MIN, B_req). AC-GEO-008.1 lists the complete allowed literals (0, 1, 2, 0.5, 0.0) and the named formula coefficients. ExplicitCounts (shapes.md) uses the SHAPE_* bounds by name."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-004
+  status: resolved
+  resolution_evidence: "planar.md (signed area) and mesh3.md (REQ-GEO-032 volume) are evaluated as fixed_tree_reduce of translation-relative differences d_i = r_i - r_0 (ADR-0312). tolerances.md GEO_EPS_AREA carries the reference scale: the error bound 4u(n-2)D^2 makes the degeneracy test exact for D <= 1e-3 m and n <= 1024. AC-GEO-011.2 and AC-GEO-032.3 are restated against the rational reference of the stored binary64 vertices (bounds 4u(n-2)D^2 and 4uTD^3/2). Round-1 offset bounds that could not be met are replaced."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-008
+  status: resolved
+  resolution_evidence: "planar.md: the triangulation worst case is stated as O(N^3) for N <= MAX_POLYGON_VERTICES = 1024 (ADR-0301 consequences amended), with TRIANGULATION_COMMAND_MAX = 256 on the command path and the triangulation job form (GeometryJob) above it (ADR-0310). The job path is named in commands.md section 5 and _interfaces.md Consumes."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-015
+  status: resolved
+  resolution_evidence: "ADR-0305 consequences no longer describe repair: there is no repair command, and a class change is geometry.set_class (ADR-0313, which supersedes the repair sentence). commands.md lists cmd:geometry.set_class with its own payload. ADR-0305 amended in this round; ADR-0313 consequences updated to match."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-016
+  status: resolved
+  resolution_evidence: "subdivision.md: SubdivisionResult.level_maps is the chain of per-level VertexMaps (ADR-0314); REQ-GEO-054 uses LOOP_VALENCE_MIN; new AC-GEO-054.3 bounds composed parents by 2^levels (8 at L = 3, 16 at L = 4) and the weight sums by GEO_EPS_WEIGHT. TEST-GEO-054 Verifies AC-GEO-054.3. RIG's reduction to four bones is R6.8 (_interfaces.md Consumes and Contract issue 8)."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-018
+  status: resolved
+  resolution_evidence: "commands.md section 5 and cmd:geometry.submit_job: a job is GeometryJob::Command with base_revision (actor's active branch, R4.2) and the nested command's document and node must equal the submission's. subdivision.md Interaction names geometry.submit_job wrapping geometry.subdivide as GeometryJob::Command. The commit rule is requested of ARCH (DEF-ARCH-R2-250)."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-036
+  status: resolved
+  resolution_evidence: "queries.md and spatial.md: the query path never refuses by size (ADR-0317, queries.md section on limits). A mesh above MAX_BVH_TRIANGLES is answered by brute force; a BVH of up to MAX_BVH_TRIANGLES is built as GeometryJob::BuildBvh. ADR-0307 consequences amended to match. QUERY_BRUTE_FORCE_MAX_TRIANGLES = 64 (tolerances.md section 2)."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-038
+  status: resolved
+  resolution_evidence: "queries.md Definitions: every query takes document: Id<Document> and node: Id<Node> (rulings-r1 R3.6, as commands.md section 1), and carries its actor only through QueryEnvelope (R2.2). component.md: an empty Mesh (V = 0, T = 0) is a valid surface; a mesh with V > 0 and no triangles is refused by vertex_unreferenced."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-039
+  status: resolved
+  resolution_evidence: "component.md: the GEO payload variants are Shape, Mesh(MeshGeometry) and Planar(PlanarGeometry); a bare Curve is not a Geometry payload. The cross-area correction of data-model/_interfaces.md line 35 is raised as DEF-DATA-R2-250 in this file; the DATA file is not edited by GEO. component.md cites item 10 of _interfaces.md Contract issues."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-041
+  status: resolved
+  resolution_evidence: "tests.md preamble: the routine tier of geometry is bounded at 5e9 operations in total, and each count is stated as N (heavy M) so that the routine suite fits the per-test budget. Static checks (TEST-GEO-001, TEST-GEO-008, TEST-GEO-047) are regression checks on the emitted Rust, and the Noema kernel enforces the same rules on the definitions (ADR-0015). TEST-GEO-049 is added for REQ-GEO-049."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GRM-R1-047
+  status: resolved
+  resolution_evidence: "GEO side: shapes.md REQ-GEO-049 and AC-GEO-049.1/049.2 add tessellate_with_counts(shape, ExplicitCounts) for Sphere, Ellipsoid, Frustum and Capsule, with counts range-checked and never clamped, and no chord criterion on that path. ADR-0320 (accepted) records the decision. GRM's reference to these counts is raised as DEF-GRM-R2-250."
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-DATA-R2-250
+  documents: ["data-model/_interfaces.md", "geometry/component.md", "geometry/_interfaces.md"]
+  description: "data-model/_interfaces.md lines 35 and 47 list the Geometry payload variants as Shape, Mesh2, Mesh3, Polyline, Polygon, Curve. GEO's Geometry payload is Shape, Mesh(MeshGeometry) and Planar(PlanarGeometry), and a bare Curve is not a payload (component.md)."
+  severity: high
+  subsystem: DATA
+  required_resolution: "Change data-model/_interfaces.md lines 35 and 47 to the GEO variants Shape, Mesh(MeshGeometry), Planar(PlanarGeometry), and remove Curve from the Geometry payload list."
+  raised_by: integ-r2-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R2-250
+  documents: ["synthesis/grammars/fauna/04-surface.md", "geometry/shapes.md"]
+  description: "synthesis/grammars/fauna/04-surface.md section 5.1 states the sphere, capsule and frustum counts of the extremity primitives. They can now be stated as explicit counts through GEO's tessellate_with_counts (shapes.md REQ-GEO-049, ADR-0320) but the grammar does not yet reference them, so its counts are not bound to a GEO path."
+  severity: medium
+  subsystem: GRM
+  required_resolution: "Reference shapes.md REQ-GEO-049 and the ExplicitCounts type in 04-surface.md section 5.1, and state for each primitive the sides and bands used, the chord error the grammar accepts, and that the result is checked by qry:geometry.check_mesh."
+  raised_by: integ-r2-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-250
+  documents: ["architecture/effects-jobs.md", "geometry/commands.md", "geometry/_interfaces.md"]
+  description: "architecture/effects-jobs.md JobKind has five variants and no geometry variant. GEO's geometry.submit_job produces Effect::Job with JobKind::Geometry(GeometryJob), and GeometryJob::Command commits only when the node's revision equals base_revision (commands.md section 5, rulings-r1 R2.7 and R4.2)."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Add JobKind::Geometry(GeometryJob) to effects-jobs.md, and state the base_revision commit rule (discard on mismatch) and the RevisionId type, as contract issue 7 of geometry/_interfaces.md requests."
+  raised_by: integ-r2-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-251
+  documents: ["architecture/crate-graph.md", "architecture/archlint.md", "geometry/index.md"]
+  description: "architecture/crate-graph.md and architecture/archlint.md (ARCH-LINT-014) still describe eidovra-math as a wrapper around the libm crate. contracts.md section 10.3 (amended) and ADR-0015 make eidovra_math::trig Noema elementary-function definitions (WG-6582), and GEO depends on no third-party crate (ADR-0109)."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Change crate-graph.md and archlint.md so that eidovra-math is described as Noema definitions emitted as Rust, and ARCH-LINT-014 scans for the absence of third-party math crates in the geometry closure rather than for a libm wrapper."
+  raised_by: integ-r2-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R2-250
+  documents: ["platforms/technology-baseline.md", "geometry/_interfaces.md"]
+  description: "platforms/technology-baseline.md pins glam and carries a clippy disallowed_methods list of glam methods. ADR-0109 and rulings-r1 R1.3 remove glam from the core, so GEO no longer consumes a glam pin or clippy list (GEO's _interfaces.md PLAT rows were removed in round 2)."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "Remove the glam version pin and the glam clippy list from technology-baseline.md and any clippy.toml section that names glam, keeping the rule that the core has no third-party vector crate."
+  raised_by: integ-r2-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RIG-R2-250
+  documents: ["rigging/_interfaces.md", "geometry/subdivision.md"]
+  description: "RIG must reduce composed subdivision parents (up to 2^L per vertex, AC-GEO-054.3) to four bones by rulings-r1 R6.8 (keep the four largest weights, ties by smaller bone id, renormalize). The RIG interface document still states the earlier four-bone rule without the chain composition, so the reduction is not yet written in RIG's file."
+  severity: low
+  subsystem: RIG
+  required_resolution: "State in rigging/_interfaces.md that the fresh-vertex merge composes the level_maps chain and applies R6.8 to the composed weights, and cite AC-GEO-054.3."
+  raised_by: integ-r2-geo
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

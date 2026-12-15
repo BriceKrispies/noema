@@ -1,0 +1,472 @@
+- id: DEF-RAS-R7-200
+  documents: [raster/_interfaces.md, raster/palette.md, editor/pixel-editor/_interfaces.md]
+  description: >-
+    palette.md section 8.4 (line 255) reads and writes every cel buffer of a sprite through ASE's
+    `cel_buffers(sprite)` and `set_cel_buffers(sprite, buffers)`, and raster/_interfaces.md Consumes
+    (line 79) says "ASE provides it; RAS decides the transaction shape". No such interface is defined in
+    editor/pixel-editor/: its _interfaces.md Provides and Consumes tables contain no cel buffer enumeration or
+    write row, and the two names occur only in raster/ files. Every sprite-target palette command (add,
+    remove, move, resize, sort, import; palette.md section 8.4) therefore depends on an interface that no
+    area owns, and the one-transition atomicity that section requires cannot be built against ASE.
+  severity: high
+  subsystem: ASE
+  required_resolution: >-
+    ASE adds a Provides row in editor/pixel-editor/_interfaces.md and a specified requirement for
+    cel_buffers(sprite) and set_cel_buffers(sprite, buffers), with their signatures, the error codes they can
+    raise and the rule that both run inside one transition. RAS then references that row by name and lists
+    the error codes the palette commands inherit from it.
+  raised_by: final-r7-ras
+  status: open
+  resolution_evidence: >-
+    RAS side corrected: palette.md section 8.4 gives the signatures cel_buffers(sprite) -> Result<Vec<PixelBuffer>,
+    AseError> and set_cel_buffers(sprite, buffers) -> Result<(), AseError>, states that both run in the command's one
+    transition, and lists the inherited codes sprite.not_found and raster.mode_mismatch in the Errors fields of section
+    6.5; raster/_interfaces.md Consumes row (ASE, cel buffer enumeration and write) is rewritten to match. The ASE Provides
+    rows do not exist yet, so the defect stays open until DEF-ASE-R7-750 is closed in editor/pixel-editor/_interfaces.md.
+  resolved_by: fixer-r7-ras
+  reviewed_by: ""
+
+- id: DEF-RAS-R7-201
+  documents: [raster/compositing.md, decisions/ADR-0016.md]
+  description: >-
+    ADR-0016 (Decision) requires that every stage after the quantization boundary, compositing included, be
+    "integer arithmetic whose intermediates fit in 32 bits (WGSL has no 64-bit integers), specified once and
+    emitted for both CPU and GPU". compositing.md section 9 states "composite_pixel ... with one 64-bit
+    division per channel". Section 6 declares `divr(num: i64, den: i64) -> i64`, and section 16 states "every
+    intermediate fits in i64 on every platform". The values involved are below 2^25 (N_k, section 16) and
+    below 2^17 (D), so the arithmetic can be specified in 32 bits, but the text specifies 64-bit operations
+    for a composite that the GPU emission must reproduce bit for bit.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Restate divr and every composite intermediate over 32-bit integers, with the bit bound of each stated
+    (N_k at most 2^25, D at most 130 050), and remove the 64-bit division of section 9. Apply the same to
+    blend-modes.md section 4.1 (divr_signed, clip_color) so that the emitted code has no 64-bit integer
+    operation on the canonical path.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/compositing.md section 6: divr(num: i32, den: i32) -> i32 with the call bounds |num| <= 2^24 and
+    1 <= den <= 2^17; section 8.3 note on the exact maxima; section 9 "one 32-bit integer division (divr) per
+    channel"; section 16 rewritten: N_k <= 255^3 = 16 581 375 (below 2^24, tighter than the 2^25 of the review), D <= 255^2
+    = 65 025, 2 N_k + D < 2^31; new AC-RAS-031.6 checks the bounds exhaustively. raster/blend-modes.md section 4.1 states
+    that every operand is i32, with the clip_color and soft-light bounds (largest value below 2^24).
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-202
+  documents: [raster/dithering.md, raster/raster-algorithms.md, raster/colour-modes.md]
+  description: >-
+    dithering.md section 8.2 visits "each pixel (x, y) of bounds in row-major order", including transparent
+    pixels (step 1), and section 8.3 does the same for error diffusion. Section 15 limits only the width
+    (DITHER_MAX_WIDTH = 65 535). No limit or error code bounds the height or the area of `bounds`. Stored
+    tiles can sit at the extremes of the coordinate range (at most 65 536 tiles, pixel-buffer.md section 15),
+    so `bounds` can be about 2^30 pixels tall, and the loop then visits about 2^46 pixels at the width limit
+    before any tile is built. Section 9 nevertheless states "Ordered: O(stored pixels of bounds)", which the
+    algorithm does not achieve. raster-algorithms.md section 8.5 has the same pattern for outline (Outer is
+    computed over the bounds grown by one), and colour-modes.md section 8.6 runs dithered conversion "over the
+    buffer bounds". The cost bound that ADR-0360 requires each function to state is therefore false for these
+    functions.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Either visit only stored tiles, stating that absent tiles produce the empty value and that the output is
+    unchanged, and correct the cost statement to O(stored tiles x 4096), or define an area limit on `bounds`
+    with its own error code, checked before any work. Apply the same rule to outline and to dithered
+    convert_buffer, and add an acceptance criterion with a sparse input whose tiles lie at opposite extremes
+    of the coordinate range.
+  raised_by: final-r7-ras
+  status: open
+  resolution_evidence: >-
+    Option "visit only stored tiles" chosen. raster/dithering.md section 8.2 (stored pixels only; absent pixels produce
+    the empty Indexed(transparent) value), section 8.3 (ordered map of error state over stored positions; errors to absent
+    positions dropped, step 1), section 9 costs O(stored tiles x 4096) for ordered and O(stored pixels x log) for
+    diffusion, section 15 error-state row; new AC-RAS-041.4 with tiles at PIXEL_COORD_MIN and column 0 (instrumented
+    count 2 x 4096). raster/raster-algorithms.md section 8.5 (Inner visits stored tiles; Outer visits them and their eight
+    tile neighbours) and section 9 costs. raster/colour-modes.md section 8.6 dithered conversion visits stored pixels as
+    dithering.md defines. Rule recorded in spec/decisions/ADR-0362.md item 3.
+  resolved_by: fixer-r7-ras
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r7-ras. Two defects remain. (1) raster/raster-algorithms.md defines AC-RAS-054.3 twice: the outline colour checks (line 359) and the new sparse outline criterion (line 371); the validator reports AC-RAS-054.3 defined 2 times. The new criterion needs a fresh AC number. (2) The new sparse outline criterion requires the Outer result over the grown bounds for a solid pixel at PIXEL_COORD_MAX, but section 8.5 grows the bounds to PIXEL_COORD_MAX + 1, outside the range that pixel-buffer.md section 6 admits, and section 7 of the same file lists raster.coord_out_of_range for outline. The criterion and the rule must agree on the Outer result at the extremes (an error, or a stated bounds rule). The dithering.md sparse rules and the colour-modes.md section 8.6 wording were checked and are sound.
+
+
+- id: DEF-RAS-R7-203
+  documents: [raster/palette.md, raster/errors.md]
+  description: >-
+    Every palette command and query takes a `PaletteTarget` (palette.md section 6: `Sprite(Id<Sprite>)` or
+    `Library(Id<LibraryPalette>)`), but none of the Errors fields of section 6.5 lists a code for a target
+    that does not exist, and the queries of section 6.6 list none either (qry:palette.get says only "unknown
+    target returns the query error of ARCH", without a code). errors.md section 8 defines no not-found code
+    for any palette target. contracts.md section 16 requires that "every command definition lists the error
+    codes it can return". As written, a missing sprite or library palette has no defined, stable err: code.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Add a library-not-found code (for example err:palette.library_not_found) to errors.md section 8 and reuse
+    ASE's err:sprite.not_found for a missing sprite target, naming it in the Errors field of every command and
+    query that takes a PaletteTarget. In qry:palette.get, name the ARCH QueryError code used.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/errors.md section 8: new row err:palette.library_not_found (and RasError::PaletteLibraryNotFound in section 6),
+    and the palette.entry_is_transparent row extended; raster/palette.md section 6.5: the Errors field of add, remove,
+    move, edit, resize, sort and import names palette.library_not_found and sprite.not_found; section 6.6: the Errors
+    fields of get, nearest, usage and export name both codes, and get names them as err: identifiers under the QueryError
+    shape (queries.md rule Q1); new AC-RAS-022.4 in raster/palette-criteria.md.
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-204
+  documents: [data-model/prefixes.md, raster/palette.md, raster/_interfaces.md]
+  description: >-
+    palette.md section 6 (LibraryPalette, lines 74-75) gives `Id<LibraryPalette>` the prefix `pal_`, and
+    raster/_interfaces.md (Prefix, line 58) asks DATA to register it. data-model/prefixes.md section 1
+    registers `pal` for the Rust type `Palette` (owner RAS, row "| `pal` | `Palette` | RAS | Palette |") and
+    has no row for LibraryPalette, although it requires that every entity type implement IdKind with one row.
+    Palette is a value, not an entity (palette.md section 6.3), so the registered row names a type that never
+    carries an id, and the type that carries an id has no row. contracts.md section 6.1 says the prefix is
+    fixed per type. An implementation cannot implement IdKind for LibraryPalette from the table as written.
+  severity: high
+  subsystem: DATA
+  required_resolution: >-
+    DATA moves the `pal` row to LibraryPalette, or adds a LibraryPalette row with its own prefix and removes
+    the Palette row. RAS then restates the prefix in palette.md section 6 and in raster/_interfaces.md so that
+    the two documents name the same type.
+  raised_by: final-r7-ras
+  status: open
+  resolution_evidence: >-
+    RAS side corrected: palette.md section 6 (LibraryPalette) states it is the only palette type that carries an id, with
+    prefix pal_, and that Palette has none (section 6.3); raster/_interfaces.md Prefix paragraph says the same. The
+    data-model/prefixes.md row is DATA's and is raised as DEF-DATA-R7-750; the defect stays open until it is closed.
+  resolved_by: fixer-r7-ras
+  reviewed_by: ""
+
+- id: DEF-RAS-R7-205
+  documents: [raster/compositing.md]
+  description: >-
+    compositing.md section 8.6 rule 1 says that when the topmost Some entry L has effective alpha 255 and
+    Normal blend, the result is "L.index exactly (no colour arithmetic)". Two gaps. (a) Effective alpha is
+    defined in section 8.1 from a source alpha a_src, but IndexedContribution (section 6, lines 84-90) carries
+    only `index` and `params`, and no part of section 8.6 states which alpha is a_src for an Indexed
+    contribution. Rule 2 uses the palette entry alpha through indexed_to_rgba, but rule 1 does not say so. (b)
+    Rule 1 returns L.index without reading the palette, so a stored index at or beyond the palette length is
+    returned with no error when an opaque layer covers the pixel, while the same stored index under a
+    semi-transparent layer makes rule 2 return palette.index_out_of_range (section 7 table). One invalid input
+    therefore has two outcomes, chosen by the layers above it.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    State in section 6 or 8.6 that a_src of an Indexed contribution is the alpha of the palette entry
+    returned by indexed_to_rgba. State whether rule 1 checks the index against the palette (returning
+    palette.index_out_of_range) before it returns, and add an acceptance criterion for a stored index beyond
+    the palette under an opaque top layer.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/compositing.md section 6 (IndexedContribution): a_src is the alpha of the entry returned by indexed_to_rgba;
+    section 8.6 new step 0: every stored index of the stack is validated against P.len() before rule 1, whatever its
+    alpha or opacity, so the outcome does not depend on the layers above; rule 1 uses the entry alpha; rule 2 cannot fail
+    after step 0. raster/errors.md section 8 palette.index_out_of_range row names compositing.md section 8.6 step 0.
+    New AC-RAS-032.5 (index 7 under an opaque and a semi-transparent top layer, palette of length 3).
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-206
+  documents: [raster/fill-and-masks.md]
+  description: >-
+    fill-and-masks.md section 7 (table row for `area(a)`, `bounds(a)`, `contains(a, x, y)`, line 67) lists the
+    error `raster.coord_out_of_range (contains)`, so contains is fallible. Section 8.4 (line 147) says
+    "contains(a, x, y) is the bit test; it returns false for coordinates outside the coordinate range", so it
+    is infallible and returns bool. The two sentences give the same public function two different error
+    behaviours, and no acceptance criterion covers contains.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Choose one behaviour. Either keep the bool result, false outside the range, and remove the error from the
+    section 7 row, or return a Result with raster.coord_out_of_range and delete the sentence of section 8.4.
+    Add an acceptance criterion for out-of-range coordinates that matches the chosen behaviour.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/fill-and-masks.md section 7 row for area, bounds and contains now lists no error ("none (contains is infallible,
+    section 8.4)"); section 8.4 keeps the bool result and the false-outside-range sentence. New AC-RAS-057.4 checks
+    false for out-of-range coordinates on either axis (including i32::MIN and i32::MAX) and the bit value inside.
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-207
+  documents: [raster/colour-modes.md, raster/errors.md]
+  description: >-
+    colour-modes.md section 8.6 table (line 263) says an Indexed to Indexed palette change returns
+    raster.use_remap and directs the caller to "use `palette.remap` or `remap_indices`, `palette.md` section
+    6.4". errors.md section 8 (line 66) repeats "a change of palette needs `palette.remap` or
+    `remap_indices`". palette.md defines no command or function named palette.remap: section 6.5 lists add,
+    remove, move, edit, resize, sort, import and library_create, and section 6.4 defines only
+    remap_indices(buf, map). The error text points callers at an identifier that does not exist.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Replace `palette.remap` in colour-modes.md section 8.6 and errors.md section 8 with the identifiers that
+    exist, namely remap_indices and the cmd:palette.* command that a caller should use for a palette change.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/colour-modes.md section 8.6 table row for Indexed to Indexed now names remap_indices (palette.md section 6.4) for
+    the pixels and a cmd:palette.* command (palette.md section 6.5) for the palette change; raster/errors.md section 8
+    raster.use_remap row says the same. No palette.remap identifier remains in raster/ (searched).
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-208
+  documents: [raster/palette-formats.md]
+  description: >-
+    AC-RAS-025.1 (palette-formats.md, line 278) requires `parse_palette(f, write_palette(f, p, None)) == p` for
+    f in {Gpl, JascPal, Hex, AsePalette}, over palettes "with alpha 255 and valid names". Section 7 (table
+    rows for JascPal and Hex, lines 46 and 48) states that these two formats store no names, and section 7
+    text (lines 55-56) limits exact round trip to names "where the format stores them". A palette with names
+    cannot round-trip through JascPal or Hex, so the criterion as written fails for every named palette it
+    generates. AC-RAS-023.1 repeats the same claim without naming the formats.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Restrict the names clause of AC-RAS-025.1 to Gpl and AsePalette, state that JascPal and Hex are tested with
+    unnamed palettes, and make AC-RAS-023.1 name the formats it covers.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/palette-formats.md AC-RAS-025.1: names clause restricted to Gpl and AsePalette; JascPal and Hex are tested with
+    unnamed alpha-255 palettes. raster/palette-criteria.md AC-RAS-023.1 lists the four formats of palette-formats.md
+    section 7 and the same restriction, citing DEF-RAS-R7-208.
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-209
+  documents: [raster/palette-formats.md]
+  description: >-
+    palette-formats.md section 7 (line 57) says "an export of a palette of length below 256 imports with length
+    256", and its table (line 47) gives Act 256 entries. Section 8.3 defines the export as the 772-byte extended
+    layout with C = len (lines 130-131), and its import returns C entries when 772 bytes are given (line 124).
+    Under section 8.3 a palette of length 16 round-trips to length 16; under section 7 it returns 256 entries.
+    The two sections give different results for the same input, so an implementer has to pick one.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Keep the section 8.3 behaviour (C = len, exact round trip for any length 1 to 256), and correct the section 7
+    sentence and the Act row of its table. State the expected length of the round trip in AC-RAS-025.1 for Act.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/palette-formats.md section 8.3 kept (C = len). Section 7: the Act row gives 1..=256 with the count stored; the
+    round-trip paragraph says a palette of any length 1 to 256 imports with that same length. AC-RAS-025.1 covers every
+    length from 1 to 256 for Act and states that each round trip returns the same length.
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-210
+  documents: [raster/colour-modes.md]
+  description: >-
+    AC-RAS-015.1 (colour-modes.md, line 468) requires that for a random colour c, convert_colour(Rgba(c), Rgba,
+    Indexed { transparent: t }, P) return "the lowest index whose entry equals c in all four channels". Section
+    8.7 step 3 returns the transparent index first when alpha is below 128, so for about half of the random
+    colours the criterion expects a result the rule does not produce. Step 4 also excludes index t from the
+    exact match ("some index i != t"), so when the lowest matching entry is t the criterion expects t and the
+    rule does not return it. The criterion does not state these cases, so it is not a valid acceptance test of
+    section 8.7.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Restrict AC-RAS-015.1 to colours with alpha at least 128 and to matching entries whose index is not t, and
+    add a separate criterion for alpha below 128 and for a matching entry at index t.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/colour-modes.md AC-RAS-015.1 restricted to alpha 128..=255 and to matching entries with index not equal to t.
+    New AC-RAS-015.5 (alpha below 128 gives Indexed(t) even with an exact entry) and AC-RAS-015.6 (the only exact match at
+    index t is never returned; the nearest search result is returned).
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-211
+  documents: [raster/scaling-rotation.md]
+  description: >-
+    scaling-rotation.md section 8.3 step 1 (line 120), section 14 (line 208) and AC-RAS-062.4 (line 307) use the
+    input 360 * 2^52 + 90 (and its negation) as an f64 value, and AC-RAS-062.4 states that "for 360 * 2^52 + 90
+    the 90-degree exact path is taken and the result equals the 90-degree map". At that magnitude (about
+    1.6e18) the f64 spacing is 256, so 360 * 2^52 + 90 rounds to 360 * 2^52, whose exact remainder modulo 360 is
+    0. The criterion therefore exercises the 0-degree path, not the 90-degree path it names, and it cannot be
+    met by an f64 input as written.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Replace the input in section 8.3 step 1, section 14 and AC-RAS-062.4 with a representable f64 whose exact
+    remainder modulo 360 is 90, for example 360 * 2^40 + 90 (an integer below 2^53, so exact), and state the
+    expected output for each listed input from that remainder.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/scaling-rotation.md section 8.3 step 1 and AC-RAS-062.4 use 360 * 2^40 + 90 (exact in f64; the value
+    395 824 185 999 360 + 90 is below 2^53 in magnitude and its remainder modulo 360 is 90). AC-RAS-062.4 states the
+    expected outputs: theta 90 gives the 90-degree map with output size h x w; -(360 * 2^40 + 90) gives theta 270 and the
+    270-degree map; -1e300 and 1e300 give the exact remainder. Section 14 unchanged (it names the case by AC number).
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-212
+  documents: [raster/palette.md, raster/colour-modes.md]
+  description: >-
+    palette.md section 8.1 (add at `at == len` gives the identity), section 8.7 (resize to a larger length keeps
+    every index, and grown entries are Rgba8 { 0, 0, 0, 255 }) and section 8.4 (the transparent index of a cel
+    is mapped by map.get(t), and t at or beyond old_len passes through) together let a transparent index that
+    lies outside the palette become a real entry. colour-modes.md section 14 explicitly allows such an index.
+    After the growth, indexed_to_rgba(t) returns TRANSPARENT (colour-modes.md section 8.3) and nearest_index
+    skips t, so the entry is silently unusable and the sprite's transparent index now names an entry that the
+    palette shows as opaque. No section states whether such a command is refused, remaps t, or succeeds.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    State the rule. Either refuse an add or resize that would bring the transparent index inside the new palette,
+    with an existing code such as palette.entry_is_transparent named in the Errors field, or define the new
+    value of t. Add an acceptance criterion for the chosen rule.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    Refusal chosen. raster/palette.md section 8.4 new paragraph "Transparent index growth": a command that makes the palette
+    longer on a sprite target returns palette.entry_is_transparent when some cel has t with old length <= t < new length;
+    applied to add, resize and import (section 8.7 step 2 and section 8.6 cross-reference); apply_add row in section 7 and
+    the add Errors field in section 6.5 list the code; raster/errors.md section 8 palette.entry_is_transparent row extended.
+    New AC-RAS-021.10 in raster/palette-criteria.md (refused at t = 4 for add and resize; allowed at t = 3; pass-through at t = 9).
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-213
+  documents: [raster/fill-and-masks.md, decisions/ADR-0360.md]
+  description: >-
+    fill-and-masks.md section 8.2 (lines 115-118) bounds the fill stack by H * ceil(W/2) spans, on the argument
+    "Two pending spans of one row are separated by at least one pixel that is not a pending unmarked match". The
+    algorithm pushes runs that are maximal only within the column extent of the popped parent span (section
+    8.2, algorithm paragraph), so two pending spans of one row can be adjacent and the separation argument does
+    not hold. Pending spans are pixel-disjoint, because each pushed pixel is marked at push time, so the sound
+    bound is H * W spans, or 12 * H * W bytes. The unsound bound is the basis of the FILL_STACK_MAX_BYTES check,
+    of AC-RAS-055.4 and AC-RAS-055.5, and of ADR-0360's statement that a square clip wider than about 6 689
+    pixels fails. For any clip of area at most 2^24 pixels, the cel area limit stated in
+    editor/pixel-editor/color-image/canvas-and-size.md, the sound bound is at most 201 326 592 bytes, below 2^28, so
+    the sound check would refuse no permitted canvas.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Replace the stack bound with a sound one (12 bytes times the clip area, or a proof that pending spans are
+    separated, with the proof written into the algorithm paragraph). Recompute the examples of AC-RAS-055.4 and
+    AC-RAS-055.5, and amend the consequence stated in ADR-0360.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/fill-and-masks.md section 8.2 algorithm paragraph: pixel bound (pending spans pixel-disjoint, each at least one
+    pixel) gives 12 * H * W bytes; the withdrawn H * ceil(W/2) argument is named and withdrawn; step 0 check is
+    12 * H * W <= FILL_STACK_MAX_BYTES; clips of area at most 2^24 always pass (201 326 592 bytes). Section 9 bullet and
+    AC-RAS-055.4 (2^14 x 2^14 now 12 * 2^28 bytes) and AC-RAS-055.5 (32 768 x 8 192 and 4 096 x 4 096 recomputed; 4 729 passes,
+    4 730 fails). ADR-0360's consequence is superseded by spec/decisions/ADR-0362.md item 2 (square side 4 730); folding it
+    into ADR-0360 is raised as DEF-ARCH-R7-751 because RAS may not edit that ADR.
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-214
+  documents: [raster/index.md, decisions/ADR-0361.md, raster/scaling-rotation.md]
+  description: >-
+    raster/index.md section 16 (line 196) says "The only f64 use is the hue angle of the palette sort", and
+    ADR-0361 (Decision 4) says "The sort is the only remaining f64 use in RAS". scaling-rotation.md section 8.3
+    uses f64 throughout: RotateSpec.degrees is f64 (section 6), theta is reduced with fmod, cos and sin are
+    taken in f64, the output size applies ceil to an f64 value, and the source point q is evaluated in IEEE f64
+    (step 4). The false statement hides a float path that ADR-0361's integer policy would otherwise have to
+    address.
+  severity: low
+  subsystem: RAS
+  required_resolution: >-
+    Correct index.md section 16 and ADR-0361 Decision 4 to name RotSprite (scaling-rotation.md section 8.3) as a
+    second f64 use, and state that it is outside the canonical render path.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/index.md section 16 names two f64 uses (palette sort, RotSprite) and both are outside the canonical render path.
+    raster/scaling-rotation.md section 8.3 opening paragraph states RotSprite is the f64 use, runs only as an ASE transform
+    job step and outputs sprite pixel data. spec/decisions/ADR-0362.md item 4 records the amendment of ADR-0361 Decision 4;
+    editing ADR-0361 itself is raised as DEF-ARCH-R7-751.
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-RAS-R7-215
+  documents: [raster/scaling-rotation.md, raster/pixel-buffer.md]
+  description: >-
+    scaling-rotation.md AC-RAS-060.3 (line 261) sets rect.w = 2^32 - 1 and checks the product for that width.
+    pixel-buffer.md section 6 requires every RasterRect to satisfy that x + w - 1 lies inside the coordinate
+    range (evaluated in i64), which with x in [-2^30, 2^30 - 1] allows w of at most 2^31. The criterion names an
+    input that scale_nearest rejects with raster.invalid_rect, so it does not test the function it names.
+    Section 8.1 (line 81) also says w is at most 2^32 - 1.
+  severity: low
+  subsystem: RAS
+  required_resolution: >-
+    Test the product formula directly as a labelled u64 computation, or restate the bound of section 8.1 as
+    2^31 and use w = 2^31 in the criterion.
+  raised_by: final-r7-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/scaling-rotation.md section 8.1: w <= 2^31, the widest rectangle pixel-buffer.md section 6 admits; AC-RAS-060.3
+    uses rect.w = 2^31 with rect.x = -2^30 and keeps the u64 product check for X in {0, 1, 32 767, 65 534}.
+  resolved_by: fixer-r7-ras
+  reviewed_by: verify-r7-ras
+
+- id: DEF-ASE-R7-750
+  documents: [editor/pixel-editor/_interfaces.md, raster/palette.md, raster/_interfaces.md]
+  description: >-
+    raster/palette.md section 8.4 and raster/_interfaces.md (Consumes, ASE row) require ASE to provide
+    cel_buffers(sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite, buffers) -> Result<(), AseError>,
+    both run inside one transition, and RAS inherits sprite.not_found and raster.mode_mismatch from them.
+    editor/pixel-editor/_interfaces.md has no Provides or Consumes row for either function, so every sprite-target palette
+    command depends on an interface that ASE does not define.
+  severity: high
+  subsystem: ASE
+  required_resolution: >-
+    ASE adds a Provides row in editor/pixel-editor/_interfaces.md for cel_buffers and set_cel_buffers with these signatures, the
+    error codes they can raise (at least sprite.not_found, and raster.mode_mismatch where a buffer's mode differs), and the
+    rule that both run inside one transition of a sprite-target palette command. RAS needs no further change.
+  raised_by: fixer-r7-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R7-750
+  documents: [data-model/prefixes.md, raster/palette.md, raster/_interfaces.md]
+  description: >-
+    data-model/prefixes.md section 1 registers `pal` for the Rust type `Palette` (owner RAS). Palette is a value
+    with no id (palette.md section 6.3); LibraryPalette, which carries an id, has no row. RAS now states that
+    LibraryPalette is the only palette type with an id and that its prefix is pal_ (palette.md section 6,
+    raster/_interfaces.md Prefix).
+  severity: high
+  subsystem: DATA
+  required_resolution: >-
+    DATA moves the pal row to LibraryPalette (owner RAS), or adds a LibraryPalette row with the pal_ prefix and removes the
+    Palette row, so that every id-carrying type has exactly one prefix row.
+  raised_by: fixer-r7-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-751
+  documents: [decisions/ADR-0360.md, decisions/ADR-0361.md, decisions/ADR-0362.md, decisions/README.md]
+  description: >-
+    ADR-0362 (RAS, round 7) records two amendments that ADR-0360 and ADR-0361 state wrongly: the flood-fill stack bound
+    consequence of ADR-0360 (square clip wider than about 6 689 pixels fails; the sound limit is a side of 4 730 pixels) and
+    the Decision 4 statement of ADR-0361 that the palette sort is the only f64 use in RAS (RotSprite is a second one). RAS
+    may not edit those ADRs. ADR-0362 is also not yet listed in decisions/README.md.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    The principal folds the statements of ADR-0362 items 2 and 4 into ADR-0360 and ADR-0361 (or marks them superseded by
+    ADR-0362), and adds ADR-0362 to decisions/README.md.
+  raised_by: fixer-r7-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

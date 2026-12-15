@@ -1,0 +1,24 @@
+# Round 4 resolutions for area RAS (conv-r4-ras). Written only by conv-r4-ras.
+- id: DEF-RAS-R2-490
+  status: resolved
+  resolution_evidence: 'raster/palette.md section 8.4, paragraph ''Pixel overrides (RAS-2, DEF-RAS-R2-490)'': each cmd:palette.* command on a sprite target that returns a PaletteIndexMap (add, remove, move, resize, sort, import) calls remap_pixel_payloads(document, M) inside its transaction, before EDIT reconciliation, stores the result in the same revision, and refuses with err:override.palette_remap_invalid when M is not total. The usage checks of palette.md section 8.3 step 4, section 8.6 step 1 and section 8.7 step 3 count the index values of the Indexed Pixel payloads of the target, parked ones included. palette.md section 8.6 step 1 is extended to those payloads, so an import of a 6-entry palette over a pixel override at index 7 returns palette.entry_in_use before any remap (AC-RAS-021.8, raster/palette-criteria.md). The last sentence of section 8.6 applies the import map to the payloads. raster/testing.md TEST-RAS-027 now verifies AC-RAS-021.7 and AC-RAS-021.8. raster/_interfaces.md Consumes row EDIT names the section 8.6 step 1 check and the RAS-2 call. The scope "of the target" is stated in palette.md section 8.4; the EDIT signature that does not name the sprite is raised as DEF-EDIT-R4-405.'
+  resolved_by: conv-r4-ras
+  reviewed_by: confirm-r4-ras
+- id: DEF-RAS-R3-860
+  status: resolved
+  resolution_evidence: 'raster/palette.md new section 8.8 (Default palette of a colour mode) defines default_palette(mode): 16 entries for every colour mode; entry i for 0 <= i <= 15 is Rgba8 {r: 17*i, g: 17*i, b: 17*i, a: 255} with no name; for Indexed {transparent: t} with t <= 15 entry t is Rgba8 {0, 0, 0, 0} (index 0 when t = 0), and for t >= 16 no entry changes. The palette stores no transparency flag; ColorMode::Indexed carries the transparent index. Section 8.8 states that cmd:palette.resize with new_len 4 keeps index 0 (identity on 0..4, None on 4..16) and that with transparent index 5 it returns palette.entry_is_transparent. palette.md section 6.2 names default_palette in the limits list. raster/palette-criteria.md AC-RAS-020.4 (default values, exhaustive, exact) and AC-RAS-021.9 (resize of the default, unit, exact). raster/testing.md TEST-RAS-028 verifies AC-RAS-020.4 and TEST-RAS-029 verifies AC-RAS-021.9. raster/_interfaces.md Provides row default_palette(mode) to palette.md section 8.8. SCN-04 steps 3 and 5 now replay to fixed values. editor/pixel-editor/structure/sprite.md section 2 cites raster/palette.md for the default and is not changed.'
+  resolved_by: conv-r4-ras
+  reviewed_by: confirm-r4-ras
+- id: DEF-EDIT-R4-405
+  documents:
+  - editor/non-destructive/reconciliation.md
+  - editor/non-destructive/_interfaces.md
+  description: 'remap_pixel_payloads(document, M) is specified to rewrite every Pixel payload of every layer of the document whose sprite is Indexed. A document can hold several sprites, and the map M belongs to the palette of one target sprite. For a document with two Indexed sprites, a palette reorder of one sprite would rewrite the payloads bound to the other sprite with a map that does not match their indices. The function does not take the target sprite, so its scope is undefined. RAS (raster/palette.md section 8.4, RAS-2) calls it for the payloads of the target sprite only.'
+  severity: high
+  subsystem: EDIT
+  required_resolution: 'Give remap_pixel_payloads the target sprite id, so the signature names the sprite whose map M is, and state that it rewrites only the Pixel payloads of render bindings bound to that sprite, leaving every other payload unchanged, parked payloads included (ADR-0512 section 4). Add an AC with a document holding two Indexed sprites whose palettes are reordered: the payloads of the reordered sprite change and those of the other sprite do not.'
+  raised_by: conv-r4-ras
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

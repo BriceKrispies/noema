@@ -1,0 +1,319 @@
+- id: DEF-SYN-R3-815
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, data-model/asset-node.md, data-model/references.md, synthesis/commands.md]
+  description: "No command writes Asset::generator_mounts. data-model/asset-node.md section 2 and references.md rows R25 and R26 say the mount is written by a SYN or EDIT command and that INV-DATA-032 holds at that command, but synthesis/commands.md and editor/non-destructive define no such command. SCN-01 step 8 attaches the generated creature to the asset root and can only cite cmd:generator.instance_create with a mount_under field that does not exist."
+  severity: high
+  subsystem: SYN
+  required_resolution: "Define a mount command in synthesis/commands.md (or a mount field of cmd:generator.instance_create) with its payload (document, instance, node), its errors (err:generator.instance_not_found, err:node.not_found, err:node.in_use, and the code for a second mount of one instance), its undo, its surfaces and a REQ-SYN requirement with acceptance criteria. Then SCN-01 step 8 can cite it by identifier."
+  raised_by: write-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-816
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, architecture/contracts.md, traceability/identifiers.md]
+  description: "The effects of type:Effect have no eff: identifiers in the registry. Identifiers.md section 2.2 names eff: as a named kind, but no table-row or heading definition exists for any Effect variant. SCN-01 names Effect variants in the Effects column by their Rust names only, so the scenario cannot cite a defined eff: identifier for each emitted effect."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Define one eff: identifier per Effect variant of contracts section 5 (Store, Job, CancelJob, Gpu, Clipboard, WriteFiles, PickFile, Timer, Notify, Emit, OpenExternal, Log), as table rows in architecture/effects-jobs.md with owner, payload type and the commands that emit it. Then SCN-01 may cite them by eff: identifier."
+  raised_by: write-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-817
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, verification/golden-snapshot-subjective.md, verification/test-data.md]
+  description: "The golden scenes of SCN-01 are not registered in the conformance reference scene table. SCN-01 requires three golden records: scn01-creature.side.64.golden (step 12), scn01-creature-coloured.side.64.golden (step 15) and scn01-creature-walk.side.64.golden (step 27), with a manifest hash for each (AC-SCN-108.2). No reference scene of these names exists."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Register the three reference scenes, with their views and widths, in the conformance reference scene table, specify the scene inputs in terms of the SCN-01 preconditions and steps, and generate their golden records and manifest entries through the documented golden update process."
+  raised_by: write-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-818
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, frontend/panels/index.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md]
+  description: "No UI element is defined for cmd:render.binding_create or cmd:render.canonical. The panel index mentions render bindings and the render menu names ui:menu.render.render_canonical, but neither identifier has a definition, and no panel with the render binding add control is registered. SCN-01 steps 11, 12, 15 and 27 therefore have no frontend identifier for the render binding and canonical render controls."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Define the render bindings panel and its add, edit and delete controls, and a canonical render action on the render binding or the viewport, each with its identifier in the panel registry, and state which command each control sends."
+  raised_by: write-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-872
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-3.md, rendering/commands.md, rendering/camera.md]
+  description: "Steps 11 and 27 pass cmd:render.binding_create a RenderBindingValue with fields view, channel and animation. The owner's type:RenderBindingValue (rendering/commands.md) has sprite, source, camera, frame_range, output and shadows. The scenario omits sprite, camera, output (the 64 pixel width that the goldens of steps 12, 15 and 27 and AC-SCN-108.2 depend on) and shadows, so the payload cannot be built from the step text."
+  severity: critical
+  subsystem: REN
+  required_resolution: "Rewrite steps 11 and 27 with the fields of type:RenderBindingValue: the sprite id (see DEF-SCN-R3-873), a concrete Camera with its ProjectionFamily and zoom, a RenderOutputSpec of width 64, a FrameRange, shadows false and a RenderSource::Asset with clip and time. Remove the view, channel and animation fields."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md step 11 and SCN-01-creature-synthesis-2.md step 27 now give every RenderBindingValue field (sprite, source RenderSource::Asset, camera, frame_range, output RenderOutputSpec with ChannelSet COLOUR and 64 pixel width, shadows false) per rendering/commands.md type:RenderBindingValue and rendering/camera.md sections 1 and 5; view, channel and animation fields removed"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-873
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-2.md, rendering/camera.md, editor/pixel-editor/_interfaces.md]
+  description: "No step creates the sprite that a RenderBinding must reference (RenderBinding.sprite in camera.md section 5); err:render.sprite_not_found is in the owner's error list but the scenario never reaches it. Step 27 asks for 8 frames at 125000 µs spacing. FrameRange is an inclusive range of sprite frame indices (type:FrameRange). Each frame's time is the frame's start time in the sprite timeline, and the animation enters through RenderSource::Asset { clip, time }. No field expresses a time spacing, the sprite frames with durations for 125 ms steps are never created, and the scenario does not say how the playhead set by anim.seek reaches the render."
+  severity: high
+  subsystem: REN
+  required_resolution: "Add steps before step 11 that create the sprite and its frames (using the ASE sprite and frame commands with their identifiers and durations). State the walk binding as a frame range over those frames, each frame carrying its RenderSource::Asset clip and time value, or name the owner rule that maps frame start time to clip time. Remove the statement that anim.seek feeds the render unless REN defines that link."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md steps 7a (cmd:sprite.create), 7b (cmd:frame.create count 7 duration 125 ms) and 7c (cmd:frame.set_duration on frame 0) create the 8-frame sprite creature-sprite; step 27 walk binding uses FrameRange 0 to 7 with each frame at its start time per rendering/camera.md section 5 and animation/time.md section 1 item 4; the anim.seek to render link is removed (REN defines none)"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-874
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-3.md, rendering/art-direction/errors.md, rendering/art-direction/commands-artdir.md]
+  description: "Step 3 and AC-SCN-109.2 expect err:artdir.scale_invalid for a pixels_per_metre outside [1.0, 256.0]. In rendering/art-direction/errors.md that code means a CharacterScale field is out of range (path scale). errors.md line 13 and cmd:artdir.set_pixels_per_metre name err:artdir.field_out_of_range as the only code for a refused pixels_per_metre value. The scenario's code and its test assertion are wrong."
+  severity: high
+  subsystem: ART
+  required_resolution: "Use err:artdir.field_out_of_range (path pixels_per_metre) in step 3 and AC-SCN-109.2 for values 0.5 and 256.5, keep err:artdir.non_finite for NaN and infinity, and check every other err: code of SCN-01 against the owner's errors.md meaning."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md step 3 uses err:artdir.field_out_of_range (path pixels_per_metre) and err:artdir.non_finite per rendering/art-direction/errors.md and commands-artdir.md, and AC-SCN-109.2 in SCN-01-creature-synthesis-3.md uses the same codes; every SCN-01 err code was checked to exist in an owner definition"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-875
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, rendering/art-direction/model.md, rendering/art-direction/commands-artdir.md]
+  description: "Step 3 sets pixels_per_metre at a document scope whose payload is written as 'the document scope of creature'. Mutations at ArtDirScope::Document require the document override to exist and fail with err:artdir.no_override otherwise (model.md ArtDirScope; cmd:artdir.override_create creates it). No step calls cmd:artdir.override_create, and step 3's failure column does not list err:artdir.no_override. The expected result of step 3 is unreachable as written."
+  severity: high
+  subsystem: ART
+  required_resolution: "Insert a cmd:artdir.override_create step for the creature document before step 3, give the scope as the concrete ArtDirScope::Document value with the document id, and add err:artdir.no_override to step 3's failures."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md new step 2a (cmd:artdir.override_create for the creature document), step 3 scope ArtDirScope::Document(creature) with err:artdir.no_override in its failures"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-876
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, rendering/art-direction/materials-patterns.md]
+  description: "Steps 4 and 5 give PatternSpec { name, seed_key, polarity, kind }. The owner's PatternSpec (materials-patterns.md) also has the required field circumferential_period_m: f64, which neither step supplies. Neither cmd:material.pattern_create payload can be built as written."
+  severity: high
+  subsystem: ART
+  required_resolution: "Give circumferential_period_m for the bars and spots patterns with a concrete value and its derivation (the scenario's metre values and the circumference it refers to), and cite the field by name in steps 4 and 5."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md steps 4 and 5 give circumferential_period_m 0.139892578125 (573/4096 m, K = 256 * 32 * 0.139892578125 = 1146, Spots cell Q(0.07) = 573 divides K) per rendering/art-direction/materials-patterns.md rule R-WRAP and lattice conversion"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-877
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, synthesis/instances-and-versioning.md, synthesis/commands.md, architecture/contracts.md]
+  description: "Step 8 says derived gains the instance with status Stale. A new instance has no earlier run key; instances-and-versioning.md section 5.2 and 5.3 make it Pending while its GeneratorEval job runs, and cmd:generator.instance_create emits that job. Stale means output exists under an earlier run key and no job is pending. Step 16 says derived instance parameters change. Generator instances are authored data in Document::generators in the project layer (contracts section 3.1), and their status is computed, not stored. The state layers named by steps 8 and 16 are wrong, and the Stale status named in step 8 is wrong."
+  severity: high
+  subsystem: SYN
+  required_resolution: "Rewrite the state transition of step 8 to say the project gains the instance in Document::generators, the status is Pending and then Current after step 9. Rewrite step 16 so the overrides change in project state and the status follows section 5.2 (Pending while the job runs). Use the layer names of contracts section 3."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md step 8 (document.generators gains the instance, status Pending) and step 16 (overrides change in document.generators, status Pending then Current) per contracts section 3.1 and synthesis/instances-and-versioning.md sections 5.2 and 5.3; step 8 and step 17 state transitions corrected"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-878
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-3.md, synthesis/commands.md, synthesis/grammars/fauna/10-verification.md]
+  description: "Step 9 expects 18 segments, 18 bones, 4 IK chains of three links with pole targets, 4 contact points and 50 diagnostics from qry:generator.inspect and qry:generator.status. The owner defines qry:generator.inspect as a Vec of NodeView for the version graph, with 'No values are returned'. qry:generator.status returns only InstanceStatus. No query the scenario names returns the skeleton, IK chain, contact point or diagnostic lists. AC-SCN-101.2, AC-SCN-101.3 and TEST-SCN-101 therefore have no defined source."
+  severity: high
+  subsystem: SYN
+  required_resolution: "Name the query (qry:generator.output with its artifact key, or an added owner query) that returns the segment, bone, IK chain, contact point and diagnostic lists, with its parameters and result type. Cite it in steps 9 and 17 and in AC-SCN-101.2 and AC-SCN-101.3."
+  raised_by: review-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-879
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-01-creature-synthesis-3.md, synthesis/grammars/fauna/05-mammal-families.md, editor/non-destructive/reconciliation.md]
+  description: "Step 17 says the regenerated segments are 'the new set of 05 section 3.2 keys for Hoof feet'. The section 3.2 keys are the same for Paw and Hoof: foot_kind changes the extremity, and the key trunk.leg_hind.shin.foot does not change. Step 16 changes only body_length_m and foot_kind, so no segment key is removed, and the step 18 expected list cannot be derived from the text. If the list is empty, steps 19 and 20 are vacuous and AC-SCN-105.1 and AC-SCN-105.2 pass without testing reconciliation, so REQ-SCN-105 is untested."
+  severity: high
+  subsystem: EDIT
+  required_resolution: "Correct step 17. Then either name the colour entries whose anchor or surface PartId disappears under Hoof, with the PartId lineage rule that removes them and the expected ConflictKind, or change step 16 to a regeneration that removes an anchor the painted part refers to (for example a family change that drops a part), and state the expected list of step 18."
+  raised_by: review-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-880
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, security/capabilities.md, architecture/commands.md]
+  description: "Step 26 issues cmd:app.tick under the human user actor. cmd:app.tick requires the host.clock capability, which is Host-only. The Human profile in security/capabilities.md excludes host.clock, and only the host session holds it. The precondition grants the user every capability of the native profile, which does not include host.clock. The step does not name the actor that sends the tick, so the step can be refused with err:permission.denied."
+  severity: high
+  subsystem: SEC
+  required_resolution: "Name the host actor that sends each cmd:app.tick of step 26 and give its host.clock grant in the preconditions, using the Host profile of capabilities.md. Keep cmd:anim.play and cmd:anim.seek under the human user actor."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 26 sends cmd:app.tick as the host actor (ActorId host, HostInternal, trust Host, security/capabilities.md sections 2 and 3.2), the user sends cmd:anim.play with PlaybackTarget::Binding and Timestamp now; AC-SCN-106.4 in SCN-01-creature-synthesis-3.md uses the same tick schedule"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-881
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, rigging/retarget-locomotion.md, rigging/commands.md, animation/anim-commands.md]
+  description: "Step 25 calls qry:pose.locomotion with a GaitSpec that omits the required fields duty, step_height, bob, heading and step_threshold (retarget-locomotion.md GaitSpec has no optional fields). Its legs are given as chain ids only, but LegPhase needs chain, phase and rest_offset. The query takes one scalar step: u64, yet step 25 passes step: 0, 15, 30, 45 in one call. The step does not say how a Pose becomes the PoseEntry values of cmd:anim.key_pose (the channel, the Vec3 value and its space). The entries are written as '<PoseEntry values of the step 0 pose>'."
+  severity: high
+  subsystem: RIG
+  required_resolution: "Give the full GaitSpec (preset Walk, duty 0.75, step_height, bob, heading, step_threshold) and for each LegPhase its chain, rest_offset and the phase the Walk preset assigns. Issue one query per step (0, 15, 30, 45). State the Pose to PoseEntry mapping with the owner rule that performs it."
+  raised_by: review-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-882
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, export/compile-pipeline.md]
+  description: "Step 29 gives ExportProfile { name, targets }. The owner's ExportProfile (compile-pipeline.md section 2) also has id, sources, runtime: Option<ErfOptions> and notes. Validation row 6 requires runtime to be Some when a RuntimePackage target exists and fails with err:export.profile_invalid otherwise. That code is not in step 29's failure column, so as written the step fails its own validation."
+  severity: high
+  subsystem: EXP
+  required_resolution: "Give the full ExportProfile value for step 29, including the id rule, the sources, the ErfOptions for runtime and the notes. Add err:export.profile_invalid to step 29's failures with its details."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 29 gives the full ExportProfile (id, name, sources, targets, runtime ErfOptions, notes) per export/compile-pipeline.md section 2 and adds err:export.profile_invalid to its failures"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-883
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-01-creature-synthesis-3.md, architecture/contracts.md]
+  description: "AC-SCN-109.1 requires each failure in the step table to return Err with its code and leave AppState equal to the input. Several rows are job or status outcomes, not command refusals: step 8 err:grm.param_relation_violated (the job fails after cmd:generator.instance_create has created the instance), step 9 Failed status, and step 30 err:export.encode_failed and the other job codes that arise after cmd:export.compile has returned. The state has already changed for these rows, and the transition does not return the code. Step 33 reader issues are not command failures either. The criterion cannot hold as written."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Split each failure column into refusals (command Err, state unchanged, covered by AC-SCN-109.1) and job or status outcomes (InstanceStatus::Failed or the job failure result, with their own expectation). Rewrite AC-SCN-109.1 and TEST-SCN-109 for each class, citing contracts sections 4 and 14."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-3.md AC-SCN-109.1 limited to command refusals, new AC-SCN-109.3 for job and status outcomes (steps 8, 9, 16, 17, 30), TEST-SCN-109 method split; SCN-01-creature-synthesis-2.md steps 8, 16, 30 mark the job outcomes per contracts sections 4 and 14"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-884
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, rendering/commands.md]
+  description: "Step 10 gives cmd:render.preview the payload target 'the viewport camera' and mode 'PreviewMode of the interactive preview', without values. The owner's payload is { target: CameraTarget, source, art, shadows, mode: PreviewMode }. CameraTarget::Viewport(PanelId) names the viewport, and PreviewMode is Canonical or Gpu. The step lists only the Gpu effect and says nothing in derived changes, but for mode Gpu the owner also requests a CanonicalRender job whose output goes to derived."
+  severity: medium
+  subsystem: REN
+  required_resolution: "Give concrete values (CameraTarget::Viewport with the viewport panel id, mode PreviewMode::Gpu). List the CanonicalRender job as an effect of step 10 and its derived-store entry, and correct the state column."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md step 10 gives CameraTarget::Viewport, RenderSource::Asset, PreviewMode::Gpu and lists the Gpu effect plus the CanonicalRender job; the derived change is moved to the job completion per rendering/commands.md cmd:render.preview"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-885
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-3.md, rendering/projection.md, rendering/art-direction/model.md]
+  description: "Steps 11 and 27 use a 'side orthographic projection' and step 11's recovery says 'choose the side view preset'. The REN vocabulary has ProjectionFamily::Front (orthographic front view) and Axonometric, and the art direction preset key is dimetric-2-1. No side view preset is defined, so the camera of the rest-pose and walk bindings cannot be named."
+  severity: medium
+  subsystem: REN
+  required_resolution: "Define the camera of the orthographic view in terms of the owner's Projection (family Front, its mapping, zoom and view size for a 64 pixel width), or add a named REN preset with its identifier. Use that name in steps 11, 27 and the recovery text."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md steps 11, 12 and 27 define SIDE as Projection with ProjectionFamily::Front and the Front preset values of rendering/projection.md section 1.1 (ground_x (1,0), ground_z (0,0), vertical 1.0) and use it in step 11, the recovery text and step 27"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-886
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, animation/anim-commands.md, animation/time.md]
+  description: "Step 26 passes target: <creature> (an asset id) to cmd:anim.play. The owner's payload is { document, target: PlaybackTarget, now }, where PlaybackTarget is Binding { asset } or Clip { clip } (time.md). The scenario's value does not match the owner's type."
+  severity: medium
+  subsystem: ANI
+  required_resolution: "Write target as PlaybackTarget::Binding { asset: <creature> } in step 26, and state now as host milliseconds, as anim-commands.md section 5 defines."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 26 gives target PlaybackTarget::Binding { asset } and now as a Timestamp in epoch milliseconds per animation/time.md section 5 and animation/anim-commands.md"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-887
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-01-creature-synthesis-3.md, animation/anim-commands.md, animation/time.md]
+  description: "Step 26 says the host sends cmd:app.tick with now = clock + 500 for each Timer effect, and that the playhead is 500000 µs after the second tick. cmd:anim.play returns Effect::Timer(TimerRequest::WakeAt(now + 16 ms)) (anim-commands.md section 5), and a tick advances the playhead by the elapsed time (time.md). With ticks at +500 ms the playhead reads 500000 µs after the first tick and wraps to 0 at the second. This contradicts AC-SCN-106.4 (500000 after step 26, 0 after one further tick) and step 26's own expected result, which reads 500000 right after anim.play, a command that returns unit with the playhead at 0."
+  severity: medium
+  subsystem: ANI
+  required_resolution: "State one tick schedule for the test (the wake times the Timer effect requests, or a stated batch of ticks), the playhead after each tick, and make step 26, AC-SCN-106.4 and TEST-SCN-106 agree with it."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 26 fixes the tick schedule at T0 + 500 ms and T0 + 1000 ms, playhead 500000 then 1000000 µs with clip time 0 after the second tick per animation/time.md sections 2 and 5.1; SCN-01-creature-synthesis-3.md AC-SCN-106.4 and TEST-SCN-106 agree"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-888
+  documents: [reference-scenarios/SCN-01-creature-synthesis-3.md, rigging/commands.md, rigging/retarget-locomotion.md]
+  description: "AC-SCN-106.1 checks phases i/4 and duty 0.75 through qry:pose.locomotion. The owner's query returns one Pose at a step (rigging/commands.md). Phase and duty are inputs of GaitSpec, not outputs of the query, so the criterion as written cannot be measured from the query result."
+  severity: medium
+  subsystem: RIG
+  required_resolution: "Restate AC-SCN-106.1 as a check of the stance and swing windows of the returned Pose (retarget-locomotion.md section 4.3) for the legs of step 25, or of the phases the owner exposes, and cite the rule it checks."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-3.md AC-SCN-106.1 restated as a check of the GaitSpec values and of the four IkTargetState entries of each returned Pose per rigging/retarget-locomotion.md sections 3.2 and 4.4"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-889
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, editor/non-destructive/model.md, editor/non-destructive/worked-example.md]
+  description: "Step 14 gives OverrideEntryInput::Surface { anchor, payload: SurfaceRegionEdit }. OverrideEntryInput is a struct { anchor: EditAnchor, payload: OverridePayload } (model.md section 8). A surface payload is OverridePayload::Surface(SurfaceRegionEdit { rect, attr }), as worked-example.md shows."
+  severity: medium
+  subsystem: EDIT
+  required_resolution: "Write both step 14 entries as OverrideEntryInput { anchor: EditAnchor::Surface { node, part, u, v }, payload: OverridePayload::Surface(SurfaceRegionEdit { rect, attr }) }."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md step 14 entries written as OverrideEntryInput { anchor: EditAnchor::Surface, payload: OverridePayload::Surface(SurfaceRegionEdit { rect, attr }) } per editor/non-destructive/model.md sections 6 and 8"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-890
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, editor/non-destructive/model.md]
+  description: "Step 14 uses placeholders where values are needed: '<trunk part>' and '<derived id of trunk>' in the first entry. The second entry gives a node id but no part, although EditAnchor::Surface requires part: PartId (model.md section 6). Step 9 does not list the derived node ids among its outputs, yet step 14's failure text says to take the id from step 9. The scenario convention states that payloads carry concrete values."
+  severity: medium
+  subsystem: EDIT
+  required_resolution: "State the PartId values for the trunk and the hind right foot, and the derived node ids, with the query that returns them and the step that reads them."
+  raised_by: review-r3-scn-01
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-891
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, architecture/contracts.md, platforms/types.md]
+  description: "Step 32 needs the FileToken that cmd:export.write takes in ExportDestination::Directory { pick }. The token comes from a folder dialog, which is Effect::PickFile(FilePickRequest), owned by PLAT (contracts section 5). The step lists only the WriteFiles effect. It has no PickFile step or result, and no failure for a cancelled dialog or a revoked token."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "Add a folder-pick step before step 32 with its Effect::PickFile, its FileToken result and the cancelled-dialog failure, using the PLAT error code for it."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md new step 31a (Effect::PickFile with FilePickRequest::PickDirectory, FilePickOutput::Directory token, Cancelled as a successful output, err:platform.directory_pick_unsupported and err:platform.file_handle_expired) per platforms/types.md and platforms/errors.md; step 32 uses that FileToken"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-892
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, reviews/deficiencies/r2-integration.yaml, export/compile-pipeline.md]
+  description: "Step 28 says the acceptance field answers DEF-EXP-R2-130. In reviews/deficiencies/r2-integration.yaml that deficiency still has status open and empty resolution_evidence, although compile-pipeline.md type:ExportMeta now carries acceptance: AcceptanceState. The scenario depends on a field whose registry status is unresolved, and it does not name the field it uses."
+  severity: medium
+  subsystem: EXP
+  required_resolution: "Cite the field ExportMeta.acceptance (type:ExportMeta in compile-pipeline.md) in step 28 by name. Have the EXP owner record the resolution of DEF-EXP-R2-130 with resolution_evidence naming that field and file, reviewed by a different label."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 28 cites the field ExportMeta.acceptance of export/compile-pipeline.md type:ExportMeta by name; the registry entry DEF-EXP-R2-130 in reviews/deficiencies/r2-integration.yaml is still EXP's to record"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-893
+  documents: [reference-scenarios/SCN-01-creature-synthesis-3.md, reference-scenarios/SCN-01-creature-synthesis-2.md, export/runtime-format.md]
+  description: "Brief section 21 requires the creature to carry collision geometry and to be exported for an independent game engine. AC-SCN-102.3 checks colliders on the asset. AC-SCN-107.3 checks the reader only for 18 bones, one clip named walk and four IK target channels. No criterion checks that the collider primitives appear in the package and are read by the reference reader."
+  severity: medium
+  subsystem: EXP
+  required_resolution: "Add to AC-SCN-107.3, or a new AC, a count of collider primitives in the package and in the reader output, naming the export identifiers that carry colliders (EXP with PHY), and extend step 33's expected result."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-3.md AC-SCN-107.3 adds the collider declaration count and SCN-01-creature-synthesis-2.md step 33 expects it; step 29 sets PhysicsExportMode::Primitives per export/rig-physics-scene.md section 9"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-894
+  documents: [reference-scenarios/SCN-01-creature-synthesis-2.md, data-model/operations.md]
+  description: "Step 22 gives qry:validate.asset with { document, asset }. The owner's ValidateQuery::Asset takes project, document and asset (data-model/operations.md, qry:validate.asset)."
+  severity: low
+  subsystem: DATA
+  required_resolution: "Add project to step 22's parameters."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-2.md step 22 names project in qry:validate.asset per data-model/operations.md (ValidateQuery::Asset)"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-895
+  documents: [reference-scenarios/SCN-01-creature-synthesis-3.md, reference-scenarios/SCN-01-creature-synthesis.md]
+  description: "The traceability row for step 17 lists cmd:generator.evaluate. Step 17's table row uses only the queries qry:generator.status and qry:generator.inspect and no command, so the row and the step disagree about which commands the step performs."
+  severity: low
+  subsystem: SYN
+  required_resolution: "Make the row list only the queries of step 17, or add cmd:generator.evaluate to step 17 with its payload and effect if a command is intended."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis-3.md traceability row for step 17 lists only qry:generator.status and qry:generator.inspect, since step 17 has no command"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01
+- id: DEF-SCN-R3-896
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, synthesis/grammars/fauna/04-surface.md, synthesis/grammars/fauna/05-mammal-families.md]
+  description: "Surface binding (4) selects KeyPrefix('trunk.leg') with no pattern. Selector matching is element-wise (04-surface.md), and the fauna leg keys are trunk.leg_front and trunk.leg_hind, so the selector matches no part. The binding is a no-op and does not express the scenario's intent."
+  severity: low
+  subsystem: GRM
+  required_resolution: "Remove binding (4), or use a selector that matches the grammar's leg keys (trunk.leg_front and trunk.leg_hind) and state its purpose."
+  raised_by: review-r3-scn-01
+  status: resolved
+  resolution_evidence: "SCN-01-creature-synthesis.md surface plan: binding (4) KeyPrefix trunk.leg removed (it matched no fauna leg key); legs take no surface binding, output unchanged"
+  resolved_by: fix-r3-scn-01
+  reviewed_by: verify-r3-scn-01

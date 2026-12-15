@@ -1,0 +1,1164 @@
+{
+ "name": "WG-6698-e1",
+ "task": "WG-6698",
+ "description": "every cmd:/qry: of spec/editor and spec/raster",
+ "decision_tables": [
+  "cmd:bake.instance",
+  "cmd:bake.layer",
+  "cmd:bake.node",
+  "cmd:bake.raster_detach",
+  "cmd:brush.create_custom",
+  "cmd:brush.delete",
+  "cmd:brush.recolour",
+  "cmd:brush.set_active",
+  "cmd:cel.create",
+  "cmd:cel.delete",
+  "cmd:cel.link",
+  "cmd:cel.move",
+  "cmd:cel.set_properties",
+  "cmd:cel.unlink",
+  "cmd:clipboard.copy",
+  "cmd:clipboard.copy_merged",
+  "cmd:clipboard.cut",
+  "cmd:clipboard.import_system",
+  "cmd:clipboard.layer_from_selection",
+  "cmd:clipboard.new_sprite_from_selection",
+  "cmd:clipboard.paste",
+  "cmd:clipboard.paste_as_new_layer",
+  "cmd:clipboard.paste_as_new_sprite",
+  "cmd:color.reset",
+  "cmd:color.set_background",
+  "cmd:color.set_foreground",
+  "cmd:color.swap",
+  "cmd:conflict.bake",
+  "cmd:conflict.discard",
+  "cmd:conflict.keep",
+  "cmd:conflict.reanchor",
+  "cmd:conflict.reconcile",
+  "cmd:draw.fill",
+  "cmd:draw.gradient",
+  "cmd:draw.stroke",
+  "cmd:frame.create",
+  "cmd:frame.delete",
+  "cmd:frame.duplicate",
+  "cmd:frame.move",
+  "cmd:frame.play",
+  "cmd:frame.reverse",
+  "cmd:frame.seek",
+  "cmd:frame.set_duration",
+  "cmd:frame.set_user_data",
+  "cmd:frame.stop",
+  "cmd:grid.reset",
+  "cmd:grid.set",
+  "cmd:guide.clear",
+  "cmd:guide.create",
+  "cmd:guide.delete",
+  "cmd:guide.move",
+  "cmd:image.brightness_contrast",
+  "cmd:image.canvas_size",
+  "cmd:image.clear",
+  "cmd:image.color_curve",
+  "cmd:image.convert_mode",
+  "cmd:image.convolution",
+  "cmd:image.create_derived_layer",
+  "cmd:image.crop",
+  "cmd:image.despeckle",
+  "cmd:image.flatten",
+  "cmd:image.hue_saturation",
+  "cmd:image.invert",
+  "cmd:image.outline",
+  "cmd:image.quantize",
+  "cmd:image.replace_color",
+  "cmd:image.sprite_size",
+  "cmd:image.trim",
+  "cmd:layer.convert_background",
+  "cmd:layer.convert_to_tilemap",
+  "cmd:layer.create",
+  "cmd:layer.delete",
+  "cmd:layer.duplicate",
+  "cmd:layer.group",
+  "cmd:layer.merge_down",
+  "cmd:layer.move",
+  "cmd:layer.set_properties",
+  "cmd:layer.ungroup",
+  "cmd:mask.delete_saved",
+  "cmd:mask.deselect",
+  "cmd:mask.invert",
+  "cmd:mask.load",
+  "cmd:mask.magic_wand",
+  "cmd:mask.modify",
+  "cmd:mask.move",
+  "cmd:mask.reselect",
+  "cmd:mask.save",
+  "cmd:mask.select_all",
+  "cmd:mask.select_by_color",
+  "cmd:mask.select_ellipse",
+  "cmd:mask.select_lasso",
+  "cmd:mask.select_layer_content",
+  "cmd:mask.select_polygon",
+  "cmd:mask.select_rect",
+  "cmd:onion.set",
+  "cmd:override.entry_add",
+  "cmd:override.entry_remove",
+  "cmd:override.entry_set",
+  "cmd:override.layer_create",
+  "cmd:override.layer_delete",
+  "cmd:override.layer_rename",
+  "cmd:override.layer_set_enabled",
+  "cmd:override.pixel_paint",
+  "cmd:palette.add",
+  "cmd:palette.edit",
+  "cmd:palette.import",
+  "cmd:palette.library_create",
+  "cmd:palette.move",
+  "cmd:palette.remove",
+  "cmd:palette.resize",
+  "cmd:palette.sort",
+  "cmd:sheet.export",
+  "cmd:sheet.import",
+  "cmd:slice.create",
+  "cmd:slice.delete",
+  "cmd:slice.delete_key",
+  "cmd:slice.set_key",
+  "cmd:slice.set_properties",
+  "cmd:sprite.assign_profile",
+  "cmd:sprite.convert_profile",
+  "cmd:sprite.create",
+  "cmd:sprite.delete",
+  "cmd:sprite.duplicate",
+  "cmd:sprite.export_file",
+  "cmd:sprite.import",
+  "cmd:sprite.import_sequence",
+  "cmd:sprite.reopen_closed",
+  "cmd:sprite.resize_canvas",
+  "cmd:sprite.set_properties",
+  "cmd:sprite.transfer",
+  "cmd:tag.create",
+  "cmd:tag.delete",
+  "cmd:tag.set_properties",
+  "cmd:tilemap.create",
+  "cmd:tilemap.resize",
+  "cmd:tilemap.set_cells",
+  "cmd:tilemap.set_edit_mode",
+  "cmd:tileset.create",
+  "cmd:tileset.delete",
+  "cmd:tileset.remove_unused",
+  "cmd:tileset.set_properties",
+  "cmd:tileset.write_tile",
+  "cmd:tool.restore",
+  "cmd:tool.select",
+  "cmd:tool.set_settings",
+  "cmd:tool.set_symmetry",
+  "cmd:tool.set_tiled_mode",
+  "cmd:transform.apply",
+  "cmd:transform.flip",
+  "cmd:transform.move",
+  "cmd:transform.rotate_quarter",
+  "qry:bake.plan",
+  "qry:brush.get",
+  "qry:brush.list",
+  "qry:cel.get",
+  "qry:cel.list",
+  "qry:clipboard.get",
+  "qry:color.sample",
+  "qry:conflict.get",
+  "qry:conflict.list",
+  "qry:conflict.preview",
+  "qry:draw.preview",
+  "qry:frame.list",
+  "qry:frame.playback_at",
+  "qry:grid.get",
+  "qry:grid.snap",
+  "qry:guide.list",
+  "qry:layer.get",
+  "qry:layer.tree",
+  "qry:mask.get",
+  "qry:onion.get",
+  "qry:onion.plan",
+  "qry:override.dependencies",
+  "qry:override.effective_hash",
+  "qry:override.effective_trace",
+  "qry:override.layer_get",
+  "qry:override.layer_list",
+  "qry:palette.export",
+  "qry:palette.get",
+  "qry:palette.nearest",
+  "qry:palette.usage",
+  "qry:sheet.plan",
+  "qry:slice.list",
+  "qry:sprite.closed_documents",
+  "qry:sprite.encode",
+  "qry:sprite.info",
+  "qry:sprite.probe",
+  "qry:sprite.sequence",
+  "qry:sprite.validate",
+  "qry:tag.get",
+  "qry:tag.list",
+  "qry:tilemap.cells",
+  "qry:tilemap.get",
+  "qry:tileset.get",
+  "qry:tileset.list",
+  "qry:tileset.tile",
+  "qry:tool.list",
+  "qry:tool.state",
+  "qry:tool.tiled_mode",
+  "qry:transform.preview"
+ ],
+ "behaviour_fields": {
+  "cmd:bake.instance": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:bake.layer": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:bake.node": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:bake.raster_detach": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:brush.create_custom": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:brush.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:brush.recolour": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:brush.set_active": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:cel.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:cel.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:cel.link": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:cel.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:cel.set_properties": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:cel.unlink": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.copy": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.copy_merged": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.cut": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.import_system": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.layer_from_selection": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.new_sprite_from_selection": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.paste": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.paste_as_new_layer": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:clipboard.paste_as_new_sprite": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:color.reset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:color.set_background": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:color.set_foreground": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:color.swap": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:conflict.bake": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:conflict.discard": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:conflict.keep": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:conflict.reanchor": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:conflict.reconcile": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:draw.fill": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:draw.gradient": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:draw.stroke": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.duplicate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.play": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.reverse": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.seek": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.set_duration": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.set_user_data": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:frame.stop": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:grid.reset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:grid.set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:guide.clear": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:guide.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:guide.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:guide.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.brightness_contrast": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.canvas_size": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.clear": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.color_curve": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.convert_mode": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.convolution": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.create_derived_layer": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.crop": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.despeckle": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.flatten": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.hue_saturation": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.invert": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.outline": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.quantize": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.replace_color": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.sprite_size": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:image.trim": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.convert_background": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.convert_to_tilemap": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.duplicate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.group": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.merge_down": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.set_properties": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:layer.ungroup": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.delete_saved": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.deselect": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.invert": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.load": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.magic_wand": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.modify": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.reselect": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.save": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.select_all": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.select_by_color": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.select_ellipse": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.select_lasso": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.select_layer_content": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.select_polygon": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:mask.select_rect": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:onion.set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.entry_add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.entry_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.entry_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.layer_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.layer_delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.layer_rename": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.layer_set_enabled": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:override.pixel_paint": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.edit": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.import": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.library_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.resize": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:palette.sort": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sheet.export": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sheet.import": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:slice.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:slice.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:slice.delete_key": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:slice.set_key": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:slice.set_properties": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.assign_profile": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.convert_profile": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.duplicate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.export_file": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.import": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.import_sequence": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.reopen_closed": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.resize_canvas": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.set_properties": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:sprite.transfer": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tag.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tag.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tag.set_properties": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tilemap.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tilemap.resize": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tilemap.set_cells": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tilemap.set_edit_mode": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tileset.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tileset.delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tileset.remove_unused": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tileset.set_properties": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tileset.write_tile": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tool.restore": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tool.select": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tool.set_settings": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tool.set_symmetry": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:tool.set_tiled_mode": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:transform.apply": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:transform.flip": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:transform.move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:transform.rotate_quarter": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:bake.plan": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:brush.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:brush.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:cel.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:cel.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:clipboard.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:color.sample": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:conflict.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:conflict.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:conflict.preview": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:draw.preview": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:frame.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:frame.playback_at": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:grid.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:grid.snap": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:guide.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:layer.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:layer.tree": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:mask.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:onion.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:onion.plan": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:override.dependencies": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:override.effective_hash": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:override.effective_trace": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:override.layer_get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:override.layer_list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:palette.export": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:palette.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:palette.nearest": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:palette.usage": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sheet.plan": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:slice.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sprite.closed_documents": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sprite.encode": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sprite.info": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sprite.probe": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sprite.sequence": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:sprite.validate": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tag.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tag.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tilemap.cells": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tilemap.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tileset.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tileset.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tileset.tile": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tool.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tool.state": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:tool.tiled_mode": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:transform.preview": [
+   "Gating",
+   "Limits"
+  ]
+ },
+ "text_tables": [],
+ "blocks": [],
+ "generators": {},
+ "kernel_images": []
+}

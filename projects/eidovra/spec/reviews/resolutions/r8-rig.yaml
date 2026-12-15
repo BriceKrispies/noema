@@ -1,0 +1,24 @@
+# Round-8 convergence outcomes for area RIG, recorded by conv-r8-rig. Changes are in spec/rigging/ only.
+# Section A (validator errors in RIG files): none, the validator reports 0 errors for --area RIG before and after.
+# Section C (R11 rulings naming RIG): none.
+# Section B: the three open RIG items of routing r8-rig.txt.
+# Confirmation pass by confirm-r8-rig: DEF-RIG-R7-325 reopened; DEF-RIG-R7-326 and DEF-RIG-R7-330 confirmed.
+
+- id: DEF-RIG-R7-325
+  status: open
+  resolution_evidence: "spec/rigging/retarget-locomotion.md: section 2.1 now names one rotation rule retarget_rotation(q, delta) = normalize(q x delta) (Hamilton product, operand order q then delta, normalize of data-structures.md section 0, no canon on the product), with delta = rest_delta(s) = M2 (canon of normalize). The translation rule is unchanged. retarget_pose returns Result<Pose, RigError> after E1 of the source pose. AC-RIG-051.5 names the compared bit-level results (f64 bit patterns of the four rotation components and three translation components of the destination Pose entry of map_bone(s) against the retargeted key of ANI clip.retarget) and uses retarget_rotation on both sides. AC-RIG-050.3 already uses canon as M2 does. The ANI side (retarget-onion-playback.md section 1.1, renormalized to within 1e-12) is owned by ANI and stays open as DEF-ANI-R7-810, routed to ANI in r8-ani; it is not duplicated here."
+  confirm_note: "Reopened by confirm-r8-rig. The ANI side now states the same rotation formula (retarget-onion-playback.md section 1.1 and AC-ANI-049.2 use normalize(q x delta)), but the two sides still compute different bits. retarget-locomotion.md section 2.1 runs E1 of transform-fk.md section 5 on the source pose first, and E1 divides every in-band rotation by its norm. So RIG computes normalize(normalize(r_s) x delta), while ANI computes normalize(q x delta) on the stored key. ANI accepts a key whose quaternion norm lies within 1e-12 of 1 and does not divide it. Any key whose norm is not exactly 1 then gives different f64 bits, so AC-RIG-051.5 (exact, random source poses) and AC-ANI-049.2 (exact, same source rotation) cannot both hold. Required: state one rule for the source rotation in retarget-locomotion.md section 2.1 and in retarget-onion-playback.md section 1.1 (either retarget_pose uses the stored r_s after the E1 band check only, with no division, or both sides apply the same normalisation to q before the product), and say which normalisation AC-RIG-051.5 and AC-ANI-049.2 test."
+  resolved_by: conv-r8-rig
+  reviewed_by: ""
+
+- id: DEF-RIG-R7-326
+  status: resolved
+  resolution_evidence: "spec/rigging/data-structures.md section 0 (Reductions): removes the claim that every RIG reduction has at most 64 terms and the 'fixed terms' exemption; every variable-count reduction is fixed_tree_reduce(items, op) with tree ReductionTree::new(items.len()) (performance/parallelism.md section 2, ADR-1075 signature), and lists each RIG reduction with its term count (m <= 4, kept <= 4, k <= 16, bones <= RIG_MAX_BONES, V). spec/rigging/skinning.md section 3 (sum over m terms, tree ReductionTree::new(m)), section 4.1 step 3 (kept sum, tree ReductionTree::new(k), k <= 4), section 5 (raw(bone) sum, tree ReductionTree::new(k), k <= 16). spec/rigging/generation.md section 2.3 (mean and covariance over V, tree ReductionTree::new(V)) and section 3.1 (extremum over bones, tree ReductionTree::new(|bones|)). No deviation from contracts section 10.5 is recorded, so no ADR is needed."
+  resolved_by: conv-r8-rig
+  reviewed_by: confirm-r8-rig
+
+- id: DEF-RIG-R7-330
+  status: resolved
+  resolution_evidence: "spec/rigging/transform-fk.md section 5 step E1: a Pose::ik key absent from skeleton.ik_chains is err:ik.chain_not_found with details chain (the smallest absent key in ascending Id<IkChain> order); the bone check runs first. New criterion AC-RIG-011.4 (REQ-RIG-011) with its method in TEST-RIG-005 (tests.md, Verifies now lists AC-RIG-011.4). spec/rigging/commands.md: cmd:pose.retarget Errors now list err:pose.bone_not_found and err:ik.chain_not_found (source pose validated by E1 against the source skeleton, retarget-locomotion.md section 2.1); cmd:rig.set_bind_pose states that the bind pose is checked by V12 and bind_ik only, not by E1. qry:rig.evaluate, qry:pose.limit_status, qry:skin.deform and qry:pose.locomotion already list err:ik.chain_not_found and cmd:pose.set_ik_target already lists it; the err:ik.chain_not_found row of commands.md section 6 cites transform-fk.md section 5 E1."
+  resolved_by: conv-r8-rig
+  reviewed_by: confirm-r8-rig

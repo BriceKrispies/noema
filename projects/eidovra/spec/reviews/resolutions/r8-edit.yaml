@@ -1,0 +1,75 @@
+- id: DEF-EDIT-R7-309
+  status: open
+  confirm_note: >-
+    Reopened by confirm-r8-edit. The mechanism, rules and error set are now stated in bake.md section 6.2 and ADR-0520, but the call
+    form contradicts ASE's definition. bake.md section 6.2 (and the ASE-3 row of editor/non-destructive/_interfaces.md, and ADR-0520)
+    give sprite_add_raster_layer(project, sprite, name) and sprite_write_cel(project, sprite, layer, frame, origin, P) with no
+    replica parameter, although alloc_authored needs the replica of the envelope. editor/pixel-editor/structure/pure-functions.md
+    sections 3 and 4 (which state that they resolve DEF-ASE-R7-870) define both functions with a replica parameter. The resolution
+    text saying ASE's definition remains open is therefore stale. Align the call forms in bake.md 6.2, the ASE-3 row and ADR-0520 with
+    the ASE signatures. Also state in bake.md 6.2 why err:layer.not_found and err:cel.wrong_layer_kind cannot occur (the new layer
+    exists and is an image layer), since the complete-set claim of the Errors line depends on it.
+  resolution_evidence: >-
+    Mechanism stated once and cited to the rules that apply. editor/non-destructive/bake.md section 6.2 now carries a
+    "Mechanism, rules and error set" block: the rule (architecture/crate-graph.md section 3 permits eidovra-edit to depend
+    on eidovra-pixel-editor; transition.md section 2.2 forbids handler-to-handler calls; ADR-0101 forbids nesting; ADR-0106
+    concerns effect order only), the validations applied inside sprite_add_raster_layer and sprite_write_cel (the checks of
+    cmd:layer.create and cmd:cel.create), the checks the bake establishes beforehand, the id allocation with alloc_authored
+    and the undo entry. bake.md section 6 Errors for cmd:bake.raster_detach now lists the complete set: the gates
+    (err:validate.project_not_open, err:project.not_found, err:document.not_found), err:override.target_not_found,
+    err:override.frame_out_of_range, err:bake.destructive_not_confirmed, err:bake.parked_entries, err:bake.hash_mismatch,
+    err:bake.limit_exceeded, err:override.output_unavailable, err:sprite.not_found, err:layer.invalid_name,
+    err:layer.limit_exceeded, err:cel.invalid_position, err:cel.invalid_size, err:cel.limit_exceeded,
+    err:sprite.pixel_budget_exceeded and err:validate.id_exhausted. Missing reviewer item (verify-r7-edit): err:validate.id_exhausted
+    is added to the Errors lines of cmd:bake.node, cmd:bake.instance, cmd:bake.layer, cmd:bake.raster_detach and
+    cmd:conflict.bake (editor/non-destructive/conflicts-commands.md section 2 preamble), and bake.md section 8 opens with a
+    paragraph that every bake may return the gate codes and err:validate.id_exhausted (reconciliation.md section 1) and has a
+    table row for it, which states the ASE mapping (returned unchanged from alloc_authored, no ASE code of its own).
+    editor/non-destructive/_interfaces.md DATA row (NodeTransform) no longer calls a bake a transaction (ADR-0520); the ASE-3
+    row names transition.md section 2.2 and crate-graph section 3 as the basis of the call. ASE's definition of the two functions
+    remains open under DEF-ASE-R7-870 and the error mapping under DEF-ASE-R8-510; ARCH's statement of the permitted call form
+    is raised as DEF-ARCH-R8-510.
+  resolved_by: conv-r8-edit
+  reviewed_by: ""
+- id: DEF-ASE-R8-510
+  documents: [editor/pixel-editor/_interfaces.md, editor/non-destructive/bake.md, decisions/ADR-0520.md]
+  description: >-
+    bake.md section 6 (cmd:bake.raster_detach) now relies on the exact error set of the two ASE pure functions
+    sprite_add_raster_layer and sprite_write_cel: err:sprite.not_found, err:layer.invalid_name, err:layer.limit_exceeded,
+    err:cel.invalid_position, err:cel.invalid_size, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded, returned unchanged,
+    and err:validate.id_exhausted, returned unchanged from alloc_authored (DATA identity.md section 4.1). ASE has not yet
+    defined either function (DEF-ASE-R7-870), and its interface does not state this set, nor that an allocation failure is the
+    DATA code rather than an ASE code.
+  severity: medium
+  subsystem: ASE
+  required_resolution: >-
+    When ASE defines sprite_add_raster_layer and sprite_write_cel (DEF-ASE-R7-870), state in their definitions the error set
+    listed in editor/non-destructive/bake.md section 6, Errors line of cmd:bake.raster_detach, minus the EDIT gates, and say which
+    checks of cmd:layer.create and cmd:cel.create each function applies. State that err:validate.id_exhausted is returned
+    unchanged from alloc_authored. Do not add an ASE code for id exhaustion.
+  raised_by: conv-r8-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R8-510
+  documents: [architecture/transition.md, architecture/crate-graph.md, editor/non-destructive/bake.md, decisions/ADR-0520.md]
+  description: >-
+    transition.md section 2.2 says handlers never call other top-level handlers, and section 4.2 and ADR-0101 forbid nested
+    transactions. It does not say whether a handler may call pure state functions exported by another owner's crate.
+    cmd:bake.raster_detach (ADR-0520) calls ASE's sprite_add_raster_layer and sprite_write_cel inside its own transition. The
+    crate graph permits the edge (eidovra-edit depends on eidovra-pixel-editor, crate-graph section 3), but the transition rules do not
+    name this permitted call form, so the basis of the detach's single-transition mechanism is only implied.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add to transition.md section 2.2 the rule: a handler may call pure state functions exported by an owner crate that its own crate
+    may depend on (crate-graph section 3). Such a function returns no Command and no Effect, opens no transaction, has its errors
+    returned unchanged, and runs inside the caller's single transition, so the caller's command has one undo entry. Cite ADR-0520.
+    Add an acceptance criterion and a TEST in ARCH showing that a handler-to-handler call is still rejected while this call form
+    is allowed.
+  raised_by: conv-r8-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

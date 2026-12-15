@@ -1,0 +1,115 @@
+# Round-2 integration resolutions, area DS and UI components (integrator label integ-r2-ds).
+# Scope: spec/frontend/design-system/ and spec/frontend/components/ only.
+
+- id: DEF-DS-R1-208
+  status: open
+  confirm_note: "DS side is now single (color.md section 5, tokens.md section 10), but the contradiction is still in the spec: focus-and-keyboard.md section 7 (line 104) still defines a 2-point outline, and colour-blind.md section 2 (lines 25-26) still gives a black and white focus pair. Close after DEF-UI-R2-882 and DEF-UI-R2-883 are resolved."
+  resolution_evidence: "One focus indicator, stated as a single token set in color.md section 5: colour ThemeColors::focus_ring (equal to accent, color.md section 2.1), width Strokes::focus_w = 1.0 pt, inner edge 1 pt outside the visual rectangle so the outer edge is 2 pt outside (tokens.md section 10). color.md section 5 now states that no second contrasting line and no black or white focus colour exists in either theme. tokens.md section 10 cites that token set. The contrast of the ring is unchanged (AC-DS-013.1, values in color.md section 4.2). Ring visibility on modal controls is removed as a rule (color.md section 5). The conflicting text in frontend/application-shell/focus-and-keyboard.md section 7 and frontend/accessibility/colour-blind.md section 2 is not an edit this area can make; it is requested as DEF-UI-R2-882 and DEF-UI-R2-883, with the request already stated in design-system/_interfaces.md Requested changes items 3 and 4 and ADR-0959 item 4."
+  resolved_by: integ-r2-ds
+  reviewed_by: ""
+- id: DEF-DS-R1-209
+  status: open
+  confirm_note: "tokens.md section 6.1, AC-DS-005.4 and TEST-DS-032 are in place, but application-shell/types.md section 4 still holds SPLITTER_HIT 6.0, TOOLTIP_MAX_WIDTH 320, FLOAT_MIN 200 x 160 and the other literals, and docking.md section 8 (line 263 and line 396) still uses 360 x 280. The required resolution (the shell citing the DS values) is not applied. Close after DEF-UI-R2-880 and DEF-UI-R2-881 are resolved."
+  resolution_evidence: "The DS values are authoritative and the table of tokens.md section 6.1 names the ThemeTokens field for each shell constant. Changed in tokens.md: PanelMetrics gained tooltip_max_w = 280 (section 1 struct, section 6 table row 'Tooltip maximum width'); section 6.1 TOOLTIP_MAX_WIDTH row now names PanelMetrics::tooltip_max_w. TEST-DS-032 (tokens.md section 13 and the TEST-DS-032 heading) and AC-DS-005.4 now state the comparison explicitly: each section 6.1 row with a DS value is compared with its ThemeTokens field in all four (ThemeId, DensityMode) pairs, and a literal shell value fails. The shell-side edits (application-shell/types.md section 4, application-shell/docking.md section 8) cannot be made in this area; they are requested as DEF-UI-R2-880 (shell constants) and DEF-UI-R2-881 (floating default 360 x 280 to 280 x 320), which the UI owner must resolve."
+  resolved_by: integ-r2-ds
+  reviewed_by: ""
+- id: DEF-DS-R1-211
+  status: open
+  confirm_note: "The DS decision is recorded (ADR-0959 item 3, tokens.md section 9, REQ-DS-009), but reduced-motion.md section 2 (lines 40-42) still lists the tooltip fade of 100 ms, the panel slide of 150 ms and the gizmo hover of 80 ms that the decision removes. Close after DEF-UI-R2-884 is resolved."
+  resolution_evidence: "Decision recorded as ADR-0959 item 3 and tokens.md section 9: chrome has no transitions; Style::animation_time = 0.0; the only motion is the spinner (spinner_period_ms = 1000), the indeterminate bar (4-frame cycle), and the viewport view easings Motion::view_zoom_ease_ms = 120 and Motion::view_fit_ease_ms = 200, which reduced motion sets to 0. REQ-DS-009 and AC-DS-009.1 and AC-DS-009.2 are consistent with that decision (no change needed). chrome.md section 3 tooltip row reworded to 'appears and hides in one frame, with no fade'. The reduced-motion.md section 2 durations (tooltip fade 100 ms, panel slide 150 ms, gizmo hover 80 ms) are superseded by ADR-0959 item 3; their removal is a change to frontend/accessibility/reduced-motion.md and is requested as DEF-UI-R2-884."
+  resolved_by: integ-r2-ds
+  reviewed_by: ""
+- id: DEF-DS-R1-229
+  status: open
+  confirm_note: "The DS rule is single and stated identically in color.md section 5 and tokens.md section 10, with AC-DS-013.3 and TEST-DS-034 for the click case. But focus-and-keyboard.md section 7 line 174 still says the ring is always shown on modal controls, so the two documents still disagree. Close after DEF-UI-R2-882 is resolved."
+  resolution_evidence: "One visibility rule, stated identically in color.md section 5 and tokens.md section 10: the ring is shown exactly when UiTransient::keyboard_modality is set, a pointer press clears the modality and hides the ring, and no control class (modal controls included) shows the ring without keyboard modality. color.md section 5 now contains the sentence on modal dialogs. AC-DS-013.3 (color.md section 7, REQ-DS-013) tests that a click clears the ring, and TEST-DS-034 verifies it. The contrary modal-control rule in frontend/application-shell/focus-and-keyboard.md (its section 7, which says the ring is also always shown on modal controls) is requested as DEF-UI-R2-882."
+  resolved_by: integ-r2-ds
+  reviewed_by: ""
+- id: DEF-DS-R1-231
+  status: open
+  confirm_note: "The pin is incomplete. tokens.md section 3.1 gives upstream tags and archive sizes, and the manifest location and AC-DS-002.3 size check are present, but section 3.1 still contains no SHA-256 for the four .ttf files or for OFL.txt. The required pin (hashes in section 3.1) is not present, and the resolution itself says so. Reopen until the hashes are pinned in section 3.1 or the owner records that the manifest is the pin."
+  resolution_evidence: "tokens.md section 3.1 now pins both upstream releases by tag and archive, checked on the GitHub releases API: Inter v4.0 (published 2023-11-20, asset Inter-4.0.zip, 27885132 bytes) and JetBrains Mono v2.304 (published 2023-01-14, asset JetBrainsMono-2.304.zip, 5622857 bytes). The API publishes no digest for either archive, so the per-file SHA-256 values and the OFL.txt SHA-256 are recorded in eidovra-ui/assets/fonts/MANIFEST.toml at vendoring, not in the spec. AC-DS-002.2 (tokens.md section 11) now requires the manifest to record the release tag, archive name and archive byte size per file. AC-DS-002.3 (1,258,291 bytes) already measures the bundle size; no change. design-system/_interfaces.md Contract issue 3 states the vendoring step as the only point where the hashes can be computed. The SHA-256 values themselves are not present in the specification: this is the open part of the pin, stated here rather than hidden."
+  resolved_by: integ-r2-ds
+  reviewed_by: ""
+- id: DEF-UI-R1-212
+  status: resolved
+  reviewed_by: confirm-r2-ds
+  resolution_evidence: "The role names were verified on docs.rs for accesskit 0.25.2 (enum.Role.html, the version egui 0.38.0 pins): all 23 role names used by the components (Button, CheckBox, RadioButton, RadioGroup, ComboBox, ListBox, ListBoxOption, TextInput, SpinButton, Slider, ColorWell, Group, Image, Cell, Tree, TreeItem, Table, ColumnHeader, Row, TabList, Tab, TabPanel, Splitter) are variants of that enum. egui-mapping.md section 8.1 (new) records the variant table with the component section that uses each role. components/_interfaces.md Contract issue 1 now permits no closest-role mapping; a role outside the table is a deficiency against the component document. components/controls.md AC-UI-219.1 now cites egui-mapping.md section 8.1 instead of design-system/_interfaces.md, which was the wrong file."
+  resolved_by: integ-r2-ds
+- id: DEF-UI-R2-880
+  documents: ["frontend/application-shell/types.md", "frontend/design-system/tokens.md"]
+  description: "The shell constants of application-shell/types.md section 4 hold literal values that differ from the DS token values of tokens.md section 6.1: SPLITTER_HIT 6.0 (DS splitter_hit_w 8.0), TOOLTIP_MAX_WIDTH 320 (DS PanelMetrics::tooltip_max_w 280), MIN_PANEL_W 180 (side_min_w 160), MIN_PANEL_H 120 (bottom_min_h 96), FLOAT_MIN_W x H 200 x 160 (floating_min 160 x 120), FLOAT_TITLE_H 24 (panel_title_h 22 Compact, 26 Standard), TAB_STRIP_H 26 (tab_strip_h 24), CONTEXT_BAR_H 32 (toolbar_h 28 Compact, 32 Standard), MENU_BAR_H 24 (menu_bar_h 24 Compact, 26 Standard), STATUS_BAR_H 22 (status_bar_h 22 Compact, 24 Standard). DRAG_START_POINTS and DOUBLE_CLICK_MS move to components/index.md section 6.2. The MIN_WORKSPACE sum must be at least 960 x 600."
+  severity: high
+  subsystem: UI
+  required_resolution: "Replace each listed literal with a read of the named ThemeTokens field (tokens.md section 6.1 and AC-DS-005.4 / TEST-DS-032 check the reads in all four density and theme pairs). Change the values in application-shell/types.md section 4 to match the tokens; do not change the tokens."
+  raised_by: integ-r2-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-881
+  documents: ["frontend/application-shell/docking.md", "frontend/design-system/tokens.md"]
+  description: "docking.md section 8 gives the default floating panel size as 360 x 280; tokens.md section 6 gives PanelMetrics::floating_default_w x floating_default_h = 280 x 320."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Change the floating default in docking.md section 8 to read PanelMetrics::floating_default_w and floating_default_h (280 x 320), citing tokens.md section 6."
+  raised_by: integ-r2-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-882
+  documents: ["frontend/application-shell/focus-and-keyboard.md", "frontend/design-system/color.md", "frontend/design-system/tokens.md"]
+  description: "focus-and-keyboard.md section 7 defines a 2-point focus outline, and line 174 says the ring is also always shown on modal controls. ADR-0959 item 4 and color.md section 5 define one 1 pt focus_ring outline (inner edge 1 pt outside the control, outer edge 2 pt outside), shown exactly when keyboard modality is set, with no modal exception."
+  severity: high
+  subsystem: UI
+  required_resolution: "Replace the focus ring definition of focus-and-keyboard.md section 7 with a citation of color.md section 5 and tokens.md section 10 (single focus token set); delete the always-shown rule for modal controls at line 174 so that the ring follows keyboard modality only."
+  raised_by: integ-r2-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-883
+  documents: ["frontend/accessibility/colour-blind.md", "frontend/design-system/color.md"]
+  description: "colour-blind.md section 2 gives the focus ring an outer line in black and an inner line in white and names blue as the focus ring accent. ADR-0959 item 4 and color.md section 5 make the focus ring the single focus_ring token (equal to accent) with no black or white pair."
+  severity: high
+  subsystem: UI
+  required_resolution: "Remove the black and white focus pair from colour-blind.md section 2 and cite color.md section 5 (focus_ring token). If the colour-blind review finds that the accent ring fails for some deficiency type, raise that as a new DS deficiency; the DS contrast check AC-DS-013.1 is the only ratio check."
+  raised_by: integ-r2-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-884
+  documents: ["frontend/accessibility/reduced-motion.md", "frontend/design-system/tokens.md"]
+  description: "reduced-motion.md section 2 lists a tooltip fade of 100 ms, a panel show and hide slide of 150 ms and a gizmo hover emphasis of 80 ms. ADR-0959 item 3 and tokens.md section 9 remove all chrome transitions; the only transitions are the viewport zoom ease (120 ms) and fit ease (200 ms), read from Motion::view_zoom_ease_ms and Motion::view_fit_ease_ms."
+  severity: high
+  subsystem: UI
+  required_resolution: "Delete the tooltip fade, panel slide and gizmo hover durations from reduced-motion.md section 2 and keep the zoom and fit easings as the Motion fields, set to 0 under reduced motion (tokens.md section 9, AC-DS-009.2). Make the accessibility acceptance criteria that test those durations match."
+  raised_by: integ-r2-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-885
+  documents: ["frontend/accessibility/ui-scaling.md", "frontend/design-system/tokens.md", "frontend/design-system/egui-mapping.md"]
+  description: "ui-scaling.md must agree with ADR-0958 and ADR-0959: icons are not multiplied by the UI scale (the scale changes slots only, icon masks are drawn at k = round_half_even(clamp(pixels_per_point, 1.0, 4.0)) device pixels per mask pixel), and the touch hit minimum is 32 pt at every UI scale (tokens.md section 5.2, egui-mapping.md section 5)."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Align ui-scaling.md with ADR-0958 and ADR-0959 and cite tokens.md section 5.2 and icons.md for the icon rule; change no DS value."
+  raised_by: integ-r2-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-978
+  documents: ["frontend/components/index.md", "frontend/application-shell/types.md"]
+  description: "Rulings-r1 R8 names the UI shell (application-shell/types.md) as the keeper of type:CommandRef, and components reference it. components/index.md section 6 defines type:CommandRef again (line 80) with the same identifier, a second definition of one identifier across areas. The rule is not applied."
+  severity: high
+  subsystem: UI
+  required_resolution: "Delete the type:CommandRef definition at components/index.md section 6 (line 80 onward) and reference the shell's definition in application-shell/types.md section 4 (line 245). Keep type:Dispatch, which is owned by components, unchanged."
+  raised_by: confirm-r2-ds
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

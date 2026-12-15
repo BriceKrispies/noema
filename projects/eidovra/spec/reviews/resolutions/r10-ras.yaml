@@ -1,0 +1,10 @@
+- id: DEF-RAS-R7-202
+  status: resolved
+  resolution_evidence: "raster/dithering.md AC-RAS-041.4 restated with tiles at the PIXEL_COORD_MIN and PIXEL_COORD_MAX rows, each stored tile holding a pixel with alpha >= 128, plus a second case (alpha 1..127) whose expected count is 0 and a rule that the stored-tile count equals the number of non-empty output tiles; AC-RAS-042.3 restated by reference"
+  resolved_by: conv-r10-ras
+  reviewed_by: confirm-r10-ras
+- id: DEF-RAS-R9-585
+  status: resolved
+  resolution_evidence: "raster/scaling-rotation.md type:RotSpriteConfig declares MAX_SOURCE_SIDE = budgets::ROTSPRITE_MAX_SIDE; section 15 states the one definition is eidovra-base::budgets (ADR-1086)"
+  resolved_by: conv-r10-ras
+  reviewed_by: confirm-r10-ras

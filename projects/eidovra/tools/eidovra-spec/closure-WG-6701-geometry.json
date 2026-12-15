@@ -1,0 +1,131 @@
+{
+ "name": "WG-6701-geometry",
+ "task": "WG-6701",
+ "description": "Closure of spec/geometry: the 13 commands, 6 queries, numeric blocks and the generator.",
+ "decision_tables": [
+  "cmd:geometry.shape_set",
+  "cmd:geometry.bake_shape",
+  "cmd:geometry.vertex_move",
+  "cmd:geometry.triangles_add",
+  "cmd:geometry.remove_triangles",
+  "cmd:geometry.set_class",
+  "cmd:geometry.extrude_triangles",
+  "cmd:geometry.subdivide",
+  "cmd:geometry.assign_parts",
+  "cmd:geometry.set_corner_uv",
+  "cmd:geometry.set_surface",
+  "cmd:geometry.submit_job",
+  "cmd:geometry.triangulate",
+  "qry:geometry.check_mesh",
+  "qry:geometry.bounds",
+  "qry:geometry.ray_cast",
+  "qry:geometry.closest_point",
+  "qry:geometry.point_in_polygon",
+  "qry:geometry.surface_metric"
+ ],
+ "behaviour_fields": {
+  "cmd:geometry.shape_set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.bake_shape": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.vertex_move": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.triangles_add": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.remove_triangles": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.set_class": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.extrude_triangles": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.subdivide": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.assign_parts": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.set_corner_uv": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.set_surface": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.submit_job": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:geometry.triangulate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:geometry.check_mesh": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:geometry.bounds": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:geometry.ray_cast": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:geometry.closest_point": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:geometry.point_in_polygon": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:geometry.surface_metric": [
+   "Gating",
+   "Limits"
+  ]
+ },
+ "text_tables": [],
+ "blocks": [
+  "geo.access",
+  "planar.signed_area",
+  "mesh3.signed_volume",
+  "subdivision.counts",
+  "subdivision.midpoint",
+  "tube.frame_step",
+  "gen.GeometrySubdivide"
+ ],
+ "generators": {
+  "cmd:geometry.subdivide": "gen.GeometrySubdivide"
+ },
+ "kernel_images": []
+}

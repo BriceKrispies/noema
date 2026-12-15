@@ -1,0 +1,85 @@
+# Round-8 convergence resolutions, area UI, label conv-r8-ui-workspaces.
+# Scope: frontend/workspaces/ and frontend/mockups/ only.
+# Validator (python tools/specval.py --check --area UI): the 20 AC/INV "named by no TEST" errors in
+#   workspaces files were closed with new TEST entries (ids 674, 675-679, 683, 684-686, 693, 703, 713,
+#   724, 733, 735, 755, 756, 764, 773). The one remaining UI error is in frontend/application-shell/
+#   focus-and-keyboard.md (undefined ADR-0024), outside this write scope; raised as DEF-UI-R8-735.
+# R11 rulings naming UI, checked against this area's files:
+#   R11.1 gesture state in UiState.interaction: pixel-edit.md section 4 already states it (default Idle, never persisted).
+#   R11.2 no local highlight sets: workspace documents read selection through qry:selection.get (index.md section 6 and
+#         section 7); no workspace keeps a selection of its own. Nothing to change.
+#   R11.3 editorial ADR fixes: ADR-0960 and ADR-0966 panel ids and ADR-0967 write list (including the three commands)
+#         already match panel-registry.md. Those records are outside this write scope; nothing to change here.
+- id: DEF-UI-R5-722
+  documents:
+  - frontend/mockups/pixel-edit.svg
+  - frontend/mockups/procedural-synthesis.svg
+  - frontend/mockups/asset-variations.svg
+  - frontend/mockups/geometry-editing.svg
+  - frontend/mockups/skeletal-rigging.svg
+  - frontend/mockups/animation.svg
+  - frontend/mockups/physics-experimentation.svg
+  - frontend/mockups/material-palette.svg
+  - frontend/mockups/scene-composition.svg
+  - frontend/mockups/art-direction.svg
+  - frontend/mockups/export-compilation.svg
+  - frontend/mockups/mcp-activity.svg
+  description: |
+    The twelve SVG mockups were drawn without the Document group strip and their dock tab strips did not match the
+    rectangle tables of the workspace documents.
+  severity: medium
+  subsystem: UI
+  required_resolution: |
+    Redraw each SVG at 1920 x 1080 from the rectangles of its workspace document section 2 (with the Document group
+    strip and tab labels equal to the groups of preset(id)), then remove the exception sentence of mockups/index.md
+    section 1a.
+  raised_by: conv-r5-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    Redrawn at 1920 x 1080 from the section 2 rectangle tables of the twelve workspace documents, which already use the
+    reference metric set (menu bar 24, tool-options bar 32 at y 24 to 56, status bar 24 at y 1056 to 1080, tool strip 40
+    wide, work area 1880 x 1000 at y 56; types.md section 9.1a). The routing's Compact figures (bars 28 and 22, work
+    area 1880 x 1006 at y 52) were NOT applied: no table in frontend/workspaces/ uses them, and they contradict
+    types.md section 9.1a. frontend/mockups/index.md section 1a contains no exception sentence, so none was removed.
+    Changed, all twelve files: frontend/mockups/<name>.svg. Each DOC group is drawn with its 24-point strip and its
+    viewport body at y 80; each dock group is drawn as its table rectangle with a 24-point tab strip whose tabs are the
+    panel-registry titles of the preset(id) group, in tree order. mcp-activity.svg draws the registry titles
+    "Agent sessions | MCP operations" and "Agent-generated changes". pixel-edit.svg: callouts 1, 3, 4, 5 and 8 moved to
+    their regions (1 on the menu bar, 3 on the tool-options bar, 4 on the palettes strip, 5 on the layer tabs, 8 on the
+    properties strip), and a zero-size stray rectangle removed. frontend/mockups/index.md section 3.2 callout 8 now places
+    the Log tab in the lower right group (it was described as the next tab of the generator group, which the preset does
+    not define).
+  resolved_by: conv-r8-ui-workspaces
+  reviewed_by: confirm-r8-ui-workspaces
+- id: DEF-UI-R7-600
+  documents: "spec/frontend/workspaces/pixel-edit.md AC-UI-669.1; spec/frontend/mockups/index.md section 3.1"
+  description: |
+    Reopened by verify-r7-ui-workspaces: AC-UI-669.1 still allowed 23 or 24 buttons with a tilemap layer.
+  severity: high
+  subsystem: UI
+  required_resolution: |
+    One button count for the pixel-edit tool strip in every place that states it.
+  raised_by: final-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    frontend/workspaces/pixel-edit.md AC-UI-669.1 now reads "shows all its 23 buttons in every state (Tile draw is
+    disabled, not removed, on a layer that is not a tilemap)". This matches section 3 (23 entries), REQ-UI-661, AC-UI-661.1
+    and mockups/index.md section 3.1 callout 2. The 24-count is removed from the workspace documents.
+  resolved_by: conv-r8-ui-workspaces
+  reviewed_by: confirm-r8-ui-workspaces
+- id: DEF-UI-R8-735
+  documents: [frontend/application-shell/focus-and-keyboard.md]
+  description: |
+    focus-and-keyboard.md line 156 refers to ADR-0024, which is not defined in spec/decisions/. The validator reports
+    "reference to undefined ADR-0024". The reference is outside the workspace and mockup files, so the owner of
+    frontend/application-shell/ has to correct it.
+  severity: medium
+  subsystem: UI
+  required_resolution: |
+    Replace the reference with the decision that the rule cites (an existing ADR in the range of the shell, 0950 to 0999,
+    or the principal range 0001 to 0099), or create the missing record. Then the validator reports zero errors for UI.
+  raised_by: conv-r8-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,11 @@
+- id: DEF-PERF-R7-480
+  status: open
+  resolution_evidence: "Every whole-run criterion now states its verdict as the median of three run sets (ADR-1080): AC-PERF-015.1, 015.2 (budgets-interactive.md), AC-PERF-018.3, 019.1, 020.3, 021.1, 022.3, 029.1, 029.3 (budgets-scale.md) gained verdict clauses; AC-PERF-020.3 (n = 5, p95 = maximum) added to the n < 20 list in performance/measurement.md section 2.1."
+  resolved_by: conv-r10-perf
+  reviewed_by: ""
+  confirm_note: "Still open: AC-PERF-022.4 (budgets-scale.md, validate.asset and world-transform traversal, over n = 30 runs each) and AC-PERF-022.5 (budgets-scale.md, effective tree composition, over n = 30 runs) are whole-run criteria under ADR-1080 (one run = one validation or composition) and state no verdict clause. Each must state the verdict as the median of three run sets of its n = 30 runs, as the other whole-run criteria do. The nine criteria listed in the R9 reopening and the n = 5 / n = 10 maximum rule are otherwise consistent with measurement.md section 2.1."
+- id: DEF-PERF-R8-390
+  status: resolved
+  resolution_evidence: "performance/techniques-incremental.md section 4, paragraph after the Geometry table: the counted total of WL-GEO-CHK is stated as the per-phase sum 11 517 960 (2 093 058 + 3 x 1 048 576 + 6 279 174 + 0), and 2 093 058 is attributed to the triangle pass only; consistent with performance/workloads.md section 3 and the table of ADR-1085."
+  resolved_by: conv-r10-perf
+  reviewed_by: confirm-r10-perf

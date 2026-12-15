@@ -1,0 +1,44 @@
+- id: DEF-AUTO-R5-601
+  status: resolved
+  resolution_evidence: |-
+    automation/cli.md section 4.5: new rows `autosave probe <path>...` (cmd:autosave.probe; host-only, so the cli actor is refused with err:permission.denied and exit 6 before any store is opened; were the command run, err:autosave.probe_too_many exits 2 and err:store.location_invalid exits 4) and `autosave recover <path>` (cmd:autosave.recover; err:autosave.not_recoverable exits 2; the synchronous project codes exit 2; err:store.locked and the other err:store.* codes exit 4). The recover row states that a fresh CLI process has an empty RecoveryList, so in version 1 the run exits 2 with err:autosave.not_recoverable; the defect is raised as DEF-PER-R6-540. The autosave run row cites MCP security.md M-16 instead of M-6. automation/headless.md: the autosave table lists four forms (run, probe, recover, flush), REQ-AUTO-016 statement names probe, and AC-AUTO-016.1 covers probe (exit 6) and recover (exit 2, store bytes unchanged).
+  resolved_by: conv-r6-mcp
+  reviewed_by: confirm-r6-mcp
+- id: DEF-MCP-R5-602
+  status: resolved
+  resolution_evidence: |-
+    The file named in the deficiency, mcp/tools.md, does not exist; the MCP capability and trust tables are mcp/security.md section 2 and mcp/tool-generation.md section 8. mcp/security.md section 2.1: new rule M-15 (cmd:autosave.recover, tool autosave_recover: write.autosave and write.project) and new rule M-16 (cmd:autosave.probe and cmd:autosave.run: host.clock, host-only, overriding the default of M-1). mcp/security.md section 2.2: rows autosave_probe and autosave_run (Host trust only; omitted from tools/list for every agent session; an agent envelope naming them gets -32602), autosave_recover (trust class Agent or Human holding both grants; no default profile holds write.project), and the query autosave_recoverable (read.autosave under M-9). mcp/tool-generation.md section 8: autosave.probe and autosave.run added to the host-only commands with host.clock.
+  resolved_by: conv-r6-mcp
+  reviewed_by: confirm-r6-mcp
+- id: DEF-AUTO-R5-630
+  status: resolved
+  resolution_evidence: |-
+    automation/_interfaces.md, the SEC row for ConnectionKind::SdkRun, restated: security/capabilities.md section 4 and section 3.1 remove SdkRun (DEF-SEC-R4-602); the in-process SDK client runs as actor sdk with the Human base rights minus every host.* capability and has no connection and no ConnectionKind value; a remote SDK client is an agent session under ADR-0817 decision 1 (mcp/agent-sessions.md section 4). The row no longer asks SEC a question.
+  resolved_by: conv-r6-mcp
+  reviewed_by: confirm-r6-mcp
+- id: DEF-PER-R6-540
+  documents:
+  - persistence/autosave-recovery.md
+  - automation/cli.md
+  description: 'persistence/autosave-recovery.md section 4.2 lists the CLI forms `eidovra-headless autosave probe <path>...` and `eidovra autosave recover <path>` as Surfaces of cmd:autosave.probe and cmd:autosave.recover. cmd:autosave.probe is Host trust only (host.clock; section 8 of the same file), and the cli actor holds no host.* capability (rulings R7.4). The recovery list is session state (section 4.1) that only a probe fills, so a fresh CLI process always has an empty list and cmd:autosave.recover can only answer err:autosave.not_recoverable there. The CLI recover surface is therefore unreachable in version 1, and the spec does not say so.'
+  severity: medium
+  subsystem: PER
+  required_resolution: 'PER decides, and states in persistence/autosave-recovery.md section 4.2 and section 8, one of two outcomes: (a) the CLI can recover, which needs a probe the cli actor may run (a capability other than host.clock for cmd:autosave.probe, with the MCP rule M-16 of mcp/security.md updated to match) or a probe run inside the recover command; or (b) the CLI recover surface is removed, and automation/cli.md section 4.5 and automation/headless.md drop the recover row. The probe Surfaces entry of the CLI is corrected either way, because it names a host-only command as a CLI form.'
+  raised_by: conv-r6-mcp
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R6-541
+  documents:
+  - decisions/ADR-0803.md
+  - mcp/agent-sessions.md
+  description: 'ADR-0803 has status accepted, and its Decision still makes every document-targeting envelope of a session Transaction[branch.checkout(document, session branch), command]. Rulings R4.2 withdrew that checkout composition for agents (mcp/agent-sessions.md section 5.1 and its header, mcp/generic-tools.md section 1, mcp/tool-generation.md envelope construction, and mcp/worked-session.md), and no session sends branch.checkout. The accepted ADR therefore records a decision the specification no longer has.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Record ADR-0803 as superseded in part by rulings R4.2 in its status and a superseding note, in the form identifiers.md section 4 requires for an ADR (Status, Context, Decision, Consequences), or amend its Decision to the actor-bound branch rule of mcp/agent-sessions.md section 5.1. The ADR is in decisions/, which this area does not write.'
+  raised_by: conv-r6-mcp
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

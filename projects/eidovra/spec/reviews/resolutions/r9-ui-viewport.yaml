@@ -1,0 +1,22 @@
+# Round-9 convergence resolutions for area UI, viewport / interactions / accessibility (conv-r9-ui-viewport).
+#
+# Work list: reviews/routing/r9-ui-viewport.txt. Item A: `python tools/specval.py --check --area UI` reports 0 errors
+# before and after this round, and the full check reports no error located in frontend/viewport, frontend/interactions
+# or frontend/accessibility. Item D: nothing to fix. Item C (R12.1, R12.2): every AC and INV of these directories is
+# named by a TEST Verifies field, so no TEST was added. R11.1 and R11.2 remain satisfied in these directories.
+#
+# DEF-UI-R6-633 (B): not recorded as resolved. Its viewport side is correct: viewport/state.md section 3.7 places the
+# ease in UiState.viewports (ViewportState.ease, type:ViewEase), and no UiTransient gesture wording remains in
+# viewport/, interactions/ or accessibility/ (the remaining mentions are supersession notes, viewport/_interfaces.md
+# and interactions/state-machines.md section 1.3). The defect also names frontend/components/index.md, controls.md and
+# numeric-and-curves.md, which are outside this author's write set and still place gesture state in UiTransient. That
+# part is already open as DEF-UI-R7-942 and routed to the UI shell owner (reviews/routing/r9-ui-shell.txt). No duplicate
+# is raised, so this file records no status for DEF-UI-R6-633.
+#
+# DEF-UI-R8-706 (B): resolved. The application-shell row is outside this author's write set; it was already corrected
+# when this round verified the documents (see the evidence below).
+- id: DEF-UI-R8-706
+  status: resolved
+  resolution_evidence: "frontend/viewport/commands.md, the viewport command table, names cmd:render.request_preview with the payload fields document, target, source, art, shadows and mode, which match the Payload of cmd:render.request_preview in rendering/commands.md. frontend/application-shell/menus-animation-physics-scene.md, row ui:menu.scene.render, names cmd:render.request_preview with the same payload fields (this file belongs to the UI shell owner; this author did not edit it, and verified the correction in place). No occurrence of cmd:render.preview remains in frontend/viewport/ or in that menus file. The two SCN-01 references to cmd:render.preview are outside UI and are carried by the scenario owner's round-9 routing."
+  resolved_by: conv-r9-ui-viewport
+  reviewed_by: confirm-r9-ui-viewport

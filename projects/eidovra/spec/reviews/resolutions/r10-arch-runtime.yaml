@@ -1,0 +1,40 @@
+- id: DEF-ARCH-R9-301
+  status: resolved
+  resolution_evidence: "architecture/tests.md TEST-ARCH-120 Method now states 68 fixtures (56 rule fixtures and the 12 named fixtures of archlint.md section 4.1, naming ARCH-LINT-019/host-answered-* and ARCH-LINT-022/cross-area-emitter-*); the directory comparison of the following test names the 12 named fixture directories."
+  resolved_by: conv-r10-arch-runtime
+  reviewed_by: confirm-r10-arch-runtime
+- id: DEF-ARCH-R9-300
+  status: resolved
+  resolution_evidence: "architecture/index.md line 13 now states the 47 workspace members, equal to the 47 names of crate-graph.md section 2 and its criterion."
+  resolved_by: conv-r10-arch-runtime
+  reviewed_by: confirm-r10-arch-runtime
+- id: DEF-ARCH-R8-633
+  status: resolved
+  resolution_evidence: "architecture/domain-events.md section 7.2 lists the six PER Owned events with their DetailValue payloads; the location field of evt:project.open_failed now reads 'the canonical text of the StoreLocation, as in persistence/_interfaces.md Owned events' and no longer cites rule E2 of commands.md. architecture/commands.md lists only the namespace payload names (DocumentCommand(document.*), owner PER) and mirrors no PER variant list, so Activate and Revert need no mirror."
+  resolved_by: conv-r10-arch-runtime
+  reviewed_by: confirm-r10-arch-runtime
+- id: DEF-ARCH-R8-600
+  status: open
+  resolution_evidence: "architecture/runtime.md section 2.1 rows O1 to O6 define the off-frame turn (one Runtime moved to a turn thread, single writer of R1 kept); new row O7 states that this turn is the only mechanism and that the 'headless runtime path' of mcp/hosting.md section 1.1 and the 'headless host or a job' sentence of mcp/generic-tools.md section 2 name it, with no second runtime and no job (O6). MCP side raised as DEF-MCP-R10-315."
+  resolved_by: conv-r10-arch-runtime
+  reviewed_by: ""
+  confirm_note: "Reopened: the ARCH mechanism is defined (runtime.md section 2.1, O1 to O7), and mcp/hosting.md section 1.1 now cites it. But mcp/generic-tools.md section 2 (description sentence, line 53) still reads 'is routed to the headless host or to a job', which contradicts runtime.md O6 (no job) and O7 (the off-frame turn is the only mechanism); its criterion alone was changed. O7 gives the phrase a reading the sentence does not state. DEF-MCP-R10-315 is still open. Fix: change the generic-tools.md section 2 sentence to cite runtime.md section 2.1 and drop 'or to a job', then close DEF-MCP-R10-315."
+- id: DEF-ASE-R9-436
+  status: resolved
+  resolution_evidence: "decisions/README.md already has the row for ADR-1158 (line 612) with the required text and link; no change by this area."
+  resolved_by: conv-r10-arch-runtime
+  reviewed_by: confirm-r10-arch-runtime
+- id: DEF-MCP-R10-315
+  documents: [mcp/hosting.md, mcp/generic-tools.md, architecture/runtime.md]
+  description: hosting.md section 1.1 (native row) submits a transaction of 101 to 4096 sub-commands to a 'headless runtime path', and generic-tools.md section 2 (txn_execute description sentence and its criterion) says 'the headless host or a job'. architecture/runtime.md section 2.1 (rows O1 to O7) defines the one mechanism, an off-frame turn of the single native Runtime on a turn thread, which is not a job and not a second runtime.
+  severity: medium
+  subsystem: MCP
+  required_resolution: In hosting.md section 1.1 replace the native-row text with a citation of runtime.md section 2.1 (the off-frame turn), and change the fixed sentence of generic-tools.md section 2 and its criterion (trace records an off-frame turn per runtime.md O2, zero applications in the frame loop) to the same mechanism; remove 'or to a job'.
+  raised_by: conv-r10-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R9-615
+  status: open
+  confirm_note: "not handled"

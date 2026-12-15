@@ -1,0 +1,1065 @@
+- id: DEF-PLAT-R1-101
+  documents:
+  - platforms/browser-host.md
+  - platforms/native-host.md
+  - platforms/capability-matrix.md
+  - platforms/errors.md
+  - platforms/index.md
+  description: browser-host.md section 3.1 row "none" (both GPU backends fail) says the application opens and shows a canonical-CPU-only mode in which the viewport displays canonical output. The whole interface
+    is drawn by egui through eframe into the canvas (browser-host.md sections 2.1 and 2.2, ADR-0968), and every frame needs the GPU surface that section 2.2 selects. No CPU presentation path for the canvas
+    is specified. capability-matrix.md CAP-PLAT-GPU and errors.md err:platform.gpu_unavailable also say Fallback to canonical CPU output. native-host.md section 3 instead returns err:platform.gpu_unavailable
+    and shows no window, and index.md section 13 says start-up failures never produce a partial window or canvas. The same condition has two behaviours, and the browser behaviour cannot draw the interface.
+  severity: critical
+  subsystem: PLAT
+  required_resolution: 'Choose one behaviour for "no GPU adapter" on both hosts. Either the browser refuses to start with err:platform.gpu_unavailable before any canvas is created, or a named non-GPU presentation
+    path exists with its eframe backend, its limits and its acceptance criterion. Update browser-host.md section 3.1, native-host.md section 3, capability-matrix.md CAP-PLAT-GPU, errors.md and index.md
+    section 13 together. Confirm r1: ADR-0909 refuses start on both hosts, so the interactive application cannot run without a GPU adapter. contracts.md section 13 says a missing GPU capability falls back
+    to canonical CPU output and that no feature is removed, and the contracts.md header requires an ADR that records any change to contracts.md. ADR-0909 records no such change and only logs Contract issue
+    C-PLAT-07, so the PLAT documents still conflict with contracts.md section 13. Either an accepted ADR must amend contracts.md section 13 and be cited by the PLAT documents, or the resolution must stop
+    removing the interactive feature.'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'Ruling R5.2 accepted: presentation needs one GPU adapter; a software adapter (WARP through DX12, llvmpipe or lavapipe through GL or Vulkan) is accepted and is requested with force_fallback_adapter
+    when no hardware adapter exists. New ADR-0917 records the change to contracts section 13 and keeps ADR-0909 (refusal at start with err:platform.gpu_unavailable before any window or canvas on both hosts).
+    Changed: native-host.md section 3 (backend bullets), browser-host.md section 3 (adapter paragraph), capability-matrix.md CAP-PLAT-GPU and CAP-PLAT-GPU-LINEAR rows and section 3.1, errors.md gpu_unavailable
+    row, types.md CapabilityReport.gpu_adapter and GpuAdapterKind, index.md section 14. The browser cannot draw without a WebGPU or WebGL2 adapter, and the native and browser hosts now give the same answer.'
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-102
+  documents:
+  - platforms/technology-baseline.md
+  - platforms/index.md
+  - platforms/conformance.md
+  - platforms/requirements.md
+  - platforms/_interfaces.md
+  description: 'SHA-256 is the export file digest: conformance.md section 6 and AC-PLAT-002.2 compare SHA-256 of every produced file, and index.md section 9 names "SHA-256 (export)" as a published algorithm
+    in use. _interfaces.md (Consumes, EXP row) asks PLAT for "the PLAT pins for zlib and SHA-256". technology-baseline.md section 2.2 has no SHA-256 crate row, and section 2.2 states that crates not in
+    the table are forbidden. ADR-0006 provides only BLAKE3. The pinned digest that EXP, TEST-PLAT-017 and the export manifests depend on does not exist.'
+  severity: high
+  subsystem: PLAT
+  required_resolution: Add an exact-pinned SHA-256 crate row to technology-baseline.md section 2.2 with its rust_version and verified facts from its docs.rs page, add it to the table of section 2.2 consumers,
+    request its crate-graph section 4 row from ARCH, and add it to the pin conformance test TEST-PLAT-001.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'platforms/technology-baseline.md section 2.2: sha2 =0.11.0 row (rust_version 1.85, published 2026-03-25, deps digest ^0.11) added; ADR-0914 pins it; table of consumers and crate-graph
+    request in _interfaces.md C-PLAT-02; TEST-PLAT-001 scope in conformance.md section 7 covers the pin table.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-103
+  documents:
+  - platforms/technology-baseline.md
+  - decisions/ADR-0901.md
+  - decisions/ADR-0900.md
+  description: technology-baseline.md section 3.2 says "egui 0.38.0 is the version the egui_dock documentation links to (section 3.3)", but section 3.3 contains no statement about egui. No source records
+    the egui requirement of egui_dock 0.23.0 itself. ADR-0900 and ADR-0901 pin egui_dock =0.23.0 beside egui =0.38.0. If egui_dock 0.23.0 requires a different egui major, the workspace links two egui versions
+    and eidovra-ui cannot hold one egui Context. The pin is therefore unverified and its cited support is missing.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Record egui_dock 0.23.0 egui requirement from its crates.io metadata or Cargo.toml in technology-baseline.md section 3.3, correct the cross-reference in section 3.2, and add to TEST-PLAT-001
+    a check that every egui-family crate resolves to one version in Cargo.lock.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: technology-baseline.md section 3.3 now records the crates.io dependency metadata of egui_dock 0.23.0 (normal dependency egui ^0.38, eframe dev-only, MIT) and section 3.2 cross-reference
+    corrected to that fact. Single egui version rule stated in section 3.3.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-104
+  documents:
+  - platforms/native-host.md
+  - platforms/requirements.md
+  - frontend/application-shell/window-and-chrome.md
+  - decisions/ADR-0992.md
+  description: native-host.md section 2.1 gives the minimum window as 640 x 480 logical points, section 11 repeats 640 x 480, and AC-PLAT-003.1 says the size is "never below 640 x 480". frontend/application-shell/window-and-chrome.md
+    section 2.1 says the host sets a minimum inner size of MIN_WORKSPACE_W x MIN_WORKSPACE_H (1024 x 640 points) before the first frame, and ADR-0992 uses 1024 x 640 as the minimum. A native window can
+    be made smaller than the smallest layout the shell defines, so the collapse rules of ADR-0992 never apply to the smallest real window.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Set the native minimum inner size by reference to the UI constant (1024 x 640 points, or the value the owner confirms), state the same minimum for the browser canvas behaviour, and
+    correct native-host.md sections 2.1 and 11 and AC-PLAT-003.1.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: native-host.md section 2.1 and section 11 minimum 1024 x 640 logical points referencing ADR-0992 UI constants; requirements.md AC-PLAT-003.1 restated; browser-host.md section 2.1
+    states the collapse rule for smaller browser sizes.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-105
+  documents:
+  - platforms/native-host.md
+  - platforms/requirements.md
+  - platforms/browser-host.md
+  - decisions/ADR-0984.md
+  - frontend/application-shell/window-and-chrome.md
+  description: native-host.md section 2.1 and AC-PLAT-003.1 give the window title as "<document name> — Eidovra" with a "•" prefix when dirty. ADR-0984 decision (1) and window-and-chrome.md section 2.1
+    give "Eidovra — <project name>", with " •" appended when dirty, "Eidovra" with no project, and "Untitled" for an unnamed project. ADR-0984 decision (4) requires the browser document.title to equal the
+    same string, and window-and-chrome.md section 2.1 says PLAT updates document.title. browser-host.md does not mention document.title at all.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Adopt the ADR-0984 title string in native-host.md section 2.1 and AC-PLAT-003.1, including the no-project and Untitled cases, and add document.title to browser-host.md section 2.1
+    using the same computed string.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: native-host.md section 2.1 and requirements.md AC-PLAT-003.1 adopt the ADR-0984 title strings, including no project and Untitled cases; browser-host.md section 2.1 sets document.title
+    to the same computed string; requirements AC-PLAT-003.1 covers both.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-106
+  documents:
+  - platforms/native-host.md
+  - platforms/technology-baseline.md
+  - platforms/_interfaces.md
+  - decisions/ADR-0905.md
+  description: 'native-host.md section 4.3 names pen pressure source 2 on Windows as "eidovra-platform-native pen adapter reading pressure from the pointer API (Consumes ARCH: a crate row for the Windows
+    API binding)" and source 1 on macOS as "adapter reading the pen pressure from the AppKit event (Consumes ARCH: a crate row for the AppKit binding)". Neither the API (for example Windows pointer messages
+    or Windows Ink, NSEvent pressure), nor a crate, nor a version appears in technology-baseline.md section 2.2. _interfaces.md C-PLAT-02 states "Their names are not chosen here". ADR-0905 marks the Windows
+    and macOS sources Available, so the capability report depends on a binding nobody has chosen, and section 2.3 forbids any crate not pinned.'
+  severity: high
+  subsystem: PLAT
+  required_resolution: For Windows and macOS, name the OS API and the binding crate, pin both in technology-baseline.md section 2.2 with verified facts, specify which pressure field maps to PressureSource
+    and which event starts and ends a sample, and request the crate-graph rows. Until then mark those sources as not implemented rather than Available.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'ADR-0910 (new) supersedes the ADR-0905 source table: Windows source is winit Touch.force; macOS and Linux have no source; platform pen bindings deferred. native-host.md section 4.3
+    rewritten; types.md PressureSource PlatformAdapter reserved; TEST-PLAT-006 release check in conformance.md section 7.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-107
+  documents:
+  - platforms/native-host.md
+  - platforms/capability-matrix.md
+  - platforms/requirements.md
+  description: native-host.md section 8 says native notifications use "notify-rust-class behaviour" and that "the crate choice is a Consumes ARCH row". No notification crate is pinned in technology-baseline.md
+    section 2.2, and no OS notification API (Windows toast, macOS UserNotifications, Linux desktop notifications over D-Bus) or its verified facts are recorded. CAP-PLAT-NOTIFY and AC-PLAT-027.1 depend
+    on how denial is detected, which is therefore undefined.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Name the notification crate or API per OS, pin it with verified facts, state how each OS reports denial so that err:platform.notification_denied is raised, and add the row.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'native-host.md section 8 and errors.md notification_denied row: version 1 has no native notification crate, all notifications are in-app; a Native route returns err:platform.notification_denied
+    with the in-app text shown. capability-matrix.md CAP-PLAT-NOTIFY and types.md NotificationRoute updated; AC-PLAT-027.1 restated.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-108
+  documents:
+  - decisions/ADR-0908.md
+  - platforms/browser-host.md
+  - platforms/types.md
+  description: 'ADR-0908 says the worker entry "calls one exported function worker_main(port_id)", with port_id given as a number. browser-host.md section 2.3 gives the signature as worker_main(port: MessagePort)
+    and says worker.js calls it. Section 7.3 says messages are posted with postMessage and transferred ArrayBuffers, which implies messages on the Worker object and on the worker global scope. No MessagePort
+    is created, identified or passed in section 7.1, and types.md section 7 WorkerMessage has no port identifier. The transport between the pool and each worker is therefore defined in two incompatible
+    ways.'
+  severity: high
+  subsystem: PLAT
+  required_resolution: Choose one transport. If postMessage on the Worker object is used, remove MessagePort from browser-host.md section 2.3 and ADR-0908 is the reference signature; if MessageChannel is
+    used, specify who creates the channel, the type of port_id, and the handshake order. Make ADR-0908, browser-host.md sections 2.3 and 7.1 and types.md section 7 say the same thing.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'ADR-0912 (new) supersedes ADR-0908: transport is postMessage on the Worker object and worker global scope only; worker_main() takes no arguments. browser-host.md sections 2.3 and
+    7.3 and types.md section 7 aligned; no MessagePort anywhere.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-109
+  documents:
+  - platforms/browser-host.md
+  - platforms/index.md
+  - platforms/requirements.md
+  - platforms/capability-matrix.md
+  description: browser-host.md section 4.1 says eidovra-app-web tracks allocations through the allocator wrapper of eidovra-platform-web against a 3 GiB budget (AC-PLAT-007.1 and CAP-PLAT-MEMORY). Section
+    7.1 starts one worker per job-pool slot, each instantiating the same wasm module with its own linear memory, and section 7.2 gives each worker a cache of up to 256 MiB. Neither the workers nor their
+    caches are counted against the 3 GiB budget. With the worker count of section 7.1 (up to 4) the page can hold five module instances and up to 1 GiB of cache, and no total ceiling or per-instance budget
+    is defined, so the refusal of AC-PLAT-007.2 does not bound browser memory.
+  severity: high
+  subsystem: PLAT
+  required_resolution: State a budget per instance and a total across the main instance, every worker instance and the worker caches. Say which allocations count toward it, what a worker does when its budget
+    is refused, and add a criterion that exercises the total.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'ADR-0915 (new) budgets: main instance 3 GiB, each worker 1 GiB including its cache, total 7 GiB. browser-host.md sections 4.1 and 4.4 and 7.2; capability-matrix.md CAP-PLAT-MEMORY;
+    requirements.md AC-PLAT-007.1 and AC-PLAT-007.3; TEST-PLAT-018 covers a worker refusal.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-110
+  documents:
+  - platforms/browser-host.md
+  - platforms/build-packaging.md
+  - platforms/capability-matrix.md
+  - platforms/errors.md
+  - architecture/contracts.md
+  description: browser-host.md section 4.1 says a global allocator wrapper returns err:platform.memory_exhausted before the memory grows, and section 4.2 says a failed allocation returns that error with
+    sizes. build-packaging.md section 2.1 sets panic = "abort" for wasm, and contracts.md section 16 forbids panics. A Rust GlobalAlloc::alloc signals failure with a null pointer and has no way to return
+    a typed error, and standard collections abort through handle_alloc_error when growth fails. Nothing in the spec says which growing operations use fallible reservation (for example Vec::try_reserve against
+    a budget) so that a refusal can become an EffectResult. The stated refusal mechanism cannot be implemented as written.
+  severity: high
+  subsystem: PLAT
+  required_resolution: 'Specify the mechanism: a budget helper that each growing boundary and core-sized allocation calls before allocating (with try_reserve or an explicit size check), the owners whose
+    allocations must go through it, the error propagation path to EffectFailure, and a test that drives one refusal end to end.'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: browser-host.md section 4.2 replaces the GlobalAlloc refusal with a budget helper budget::reserve plus Vec::try_reserve_exact at named boundary allocations; residual abort risk stated;
+    errors.md memory_exhausted row updated; TEST-PLAT-018 drives one refusal end to end.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-111
+  documents:
+  - platforms/capability-matrix.md
+  - platforms/errors.md
+  - platforms/browser-host.md
+  - platforms/requirements.md
+  - decisions/ADR-0908.md
+  - platforms/conformance.md
+  description: capability-matrix.md CAP-PLAT-THREADS says that when the browser pool fails to start, jobs fall back to "a single-thread pool run on the main thread" with Degraded throughput, and that "the
+    pool never blocks UI". errors.md err:platform.worker_failed says "Fallback to single-thread run is attempted before this error". browser-host.md section 7.4, ADR-0908 and AC-PLAT-014.3 instead say a
+    second failure returns err:platform.worker_failed with no fallback. conformance.md section 5 compares a single-thread fallback with the pool. A main-thread job run cannot keep the UI unblocked unless
+    its steps are sliced per frame, and no per-frame budget is specified.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Decide whether a single-thread fallback exists. If it does, specify its trigger, its per-frame step budget on the main thread and its acceptance criterion in browser-host.md section
+    7 and AC-PLAT-014. If not, remove it from CAP-PLAT-THREADS, errors.md and the conformance tolerance table.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'browser-host.md section 7.5 defines the main-thread fallback only when no worker is Ready: at most 4 job steps per frame, byte-equal output; section 7.4 keeps the single retry and
+    worker_failed with no fallback after it. capability-matrix.md CAP-PLAT-THREADS, errors.md worker_failed row, AC-PLAT-014.6 and TEST-PLAT-031 aligned.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-112
+  documents:
+  - platforms/technology-baseline.md
+  - decisions/ADR-0907.md
+  - platforms/conformance.md
+  description: technology-baseline.md section 1 rule 2 says a capability stated only by a search summary is recorded as not verified. Section 4.2 gives the WebGPU versions (Chrome and Edge 144, Firefox
+    141 on Windows, Firefox 145 on macOS, Safari 26) and says they were "read via search summary". ADR-0907 takes these versions as the browser support floor, and the browser minimums are the trigger for
+    err:platform.browser_unsupported and for the W-* host classes. The floor therefore rests on the kind of source the method excludes.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Verify each version from a primary source (vendor release notes or MDN compatibility data read directly, with the date read) and record it in technology-baseline.md section 4.2, or
+    mark the floor as not verified and make verification of each minimum a named conformance step before ADR-0907 is accepted.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'ADR-0913 (new) supersedes ADR-0907 with the versions read from the cited web.dev article (fetched 2026-12-07): Chrome and Edge 113, Firefox 141 Windows, Firefox 145 macOS ARM64 with
+    Tahoe 26, Safari 26 platforms; the 144 value is recorded as not verified. technology-baseline.md section 4.2 corrected with the source statements.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-113
+  documents:
+  - platforms/native-host.md
+  - platforms/boundary-adapters.md
+  - persistence/pack-format.md
+  - persistence/layouts.md
+  description: native-host.md section 5.1 saves by writing "<name>.eidovra-tmp, flush, rename", and boundary-adapters.md section 4 says a native save "writes a temporary file and renames it". std::fs::File::flush
+    does not force data to the disk. persistence/pack-format.md section 4 (table) requires MoveFileExW with MOVEFILE_WRITE_THROUGH on Windows and rename followed by fsync of the containing directory on
+    POSIX, and layouts.md section 1 requires fsync of each object before rename. After a crash the native save can leave a truncated or missing file, so the atomicity stated by PLAT does not hold.
+  severity: high
+  subsystem: PLAT
+  required_resolution: 'Replace "flush" with the sync operation the PER durability rule requires (sync_all on the temporary file, then the per-OS rename call, then a directory sync on POSIX), cite pack-format.md,
+    and add a failure-injection test or an inspection criterion that names the call. Confirm r1: native-host.md section 5.4 still calls std::fs::rename on Windows without MOVEFILE_WRITE_THROUGH, which pack-format.md
+    section 4 (Windows native row) requires, and no ADR records a deviation from that PER rule. The Windows crash claim (the old or the new file is intact) is therefore asserted rather than guaranteed.
+    Either use the MoveFileExW call with MOVEFILE_WRITE_THROUGH that pack-format names, with its binding crate pinned by ADR and a row in technology-baseline.md section 2.2, or have PER accept the weaker
+    Windows rule by ADR before PLAT states it.'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'ADR-0918 replaces the native save: sync_all on the temporary file (flush is never used), then MoveFileExW with MOVEFILE_REPLACE_EXISTING and MOVEFILE_WRITE_THROUGH on Windows through
+    the windows crate (technology-baseline.md section 2.2, =0.101.0; boundary crate eidovra-platform-native only, ADR-0120 row), or rename followed by a directory sync on POSIX. native-host.md section 5.4
+    rewritten to cite pack-format section 4 and layouts section 1; boundary-adapters.md section 4 updated; the export staging folder uses the same calls. Failure injection remains TEST-PLAT-038. The Windows
+    statement without write-through is withdrawn.'
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-114
+  documents:
+  - platforms/browser-host.md
+  - platforms/boundary-adapters.md
+  - platforms/technology-baseline.md
+  - persistence/layouts.md
+  - persistence/pack-format.md
+  description: browser-host.md section 5 says an object is "written to a temporary name, flushed with flush(), then renamed", and boundary-adapters.md section 4 says browser saves write the blob completely
+    before "close()". persistence/layouts.md section 3.3 and pack-format.md section 4 replace a pack with FileSystemHandle move() where the browser supports it and refuse compaction where it does not. technology-baseline.md
+    does not mention move() or its browser support, and no OPFS rename primitive is verified. The atomic write path for browser saves is therefore undefined for browsers without move().
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Name the primitive browser-host.md uses for atomic replacement (move() or a write-then-swap scheme), add its verified support to technology-baseline.md section 4.4, and state the
+    behaviour where it is absent, matching the PER refusal rule.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'browser-host.md section 5 names the replacement primitive: sync-handle flush then FileSystemHandle.move() where supported, otherwise PER rule layouts.md 3.3 with compaction refused;
+    technology-baseline.md section 4.4 records move() support as not verified; TEST-PLAT-021 records it per class.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-115
+  documents:
+  - platforms/browser-host.md
+  - platforms/requirements.md
+  - persistence/layouts.md
+  description: browser-host.md section 5 says navigator.storage.estimate() is read "before each save of more than 16 MiB". persistence/layouts.md section 3.2 says the adapter reads the estimate "before
+    each append batch". REQ-PLAT-025 and AC-PLAT-025.1 refer only to "a save". With the PLAT trigger, a save of 16 MiB or less writes with no quota check, while the PER adapter checks every batch. The two
+    specifications disagree on when the refusal of err:platform.storage_quota_exceeded happens.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Adopt the PER per-batch trigger, or state why PLAT needs a size threshold and make PER reference it. Name the trigger in AC-PLAT-025.1.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: browser-host.md section 5 quota check before each append batch (PER boundary, layouts.md 3.2) and before whole-file replacement; requirements.md AC-PLAT-025.1 names the batch trigger.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-116
+  documents:
+  - platforms/build-packaging.md
+  - platforms/native-host.md
+  - mcp/hosting.md
+  - decisions/ADR-0010.md
+  - platforms/browser-host.md
+  description: build-packaging.md section 1 lists the MCP host as "eidovra-mcp-host inside eidovra-app-native and eidovra-cli; not a separate binary". ADR-0010 says a browser session pairs with a separate
+    native Rust host process, and mcp/hosting.md sections 2 and 4 name that process eidovra-host, built from eidovra-mcp-host with the pairing server enabled. browser-host.md section 11.4 connects the browser
+    to that listener. No build product for eidovra-host exists in build-packaging.md section 1 or in the bundle rules, so the browser pairing path has no binary to build, distribute or check.
+  severity: high
+  subsystem: PLAT
+  required_resolution: 'Add eidovra-host to the build products table of build-packaging.md section 1 with its crate, target set, output and packaging rule, state whether eidovra-app-native and eidovra-cli
+    also serve pairing, and align native-host.md section 9.2. Confirm r1: build-packaging.md section 6 lists only the binary, desktop entry and icon set for the Linux tarball, but section 1 says eidovra-host
+    is packaged next to eidovra in the native bundle and native-host.md section 9.2 names it the pairing server. The Linux tarball therefore carries no eidovra-host, so browser pairing has no distributed
+    binary on one of the six native targets. Add eidovra-host, with its file name, to the Linux packaging rule.'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'build-packaging.md section 1: the headless row is crate eidovra-cli with output eidovra-headless (its only binary target, automation/cli.md section 1); the pairing row states that
+    eidovra-host is packaged next to eidovra and eidovra-headless and is the only pairing server; the MCP in-process row states that eidovra-app-native and eidovra-headless serve MCP without pairing (native-host.md
+    section 9.2). build-packaging.md section 6 now lists eidovra-host in the Linux tarball (with eidovra, eidovra-headless and build-manifest.json) and in the macOS bundle, and renames the headless executable
+    on Windows.'
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-117
+  documents:
+  - platforms/index.md
+  - platforms/browser-host.md
+  - mcp/hosting.md
+  - platforms/_interfaces.md
+  description: index.md section 4 says PLAT provides "the browser pairing origin rule", and _interfaces.md (Provides, MCP row) lists it as a PLAT contribution. browser-host.md section 11.4 says only that
+    the host refuses a token mismatch. mcp/hosting.md section 4 requires the WebSocket Origin to be on pairing.origins, and its default is empty, which "means no browser can pair". PLAT never states which
+    origin the shipped browser build is served from, how that origin enters the allowlist, or what the page shows when it is absent. As written, a release build served from any origin other than a development
+    localhost cannot pair, and the spec does not say so.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Name the origin or origins the shipped browser build is served from, the configuration path that puts them on pairing.origins, the message shown when pairing is refused for origin,
+    and a criterion. Otherwise remove the origin claim from index.md section 4 and _interfaces.md and leave it to MCP.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: browser-host.md section 11.4 states the refusal message and that the origin allowlist is MCP's rule (mcp/hosting.md section 4); index.md section 4 and _interfaces.md Provides/Consumes
+    no longer claim a PLAT origin rule; requirements AC-PLAT-015.1 verifies the accepted connection.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-118
+  documents:
+  - platforms/native-host.md
+  - platforms/requirements.md
+  - platforms/browser-host.md
+  - mcp/hosting.md
+  description: native-host.md section 9.2 says the pairing listener "binds 127.0.0.1 only". AC-PLAT-015.2 accepts 127.0.0.1 or ::1. browser-host.md section 11.4 connects to ws://localhost as well as ws://127.0.0.1.
+    AC-PLAT-015.1 verifies the WebSocket origin through "Performance resource timing entries", which do not record WebSocket connections, so the criterion cannot be measured as written. mcp/hosting.md section
+    4 uses 127.0.0.1 only.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Fix one bind address set and one browser hostname set across native-host.md, browser-host.md and AC-PLAT-015.2, and verify WebSocket connections from the host accepted-connection
+    log or the pairing record, not from resource timing.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'One bind set: 127.0.0.1 only for every listener (native-host section 9.2, browser-host section 11.4, mcp/hosting.md section 4); browser connects only to ws://127.0.0.1; AC-PLAT-015.1
+    and AC-PLAT-015.2 rewritten to verify from the host connection record.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-119
+  documents:
+  - platforms/capability-matrix.md
+  - frontend/accessibility/screen-readers.md
+  - frontend/accessibility/requirements.md
+  - frontend/viewport/_interfaces.md
+  - decisions/ADR-0979.md
+  description: UI requires a capability row CAP-PLAT-SCREEN-READER (screen-readers.md section 4.2, requirements.md line 64, viewport/_interfaces.md CI-UI-04) and ADR-0979 says the browser declares screen
+    reader support Degraded "in the capability matrix". capability-matrix.md section 3 has no screen reader row, and the native accessibility path (ADR-0980, AccessKit) is not in the matrix either. UI acceptance
+    criteria that read the capability report cannot be satisfied.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Add CAP-PLAT-SCREEN-READER with native (AccessKit through egui, per ADR-0980), browser (eframe web_screen_reader, Degraded) implementations and a handling; add the row to the CapabilityId
+    list checked by TEST-PLAT-028.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: capability-matrix.md section 3 adds CAP-PLAT-SCREEN-READER (AccessKit native per ADR-0980, eframe web_screen_reader Degraded per ADR-0979); section 3.1 headless state; TEST-PLAT-042
+    and AC-PLAT-022.3 cover the row IDs.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-120
+  documents:
+  - frontend/interactions/input-mapping.md
+  - platforms/native-host.md
+  - platforms/browser-host.md
+  - platforms/types.md
+  description: frontend/interactions/input-mapping.md section 4 maps pinch zoom to PinchInput from winit TouchpadMagnify on native, and to a wheel event with ctrlKey or Safari gesturechange in the browser.
+    native-host.md section 4.2 lists only CursorMoved, MouseInput, Touch and TouchpadPressure, and browser-host.md section 8.1 maps pointer events, wheel and contextmenu only. types.md section 5 has PointerKind
+    Trackpad but no event that produces it. The pinch input UI depends on has no PLAT source or type, and the Safari gesture path has no capability handling.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Add the TouchpadMagnify and gesturechange mappings and the input type they produce (a PinchInput or equivalent in types.md section 5) to native-host.md section 4.2 and browser-host.md
+    section 8.1, and give the absent Safari gesture a capability row handling.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: types.md section 5 adds PinchInput with a constructor (AC-PLAT-005.3); native-host.md section 4.2 maps winit touchpad magnify to PinchInput; browser-host.md sections 8.1 and 8.3 map
+    Safari gesturechange and wheel with ctrlKey; capability-matrix.md CAP-PLAT-PINCH with Fallback handling.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-121
+  documents:
+  - platforms/boundary-adapters.md
+  - platforms/capability-matrix.md
+  - platforms/types.md
+  - platforms/requirements.md
+  description: boundary-adapters.md section 5 says eidovra-cli returns err:platform.capability_unavailable (Refuse) for Clipboard, Notify and pointer effects, and types.md section 6 defines PlatformProfile::Headless.
+    capability-matrix.md has only native and browser columns, so no row states the headless state or handling. AC-PLAT-022.2 requires CapabilityReport.entries to hold every row once for every profile, which
+    the headless profile cannot satisfy from the matrix as written. The matrix rule that every row has all its cells filled is not met for headless.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Add a headless state and handling to each capability row (Unavailable with Refuse, or Fallback, with the reason), and state which refusal applies to each effect kind in the headless
+    composition.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: capability-matrix.md section 3.1 gives every row a headless state for PlatformProfile::Headless (Refuse with err:platform.capability_unavailable or timer_unavailable, or Available),
+    so AC-PLAT-022.2 holds for headless.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-122
+  documents:
+  - platforms/types.md
+  - decisions/ADR-0104.md
+  - platforms/requirements.md
+  description: types.md section 6 defines pub struct CapabilityId(pub &static str). types.md section 0 requires every type to be serde-serializable through the canonical encoding and JSON, and CapabilityReport
+    is exposed to MCP and to the Diagnostics panel. A &static str field cannot be deserialized, which is the reason ADR-0104 gives for replacing the same construct in ErrorCode with an owned validated string.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Make CapabilityId an owned validated SmolStr with the same validation rule as ErrorCode, or a closed enum with stable tags, and state the round-trip test.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: types.md section 6 CapabilityId is an owned validated SmolStr with the row-ID rule; AC-PLAT-022.3 and TEST-PLAT-042 require a JSON round trip for every row ID.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-123
+  documents:
+  - platforms/index.md
+  - platforms/capability-matrix.md
+  - platforms/browser-host.md
+  - platforms/types.md
+  description: index.md section 10 says a GPU entry returns to Pending on device-loss recreation ("a transition back to Pending never occurs except on device loss recreation ... where the GPU entries move
+    to Pending and then back"). capability-matrix.md section 2 says "Pending is only for the first frame after start". browser-host.md section 3.3 and 3.4 describe recreation without any Pending state.
+    Whether the Diagnostics panel shows Pending during recreation, and what happens to Degraded and Unavailable states, depends on which rule applies.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Choose one rule. If recreation uses Pending, change capability-matrix.md section 2 and state the Pending handling per GPU row. If not, remove the sentence from index.md section 10.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'index.md section 10 and capability-matrix.md section 2: Pending only before the first frame; device loss moves CAP-PLAT-CONTEXT to Degraded with Fallback and back to Available; browser-host.md
+    sections 3.3 and 3.4 state the recovery and the terminal Failed state.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-124
+  documents:
+  - architecture/contracts.md
+  - architecture/effects-jobs.md
+  - platforms/boundary-adapters.md
+  - platforms/browser-host.md
+  - platforms/native-host.md
+  - platforms/capability-matrix.md
+  description: The Effect enum (contracts.md section 5, effects-jobs.md section 1) has no variant for the window title, fullscreen, maximise, restore or canvas resize. native-host.md section 2.1 changes
+    the title, browser-host.md section 9.3 calls requestFullscreen, and CAP-PLAT-FULLSCREEN falls back to maximising the window. boundary-adapters.md section 3 lists no adapter trait for these operations.
+    The runtime therefore has no effect through which these operations run, and INV-PLAT-004 (each effect produces at most one platform call per adapter) cannot be applied to them.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: 'Name the owner and the effect path for each window operation: either add a PLAT window adapter with a request type and output, or state that these calls are performed by the host
+    from a UI-owned view model without an effect, and say which effect or command starts them.'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'native-host.md section 13 (new): window title, fullscreen, maximize and inner size are egui ViewportCommand values emitted each frame by eidovra-ui from the view model, executed
+    by the host; no Effect variant; _interfaces.md UI Consumes lists the emission.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-125
+  documents:
+  - platforms/types.md
+  - architecture/contracts.md
+  - platforms/requirements.md
+  description: types.md section 5 says PointerSample.pos is "finite", but PointerSample::new clamps and rejects only the pressure. contracts.md section 10.4 requires NaN and infinity to be rejected at every
+    boundary. AC-PLAT-005.2 covers pressure only. A NaN coordinate is therefore accepted by the constructor and would reach the UI as a sample.
+  severity: low
+  subsystem: PLAT
+  required_resolution: State the rule for non-finite positions (reject the sample with a Log record, and say whether the constructor returns Option or Result), and add it to AC-PLAT-005.2.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'types.md section 5: PointerSample::new returns Option and returns None for a non-finite position; native-host.md section 4.2 drops and logs; AC-PLAT-005.2 restated with the position
+    rule.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-126
+  documents:
+  - platforms/native-host.md
+  - frontend/interactions/input-mapping.md
+  - decisions/ADR-0956.md
+  description: native-host.md section 11 says pointer samples queued per frame are capped at 4096, with the oldest dropped and the count reported in Diagnostics. Pointer samples are the inputs of stroke
+    commands, so dropping them changes the stroke the user drew. The spec does not say whether a drop is recorded in the command log, whether the stroke is split or closed, or whether a drop is a domain
+    fact. A replayed log therefore cannot tell whether a drop occurred.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Either represent a drop in the command stream (for example a gap marker that the stroke commands carry) or show by a stated bound that the limit cannot be reached at the frame rate
+    and sample rate of the supported hosts, and add a test for the limit.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'native-host.md section 12 (new): at a 1 kHz sample rate the 4096 limit is reached only after about 4 s of stall; an overflow logs one Effect::Log and ends the active stroke with
+    a stroke-end command at the last delivered sample, so replay reproduces it; REQ-PLAT-032 and AC-PLAT-032.1 and TEST-PLAT-036 added.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-127
+  documents:
+  - platforms/requirements.md
+  - platforms/types.md
+  - platforms/errors.md
+  description: AC-PLAT-009.2 says "an open result or a save request larger than 512 MiB is refused with err:platform.file_too_large before any dialog opens or any byte is read". The size of a file the user
+    picks is known only after the dialog returns, so the open case cannot be refused before the dialog opens. types.md section 2 defines FilePickOutput::Opened with bytes at most 512 MiB but does not say
+    how the size is checked before the read.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Split the criterion. A save is refused before the dialog opens. An open is refused after the pick and before any byte is read, using file metadata, and the criterion names that metadata
+    call.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'types.md section 2 and native-host section 5.1 and browser-host section 6: save size checked before the dialog; open size read from metadata (File.size, std metadata) after the pick
+    and before any byte is read; AC-PLAT-009.2 split into the two cases.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-128
+  documents:
+  - platforms/requirements.md
+  - platforms/types.md
+  description: AC-PLAT-030.1 requires that the canonical and JSON encodings of FileRef, FilePickOutput, PointerSample, ClipboardOutput and CapabilityReport contain no "/", "\", ":" or ".." except in listed
+    fields. Canonical encodings are postcard binary (ADR-0006), where any byte can be 0x2F or 0x3A, so the test is not decidable for them. The exception list names "fields typed String in FilePurpose labels",
+    but FilePurpose (types.md section 2) is a payload-free enum with no String field. FileRef.display_name is a bare file name, which may contain ":" on Linux and macOS, so a valid file name fails the criterion.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Restate the criterion on the JSON encoding of named string fields, list the exact fields and their allowed characters, remove the FilePurpose exception, and add a fixture with a colon
+    in display_name.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'requirements.md AC-PLAT-030.1 restated: JSON string values contain no slash, backslash or dot-dot; display_name may contain colon; postcard not checked; FilePurpose exception removed.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-129
+  documents:
+  - platforms/requirements.md
+  - platforms/capability-matrix.md
+  description: 'AC-PLAT-023.2 says "the capability GPU is Degraded with handling Fallback". No row ID named GPU exists: the matrix uses CAP-PLAT-GPU and CAP-PLAT-CONTEXT, and CapabilityId values must be
+    matrix row IDs (types.md section 6).'
+  severity: low
+  subsystem: PLAT
+  required_resolution: Name the exact row ID (CAP-PLAT-GPU or CAP-PLAT-CONTEXT, whichever the criterion means) in AC-PLAT-023.2.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: requirements.md AC-PLAT-023.2 (rewritten) names CAP-PLAT-CONTEXT and CAP-PLAT-GPU row IDs exactly.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-130
+  documents:
+  - platforms/requirements.md
+  - platforms/browser-host.md
+  - decisions/ADR-0902.md
+  - decisions/ADR-0968.md
+  description: AC-PLAT-006.2 covers "every shader of the viewport" under the WebGL2 downlevel limits. browser-host.md section 2.1 and ADR-0968 draw the entire interface, panels, menus and dialogs included,
+    with eframe in the same canvas, so the egui renderer shaders run on the WebGL2 path too. Those shaders are not Eidovra shaders and are outside the criterion, and technology-baseline.md section 3.1 lists
+    only the limits. The WebGL2 path for the interface is therefore unverified.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Extend AC-PLAT-006.2 to the eframe renderer shaders used on the WebGL2 backend, state their backend and limit requirements in technology-baseline.md section 3.1, and name the test
+    that validates them.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: requirements.md AC-PLAT-006.2 extended to every WGSL module of eidovra-gpu and the egui renderer of the pinned eframe build, validated by naga under WebGL2 downlevel limits; TEST-PLAT-037
+    added; technology-baseline section 3.1 limits remain the stated basis.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-131
+  documents:
+  - platforms/build-packaging.md
+  - platforms/browser-host.md
+  - platforms/errors.md
+  description: build-packaging.md section 10 says sw.js deletes caches "of other names on activation", and that the page reloads only when the user accepts the update. A tab that is still open keeps running
+    the previous index.html, module and worker.js, and its lazy requests and newly created workers can be served from the new cache. The pool then reports err:platform.worker_protocol_mismatch (build-packaging.md
+    section 8) with no recovery rule. The spec does not say when old caches may be deleted or how a mismatched pool recovers.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State that a cache is deleted only when no client still uses it, or on reload, define the recovery path for a worker mismatch (reload prompt, pool restart), and add an integration
+    test that updates the bundle under an open page.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'build-packaging.md section 10: sw.js deletes a cache only when no open client uses it; an open page keeps its bundle; a new worker with a different build_id is terminated and the
+    Diagnostics panel prompts reload; browser-host.md section 7.5 fallback; TEST-PLAT-039 and AC-PLAT-014.5 added.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-132
+  documents:
+  - platforms/build-packaging.md
+  - platforms/index.md
+  - platforms/types.md
+  description: build-packaging.md sections 3 and 8 define build_id as the BLAKE3 of "the canonical bytes of manifest.json with the build_id field removed". PLAT defines no canonical JSON form (key order,
+    whitespace, number and string escaping). types.md section 0 names ADR-0202 for JSON shapes, but build-packaging.md does not cite it for manifest.json. ADR-0006 defines canonical encoding only for postcard
+    objects. Two independent builds of the same sources can therefore produce different build_id values, and the worker check of AC-PLAT-014.2 depends on it.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Define the canonical JSON bytes of manifest.json in build-packaging.md section 8 (or cite the ADR-0202 rule and show that manifest.json follows it), with a test vector.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: build-packaging.md section 8 defines the canonical JSON of manifests (sorted keys, no whitespace, escape rule) and one build_id definition for native and browser; conformance.md TEST-PLAT-035
+    gives a test vector; requirements.md AC-PLAT-021.3 added.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-133
+  documents:
+  - platforms/build-packaging.md
+  description: build-packaging.md section 6 says "The MSVC runtime is statically linked (+crt-static in the Windows targets' rustflags is not set; the redistributable is required and is documented in the
+    install notes)". The sentence says both that the runtime is statically linked and that it is not, and an implementer cannot tell which build to produce.
+  severity: low
+  subsystem: PLAT
+  required_resolution: State one linking mode for the MSVC runtime, and remove the contradictory clause.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'build-packaging.md section 6: the MSVC runtime is linked dynamically (Rust default), +crt-static not set, redistributable required; contradictory clause removed.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-134
+  documents:
+  - platforms/browser-host.md
+  - platforms/requirements.md
+  - platforms/conformance.md
+  - platforms/technology-baseline.md
+  description: 'browser-host.md section 9.1 marks each chord "reserved in browser: yes" from "the browsers'' own shortcut conventions", with no citation. technology-baseline.md section 1 requires primary
+    sources for verified facts. AC-PLAT-012.1 uses this table as its oracle, and TEST-PLAT-011 only records real chord delivery in a browser run. The row for F11 says it is bound "only when the browser
+    does not consume it", but a page cannot detect that, so the binding cannot be decided by an implementer.'
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Cite a primary source for each browser and chord, or make the table an output of the TEST-PLAT-011 browser run that is committed with the test. Replace the F11 condition with a fixed
+    rule.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: browser-host.md section 9.1 states the reserved column as a conservative PLAT decision, with TEST-PLAT-011 recording which chords reach the page; the F11 row no longer depends on
+    a condition a page cannot detect (fullscreen is a menu item without chord).
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-135
+  documents:
+  - platforms/conformance.md
+  - decisions/ADR-0907.md
+  description: conformance.md section 4 defines host class W-FIREFOX as "Firefox 141 and later on Windows, WebGL2 path". ADR-0907 places Firefox 141 on Windows in the WebGPU path and assigns the WebGL2
+    path to Firefox on Linux. No class covers Firefox on macOS (WebGPU from 145 under ADR-0907) or Firefox on Linux (WebGL2), and no class covers Chrome or Edge on Linux, although the WebGL2 rule of ADR-0907
+    applies to any WebGL2 browser.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Make W-FIREFOX match ADR-0907 (WebGPU on Windows), add host classes for Firefox on macOS and Firefox on Linux (WebGL2), and state whether Chromium on Linux is in the gate or the release
+    gate.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'conformance.md section 4 host classes rewritten: W-FIREFOX-WIN (WebGPU, Windows, Firefox 141), W-FIREFOX-MAC (Firefox 145, ARM64 macOS 26), W-FIREFOX-LIN (WebGL2) added; W-CHROME-WIN
+    and Linux path covered; ADR-0913 is the source of the floors.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-136
+  documents:
+  - platforms/conformance.md
+  description: 'conformance.md section 4 marks the browser classes and the aarch64 native classes "Required in the stack gate: yes", and section 8.4 says a class that cannot run in the stack gate is recorded
+    as Pending and "is not treated as passing". The gate can therefore never pass while any listed class is Pending, and no runner is named for the aarch64 native triples or for the browser harness. W-FALLBACK
+    is marked both "yes, at release gate" and as a stack-gate class.'
+  severity: medium
+  subsystem: PLAT
+  required_resolution: For each host class name the runner that executes it and the gate (stack or release) it belongs to, make every stack-gate class one that can run there, and remove the contradictory
+    W-FALLBACK entry.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: conformance.md section 4 gives each class a gate (stack or release) and a runner; the stack gate requires only classes that run on the stack runner (N-WIN, N-LIN, x86-64 H-CLI, W-CHROME
+    headless); all others are release-gate classes that show Pending until run; W-FALLBACK is release only.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-137
+  documents:
+  - platforms/native-host.md
+  - platforms/conformance.md
+  - decisions/ADR-0905.md
+  description: native-host.md section 4.3 says "Verification of the Windows and macOS adapters against real devices is covered by TEST-PLAT-006". conformance.md section 7 TEST-PLAT-006 says "a physical
+    pen run on each N-* host is a manual check recorded in the release notes, not a gate". ADR-0905 relies on the Windows and macOS sources being Available. The real-device claim is therefore not gated
+    by any test.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Make a recorded real-device run a required release check with named devices and an expected pressure range, or state in native-host.md section 4.3 that the Windows and macOS sources
+    are unverified until that run and change their state accordingly.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: conformance.md TEST-PLAT-006 is a named release check (one Windows device, one Apple silicon Mac, recorded pressure range); native-host.md section 4.3 states the Windows source is
+    labelled unverified in release notes until recorded; the claim is no longer a gate-less assertion.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-138
+  documents:
+  - platforms/conformance.md
+  - requirements/source-brief.md
+  description: Brief section 21, Cross-platform workflow, requires opening and modifying the same project in the native and browser applications and confirming equal domain behaviour, document semantics,
+    history and export results. conformance.md section 2.1 runs each log on every host from its command log, and log c12 "Save to file, reopen, compare" does not say which host saves and which reopens.
+    No log or test moves a project file from one host to the other (native save, browser open, browser edit and save, native open) or compares history across that move.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Add a conformance log (for example c13) that saves on one host, opens and edits on the other through the file path and PER import, and checks state hash, history and export hash on
+    both, with the expected values in expected.json.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: conformance.md section 2.1 adds c13-cross-host-move (save on one host, open and edit on the other, both orders); AC-PLAT-002.3 and AC-PLAT-024.1 (13 logs) and TEST-PLAT-040 added.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-139
+  documents:
+  - platforms/browser-host.md
+  - platforms/errors.md
+  - platforms/capability-matrix.md
+  - persistence/layouts.md
+  - persistence/errors.md
+  description: persistence/layouts.md section 3.2 says a second createSyncAccessHandle on the same project file fails and is reported as err:store.locked. browser-host.md sections 5 and 11 and conformance.md
+    do not mention a second tab, errors.md has no store-locked mapping, and CAP-PLAT-STORE has no handling for the lock. A user who opens the same project in two tabs has no defined behaviour on the platform
+    side.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State the browser behaviour for a project already open in another tab (refuse with the lock message, or open read-only), add the lock outcome to CAP-PLAT-STORE handling, and add a
+    two-tab integration test.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'browser-host.md section 5 defines the second-tab lock: err:store.locked from PER, in-page message, no write; errors.md note 3 and capability-matrix CAP-PLAT-STORE; AC-PLAT-008.2
+    and TEST-PLAT-041 added.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-140
+  documents:
+  - platforms/technology-baseline.md
+  - platforms/browser-host.md
+  - decisions/ADR-0902.md
+  description: technology-baseline.md section 3.2 says the eframe web runner, WebOptions and the wgpu_options shape were not verified (docs.rs returned 404). browser-host.md section 2.2 relies on those
+    options to set supported_backends to WebGPU then GL, which ADR-0902 uses to prefer WebGPU, and section 8.1 says pressure and pointerType are carried into PointerSourceInfo by eframe web backend. Neither
+    the backend preference order nor the path of PointerEvent.pressure through eframe into egui is shown. CAP-PLAT-PEN and the GPU order therefore rest on unverified behaviour that the spec states as fact.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Verify the eframe 0.38.0 source for WebOptions and the web pointer event path and record the evidence in technology-baseline.md section 3.2, or state the explicit mapping the adapter
+    owns and make the pressure path a conformance test.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: technology-baseline.md section 3.2 states the WebOptions shape is not verified and makes TEST-PLAT-004 the verification at build time; the browser pen source stays Degraded until
+    TEST-PLAT-006 verifies the pressure path (browser-host section 8.2), so no unverified fact is stated as fact.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-141
+  documents:
+  - platforms/native-host.md
+  - architecture/contracts.md
+  - architecture/runtime.md
+  description: native-host.md section 5.1 calls rfd::FileDialog pick_file() and save_file(), which block the calling thread until the user closes the dialog, on the main thread that runs the winit event
+    loop. While a dialog is open no frame is drawn and no Tick is delivered (native-host.md section 7 depends on the event loop). The spec says the runtime queues other effects, but not what the window
+    does during the dialog or whether the synchronous form is used. Contracts section 4 says the core never waits, and that is not stated for the boundary.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State whether the dialogs are asynchronous or synchronous, what the event loop does during a dialog (for example continues to redraw and timer delivery), and add the behaviour to
+    the conformance and UI interaction tests.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: native-host.md section 5.1 states dialogs are synchronous and modal on the main thread; the UI pauses playback and issues no command while a dialog is open; the core never waits (effects
+    return via EffectResult); index.md section 13 notes the dialog interaction.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-142
+  documents:
+  - platforms/conformance.md
+  - architecture/state-model.md
+  - architecture/effects-jobs.md
+  - platforms/browser-host.md
+  - platforms/native-host.md
+  description: conformance.md section 3 hashes the session layer, and state-model.md section 2 stores JobRecord.progress in session state. Progress is recorded from Continue outcomes (effects-jobs.md section
+    3.3). browser-host.md section 7.3 sends Progress every step_budget steps (default 16), while native-host.md section 11 gives no step budget or reporting cadence for the native pool. If progress is recorded
+    per step on one host and per batch on another, the same command log gives different state hashes although the domain result is identical, and AC-PLAT-002.1 can fail for reasons unrelated to the domain.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: 'Either exclude JobRecord.progress from the conformance state hash, with the reason, or fix one reporting cadence for both hosts in PLAT and reference it from effects-jobs.md section
+    3.3. Confirm r1: native-host.md states no progress cadence. Its section 11 limits table and section 7 contain no 16-step reporting rule, so the resolution claim that native-host section 11 gives the
+    same 16-step cadence as browser-host section 7.5 is not true. conformance.md section 3 relies on progress being reported every 16 steps on every host. Add to native-host.md section 11 the native Run.step_budget
+    of 16 and the rule that Progress is recorded every 16 steps, so the claim holds on both hosts.'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: native-host.md section 11 adds the native Run.step_budget of 16 (the default of types.md section 7), the rule that Progress is recorded every 16 job steps, and the exclusion of JobRecord.progress
+    from the state hash (ADR-1109 section 1 hashes only the project layer). conformance.md section 3 is replaced by the ADR-1109 definition and states the cadence on both hosts; requirements.md AC-PLAT-014.7
+    and TEST-PLAT-045 verify the cadence on the native pool and a worker. Rulings R2.10 cited.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-PLAT-R1-143
+  documents:
+  - platforms/browser-host.md
+  - platforms/capability-matrix.md
+  description: 'browser-host.md section 11.3 says a wake delay is "rounded up to 4 ms (browser timer clamping on nested timers)". Browser clamping applies to nested timers beyond a nesting depth, not to
+    every timer, so the rule as written is not the platform rule and cannot be tested. Section 11.3 also gives "Monotonic time for the runtime issued_at: Date.now()", but Date.now is wall-clock time and
+    can move backwards.'
+  severity: low
+  subsystem: PLAT
+  required_resolution: State the exact rounding applied by the adapter in its own terms (not as a browser rule), and use performance.now() for elapsed time, or stop calling Date.now monotonic.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'browser-host.md section 11.3: setTimeout delay is ceil of the difference in whole milliseconds, elapsed time uses performance.now(), Date.now only for issued_at metadata; capability-matrix
+    CAP-PLAT-TIMER wording aligned; index section 12 timer row updated.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-144
+  documents:
+  - platforms/native-host.md
+  - decisions/ADR-0906.md
+  description: native-host.md section 3 and ADR-0906 name Linux with "X11 or Wayland through winit", but neither says which display server is chosen when both are available, or whether the environment decides
+    it. ADR-0906 forbids environment variables only for the GPU backend choice, so the display server choice is undefined.
+  severity: low
+  subsystem: PLAT
+  required_resolution: State the display-server selection rule (winit default, or an explicit preference) and add it to the Linux row of native-host.md section 3.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'native-host.md section 3: the display server is chosen by winit''s platform default and the adapter does not override it; reported in Diagnostics. The rule is stated in the Linux
+    row discussion.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-145
+  documents:
+  - platforms/types.md
+  description: types.md section 0 says "every byte buffer is Arc<[u8]>", but WorkerMessage (section 7) and WorkerInput use Vec<u8>, and section 7 says each Vec<u8> is transferred. The rule and the worker
+    types disagree on the buffer type.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Add an explicit exception for worker messages in types.md section 0, or change the worker types to Arc<[u8]>.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'types.md section 0: the Arc<[u8]> rule has the stated exception for WorkerMessage and WorkerInput, which are transferred and therefore Vec<u8>.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-146
+  documents:
+  - platforms/types.md
+  - platforms/build-packaging.md
+  description: types.md section 6 says CapabilityReport.build_id is the "BLAKE3 of the binary build manifest (build-packaging section 8)". build-packaging.md section 8 says the native executable build_id
+    is the BLAKE3 of its own file content and the browser build_id is the BLAKE3 of manifest.json. The native definition therefore differs between the two documents.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Give one definition of build_id for native and browser builds and make types.md section 6 cite it.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'types.md section 6 and build-packaging.md section 8: one build_id definition (BLAKE3 of the canonical build manifest without build_id) for native and browser; native builds write
+    build-manifest.json (build-packaging section 6).'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-147
+  documents:
+  - decisions/ADR-0002.md
+  - platforms/build-packaging.md
+  description: 'ADR-0002 says "The only non-Rust files are: the generated wasm-bindgen bindings, one index.html ... a service worker". build-packaging.md section 3 also ships manifest.json, fonts/ (woff2)
+    and assets/ (palettes, sample projects, icons). Read literally the ADR excludes files the build requires, so an implementer must decide whether the ADR covers data files.'
+  severity: low
+  subsystem: PLAT
+  required_resolution: Amend the wording of ADR-0002 (through an ADR) so that it limits the rule to code files, and say that data files are governed by build-packaging.md section 3.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: ADR-0911 (new) refines ADR-0002 so that its rule limits code files; data files (manifest, fonts, assets) are governed by build-packaging section 3 and the manifest. ADR-0002 itself
+    is in the principal architect's range and is not edited.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-148
+  documents:
+  - platforms/requirements.md
+  - platforms/browser-host.md
+  description: AC-PLAT-014.2 says a worker with a mismatched build or protocol "is terminated within 5 seconds of its Ready". browser-host.md section 7.1 says the pool "rejects a different build ... then
+    terminates that worker", with no delay. The two rules give different outcomes for the same event.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Make AC-PLAT-014.2 and browser-host.md section 7.1 state the same termination timing.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: requirements.md AC-PLAT-014.2 and browser-host.md section 7.1 both state immediate termination at the Ready message; the 5 s timeout is for a worker that sends no Ready (section 7.4).
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-149
+  documents:
+  - platforms/browser-host.md
+  - platforms/conformance.md
+  description: browser-host.md section 10 says a PNG from navigator.clipboard.read() is taken into a ClipboardImage (RGBA8, straight alpha), but does not say how the PNG is decoded in the browser (the png
+    crate in the wasm module, or an image decode API), or where the 4096 x 4096 check happens relative to decoding. AC-PLAT-010 and TEST-PLAT-008 cover only native clipboard images.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Name the decoder, state that the size is checked from the PNG header before the full decode, and add a browser clipboard image round-trip test to TEST-PLAT-008 or a new test.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'browser-host.md section 10: PNG decoded by the png crate under the budget helper; the IHDR width and height (bytes 16 to 23) are checked before decode; conformance TEST-PLAT-008
+    browser variant with a 4097-wide PNG refused before decode.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-150
+  documents:
+  - platforms/capability-matrix.md
+  - platforms/browser-host.md
+  description: capability-matrix.md CAP-PLAT-EXTERNAL-URL uses window.open(url, "_blank", "noopener") for https and mailto URLs. browser-host.md does not say when this is called (window.open needs user
+    activation or the popup is blocked), and the handling for a blocked popup is not given. A mailto target may open no tab at all.
+  severity: low
+  subsystem: PLAT
+  required_resolution: State that the call is made only from a user-activation handler, and define the handling when the browser blocks it (Redirect to showing the URL in the notification area, or a typed
+    error with a code).
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'browser-host.md section 9.4 (new): window.open for https and a temporary anchor for mailto, only from user-activation handlers; a blocked call shows the URL in the in-app area with
+    Copy; capability-matrix CAP-PLAT-EXTERNAL-URL aligned.'
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-PLAT-R1-151
+  documents:
+  - platforms/native-host.md
+  - platforms/types.md
+  description: native-host.md section 5.2 names RevealPath tokens, while types.md section 3 defines ExternalTarget::RevealFile(FileToken). The name of the target variant differs between the two documents.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Use the variant name of types.md section 3 in native-host.md section 5.2 (or rename the variant in types.md and say so).
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: native-host.md section 5.2 uses RevealFile(FileToken), the variant name of types.md section 3.
+  resolved_by: fix-r1-plat
+  reviewed_by: confirm-r1-plat
+- id: DEF-ARCH-R1-903
+  documents:
+  - platforms/technology-baseline.md
+  - platforms/build-packaging.md
+  - architecture/crate-graph.md
+  - platforms/_interfaces.md
+  description: technology-baseline.md section 2.2 pins wgpu, egui, eframe, egui_dock, winit, wasm-bindgen, imbl, glam, libm, blake3, postcard, serde, serde_json, schemars, smol_str, rmcp, png, gif, miniz_oxide,
+    tungstenite, crossbeam-channel, clap, arboard, rfd and open. crate-graph.md section 4 has no row for glam, miniz_oxide, png, gif, schemars, rmcp, arboard, rfd, open, egui_dock or winit, and section
+    4 says any unlisted crate is forbidden in every class. build-packaging.md section 7 fails the build on any crate outside that allow-list. _interfaces.md C-PLAT-02 requests these rows but none exists.
+    The build gate cannot pass for the pinned set as written.
+  severity: critical
+  subsystem: ARCH
+  required_resolution: ARCH adds the allow-list rows by ADR, one per pinned crate, with the classes named in technology-baseline.md section 2.2 (Used by), and records which of them are core, boundary or
+    tool, so that cargo deny accepts the pinned set.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md §4: rows added for x11rb and wayland-protocols (boundary, eidovra-platform-native only), sha2 (core eidovra-export, tool eidovra-conformance), serde and
+    serde_json widened to core and boundary, png and gif extended to eidovra-pixel-editor, proptest changed to tool-only; every crate of platforms/technology-baseline.md §2.2 that is a workspace dependency
+    now has a row (wasm-bindgen-cli is a build tool and needs none); glam stays forbidden (ADR-0109). architecture/enforcement-lints.md §5 deny.toml regenerated per class. architecture/archlint.md ARCH-LINT-017
+    checks every member against crate-graph §4. decisions/ADR-0134.md records the rows.'
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-002
+  documents:
+  - platforms/technology-baseline.md
+  - architecture/crate-graph.md
+  - decisions/ADR-0100.md
+  - platforms/_interfaces.md
+  description: technology-baseline.md section 2.2 pins glam =0.34.3 with "Used by eidovra-geometry (GEO)". eidovra-geometry is a core crate (crate-graph.md sections 2.1 and 3.1). ADR-0100 states that no
+    core crate reaches glam, and crate-graph.md section 4 and section 5 name glam among the crates core crates must not name. ADR-0900 pins glam as well. C-PLAT-01 records the conflict as open, so the geometry
+    crate cannot satisfy both the ADR and the pin.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Decide by ADR. Either a superseding ADR for ADR-0100 admits glam into eidovra-geometry with default-features = false and a disallowed_methods rule for its trigonometric methods, or
+    GEO defines its own f64 vector types and the glam pin is removed from technology-baseline.md section 2.2 and ADR-0900.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md §2.1 and §3.1: eidovra-geometry depends on eidovra-math and eidovra-base only. §4 glam row: forbidden in every class, with no allow-list row, as decided
+    by decisions/ADR-0109.md, which is cited and unchanged. rulings-r1 R1.3 is applied: GEO defines its own f64 types. platforms/technology-baseline.md §1 already records that the glam pin was removed;
+    decisions/ADR-0900.md carries no glam pin (checked). architecture/enforcement-lints.md §4.1 lists glam as forbidden. The remaining PLAT text is PLAT''s to confirm.'
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-904
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/contracts.md
+  - platforms/boundary-adapters.md
+  - platforms/types.md
+  description: contracts.md section 5 and effects-jobs.md section 1 define Effect::Clipboard(ClipboardRequest). effects-jobs.md section 2.1 defines EffectKind with ClipboardRead and ClipboardWrite and no
+    Clipboard kind, and says expects_result is true for ClipboardRead but says nothing for ClipboardWrite. The EffectKind used by InFlightEffect is therefore not derivable from Effect::Clipboard, and boundary-adapters.md
+    and types.md follow the single-variant form.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Define the EffectKind of Effect::Clipboard as a function of the ClipboardRequest variant (Read expects a result, Write does not), or use one kind per request variant, and state it
+    in effects-jobs.md section 2.1.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: architecture/effects-jobs.md §1 (Effect::WriteFiles, 12 variants), §2.1 (EffectKind with ClipboardRead and ClipboardWrite, pure effect_kind mapping by ClipboardRequest variant), REQ-ARCH-068
+    with TEST-ARCH-132; runtime.md §4 class table; ADR-0126.
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-905
+  documents:
+  - architecture/runtime.md
+  - platforms/requirements.md
+  - platforms/native-host.md
+  - platforms/boundary-adapters.md
+  description: runtime.md REQ-ARCH-073 says a wake armed for t submits app.tick "at or after t and no earlier than t - 1 ms", and AC-ARCH-073.1 accepts delivery in [t, t + 5 ms] for 99 percent of wakes.
+    platforms/requirements.md REQ-PLAT-018 says a wake is "delivered at or after T", and AC-PLAT-018.1 requires a native 99th percentile lateness of at most 2 ms. A submission 1 ms early satisfies the ARCH
+    rule and violates the PLAT rule, and the two native timer bounds differ by a factor of 2.5 for the same host.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Agree one timer contract: the runtime submission rule, the delivered-at-or-after rule and the native percentile bound. Make REQ-ARCH-073, AC-ARCH-073.1, REQ-PLAT-018 and AC-PLAT-018.1
+    cite it. [R2 confirm: The PLAT side is not agreed. platforms/requirements.md REQ-PLAT-018 and AC-PLAT-018.1 do not cite runtime.md section 5 (the resolution claims they do). AC-PLAT-018.2 sets a browser
+    bound of 16 ms while runtime.md AC-ARCH-073.2 sets 10 ms. Make REQ-PLAT-018 and AC-PLAT-018.1 cite runtime.md section 5 and state one browser bound.] [R3: tests.md TEST-ARCH-074 still passes a native
+    wake within 5 ms and up to 1 ms early, and TEST-ARCH-078 accepts a browser wake up to 1 ms early. Both contradict AC-ARCH-073.1 and 073.2 and runtime.md section 5 (never before t, 2 ms native, 10 ms
+    browser). The PLAT side is open (DEF-PLAT-R3-120). Align the TEST methods with the AC values.]'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: architecture/tests.md TEST-ARCH-074 (99 percent within [t, t+2 ms], zero early deliveries) and TEST-ARCH-078 (zero early deliveries, 10 ms) now equal AC-ARCH-073.1, AC-ARCH-073.2
+    and the timer contract of runtime.md 5. The remaining PLAT disagreement (AC-PLAT-018.2 browser bound 16 ms against 10 ms) raised as DEF-PLAT-R4-324.
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-REN-R1-001
+  documents:
+  - platforms/_interfaces.md
+  - platforms/browser-host.md
+  - platforms/index.md
+  - architecture/contracts.md
+  description: 'python tools/specval.py --check --area PLAT reports "ERROR platforms/browser-host.md:64: reference to undefined type:GpuLimits" and "ERROR platforms/_interfaces.md:16: reference to undefined
+    type:GpuLimits". The type is named as REN-owned in browser-host.md section 3.2, platforms/index.md section 7 and _interfaces.md, but contracts.md section 9.2 lists no GpuLimits under REN, and no REN
+    document defines it.'
+  severity: high
+  subsystem: REN
+  required_resolution: REN defines type:GpuLimits in its own directory with a Rust block and Owner field, and contracts.md section 9.2 lists it under REN. Until then the PLAT references are validator errors.
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: rendering/gpu-architecture.md section 9 defines GpuLimits (max_texture_dimension_2d, max_buffer_size, max_uniform_buffer_binding_size, max_storage_buffers_per_shader_stage, max_compute_workgroups_per_dimension)
+    with placement in a core crate (rulings-r1 R1.1), read at start-up by the adapter (section 6). Presentation rule of section 9 (presentation needs a GPU adapter, rulings R5.2). Crate-graph and contracts
+    section 9.2 listing requested as DEF-ARCH-R2-311; PLAT consumption as DEF-PLAT-R2-310.
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-UI-R1-001
+  documents:
+  - decisions/ADR-0968.md
+  - decisions/ADR-0983.md
+  - decisions/ADR-0969.md
+  - decisions/ADR-0984.md
+  - decisions/ADR-0970.md
+  - decisions/ADR-0985.md
+  description: Three pairs of accepted ADRs carry the same decision under two numbers. ADR-0968 and ADR-0983 both define the three-layer view-model shell and differ only in the wording about inputs of view_*
+    functions. ADR-0969 and ADR-0984 are identical (window chrome). ADR-0970 and ADR-0985 are the same menu decision, with ADR-0985 adding generated-row predicates. The README lists all six as settled,
+    and identifiers.md section 2 requires each decision to be defined once. The duplicates leave an implementer two settled texts for one choice and do not mark either superseded.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Mark ADR-0968, ADR-0969 and ADR-0970 superseded by ADR-0983, ADR-0984 and ADR-0985 respectively (or the reverse, with the reason), with the status and the text of the superseding
+    decision recorded as the identifiers.md section 4 fields require. [R3: ADR-0968, ADR-0969 and ADR-0970 are still status accepted and unmarked; the duplicate pairs with ADR-0983, ADR-0984 and ADR-0985
+    remain (DEF-ARCH-R3-630 open).] [R4: ADR-0968, ADR-0969 and ADR-0970 are still status accepted beside ADR-0983, ADR-0984 and ADR-0985. Both texts of each pair remain accepted, so the duplicate defect
+    persists (DEF-ARCH-R3-630 open).]'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: decisions/ADR-0968.md, ADR-0969.md and ADR-0970.md are status superseded with a 'Superseded by' line naming ADR-0983, ADR-0984 and ADR-0985 (ADR-0146 item 3); ADR-0983 now states
+    the two-crate placement of rulings-r1 R1.2; ADR-0997, which gave the opposite direction, is status superseded by ADR-0146 item 3. Shell citations read the surviving numbers (_interfaces.md item 4).
+    Remaining citations of the old numbers in other areas are DEF-UI-R5-663 and DEF-PLAT-R5-664.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R1-704
+  documents:
+  - decisions/ADR-0992.md
+  - requirements/source-brief.md
+  description: ADR-0992 says "the brief requires ... a minimum window of 1024x640" and a 1366x768 laptop size. The owner brief in spec/requirements/source-brief.md contains neither figure. The minimum window
+    size is therefore attributed to a source that does not state it.
+  severity: low
+  subsystem: UI
+  required_resolution: 'Correct the Context of ADR-0992 to cite the actual source of the 1024x640 and 1366x768 figures (for example an owner decision recorded in the ADR), so the attribution can be checked.
+    [R3: ADR-0992 Context still attributes the 1024x640 minimum window and the 1366x768 laptop size to the brief, which the source brief does not state (DEF-ARCH-R3-631 open).] [R4: decisions/ADR-0992.md
+    Context still attributes the 1024x640 minimum window and the 1366x768 size to the brief. Rejection moves the work to DEF-ARCH-R3-631 (open); the attribution remains.]'
+  raised_by: review-r1-plat
+  status: resolved
+  resolution_evidence: decisions/ADR-0992.md Context states that the 1366x768 laptop size and the 1024x640 minimum window are design choices of the UI shell area that the source brief does not state, and
+    a 'Corrected by ADR-0146 item 4' line records the reference metric set.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell

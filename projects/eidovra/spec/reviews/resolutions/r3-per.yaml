@@ -1,0 +1,131 @@
+# Round 3 convergence, label conv-r3-per. Scope: PER area (spec/persistence/). Resolutions of the PER work list (routing/r3-per.txt) and R9 rulings naming PER (R9.2), and new deficiencies DEF-<CODE>-R3-540 onward for other areas.
+- id: DEF-PER-R2-130
+  status: resolved
+  resolution_evidence: "persistence/object-model.md section 2 (table rows Document, Asset, Sprite, CelBuffer), S2, S3, S4 and the kind registry of section 4.1: kind 2 Project without documents (S2 field list in declaration order), kind 3 Document with every Asset embedded (S3, S4; ADR-0211, ADR-0216), kind 4 reserved and never assigned (section 4.1 row 4 and the sentence after the table); the kind-4 request to DATA is removed. REQ-PER-002 (statement and AC-PER-002.1) and REQ-PER-107 (statement and AC-PER-107.1) restated for embedded assets: sharing is at document granularity, and a stroke rewrites the Document object. Decision record decisions/ADR-0872 states the sprite and cel-buffer objects."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-PER-R2-490
+  status: resolved
+  resolution_evidence: "persistence/diff-merge.md section 1 (PathSegment gains Key(OverrideEntryKey)) and section 1.1 (composite entry segment: text form entry:<replica>.<counter>, canonical encoding as variant index 2 then replica and counter as u64-class values under serialization.md section 6, ordering by variant then by the derived lexicographic order of OverrideEntryKey, the merge of entries by key with the section 3 table, EDIT merge.md section 2 for the layer-level conflicts, both-sided differences as BothModified or BothAdded, and pixel-uniqueness conflicts at the entry path). Section 5 MergeConflict.path uses the same text form. Entry path of editor/non-destructive/merge.md section 1 is accepted as written."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-PER-R1-029
+  status: open
+  resolution_evidence: "persistence/commands-history-revision-branch.md section 4: cmd:autosave.run Surfaces now name the CLI form eidovra-headless autosave run <project> (issued under the headless host's Host trust on its own timer; the interactive cli actor is refused with err:permission.denied, ADR-1017 item 4), with autosave.flush (eidovra autosave flush) as the explicit durable pass of the interactive CLI. All other listed commands already carry a CLI form in their Surfaces: persistence/commands-project-document.md section 2 (project.close: eidovra project close), section 4 (document.close: eidovra documents close), persistence/commands-history-revision-branch.md section 1 (history.goto, history.configure), section 3 (branch.load, branch.unload). The headless trust class is raised as DEF-AUTO-R3-542."
+  resolved_by: conv-r3-per
+  reviewed_by: ""
+  confirm_note: "Still open: automation/cli.md section 2 maps the interactive subcommand 'autosave flush' to autosave.run (refused for the cli actor), while commands-history-revision-branch.md section 4 maps 'eidovra autosave flush' to cmd:autosave.flush and gives 'eidovra-headless autosave run' as the only CLI form of autosave.run. One CLI subcommand names two commands. automation/headless.md does not state the headless trust class or list an autosave subcommand (DEF-AUTO-R3-542, open). Align automation/cli.md section 2 with the two Surfaces and state the mapping in both files."
+- id: DEF-UI-R1-625
+  status: open
+  resolution_evidence: "PER side: persistence/commands-project-document.md REQ-PER-056 statement now reads close without confirmed refuses with err:project.unsaved_changes when a document is dirty, and no close has a force flag (ADR-0869, AC-PER-056.1); section 1 rule 3 names confirmed as the only way to discard unsaved work. Shell side verified in spec/frontend/application-shell/dialogs-notifications-progress.md and spec/frontend/application-shell/commands-queries.md: no force-close path remains in the current text (a search of both files for force finds none), so the shell offers only the confirmed discard that ADR-0869 requires."
+  resolved_by: conv-r3-per
+  reviewed_by: ""
+  confirm_note: "Still open: frontend/application-shell/window-and-chrome.md section 2.2 has cmd:app.quit with force = true on Discard, and the resolution's search missed it (it searched only dialogs-notifications-progress.md and commands-queries.md). The discard sits behind a confirmation dialog, but no shell text cites the persistence rule for it (ADR-0869, REQ-PER-056), and 'force' is the flag ADR-0869 removed. Make Discard issue the confirmed discard path (confirmed = true) and cite ADR-0869 and REQ-PER-056 for it."
+- id: DEF-PER-R1-801
+  status: resolved
+  resolution_evidence: "PER side: persistence/dependencies-cache-gc.md section 4 DerivedArtifactBody carries output_hash equal to blake3::hash(output) (ADR-0207, ADR-0871); section 4.2 rule 1 states that every lookup verifies it, that a mismatch is a miss, that the artifact is discarded, and that the diagnostic store.derived_corrupt is recorded with the key without changing a head, revision or document; AC-PER-093.2 is the verifiable criterion (seeded flip under an unchanged key, miss, diagnostic, equal recomputed output). ARCH half (DerivedEntry carries the output hash) is raised as DEF-ARCH-R3-540; VER half (AC-VER-017.6 expects the miss and the diagnostic) is raised as DEF-VER-R3-543."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-PER-R2-678
+  status: open
+  resolution_evidence: "persistence/revisions-branches.md section 6 (attribution rule added: a revision made through an envelope is recorded on the branch bound to the envelope's actor for each document the command changes, with the section 3 step 3 moved-branch rule as the mechanism) and persistence/commands-history-revision-branch.md section 3 cmd:branch.checkout (new Attribution bullet: cmd:branch.checkout stays as the binding command of the Human UI Branches panel and of the CLI; agents do not issue it; undo is NoEntry and no undo entry reverses a binding; CI-MCP-02 and CI-PER-10 answered, MCP per-envelope checkout withdrawn by rulings R4.2 and raised as DEF-MCP-R2-734 for MCP)."
+  resolved_by: conv-r3-per
+  reviewed_by: ""
+  confirm_note: "Still open: REQ-PER-034 says branch.checkout changes the working value of one document and 'nothing else', and AC-PER-034.1 requires the working hash to equal the target head. revisions-branches.md section 6 step 3 says checkout sets the actor's binding and that a non-human actor's checkout moves no working value. The 'nothing else' clause is contradicted. Restate REQ-PER-034 and AC-PER-034.1 for the human actor's working value plus the binding of every actor."
+- id: DEF-PER-R2-762
+  status: resolved
+  resolution_evidence: "persistence/diff-merge.md section 4 (new Counted work bullet, ADR-1070): the unit of RevisionRenderDiff is one pixel of the two canonical renders compared, a view counts width times height units, each step compares at most JOB_STEP_BUDGET_UNITS = 2^20 units (ADR-1054), and region counters carry across steps; a 1920 by 1080 view is 2,073,600 units in two steps. WL-CAN-VIEW is confirmed as the admitted input of the job, evaluated on the pair of its from and to renders. The workload file wording (a single render in performance/workloads.md) is raised as DEF-PERF-R3-544."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-PER-R2-790
+  status: resolved
+  resolution_evidence: "persistence/commands-project-document.md section 1 rule 3: a payload with confirmed true needs destructive.confirm (DestructiveConfirm, ADR-1017) on each target, in addition to its own rights, and the name permission.confirm_destructive is withdrawn; section 6 security notes name destructive.confirm. persistence/diff-merge.md section 9: cmd:branch.merge requires write.branch and branch.merge (BranchMerge, ADR-1017) on the destination branch target, and neither is in the author, reviewer, exporter or bridge profiles. persistence/_interfaces.md CI-PER-11 marked closed (round 3)."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-PER-R1-046
+  status: resolved
+  resolution_evidence: "Each cross-reference named in the entry now points to the section that holds the rule: errors.md err:store.corrupt and autosave-recovery.md torn tail to pack-format.md section 7 (the scan); errors.md err:store.locked to layouts.md section 4 (locks); errors.md err:store.object_too_large to object-model.md section 4 (limits); dependencies-cache-gc.md section 1.1 to object-model.md section 4.1 (the body decoders) and section 4 (encode_object); the compaction sweep in dependencies-cache-gc.md section 3 to layouts.md section 2; migration.md section 2 rule 4 to pack-format.md section 5 and layouts.md section 2 (write protocol); object-model.md section 2 and section 4.1 to migration.md section 2.1 (MigrationMap); layouts.md section 5 to ARCH runtime.md R3; the pack-format.md section 8.1 citation of contracts commands E2 no longer exists. Grep of persistence/ finds no reference to pack-format section 5.3."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-PER-R2-708
+  status: resolved
+  resolution_evidence: "persistence/pack-format.md section 8.2 (new paragraph before the table): the replacement of section 6 step 6 must be durable when it returns; the native host meets that on Windows with ADR-0918 (sync_all of the temporary file, then MoveFileExW with MOVEFILE_REPLACE_EXISTING and MOVEFILE_WRITE_THROUGH), so the recovery rule of REQ-PER-015 holds on Windows as written and PER accepts no weaker Windows rule; POSIX stays rename plus directory sync. ADR-0918 is cited from the pack format. The ADR's own reference to pack-format.md section 4 is noted for its owner: the rule text is in section 8.2 of this file."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-PER-R2-131
+  status: resolved
+  resolution_evidence: "Ruling R9.2 (sprites are separate store objects, cel buffers separate blobs referenced by hash) conformed in persistence/object-model.md: sprites are kind 20 objects referenced from the Document body (S3); cel buffers are kind 22 CelBuffer objects referenced from the sprite (S5, S6, section 4.1 row 22); tiles stay kind 18 PixelTile objects; REQ-PER-107 and AC-PER-107.1 list the written objects. Decision record: decisions/ADR-0872. Kind 22 registration is raised to DATA as DEF-DATA-R3-541."
+  resolved_by: conv-r3-per
+  reviewed_by: confirm-r3-per
+- id: DEF-ARCH-R3-540
+  documents:
+  - spec/architecture/state-model.md
+  - spec/persistence/dependencies-cache-gc.md
+  - spec/decisions/ADR-0871.md
+  description: The architecture derived entry (DerivedEntry in state-model.md section 3) has no field that carries the hash of its output. ADR-0871 and dependencies-cache-gc.md section 4.2 require every lookup to recompute the hash of the stored output and compare it with the stored hash, with a miss and the diagnostic store.derived_corrupt on mismatch. Without the field the verified lookup has nothing to compare, so AC-PER-093.2 cannot be implemented from ARCH's type.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add output_hash of type ContentHash to DerivedEntry in architecture/state-model.md section 3, equal to blake3::hash of the output (ADR-0207, ADR-0871), state that the writer computes it and that a lookup verifies it, and state that a mismatch is a miss recorded as store.derived_corrupt and never an error or a change of a head.
+  raised_by: conv-r3-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R3-541
+  documents:
+  - spec/data-model/serialization.md
+  - spec/persistence/object-model.md
+  - spec/decisions/ADR-0211.md
+  - spec/decisions/ADR-0216.md
+  - spec/decisions/ADR-0872.md
+  description: The object-kind registry of data-model/serialization.md section 4 has no kind 22 CelBuffer, which PER now stores for each cel pixel buffer (rulings R9.2, ADR-0872). It also does not say that the kind-3 Document body is PER's stored form S3, with the assets embedded and the sprites held by reference (ADR-0211, ADR-0216), and it does not state that kind 4 is reserved and never assigned.
+  severity: medium
+  subsystem: DATA
+  required_resolution: In data-model/serialization.md section 4 register kind 22 CelBuffer with body StoredPixelBuffer (owner PER stored form, RAS payload); state that kind 4 is reserved and never assigned; state that the kind-3 body is the PER stored form S3 of the Document, with assets embedded and sprites held by ObjectRef; keep kinds 5 to 15 for DATA and 23 to 65535 for registration by other owners.
+  raised_by: conv-r3-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-AUTO-R3-542
+  documents:
+  - spec/automation/headless.md
+  - spec/persistence/commands-history-revision-branch.md
+  - spec/decisions/ADR-1017.md
+  description: cmd:autosave.run names eidovra-headless autosave run <project> as its CLI surface and assumes that the headless binary issues it under Host trust (host.clock). automation/headless.md does not state the trust class of the headless binary and lists no autosave subcommand, so the surface cannot be checked against the headless specification.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: State in automation/headless.md the trust class under which eidovra-headless acts (Host, capabilities.md section 3.2) and the exact condition under which it issues autosave run, list autosave run <project> among its subcommands, and state that the interactive CLI actor cli is refused with err:permission.denied.
+  raised_by: conv-r3-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-543
+  documents:
+  - spec/verification/performance.md
+  - spec/verification/tests.md
+  - spec/persistence/dependencies-cache-gc.md
+  description: AC-VER-017.6 requires that a seeded corruption of one cached output is detected, but does not state the required behaviour. ADR-0871 and AC-PER-093.2 require a miss, the diagnostic store.derived_corrupt recorded with the key, a recomputed output equal to the original, and no change of a head, revision or document value. The criterion as written does not state these, so it can pass with a different behaviour.
+  severity: medium
+  subsystem: VER
+  required_resolution: Restate AC-VER-017.6 so that a seeded corruption yields a miss, the diagnostic store.derived_corrupt with the key, a recomputed output equal to the original output, and no change of any head, revision or document value, and adjust TEST-VER tests that verify it to expect that result.
+  raised_by: conv-r3-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R3-544
+  documents:
+  - spec/performance/workloads.md
+  - spec/decisions/ADR-1070.md
+  - spec/persistence/diff-merge.md
+  description: WL-CAN-VIEW in performance/workloads.md is one canonical render of WL-FOR-M at 1920 by 1080. ADR-1070 names it as the reference input of the RevisionRenderDiff job, which compares two renders, so the admitted input is a pair of renders that workloads.md does not define.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Define in performance/workloads.md the reference input of RevisionRenderDiff as the pair of canonical renders of WL-CAN-VIEW, one for the from revision and one for the to revision, each 1920 by 1080, with its unit count of 2,073,600 per view, or add a pair workload with that name and its size; then reference it from ADR-1070 AC-PERF-045.1.
+  raised_by: conv-r3-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

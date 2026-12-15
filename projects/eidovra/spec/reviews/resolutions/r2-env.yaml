@@ -1,0 +1,207 @@
+- id: DEF-ENV-R1-001
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/model-scene.md section 3.x (new): scatter members are keyed by DerivationKey with root ScatterRule (rulings-r1 R3.2); ScatterKey withdrawn. spec/environments/scatter.md section 6.1: member fingerprint by blake3::derive_key. spec/environments/model-scene.md section 8 derived id by contracts 6.1. spec/decisions/ADR-0713.md restates the orphan rule (absent from the final set, or fingerprint differs).
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-002
+  status: open
+  resolution_evidence: |-
+    spec/environments/scatter.md section 4.6 states the 3x3 tile neighbourhood rule and the nine-tile block for exclusions, sized by the admissible minimum distance; section 5 bounds min_distance_m by min(64, T) (refusal in validation). spec/environments/requirements-scatter.md AC-ENV-041.2 gives the refusal threshold with examples; TEST-ENV-104 in spec/environments/tests.md checks 8 m and 128 m tiles.
+  resolved_by: integ-r2-env
+  reviewed_by: ""
+  confirm_note: "environments/errors.md section 5, row err:scatter.invalid_range, still gives the details max as the tile side (for a 128 m tile, 128 instead of min(64, T) = 64 as scatter.md section 5 and the requested fix require). The residual contradiction is not removed."
+- id: DEF-ENV-R1-003
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/scatter.md section 4.4: cluster children are appended with index STRIDE = 2 (MAX_CLUSTER_CHILDREN + 1) so that child indices never collide with parents; the thinning of parents uses the density of section 4.3. spec/environments/requirements-scatter.md AC-ENV-047.3 and AC-ENV-066.1; TEST-ENV-097 in spec/environments/tests.md checks that a density edit on a clustered rule equals full regeneration.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-005
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/scatter.md section 4.5: biome dependence is class G, so a priority change or the creation or deletion of an overlapping biome recomputes the affected candidate stages. spec/environments/requirements-scatter.md AC-ENV-028.2; TEST-ENV-100 in spec/environments/tests.md checks a priority swap against full regeneration.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-006
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/commands-terrain-biome.md terrain.create: TerrainSourceValue::Generated carries declared size and footprint, checked against the plan's declared values and not the output (ADR-0712 decision 1). spec/environments/requirements-terrain-biome.md AC-ENV-022.2; TEST-ENV-101 in spec/environments/tests.md. spec/environments/_interfaces.md GRM request rows for size, footprint and the output-shape guarantee.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-007
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/scatter.md section 5: validation enforces the candidate budget 4 (T + r)^2 / (pi r^2) <= MAX_CANDIDATES_PER_TILE (65 536) and the attempt limit. spec/environments/limits.md section 2 names the enforcing commands. spec/environments/requirements-scatter.md AC-ENV-052.2; TEST-ENV-103 in spec/environments/tests.md checks 32 m and 128 m tiles at the admissible minimum spacing.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-008
+  status: resolved
+  resolution_evidence: |-
+    spec/decisions/ADR-0714.md (new): density is a nominal rate; the realized rate is bounded by the packing bound N pi r^2 / T^2 <= 4 (1 + r/T)^2. spec/environments/scatter.md section 4.3 rewritten to match. spec/environments/requirements-scatter.md AC-ENV-046.1 (upper bound only) and AC-ENV-046.3 (exact packing bound); TEST-ENV-041 and TEST-ENV-109 in spec/environments/tests.md. No measurement run is required by any criterion.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-009
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/scatter.md section 1 and spec/environments/commands-scatter.md: the default stream key is the lowercase canonical text of the rule id, with no uppercase or prefix conversion ambiguity; the placeholder rename path is removed. spec/environments/requirements-scatter.md AC-ENV-040.1 and AC-ENV-040.2; TEST-ENV-040 in spec/environments/tests.md (no placeholder rename).
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-011
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/depth-render.md section 5.3: composition runs on encoded values in ADR-0016 integer arithmetic; composition_exact false is a stated condition, and EXP reports a warning listing the straddling keys (DEF-EXP-R2-614). spec/environments/requirements-depth-render.md AC-ENV-089.1 restricted to composition_exact = true; TEST-ENV-056 and the EXP integration test in spec/environments/tests.md.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-013
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/requirements-model.md INV-ENV-006: every key of SceneAtmosphere::band_haze names a band of Scene::layers after every accepted command. spec/environments/commands-scene.md cmd:scene.set_layers refuses a partition change that leaves a key naming no band (err:scene.band_not_found). spec/environments/requirements-depth-render.md AC-ENV-088.2; TEST-ENV-107 in spec/environments/tests.md.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-018
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/incremental.md: the cmd:scene.object_update row lists every field class (transform, visibility, name, collider and interactive in class A; content, seed, ground_snap, ground_offset_m and band_override in their stated classes); the InstanceSetInput key includes ground_snap, ground_offset_m and the scene terrain build key. The row for cmd:scene.object_move is class none. spec/environments/requirements-model.md REQ-ENV-013 and AC-ENV-013.1, AC-ENV-013.2; TEST-ENV-108.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-019
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/incremental.md section 8 and commands-scatter.md cmd:scatter.bake_tile: the bake writes one hidden override per key of the final set F_r(T) only, not per candidate; a bake exceeding MAX_SCENE_OVERRIDES is refused with err:scene.limit_exceeded before any write (AC-ENV-065.3, requirements-incremental.md). spec/environments/limits.md MAX_SCENE_OVERRIDES row names cmd:scatter.bake_tile. TEST-ENV-052 in spec/environments/tests.md.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-031
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/tests.md: TEST-ENV-077 (AC-ENV-077.1 approximate export refused), AC-ENV-077.2 (exact mode gives Full) and AC-ENV-078.1 (LOD threshold validation) are each verified by a test entry. Added in this round, with TEST-ENV-097 to TEST-ENV-109, the tests for AC-ENV-012.x, 013.x, 022.2, 023.2, 028.2, 040.x, 041.2, 046.3, 047.3, 048.2, 052.2, 064.3, 065.3, 088.2, 094.x and 104.2.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-034
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/commands-scene.md cmd:scene.set_climate lists err:scene.climate_invalid (errors.md row err:scene.climate_invalid, field details), not err:biome.invalid_range. spec/environments/errors.md has the new row err:scene.object_index_invalid (with cmd:scene.object_move). The member key names in commands-scatter.md are DerivationKey (model-scene section 3.x). The remaining command and error items of DEF-ENV-R1-034 are covered by the per-command Errors lists of commands-scene.md; the validator run is the check of the rest.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-039
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/scatter.md section 4.6 and ADR-0712 decision 2: ScatterRule::allow_submerged defaults to false; candidates with terrain height below Terrain::water_level_m are removed. spec/environments/commands-scene.md and incremental.md class G for a water level change on accepted stages only. spec/environments/requirements-scatter.md AC-ENV-048.2 and AC-ENV-023.2; TEST-ENV-098 and TEST-ENV-099. Water body side: spec/environments/interaction-physics.md section 5 and REQ-ENV-103.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-040
+  status: resolved
+  resolution_evidence: |-
+    spec/decisions/ADR-0712 decision 3 (already accepted) and spec/environments/requirements-depth-render.md REQ-ENV-094 (new) with AC-ENV-094.1 (footprint inside the extent, err:scene.outside_extent) and AC-ENV-094.2 (no effect on terrain, layer table or any accepted or final set). spec/environments/commands-scene.md cmd:scene.object_add errors list err:scene.outside_extent for formations. TEST-ENV-105 in spec/environments/tests.md.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-300
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/model-scene.md section 3: Scene::object_order (permutation, INV-ENV-012, REQ-ENV-012). spec/environments/commands-scene.md: cmd:scene.object_move { project, document, scene, object, index } with errors err:scene.not_found, err:scene.object_not_found, err:scene.object_index_invalid, undo, and surfaces MCP scene_object_move, CLI eidovra scene object move, and the UI scene hierarchy drag. cmd:scene.object_add appends. spec/decisions/ADR-0716.md. TEST-ENV-106 in spec/environments/tests.md.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-500
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/model-scene.md section 8 rewritten: resolve_anchor(anchor, target, target_transform) returns target_transform.apply(attachment + offset); anchor_in_vine_space gives the vine frame; attachment per PartGeometry kind (Polyline first point, Point position, none for others, err:grm.anchor_unresolved). spec/environments/_interfaces.md GRM row and Provides row. Conforming change to flora-env 04 section 2.3 is requested as DEF-GRM-R2-610 (new, below).
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-601
+  status: open
+  resolution_evidence: |-
+    spec/environments/performance.md rewritten: it defines no budget values, maps each ENV quantity to PERF criteria AC-PERF-018.3, 018.4, 020.2, 022.1, 024.2 and 025.2 on WL-FOR-M and WL-FOR-L, and uses PERF hardware (performance/hardware.md HW-A and the browser rows). The ENV-only quantities without a PERF criterion are requested as DEF-PERF-R2-612 (new, below). spec/environments/requirements-spatial-lod.md REQ-ENV-120, 121, 122 cite the PERF criteria.
+  resolved_by: integ-r2-env
+  reviewed_by: ""
+  confirm_note: "environments/performance.md sections 1 and 3 map AC-PERF-025.2 (instance buffers) to WL-FOR-M, but AC-PERF-025.2 in performance/memory.md measures WL-FOR-L (90 000 objects). The workload mapping is still a scope mismatch with PERF."
+- id: DEF-ENV-R1-602
+  status: open
+  resolution_evidence: |-
+    spec/decisions/ADR-0715.md (new): wind is converted by wind_field(zone) -> PHY WindField (spec/environments/interaction-physics.md section 2.1); sinusoidal gust and wind_velocity withdrawn. spec/environments/limits.md rows WIND_GUST_SPATIAL_SCALE_M, WIND_GUST_OCTAVES and MIN_GUST_PERIOD_S. spec/environments/requirements-depth-render.md REQ-ENV-104 and AC-ENV-104.2 (field-by-field conversion). The PHY side (WindField bounds member) is requested as DEF-PHY-R2-611 (new, below); the ENV feature is blocked until it lands.
+  resolved_by: integ-r2-env
+  reviewed_by: ""
+  confirm_note: "environments/_interfaces.md still lists the withdrawn sinusoidal wind as consumed: the ARCH row names wind_velocity(zone, t_s) evaluated at step_index / step_rate, and the ARCH Seed row says 'including the wind gust phase'. These rows must be removed so ENV's consumed names match ADR-0715."
+- id: DEF-ENV-R1-603
+  status: resolved
+  resolution_evidence: |-
+    spec/environments/interaction-physics.md section 5: a water body is a PHY FieldKind::Water(WaterParams) inside DisplacementFieldSpec at the terrain water level; there is no fluid region. spec/environments/_interfaces.md PHY row for FieldKind::Water. spec/environments/requirements-depth-render.md REQ-ENV-103 and AC-ENV-103.1 check the level by the declared surface_m.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-GRM-R2-610
+  documents: [environments/model-scene.md, environments/_interfaces.md, flora-env/04-vines.md]
+  description: |-
+    flora-env 04 section 2.3 resolves a vine anchor against the target's attachment point without naming the frame. ENV (model-scene section 8) defines the anchor frame: the vine's object space and the target's object space with its transform applied, with an attachment rule per PartGeometry kind and the error err:grm.anchor_unresolved. The GRM text must adopt that frame so that the vine placed by ENV and the grammar's output agree.
+  severity: high
+  subsystem: GRM
+  required_resolution: |-
+    Amend flora-env 04 section 2.3 to name the frame (vine object space, target object space with its transform applied), the attachment rule per PartGeometry kind (Polyline first point, Point position, none for other kinds), and the error mapping to err:grm.anchor_unresolved. Add an AC that equals ENV's AC-ENV-106.1 on the same inputs.
+  raised_by: integ-r2-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R2-611
+  documents: [environments/interaction-physics.md, environments/_interfaces.md, physics/forces-fields.md]
+  description: |-
+    ENV's WindZone is defined by a box (bounds). PHY's WindField (forces-fields sections 2 to 3) has no bounds member, so a zone cannot act only inside its box. ENV's wind feature (ADR-0715, AC-ENV-104.2) requires it.
+  severity: high
+  subsystem: PHY
+  required_resolution: |-
+    Add bounds: Option<Aabb3> to WindField, with the rule that a body whose centre of mass lies in bounds (inclusive) receives the wind and others do not. Add an AC and a test for the inclusive rule. Keep the gust model of forces-fields section 3 as the only gust model.
+  raised_by: integ-r2-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R2-612
+  documents: [environments/performance.md, performance/budgets-scale.md]
+  description: |-
+    ENV has measured quantities with no PERF criterion: cmd:scatter.override_set, cmd:scatter.bake_tile, cmd:terrain.set_heights (64 by 64 samples, including the recomputation of affected accepted sets), qry:scene.layer_plan, qry:terrain.sample and qry:biome.evaluate. Under the rule of performance.md section 3 these carry no time budget until PERF states one.
+  severity: medium
+  subsystem: PERF
+  required_resolution: |-
+    Add criteria to performance/budgets-scale.md or budgets-interactive.md for the listed commands and queries on WL-FOR-M, with the hardware of performance/hardware.md, or state that they are not budgeted. ENV will then add the references to performance.md section 3.
+  raised_by: integ-r2-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R2-613
+  documents: [environments/spatial-lod.md, environments/model-scene.md, environments/depth-render.md]
+  description: |-
+    ENV authors draw order as Scene::object_order (ADR-0716). Exact depth ties between two authored objects must be won by the object later in that order, but REN's winner rule (rasterization.md section 3) does not take an object order as input.
+  severity: medium
+  subsystem: REN
+  required_resolution: |-
+    Add a tie input to the winner rule (the object's position in the draw order, passed in the render request for each object), and state that ties between objects of different scatter members are decided by the member keys. Add an AC with two objects at an exact depth tie.
+  raised_by: integ-r2-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-614
+  documents: [environments/depth-render.md, environments/requirements-depth-render.md]
+  description: |-
+    When ExportPlan::composition_exact is false (a straddling object crosses a band boundary), the composed bands differ from the flattened render. ENV requires EXP to report a warning diagnostic listing the straddling keys, but EXP's diagnostics channel is not specified for this case.
+  severity: medium
+  subsystem: EXP
+  required_resolution: |-
+    Specify the warning diagnostic of an export whose composition_exact is false (code, the straddling keys in the details), and require it in the export's result, with an AC.
+  raised_by: integ-r2-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R2-615
+  documents: [environments/model-scene.md, architecture/contracts.md, data/identity.md]
+  description: |-
+    Member keys are DerivationKey values with semantic_key "tile.{ix}.{iz}", where ix and iz may be negative (decimal, with a minus sign). The grammar of SemanticKey must admit this text, and its canonical encoding must be defined for it.
+  severity: medium
+  subsystem: DATA
+  required_resolution: |-
+    State in the SemanticKey grammar that the characters of a tile index (ASCII digits, a leading minus, dots as separators) are admitted, and give one canonical encoding. Add an AC that the member key round-trips through its encoding.
+  raised_by: integ-r2-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,874 @@
+- id: DEF-ENV-R1-001
+  documents:
+  - environments/scatter.md
+  - environments/model-scene.md
+  - environments/incremental.md
+  - environments/queries.md
+  - decisions/ADR-0701.md
+  - environments/requirements-incremental.md
+  description: 'scatter.md section 6 defines an orphan override only as a key absent from F_r(T). But ScatterKey is (rule, tile, candidate) with tile indices relative to scene.extent.min (scatter.md section
+    2: x0 = extent.min.x + ix T) and candidate indices from a seeded stream. Class H (scene.set_seed, scene.set_extent, scene.set_chunking) and class F (stream_key, min_distance_m, cluster) change which
+    world member a key denotes, yet the key stays present in F. An ObjectOverride with hidden = true then hides an unrelated tree, and a transform override moves a different member, with no orphan, no conflict
+    and no event. This violates REQ-ENV-064 (no override is deleted silently, orphans reported), the ADR-0701 consequence ''Nothing is silently lost'', and the claim in ADR-0701 that overrides survive edits
+    that keep a candidate index, because the index is kept while the member changes.'
+  severity: critical
+  subsystem: ENV
+  required_resolution: 'Bind each override to the member''s identity fingerprint, not only to the index: store the candidate''s world position and instance seed (or a hash of the generating inputs of that
+    candidate) in ObjectOverride, and on every application compare it with the regenerated candidate. A mismatch makes the override an orphan. Use this single orphan definition in scatter.md section 6,
+    model-scene.md section 3.6 and queries.md (qry:scatter.override_status), and state the definition in ADR-0701. Add an acceptance criterion and test that a seed change, an extent move, and a stream_key
+    change never apply an override to a different member. Confirm r1: AC-ENV-064.3 has no TEST (tests.md TEST-ENV-051 verifies only AC-ENV-064.1 and 064.2), so the required test that seed, extent and stream
+    key changes never apply an override to a different member is missing; ADR-0701 still says overrides survive edits that keep a candidate index and does not state the fingerprint orphan definition.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/model-scene.md section 3.x (new): scatter members are keyed by DerivationKey with root ScatterRule (rulings-r1 R3.2); ScatterKey withdrawn. spec/environments/scatter.md
+    section 6.1: member fingerprint by blake3::derive_key. spec/environments/model-scene.md section 8 derived id by contracts 6.1. spec/decisions/ADR-0713.md restates the orphan rule (absent from the final
+    set, or fingerprint differs).'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-002
+  documents:
+  - environments/scatter.md
+  - decisions/ADR-0703.md
+  - environments/requirements-scatter.md
+  - environments/requirements-incremental.md
+  - environments/limits.md
+  - environments/incremental.md
+  description: scatter.md section 4.6 removes a candidate only when a neighbour lies within the radius in the eight adjacent tiles (rule 1) or in the nine-tile block (rule 2, exclusions). But scatter.md
+    section 5 accepts min_distance_m up to 64 m (MAX_SPACING_M) and exclusion radii up to 64 m (MAX_EXCLUSION_RADIUS_M), and TileSize allows 8 m tiles. With 8 m tiles and min_distance_m = 20 m, two final
+    members in tiles two apart can be 15 m apart. With 32 m tiles and an exclusion radius of 50 m the target in tiles two away is never checked. scatter.md section 8 calls min_distance_m larger than the
+    tile side valid. ADR-0703's statement that the dependency radius is one tile therefore does not hold. REQ-ENV-049 AC-ENV-049.2 (no two final placements closer than min_distance_m) and REQ-ENV-050 (exclusions
+    checked over the 3 x 3 neighbourhood) cannot both be met for the accepted parameter ranges.
+  severity: critical
+  subsystem: ENV
+  required_resolution: 'Either bound min_distance_m and every exclusion radius by the tile side (add the bound to limits.md, scatter.md section 5 and an error code), or define the dependency reach as R
+    = ceil(max radius / tile_m) tiles in each direction. In the second case update the neighbourhood rule (scatter.md section 4.6), REQ-ENV-044, REQ-ENV-050, the invalidation rule of classes G and I (incremental.md
+    section 5), and the TileFinalInput key, and add tests at 8 m and 128 m tile sizes with spacing 20 m and exclusion 50 m. Confirm r1: AC-ENV-041.2 has no TEST, and as written it refuses exactly when a
+    radius exceeds the tile side, which contradicts scatter.md section 5 and limits.md (min_distance_m and exclusion radii are also capped at 64 m, so a 128 m tile with a 100 m spacing is refused by the
+    spec but not by the criterion); scatter.md section 5 also gives the invalid_range details max as T instead of min(64, T). [R2 confirm: environments/errors.md section 5, row err:scatter.invalid_range,
+    still gives the details max as the tile side (for a 128 m tile, 128 instead of min(64, T) = 64 as scatter.md section 5 and the requested fix require). The residual contradiction is not removed.]'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'Bound fix, not a neighbourhood change. environments/scatter.md section 1 (Spacing, ExclusionRule) and section 5 bound
+
+    min_distance_m to [0.05, min(64, T)] and each exclusion radius to (0, min(64, T)] (ADR-0709). With radii at most T, a
+
+    point two tiles away is at least T away, so the one-tile neighbourhood of scatter.md section 4.6, REQ-ENV-044,
+
+    REQ-ENV-050, incremental.md section 5 (classes G, I) and the TileFinalInput key stay exact. environments/errors.md
+
+    section 5: err:scatter.invalid_range gives details max = min(64, T) (was the tile side); err:scatter.exclusion_invalid
+
+    is the exclusion code. environments/requirements-scatter.md AC-ENV-041.2 split by code (spacing: invalid_range with
+
+    max min(64, T); exclusion radius: exclusion_invalid), with the 128 m and 8 m examples (spacing 100 m refused with max 64,
+
+    spacing 64 m accepted, spacing 20 m refused at 8 m); tests.md verifies AC-ENV-041.2. decisions/ADR-0703.md consequence
+
+    states that the one-tile radius holds only under ADR-0709. The R2 residual (errors.md details max) is removed.'
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+- id: DEF-ENV-R1-003
+  documents:
+  - environments/scatter.md
+  - environments/incremental.md
+  - environments/requirements-scatter.md
+  - environments/model-scene.md
+  description: scatter.md section 4.4 thins cluster parents with probability p_acc / mean_size, and p_acc contains density_per_m2 and density_field (section 4.3). Children are appended to C(T) with index
+    |C(T)| + appended count and are dropped when closer than r to 'any point of the accepted list', which itself depends on thinning. So with a cluster rule C(T) depends on density, density_field and the
+    thinning draws. incremental.md section 4 excludes density from the candidate key, and class G (section 5) reuses the candidate stage for density and filter edits. INV-ENV-021 ('does not depend on densities,
+    filters, exclusions') and ADR-0701 ('overrides survive density edits') assume otherwise. A density edit on a clustered rule therefore keeps stale candidate indices and different children, so the incremental
+    result differs from a full regeneration and REQ-ENV-066 fails.
+  severity: critical
+  subsystem: ENV
+  required_resolution: 'Choose one: (a) add density_per_m2 and density_field to the candidate key and move the candidate stage into class G for clustered rules; or (b) restructure the cluster stage so that
+    parents and children are drawn on streams indexed by the bare Bridson candidate index, independent of density, and remove density from C(T) entirely. Define ''accepted list'' in section 4.4 exactly
+    (which points, in which order, including earlier children). Correct INV-ENV-021 and ADR-0701 to state the resulting dependency, and add a test that a density edit on a clustered rule equals a full regeneration.
+    Confirm r1: AC-ENV-047.3 (density independence of cluster candidates) has no TEST in tests.md, and the required test that a density edit on a clustered rule equals a full regeneration is not present.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/scatter.md section 4.4: cluster children are appended with index STRIDE = 2 (MAX_CLUSTER_CHILDREN + 1) so that child indices never collide with parents; the thinning
+    of parents uses the density of section 4.3. spec/environments/requirements-scatter.md AC-ENV-047.3 and AC-ENV-066.1; TEST-ENV-097 in spec/environments/tests.md checks that a density edit on a clustered
+    rule equals full regeneration.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-004
+  documents:
+  - environments/incremental.md
+  - environments/scatter.md
+  - environments/commands-scatter.md
+  - environments/requirements-incremental.md
+  description: The Final set F_r(T) reads Accepted sets A_s of every other rule s named in its exclusions (scatter.md section 4.6 rule 2; incremental.md section 4 TileFinalInput hashes them), and AllOtherRules
+    expands to every rule of the scene. But the regeneration classes invalidate only the edited rule's own stages. Class G (density or filters of rule s) recomputes Accepted of s and Final of s only, so
+    Final of an excluding rule r goes stale. Class F for scatter.rule_create and scatter.rule_delete recomputes only the new or removed rule, although every AllOtherRules rule changes its Final set when
+    a rule is added or removed. Class I covers only changes to r's own exclusion list. The stored result then differs from a full regeneration, breaking REQ-ENV-066 and the claim in incremental.md section
+    10.
+  severity: critical
+  subsystem: ENV
+  required_resolution: 'Extend the class table in incremental.md section 5: a change to Accepted of rule s (classes C, D, F, G) invalidates Final of every rule that lists s, or AllOtherRules, in its exclusions,
+    over the 3 x 3 neighbourhood of each changed tile; rule_create and rule_delete invalidate Final of every AllOtherRules rule in every tile. Carry these as per-rule, per-tile entries in RegenPlan and
+    in commands-scatter.md section on rule_update and rule_create. Add a property test that edits to a target rule and rule creation equal a full regeneration.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/incremental.md section 5 DEP(s) rule (rules whose exclusion list names s or AllOtherRules are recomputed over the 3x3 neighbourhood of each recomputed accepted tile of
+    s); environments/scatter.md section 4.6 rule 2; environments/commands-scatter.md rule_create, rule_update and rule_delete classes; environments/requirements-incremental.md REQ-ENV-044
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-005
+  documents:
+  - environments/incremental.md
+  - environments/commands-terrain-biome.md
+  - environments/model-terrain-biome.md
+  - environments/requirements-terrain-biome.md
+  description: biome_at (model-terrain-biome.md section 3.1) picks the matching biome of highest priority, so priority changes, and creation or deletion of overlapping biomes, change the biome at points.
+    scatter.md section 4.5 reads biome_at for every rule with a biomes list. Yet incremental.md section 5 class E says a biome priority change recomputes no Accepted set, commands-terrain-biome.md section
+    2 gives biome.update class E unless a filter field (elevation_m, slope_rad, moisture, temperature) changed, and REQ-ENV-028 says 'a change of name or priority of an unfiltered biome recomputes nothing
+    scatter-related', enforced by AC-ENV-028.1. Priority edits therefore leave accepted sets stale and fail REQ-ENV-066. biome.create and biome.delete are classed without regard to dominance.
+  severity: critical
+  subsystem: ENV
+  required_resolution: 'Make priority and the overlap structure class G in incremental.md section 5, commands-terrain-biome.md (biome.update, biome.create, biome.delete) and REQ-ENV-028 with AC-ENV-028.1.
+    State the plan precisely: every rule whose biomes list names a biome whose ranges overlap the changed or created or deleted one, or every rule with a non-empty biomes list if overlap is not tested.
+    Add a test that a priority swap between overlapping biomes equals a full regeneration. Confirm r1: AC-ENV-028.2 (added with this fix) has no TEST in tests.md (TEST-ENV-023 verifies only AC-ENV-023.1
+    and AC-ENV-028.1); add a TEST-ENV entry for it.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/scatter.md section 4.5: biome dependence is class G, so a priority change or the creation or deletion of an overlapping biome recomputes the affected candidate
+    stages. spec/environments/requirements-scatter.md AC-ENV-028.2; TEST-ENV-100 in spec/environments/tests.md checks a priority swap against full regeneration.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-006
+  documents:
+  - environments/commands-terrain-biome.md
+  - environments/commands-scene.md
+  - environments/model-terrain-biome.md
+  - environments/errors.md
+  - environments/requirements-terrain-biome.md
+  description: 'commands-scene.md ''Shared rules'' states that scene commands never evaluate a generator or a tile and never read a derived cache. terrain.create with TerrainSourceValue::Generated must
+    still validate the grid against the GRM HeightGrid (model-terrain-biome.md section 2 field rules: size = 2^k + 1, cell_m, footprint inside the extent, shape mismatch as err:terrain.invalid_grid, err:terrain.outside_extent,
+    err:terrain.source_mismatch). The command therefore either evaluates the generator, which the rule forbids, or reads a cached output, in which case its success and its error codes depend on the derived
+    store, which violates REQ-ENV-068. Neither path is specified, and the command has no Pending result. The same question applies to the outside_extent check for generated objects, which needs GrmOutput::bounds.'
+  severity: critical
+  subsystem: ENV
+  required_resolution: 'Specify how a generated terrain''s grid shape, cell size and footprint are known without evaluation: for example the GRM terrain-formation plan carries these as declared, validated
+    parameters of the instance value (state the fields and their derivation), so the command reads only the document. Alternatively make terrain.create with a Generated source a job that returns Pending
+    and completes by Command::EffectResult, and state that outcome. Update commands-terrain-biome.md, the error table and REQ-ENV-022 with the chosen path. Confirm r1: AC-ENV-022.2 (declared-value check,
+    with empty and full derived store) has no TEST in tests.md (TEST-ENV-022 verifies only AC-ENV-022.1).'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/commands-terrain-biome.md terrain.create: TerrainSourceValue::Generated carries declared size and footprint, checked against the plan''s declared values and not
+    the output (ADR-0712 decision 1). spec/environments/requirements-terrain-biome.md AC-ENV-022.2; TEST-ENV-101 in spec/environments/tests.md. spec/environments/_interfaces.md GRM request rows for size,
+    footprint and the output-shape guarantee.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-007
+  documents:
+  - environments/scatter.md
+  - environments/limits.md
+  - environments/requirements-scatter.md
+  - environments/tests.md
+  description: scatter.md section 5 accepts min_distance_m in [0.05, 64] and density with density_per_m2 pi r^2 <= 1, but never checks the candidate budget. A maximal r-separated set covers the tile with
+    disks of radius r around its members, so it has at least A / (pi r^2) members. At the default 32 m tile, r = 0.05 m gives about 130,000 candidates, above MAX_CANDIDATES_PER_TILE = 65,536. The threshold
+    is r below about 0.0705 m at 32 m and below about 0.141 m at 128 m. Such valid rules therefore always fail with err:scatter.candidate_budget_exceeded (REQ-ENV-052) at the first tile job, and the user
+    is told only after the rule is stored.
+  severity: high
+  subsystem: ENV
+  required_resolution: 'Add a command-time feasibility check to scatter.md section 5 and commands-scatter.md: a rule whose minimum candidate count A/(pi r^2) for its largest tile exceeds MAX_CANDIDATES_PER_TILE
+    is refused at rule_create and rule_update with err:scatter.invalid_range (or a new code), with details giving the tile size and the minimum spacing that is allowed. Raise the lower bound of min_distance_m
+    in limits.md accordingly or state the tile-size dependence. Add a test at 32 m and 128 m tile sizes. Confirm r1: AC-ENV-052.2 (accepted rules stay within the budget) has no TEST in tests.md (TEST-ENV-048
+    verifies only AC-ENV-052.1).'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/scatter.md section 5: validation enforces the candidate budget 4 (T + r)^2 / (pi r^2) <= MAX_CANDIDATES_PER_TILE (65 536) and the attempt limit. spec/environments/limits.md
+    section 2 names the enforcing commands. spec/environments/requirements-scatter.md AC-ENV-052.2; TEST-ENV-103 in spec/environments/tests.md checks 32 m and 128 m tiles at the admissible minimum spacing.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-008
+  documents:
+  - environments/scatter.md
+  - environments/requirements-scatter.md
+  - environments/tests.md
+  description: scatter.md section 4.3 sets the thinning probability to p_acc = density_per_m2 f pi r^2 on the Bridson set and says the realized density lies between density and 4 times density by the packing
+    bounds. But a Bridson-type maximal set of disks with centre spacing r is a random sequential packing, whose jamming density is about 2.2 / (pi r^2) (disk coverage 0.547 at diameter r). The realized
+    density is then about 2.2 times density_per_m2 times f, not density_per_m2 times f. AC-ENV-046.1 (realized density within 15 percent of density_per_m2 f for 95 percent of rules) and AC-ENV-046.2 are
+    then not met as written, and the density unit in the rule is misleading for the author, who sets a number the generator does not produce.
+  severity: high
+  subsystem: ENV
+  required_resolution: 'Either change the thinning constant to the measured-and-stated calibration (state the constant with its derivation, for example p_acc = density f pi r^2 / c with c fixed and justified
+    by the Bridson candidate density under k = 30), or define density_per_m2 as the nominal rate before Bridson and state the realized rate as a bounded function. Replace the packing-bound sentence with
+    the calibrated expectation and an AC with a stated tolerance that the algorithm can meet, and check the value in TEST-ENV-041. Confirm r1: the lower bound kappa >= 1 in scatter.md section 4.3 rests
+    on a covering argument that needs every tile point to lie within less than r of a set point, which section 4.2 expressly does not claim (only rejected attempts are witnessed); AC-ENV-046.1 and REQ-ENV-046
+    therefore state a lower bound the spec does not prove. Prove it from the stated rejection witness, or remove the lower bound from the interval and the criterion.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/decisions/ADR-0714.md (new): density is a nominal rate; the realized rate is bounded by the packing bound N pi r^2 / T^2 <= 4 (1 + r/T)^2. spec/environments/scatter.md section
+    4.3 rewritten to match. spec/environments/requirements-scatter.md AC-ENV-046.1 (upper bound only) and AC-ENV-046.3 (exact packing bound); TEST-ENV-041 and TEST-ENV-109 in spec/environments/tests.md.
+    No measurement run is required by any criterion.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-009
+  documents:
+  - environments/scatter.md
+  - environments/commands-scatter.md
+  - environments/model-scene.md
+  - environments/queries.md
+  description: scatter.md section 1 says the default stream_key is 'the canonical text of id'. The id text form is <prefix>_<26 Crockford base32 characters>, uppercase on output (data-model identity.md).
+    commands-scatter.md requires stream_key to match [a-z0-9][a-z0-9._-]{0,63}, which rejects uppercase letters. So the documented default fails the spec's own validation, and the workaround (create with
+    a placeholder key, read the id, rename the key in one transaction) is needed for every rule. The same mismatch hits the default reading of ScatterRule::stream_key in the derived stream text 'scatter/'
+    + stream_key + ix + iz.
+  severity: high
+  subsystem: ENV
+  required_resolution: 'Choose one: define the default stream key as the lowercased canonical id text (state the lowercasing rule and that it is part of the stream key), or make stream_key optional and
+    derive it from the id only after creation, with the derivation written in scatter.md section 1. Remove the placeholder-rename procedure if the default becomes valid, and make TEST-ENV-040 test the chosen
+    path. Confirm r1: TEST-ENV-040 still describes the placeholder-rename path (''stream key set by placeholder rename in one transaction''), which the required resolution asked to remove; rewrite TEST-ENV-040
+    to test the Default path.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/scatter.md section 1 and spec/environments/commands-scatter.md: the default stream key is the lowercase canonical text of the rule id, with no uppercase or prefix
+    conversion ambiguity; the placeholder rename path is removed. spec/environments/requirements-scatter.md AC-ENV-040.1 and AC-ENV-040.2; TEST-ENV-040 in spec/environments/tests.md (no placeholder rename).'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-010
+  documents:
+  - environments/interaction-physics.md
+  - environments/requirements-depth-render.md
+  - environments/errors.md
+  description: interaction-physics.md section 2.1 defines the wind force as 0.5 rho Cd A (mean + gust(t))^2 with mean = zone.direction times speed_mps, a vector, while gust(t) is scalar. The squared term
+    is therefore undefined, the drag coefficient Cd and the reference area A are not defined anywhere (per object, per zone, or per body), and it is not stated which bodies the zone's bounds apply to or
+    how a body inside the bounds is sampled. ENV passes constants and the phase to PHY, but AC-ENV-104.2 (force bit-equal to the formula in f64 for 1 000 zones) can be neither implemented nor checked against
+    this text.
+  severity: high
+  subsystem: ENV
+  required_resolution: 'Give the force as a closed formula over named inputs: for the drag term use |v| v with v = mean + gust vector, define gust as a scalar multiple of direction, state Cd and A (or the
+    PHY ForceField parameters they map to), state the rule that applies a zone to a body (sampling point, bounds test, zero outside), and state the ForceField fields ENV fills. Update AC-ENV-104.2 with
+    the exact inputs and the PHY type it targets.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/interaction-physics.md section 2.1 wind_velocity(zone, t_s) closed formula (phase from Seed derive gust, s(t), v(t) = s(t) times direction) and the PHY ForceField::Wind
+    inputs; drag form without unlisted inputs (C_d and A owned by PHY); environments/requirements-depth-render.md AC-ENV-104.2 (bit equality with the formula); environments/_interfaces.md PHY row
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-011
+  documents:
+  - environments/depth-render.md
+  - environments/requirements-depth-render.md
+  - environments/tests.md
+  description: depth-render.md section 2 says ENV does not sort by depth and that an object 'can be occluded across a band boundary by the renderer, exactly as in a single render'. Compositing separately
+    rendered bands back to front (section 5.3, Normal over in band index order) cannot reproduce cross-band occlusion when an object assigned to one band (by its centre depth) extends into another band's
+    depth range. So the composition of exported layers is not guaranteed equal to the flattened render. REQ-ENV-089 AC-ENV-089.1 asserts equality on 20 golden scenes but nothing constrains those scenes,
+    and BandSelectionSet::All (section 5.4) has no parallax or haze parameter for the flattened case. Which result an export must produce is not specified.
+  severity: high
+  subsystem: ENV
+  required_resolution: 'Decide and state the export contract: either (a) bands are split by per-pixel depth so that composition is exact (define the split and its rule, and the coverage channels REN must
+    produce), or (b) the exported layers are declared not to equal the flattened render when an object straddles a band, with a validation rule that rejects or warns about straddling objects, and AC-ENV-089.1
+    restricted to scenes that satisfy the rule. Also specify the parallax and haze behaviour of the flattened (All) selection. Confirm r1: TEST-ENV-056 (golden scenes) and TEST-ENV-088 (forest export equality
+    with the flattened render) assert composition equality without the composition_exact = true precondition that AC-ENV-089.1 now requires; add that precondition to both tests.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/depth-render.md section 5.3: composition runs on encoded values in ADR-0016 integer arithmetic; composition_exact false is a stated condition, and EXP reports a
+    warning listing the straddling keys (DEF-EXP-R2-614). spec/environments/requirements-depth-render.md AC-ENV-089.1 restricted to composition_exact = true; TEST-ENV-056 and the EXP integration test in
+    spec/environments/tests.md.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-012
+  documents:
+  - environments/depth-render.md
+  - environments/commands-scene.md
+  - environments/errors.md
+  description: 'depth-render.md section 7 says ''Renaming changes band_override references: scene.set_layers rewrites them in the same command, and fails with err:scene.band_not_found if a removed band
+    is still named''. commands-scene.md section cmd:scene.set_layers says ''Band removal is refused while an object names the band in band_override; the command does not rewrite object values'', and its
+    Undo restores ''the old band_override values''. The two specifications give opposite behaviour for a band rename or removal, and the command has no rewrite step in its algorithm.'
+  severity: high
+  subsystem: ENV
+  required_resolution: Pick one behaviour and make both files say it. If renames are rewrites, add an explicit rename mapping to the payload of scene.set_layers (old name to new name), state the rewrite
+    in its algorithm, and list the affected objects in the result. If removals are refused, delete the sentence claiming a rewrite and state that renaming is a remove-and-add that is refused while referenced.
+    Update the undo and the error text accordingly.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/commands-scene.md scene.set_layers (rename is a remove-and-add; refused with err:scene.band_not_found while an object band_override names the band; nothing is rewritten);
+    environments/depth-render.md section 7 edge case Renaming a band
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-013
+  documents:
+  - environments/model-scene.md
+  - environments/commands-scene.md
+  - environments/depth-render.md
+  - environments/errors.md
+  description: SceneAtmosphere::band_haze is an OrdMap keyed by band name (model-scene.md section 3.7). scene.set_layers replaces the partition and does not rewrite or check band_haze keys, and the error
+    list of cmd:scene.set_layers has no err:scene.atmosphere_invalid. After a band is removed or renamed, band_haze keeps a key naming no band, which the rule in model-scene.md section 3.7 and errors.md
+    ('a band of SceneAtmosphere names a missing band') says is invalid. The spec therefore has an invariant that no command can keep.
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Specify in cmd:scene.set_layers that band_haze keys are rewritten with the same mapping as band_override (or that the command is refused while a key names a removed band), add err:scene.atmosphere_invalid
+    to its Errors and to its algorithm, and add the rule to INV-ENV-005 or a new invariant with a test. Confirm r1: no invariant or test was added for the band_haze rule. INV-ENV-005 (requirements-model.md)
+    still covers only counts, and no TEST-ENV verifies that a SceneAtmosphere band names an existing band after scene.set_layers; add the rule to INV-ENV-005 or a new invariant with a test.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/requirements-model.md INV-ENV-006: every key of SceneAtmosphere::band_haze names a band of Scene::layers after every accepted command. spec/environments/commands-scene.md
+    cmd:scene.set_layers refuses a partition change that leaves a key naming no band (err:scene.band_not_found). spec/environments/requirements-depth-render.md AC-ENV-088.2; TEST-ENV-107 in spec/environments/tests.md.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-014
+  documents:
+  - environments/depth-render.md
+  - environments/model-scene.md
+  - environments/queries.md
+  description: 'export_plan(scene: &Scene) -> Vec<BandSelection> (depth-render.md section 5.3) has no view or camera argument, but BandSelection::parallax is a ParallaxOffset computed from cam_px, the camera
+    delta from the reference camera (section 3). The function cannot produce the field it returns. The source of the reference camera for an export (the export profile, the scene, or the REN camera) is
+    not stated, and camera.md section 4.2 is the only place it could come from.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: Add the camera (or the export profile's reference camera value) as an explicit input to export_plan, state its type and the rule that it is whole canonical pixels, and update the
+    signature in depth-render.md section 5.3 and in REQ-ENV-092 and TEST-ENV-055 accordingly.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/depth-render.md section 3 camera_delta_px(reference, target, ppm, zoom) returning whole pixels, and section 5.3 export_plan(scene, cam_px) signature; decisions/ADR-0711.md;
+    environments/requirements-depth-render.md AC-ENV-089.1
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-015
+  documents:
+  - environments/spatial-lod.md
+  - environments/queries.md
+  - environments/requirements-spatial-lod.md
+  - environments/commands-scene.md
+  - decisions/ADR-0707.md
+  description: 'LodPolicy is a stored field of Scene (model-scene.md section 3.1) and cmd:scene.set_lod accepts mode = Approximate without restriction. ADR-0707 and REQ-ENV-077 say an export requesting
+    Approximate is refused, but nothing says which policy an export uses when the stored scene policy is Approximate: refusal of the export, or an export that forces Exact. qry:scene.visible also takes
+    its own lod: LodPolicy parameter that may differ from the scene''s. Two policies are in play and the one an export or a canonical render uses is undefined. The reason ''export_requires_exact'' is named
+    in errors but never defined as a trigger.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: State that canonical output and export always use the scene's stored policy with mode forced to Exact (or that export is refused when the stored mode is Approximate), state the trigger
+    that produces reason export_requires_exact, and state whether qry:scene.visible may override the policy (and if so, that its result is never canonical). Add an acceptance criterion for the chosen rule.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/spatial-lod.md section 2 (stored Approximate ignored by canonical output and exports, which always use Exact; export_requires_exact reason); decisions/ADR-0711.md; environments/queries.md
+    qry:scene.visible canonical flag; environments/requirements-spatial-lod.md REQ-ENV-077 (AC-ENV-077.1, 077.2)
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-016
+  documents:
+  - environments/model-scene.md
+  - environments/spatial-lod.md
+  - environments/queries.md
+  - environments/_interfaces.md
+  description: model-scene.md section 3.8 declares fn instance_sets(scene, view) -> Vec<InstanceSet> and says its construction is in spatial-lod.md section 5.3. spatial-lod.md section 5.1 declares instance_sets(visible,
+    band) and section 5.3 is 'Memory', with no construction. qry:scene.instance_sets takes (scene, view, band). Three different signatures and a dangling section reference name the same function. The model-scene
+    cross-reference to 'model-scene section 3.9' for yaw_transform (scatter.md section 4.7) also points to a heading that has no number, and _interfaces.md places ScatterKey at model-scene 3.4, which is
+    ObjectContent.
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Fix one signature for instance_sets (the one the query uses is the natural one: scene, view, band, which needs the visible set internally) and state the algorithm in spatial-lod.md
+    section 5 with its number. Correct the cross-references to model-scene section 3.5 for ScatterKey and to the number of the yaw helper, and list the section numbers in each reference.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/spatial-lod.md section 5.1 instance_sets(scene, view, band) with its construction and the cross-references of section 5.1 fixed; environments/queries.md qry:scene.instance_sets;
+    environments/model-scene.md type:InstanceSet
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-017
+  documents:
+  - environments/incremental.md
+  - environments/commands-scene.md
+  - environments/commands-terrain-biome.md
+  - environments/commands-scatter.md
+  description: incremental.md section 6 says every command maps to exactly one class, and section 5 says the classes are exhaustive. The table omits cmd:scene.create, cmd:scene.rename, cmd:scene.delete,
+    cmd:scene.set_climate, cmd:scene.set_lights, cmd:terrain.create, cmd:terrain.delete, and cmd:scatter.bake_tile. The omitted commands change Accepted sets or terrain builds (set_climate changes the moisture
+    and temperature filters of every rule; terrain.create and terrain.delete change every height and so every Accepted set; bake_tile writes hidden overrides). An implementer cannot derive their regeneration
+    plan from the spec.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Add a row for every ENV command in incremental.md section 6 with its class (or 'none' with the reason), and make the table the single source for the plan. Specify terrain.create and
+    terrain.delete as class D over the whole footprint, set_climate as class G for every rule with a moisture or temperature filter, and bake_tile as its own class with its recomputed set.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/incremental.md section 5 command-to-class mapping for every scene, terrain, biome and scatter command, terrain.create and terrain.delete as class D over the footprint;
+    environments/commands-scene.md, commands-terrain-biome.md, commands-scatter.md Class lines; environments/requirements-incremental.md REQ-ENV-043
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-018
+  documents:
+  - environments/incremental.md
+  - environments/commands-scene.md
+  - environments/model-scene.md
+  - environments/commands-terrain-biome.md
+  description: (a) cmd:scene.object_update classifies only transform, visibility, name, collider and interactive changes as class A, and content changes as class B. Changes to seed, ground_snap, ground_offset_m
+    and band_override are unclassified, although they change instance sets, the spatial index and the band of the object. (b) model-scene.md section 3.3 says a ground-snapped object's translation.y 'is
+    recomputed from the terrain ... by every evaluation', but the stored Transform is authored and the result is also described as 'used as authored' when ground_snap is false. A terrain sculpt (class D)
+    recomputes only tiles and terrain builds and lists no authored objects, so the stored or effective height of ground-snapped objects, their bounds, and the spatial index cells become stale. terrain.delete
+    leaves the snapped height undefined.
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Classify every SceneObjectValue field in incremental.md section 5 (seed, ground_snap, ground_offset_m and band_override each named). State whether the snapped y is a stored value
+    written by the command or an effective value computed at evaluation; if effective, define it as a pure function of the terrain and state it in the instance set and spatial index keys; if stored, add
+    the ground-snapped objects inside the sculpt rectangle to class D''s recomputed set and define the y after terrain.delete (for example the snapped object keeps its last value and is reported). Confirm
+    r1: the instance set key (incremental.md section 4, InstanceSetInput) is the ordered (ObjectKey, Transform, seed) list and does not include the terrain heights that set the effective height of ground-snapped
+    objects (model-scene.md, spatial-lod.md section 1.1). Two requests with equal keys can then yield different instance sets after a terrain sculpt. Add the effective-height inputs, or the terrain key,
+    to InstanceSetInput and state it there.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/incremental.md: the cmd:scene.object_update row lists every field class (transform, visibility, name, collider and interactive in class A; content, seed, ground_snap,
+    ground_offset_m and band_override in their stated classes); the InstanceSetInput key includes ground_snap, ground_offset_m and the scene terrain build key. The row for cmd:scene.object_move is class
+    none. spec/environments/requirements-model.md REQ-ENV-013 and AC-ENV-013.1, AC-ENV-013.2; TEST-ENV-108.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-019
+  documents:
+  - environments/scatter.md
+  - environments/commands-scatter.md
+  - environments/incremental.md
+  - environments/limits.md
+  - decisions/ADR-0701.md
+  description: 'cmd:scatter.bake_tile step 4 adds an ObjectOverride { hidden: true } for every key of the tile, ''accepted or not''. The key space of a tile is the whole candidate list C(T), up to MAX_CANDIDATES_PER_TILE
+    = 65,536 per tile, so one bake can store tens of thousands of overrides. This contradicts ADR-0701 (only edits and explicit bakes are stored) and the storage intent of incremental.md section 9. MAX_SCENE_OVERRIDES
+    (200,000) is enforced only by scatter.override_set, not by bake_tile, and bake_tile''s Errors list has no override-limit code. The bake also writes overrides for candidates that were never members,
+    which is unnecessary for correctness if the tile''s members are the only ones that can appear.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Either hide only the final keys and keep the tile''s non-final candidates unchanged with a stated reason, or define a single tile-level hide record (one entry per tile and rule,
+    which the derived key of ObjectKey can select) instead of one entry per candidate. Add err:scene.limit_exceeded (field overrides) to the bake''s Errors and to MAX_SCENE_OVERRIDES enforcement, and update
+    the undo description and TEST-ENV-052. Confirm r1: limits.md section 4 still names cmd:scatter.override_set as the only enforcer of MAX_SCENE_OVERRIDES, though cmd:scatter.bake_tile also adds entries
+    and lists err:scene.limit_exceeded; add cmd:scatter.bake_tile to that row. TEST-ENV-052 is unchanged and does not test the overrides limit on bake, as the required resolution asked.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/incremental.md section 8 and commands-scatter.md cmd:scatter.bake_tile: the bake writes one hidden override per key of the final set F_r(T) only, not per candidate;
+    a bake exceeding MAX_SCENE_OVERRIDES is refused with err:scene.limit_exceeded before any write (AC-ENV-065.3, requirements-incremental.md). spec/environments/limits.md MAX_SCENE_OVERRIDES row names
+    cmd:scatter.bake_tile. TEST-ENV-052 in spec/environments/tests.md.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-020
+  documents:
+  - environments/model-scene.md
+  - environments/scatter.md
+  - environments/queries.md
+  - environments/incremental.md
+  description: 'Two orphan definitions conflict. model-scene.md section 3.6 says the override ''rule_hash_at_edit'' field exists so that ''When the current rule hash differs, the override is orphan-status''.
+    scatter.md section 6 and queries.md (qry:scatter.override_status: ''Orphan is decided from F of the tile'') define orphan as the key being absent from F. Under the first rule every override of a rule
+    becomes an orphan after any rule edit, including edits that scatter.md section 6 says must keep overrides. Under the second an override whose key is still present is never an orphan, which is the silent
+    reattachment in DEF-ENV-R1-001. The field also appears in the scatter.override_set payload as a required caller value while commands-scatter.md says the command fills it in.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: Use one definition of orphan (see DEF-ENV-R1-001), state in ObjectOverride which fields the command fills and which the caller supplies, remove the rule_hash_at_edit sentence if it
+    is not the orphan rule, and make the payload and the command algorithm agree.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/model-scene.md type:ObjectOverride (fingerprint replaces rule_hash_at_edit; caller supplies it from qry:scatter.preview_tile); environments/scatter.md section 6.2 single
+    orphan definition; environments/commands-scatter.md scatter.override_set payload; decisions/ADR-0708.md
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-021
+  documents:
+  - environments/limits.md
+  - environments/scatter.md
+  - environments/incremental.md
+  description: limits.md section 6 says a ScatterCandidate is '4 + 16 + 5 bytes, padded to 24'. With f64 Vec2 position (align 8), u32 index and Option<u32> parent (8 bytes), the struct is 32 bytes. ScatterPlacement
+    is '80 B' in limits.md section 6 but '60 bytes for the transform, key and seed, plus the member index' in incremental.md section 9. The transform alone is 80 bytes (10 f64), the key 28 bytes, the seed
+    8 bytes and the member 1 byte, so the placement is at least 117 bytes. The budgets of limits.md section 6 are described as computed from the struct sizes, so they are wrong by about 33 percent for candidates
+    and 45 percent for placements.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Recompute each byte figure from a stated struct layout (fields, alignment, Option encoding) and use one figure in limits.md and incremental.md section 9. Remove the claim that these
+    are computed from struct sizes unless a layout table is given, and update the per-tile memory caps and the derived-store budget of performance.md section 3.4 that depend on them.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/limits.md section 6 byte figures recomputed from the layouts of environments/incremental.md section 9 (candidate 25 B, placement 117 B, terrain 5 B per sample, instance
+    108 B); the struct-size sentence is replaced
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-022
+  documents:
+  - environments/requirements-scatter.md
+  - environments/scatter.md
+  description: 'AC-ENV-045.1 requires that every pair of candidates of one tile is at least r apart, for random tiles and radii. scatter.md section 4.4 admits cluster children that are checked only ''closer
+    than r to any point of the accepted list'', and that list is not defined: it is not stated whether it includes Bridson points rejected by thinning, earlier children, or only the thinned set. A child
+    can therefore sit closer than r to a rejected Bridson candidate of the same tile, so AC-ENV-045.1 fails for clustered rules, and AC-ENV-047.2 (no two accepted members closer than r) depends on the undefined
+    list. The text also does not say whether children are checked against members of neighbouring tiles.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Define the list used by the child spacing test precisely (for example: all Bridson points of C(T) and all earlier children, regardless of thinning), state whether AC-ENV-045.1 applies
+    to the Bridson candidates only, and make AC-ENV-047.2 and TEST-ENV-042 state the same set. Specify the cross-tile treatment of children near tile edges (currently dropped, which is stated) and whether
+    that truncation is accepted in the density numbers of REQ-ENV-046.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'environments/scatter.md section 4.4 (child spacing list: all Bridson points and earlier children regardless of thinning); environments/requirements-scatter.md AC-ENV-045.1 applies
+    to Bridson points and cluster children; decisions/ADR-0710.md'
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-023
+  documents:
+  - environments/requirements-scatter.md
+  - environments/scatter.md
+  - environments/references.md
+  description: AC-ENV-045.3 claims, at 100 percent of 500 random tiles, that every point of a dense test grid lies within 2r of a candidate, described as 'the coverage guarantee of a completed Bridson run'.
+    Bridson's algorithm guarantees maximality only with high probability as the number of attempts k grows. scatter.md section 4.2 fixes k = 30 and stops when the active list is empty, with no check of
+    coverage. The acceptance criterion is therefore an exact claim about a probabilistic algorithm, and its 2r bound is not the r-maximality that the text of section 4.2 implies. The reference (references.md)
+    states the algorithm but not the guarantee.
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Restate AC-ENV-045.3 as the property the algorithm delivers for the given stream (for example: every test point lies within less than r of a candidate or of a rejected attempt),
+    or add an explicit coverage repair pass with a stated, deterministic rule, and cite the guarantee''s source. Keep it exact only if it is a property of the output that the algorithm enforces.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/requirements-scatter.md AC-ENV-045.3 restated as the property delivered (every rejected attempt lies outside the tile or within less than r of a point of the set); environments/tests.md
+    TEST-ENV-032 method
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-024
+  documents:
+  - environments/model-terrain-biome.md
+  - environments/requirements-terrain-biome.md
+  description: 'The Noise formula in model-terrain-biome.md section 1 uses symbols that are not defined: offset_z(o) is named as a constant 0.0 but the z argument in the loop is written ''offset_z(o)''
+    while the x argument carries the seeded offset; the x and z coordinates are ''metres measured from extent.min'' in the type comment but the formula writes x * freq and z * freq without defining them,
+    and ''noise3(x*freq + offset, offset_z(o), z*freq + o_offset)'' passes a third argument that the stated constants do not supply. The text calls the result ''octave value noise from SYN''s gradient noise'',
+    which is a contradiction in terms. Elevation and Slope variants depend on the terrain, which is absent when the scene has no terrain, and the behaviour then is not stated.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: Write the Noise evaluation as a complete formula with every argument defined (x and z as offsets from extent.min in metres, the seed offsets for each axis and each octave, and the
+    noise3 signature from SYN ADR-0252). Name the function correctly. State the value of Elevation and Slope when the scene has no terrain (for example 0.0 or None) and its effect on Climate evaluation.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/model-terrain-biome.md section 1.1 complete Noise formula (x and z offsets from extent.min, ox and oz from draw indices 0 and 1 times 256, noise3(x*freq+ox, 17.0*o, z*freq+oz));
+    environments/_interfaces.md SYN noise3(f64, f64, f64) -> f64
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-025
+  documents:
+  - environments/model-terrain-biome.md
+  - environments/scatter.md
+  description: '(a) The base-layer rule in model-terrain-biome.md section 2 reads ''the base layer''s range fields are normalized to min_m = -infinity... not stored: the base layer''s min_m and max_m are
+    required to equal 0.0 and are ignored'', which is garbled and contradicts itself (-infinity versus 0.0), and does not say whether max_slope_rad applies to layer 0. (b) terrain_slope states that ''if
+    both sides are missing ... the function then returns Some(0.0)'', but the text earlier says one-sided differences are used at boundaries and that the case is impossible for interior points, so the boundary
+    behaviour for nx or nz equal to 2 is not clear. (c) The layer-selection rule uses slope s from terrain_slope, while scatter.md section 4.5 uses the same s without stating the boundary case. (d) The
+    Biome ground_material field is described as a placeholder that is ''validated only'' and ''not in v1'', which leaves its behaviour unspecified in a stored value.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: Rewrite the base-layer rule as one sentence with its exact validation and whether max_slope_rad is ignored for layer 0. Give the one-sided and degenerate slope cases as a table of
+    cases with their results. For Biome::ground_material either define its effect (for example the scatter and terrain layer colour lookup) or remove the field from v1 and from BiomeValue, which the placeholder
+    text admits is not implemented.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/model-terrain-biome.md section 1.2 (Elevation and Slope definitions, 0.0 without terrain) and section 2.1 slope boundary table; base layer min and max 0.0 and max_slope
+    ignored; Biome::ground_material removed (model-terrain-biome section 3); environments/_interfaces.md R-ENV-3
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-026
+  documents:
+  - environments/requirements-model.md
+  - environments/tests.md
+  - environments/model-scene.md
+  description: AC-ENV-011.1 states 'for every generated byte string b, encode(decode(b)) == b'. Most byte strings are not valid postcard encodings of an ENV type and do not decode, so the criterion is not
+    satisfiable as written. The intent is that every valid encoding round-trips. TEST-ENV-011 (byte-stable re-encoding) and TEST-ENV-089 have the same problem. Verification is 'round-trip', with no tolerance
+    or domain for the generator.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Restate AC-ENV-011.1 over the set of valid encodings produced by the generator (decode(encode(s)) == s for every generated scene s, and encode(decode(b)) == b for every byte string
+    b that decodes successfully), and state that malformed inputs return a typed decode error. Make TEST-ENV-011 use the same wording.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/requirements-model.md AC-ENV-011.1 (decode(encode(s)) == s; encode(decode(b)) == b for decodable b; malformed b gives a decode error); environments/tests.md TEST-ENV-011
+    method
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-027
+  documents:
+  - environments/requirements-terrain-biome.md
+  - environments/requirements-model.md
+  - environments/tests.md
+  - architecture/contracts.md
+  description: AC-ENV-025.2 and TEST-ENV-012 require ParamField::Noise to match stored reference values 'to within 1e-12 absolute' on native and wasm32, classed approximate and verified by golden-image.
+    contracts.md section 10 requires domain outputs to be bit-identical on all platforms, and model-terrain-biome.md section 1 states that the Noise evaluation uses only correctly rounded operations and
+    noise3, so the bit-exact criterion is achievable and is the one the contract requires. The approximate class with a tolerance weakens the determinism requirement and makes a golden-image check of numbers
+    ambiguous (the image format is not defined for f64 values).
+  severity: medium
+  subsystem: ENV
+  required_resolution: Make AC-ENV-025.2 exact (bit equality of f64 values against the stored fixture on native and wasm32, as the contract requires), and verify it by replay or round-trip rather than golden-image.
+    If a tolerance is kept for a reason, state the reason and the contract exception through an ADR.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/requirements-terrain-biome.md AC-ENV-025.2 (bit equality, verification replay); environments/tests.md TEST-ENV-012 (replay on native and wasm32)
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-028
+  documents:
+  - environments/errors.md
+  - environments/commands-scene.md
+  - environments/requirements-model.md
+  - environments/requirements-depth-render.md
+  - environments/limits.md
+  - environments/requirements-model.md
+  description: Several refusals have no code or are not listed in the command that performs them. (a) ground_offset_m range [-MAX_GROUND_OFFSET_M, MAX_GROUND_OFFSET_M] (model-scene.md section 3.3, limits.md)
+    has no error code in errors.md or in any command's Errors list. (b) MAX_INTERACTIVE_PER_SCENE is enforced by scene.object_add and scene.object_update (limits.md), but their Errors lists name only err:scene.object_limit,
+    not err:scene.limit_exceeded, and scene.object_duplicate copies an interactive object without any check. (c) MAX_WIND_ZONES is enforced in set_wind only. (d) REQ-ENV-093 AC-ENV-093.1 requires that a
+    fog, particle, water or formation object with the wrong content or plan kind is refused, but no error code exists for a kind mismatch (err:scene.object_kind or an equivalent). (e) model-scene.md section
+    1 says 'Anything visible' of kind water body is an object, but the generic refusal code for a wrong generator kind is not named.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Add err:scene.ground_offset_invalid (or reuse one code and say so), err:scene.object_kind_mismatch with its details, and make the Errors lists of scene.object_add, scene.object_update,
+    scene.object_duplicate and scene.set_wind name every code they can return (including err:scene.limit_exceeded for interactive and wind limits). Enforce the interactive limit in duplicate and state the
+    check.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/errors.md new rows err:scene.ground_offset_invalid, err:scene.object_kind_mismatch, err:scene.chunking_invalid and revised scatter rows; EnvCode enum; environments/commands-scene.md
+    Errors of object_add, object_update, object_duplicate, set_wind and set_chunking
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-DATA-R1-901
+  documents:
+  - environments/_interfaces.md
+  - environments/model-terrain-biome.md
+  - environments/model-scene.md
+  - data-model/references.md
+  description: 'ADR-0205 (cited in _interfaces.md) requires a row in DATA references.md before a reference field may exist. _interfaces.md requests rows R-ENV-1 to R-ENV-6, but reference fields are missing
+    from that list: TerrainSource::Generated::instance (a GeneratorInstance reference), ObjectOverride::content (an Asset or GeneratorInstance reference, which can be set by scene.object override and is
+    not a member field), and ScatterRule::density_field (a ParamField, which has no references, so this one is fine). The deletion behaviour for an overridden content referring to a deleted asset is therefore
+    undefined.'
+  severity: medium
+  subsystem: DATA
+  required_resolution: 'Add reference rows for TerrainSource::Generated::instance (Reject on deletion, same document) and ObjectOverride::content (asset: R17 behaviour; generator instance: Reject), and
+    state the deletion and remap policy for each, so that DATA''s validator can check them. Update _interfaces.md requested rows to match.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/data-model/references.md section 2: rows R36 and R37 are declared; the ENV alias table covers R-ENV-1 to R-ENV-8 and
+
+    names R34 (TerrainSource::Generated::instance) and R35 (ObjectOverride::content). Withdrawn rows R15 and R24 keep their
+
+    identifiers (ADR-0217). spec/data-model/_interfaces.md Consumes (ENV) lists the rows ENV must cite.'
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-ARCH-R1-901
+  documents:
+  - environments/_interfaces.md
+  - architecture/effects-jobs.md
+  - environments/incremental.md
+  - environments/queries.md
+  description: '_interfaces.md contract issue 1 says ENV needs JobKind::ScatterTile and JobKind::TerrainBuild, which ARCH does not define (effects-jobs.md section 3.2 lists only GeneratorEval, CanonicalRender,
+    SimRun, Compile, Validate), and then says ''Until then ENV uses no other kind, so no ENV behaviour depends on the placeholder''. That is false: every scatter result, qry:scatter.preview_tile, the Pending
+    results of queries, and the err:scatter.candidate_budget_exceeded code are produced by ScatterTile jobs, and incremental.md section 4 keys results by JobOutput(JobKind::ScatterTile). The ENV behaviour
+    is therefore blocked on an ARCH decision that is not scheduled.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add JobKind::ScatterTile and JobKind::TerrainBuild to effects-jobs.md section 3.2 with their input and output types (or record a decision that ENV's tile work uses a named generic
+    kind), and correct the sentence in _interfaces.md to say that ENV behaviour depends on these kinds. Link the ARCH decision from ENV's contract issue 1.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: architecture/effects-jobs.md §3.2 lists ScatterTile and TerrainBuild with owner ENV, and the JobKind enum contains both; architecture/_interfaces.md ENV row states the dependency
+    (decisions/ADR-0142.md). The ENV sentence in environments/_interfaces.md is raised as DEF-ENV-R3-120.
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ENV-R1-031
+  documents:
+  - environments/tests.md
+  - environments/requirements-spatial-lod.md
+  - environments/requirements-scatter.md
+  - environments/performance.md
+  description: 'Three acceptance criteria have no test: AC-ENV-077.1 (approximate export refused), AC-ENV-077.2 (exact mode gives Full) and AC-ENV-078.1 (LOD threshold validation). The tests.md rule that
+    every AC and INV has a TEST is violated. Also TEST-ENV-081 is listed as verifying AC-ENV-070.1 (exact cell set) but its method is a perf-regression of cells visited against performance.md section 4,
+    which is a technique table, not a budget. performance.md section 4 names TEST-ENV-080 as the per-tile content-key hit ratio, while tests.md defines TEST-ENV-080 as the recomputed-tile count of a one-object
+    edit. The two definitions of TEST-ENV-080 differ.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Add TEST-ENV entries verifying AC-ENV-077.1, AC-ENV-077.2 and AC-ENV-078.1. Make TEST-ENV-081 verify the cell-set equality it names, and move the cells-visited measurement to a separate
+    test with a budget line in performance.md section 3. Make the TEST-ENV-080 description identical in tests.md and performance.md, and add the hit-ratio test under its own identifier. Confirm r1: performance.md
+    section 3 has no budget line for the cells-visited measurement that TEST-ENV-095 now carries as a separate perf-regression test, as the required resolution asked; add the line to section 3 or state
+    why no budget applies.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/tests.md: TEST-ENV-077 (AC-ENV-077.1 approximate export refused), AC-ENV-077.2 (exact mode gives Full) and AC-ENV-078.1 (LOD threshold validation) are each verified
+    by a test entry. Added in this round, with TEST-ENV-097 to TEST-ENV-109, the tests for AC-ENV-012.x, 013.x, 022.2, 023.2, 028.2, 040.x, 041.2, 046.3, 047.3, 048.2, 052.2, 064.3, 065.3, 088.2, 094.x
+    and 104.2.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-032
+  documents:
+  - environments/performance.md
+  - environments/requirements-spatial-lod.md
+  - requirements/source-brief.md
+  description: The reference forest of performance.md section 1 (W-ENV-FOREST) has four scatter rules (canopy, understorey, ground cover, flowers), one terrain and two water bodies and one fog slab. It
+    has no rocks and no geological formations, although source-brief section 21 (environment scenario) requires 'trees, bushes, flowers, grass, rocks, terrain, water, atmospheric effects, and interactive
+    creatures' and section 13 requires geological formations. W-ENV-LARGE says 1 936 tiles 'rounded to 2 000 tile slots in the edit test', which is not a rounding of 1 936, and REQ-ENV-121 uses 2 000 scatter
+    tiles. The budgets therefore do not measure the scenario the brief names, and the tile count used by the test is not defined.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Add a rock rule and a geological formation object to W-ENV-FOREST (with its density, spacing and member plan, as the other rules have), add a workload entry or a stated reason for
+    interactive creatures, and replace the '2 000 tile slots' statement with the exact tile count used by REQ-ENV-121 (1 936 for 1 408 m at 32 m, or a stated larger extent). Update REQ-ENV-121 to match.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'environments/performance.md section 1: W-ENV-FOREST adds the rock rule (density 0.0025 per m2, min distance 6.0 m, 3 members), one geological formation object and one interactive
+    object with a trigger volume; W-ENV-LARGE 1 936 tiles (44 x 44) without rounding; section 4 test ids TEST-ENV-094 and TEST-ENV-095; environments/requirements-spatial-lod.md REQ-ENV-121'
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-033
+  documents:
+  - environments/_interfaces.md
+  - environments/queries.md
+  - environments/spatial-lod.md
+  - environments/depth-render.md
+  - environments/model-scene.md
+  - environments/model-terrain-biome.md
+  - environments/scatter.md
+  - environments/incremental.md
+  description: '_interfaces.md Provides names identifiers that are not defined anywhere in environments/: env_layer_plan (defined as layer_plan), view_slab_query (defined as view_slab), terrain_sample (defined
+    as TerrainQuery and qry:terrain.sample), CullMode (defined as LodMode), EnvPhysicsHooks, SceneTransform, Tile, GrmAnchorResolution, and the file name commands.md (the files are commands-scene.md, commands-terrain-biome.md
+    and commands-scatter.md). Types used in the Rust blocks but not defined in any ENV file: ChangeSet (regen_plan signature), ObjectOrigin and TerrainSample and BiomeEvaluation and OverrideStatus (queries.md),
+    TileSize-to-metres conversion used by tile_of and tile_counts.'
+  severity: low
+  subsystem: ENV
+  required_resolution: Make Provides name exactly the defined identifiers, define every type used in a signature (or name its owner), and state the TileSize to metres conversion as a function. Re-run the
+    validator reference check after the edit.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'environments/_interfaces.md Consumes and Provides rewritten: Provides lists defined identifiers only (layer_plan, view_slab, visible_instances, lod_for, resolve_anchor, qry:terrain.sample,
+    TileIndex); CullMode, EnvPhysicsHooks, SceneTransform, env_layer_plan, terrain_sample, GrmAnchorResolution, scatter_tile and final_tile removed; command file names corrected; R-ENV-7 and R-ENV-8 added;
+    R-ENV-3 without Biome::ground_material; environments/incremental.md tile_m; environments/index.md file list'
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-034
+  documents:
+  - environments/commands-scene.md
+  - environments/commands-terrain-biome.md
+  - environments/commands-scatter.md
+  - environments/errors.md
+  - environments/queries.md
+  - environments/requirements-scatter.md
+  description: Smaller command and error inconsistencies. (a) cmd:scene.set_climate reports err:biome.invalid_range for an invalid ParamField, while errors.md defines err:scene.climate_invalid for that
+    case. (b) cmd:scatter.rule_create lists no err:scatter.exclusion_self, but rule_update lists it and REQ-ENV-050 applies to both. (c) cmd:scene.object_delete says 'none in v1 except ObjectKey::Authored
+    in an ExportProfile root' and then lists details.referrers, which is contradictory. (d) cmd:scatter.bake_tile step 2 calls the orphan check 'step 1 of the error table'. (e) Shared rules name the event
+    'env.scene_changed (name scene.changed)'. (f) cmd:scene.create lists err:scene.lod_invalid but the example default LOD mode is not stated. (g) qry:scene.instance_sets lists err:render.invalid_view as
+    an error while the query has no view validation step.
+  severity: low
+  subsystem: ENV
+  required_resolution: 'Make each command''s Errors list and algorithm agree with errors.md, state the default LodPolicy mode, and name the DomainEvent once. Remove the contradictory sentence in object_delete.
+    Confirm r1: interaction-physics.md section 7 redefines err:scene.limit_exceeded, err:scene.interactive_invalid, err:scene.wind_invalid and err:scene.water_level_mismatch, which errors.md already defines;
+    the validator reports two definitions for each. Remove the duplicate table or reduce it to references to errors.md.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: spec/environments/commands-scene.md cmd:scene.set_climate lists err:scene.climate_invalid (errors.md row err:scene.climate_invalid, field details), not err:biome.invalid_range. spec/environments/errors.md
+    has the new row err:scene.object_index_invalid (with cmd:scene.object_move). The member key names in commands-scatter.md are DerivationKey (model-scene section 3.x). The remaining command and error
+    items of DEF-ENV-R1-034 are covered by the per-command Errors lists of commands-scene.md; the validator run is the check of the rest.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-035
+  documents:
+  - environments/requirements-incremental.md
+  - environments/requirements-terrain-biome.md
+  - environments/requirements-scatter.md
+  - environments/requirements-model.md
+  - environments/requirements-depth-render.md
+  - environments/requirements-spatial-lod.md
+  description: Several requirements are classed or worded so that the test cannot be exact as stated. AC-ENV-051.2 is class exact but checks translation.y within 1e-9 m, which is a tolerance (identifiers.md
+    section 4 requires exact to be bit-exact; a tolerance belongs to approximate). AC-ENV-102.1 is exact yet compares with a sampling of terrain heights. REQ-ENV-100 says the validator refuses 'exactly
+    the invalid ones' with err:scene.interactive_invalid, but the count limit is refused with another code. REQ-ENV-101 requires 'exactly one event per entry' without defining an entry (a collider starting
+    inside the volume, or entering and leaving within one step). REQ-ENV-044 requires invalidation of exactly the 3 x 3 neighbourhood, which the class G, I rules do not produce (see DEF-ENV-R1-004). REQ-ENV-061
+    says 'every scatter stage' while incremental.md class H says 'every candidate stage'.
+  severity: low
+  subsystem: ENV
+  required_resolution: Re-class AC-ENV-051.2 as approximate with the tolerance in the criterion, or make it bit-exact, whichever the terrain function gives. Define an entry as an edge in the sampled collider
+    position between consecutive steps, including the initial-inside case. Exclude the count-limit case from REQ-ENV-100. Make REQ-ENV-061 say candidate stage, as in class H.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/requirements-scatter.md AC-ENV-051.2 approximate with 1e-12 tolerance and AC-ENV-051.3 exact translation.y; environments/requirements-depth-render.md REQ-ENV-101 entry
+    defined as an edge of the sampled collider position between consecutive steps; environments/tests.md TEST-ENV-066
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-036
+  documents:
+  - environments/model-terrain-biome.md
+  - environments/incremental.md
+  - environments/requirements-terrain-biome.md
+  - environments/requirements-incremental.md
+  description: Climate and candidate dependencies disagree. incremental.md section 4 lists climate fields in the TileCandidateInput key, and the terrain samples inside the tile plus one cell on each side,
+    but C(T) (scatter.md section 4.2 and 4.4) reads neither terrain nor climate (except through cluster thinning, DEF-ENV-R1-003). Class D (incremental.md section 5) therefore recomputes candidate_tiles
+    for every tile whose rectangle meets a sculpted rectangle, which is unnecessary work and contradicts scatter.md section 4 that the candidate stage is a function of the rule, the tile and the seed. INV-ENV-021
+    says candidate indices depend on 'the tile's terrain and climate', which contradicts scatter.md section 4.2. cmd:scene.set_climate is missing from the class table altogether (DEF-ENV-R1-017), so the
+    climate inputs of the candidate key have no specified regeneration.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Decide which inputs C(T) really reads (after the fix to DEF-ENV-R1-003) and make the TileCandidateInput key, class D, class G, INV-ENV-021 and scatter.md section 4 list exactly those.
+    If C(T) reads no terrain or climate, remove them from the key and from class D's candidate_tiles, and keep the terrain dependency in the Accepted stage only.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: environments/incremental.md section 1 TileCandidateInput key (seed, stream key, min_distance, cluster parameters, tile origin, tile size) and classes D and G; environments/requirements-scatter.md
+    INV-ENV-021 (no dependency on density, density field, terrain, climate, filters, exclusions or biomes); decisions/ADR-0710.md
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-037
+  documents:
+  - environments/spatial-lod.md
+  - environments/depth-render.md
+  - decisions/ADR-0706.md
+  description: 'ADR-0706 and depth-render.md section 3 say the camera delta cam_px is ''the integer camera delta in canonical pixels'' and that parallax offsets are computed from it, but nowhere is the
+    conversion from camera position (a f64 world or REN camera target) to integer canonical pixels defined: the rounding of the camera delta itself, its reference, and how zoom affects it. Since parallax
+    offsets are exact whole-pixel values, a non-integer camera delta would make the offset depend on an unstated rounding of the camera, which is the failure ADR-0706 says it prevents.'
+  severity: low
+  subsystem: ENV
+  required_resolution: Name the function that converts the reference and current camera targets to cam_px (owned by REN camera.md section 4.2 or stated here), its rounding rule (round-half-even per contracts
+    section 10.7) and the zoom it is evaluated at, and add it to TEST-ENV-036.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'environments/depth-render.md section 3 camera_delta_px(reference, target, ppm, zoom): round_half_even from contracts section 10.7, ppm from ArtDirection, zoom from the view, world
+    +Y to raster -y; decisions/ADR-0711.md; environments/tests.md TEST-ENV-036'
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-038
+  documents:
+  - environments/index.md
+  - environments/incremental.md
+  - requirements/source-brief.md
+  description: source-brief section 21 requires the environment scenario to 'change the shared art direction' and then export. ENV does not say which derived ENV values an ArtDirection change invalidates.
+    pixels_per_metre changes LOD thresholds (canonical pixels), the haze ramp (ART) and possibly the parallax meaning, and palette or material changes alter terrain layer materials (R-ENV-3). None of these
+    appears in the regeneration classes, so the scenario's step has no specified plan.
+  severity: low
+  subsystem: ENV
+  required_resolution: Add an ENV class for an art-direction change listing each affected value (LodPolicy thresholds, band haze selection, terrain layer materials) and stating that scatter stages are unchanged,
+    with an acceptance criterion that a palette-only change recomputes no scatter stage.
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'environments/incremental.md section 5 class J (art direction: only pixels_per_metre changes a value, the LOD thresholds visibility; palette-only changes none); environments/requirements-incremental.md
+    REQ-ENV-069 (AC-ENV-069.1); environments/tests.md TEST-ENV-096'
+  resolved_by: fix-r1-env
+  reviewed_by: confirm-r1-env
+- id: DEF-ENV-R1-039
+  documents:
+  - environments/model-terrain-biome.md
+  - environments/commands-terrain-biome.md
+  - environments/model-scene.md
+  - environments/errors.md
+  - environments/requirements-terrain-biome.md
+  description: The water_level_m rule and terrain elevation interact with scatter but the spec states only the water-body side. Terrain.water_level_m is used only by the water-body placement rule (interaction-physics.md
+    section 5). Nothing says whether scatter members below water_level_m are removed, kept, or flagged, which is the most common environment rule (no trees under the sea). Also a water body is valid only
+    when its surface equals the level within 1e-9 m, but no command creates a water body at that level; the generated water plan supplies the surface height, so validation fails if the plan's height is
+    not the level exactly, and the spec does not say whether ENV or GRM sets it.
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'State whether scatter candidates below water_level_m are removed (a stated filter with a field in ScatterRule or a terrain rule), and state which component sets the water surface
+    height (the plan, given the level as input) so that the 1e-9 m check can pass by construction. Add the rule to REQ-ENV-048 and a test. Confirm r1: AC-ENV-048.2 (submerged candidates, added with this
+    fix) has no TEST in tests.md, and AC-ENV-023.2 (water level change, class G) has no TEST either; add a TEST-ENV entry for each.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: 'spec/environments/scatter.md section 4.6 and ADR-0712 decision 2: ScatterRule::allow_submerged defaults to false; candidates with terrain height below Terrain::water_level_m are
+    removed. spec/environments/commands-scene.md and incremental.md class G for a water level change on accepted stages only. spec/environments/requirements-scatter.md AC-ENV-048.2 and AC-ENV-023.2; TEST-ENV-098
+    and TEST-ENV-099. Water body side: spec/environments/interaction-physics.md section 5 and REQ-ENV-103.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-ENV-R1-040
+  documents:
+  - environments/model-terrain-biome.md
+  - environments/requirements-terrain-biome.md
+  - environments/requirements-scatter.md
+  description: Geological formations and water bodies are placed only by delegation to GRM ('composed over the terrain's heights by GRM, not by ENV', depth-render.md section 5.2). The ENV side has no requirement
+    that a formation's footprint lies inside the scene extent or that it is in the derived store with a key, and no requirement that a formation changes the terrain used by scatter (a formation that raises
+    ground changes every Accepted set under it, but no class covers an instance-driven terrain change beyond a whole-footprint D). Brief section 13 requires geological formations as a scene feature, so
+    the ENV-side behaviour of a formation (its bounds, its effect on heights, its scatter interaction) is not specified.
+  severity: medium
+  subsystem: ENV
+  required_resolution: 'Specify the ENV-side contract for formations: the bounds used for placement and culling, whether a formation modifies the scene terrain (and if so its class D footprint), and its
+    effect on Accepted sets. Add a requirement and an acceptance criterion for a formation placed on terrain. Confirm r1: no requirement or acceptance criterion was added for a formation placed on terrain.
+    REQ-ENV-093 and AC-ENV-093.1 cover only the kind check, so the rules of depth-render.md section 5.2 and ADR-0712 (placed by footprint inside the extent, culled and banded by bounds, never changes the
+    scene terrain or any accepted set) have no requirement, criterion or test; add them.'
+  raised_by: review-r1-env
+  status: resolved
+  resolution_evidence: spec/decisions/ADR-0712 decision 3 (already accepted) and spec/environments/requirements-depth-render.md REQ-ENV-094 (new) with AC-ENV-094.1 (footprint inside the extent, err:scene.outside_extent)
+    and AC-ENV-094.2 (no effect on terrain, layer table or any accepted or final set). spec/environments/commands-scene.md cmd:scene.object_add errors list err:scene.outside_extent for formations. TEST-ENV-105
+    in spec/environments/tests.md.
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env

@@ -1,0 +1,182 @@
+# Round-5 convergence resolutions for area UI, work list 'ui-panels' (author: conv-r5-ui-panels). Only the
+# conv-r5-ui-panels author writes this file. reviewed_by is left empty for a reviewer whose label differs from resolved_by.
+# The author ran no program except `specval --check`.
+
+- id: DEF-UI-R2-912
+  status: resolved
+  resolution_evidence: |-
+    The twenty-one variants of SelectionTarget are in frontend/interactions/selection-commands.md section 1 (table of variants). The
+    panels use them: frontend/panels/common.md section 5 (rules 1 to 7 rewritten; sections 5.4 and 5.5 and the types LocalSelection,
+    LocalKind and LocalTarget removed; PanelLocalState loses local_selection), common-requirements.md (REQ-UI-308, AC-UI-308.1,
+    AC-UI-308.2, INV-UI-301), _interfaces.md (CR-2 accepted, C-1, contract issue 1), asset-browser.md, frame-cel-management.md,
+    animation-curves.md, skeleton-hierarchy.md, materials.md, palettes.md, palette-usage.md, tilesets.md, physics-parameters.md,
+    generator-graph.md, ik-targets.md, brushes.md, animation-timeline.md, variation-set.md. Frame and Cel are selection items.
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R4-736
+  status: resolved
+  resolution_evidence: |-
+    One change in frontend/panels/: common.md removes section 5.4, section 5.5, LocalSelection, LocalKind, LocalTarget,
+    PanelLocalState::local_selection and the reconciliation rules; common.md section 6 right-click rule uses selection.set only;
+    _interfaces.md marks CR-2 accepted and removes the three types from the Provides table; every panel of the table reads
+    selection.items through qry:selection.get and changes it through cmd:selection.set (asset-browser, frame-cel-management,
+    animation-curves, skeleton-hierarchy, joint-constraints (already Bone), materials, palettes, palette-usage, tilesets,
+    generator-graph, physics-parameters). The "(local selection)" footer is removed from generator-graph.md and every other panel.
+    common-requirements.md AC-UI-308.2 now tests that each selecting gesture sends one cmd:selection.set. ADR-0986 no longer
+    applies; the range 0950 to 0999 has no free number, so its supersession is raised as DEF-ARCH-R5-690.
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R4-436
+  status: resolved
+  resolution_evidence: |-
+    frontend/panels/art-direction.md: Data source no longer reads qry:artdir.report for the golden line; it names the golden state
+    query of ART (artdir.golden_status, parameters, result Vec<GoldenStatus> with state Match, Differs or NotRendered, error
+    err:artdir.document_not_found) and states ART as owner because ART stores the golden digests and GoldenRevision history; REQ-UI-424
+    and AC-UI-424.1 rewritten (verification ui-interaction, includes zero qry:artdir.report reads); Controls row of
+    cmd:artdir.golden_regenerate now carries scene, view and reason per row; States gains "Golden status unavailable". _interfaces.md C-13
+    names the query. The query does not exist, so it is raised as DEF-ART-R5-690.
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R4-696
+  status: open
+  resolution_evidence: |-
+    Every registry row now has a panel document in frontend/panels/ (62 PanelKind variants, one file each; frontend/panels/index.md lists
+    all of them, REQ blocks included). preview.md states the DocumentView fields it reads (sprite_playback and preview) and sends
+    cmd:frame.play, cmd:frame.stop and cmd:frame.seek instead of cmd:anim.*; scene-settings.md defines ui:control.scene_settings.name_extent,
+    seed, climate, atmosphere, wind, chunking, lod and delete for citation by environments/commands-scene.md; depth-layers.md reads
+    qry:scene.get and qry:scene.layer_plan; diagnostics-capabilities.md shows the three pen capability rows. render-bindings.md defines
+    ui:panel.render_bindings (PanelKind::RenderBindings, registry row in the see form). animation-timeline.md reads the sprite playback from
+    DocumentView.sprite_playback.
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: ""
+  confirm_note: "The claim that every registry row has a panel document is false: ui:panel.recovery is a registry row (panel-registry.md section 1, added under DEF-UI-R4-871) with no file in frontend/panels/ and no PanelKind variant. It stays open under DEF-UI-R5-662 (recovery.md and PanelKind::Recovery), which this area owes. The five listed rows are otherwise covered."
+
+- id: DEF-UI-R4-751
+  status: resolved
+  resolution_evidence: |-
+    frontend/panels/export-settings.md: the nine sub-elements are now ui:control.export_settings.profiles, add_profile, delete_profile,
+    targets, sources, compile, package, validate and write (table rows, the one definition); the nine former ui:panel.export_settings.*
+    ids stay as Withdrawn rows superseded by them so that references in other areas resolve until updated. The same form for the timeline
+    dialog (animation-timeline.md: ui:control.timeline.configure, ui:panel.timeline.configure withdrawn) and for render-bindings.md
+    (ui:control.render_bindings.add, edit, delete, canonical). _interfaces.md and common.md section 1 state the form. The citing files of
+    other areas are raised as DEF-EXP-R5-690 (export/compile-pipeline.md), DEF-ASE-R5-690 (pixel-editor structure/_interfaces.md and
+    timeline/onion-skin.md) and DEF-UI-R5-690 (workspaces-presets.md, workspaces/export-compilation.md, workspaces/_interfaces.md section 1).
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R3-818
+  status: resolved
+  resolution_evidence: |-
+    frontend/panels/render-bindings.md defines ui:panel.render_bindings (heading) with the controls ui:control.render_bindings.add,
+    edit, delete and canonical, each naming its command (cmd:render.binding_create, binding_update, binding_delete, cmd:render.canonical);
+    it cites ui:menu.render.render_canonical, which application-shell/menus-animation-physics-scene.md defines, and the registry row
+    application-shell/panel-registry.md is the see row of ui:panel.render_bindings. common.md section 1 adds PanelKind::RenderBindings
+    (62 variants); index.md lists the file. DEF-UI-R4-720 is the shell's and is not required for this closure.
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R4-323
+  status: resolved
+  resolution_evidence: |-
+    frontend/panels/_interfaces.md: C-27 and CR-4 now read the frame-time window from HostSnapshot.frame_timings (type FrameTimings,
+    ADR-0147) and keep qry:render.pass_timings; the request to PERF is removed. frontend/panels/performance-profiling.md Data source
+    rewritten; the empty-window error line is err:panel.no_samples (new row of the error table of common.md section 8, listed in
+    _interfaces.md).
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R4-645
+  status: resolved
+  resolution_evidence: |-
+    Same change as DEF-UI-R4-323: frontend/panels/performance-profiling.md (Data source, States) and frontend/panels/_interfaces.md
+    (C-27, CR-4, C-17) read HostSnapshot.frame_timings and qry:render.pass_timings; no query and no wait on PERF remains; DEF-PERF-R2-910
+    is no longer cited as open.
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R4-856
+  status: resolved
+  resolution_evidence: |-
+    frontend/panels/_interfaces.md: ui:panel.new_sprite is removed from the list of panel sub-elements (line 15); contract issue 5 and the
+    Provides table state that the new-sprite form is opened by ui:menu.file.new_sprite (File menu row 36 of
+    application-shell/menus-file-edit-view-image-layer-select.md) and is not a panel. common.md section 1 already says the same. No other
+    registry change.
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+- id: DEF-UI-R4-345
+  status: resolved
+  resolution_evidence: |-
+    Mount control: asset-browser.md (Context > Mount generator instance, REQ-UI-460, AC-UI-460.1, AC-UI-460.2, TEST-UI-460),
+    scene-hierarchy.md (REQ-UI-462, AC-UI-462.1, TEST-UI-462) and document-hierarchy.md (stored node row, REQ-UI-463, AC-UI-463.1,
+    TEST-UI-463), each sending one cmd:generator.instance_mount { document, instance, asset, node } with the root of the asset or the
+    focused stored node. Native libraries: project-explorer.md (Generators group lists qry:generator.list rows with origin Native, no
+    Rename or Delete, REQ-UI-461, AC-UI-461.1, TEST-UI-461) and generator-graph.md (States, "Native library", AC-UI-337.2, no edit
+    control and no cmd:generator.graph_edit sent).
+  resolved_by: conv-r5-ui-panels
+  reviewed_by: confirm-r5-ui-panels
+
+# New deficiencies for other owners, raised by conv-r5-ui-panels.
+
+- id: DEF-ART-R5-690
+  documents: [frontend/panels/art-direction.md, rendering/art-direction/reference-golden.md, rendering/art-direction/commands-artdir.md]
+  description: "The art direction panel shows the golden line 'N of M golden images match', and no document defines where golden match state is read. qry:artdir.report returns one ConstraintReport for one render hash, and reference-golden.md stores golden digests (GoldenManifestEntry of VER, GoldenRevision of ART) without a query of match state. The panel (REQ-UI-424) names the query artdir.golden_status, which does not exist."
+  severity: high
+  subsystem: ART
+  required_resolution: "Define qry:artdir.golden_status in rendering/art-direction/commands-artdir.md: Parameters { document }; Result Vec<GoldenStatus> with one row per GoldenKey holding the key, the current golden digest, the digest of the stored canonical render of that view under the effective art direction (None when no such render is stored) and a state Match, Differs or NotRendered, compared by digest only; Errors err:artdir.document_not_found; with a requirement and an acceptance criterion. Then the UI panel replaces the unavailable state with the query."
+  raised_by: conv-r5-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R5-690
+  documents: [export/compile-pipeline.md, frontend/panels/export-settings.md]
+  description: "export/compile-pipeline.md names ui:panel.export_settings.profiles, add_profile, delete_profile, targets, sources, compile, package, validate and write as surfaces. Those ids are withdrawn: rulings-r1 R10.4 makes the panel registry the only list of ui:panel ids, and frontend/panels/export-settings.md now defines the controls as ui:control.export_settings.<name> with the same last segment."
+  severity: medium
+  subsystem: EXP
+  required_resolution: "Replace each ui:panel.export_settings.<name> in the Surfaces fields of export/compile-pipeline.md with ui:control.export_settings.<name> (nine ids), then the withdrawn ids have no reference left."
+  raised_by: conv-r5-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R5-690
+  documents: [editor/pixel-editor/structure/_interfaces.md, editor/pixel-editor/timeline/onion-skin.md, frontend/panels/animation-timeline.md]
+  description: "The Configure Timeline dialog id ui:panel.timeline.configure is a dotted ui:panel id that is not a registry row (rulings-r1 R10.4). frontend/panels/animation-timeline.md now defines the dialog as ui:control.timeline.configure and keeps the old id as a withdrawn definition."
+  severity: low
+  subsystem: ASE
+  required_resolution: "Replace ui:panel.timeline.configure with ui:control.timeline.configure in editor/pixel-editor/structure/_interfaces.md and editor/pixel-editor/timeline/onion-skin.md."
+  raised_by: conv-r5-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R5-690
+  documents: [frontend/application-shell/workspaces-presets.md, frontend/application-shell/_interfaces.md, frontend/application-shell/panel-registry.md, frontend/workspaces/export-compilation.md, frontend/workspaces/_interfaces.md]
+  description: "The shell and workspace documents cite ui:panel.export_settings.package and ui:panel.export_settings.validate (workspaces-presets.md section 2.0b, application-shell/_interfaces.md) and ui:panel.timeline.configure (panel-registry.md section 1). Those dotted ui:panel ids are withdrawn by frontend/panels/export-settings.md and animation-timeline.md (DEF-UI-R4-751). The panel registry also states the form of control ids as ui:control.<panel>.<name>, which the panel files now follow."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Cite ui:control.export_settings.package, ui:control.export_settings.validate and ui:control.timeline.configure in the shell documents, and state the chosen form (ui:control.<panel>.<name>, defined once in the panel document) in frontend/workspaces/export-compilation.md and frontend/workspaces/_interfaces.md section 1."
+  raised_by: conv-r5-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R5-690
+  documents: [decisions/ADR-0986.md, decisions/README.md, frontend/panels/common.md]
+  description: "ADR-0986 (a labelled local selection for ten kinds outside SelectionTarget) no longer applies: frontend/interactions/selection-commands.md section 1 has every variant and frontend/panels/common.md section 5 holds no local selection (DEF-UI-R4-736). The ADR range 0950 to 0999 has no free number, and a new ADR is the only way to record the supersession. ADR-0146 item 9 also still cites the local selection."
+  severity: low
+  subsystem: ARCH
+  required_resolution: "The decisions owner allocates a number outside the UI range and writes an ADR that supersedes ADR-0986 and item 9 of ADR-0146 (every panel selection is SelectionTarget in SessionState.selection, rulings-r1 R10.1), and lists it in decisions/README.md."
+  raised_by: conv-r5-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

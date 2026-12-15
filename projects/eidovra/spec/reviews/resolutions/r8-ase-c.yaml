@@ -1,0 +1,40 @@
+- id: DEF-ASE-R7-870
+  status: open
+  resolution_evidence: >-
+    New file editor/pixel-editor/structure/pure-functions.md. Defines type:AseError (section 2, one variant per code, each code in a comment); the function sprite_add_raster_layer (section 3) with its ordered checks, state and error list (err:sprite.not_found, err:layer.invalid_name, err:layer.limit_exceeded, err:validate.id_exhausted); the function sprite_write_cel (section 4) with its twelve ordered checks and error list; both allocate ids with alloc_authored and take a replica parameter, which alloc_authored needs; REQ-ASE-579 with AC-ASE-579.1, AC-ASE-579.2 and TEST-ASE-579 (section 6). structure/layers.md section 2 (cmd:layer.create Semantics) and structure/cels.md section 6 (cmd:cel.create Semantics) name the functions as the state each command produces. structure/_interfaces.md Provides gains the EDIT row for ASE-3. structure/index.md lists the new file. Two parts of the required resolution lie outside this area's write scope and are raised as new deficiencies: the editor/pixel-editor/_interfaces.md consumer row (DEF-ASE-R8-480) and the bake.md section 6 signatures and code list (DEF-EDIT-R8-480).
+  resolved_by: conv-r8-ase-c
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by confirm-r8-ase-c. (1) Required resolution not complete: the DEF-ASE-R7-870 text requires the EDIT consumer row in editor/pixel-editor/_interfaces.md, which is absent (only structure/_interfaces.md:74 has it); the row is tracked as DEF-ASE-R8-480, still open. (2) New contradiction: pure-functions.md section 4 check 3 refuses a background layer with err:cel.wrong_layer_kind, and section 5 says cmd:cel.create with NewCelContent::Empty makes the section 4 state with "no other check differs". cels.md section 6 says cmd:cel.create fills a background layer with Layer.background_colour (opaque), so the command accepts and the function refuses, and the state differs. AC-ASE-579.1 draws random sprites with up to 50 layers and does not exclude the background, so its equality claim cannot hold for those sprites. Needed: state the background case explicitly in pure-functions.md section 5 (and in the AC's domain), or make the command refuse background Empty cels, and align the error lists.
+- id: DEF-ASE-R8-480
+  documents:
+  - editor/pixel-editor/_interfaces.md
+  - editor/pixel-editor/structure/pure-functions.md
+  - editor/pixel-editor/structure/_interfaces.md
+  description: >-
+    The area-level interface table editor/pixel-editor/_interfaces.md (part A's file) has no row for the EDIT consumer of the two pure state functions. DEF-ASE-R7-870 required that row. The functions are defined in editor/pixel-editor/structure/pure-functions.md sections 3 and 4, and the EDIT row exists in structure/_interfaces.md Provides, but the area-level table does not show them, so a reader of the area interfaces cannot find the cross-area need.
+  severity: medium
+  subsystem: ASE
+  required_resolution: >-
+    Add to the Provides table of editor/pixel-editor/_interfaces.md a row for EDIT naming sprite_add_raster_layer(project, replica, sprite, name) and sprite_write_cel(project, replica, sprite, layer, frame, origin, pixels) with type:AseError, pointing to editor/pixel-editor/structure/pure-functions.md sections 3 and 4 (the ASE-3 need in editor/non-destructive/_interfaces.md).
+  raised_by: conv-r8-ase-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EDIT-R8-480
+  documents:
+  - editor/non-destructive/bake.md
+  - editor/non-destructive/_interfaces.md
+  - editor/pixel-editor/structure/pure-functions.md
+  description: >-
+    bake.md section 6 (cmd:bake.raster_detach) calls the two ASE functions with the signatures of DEF-ASE-R7-870, which have no replica argument, and lists six ASE codes. ASE now defines sprite_add_raster_layer(project, replica, sprite, name) and sprite_write_cel(project, replica, sprite, layer, frame, origin, pixels) (pure-functions.md sections 3 and 4). They return, unchanged, err:sprite.not_found, err:layer.not_found, err:frame.not_found, err:layer.invalid_name, err:layer.limit_exceeded, err:layer.locked, err:cel.exists, err:cel.wrong_layer_kind, err:cel.invalid_size, err:cel.invalid_position, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded, err:raster.mode_mismatch and err:validate.id_exhausted. Seven of these are absent from the list in bake.md section 6, so an EDIT implementation cannot map every error it can receive.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    In bake.md section 6 and section 6.2, pass the envelope replica as the second argument of both functions, and list every code of pure-functions.md sections 3 and 4 as returned unchanged by cmd:bake.raster_detach. Update the ASE-3 row of editor/non-destructive/_interfaces.md to the same signatures.
+  raised_by: conv-r8-ase-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

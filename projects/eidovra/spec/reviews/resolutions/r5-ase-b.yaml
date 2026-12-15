@@ -1,0 +1,87 @@
+# Round-5 convergence resolutions for ASE part B (ids 200-399), author label conv-r5-ase-b.
+
+- id: DEF-ASE-R2-435
+  status: resolved
+  resolution_evidence: "selection/errors.md err:image.size_limit_exceeded row now states 16,777,216 pixels for image.canvas_size (the limit of cmd:sprite.resize_canvas) and 67,108,864 for image.sprite_size, as color-image/canvas-and-size.md sections 2.1 and 8 state. color-image/canvas-and-size.md section 2.1 gains 'Which value removes the selection': only trim_outside = true removes selected pixels outside the new canvas, the offset step is structure/sprite.md section 1 and clips nothing, which agrees with the sprite.md Semantics paragraph (removal is part B's trim_outside step). Delegation to cmd:sprite.resize_canvas, the absence of a duplicate payload and undo, and identifiers in the 200 to 399 range were done in round 3."
+  resolved_by: conv-r5-ase-b
+  reviewed_by: confirm-r5-ase-b
+
+- id: DEF-ASE-R3-912
+  status: open
+  confirm_note: "The required matrix update is not done: traceability/pixel-editor-parity.md rows 129 and 130 still name two commands for the Canvas Size row (row 130 says 'conflicts with the row above, DEF-ASE-R3-912'). The resolution defers this to DEF-ASE-R5-437, but this deficiency explicitly required the matrix row to be updated, so the conflict an implementer reads is still present. Part B and sprite.md now agree on the single delegation."
+  resolution_evidence: "Part B side: parity/part-b.md row 'Canvas size, anchor by offsets' names cmd:image.canvas_size as the user canvas-size command that applies cmd:sprite.resize_canvas (REQ-ASE-496) and states undo class Edit, 'Canvas Size', once (color-image/canvas-and-size.md section 2.2, which is the only place that defines that undo); canvas-and-size.md section 2.2 Surfaces says cmd:image.canvas_size is the canvas-size command of every user surface and cmd:sprite.resize_canvas has no menu entry. The remaining wording 'the only canvas-size command' in parity/part-c.md row 25 and the matrix rows 129 and 130 of traceability/pixel-editor-parity.md are other owners' files; raised as DEF-ASE-R5-436 and DEF-ASE-R5-437."
+  resolved_by: conv-r5-ase-b
+  reviewed_by: ""
+
+- id: DEF-ASE-R4-421
+  status: open
+  confirm_note: "structure/sprite.md (cmd:sprite.resize_canvas, Semantics) still says a derived layer exists only on a sprite that a render binding references, which contradicts selection/derived-layers.md section 2 ('Existence is not tied to a binding'), the rule this resolution defines. The contradiction is tracked as DEF-ASE-R5-436 (open) and must be fixed before this resolution stands. Also the derived flag is not yet a field of type:LayerFlags (structure/types.md), tracked as DEF-ASE-R5-435 (open)."
+  resolution_evidence: "New selection/derived-layers.md defines the derived flag (LayerFlags.derived, section 2; requested of Part C as DEF-ASE-R5-435), the layer's shape (section 3: kind Image, default name Render, top of the root list, visible, locked, opacity 255, Normal, one transparent canvas-size cel per frame at (0, 0)), cmd:image.create_derived_layer (section 4, Errors err:image.target_not_found, err:image.derived_layer_exists, err:image.work_limit_exceeded, err:layer.invalid_name, err:layer.limit_exceeded; Undo one entry), err:image.derived_layer_exists (section 5), REQ-ASE-262 with AC-ASE-262.1, AC-ASE-262.2, AC-ASE-262.3 (a sprite with no derived layer is refused by render.binding_create with err:render.sprite_layer_missing; after the command it is not) and TEST-ASE-227. selection/index.md section 13, section 19 and section 20, and selection/_interfaces.md Consumes row for EDIT updated."
+  resolved_by: conv-r5-ase-b
+  reviewed_by: ""
+
+- id: DEF-ASE-R2-461
+  status: resolved
+  resolution_evidence: "shortcuts/index.md now binds cmd:image.clear to Delete in the Canvas context (section 5 table, and the Delete paragraph that lists the Canvas row) with a source of selection/commands.md section 5a; selection/commands.md section 5a and Surfaces name Edit > Delete (Del) for the same command. The two files agree; no change to part B files was needed in round 5."
+  resolved_by: conv-r5-ase-b
+  reviewed_by: confirm-r5-ase-b
+
+- id: DEF-ASE-R4-481
+  status: resolved
+  resolution_evidence: "color-image/canvas-and-size.md section 2.1 'Which value removes the selection' (trim_outside = true removes it, false keeps it; offset step cites structure/sprite.md section 1); section 3.5 states that cmd:image.sprite_size is the resampling owner, does not call cmd:sprite.resize_canvas, and that its undo restores the whole sprite; its Undo field repeats it; sections 2.1 and 2.2 already delegate with no duplicate payload or undo."
+  resolved_by: conv-r5-ase-b
+  reviewed_by: confirm-r5-ase-b
+
+- id: DEF-ASE-R4-497
+  status: resolved
+  resolution_evidence: "parity/part-b.md cmd:transform.flip row now cites Shift+H (axis Horizontal) and Shift+V (axis Vertical) with source W17 (pixel-editor.org/docs/flip/, verified 2026-12-07), added to the source table; keys match shortcuts/index.md section 5."
+  resolved_by: conv-r5-ase-b
+  reviewed_by: confirm-r5-ase-b
+
+- id: DEF-ASE-R5-435
+  documents: [editor/pixel-editor/structure/types.md, editor/pixel-editor/structure/layers.md, editor/pixel-editor/selection/derived-layers.md]
+  description: Part B defines the derived layer (selection/derived-layers.md) as an image layer whose LayerFlags.derived is true, but type:LayerFlags has no such field, and layer.create and layer.set_properties do not say how the flag is treated.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Add `derived: bool` to type:LayerFlags (structure/types.md) with the rule of derived-layers.md section 2 (cmd:layer.create always creates it false, the cmd:layer.set_properties patch cannot set or clear it, it implies kind Image and not reference), state that cmd:layer.delete removes a derived layer, and add the new field to the layer serialization and file-format mapping in part D.'
+  raised_by: conv-r5-ase-b
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R5-436
+  documents: [editor/pixel-editor/parity/part-c.md, editor/pixel-editor/structure/sprite.md]
+  description: parity/part-c.md row 25 calls cmd:sprite.resize_canvas "the only canvas-size command", while the user canvas-size command of every surface is part B's cmd:image.canvas_size, which delegates to it. structure/sprite.md says a derived layer exists only on a sprite that a render binding references, but a derived layer must exist before the binding (selection/derived-layers.md section 2).
+  severity: medium
+  subsystem: ASE
+  required_resolution: In part-c.md row 25 say that cmd:sprite.resize_canvas is the only command that changes the canvas offset and is reached by the user through cmd:image.canvas_size (undo class Edit, "Canvas Size", defined once in color-image/canvas-and-size.md section 2.2). In sprite.md replace the sentence that a derived layer exists only on a bound sprite by the rule of derived-layers.md section 2.
+  raised_by: conv-r5-ase-b
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R5-437
+  documents: [traceability/pixel-editor-parity.md]
+  description: Rows 129 and 130 of the traceability parity matrix still say that two commands claim the Canvas Size row (DEF-ASE-R3-912) although parity/part-b.md names cmd:image.canvas_size as the user command delegating to cmd:sprite.resize_canvas.
+  severity: low
+  subsystem: ASE
+  required_resolution: Merge the two rows into one row naming cmd:image.canvas_size (REQ-ASE-252) with the delegation to cmd:sprite.resize_canvas (REQ-ASE-496), and drop the conflict note.
+  raised_by: conv-r5-ase-b
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R5-438
+  documents: [rendering/camera.md, rendering/_interfaces.md]
+  description: REN states that the derived layer is requested of ASE as DEF-ASE-R4-421. ASE now defines it as cmd:image.create_derived_layer (editor/pixel-editor/selection/derived-layers.md), which must run before render.binding_create.
+  severity: medium
+  subsystem: REN
+  required_resolution: In camera.md section 5.4 rule 3 and rendering/_interfaces.md cite cmd:image.create_derived_layer and REQ-ASE-262 instead of the request, and state in the render bindings panel flow of cmd:render.binding_create Surfaces that the layer is created first in the same history entry.
+  raised_by: conv-r5-ase-b
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

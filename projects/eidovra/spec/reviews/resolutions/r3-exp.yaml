@@ -1,0 +1,111 @@
+# Round-3 convergence resolutions for area EXP (author label conv-r3-exp).
+# Written only by conv-r3-exp. reviewed_by is left empty for the independent reviewer to fill.
+- id: DEF-EXP-R1-500
+  status: open
+  resolution_evidence: "export/rig-physics-scene.md section 9 rule 3 now gives the ordered per-kind refusal table (collider rules 3a to 3c, constraint rules a to d) and encodes Sphere, Capsule, Box and static Heightfield; ADR-0771 (new, refines ADR-0770) records the trigger, fluid region and precedence decisions; export/rig-physics-scene.md REQ-EXP-048 with AC-EXP-048.1 to AC-EXP-048.5 (AC-EXP-048.4 trigger and FluidRegion, AC-EXP-048.5 precedence) and TEST-EXP-043 updated; every refused grammar kind of the GRM table in synthesis/grammars/flora-env/08 has a named refusal kind here; the convex hull premise of ADR-0770 is recorded as out of date in rule 3 and ADR-0771."
+  resolved_by: conv-r3-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: AC-EXP-048.1 (export/rig-physics-scene.md, REQ-EXP-048) lists 'Heightfield of flora 05 section 2.6' among the kinds encoded exactly. Flora 05 section 2.6 is the water basin trigger heightfield, which AC-EXP-048.4 and rule 3b of section 9 refuse with kind trigger. The two criteria therefore claim the same collider. Cite the static terrain heightfield instead (flora 05 section 1.7 and 08 section 5.4 for terrain only) and state that the water floor trigger is refused under AC-EXP-048.4. Everything else in the per-kind table and ADR-0771 is confirmed."
+- id: DEF-EXP-R2-341
+  status: resolved
+  resolution_evidence: "export/runtime-format.md section 3 units table and the Units type (pixels_per_metre finite in [1.0, 256.0], ADR-0423, err:artdir.field_out_of_range); export/runtime-schema.md both pixels_per_metre entries now minimum 1 and maximum 256; export/rig-physics-scene.md section 3 MaterialRefDecl rewritten as an export row derived from ART type:MaterialRef and type:Material (index assigned by EXP, name from Material::name, colour from flat_colour, ADR-0427) citing rendering/art-direction/materials-patterns.md; export/reference-consumer.md section 4.1 uses VER type:GoldenManifestEntry for the golden records."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-130
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md type:ExportMeta gains field acceptance of new type AcceptanceState (Draft default, Accepted); section 4.1 step 2a now reads ExportMeta.acceptance of the root node of an asset source, with absent component meaning Draft, and states that sprite, scene and clip sources are not gated in v1. DATA must carry the field unchanged; the DATA sentence that says the field does not exist is raised as DEF-DATA-R3-481."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-954
+  status: resolved
+  resolution_evidence: "export/engine-interop.md section 4.6 now names RenderMode::PartSurface (rendering/composition.md section 3, ruling R5.7) and SurfaceParam::texel_counts (ruling R5.10) as the production of the part texture; export/_interfaces.md REN rows and Contract issue 7 rewritten as resolved; the EXP-side texel rule of section 4.6 is unchanged."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-955
+  status: resolved
+  resolution_evidence: "export/rig-physics-scene.md section 5 states that subdivided vertices arrive reduced to the four largest weights under ruling R6.8 (geometry/subdivision.md), that err:export.skin_invalid with rule influence_count applies only to unreduced source input, and that the sort and the largest-remainder ties use the smaller bone id (SkinDecl.joints[slot]) instead of the joint slot; INV-EXP-003 statement updated to the same tie key."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-956
+  status: resolved
+  resolution_evidence: "export/_interfaces.md Contract issue 9 rewritten as a mapping per owner (ANI table of animation/model.md Export variant names; PHY rule 3 of export/rig-physics-scene.md section 9; ENV section 8; RIG radians) with no sentence requiring owners to define particular variants."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-310
+  status: resolved
+  resolution_evidence: "export/raster-maps.md section 6 step 1 cites REQ-REN-025 and ruling R5.6 for world-space normals; section 10 cites rendering/camera.md section 3 for the export zoom of binding channels; export/_interfaces.md Contract issue 6 rewritten as resolved (REN states world space in rendering/rasterization.md section 4.3); export/engine-interop.md section 4.6 uses RenderMode::PartSurface, so no view-space normal and no view zoom path exist in export/."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-460
+  status: resolved
+  resolution_evidence: "export/atlas-sheet.md new section 1.1 maps every packed sheet option to an AtlasLayout field (kind Packed, padding = shape_padding in 0..=64, extrusion = 1 or 0, trim, format, max_side = max_width minus twice border_padding, border_padding applied after packing, merge_duplicates to inputs, inputs in frame order) and names the Packed ranges and the err:sheet.padding_out_of_range split with ASE; export/raster-maps.md section 2 tRNS rule writes alpha 255 for every entry other than the transparent index t so that png-gif.md import rule 2 restores t exactly."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-131
+  status: resolved
+  resolution_evidence: "export/runtime-format.md sections 9 and 10 (lines around 350 and 367) cite err:validate.reference_dangling; no export document cites err:validate.dangling_reference (checked by search of export/)."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-614
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md section 4.1 step 2b carries the ExportPlan of each scene target in CompileInput.values and appends the composition_inexact warning when composition_exact is false; section 4 ExportDiagnostic gains field keys (ENV straddling keys, ascending) and lists composition_inexact among the v1 warning codes; export/compile-requirements.md AC-EXP-007.2 tests it."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-703
+  status: open
+  resolution_evidence: "export/compile-pipeline.md cmd:export.write: ExportDestination::BrowserStorage is routed through Effect::Store(StoreRequest::WriteFolder) of PER, and Effect::WriteFiles carries directory FileToken destinations only; export/compile-requirements.md section 15 and export/_interfaces.md (PER row) updated. The PER variant is requested as DEF-PER-R3-480."
+  resolved_by: conv-r3-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: in export/compile-pipeline.md, cmd:export.write Effects, the sentence 'Its payload carries the FileToken of the destination, overwrite, and every file of the package with its relative path, bytes and SHA-256' comes directly after the BrowserStorage sentence that names StoreRequest::WriteFolder { folder, files, overwrite }. It therefore reads as the payload of the browser write and contradicts the folder field, and it reintroduces the FileToken link that this deficiency removed. Move that sentence under the Directory bullet (the Effect::WriteFiles payload) and state the WriteFolder payload as { folder, files, overwrite } only. The rest of the routing is confirmed."
+- id: DEF-EXP-R2-910
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md sections 8 and 9 surfaces use ui:panel.export_settings and its sub-elements (sed of ui:panel.export. to ui:panel.export_settings.); cmd:export.write Payload states that there is no document field and why R3.6 does not apply (a package is addressed by request_hash and written outside the project store)."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-UI-R2-973
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md surfaces: ui:panel.export.package replaced by ui:panel.export_settings.package (registry row in frontend/application-shell/panel-registry.md and sub-element in frontend/panels/export-settings.md); all nine export panel ids in export/compile-pipeline.md now match the registry; the validator reports 0 errors for export/."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-973
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md surfaces use ui:panel.export_settings.package and ui:panel.export_settings.validate; section 8 cmd:export.write keeps the browser write protocol as the single definition, now with the PER routing of DEF-EXP-R2-703."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-584
+  status: resolved
+  resolution_evidence: "export/_interfaces.md Contract issue 9 cites the one-to-one table Export variant names of animation/model.md for the Step, Linear, Bezier, Once, Loop and PingPong encodings and renames no ANI variant."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-282
+  status: resolved
+  resolution_evidence: "export/_interfaces.md Contract issue 5 closed with the RAS confirmation (raster/fill-and-masks.md section 6; raster/_interfaces.md item 8); export/raster-maps.md section 8 states that the MSB-first bytes are packed from the logical RasterMask value and that no field depends on the RAS word layout."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-EXP-R2-522
+  status: resolved
+  resolution_evidence: "export/_interfaces.md Contract issue 8 is marked resolved by rigging/data-structures.md section 3.2 (radians); no statement that the unit is unwritten remains in export/; the only degree mentions in export/ are angular tolerances of raster-maps.md and the GRM conversion note of rig-physics-scene.md section 4.1."
+  resolved_by: conv-r3-exp
+  reviewed_by: confirm-r3-exp
+- id: DEF-PER-R3-480
+  documents: [export/compile-pipeline.md, export/_interfaces.md]
+  description: The export browser destination needs a PER storage request that writes a named folder of files in the origin-private storage with an overwrite flag. store-api.md StoreRequest covers project stores only (Create, Open, Append, Sync, ReadObjects and others), so the BrowserStorage route of cmd:export.write has no request to emit.
+  severity: medium
+  subsystem: PER
+  required_resolution: Define a StoreRequest variant WriteFolder with fields folder, files (path, bytes, sha256) and overwrite, its result and its errors, and the per-file write protocol of export/compile-pipeline.md section cmd:export.write for the browser host, with an AC.
+  raised_by: conv-r3-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R3-481
+  documents: [data-model/commands-asset.md]
+  description: data-model/commands-asset.md (cmd:asset.set_export_metadata, the paragraph that follows the payload rules) states that the acceptance state read by the EXP compile gate is not a field of ExportMeta. EXP now defines ExportMeta.acceptance of type AcceptanceState (export/compile-pipeline.md type:ExportMeta), so that sentence is wrong.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Replace the sentence with a statement that the ExportMeta payload carries acceptance (AcceptanceState, owner EXP) and DATA stores it unchanged through component validation, and align the MCP argument accepted with that field (DEF-MCP-R2-130).
+  raised_by: conv-r3-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

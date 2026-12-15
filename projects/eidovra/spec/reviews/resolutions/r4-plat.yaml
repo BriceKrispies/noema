@@ -1,0 +1,34 @@
+- id: DEF-PLAT-R2-822
+  status: open
+  confirm_note: "platforms/index.md line 107 still states the state hash as a BLAKE3 of the canonical encoding of the project and session layers. That contradicts conformance section 3 and ADR-1109 section 1 (project layer only) and restates the hash definition the deficiency required PLAT to reference by name. Correct index.md line 107 to reference state_hash of ADR-1109 section 1 without restating it, and align the layer wording with conformance section 3."
+  resolution_evidence: "Nightly pin row present in platforms/technology-baseline.md section 2.1 (Rust nightly toolchain, nightly-2026-12-07, llvm-tools, cargo-fuzz and llvm-cov --branch capabilities) and in platforms/tool-pins.md section 1.1 (nightly paragraph). The gap in the R3 note is closed: platforms/conformance.md section 3, first bullet (line 41), no longer restates the state_hash formula; it references state_hash of ADR-1109 section 1 and undo_hash of ADR-1109 section 2 by name and says the definition is not restated. Line 43 (withdrawn-definition bullet) now cites ADR-1109 section 5 without describing the old definition. platforms/requirements.md AC-PLAT-002.1 criterion (line 72) drops the restated description of the hash and keeps the reference to state_hash of ADR-1109 section 1."
+  resolved_by: conv-r4-plat
+  reviewed_by: ""
+- id: DEF-PLAT-R3-120
+  status: resolved
+  resolution_evidence: "platforms/requirements.md REQ-PLAT-018 statement cites architecture/runtime.md section 5 parts (a) submission rule, (b) delivery rule and (c) measured bounds, with REQ-ARCH-073, and states that the platform bounds of AC-PLAT-018.1 and AC-PLAT-018.2 are the bounds of part (c). AC-PLAT-018.1 criterion cites architecture/runtime.md section 5 and AC-ARCH-073.1 (native, 100 ms armed, 2 ms). AC-PLAT-018.2 criterion cites architecture/runtime.md section 5 and AC-ARCH-073.2 (browser, 100 ms armed) and sets the browser 99th-percentile bound to 10 ms (was 16 ms)."
+  resolved_by: conv-r4-plat
+  reviewed_by: confirm-r4-plat
+- id: DEF-PLAT-R3-561
+  status: resolved
+  resolution_evidence: "platforms/tool-pins.md section 2, final paragraph: the sentence naming DEF-PERF-R2-707 is replaced by a reference to performance/hardware.md section 3a, entry RUN-REF-1 (type:RunnerInventoryEntry), with the statement that the runner realizes class HW-A only when its stored probe record equals every HW-A row (AC-PERF-001.1 and AC-PERF-001.2), that its class is None until the record is stored, and that its operating system row is the HW-A OS row of ADR-1071."
+  resolved_by: conv-r4-plat
+  reviewed_by: confirm-r4-plat
+- id: DEF-PLAT-R3-263
+  status: resolved
+  resolution_evidence: "platforms/capability-matrix.md: section 3 CAP-PLAT-GPU-COMPUTE row names DownlevelFlags::COMPUTE_SHADERS on native and WebGPU/WebGL2 states in the browser cell; new row CAP-PLAT-GPU-ATOMIC (u32 storage-buffer atomics, native wgpu atomic<u32> storage buffers, browser WebGPU when probed and WebGL2 not available, handling Fallback with features A and C Canonical, GpuOutput::Presented.degraded = true and the section 8 status line of rendering/gpu-capabilities.md, Diagnostics message); new section 2.1 GPU capability probe (both states set at start from DownlevelFlags::COMPUTE_SHADERS, max_compute_workgroups_per_dimension, max_storage_buffers_per_shader_stage and a probe module with atomicMax and atomicMin); section 3.1 headless table includes CAP-PLAT-GPU-ATOMIC as Unavailable with Fallback. platforms/browser-host.md section 3.1: the WebGL2 backend row names the atomics and the three Degraded or Unavailable rows; new paragraph Degraded presentation without compute or atomics. platforms/_interfaces.md REN rows name CAP-PLAT-GPU-ATOMIC and capability-matrix section 2.1. The adapter reports both facts through CapabilityReport.entries (types.md section 6, unchanged). The renderer-side reading of these entries is raised as DEF-REN-R4-615."
+  resolved_by: conv-r4-plat
+  reviewed_by: confirm-r4-plat
+- id: DEF-REN-R4-615
+  documents:
+    - rendering/gpu-capabilities.md
+    - platforms/capability-matrix.md
+  description: "PLAT now reports the atomics capability as CAP-PLAT-GPU-ATOMIC (platforms/capability-matrix.md section 2.1), alongside CAP-PLAT-GPU-COMPUTE, in CapabilityReport.entries. rendering/gpu-capabilities.md rule 5 and section 3 detect the Degraded-host case from adapter limits only, and no adapter limit exists for u32 storage-buffer atomics, so the document does not say which fact selects Canonical mode for features A and C."
+  severity: medium
+  subsystem: REN
+  required_resolution: "State in rendering/gpu-capabilities.md rule 5 and section 3 that the modes of features A and C are chosen from the CapabilityReport entries CAP-PLAT-GPU-COMPUTE and CAP-PLAT-GPU-ATOMIC (platforms/capability-matrix.md section 2.1), not from limits alone, and cite those identifiers. Add an acceptance criterion that, with CAP-PLAT-GPU-ATOMIC Degraded, features A and C have mode Canonical and the presentation sets GpuOutput::Presented.degraded to true."
+  raised_by: conv-r4-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,42 @@
+- id: DEF-IMPL-R7-681
+  status: resolved
+  resolution_evidence: "Golden-record ownership is now named for every gate. implementation/dependency-graph.md section 10.2 has three rows: WP-50 owns the goldens/ directory, both empty manifest.bin files and the `conformance golden update` command (gate G0); each package that names a golden-image test in its Completion gate generates that test's GoldenRecord and manifest entry in its own gate from a scene fixture it defines, with the GoldenChange review record of AC-VER-009.4 (WP-08, WP-09, WP-10, WP-25, WP-28 to WP-33 and the others); WP-48 owns only the cross-package content (corpora, ART reference scenes spanning packages, the scenario goldens of golden-snapshot-subjective.md section 1.1, rubric, wiring, full runs) in G9. Principle 5 of dependency-graph.md, the Scope of WP-48 and the Scope of WP-50 in implementation/work-packages-3.md were corrected to match. No Depends on edge changed, so dependency-edges.md sections 1 and 10 stay correct."
+  resolved_by: conv-r9-impl
+  reviewed_by: confirm-r9-impl
+- id: DEF-IMPL-R8-675
+  status: rejected
+  resolution_evidence: "The required change is code and fixtures under tools/ (AC-VER-023.2 and AC-VER-023.4 rules, eff and term heading forms, --spec-root, tools/fixtures/specval/), which no implementation document owns and which this author may not edit. Nothing in implementation/ is wrong on this point. Raised to the owner as DEF-VER-R9-765 in this file."
+  resolved_by: conv-r9-impl
+  reviewed_by: confirm-r9-impl
+- id: DEF-IMPL-R8-676
+  status: resolved
+  resolution_evidence: "implementation/plan-integrity.md, Method of TEST-IMPL-001, now names python tools/specval.py --check and the rules of AC-VER-023.5 with the seven fixtures of verification/validator-fixtures.md section 6 as the mechanism, keeps the seven steps as the definition of the rules, and states that the coordinator applies them by hand only until the code exists. implementation/dependency-graph.md section 12 (Check procedure) was changed the same way. The code itself is in tools/, raised as DEF-VER-R9-765."
+  resolved_by: conv-r9-impl
+  reviewed_by: confirm-r9-impl
+- id: DEF-IMPL-R8-677
+  status: rejected
+  resolution_evidence: "The deficiency requires running two commands of the built conformance tool on the coordinator's checkout and committing generated files in verification/, synthesis/ and mcp/. This author may not run programs and no implementation document is involved (neither WP-48 nor WP-50 scope changes). Raised to VER, which owns test-data.md, as DEF-VER-R9-766 in this file."
+  resolved_by: conv-r9-impl
+  reviewed_by: confirm-r9-impl
+- id: DEF-VER-R9-765
+  documents: [tools/specval.py, verification/validator-fixtures.md, verification/traceability.md, implementation/plan-integrity.md]
+  description: tools/specval.py implements AC-VER-023.1 (heading kinds REQ, AC, INV, TEST, cmd, qry, err, evt, type, ui only) and AC-VER-023.3, but not AC-VER-023.2, the restated AC-VER-023.4 (R12.1), the eff and term heading forms of AC-VER-023.1, the option --spec-root, or the seven steps of AC-VER-023.5 that TEST-IMPL-001 now names as its mechanism. tools/fixtures/specval/ does not exist, so TEST-VER-069 has nothing to run.
+  severity: high
+  subsystem: VER
+  required_resolution: Implement the missing rules and --spec-root in tools/specval.py, create the fixture trees and expected.txt files of verification/validator-fixtures.md sections 1 to 6 under tools/fixtures/specval/, make TEST-VER-069 run them, and report zero errors on the committed tree. Restate AC-VER-023.4 in traceability.md as one-directional per R12.1, since the current text still requires Returned-by columns.
+  raised_by: conv-r9-impl
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R9-766
+  documents: [verification/test-data.md, synthesis/instances-and-versioning.md, mcp/security.md]
+  description: vectors/token-digest.tsv (TEST-MCP-031) and vectors/limb-hashes.tsv (V-LIMB-SEM and V-LIMB-GRAPH, TEST-SYN-095) are specified in test-data.md section 1 but not generated, because their BLAKE3 values are written only by the commands conformance vectors token-digest and conformance vectors limb-hashes. synthesis/instances-and-versioning.md section 9.1 keeps two bracketed stand-ins and mcp/security.md section 4.2 cites no digest.
+  severity: medium
+  subsystem: VER
+  required_resolution: State in test-data.md the integration step at which the two commands run and the files are committed with provenance entries and manifest hashes, and require the three computed values to be copied into synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2; the owners of those sections replace the stand-ins once the values exist. The generation itself is the coordinator's run of the built tool.
+  raised_by: conv-r9-impl
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

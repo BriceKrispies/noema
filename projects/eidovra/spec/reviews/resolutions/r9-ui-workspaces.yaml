@@ -1,0 +1,23 @@
+# Round-9 convergence resolutions, area UI workspaces (author conv-r9-ui-workspaces).
+# Scope: spec/frontend/workspaces/ and spec/frontend/mockups/. Validator for area UI: 0 errors before and after.
+# The UI fields the workspace subscribers name (UiState.nudge_burst, nudge_due, pending_eval, eval_due) are not declared
+# in frontend/application-shell/types.md, which is another file of this area; raised as DEF-UI-R9-690.
+- id: DEF-UI-R8-324
+  status: resolved
+  resolution_evidence: "frontend/workspaces/index.md section 18, bullet 'Workspace commit rule for arrow nudges': each press is one transaction that sets UiState.nudge_burst and the keyed timer ui.nudge_burst (cmd:app.timer_set, due = issued_at + 500 ms); the subscriber ui.nudge_burst (architecture/state-model.md section 2.4) reads and writes only UiState.nudge_burst and UiState.nudge_due, returns the state unchanged with no effects when the deadline is greater than now', and otherwise moves the steps to nudge_due; the boundary submits the commit from nudge_due. frontend/workspaces/procedural-synthesis.md section 7: the timer key is ui.eval. followed by the 26-character lowercase body of the Id<GeneratorInstance> text form (commands.md type:TimerKey); UiState.pending_eval is OrdMap<Id<GeneratorInstance>, (ContentHash, Timestamp)>; the subscriber ui.pending_eval defines its on_tick over pending_eval.deadline_tick and moves due entries to UiState.eval_due with no effect of its own (TimerFired is emitted by cmd:app.tick, commands.md section 5 step 3). procedural-synthesis.md section 7 criterion (AC-UI-671.2) uses the same key form and TimerFired wording. frontend/workspaces/shared-rules.md section 'Supersession' and frontend/workspaces/geometry-editing.md and scene-composition.md arrow-nudge bullets follow the same commit path."
+  resolved_by: conv-r9-ui-workspaces
+  reviewed_by: confirm-r9-ui-workspaces
+- id: DEF-UI-R9-690
+  documents:
+  - frontend/application-shell/types.md
+  - frontend/workspaces/index.md
+  - frontend/workspaces/procedural-synthesis.md
+  description: 'The workspace documents name UiState fields that frontend/application-shell/types.md section 1 does not declare: nudge_burst (Option of deadline and accumulated steps), nudge_due, pending_eval (OrdMap keyed by Id<GeneratorInstance>) and eval_due. The tick subscribers ui.nudge_burst and ui.pending_eval read and write these fields, so the state model cannot be implemented from the shell document alone.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Declare UiState.nudge_burst, UiState.nudge_due, UiState.pending_eval and UiState.eval_due in frontend/application-shell/types.md section 1 with their exact Rust types, defaults (None or empty), session-only persistence, and the note that they are presentation of workspace jobs and commits (R10.1). The workspace documents then cite that declaration.
+  raised_by: conv-r9-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

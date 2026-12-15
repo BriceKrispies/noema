@@ -1,0 +1,18 @@
+Round-5 convergence work list for 'rig' (area RIG; files rigging/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (1), most severe first
+- DEF-SCN-R3-881 [high] docs=['reference-scenarios/SCN-01-creature-synthesis-2.md', 'rigging/retarget-locomotion.md', 'rigging/commands.md', 'animation/anim-commands.md']: Step 25 calls qry:pose.locomotion with a GaitSpec that omits the required fields duty, step_height, bob, heading and step_threshold (retarget-locomotion.md GaitSpec has no optional fields). Its legs are given as chain ids only, but LegPhase needs chain, phase and rest_offset. The query takes one scalar step: u64, yet step 25 passes step: 0, 15, 30, 45 in one call. The step does not say how a Pose becomes the PoseEntry values of cmd:anim.key_pose (the channel, the Vec3 value and its space). The entries are written as '<PoseEntry values of the step 0 pose>'. || REQUIRED: Give the full GaitSpec (preset Walk, duty 0.75, step_height, bob, heading, step_threshold) and for each LegPhase its chain, rest_offset and the phase the Walk preset assigns. Issue one query per step (0, 15, 30, 45). State the Pose to PoseEntry mapping with the owner rule that performs it. [R4: Reopened by confirm-r4-rig. The rig-side contract is complete (retarget-locomotion.md sections 3.2, 4.4, 4.5; AC-RIG-063.5, AC-RIG-064.1; TEST-RIG-024, TEST-RIG-026). The deficiency's cited scenario is not: SCN-01-creature-synthesis-2.md step 25 still keys only Position entries and does not state the Weight or root Translation entries that retarget-locomotion.md section 4.5 writes when the clip has those channels, and AC-SCN-106.1 and AC-SCN-106.2 are not corrected. The remaining work is tracked as DEF-SCN-R4-525, which is open.]
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+

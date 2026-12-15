@@ -1,0 +1,167 @@
+- id: DEF-IMPL-R3-956
+  documents: [implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, implementation/dependency-graph.md]
+  description: "24 requirements defined in the spec are listed in no work package: REQ-ARCH-015, REQ-ARCH-069, REQ-ARCH-126, REQ-ASE-226, REQ-ENV-014, REQ-GEO-007, REQ-GEO-009, REQ-GEO-055, REQ-GRM-565 to REQ-GRM-568, REQ-PERF-053, REQ-PERF-054, REQ-PERF-065, REQ-PERF-066, REQ-PHY-061 to REQ-PHY-065, REQ-SYN-036, REQ-UI-141, REQ-VER-023. Their verifying tests (TEST-ARCH-133 to 135, TEST-ASE-226, TEST-ENV-110, TEST-ENV-111 (partly), TEST-GEO-007, TEST-GEO-009, TEST-GEO-055, TEST-GRM-595 to 598, TEST-PERF-042 to 045, TEST-PHY-121 to 131, TEST-SYN-096, TEST-VER-069) therefore belong to no completion gate. The count in dependency-graph section 12 (1834 requirements, every one assigned) is wrong: 1858 requirements are defined outside PRD and SCN, and 1834 are assigned."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Assign each of the 24 requirements to exactly one work package whose scope covers it, add its TEST identifiers to that package's completion gate, and correct the requirement total and the per-package counts in dependency-graph sections 5 and 12."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "Each of the 24 requirements now has one owner package and its tests are in that package's gate: REQ-ARCH-015 in WP-02 (TEST-ARCH-133); REQ-ARCH-069 and REQ-ARCH-126 in WP-03 (TEST-ARCH-134, TEST-ARCH-135); REQ-GEO-007, REQ-GEO-009 and REQ-GEO-055 in WP-06 (TEST-GEO-007, TEST-GEO-009, TEST-GEO-055); REQ-SYN-036 in WP-11 (TEST-SYN-096); REQ-GRM-565 to REQ-GRM-568 in WP-13 (TEST-GRM-595 to TEST-GRM-598); REQ-PHY-061 to REQ-PHY-065 in WP-15 (TEST-PHY-121 to TEST-PHY-131); REQ-ENV-014 in WP-17 (TEST-ENV-110, TEST-ENV-111); REQ-ASE-226 in WP-23 (TEST-ASE-226); REQ-UI-141 in WP-29; REQ-PERF-053, REQ-PERF-065 and REQ-PERF-066 in WP-46 (TEST-PERF-042, TEST-PERF-043, TEST-PERF-045); REQ-PERF-054 in WP-47 (TEST-PERF-044); REQ-VER-023 in WP-48 (TEST-VER-069). Requirement total 1858 and the per-package requirement and gate counts are corrected in dependency-graph sections 5 and 12. Files: implementation/work-packages.md, work-packages-2.md, work-packages-3.md, dependency-graph.md. The acceptance criteria of REQ-UI-141 name no TEST identifier yet; the UI owner adds them and the WP-29 gate takes them then."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-957
+  documents: [implementation/dependency-graph.md, implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md]
+  description: "The stack gates of dependency-graph section 10 are not in dependency order, although the section says each gate requires the previous one. G0 contains WP-48, which depends on WP-02 (G1) and WG-6579 (G2). G1 contains WP-36, which depends on WP-05 (G2). G6 contains WP-22 (depends on WP-39, G8) and WP-27 (depends on WP-29, G7, and WP-37, G8). G7 contains WP-29 (depends on WP-39, G8), WP-33 (depends on WP-37 and WP-41, G8) and WP-35 (depends on WP-42, G8). Nine package dependencies point to a later gate."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Either reassign packages to gates so every dependency lies in the same or an earlier gate, or replace the strict gate ordering with a per-package completion rule. Update section 10 to match."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "Every Depends on edge now lies in the same or an earlier gate. dependency-graph section 10 was reassigned: WP-05, WP-36, WP-37, WP-38, WP-39, WP-40 and WP-41 to G1; WP-06, WP-07, WP-14 and WP-20 to G2; WP-19 and WP-21 to WP-26 to G6; WP-27 and WP-29 to WP-34 to G7; WP-35, WP-42 and WP-43 to G8; WP-46 to WP-48 to G9. The edge check is in dependency-edges.md section 1 and the gate table of dependency-graph section 10. Note that WP-22 (G6) now follows WP-39 (G1), WP-27 (G7) follows WP-37 (G1) and WP-29 (G7) follows WP-39 (G1)."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-958
+  documents: [implementation/dependency-graph.md]
+  description: "WP-48 is listed in gate G0 (toolchain) and in gate G9 (final). Section 10 does not say which membership governs its completion."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Name a single gate for WP-48 and make the other gate refer to it."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "WP-48 is named in gate G9 only (dependency-graph section 10); the G0 row no longer lists it, and section 1 principle 5 states that WP-48 depends only on WP-01 and WP-02 and completes in G9. The noema-build-route WG-6579 row was updated to match."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-959
+  documents: [implementation/dependency-graph.md, implementation/work-packages-3.md]
+  description: "Gate G1 requires that transition, query, effects and the trusted runtime contract run end to end on native and browser hosts. G1 does not contain WP-39 (native and browser platform hosting), which is in G8 and is the only package that provides those hosts. G1 is therefore not testable as written."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Move WP-39 into G1 or narrow the G1 condition to what G1 packages provide. Keep the browser-host requirement in the gate where WP-39 completes."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "WP-39 moved into G1 (dependency-graph section 10), so the native and browser host paths named in the G1 condition are completed by a package of G1. The browser-host condition stays with WP-39's completion gate. G8 no longer hosts WP-39."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-960
+  documents: [implementation/dependency-graph.md]
+  description: "Section 4 says every edge goes from a lower layer to a higher one in the section 5 table. That is false: 12 dependencies point to a higher-numbered layer, for example WP-25 (L4) on WP-44 (L7), WP-22 (L4) on WP-39 (L6), WP-33 (L5) on WP-41 (L7), and WP-48 (L0) on WP-02 (L1). Section 1 principle 2 also puts platforms, security, persistence, MCP and export on the outside of the layers, but the edges do not respect that. The graph is acyclic (checked), so only the stated rule and the layer labels are wrong."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Correct the claim in section 4 and the layering principle in section 1 so they describe the actual edges, or relabel the layers so the stated rule holds. Remove the statement that the cycle check is performed by layer."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "Section 4 of dependency-graph no longer claims that every edge goes to a higher layer, and the cycle check is no longer made by layer. Principle 2 of section 1 says layers label packages and do not order them. The twelve edges that point to a higher-numbered layer are listed in dependency-edges.md section 2; the acyclicity statement is in dependency-edges.md section 3."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-961
+  documents: [implementation/dependency-graph.md, implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, implementation/noema-build-route.md]
+  description: "The Noema-task column of the section 5 table and the mermaid graph disagree with the Depends on fields. Missing from the table: WG-6291 for WP-04, WP-05, WP-06 and WP-09; WG-6584 for WP-05 and WP-13; WG-6582 for WP-16; WG-6581 for WP-36. The table shows WG-6582 for WP-06 where the package also needs WG-6291. The mermaid graph has no edges for WG-6291 to WP-04, WP-05, WP-06 and WP-09, WG-6584 to WP-05 and WP-13, WG-6582 to WP-16, or WG-6581 to WP-36. noema-build-route.md agrees with the packages, so the dependency graph is the outlier."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Regenerate the Noema-task column and the Noema edges of the mermaid graph from the Depends on fields of the work packages."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "The Noema-task column of dependency-graph section 5 and the edge list (dependency-edges.md) are regenerated from the Depends on fields: WG-6291 added for WP-04, WP-05, WP-06 and WP-09; WG-6584 for WP-05 and WP-13; WG-6582 for WP-16; WG-6581 for WP-36; WG-6291 for WP-06 alongside WG-6582. The mermaid graph is replaced by the regenerated edge list in dependency-edges.md section 4. noema-build-route.md already agreed with the packages and its WG-6579 row was updated."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-962
+  documents: [implementation/dependency-graph.md, implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-06-cross-platform.md]
+  description: "The scenario-to-package mapping of dependency-graph section 9 disagrees with the Scenario gate clauses of the packages. SCN-01: section 9 lists 16 packages, the gate clauses name 8, and WP-35 names SCN-01 but is absent from section 9. SCN-04: WP-24 is in section 9 but names no scenario; WP-34 names SCN-04 but is absent. SCN-05: WP-33 and WP-35 name SCN-05 but are absent from section 9, and 10 packages in section 9 name no SCN-05 gate. SCN-06: section 9 lists six packages, but only WP-39 names SCN-06 in a gate. SCN-03: WP-45 is in section 9 while the WP-45 gate names only SCN-01 and SCN-02. An implementer cannot tell which gate runs which scenario steps."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Derive section 9 and the Scenario gate clauses from one source, so that each scenario lists the same packages in both places, and state which gate runs each scenario's steps."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "dependency-graph section 9 is now the inverse of the Scenario gate clauses of the packages, so a scenario lists exactly the packages whose clause names it, and the section states that each clause's gate runs those steps. SCN-01 lists eight packages (WP-12, WP-14, WP-15, WP-16, WP-19, WP-34, WP-35, WP-45); SCN-04 lists eleven (WP-24 is removed, as it names no scenario). Scenario gate clauses were added for SCN-06 to WP-03, WP-10, WP-36, WP-38 and WP-40, so SCN-06 lists six packages, and the clause of WP-39 is unchanged."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-963
+  documents: [implementation/work-packages-2.md, implementation/work-packages-3.md, implementation/work-packages.md]
+  description: "Fourteen TEST identifiers that verify acceptance criteria of requirements assigned to a package are not in that package's completion gate: TEST-ANI-050 and TEST-ANI-051 (WP-16), TEST-ENV-111 (WP-17 and WP-18), TEST-PHY-128 to TEST-PHY-131 (WP-15), TEST-RAS-027 (WP-07), TEST-UI-649 (WP-30), TEST-SEC-078 and TEST-SEC-079 (WP-40), TEST-VER-067 and TEST-VER-068 (WP-48). Section 12 states that every such test is named in at least one gate, which is false for these."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Add each listed test to the gate of the package that owns the requirement it verifies, and correct the gate counts in dependency-graph section 5."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "Added to gates: TEST-ANI-050 and TEST-ANI-051 (WP-16); TEST-ENV-110 and TEST-ENV-111 (WP-17) and TEST-ENV-111 (WP-18); TEST-PHY-121 to TEST-PHY-131 (WP-15, including TEST-PHY-128 to TEST-PHY-131); TEST-RAS-027 (WP-07); TEST-UI-649 (WP-30); TEST-SEC-078 and TEST-SEC-079 (WP-40); TEST-VER-067 and TEST-VER-068 (WP-48). Gate counts in dependency-graph section 5 are updated, and section 12 lists the additions."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-964
+  documents: [implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, spec/requirements/source-brief.md]
+  description: "Source brief section 22 requires each work package to reference the exact authoritative requirements and acceptance criteria it needs. The work packages list REQ identifiers and TEST identifiers only. None of the 48 packages names an AC identifier, so the acceptance criteria a package must satisfy are reached only through the requirement."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Add an Acceptance criteria field to every package that lists the AC identifiers of its requirements, generated from the registry, or amend the brief reading in the specification with a stated rule that requirement references imply their criteria."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "The implementation packages now state the rule in the work-packages.md header: a requirement reference in a Requirements field includes every AC of that requirement, so a package's acceptance criteria are those of the requirements it lists. The packages do not repeat AC identifiers. The brief reading itself is in requirements/source-brief.md, outside this fixer's write set; the reviewer should confirm the rule there."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-965
+  documents: [implementation/dependency-graph.md, synthesis/grammars/fauna/10-verification.md]
+  description: "TEST-037 is defined at synthesis/grammars/fauna/10-verification.md line 616 ('Mapping of the earlier humanoid acceptance test'). The identifier has no area code and does not match the form TEST-<AREA>-<NNN> of identifiers.md section 2.1. Its acceptance criterion AC-GRM-070.1 is also not in any gate. The defect is recorded here because the work-package gates are where it should be counted."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Renumber it as TEST-GRM-NNN with a new number from the GRM range, leaving the old identifier withdrawn with the required body text, and name the new identifier in the WP-12 gate."
+  raised_by: review-r3-impl
+  status: open
+  resolution_evidence: "Rejected as stated. AC-GRM-070.1 is in the WP-12 gate: TEST-GRM-060 verifies AC-GRM-070.1 and AC-GRM-070.2 (synthesis/grammars/fauna/10-verification.md, about line 420), and WP-12 names TEST-GRM-060. TEST-037 (about line 616) is a cross-reference that the same file says is not a separate test and is not counted; WP-12 now says so. Renumbering it would edit synthesis/grammars/fauna, outside this fixer's write set, so the GRM owner should withdraw TEST-037 with the required body text. This entry stays a valid GRM-side item."
+  resolved_by: fix-r3-impl
+  reviewed_by: ""
+  confirm_note: "Reopened: the implementation gates are confirmed (AC-GRM-070.1 is verified by TEST-GRM-060, verified at fauna 10-verification.md line 421, and TEST-GRM-060 is in the WP-12 gate). The defect itself remains: the identifier TEST-037 is still defined as a heading at fauna 10-verification.md line 616 with no area code, and it has no Withdrawn body. Per identifiers.md, the GRM owner must withdraw it with the Withdrawn body or renumber it. This is outside IMPL, so route it to the GRM owner."
+- id: DEF-IMPL-R3-966
+  documents: [implementation/dependency-graph.md]
+  description: "The foundational types table cites ADR-0453 as the basis of the BrushImage rename for type:Brush. ADR-0453 is 'Session colours are converted at the boundary; the core never converts colour modes'. The rename is decided by rulings-r1 R6.6 and no ADR is cited for it."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Replace the ADR-0453 citation with rulings-r1 R6.6, and list type:BrushImage in the table with its owner WP-22."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "The foundational types table of dependency-graph section 2 cites rulings-r1 R6.6 for the BrushImage rename; the type:Brush row no longer cites ADR-0453, and a type:BrushImage row with owner WP-22 is added (dependency-graph section 2)."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-967
+  documents: [implementation/work-packages-2.md]
+  description: "WP-28 says the focus-indicator rule of DS-208 is open and cites DEF-DS-R1-208 as open. reviews/resolutions/r3-ds.yaml records DEF-DS-R1-208 as resolved with evidence in color.md section 5."
+  severity: low
+  subsystem: IMPL
+  required_resolution: "Remove the open-status statement from WP-28 and cite the resolution evidence."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "WP-28 now cites frontend/design-system/color.md section 5 (one focus token set, ThemeColors::focus_ring with Strokes::focus_w) and states that DEF-DS-R1-208 is resolved there; the open-status statement is removed (work-packages-2.md, WP-28 scope)."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-968
+  documents: [implementation/noema-build-route.md]
+  description: "noema-build-route.md says the canonical pixel renderer question 'is filed as a deficiency against REN/ART, not yet decided'. ADR-0016 is accepted and rulings-r1 R5.1 records it."
+  severity: low
+  subsystem: IMPL
+  required_resolution: "Replace the open-question paragraph with a reference to ADR-0016."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "noema-build-route.md: the open-question paragraph is replaced by a statement that the canonical pixel pipeline is decided by ADR-0016 (accepted), which rulings-r1 R5.1 records."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-IMPL-R3-969
+  documents: [implementation/dependency-graph.md, implementation/work-packages.md, implementation/work-packages-2.md]
+  description: "ADR-0015 names the vertical slice as the palette model (RAS, WP-07) and one sprite command (ASE). Gate G2 lists WP-05, WP-06, WP-07 and WG-6579 but not WP-20 (sprite structure and layers), which owns the sprite command. Gate G2 can therefore pass without the sprite command that the slice is meant to prove."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Add WP-20 to G2, or name in G2 the specific sprite command that the slice uses and its owning package, and state the Noema emitter packages the slice needs (WP-02 and WP-04)."
+  raised_by: review-r3-impl
+  status: resolved
+  resolution_evidence: "Gate G2 of dependency-graph section 10 now contains WP-20 (sprite structure), and names the sprite command cmd:sprite.create (editor/pixel-editor/structure/sprite.md) as the sprite command of the slice, with the palette model of WP-07. The slice is emitted by the Rust emitter for the crates of WP-02 and WP-04 (WG-6291)."
+  resolved_by: fix-r3-impl
+  reviewed_by: verify-r3-impl
+- id: DEF-ASE-R3-970
+  documents: [traceability/pixel-editor-parity-tools.md, traceability/pixel-editor-parity.md]
+  description: "The parity matrix omits command-line options that the pixel editor CLI page lists (https://www.pixel-editor.org/docs/cli/, fetched 2026-12-07) and that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method."
+  severity: high
+  subsystem: ASE
+  required_resolution: "Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-ASE identifier in part D, and add a gap entry for any option with no requirement."
+  raised_by: review-r3-impl
+  status: open
+  resolution_evidence: "Rejected for this fixer. The defect is in traceability/pixel-editor-parity-tools.md and traceability/pixel-editor-parity.md, which are outside the files this round may change, and the parity matrix is not part of the IMPL packages. The missing CLI option rows are an ASE-owner item and should be routed to the ASE owner as a new deficiency. No IMPL file was changed for this entry."
+  resolved_by: fix-r3-impl
+  reviewed_by: ""
+  confirm_note: "Reopened: the rejection is correct that no IMPL file is the owner, but the defect is not gone. The option names listed (for example --dithering-algorithm, --sheet-width, --trim-by-grid) still have no row in traceability/pixel-editor-parity-tools.md or traceability/pixel-editor-parity.md. Route it to the ASE owner as a new deficiency, which the fixer has not done."

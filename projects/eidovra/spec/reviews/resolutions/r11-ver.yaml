@@ -1,0 +1,309 @@
+- id: DEF-IMPL-R11-520
+  documents: [implementation/work-packages-3.md, verification/tests-catalogue.md, verification/tests.md]
+  description: >-
+    The validator fails. `python tools/specval.py --check --area VER` reports twelve errors, each of the form
+    "TEST-VER-071 verifies AC-VER-020.1 of REQ-VER-020, owned by WP-48, but is not in its Completion gate (step 3)
+    (AC-VER-023.5)", for TEST-VER-071 to TEST-VER-082. The WP-48 Completion gate at implementation/work-packages-3.md
+    line 103 does not name TEST-VER-071 to TEST-VER-082, while verification/tests-catalogue.md defines the runners
+    TEST-VER-071 to TEST-VER-081 and tests.md defines TEST-VER-082 for AC-VER-017.10, AC-VER-020.x and AC-VER-021.x,
+    which are criteria of REQ-VER-017, REQ-VER-020 and REQ-VER-021. WP-48's Requirements field names REQ-VER-001 to
+    REQ-VER-024, so the validator treats these tests as owed by WP-48. identifiers.md (introduction) says "A specification
+    that does not pass `python tools/specval.py --check` is not complete", and AC-PRD-113.1
+    (requirements/product-platform-quality.md) requires the validator to exit zero on the complete specification.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Add TEST-VER-071 to TEST-VER-082 to the WP-48 Completion gate (or move the verifying tests to the owning gate row),
+    then rerun `python tools/specval.py --check` and record zero errors for the whole tree.
+  raised_by: final-r11-ver
+  status: open
+  resolution_evidence: "Not a VER file: the Completion gate of WP-48 is in implementation/work-packages-3.md, outside the VER write set. The VER side is correct: TEST-VER-071 to TEST-VER-081 (tests-catalogue.md) and TEST-VER-082 (tests.md) exist with their Verifies fields, and python tools/specval.py --check --area VER reports only the twelve gate errors located at implementation/work-packages-3.md:103 and no error in verification/. The owner must add TEST-VER-071 to TEST-VER-082 to the WP-48 gate; the entry stays open for IMPL (also tracked by DEF-IMPL-R11-910)."
+  resolved_by: fixer-r11-ver
+  reviewed_by: ""
+
+- id: DEF-VER-R11-521
+  documents: [requirements/product-foundations.md, requirements/product-surfaces-export.md, requirements/product-platform-quality.md, verification/tests-prd.md, verification/tests-prd-surfaces.md]
+  description: >-
+    Four product acceptance criteria are named by no TEST entry: AC-PRD-005.1 ("Transition is total and leaves state
+    unchanged on error", Verification fuzz, product-foundations.md), AC-PRD-083.1 ("One command gives one result on
+    every surface", Verification mcp-contract, product-surfaces-export.md), AC-PRD-113.1 ("The validator exits zero on
+    the complete specification", product-platform-quality.md) and AC-PRD-114.1 ("Each identifier is defined once and
+    registries are regenerated", product-platform-quality.md). A search of verification/tests-prd.md and
+    verification/tests-prd-surfaces.md finds none of them in any Verifies field. ruling R12.2 (rulings-r1.md) states
+    that "An AC or INV that no TEST names is a validator error" and that "A PRD criterion is verified by a TEST-PRD that
+    runs the conformance check its criterion names"; the validator does not report these four because AC-VER-023.3
+    checks only the criteria of its own area.
+  severity: high
+  subsystem: VER
+  required_resolution: >-
+    Add a TEST-VER entry to tests-prd.md or tests-prd-surfaces.md for each of AC-PRD-005.1 (fuzz of the transition with
+    the state equality check, naming fuzz_command_json and fuzz_transaction_sequence), AC-PRD-083.1 (MCP, CLI and
+    in-process results equal per command), AC-PRD-113.1 (exit status of the validator check) and AC-PRD-114.1
+    (one defining heading per identifier and regenerated registries), with a method compatible with each criterion,
+    and extend the validator to report unnamed product criteria.
+  raised_by: final-r11-ver
+  status: resolved
+  resolution_evidence: "verification/tests-prd-surfaces.md section 6 adds TEST-VER-131 (AC-PRD-005.1, fuzz, fuzz_command_json and fuzz_transaction_sequence with the state-equality oracle), TEST-VER-132 (AC-PRD-083.1, mcp-contract, three surfaces equal per command), TEST-VER-133 (AC-PRD-113.1, validator exit status, with a seeded failing tree) and TEST-VER-134 (AC-PRD-114.1, one defining heading per identifier and regenerated registry). The validator extension that reports unnamed product criteria is in tools/ and is raised as DEF-IMPL-R11-911."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R11-522
+  documents: [verification/property-exhaustive.md, verification/types.md, verification/property-catalogue.md]
+  description: >-
+    The case count of a property test has two incompatible definitions. property-exhaustive.md section 1 says "Its
+    cases are 64 in the routine tier and 10 000 in the heavy tier", and types.md defines PropertyConfig with only that
+    value and PropertyReport.class as one of "default", "sampled_domain" or "scene_property". AC-VER-003.1 states "a
+    report with any other count for its class fails the tier check", and its own text (and property-exhaustive.md
+    section 1) says a catalogue criterion stating N other than 10 000 outside the three named exceptions runs "N heavy
+    cases". Eighteen criteria (AC-VER-020.5, AC-VER-020.7, 020.12, 020.13, 021.4, 021.7 to 021.11, 021.14 to 021.21)
+    state 1 000 or 100 000 generated inputs and fall under no named exception, for
+    example AC-VER-020.5 ("For 100 000 generated identifiers") and AC-VER-021.4 ("For 1 000 generated simulation
+    configurations"). Under the stated rules these criteria would need a case count and class that PropertyConfig::for_test
+    (which takes only a test path) cannot return, and no class covers them.
+  severity: high
+  subsystem: VER
+  required_resolution: >-
+    Define one rule that gives the heavy and routine case count of every catalogue criterion: either add a class and a
+    count parameter to PropertyConfig::for_test and to PropertyReport.class, with the criteria that state 1 000 or
+    100 000 listed as members, or restate those criteria with the count of the class. Update AC-VER-003.1, the
+    section 1 table and the types so that they agree, and name the class of each catalogue criterion.
+  raised_by: final-r11-ver
+  status: resolved
+  resolution_evidence: "verification/property-exhaustive.md section 1 now has four classes (Default, Sampled domain, Scene property, Stated count) with a table row for each; the Stated count row lists the eighteen criteria AC-VER-020.5 (N = 100 000), 020.7, 020.12, 020.13, 021.4, 021.7 to 021.11 and 021.14 to 021.21 (N = 1 000) with cases min(N, 64) routine and N heavy; PropertyConfig::for_class(test_path, PropertyClass) builds every non-default class and for_test is for_class with Default. AC-VER-003.1 restated to agree; verification/types.md adds type:PropertyClass, updates type:PropertyConfig and lists stated_count among PropertyReport.class values; index.md lists PropertyClass."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R11-523
+  documents: [verification/traceability.md, verification/validator-fixtures.md, traceability/identifiers.md]
+  description: >-
+    The negative fixture set for AC-VER-023.1 does not cover every identifier form. AC-VER-023.1 (traceability.md
+    section 6) requires "one seeded fragment for each identifier form of identifiers.md §2 in each of the two
+    positions". identifiers.md section 2 defines sixteen forms (REQ, AC, INV, TEST, ADR, SCN, WP, DEF and cmd, qry,
+    type, err, eff, evt, ui, term). validator-fixtures.md section 2 says "Twenty-four fixtures: each of the twelve forms
+    of identifiers.md §2 in each of the two positions" and its table lists twelve forms: Requirement, Acceptance
+    criterion, Invariant, Test, Command, Query, Error code, Event, Effect, UI element, Data type and Term. The forms
+    Decision (ADR-), Scenario (SCN-), Work package (WP-) and Deficiency (DEF-) have no fixture, so the criterion as written
+    requires 32 fixtures and the set defines 24.
+  severity: high
+  subsystem: VER
+  required_resolution: >-
+    Add a seeded fragment for ADR-, SCN-, WP- and DEF- in both the heading and field-value positions (eight further
+    fixtures, with the field named for each kind as identifiers.md section 4 lists), state the count of fixtures as
+    thirty-two, and have TEST-VER-069 check that count.
+  raised_by: final-r11-ver
+  status: resolved
+  resolution_evidence: "verification/validator-fixtures.md section 2 now specifies thirty-two fixtures: the sixteen forms of identifiers.md section 2 (ADR-, SCN-, WP- and DEF- added with heading and field-value positions and the fields Status, Preconditions, Depends on and documents) in two positions, with directories heading-<form> and field-<form>; tests.md TEST-VER-069 checks the fixture counts (32, 5, 21, 23, 7 for r1 to r5). The eight further fixture directories and the rule for the four forms are tools/ work, raised as DEF-IMPL-R11-911."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R11-524
+  documents: [verification/test-data.md, verification/fuzzing.md, verification/golden-snapshot-subjective.md, verification/tests.md]
+  description: >-
+    Several test data directories have no defined manifest, although the acceptance criteria require one. test-data.md
+    section 1 defines manifests only for goldens (manifest.bin), the replay corpus (corpus.manifest) and the values
+    goldens. Section 3 rule 1 says every file "is listed by BLAKE3 hash in its directory manifest", and AC-VER-012.1
+    (static-analysis) requires "an entry in the directory manifest" for each directory of section 1. The directories
+    fixed vector files (vectors/), fuzz seed corpus (fuzz/corpus/<target>/), sample asset files
+    (crates/<crate>/tests/integration/samples/) and review-records/ have no manifest file name, location or encoding. The
+    vectors manifest is cited as the place of hashes in test-data.md lines 39, 50 and 58 and in AC-VER-012.4, but it is
+    defined nowhere, and no VER type describes it. fuzzing.md section 1 item 4 says
+    seed inputs are "recorded in the corpus manifest", which is also undefined. The provenance rule of section 2 allows a
+    PROVENANCE text file whose format is not defined. TEST-VER-014, TEST-VER-065 and TEST-VER-049 cannot be implemented
+    as written.
+  severity: high
+  subsystem: VER
+  required_resolution: >-
+    Define, in test-data.md section 1, a manifest file name, location, canonical encoding and entry type for each
+    directory that lacks one (vectors, fuzz corpus, samples, review-records), with a named type in types.md, and define
+    the PROVENANCE file format, or remove the alternatives. Replace each reference to "the vectors manifest" and "the
+    corpus manifest" with the defined name.
+  raised_by: final-r11-ver
+  status: resolved
+  resolution_evidence: "verification/test-data.md new section 1.1 defines data.manifest (canonical encoding of type:DataManifest with type:DataManifestEntry, added to verification/types.md) for vectors/, fuzz/corpus/<target>/, samples/ and review-records/, its location, sort order, hash and the command conformance data manifest; PROVENANCE files are removed (provenance is a field of the manifest entry, section 2 and section 3 rule 1 updated); the references to the vectors manifest and the corpus manifest now name vectors/data.manifest and the target data.manifest (fuzzing.md section 1); index.md lists the two types."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R11-525
+  documents: [verification/command-conformance.md, verification/tiers-ci.md, verification/test-kinds-tooling.md]
+  description: >-
+    The generated command suite cannot meet the routine test budget as specified, and its placement is not stated.
+    command-conformance.md section 2 says "the generator emits one test function per check", with six checks per
+    command (checks 1 to 6, check 4 only for undoable commands). The specification defines 485 command definitions
+    (cmd: headings). That yields well over 1 900 generated test functions. tiers-ci.md section 2 sets "Routine test count
+    per crate | ≤ 400 test functions", counted by `cargo test -- --list`, and generated functions are `#[test]` functions
+    of the routine tier. No document states which crate or test binary holds the generated functions: test-kinds-tooling.md
+    section 1 places each method in a crate, and command-conformance.md section 1 says owners supply fixtures in "their own
+    crates' test modules", but the generator's own location is not given. Any crate holding more than about 100 commands
+    exceeds the cap, and a single eidovra-conformance binary would exceed it outright.
+  severity: high
+  subsystem: VER
+  required_resolution: >-
+    State the crate and the test binary of the generated functions of TEST-VER-019, TEST-VER-020 and TEST-VER-021, and
+    either lower the per-crate function count of the generated suite by generating one function per command over all
+    checks, with the check number reported inside it, or change the cap of tiers-ci.md section 2 to exclude generated
+    functions and give a separate budget for them. Record the resulting function count in the GeneratedCheckList.
+  raised_by: final-r11-ver
+  status: open
+  resolution_evidence: "verification/command-conformance.md section 2: one generated function per command and per test id (TEST-VER-019 runs checks 1 and 2, TEST-VER-020 runs checks 3 to 6, each reporting the check number inside), 970 functions at 485 commands, placed in eidovra-conformance, tests/integration/main.rs, module generated_commands, with the GeneratedCheckList count equal to the command count; ui-mcp-tests.md section 2.2: one function per ToolContract in the same module; tiers-ci.md section 2: the 400 cap counts hand-written functions only and a new row budgets the generated functions."
+  resolved_by: fixer-r11-ver
+  reviewed_by: ""
+  confirm_note: "Reopened: command-conformance.md section 2 states 485 commands and 970 functions, but the validator counts 486 cmd definitions (the identifiers.md example heading is excluded), so the generated count is 972 at two functions per command. Correct the stated count to 486 and 972 or drop the number and keep the rule."
+
+- id: DEF-VER-R11-526
+  documents: [verification/replay-conformance.md, verification/tests.md, architecture/rulings-r1.md]
+  description: >-
+    Two fixture hashes that the replay log format depends on are specified without a vector name, file or generating
+    command, which ruling R13.1 requires for every computed value. replay-conformance.md section 2 says the
+    `empty_document` fixture has "The committed constant `EMPTY_DOCUMENT_HASH` in `crates/eidovra-conformance/src/fixtures.rs`,
+    checked by TEST-VER-007", and the `sprite_4x4` fixture has "The committed constant `SPRITE_4X4_HASH`, checked the same
+    way". No value is given, and no command or vector file names how the constant is produced. TEST-VER-053 checks the
+    constants against the fixtures, but the replay header initial_state of every corpus log (replay-conformance.md section 3)
+    depends on them. rulings-r1.md R13.1 states that the specification "names the vector, for example V-LIMB-SEM, together
+    with its file (vectors/*.tsv) and the command that generates it", and that generating and freezing a vector is part of the
+    completion gate of the producing work package. Neither constant has that form, and IMPL's WP-48 gate does not name a
+    generating step for them.
+  severity: high
+  subsystem: VER
+  required_resolution: >-
+    Name each constant as a vector in angle brackets (for example <V-EMPTY-DOCUMENT>, <V-SPRITE-4X4>) with a vectors file
+    under vectors/ and the command that writes it (for example `conformance vectors fixture-hashes`), add its row to the
+    vectors manifest defined by DEF-VER-R11-524, and add that generation step to the completion gate of the package that
+    implements the fixtures.
+  raised_by: final-r11-ver
+  status: resolved
+  resolution_evidence: "verification/test-data.md section 1 defines vectors/fixture-hashes.tsv with the vectors V-EMPTY-DOCUMENT and V-SPRITE-4X4, the command conformance vectors fixture-hashes, provenance Generated and its row in vectors/data.manifest, and the generation and freeze step at the completion gate of the package that implements the fixtures; verification/replay-conformance.md section 2 names the two vectors in angle brackets and states that fixtures.rs holds no hex value; tests.md TEST-VER-053 checks the vectors. The WP-48 gate line in implementation/ is raised as DEF-IMPL-R11-910."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R2-858
+  status: resolved
+  resolution_evidence: "tools/specval.py implements AC-VER-023.1 (FRAG and BROKEN patterns, check_fragments) and tools/fixtures/specval/r1 holds the heading-<form> and field-<form> fixtures; verification/traceability.md AC-VER-023.1 and tests.md TEST-VER-069 specify and run them. The four identifier forms added to the fixture set this round (validator-fixtures.md section 2) are raised as DEF-IMPL-R11-911."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R6-346
+  status: resolved
+  resolution_evidence: "Per rulings-r1 R13.1 a placeholder that names its vector is complete specification text: test-data.md section 1 defines the input exactly, the file vectors/limb-hashes.tsv, the vectors V-LIMB-SEM and V-LIMB-GRAPH and the command conformance vectors limb-hashes; generation and freezing are in the completion gate of the producing package (implementation/work-packages.md line 99). The run is the coordinator step held by DEF-IMPL-R9-617; no VER document can hold the value."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R7-990
+  status: resolved
+  resolution_evidence: "tools/specval.py check_plan applies the seven steps of TEST-IMPL-001 (AC-VER-023.5); tools/fixtures/specval/r5 holds the seven fixtures of validator-fixtures.md section 6; the committed tree currently reports exactly the step-3 errors for WP-48 (implementation/work-packages-3.md:103), which demonstrates the check; TEST-VER-069 verifies AC-VER-023.5."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R8-320
+  status: resolved
+  resolution_evidence: "tools/specval.py implements AC-VER-023.1 to AC-VER-023.5 (T1 to T5, --spec-root) and tools/fixtures/specval/r1 to r5 hold the negative fixture sets (32 specified for r1 after this round, 5, 21, 23, 7); AC-VER-023.4 is restated one-directionally per R12.1 in verification/traceability.md; TEST-VER-069 runs them and checks the counts."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R9-765
+  status: resolved
+  resolution_evidence: "The tool side exists: --spec-root, AC-VER-023.2 (duplicate and cross-area definitions), AC-VER-023.4 (one-directional), AC-VER-023.5 and the fixture trees r1 to r5 under tools/fixtures/specval/; traceability.md AC-VER-023.4 is restated; validator-fixtures.md sections 1 to 6 and TEST-VER-069 are current. Remaining forms (ADR-, SCN-, WP-, DEF-) are DEF-IMPL-R11-911."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R2-370
+  status: resolved
+  resolution_evidence: "AC-VER-023.2 in traceability.md; tools/specval.py reports definitions in a file of another area and duplicate headings (area-scoped), and tools/fixtures/specval/r2/pattern-two-areas is the two-area Pattern fixture of validator-fixtures.md section 3."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R2-372
+  status: resolved
+  resolution_evidence: "AC-VER-023.4 in traceability.md (restated per R12.1: dangling codes and orphaned codes); tools/specval.py check_error_codes; tools/fixtures/specval/r4 holds the dangling-c01 to c10, orphan-n01 to n10 and three edge fixtures of validator-fixtures.md section 5."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R3-160
+  status: resolved
+  resolution_evidence: "R13.1: the value is an implementation deliverable named as the vectors V-LIMB-SEM and V-LIMB-GRAPH in vectors/limb-hashes.tsv, generated by conformance vectors limb-hashes at the gate of the producing package (test-data.md section 1, implementation/work-packages.md line 99); the run is held by DEF-IMPL-R9-617. Nothing VER can write holds the 64-character values."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R3-601
+  status: resolved
+  resolution_evidence: "Umbrella of DEF-VER-R2-858, -R2-370, -R2-371 and -R2-372: all four rules are in tools/specval.py and have fixture sets r1 to r5 under tools/fixtures/specval/; see the entries of those ids."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R7-720
+  status: resolved
+  resolution_evidence: "test-data.md section 1 derives V-LIMB-SEM and V-LIMB-GRAPH from the corrected source of synthesis/instances-and-versioning.md section 9 and names vectors/limb-hashes.tsv and the command conformance vectors limb-hashes (R13.1); the values are produced by the run held by DEF-IMPL-R9-617."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R8-321
+  status: resolved
+  resolution_evidence: "R13.1 and test-data.md section 1: both files, their commands, provenance and manifest entries in vectors/data.manifest (section 1.1) and the integration step are defined; the owners of synthesis section 9.1 and mcp/security.md section 4.2 write the named vectors <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>. The run is held by DEF-IMPL-R9-617."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R8-331
+  status: open
+  resolution_evidence: "The user_authored key is present: tools/specval.py (user_authored_fields), spec/traceability/registry.json (key on type entries) and traceability/identifiers.md (registry key text); closed on the ARCH side by DEF-ARCH-R9-615 in resolutions/r11-arch.yaml."
+  resolved_by: fixer-r11-ver
+  reviewed_by: ""
+  confirm_note: "Reopened: traceability/registry.json has no user_authored key on any type entry (zero JSON keys; the eight textual matches sit inside requirement criteria). tools/specval.py writes the key, but the committed registry was not regenerated, so TEST-SEC-062 still has nothing to read. Regenerate the registry and confirm the key on the annotated types."
+
+- id: DEF-VER-R9-766
+  status: resolved
+  resolution_evidence: "test-data.md section 1 states the integration step (completion gate of the producing work package, commit with provenance and vectors/data.manifest hash) and requires the computed values to be copied into synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 as the named vectors; fixture-hashes.tsv follows the same rule this round."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R2-681
+  status: resolved
+  resolution_evidence: "R13.1: the digest is the vector V-TOKEN-DIGEST in vectors/token-digest.tsv (context eidovra.token.v1), written by conformance vectors token-digest at the gate of the MCP token package (implementation/work-packages-3.md line 54), listed in vectors/data.manifest; TEST-MCP-031 reads it. The run is held by DEF-IMPL-R9-617."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R3-602
+  status: resolved
+  resolution_evidence: "Same as DEF-VER-R2-681: test-data.md section 1 defines vectors/token-digest.tsv, its command, provenance and its row in vectors/data.manifest; the run is the coordinator step at the producing gate (DEF-IMPL-R9-617)."
+  resolved_by: fixer-r11-ver
+  reviewed_by: verify-r11-ver
+
+- id: DEF-VER-R7-875
+  status: open
+  resolution_evidence: "traceability/identifiers.md is outside the VER write set and a VER fixer cannot add the CAP-PLAT form. Raised to the owner of identifiers.md as DEF-ARCH-R11-912; tracked also by DEF-VER-R11-704 and DEF-ARCH-R9-618."
+  resolved_by: fixer-r11-ver
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-910
+  documents: [implementation/work-packages-3.md, verification/test-data.md]
+  description: "verification/test-data.md section 1 defines vectors/fixture-hashes.tsv (vectors V-EMPTY-DOCUMENT and V-SPRITE-4X4, command conformance vectors fixture-hashes) as generated and frozen in the completion gate of the package that implements the replay fixtures, which is WP-48 (eidovra-conformance). The WP-48 Completion gate and the implementation dependency graph do not yet list that step, as rulings-r1 R13.1 requires. The same gate also lacks TEST-VER-071 to TEST-VER-082 (DEF-IMPL-R11-520) and the new TEST-VER-131 to TEST-VER-134 that verify AC-PRD-005.1, AC-PRD-083.1, AC-PRD-113.1 and AC-PRD-114.1."
+  severity: high
+  subsystem: IMPL
+  required_resolution: "Add to the WP-48 Completion gate the step that runs conformance vectors fixture-hashes and commits vectors/fixture-hashes.tsv with its entry in vectors/data.manifest, list it in the dependency graph, and name the new tests of tests-prd-surfaces.md section 6 in the gates of the packages that own AC-PRD-005.1, AC-PRD-083.1, AC-PRD-113.1 and AC-PRD-114.1."
+  raised_by: fixer-r11-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-IMPL-R11-911
+  documents: [tools/specval.py, tools/specval_fixtures.py, tools/fixtures/specval/, verification/validator-fixtures.md, verification/tests.md]
+  description: "Three validator changes follow from this round's VER text. First, validator-fixtures.md section 2 now specifies 32 rule-1 fixtures (sixteen identifier forms in two positions); tools/fixtures/specval/r1 holds 24 and the FRAG and POS_HEAD patterns of tools/specval.py cover REQ, AC, INV, TEST, cmd, qry, err, evt, eff, ui, type and term only, so the ADR-, SCN-, WP- and DEF- forms are not checked. Second, AC-PRD-005.1, AC-PRD-083.1, AC-PRD-113.1 and AC-PRD-114.1 were named by no test and the validator did not report them because AC-VER-023.3 covers only the criteria of the scoped area. Third, TEST-VER-069 now checks the fixture counts 32, 5, 21, 23 and 7."
+  severity: medium
+  subsystem: IMPL
+  required_resolution: "Extend the fragment rule of tools/specval.py to the ADR-, SCN-, WP- and DEF- forms and add the eight fixture directories heading-ADR, field-ADR, heading-SCN, field-SCN, heading-WP, field-WP, heading-DEF and field-DEF to tools/fixtures/specval/r1 with expected.txt; make the whole-tree check report every AC-PRD criterion and INV that no TEST names; make the fixture runner fail on a count other than 32, 5, 21, 23 and 7."
+  raised_by: fixer-r11-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R11-912
+  documents: [traceability/identifiers.md]
+  description: "identifiers.md sections 1 and 2.2 define no CAP-PLAT identifier form, so CAP-PLAT-* rows of platforms/ cannot be registered or checked (DEF-VER-R7-875, DEF-ARCH-R9-618, DEF-VER-R11-704). identifiers.md is outside the write set of VER."
+  severity: low
+  subsystem: ARCH
+  required_resolution: "Add the CAP-PLAT form to identifiers.md section 2 with owner directory platforms/ and the table-row definition rule of section 3.2, then extend tools/specval.py to register it."
+  raised_by: fixer-r11-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

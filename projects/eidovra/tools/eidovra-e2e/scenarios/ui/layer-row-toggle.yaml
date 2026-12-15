@@ -1,0 +1,24 @@
+id: layer-row-toggle
+title: Pick a layer from the timeline's rows and Ctrl-click another to add it to the selection (WG-6947, ADR-1648)
+primary: [cap:prd.073]
+driver: intent
+needs: ["@timeline/toolbar/new-layer", "@timeline/layer[1]", "@timeline/layer[2]"]
+screen: 1920x1080
+seed: 6948
+start: startup
+intent: |
+  click @timeline/toolbar/new-layer
+  click @timeline/layer[2]
+  click @timeline/layer[1] ctrl
+checks:
+  - id: toggled
+    kind: view
+    proves: [cap:prd.073]
+    because: the Ctrl-click added Layer 2 to the selection the click on Layer 1's row had made, so both timeline rows are drawn selected (AC-UI-329.3, AC-UI-329.6)
+    assert:
+      - selected: "@timeline/layer[1]"
+      - selected: "@timeline/layer[2]"
+mutants:
+  - {id: no-gesture, delete: [2, 3], fails: [toggled]}
+  - {id: plain-not-ctrl, replace: {3: "click @timeline/layer[1]"}, fails: [toggled]}
+  - {id: no-timeline-click, delete: [2], fails: [toggled]}

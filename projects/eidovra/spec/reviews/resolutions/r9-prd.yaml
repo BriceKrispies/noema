@@ -1,0 +1,19 @@
+# Round-9 convergence resolutions, area PRD (author label conv-r9-prd).
+#
+# Section B of reviews/routing/r9-prd.txt lists no open deficiency for PRD, and every PRD
+# deficiency in reviews/deficiencies/ (r3-integration, r4-integration, r7-integration) already has
+# status resolved. Nothing is marked resolved or rejected in this file, and no new deficiency is raised.
+#
+# Section A (validator errors in requirements/*.md, AC-VER-023.3): each of the 125 product criteria
+# named by no TEST Verifies field now has a TEST-PRD entry (section C). Four criteria were already
+# covered by TEST-PRD-001 to TEST-PRD-004 in requirements/product-platform-quality.md, which kept
+# their identifiers; their procedure text was added there, and the duplicate entries were not created.
+#
+# Section C (R12.2): the new entries are TEST-PRD-006 to TEST-PRD-035 and TEST-PRD-130 to TEST-PRD-133
+# (requirements/tests-prd-foundations.md), TEST-PRD-036 to TEST-PRD-087 (requirements/tests-prd-features.md),
+# and TEST-PRD-089 to TEST-PRD-117 and TEST-PRD-120 to TEST-PRD-129 (requirements/tests-prd-surfaces.md).
+# Each names one AC-PRD criterion, its Method, and the conformance check that the criterion states.
+#
+# Section D: no validator error located in a PRD file remains (python tools/specval.py --check --area PRD
+# reports 0 errors).
+[]

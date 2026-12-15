@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">
+<!-- MCP activity workspace, updated drawing (ui:ws.mcp_activity) for the expansion brief sections 9 and 11; differences from mcp-activity.svg are listed in the ledger of WG-6849 (uib). Rectangles: left dock 340 (480 and 515), centre (DOC above a 320-point group), right dock 360 (500 and 495). Chrome colours: mockups/index.md section 1; artwork fills are sample content. -->
+<rect x="0" y="0" width="1920" height="1080" fill="#1B1D21"/>
+<rect x="0" y="0" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="16" fill="#E6E8EB">File</text>
+<text x="48" y="16" fill="#E6E8EB">Edit</text>
+<text x="88" y="16" fill="#E6E8EB">View</text>
+<text x="126" y="16" fill="#E6E8EB">Image</text>
+<text x="176" y="16" fill="#E6E8EB">Layer</text>
+<text x="220" y="16" fill="#E6E8EB">Select</text>
+<text x="266" y="16" fill="#E6E8EB">Sprite</text>
+<text x="312" y="16" fill="#E6E8EB">Generate</text>
+<text x="370" y="16" fill="#E6E8EB">Geometry</text>
+<text x="438" y="16" fill="#E6E8EB">Rig</text>
+<text x="474" y="16" fill="#E6E8EB">Animation</text>
+<text x="536" y="16" fill="#E6E8EB">Physics</text>
+<text x="600" y="16" fill="#E6E8EB">Scene</text>
+<text x="644" y="16" fill="#E6E8EB">Tools</text>
+<text x="686" y="16" fill="#E6E8EB">Window</text>
+<text x="736" y="16" fill="#E6E8EB">Settings</text>
+<text x="796" y="16" fill="#E6E8EB">Help</text>
+<rect x="0" y="24" width="1920" height="32" fill="#2A2E35"/>
+<rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
+<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
+<rect x="8" y="64" width="24" height="24" fill="#1F4470"/>
+<rect x="8" y="96" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="128" width="24" height="24" fill="#2F343C"/>
+<rect x="0" y="1056" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">host listening 127.0.0.1:7741   sessions 2   running calls 1   transactions open 1   last audit 18:04:12</text>
+<text x="12" y="44" fill="#E6E8EB">MCP</text>
+<rect x="60" y="30" width="150" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="66" y="44" fill="#A3A9B3">Session: agent-art-1</text>
+<rect x="218" y="30" width="150" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="224" y="44" fill="#A3A9B3">Filter: all outcomes</text>
+<rect x="380" y="34" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<rect x="383" y="37" width="6" height="6" fill="#3D8BD9"/>
+<text x="398" y="45" fill="#A3A9B3">Sync views</text>
+<rect x="1390" y="30" width="110" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1445.0" y="44" fill="#E6E8EB" text-anchor="middle">Cancel call</text>
+<rect x="1510" y="30" width="120" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1570.0" y="44" fill="#E6E8EB" text-anchor="middle">Pair browser</text>
+<rect x="1640" y="30" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1705.0" y="44" fill="#E6E8EB" text-anchor="middle">Close session</text>
+<rect x="1780" y="30" width="130" height="20" fill="#3D8BD9"/>
+<text x="1845.0" y="44" fill="#E6E8EB" text-anchor="middle">Promote</text>
+<rect x="40" y="56" width="340" height="480" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="57" width="338" height="23" fill="#2A2E35"/>
+<text x="52" y="73" fill="#A3A9B3">Agent sessions</text>
+<rect x="157" y="57" width="116" height="22" fill="#22252A"/>
+<rect x="157" y="77" width="116" height="2" fill="#3D8BD9"/>
+<text x="168" y="73" fill="#E6E8EB">MCP operations</text>
+<text x="284" y="73" fill="#A3A9B3">Capabilities</text>
+<text x="51" y="97" fill="#E6E8EB">Time</text>
+<text x="121" y="97" fill="#E6E8EB">Tool</text>
+<text x="281" y="97" fill="#E6E8EB">Outcome</text>
+<text x="51" y="121" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">18:04:12</text>
+<text x="121" y="121" fill="#A3A9B3">layer_create</text>
+<text x="281" y="121" fill="#E0A23B">running</text>
+<text x="51" y="145" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">18:04:09</text>
+<text x="121" y="145" fill="#A3A9B3">txn_begin</text>
+<text x="281" y="145" fill="#A3A9B3">open</text>
+<text x="51" y="169" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">18:04:03</text>
+<text x="121" y="169" fill="#A3A9B3">draw_pixels</text>
+<text x="281" y="169" fill="#A3A9B3">ok</text>
+<rect x="45" y="177" width="330" height="24" fill="#1F4470"/>
+<text x="51" y="193" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">18:03:58</text>
+<text x="121" y="193" fill="#E6E8EB">export_run</text>
+<text x="281" y="193" fill="#F2766B">refused</text>
+<text x="51" y="217" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">18:03:40</text>
+<text x="121" y="217" fill="#A3A9B3">palette_create</text>
+<text x="281" y="217" fill="#A3A9B3">ok</text>
+<text x="51" y="241" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">18:03:31</text>
+<text x="121" y="241" fill="#A3A9B3">scene_instance_add</text>
+<text x="281" y="241" fill="#A3A9B3">ok</text>
+<text x="51" y="265" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">18:03:02</text>
+<text x="121" y="265" fill="#A3A9B3">qry asset_deps</text>
+<text x="281" y="265" fill="#A3A9B3">ok</text>
+<line x1="49" y1="281" x2="371" y2="281" stroke="#3A404A" stroke-width="1"/>
+<text x="51" y="301" fill="#E6E8EB" font-size="11">Selected call: export_run   dry run: no</text>
+<text x="51" y="321" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">arguments: profile=Engine atlas  token=***</text>
+<text x="51" y="341" fill="#F2766B" font-family="JetBrains Mono, Consolas, monospace" font-size="11">err:export.destination_exists</text>
+<text x="51" y="371" fill="#E6E8EB">Transactions</text>
+<text x="53" y="394" fill="#A3A9B3">txn 7  (open, 3 operations, atomic)</text>
+<text x="367" y="394" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">agent-art-1</text>
+<rect x="40" y="541" width="340" height="515" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="542" width="338" height="23" fill="#2A2E35"/>
+<rect x="41" y="542" width="50" height="22" fill="#22252A"/>
+<rect x="41" y="562" width="50" height="2" fill="#3D8BD9"/>
+<text x="52" y="558" fill="#E6E8EB">Jobs</text>
+<text x="102" y="558" fill="#A3A9B3">Log</text>
+<text x="51" y="588" fill="#E6E8EB">Bake lighting (agent-art-1)</text>
+<rect x="51" y="598" width="220" height="6" fill="#3A404A"/>
+<rect x="51" y="598" width="90.19999999999999" height="6" fill="#3D8BD9"/>
+<text x="281" y="605" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">41%</text>
+<rect x="309" y="588" width="60" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="339.0" y="602" fill="#E6E8EB" text-anchor="middle">Cancel</text>
+<text x="51" y="636" fill="#A3A9B3">Atlas compile (user)</text>
+<text x="365" y="636" fill="#A3A9B3" text-anchor="end">done</text>
+<rect x="385" y="56" width="1170" height="675" fill="#16181C" stroke="#3A404A"/>
+<rect x="386" y="57" width="1168" height="23" fill="#2A2E35"/>
+<rect x="386" y="57" width="76" height="22" fill="#22252A"/>
+<rect x="386" y="77" width="76" height="2" fill="#3D8BD9"/>
+<text x="397" y="73" fill="#E6E8EB">Viewport</text>
+<text x="397" y="100" fill="#E6E8EB" font-size="11">Base (master)</text>
+<text x="982" y="100" fill="#E6E8EB" font-size="11">Agent branch agent-art-1 (head 3 operations ahead)</text>
+<line x1="970" y1="81" x2="970" y2="730" stroke="#3D8BD9" stroke-width="1"/>
+<circle cx="677" cy="363" r="90" fill="#3E7B5C"/>
+<rect x="665" y="443" width="24" height="90" fill="#5B3A29"/>
+<circle cx="1262" cy="363" r="90" fill="#6FA66B"/>
+<rect x="1250" y="443" width="24" height="90" fill="#5B3A29"/>
+<rect x="1352" y="473" width="60" height="60" fill="#8A5A3B"/>
+<rect x="385" y="736" width="1170" height="320" fill="#22252A" stroke="#3A404A"/>
+<rect x="386" y="737" width="1168" height="23" fill="#2A2E35"/>
+<rect x="386" y="737" width="109" height="22" fill="#22252A"/>
+<rect x="386" y="757" width="109" height="2" fill="#3D8BD9"/>
+<text x="397" y="753" fill="#E6E8EB">Agent changes</text>
+<text x="398" y="779" fill="#E6E8EB">Preview of transaction 7 before it commits: 3 operations, affected assets 2</text>
+<text x="400" y="803" fill="#A3A9B3">Operation</text>
+<text x="740" y="803" fill="#A3A9B3">Target</text>
+<text x="1020" y="803" fill="#A3A9B3">Effect</text>
+<text x="1300" y="803" fill="#A3A9B3">Reversible</text>
+<text x="400" y="825" fill="#E6E8EB">layer_create</text>
+<text x="740" y="825" fill="#A3A9B3">Oak.eidovra / Layer 5</text>
+<text x="1020" y="825" fill="#A3A9B3">adds 1 layer</text>
+<text x="1300" y="825" fill="#A3A9B3">undo</text>
+<text x="400" y="851" fill="#E6E8EB">draw_pixels</text>
+<text x="740" y="851" fill="#A3A9B3">Oak.eidovra / Layer 5</text>
+<text x="1020" y="851" fill="#A3A9B3">412 pixels</text>
+<text x="1300" y="851" fill="#A3A9B3">undo</text>
+<text x="400" y="877" fill="#E6E8EB">palette_extend</text>
+<text x="740" y="877" fill="#A3A9B3">Palette Forest</text>
+<text x="1020" y="877" fill="#E0A23B">adds 2 entries; shared by 12 assets</text>
+<text x="1300" y="877" fill="#A3A9B3">undo, propagates</text>
+<text x="400" y="911" fill="#A3A9B3" font-size="11">Promote is enabled when the head equals the expected head and is an ancestor.</text>
+<rect x="400" y="931" width="120" height="20" fill="#3D8BD9"/>
+<text x="460.0" y="945" fill="#E6E8EB" text-anchor="middle">Accept txn</text>
+<rect x="530" y="931" width="120" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="590.0" y="945" fill="#E6E8EB" text-anchor="middle">Reject txn</text>
+<rect x="1560" y="56" width="360" height="500" fill="#22252A" stroke="#3A404A"/>
+<rect x="1561" y="57" width="358" height="23" fill="#2A2E35"/>
+<rect x="1561" y="57" width="129" height="22" fill="#22252A"/>
+<rect x="1561" y="77" width="129" height="2" fill="#3D8BD9"/>
+<text x="1572" y="73" fill="#E6E8EB">Revision history</text>
+<text x="1701" y="73" fill="#A3A9B3">Properties</text>
+<rect x="1565" y="87" width="350" height="36" fill="#1F4470"/>
+<text x="1573" y="103" fill="#E6E8EB">agent-art-1 head</text>
+<text x="1573" y="118" fill="#A3A9B3" font-size="11">3 operations ahead</text>
+<text x="1573" y="143" fill="#E6E8EB">master</text>
+<text x="1573" y="158" fill="#A3A9B3" font-size="11">18:00</text>
+<text x="1573" y="183" fill="#E6E8EB">master</text>
+<text x="1573" y="198" fill="#A3A9B3" font-size="11">17:42</text>
+<rect x="1560" y="561" width="360" height="495" fill="#22252A" stroke="#3A404A"/>
+<rect x="1561" y="562" width="358" height="23" fill="#2A2E35"/>
+<rect x="1561" y="562" width="136" height="22" fill="#22252A"/>
+<rect x="1561" y="582" width="136" height="2" fill="#3D8BD9"/>
+<text x="1572" y="578" fill="#E6E8EB">Agent permissions</text>
+<text x="1708" y="578" fill="#A3A9B3">Diagnostics</text>
+<text x="1573" y="608" fill="#E6E8EB" font-family="JetBrains Mono, Consolas, monospace" font-size="11">document.edit</text>
+<text x="1751" y="608" fill="#A3A9B3">Oak.eidovra</text>
+<text x="1905" y="608" fill="#A3A9B3" text-anchor="end" font-size="11">granted</text>
+<text x="1573" y="634" fill="#E6E8EB" font-family="JetBrains Mono, Consolas, monospace" font-size="11">palette.write</text>
+<text x="1751" y="634" fill="#A3A9B3">Project</text>
+<text x="1905" y="634" fill="#A3A9B3" text-anchor="end" font-size="11">granted</text>
+<text x="1573" y="660" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">export.run</text>
+<text x="1751" y="660" fill="#A3A9B3">../game/assets</text>
+<text x="1905" y="660" fill="#F2766B" text-anchor="end" font-size="11">not granted</text>
+<text x="1573" y="686" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" font-size="11">asset.delete</text>
+<text x="1751" y="686" fill="#A3A9B3">none</text>
+<text x="1905" y="686" fill="#F2766B" text-anchor="end" font-size="11">not granted</text>
+<text x="1573" y="716" fill="#A3A9B3" font-size="11">Grants are read here, changed by the owner.</text>
+<g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
+<circle cx="1395" cy="44" r="10" fill="#E0A23B"/><text x="1395" y="48">1</text>
+<circle cx="368" cy="68" r="10" fill="#E0A23B"/><text x="368" y="72">2</text>
+<circle cx="334" cy="154" r="10" fill="#E0A23B"/><text x="334" y="158">3</text>
+<circle cx="1100" cy="788" r="10" fill="#E0A23B"/><text x="1100" y="792">4</text>
+<circle cx="1270" cy="116" r="10" fill="#E0A23B"/><text x="1270" y="120">5</text>
+<circle cx="668" cy="941" r="10" fill="#E0A23B"/><text x="668" y="945">6</text>
+<circle cx="1895" cy="68" r="10" fill="#E0A23B"/><text x="1895" y="72">7</text>
+<circle cx="1895" cy="573" r="10" fill="#E0A23B"/><text x="1895" y="577">8</text>
+<circle cx="1895" cy="44" r="10" fill="#E0A23B"/><text x="1895" y="48">9</text>
+<circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
+</g>
+</svg>

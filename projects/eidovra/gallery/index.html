@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eidovra — built from the spec</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #121417;
+  --surface: #1a1d22;
+  --raised: #22262c;
+  --line: #2e333b;
+  --text: #e6e8eb;
+  --muted: #9aa1ab;
+  --accent: #3d8bd9;
+  --accent-soft: #3d8bd926;
+  --radius: 12px;
+  --gap: clamp(14px, 2vw, 24px);
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+
+/* progress + nav */
+.progress { position: fixed; inset: 0 0 auto 0; height: 3px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); z-index: 30; }
+header.top {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 24px; padding: 14px clamp(16px, 4vw, 48px);
+  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+.brand { font-weight: 650; letter-spacing: .02em; white-space: nowrap; }
+.brand span { color: var(--accent); }
+nav.chapters { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+nav.chapters a {
+  text-decoration: none; color: var(--muted); font-size: 14px; padding: 6px 12px; border-radius: 999px; white-space: nowrap;
+  transition: color .2s, background .2s;
+}
+nav.chapters a:hover { color: var(--text); background: var(--raised); }
+nav.chapters a[aria-current="true"] { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px #3d8bd966; }
+
+/* hero */
+.hero { padding: clamp(56px, 10vw, 120px) clamp(16px, 4vw, 48px) clamp(32px, 6vw, 64px); max-width: 1400px; margin: 0 auto; }
+.eyebrow { font: 600 13px/1 var(--mono); color: var(--accent); letter-spacing: .12em; text-transform: uppercase; }
+.hero h1 { font-size: clamp(36px, 6vw, 68px); line-height: 1.05; margin: 18px 0 20px; letter-spacing: -.02em; font-weight: 700; }
+.hero p { color: var(--muted); font-size: clamp(16px, 1.6vw, 19px); max-width: 68ch; margin: 0 0 14px; }
+.pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 30px; font: 500 13px/1 var(--mono); }
+.pipeline span { padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.pipeline i { color: var(--muted); font-style: normal; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 36px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.stat b { display: block; font-size: 26px; line-height: 1.2; }
+.stat small { color: var(--muted); font-size: 13px; }
+
+/* chapters */
+main { max-width: 1400px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 48px) 96px; }
+section.chapter { padding-top: 56px; }
+.chapter-head { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; align-items: baseline; margin-bottom: 26px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.chapter-head .num { font: 600 14px/1 var(--mono); color: var(--accent); grid-row: span 2; padding-top: 10px; }
+.chapter-head h2 { margin: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.01em; }
+.chapter-head p { margin: 0; color: var(--muted); max-width: 80ch; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--gap); align-items: start; }
+figure.card {
+  margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+  display: flex; flex-direction: column;
+  transition: opacity .6s ease, transform .6s ease, border-color .2s, box-shadow .2s;
+}
+.reveal figure.card:not(.in) { opacity: 0; transform: translateY(18px); }
+figure.card:hover { border-color: #3d8bd980; box-shadow: 0 10px 40px -18px #000; }
+figure.card.wide { grid-column: 1 / -1; }
+.shot { all: unset; cursor: zoom-in; display: block; box-sizing: border-box; width: 100%; background: #0c0d10; position: relative; aspect-ratio: var(--ar); max-height: min(68vh, 640px); }
+.shot img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.shot img.pixel, .lightbox img.pixel { image-rendering: pixelated; }
+.shot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+figcaption { padding: 16px 18px 18px; display: grid; gap: 6px; }
+figcaption h3 { margin: 0; font-size: 16px; font-weight: 620; }
+figcaption p { margin: 0; color: var(--muted); font-size: 14.5px; }
+.key { justify-self: start; font: 600 11.5px/1 var(--mono); color: var(--accent); background: var(--accent-soft); padding: 5px 8px; border-radius: 6px; letter-spacing: .03em; }
+
+/* compare slider */
+.compare { position: relative; aspect-ratio: var(--ar); background: #0c0d10; overflow: hidden; cursor: ew-resize; touch-action: pan-y; }
+.compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.compare .after { clip-path: inset(0 0 0 var(--pos, 50%)); }
+.compare .handle { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; background: var(--accent); transform: translateX(-1px); pointer-events: none; }
+.compare .handle::after { content: "⟷"; position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; font-size: 16px; box-shadow: 0 2px 12px #0008; }
+.compare .tag { position: absolute; top: 10px; font: 600 11px/1 var(--mono); padding: 5px 8px; border-radius: 6px; background: #000a; letter-spacing: .06em; pointer-events: none; }
+.compare .tag.b { left: 10px; } .compare .tag.a { right: 10px; }
+.compare input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: ew-resize; }
+
+/* lightbox */
+dialog.lightbox { border: 0; padding: 0; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; background: #08090bf2; color: var(--text); }
+dialog.lightbox::backdrop { background: #000c; }
+dialog.lightbox[open] { display: grid; grid-template-rows: 1fr auto; animation: fade .2s ease; }
+@keyframes fade { from { opacity: 0; } }
+.lb-stage { position: relative; display: grid; place-items: center; overflow: auto; padding: 56px 72px 12px; }
+.lb-stage img { max-width: 100%; max-height: calc(100vh - 170px); object-fit: contain; border-radius: 6px; box-shadow: 0 20px 80px #000; }
+.lb-stage img.actual { max-width: none; max-height: none; cursor: zoom-out; }
+.lb-stage img:not(.actual) { cursor: zoom-in; }
+.lb-bar { display: flex; gap: 16px; align-items: center; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
+.lb-bar .txt { flex: 1; min-width: 0; }
+.lb-bar h3 { margin: 0 0 2px; font-size: 16px; }
+.lb-bar p { margin: 0; color: var(--muted); font-size: 14px; }
+.lb-count { font: 500 13px var(--mono); color: var(--muted); white-space: nowrap; }
+.lb-btn { all: unset; cursor: pointer; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #ffffff14; font-size: 20px; transition: background .2s; }
+.lb-btn:hover { background: #ffffff26; } .lb-btn:focus-visible { outline: 2px solid var(--accent); }
+.lb-nav { position: absolute; top: 50%; translate: 0 -50%; }
+.lb-prev { left: 16px; } .lb-next { right: 16px; }
+.lb-close { position: absolute; top: 12px; right: 16px; }
+
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 40px 16px 60px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"></div>
+<header class="top">
+  <div class="brand">Eidovra <span>/</span> progress</div>
+  <nav class="chapters" aria-label="Chapters"></nav>
+</header>
+
+<section class="hero">
+  <div class="eyebrow">A pixel-art editor, generated from its spec</div>
+  <h1>From written spec to working editor.</h1>
+  <p>Eidovra has no hand-written application code. Every panel, button, layout rule and behaviour on these screens is written as a requirement with formal criteria in the spec, translated into Noema definitions, checked, and emitted as Rust that runs in a shared egui host.</p>
+  <p>When something looked or behaved wrong, it was treated as a design flaw: the rule in the spec was found and fixed, then the app was regenerated, never patched. Adversarial critic agents reviewed each round against the owner's words and against pixel editor, run locally for comparison only.</p>
+  <div class="pipeline" aria-label="Pipeline">
+    <span>spec (requirements + criteria)</span><i>→</i><span>Noema definitions</span><i>→</i><span>checks: totality, routes, spacing</span><i>→</i><span>emitted Rust</span><i>→</i><span>egui host</span>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>~14,400</b><small>lines of Noema definitions in the spec</small></div>
+    <div class="stat"><b>~14,400</b><small>lines of formal criteria</small></div>
+    <div class="stat"><b>~268,000</b><small>lines of generated Rust</small></div>
+    <div class="stat"><b>0</b><small>lines of hand-written app code</small></div>
+  </div>
+</section>
+
+<main id="main"></main>
+
+<footer>Screenshots from the generated app at the time of each change. Workgraph keys name the task that drove each step.</footer>
+
+<dialog class="lightbox" aria-label="Image viewer">
+  <div class="lb-stage">
+    <button class="lb-btn lb-close" aria-label="Close">✕</button>
+    <button class="lb-btn lb-nav lb-prev" aria-label="Previous">‹</button>
+    <img alt="">
+    <button class="lb-btn lb-nav lb-next" aria-label="Next">›</button>
+  </div>
+  <div class="lb-bar">
+    <div class="txt"><h3></h3><p></p></div>
+    <span class="key"></span>
+    <span class="lb-count"></span>
+  </div>
+</dialog>
+
+<script>
+const CHAPTERS = [
+  { id: "first", title: "First light", text: "The first time the spec produced a whole window: the pixel-edit workspace next to the spec's own mockup." },
+  { id: "shell", title: "A shell that behaves", text: "Docking, tabs, the tool strip and tooltips. Each fix became a general rule plus a check, so the same bug can't come back anywhere in the app." },
+  { id: "icons", title: "Icons drawn in Eidovra", text: "An agent drew every tool icon using Eidovra itself; a blind critic, shown only the pictures, had to name each tool. Rounds repeated until every icon read at a glance." },
+  { id: "runtime", title: "A runtime that keeps up", text: "Drawing lagged and a tool click could crash the app. Rather than patch Eidovra, Noema's app runtime was redesigned for every app built on it." },
+  { id: "polish", title: "Spacing and the menu bar", text: "One spacing system replaced per-element nudges, and a check now measures every gap. The menu bar was redesigned after comparing it with the pixel editor's." },
+  { id: "timeline", title: "The timeline, round by round", text: "Seven critic rounds, each driven by the owner's choices. Some decisions were tried and reversed after checking what pixel editor really does." },
+  { id: "tabs", title: "Tabs that join their panel", text: "The owner said the tabs looked flat. A critic measured why, and the fix became one tab rule built into Noema for every app." }
+];
+const COMPARE = [["04-dock-before", "05-dock-after"], ["08-tabs-before", "09-tabs-after"], ["17-spacing-before", "18-spacing-after"], ["10-icons-mono-r1", "11-icons-mono-r7"]];
+const ITEMS = [{"ch": "first", "id": "01-mockup", "src": "wg6710/shot1/side-by-side.png", "t": "Mockup vs first generated window", "d": "The first pixel-edit workspace generated from the spec, beside the spec's own mockup. Everything on screen came from spec definitions translated into Noema and emitted as Rust; no hand-written UI code.", "k": "WG-6710", "w": 1691, "h": 1920, "tw": 634, "th": 720}, {"ch": "first", "id": "02-first-1920", "src": "wg6710/shot1/pixel-edit-1920.png", "t": "First full window, 1920 × 1080", "d": "Panels, docks and menus are positioned by layout rules written in the spec, not by hand.", "k": "WG-6710", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "shell", "id": "03-toolstrip", "src": "wg6851/tool-strip-crop-2x.png", "t": "Tool strip: every slot wired to a real tool", "d": "Two spare slots became the Magic Wand and a Brush tool. A check now refuses any tool button without a route, so a dead button can't land again.", "k": "WG-6851", "pixel": true, "w": 1200, "h": 3056, "tw": 283, "th": 720}, {"ch": "shell", "id": "04-dock-before", "src": "wg6858/shots/before-1920x1080.png", "t": "Docking, before", "d": "Panels overflowing their docks at the default size.", "k": "WG-6858", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "shell", "id": "05-dock-after", "src": "wg6858/shots/after-1920x1080.png", "t": "Docking, after", "d": "Dock sizes derived from one rule set in the spec; the same rule produces the 1366 and 1024 layouts.", "k": "WG-6858", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "shell", "id": "06-tooltip", "src": "wg6857/tooltip-crop.png", "t": "Tooltips on every element", "d": "Short label on hover, declared once per element in the spec and carried by Noema's UI library for every app.", "k": "WG-6857", "pixel": true, "w": 1040, "h": 560, "tw": 720, "th": 388}, {"ch": "shell", "id": "07-explainer", "src": "wg6857/explainer-crop.png", "t": "F1 expands to the explainer", "d": "Press F1 over anything to grow its tooltip into the longer explanation.", "k": "WG-6857", "pixel": true, "w": 1040, "h": 560, "tw": 720, "th": 388}, {"ch": "shell", "id": "08-tabs-before", "src": "wg6872/shots/before-brushes-tab-1920x1080.png", "t": "Dock tabs, before", "d": "Clicking a second tab did nothing: the tab had no route.", "k": "WG-6872", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "shell", "id": "09-tabs-after", "src": "wg6872/shots/after-2-all-second-tabs-1920x1080.png", "t": "Dock tabs, after", "d": "Every dock group switching to its second tab; routes are now checked for every clickable element.", "k": "WG-6872", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "icons", "id": "10-icons-mono-r1", "src": "icons/r1/contact_4x.png", "t": "Tool icons, round 1 (drawn in Eidovra)", "d": "An agent drew each icon through Eidovra itself; a second agent, shown only the picture, had to guess the tool. Icons it couldn't name went back for another round.", "k": "WG-6784", "pixel": true, "w": 680, "h": 512, "tw": 680, "th": 512}, {"ch": "icons", "id": "11-icons-mono-r7", "src": "icons/r7/contact_4x.png", "t": "Tool icons, round 7", "d": "After seven blind-critic rounds every icon read at a glance.", "k": "WG-6784", "pixel": true, "w": 680, "h": 512, "tw": 680, "th": 512}, {"ch": "icons", "id": "12-icons-colour-c1", "src": "icons/c1/contact_4x.png", "t": "Colour set, first pass", "d": "Palette-indexed colour icons, themed as an artist's workshop; colours come from theme tokens so light and dark themes recolour them.", "k": "WG-6800", "pixel": true, "w": 680, "h": 512, "tw": 680, "th": 512}, {"ch": "icons", "id": "13-icons-colour-c4", "src": "icons/c4/contact_4x.png", "t": "Colour set, final", "d": "Ambiguous icons reworked after the critic said what would make each one unambiguous.", "k": "WG-6800", "pixel": true, "w": 680, "h": 512, "tw": 680, "th": 512}, {"ch": "runtime", "id": "14-drawn", "src": "shot-6874/drawn.png", "t": "New runtime: drawing that keeps up", "d": "Noema's app runtime was redesigned (layout separate from view, retained canvas surfaces, no-crash guarantee) after drawing lagged and a tool click could crash the app.", "k": "WG-6874", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "runtime", "id": "15-startup", "src": "play-1214/startup.png", "t": "Starts with a sprite open, ready to draw", "d": "The core workflow first: open, see the sprite, draw immediately.", "k": "WG-6874", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "polish", "id": "16-stubs", "src": "play-1214/crop-top.png", "t": "Stray separator lines", "d": "Owner: 'these lines are bothering me'. Root cause: separators were placed by their own numbers. Every line is now derived from its container, and a host check refuses a line outside its bar.", "k": "WG-6995", "pixel": true, "w": 1200, "h": 500, "tw": 720, "th": 300}, {"ch": "polish", "id": "17-spacing-before", "src": "wg-6997/shots1/startup-1920x1080.png", "t": "Spacing, before the review", "d": "An adversarial critic found 58 spacing findings: no space above tab strips, menu titles running together.", "k": "WG-6997", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "polish", "id": "18-spacing-after", "src": "wg-6997/shots7/startup-1920x1080.png", "t": "Spacing, after", "d": "One spacing system (bands, frames, a 4-point ladder) written into the spec's tokens; the spacing check reports 0 findings.", "k": "WG-6997", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "polish", "id": "19-menubar", "src": "wg-6997/menu-side-by-side-final.png", "t": "Menu bar beside the pixel editor's: idle, hover, open", "d": "Our menu bar compared with the pixel editor's in the same three states. It got its own surface and inset hover pills, so titles read as separate items.", "k": "WG-6997", "pixel": true, "w": 1920, "h": 476, "tw": 720, "th": 178}, {"ch": "timeline", "id": "20-pixel-editor", "src": "wg7007-ase/pixel-editor-2layers-3frames-window.png", "t": "Reference: how the pixel editor's timeline behaves", "d": "pixel editor was run locally only to compare behaviour (never copying its art or theme).", "k": "WG-7007", "pixel": true, "w": 1416, "h": 908, "tw": 720, "th": 462}, {"ch": "timeline", "id": "21-tl-r1", "src": "wg-7007/shots7/edit-1920x1080.png", "t": "Timeline round 1: layers move into the timeline", "d": "The review found 'Layers 1' was really a frame label, controls specified but withheld, and two lists of the same layers. Layers now live in the timeline, as in pixel editor.", "k": "WG-7007", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "timeline", "id": "22-tl-r3", "src": "wg-7007/shots9/edit-1920x1080.png", "t": "Round 3: fitted panel, overflow menu", "d": "The bottom panel sizes to its rows; toolbars that don't fit gain an overflow menu. Both are general rules for every panel and toolbar.", "k": "WG-7007", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "timeline", "id": "23-tl-r4", "src": "wg-7007/shots10/edit-1920x1080.png", "t": "Round 4: grid across the full width", "d": "Tried, then reversed: real pixel editor stops the grid at the last frame.", "k": "WG-7007", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "timeline", "id": "24-tl-r5", "src": "wg-7007/shots11/edit-1920x1080.png", "t": "Round 5: grid stops at the last frame", "d": "Three cel states, a grouped toolbar, fewer borders, one blue for selection.", "k": "WG-7007", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "timeline", "id": "25-tl-r6-1024", "src": "wg-7007/shots14/edit-1024x640.png", "t": "Round 6 at 1024: essentials never hide", "d": "New frame and New layer always stay visible; other controls overflow one at a time.", "k": "WG-7007", "w": 1024, "h": 640, "tw": 720, "th": 450}, {"ch": "timeline", "id": "26-tl-r7", "src": "wg-7007/shots17/edit-1920x1080.png", "t": "Round 7: rings, crosshair, chevron", "d": "Faint rings on empty cells (what pixel editor really does), a lighter body, a column-and-row crosshair and a real overflow button.", "k": "WG-7007", "w": 1920, "h": 1080, "tw": 720, "th": 405}, {"ch": "tabs", "id": "27-tabs-diag", "src": "C:/dev/eidovra-wt/wg-7037/docs/reviews/wg-7037-tabs/images/diag-dock-strip-annotated-5x.png", "t": "Why the tabs looked flat", "d": "Measured: the selected tab's fill never joins its panel, an underline closes it off, and padding varies from 14 to 23 px.", "k": "WG-7037", "pixel": true, "w": 1880, "h": 240, "tw": 720, "th": 92}, {"ch": "tabs", "id": "28-tabs-mock", "src": "C:/dev/eidovra-wt/wg-7037/docs/reviews/wg-7037-tabs/images/mockup-dock-strip-3x.png", "t": "Proposal: the connected tab", "d": "Before, option A (chosen) and option B. The selected tab becomes the panel's own surface with an accent bar on top, so it reads as raised by joining the panel.", "k": "WG-7037", "pixel": true, "w": 962, "h": 582, "tw": 720, "th": 436}, {"ch": "tabs", "id": "29-tabs-states", "src": "C:/dev/eidovra-wt/wg-7037/docs/reviews/wg-7037-tabs/images/mockup-states-3x.png", "t": "Connected tab: hover, three tabs, selection moved", "d": "One rule for every tab strip in the app, built into Noema's tab element so future apps get it too.", "k": "WG-7037", "pixel": true, "w": 962, "h": 400, "tw": 720, "th": 299}];
+
+const byId = Object.fromEntries(ITEMS.map(x => [x.id, x]));
+const paired = new Set(COMPARE.flat());
+const main = document.getElementById("main");
+const nav = document.querySelector("nav.chapters");
+const flat = [];
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+function imgFor(x, thumb) {
+  const i = el("img", { src: `img/${x.id}${thumb ? "-t" : ""}.webp`, alt: x.t, loading: "lazy", decoding: "async" });
+  if (x.pixel) i.classList.add("pixel");
+  i.width = thumb ? x.tw : x.w; i.height = thumb ? x.th : x.h;
+  return i;
+}
+function caption(x, extra) {
+  return el("figcaption", {}, el("h3", { textContent: extra ? extra.t : x.t }), el("p", { textContent: extra ? extra.d : x.d }), el("span", { className: "key", textContent: x.k }));
+}
+function card(x) {
+  const idx = flat.push(x) - 1;
+  const btn = el("button", { className: "shot", ariaLabel: `Open: ${x.t}` }, imgFor(x, true));
+  btn.style.setProperty("--ar", `${x.tw} / ${x.th}`);
+  btn.addEventListener("click", () => open(idx));
+  const f = el("figure", { className: "card" }, btn, caption(x));
+  if (x.tw / x.th > 2.6) f.classList.add("wide");
+  return f;
+}
+function compareCard(a, b) {
+  flat.push(a); const ib = flat.push(b) - 1;
+  const box = el("div", { className: "compare" }, imgFor(a, false), imgFor(b, false), el("div", { className: "handle" }),
+    el("span", { className: "tag b", textContent: "BEFORE" }), el("span", { className: "tag a", textContent: "AFTER" }));
+  box.children[1].classList.add("after");
+  box.style.setProperty("--ar", `${a.w} / ${a.h}`);
+  const range = el("input", { type: "range", min: 0, max: 100, value: 50, ariaLabel: "Drag to compare before and after" });
+  range.addEventListener("input", () => box.style.setProperty("--pos", range.value + "%"));
+  range.addEventListener("dblclick", () => open(ib));
+  box.append(range);
+  const f = el("figure", { className: "card wide" }, box,
+    caption(b, { t: `${a.t.replace(/,? before.*$/i, "")}: before and after`, d: `${a.d} → ${b.d}  Drag the handle to compare; double-click to open full size.` }));
+  return f;
+}
+
+CHAPTERS.forEach((c, n) => {
+  const items = ITEMS.filter(x => x.ch === c.id);
+  if (!items.length) return;
+  nav.append(el("a", { href: `#${c.id}`, textContent: c.title }));
+  const grid = el("div", { className: "grid" });
+  for (const x of items) {
+    const pair = COMPARE.find(p => p[0] === x.id);
+    if (pair && byId[pair[1]]) grid.append(compareCard(x, byId[pair[1]]));
+    else if (!paired.has(x.id)) grid.append(card(x));
+  }
+  main.append(el("section", { className: "chapter", id: c.id },
+    el("div", { className: "chapter-head" }, el("span", { className: "num", textContent: String(n + 1).padStart(2, "0") }),
+      el("h2", { textContent: c.title }), el("p", { textContent: c.text })), grid));
+});
+
+/* reveal on scroll: cards are visible without it; only cards below the fold animate in */
+if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll("figure.card").forEach(f => {
+    if (f.getBoundingClientRect().top < innerHeight) f.classList.add("in"); else io.observe(f);
+  });
+  document.documentElement.classList.add("reveal");
+}
+
+/* active chapter + progress */
+const links = [...nav.querySelectorAll("a")];
+const so = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  links.forEach(a => a.setAttribute("aria-current", a.hash === "#" + e.target.id));
+  nav.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}), { rootMargin: "-45% 0px -50% 0px" });
+document.querySelectorAll("section.chapter").forEach(s => so.observe(s));
+const bar = document.querySelector(".progress");
+addEventListener("scroll", () => {
+  const h = document.documentElement; bar.style.transform = `scaleX(${h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)})`;
+}, { passive: true });
+
+/* lightbox */
+const dlg = document.querySelector("dialog.lightbox");
+const lbImg = dlg.querySelector("img");
+let cur = 0;
+function show(i) {
+  cur = (i + flat.length) % flat.length;
+  const x = flat[cur];
+  lbImg.classList.remove("actual");
+  lbImg.className = x.pixel ? "pixel" : "";
+  lbImg.src = `img/${x.id}.webp`; lbImg.alt = x.t;
+  dlg.querySelector("h3").textContent = x.t;
+  dlg.querySelector(".lb-bar p").textContent = x.d;
+  dlg.querySelector(".lb-bar .key").textContent = x.k;
+  dlg.querySelector(".lb-count").textContent = `${cur + 1} / ${flat.length}`;
+  new Image().src = `img/${flat[(cur + 1) % flat.length].id}.webp`;
+}
+function open(i) { show(i); dlg.showModal(); }
+dlg.querySelector(".lb-prev").onclick = () => show(cur - 1);
+dlg.querySelector(".lb-next").onclick = () => show(cur + 1);
+dlg.querySelector(".lb-close").onclick = () => dlg.close();
+lbImg.onclick = () => lbImg.classList.toggle("actual");
+dlg.addEventListener("click", e => { if (e.target === dlg || e.target.classList.contains("lb-stage")) dlg.close(); });
+dlg.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") { show(cur + 1); e.preventDefault(); }
+  if (e.key === "ArrowLeft") { show(cur - 1); e.preventDefault(); }
+});
+let tx = null;
+dlg.addEventListener("touchstart", e => { tx = e.touches[0].clientX; }, { passive: true });
+dlg.addEventListener("touchend", e => { if (tx === null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) show(cur + (dx < 0 ? 1 : -1)); tx = null; });
+</script>
+</body>
+</html>

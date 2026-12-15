@@ -1,0 +1,200 @@
+- id: DEF-ANI-R11-360
+  documents: [animation/blending.md, animation/queries.md, animation/drivers.md, animation/_interfaces.md]
+  description: >-
+    Class 4 (IK post-process) has no defined representation in any output that consumes it. blending.md section 1
+    says "Class 4 is RIG's solve, whose output is a transient pose and is never written back into a key" and
+    "The output AnimOutput is the final map R restricted to targets that a channel drives or that the rest map
+    supplies". AnimOutput is OrdMap<ChannelTarget, ChannelValue> (queries.md section 1). qry:anim.evaluate returns
+    AnimOutput for a binding target and is defined as "the full pipeline of blending.md section 1" (queries.md
+    section 2). A solved bone rotation of an IK chain has no ChannelTarget and ChannelValue form, so the evaluated
+    output of a binding with IK chains is the pre-IK pose. drivers.md section 3.3 step 3 defines AfterIk as "the
+    final output's value for the channel's target", and AC-ANI-043.5 requires each AfterIk bake to equal "the static
+    evaluation of the asset's binding (queries.md section 2)". The gate of drivers.md section 3.3 step 1 accepts a
+    BoneTransform target driven by an IK chain, and its baked value is therefore not IK-solved. Brief section 21
+    (Creature synthesis) requires a tested walking animation and an engine export that uses IK targets.
+  severity: critical
+  subsystem: ANI
+  required_resolution: >-
+    Define how class 4 results enter the outputs: either qry:anim.evaluate returns the solved bone poses in a
+    defined form (a ChannelTarget and ChannelValue mapping, or a named result type with its own identifier), or
+    the solved pose is served by a separate named query with its own errors. Define the AfterIk value of a
+    BoneTransform target driven by an IK chain. Add the acceptance criteria and TEST entries for both, and correct
+    AC-ANI-043.5 and the AfterIk text of drivers.md section 3.3 to name the chosen source.
+  raised_by: final-r11-ani
+  status: resolved
+  resolution_evidence: >-
+    queries.md section 1 adds type:AnimSolvedPose; queries.md section 2 limits qry:anim.evaluate to classes 0 to 3 and adds
+    qry:anim.solved_pose (Errors: err:anim.ik_failed, err:anim.rest_missing, err:anim.recording_unavailable, err:anim.not_found,
+    err:clip.not_found, err:document.not_found). blending.md section 8 paragraph "Where the solved pose goes" and new
+    AC-ANI-033.2 and AC-ANI-033.3 (verified by TEST-ANI-031). drivers.md section 3.3 step 3 defines the AfterIk value of a
+    BoneTransform target driven by an IK chain as the Rotation or Translation of bones[bone] of the static
+    qry:anim.solved_pose; AC-ANI-043.5 names that source. errors.md err:anim.ik_failed refers to qry:anim.solved_pose.
+    ADR-0672 decision 2.
+  resolved_by: fixer-r11-ani
+  reviewed_by: verify-r11-ani
+- id: DEF-ANI-R11-361
+  documents: [animation/anim-commands.md, animation/state-machine.md, animation/time.md]
+  description: >-
+    cmd:animstate.remove_state (anim-commands.md section 6) refuses only with the gates and err:animstate.not_found,
+    err:animstate.state_not_found and err:animstate.entry_state. No rule covers a playback whose base
+    MachineRuntime occupies the removed state. state-machine.md section 1 defines MachineRuntime.current as the
+    running state and Fade.from as the source state. state_time reads machine.states[rt.current], and step section 4
+    reads states[rt.current].speed_permille and the transitions from rt.current. The effects table of time.md
+    section 5.3 covers set_base, clear_base, animstate.set_state and other edits while Playing, and it does not
+    cover remove_state. After remove_state of the running state, the runtime names a state that does not exist, and
+    no step, sample or refusal is defined for that case.
+  severity: high
+  subsystem: ANI
+  required_resolution: >-
+    Define the behaviour in one of two ways: refuse animstate.remove_state with a named error code (for example
+    err:animstate.in_use, with the playback as detail) while any playback runtime or fade occupies the state, or
+    define the runtime reset to MachineRuntime::initial in the same step. Add the time.md section 5.3 row, the
+    errors.md entry if a code is added, and an acceptance criterion with a TEST entry that verifies it.
+  raised_by: final-r11-ani
+  status: resolved
+  resolution_evidence: >-
+    anim-commands.md cmd:animstate.remove_state Errors add err:animstate.in_use (a runtime of the document has the state as
+    current or fade.from). time.md section 5.3 new row for remove_state of an occupied state. errors.md new row
+    err:animstate.in_use. state-machine.md new AC-ANI-034.3 (under REQ-ANI-034), verified by TEST-ANI-032 in tests.md.
+  resolved_by: fixer-r11-ani
+  reviewed_by: verify-r11-ani
+- id: DEF-ANI-R11-362
+  documents: [animation/model.md, animation/curves.md, architecture/contracts.md]
+  description: >-
+    model.md section 1 defines ChannelValue::Color([f64; 4]) with the comment "encoded 0.0 ..= 255.0 per channel,
+    straight alpha (contracts section 11)", and curves.md section 1 interpolates "componentwise lerp (encoded
+    values)". contracts.md section 7.1 fixes the colour channel representation as "8-bit encoded value, or linear
+    f32 where stated" with Rust representation "u8 / f32". contracts.md section 17 rule 2 forbids a second
+    representation of a concept that already has an owner. ANI states no exception to the section 7.1 row, and the
+    section 10 rule 1 statement that continuous domain quantities are f64 does not name colour. The keyed colour
+    values and the Color entries of AnimOutput therefore use a representation that the contract table does not
+    name, and an implementer cannot tell which representation the stored clip uses.
+  severity: high
+  subsystem: ANI
+  required_resolution: >-
+    Either amend contracts.md section 7.1 and record an ADR stating that keyed colour values are f64 encoded domain
+    values with a stated clamp and rounding rule, or change ChannelValue::Color, the curves.md colour rules and the
+    AnimOutput colour entries to the contract representation with the rounding rule. Add an acceptance criterion
+    that fixes the stored form and its canonical encoding.
+  raised_by: final-r11-ani
+  status: resolved
+  resolution_evidence: >-
+    Colour is changed to the contract representation rather than the contract amended: model.md ChannelValue::Color is
+    [u8; 4] and ValueDelta gains Color([f64; 4]) (a difference in encoded units). curves.md section 1 table, section 2.3
+    "Output clamping and colour quantization" (round half to even after clamping), and section 4 Linear colour. blending.md
+    section 2 table, the section 2 clamp sentence, section 3 additive colour sentence, AC-ANI-027.1 (integer colour pairs),
+    new AC-ANI-027.4 (quantization of every colour step; stored key canonical encoding as four bytes; refusal of non-integer
+    payloads). errors.md err:key.value_invalid reasons colour_not_integer and colour_out_of_range. tests.md TEST-ANI-025
+    verifies AC-ANI-027.4. ADR-0672 decision 1.
+  resolved_by: fixer-r11-ani
+  reviewed_by: verify-r11-ani
+- id: DEF-ANI-R11-363
+  documents: [animation/references.md, data-model/references.md, animation/_interfaces.md]
+  description: >-
+    references.md section 1, row A10 (LayerSource::Clip.clip, AnimState.clip and the clip.create_from_tag source)
+    gives Duplication "Remap" and Import "Keep". data-model/references.md row R06 (Component::AnimationBinding clip
+    references, the component that holds the same fields) gives Duplication "Keep (external)" and Import "Remap".
+    The two tables give opposite results for asset.duplicate and for asset import of the same field. REQ-ANI-009
+    and AC-ANI-009.1 require DATA's table to carry a row for every ANI reference field, and animation/_interfaces.md
+    (DATA row) asks DATA for rows A01 to A13. data-model/references.md contains only R06 and R07 for ANI, so
+    AC-ANI-009.1 cannot pass as written, and the rows A04 to A09 and A11 to A13 have no DATA counterpart.
+  severity: high
+  subsystem: ANI
+  required_resolution: >-
+    Make A10 and R06 agree in every policy column, using the rule that a clip is a document object and is never
+    copied with an asset. Either add to data-model/references.md a row for every ANI reference field of
+    references.md section 1 that R06 and R07 do not already cover, or narrow the ANI request in
+    animation/_interfaces.md to the rows that DATA will carry. Record the agreed policies in both tables.
+  raised_by: final-r11-ani
+  status: open
+  resolution_evidence: >-
+    references.md section 1 row A10 now reads Duplicate "Keep (external)" and Import "Remap", the policies of
+    data-model/references.md R06 in every column (Delete Reject). references.md note "Clip policies" states the rule that a
+    clip is never copied with an asset. _interfaces.md DATA row states that rows A01 to A13 are requested from DATA; the
+    missing rows (A01 to A09, A11 to A13, and the R07 extension for A01, A02, A09) are raised as DEF-DATA-R11-830. The A14
+    row is named under PER in _interfaces.md.
+  confirm_note: >-
+    Reopened by verify-r11-ani. The A10 / R06 contradiction is gone (both rows now read Keep (external) on duplicate and
+    Remap on import, Reject on delete). The defect's second half is not gone: data-model/references.md still holds only R06
+    and R07 for ANI, so AC-ANI-009.1 still cannot pass, and the ANI request in animation/_interfaces.md (DATA row, rows A01 to
+    A13) is unchanged. The fixer deferred this to DEF-DATA-R11-830, which is open, but the required resolution offered ANI a
+    way to close its own side (narrow the request to the rows DATA will carry) and that was not done. Either narrow the
+    _interfaces.md DATA row in animation/ or hold the entry open until DEF-DATA-R11-830 is resolved.
+  resolved_by: fixer-r11-ani
+  reviewed_by: ""
+- id: DEF-ANI-R11-364
+  documents: [animation/drivers.md, physics/recording-modes.md, animation/_interfaces.md]
+  description: >-
+    physics/recording-modes.md defines pub struct BakedChannel (line 204) as a PHY type, and animation/_interfaces.md
+    lists BakedChannel among the PHY types that ANI consumes. drivers.md section 3.4 defines a second
+    pub struct BakedChannel { channel: Id<Channel>, keys: Vec<(TimeUs, ChannelValue)> } as ANI's element of
+    BakeOutput.channels. One identifier names two types with different fields in two owners. contracts.md
+    section 17 rule 1 and identifiers.md section 9.2 say that a type is defined only by its owner, and an
+    identifier must name one Rust type.
+  severity: high
+  subsystem: ANI
+  required_resolution: >-
+    Rename ANI's struct to a name that ANI owns, with its own type identifier defined in ANI, and update
+    BakeOutput.channels, the derived-store description and any text that refers to it. Keep PHY's BakedChannel as
+    the only type of that name, and state in animation/_interfaces.md that ANI consumes it by that name.
+  raised_by: final-r11-ani
+  status: resolved
+  resolution_evidence: >-
+    drivers.md section 3.4 defines type:BakedClipChannel (owner ANI) and BakeOutput.channels: Vec<BakedClipChannel>; ANI no
+    longer defines a type named BakedChannel. drivers.md section 2.1 refers to the PHY BakedChannel by that name.
+    _interfaces.md PHY row states that ANI consumes PHY's BakedChannel by that name, and the ARCH row lists
+    type:BakedClipChannel as a job output type.
+  resolved_by: fixer-r11-ani
+  reviewed_by: verify-r11-ani
+- id: DEF-ANI-R9-495
+  status: open
+  resolution_evidence: >-
+    retarget-onion-playback.md section 1.1 (BoneTransform Rotation row and the Quat key rule) states that q is used as stored,
+    without division by its norm or canonicalisation of the product, that the rotation is normalize(q x delta) with delta =
+    rest_delta(bone) as RIG stores it, and keeps the operation order of retarget-locomotion.md section 2.1. AC-ANI-049.2
+    generates unit-norm and GEO_EPS_UNIT-band values and compares bit for bit with RIG's retarget_pose (AC-RIG-051.5,
+    TEST-RIG-025). The key validation is the unit-norm check of RIG section 2.1 only; the ball-limit swing check needs a
+    joint limit that a clip key does not carry, and §1.1 states that the clip accepts a superset for ball-limited bones.
+    That superset is a stated rationale for the reviewer to check, not an exact match.
+  confirm_note: >-
+    Reopened by verify-r11-ani. The stored-as-is rule, the GEO_EPS_UNIT-band generation in AC-ANI-049.2 and the unit-norm key
+    check are in place. But the rotation formula now contradicts RIG: retarget-onion-playback.md section 1.1 gives
+    normalize(q x delta) and calls it RIG's rule, while retarget-locomotion.md section 2.1 (changed under DEF-RIG-R11-320)
+    gives normalize(conj(delta) x q), so AC-ANI-049.2 (c) cannot hold bit for bit against AC-RIG-051.5. The fixer's claim
+    that the order matches RIG is stale. Tracked as DEF-ANI-R11-810 (open, high, animation/retarget-onion-playback.md
+    section 1.1). Close DEF-ANI-R11-810 first, then re-verify this entry.
+  resolved_by: fixer-r11-ani
+  reviewed_by: ""
+- id: DEF-DATA-R11-830
+  documents: [data-model/references.md, animation/references.md, animation/_interfaces.md]
+  description: >-
+    data-model/references.md holds only R06 and R07 for ANI. ANI's reference fields A01 to A09 and A11 to A13 (references.md
+    section 1) have no DATA row, so AC-ANI-009.1 cannot pass. R07 does not list the node and bone channel targets of A01, A02
+    and A09 with their same-asset scope as rows of their own.
+  severity: high
+  subsystem: DATA
+  required_resolution: >-
+    Add to data-model/references.md one row per ANI reference field A01 to A09 and A11 to A13 with the Scope, Delete,
+    Duplicate and Import policies of animation/references.md section 1, and list A01, A02 and A09 as rows of the R07 family.
+    Keep the A10 policies of R06 (Keep external on duplicate, Remap on import), which ANI already matches.
+  raised_by: fixer-r11-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RIG-R11-831
+  documents: [rigging/data-structures.md, animation/queries.md, animation/blending.md]
+  description: >-
+    rigging/data-structures.md keys Pose.bones by Id<Bone>, while ANI's ChannelTarget::BoneTransform, the bone map of
+    AnimSolvedPose and the RetargetMap functions use BoneId (rigging _interfaces lists type:BoneId). The two names are not
+    stated to denote one type, so the bone key of solved poses is not fixed.
+  severity: low
+  subsystem: RIG
+  required_resolution: >-
+    State in rigging/data-structures.md whether BoneId is an alias of Id<Bone> (or name the one type), and use that name in
+    Pose.bones and SolvedPose.pose.bones. ANI already uses BoneId in animation/queries.md and blending.md section 8.
+  raised_by: fixer-r11-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

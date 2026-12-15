@@ -1,0 +1,5 @@
+- id: DEF-EDIT-R2-343
+  status: resolved
+  resolution_evidence: "editor/non-destructive/_interfaces.md row ART-1 rewritten to the index stability rule: cmd:artdir.set_palette returns a ContentHash and no index map, every slot keeps its index, override payloads that store palette indices need no remap, and cmd:artdir.set_palette never calls remap_pixel_payloads; cites REQ-ART-034, INV-ART-011, TEST-ART-042 and ADR-0427. ArtDirectionView (rendering/art-direction/model.md, produced by art_direction_view, REQ-ART-034.2) is named as EffectiveInput::art (input of effective_asset, precedence.md type:EffectiveInput) and ReconcileInput::art (input of reconcile_document, reconciliation.md type:ReconcileInput). The remap step is retained only as RAS-2 (cmd:palette.* of RAS, ADR-0516) and is stated to apply to no ART command. editor/non-destructive/precedence.md type:EffectiveInput comment corrected to name the ArtDirectionView fields (palette, ramps, materials, band count) instead of a palette index map. Validator: python tools/specval.py --check --area EDIT reports 0 errors."
+  resolved_by: conv-r3-edit
+  reviewed_by: confirm-r3-edit

@@ -1,0 +1,954 @@
+- id: DEF-ARCH-R1-101
+  documents:
+  - architecture/crate-graph.md
+  - architecture/commands.md
+  - architecture/state-model.md
+  - mcp/_interfaces.md
+  - mcp/agent-sessions.md
+  description: 'crate-graph.md section 3.1 says eidovra-core depends on every core crate except eidovra-mcp, and eidovra-mcp depends on eidovra-core (ARCH-LINT-019). commands.md section 1 makes Command::Agent(AgentCommand)
+    and state-model section 2 stores agent_sessions: OrdMap of AgentSession, but mcp/index.md and mcp/agent-sessions.md define AgentCommand and AgentSession inside eidovra-mcp. The graph therefore has a
+    cycle eidovra-core to eidovra-mcp to eidovra-core and the workspace cannot compile. mcp/_interfaces.md CI-MCP-01 raised this and proposed a new core crate; ARCH has not answered it.'
+  severity: critical
+  subsystem: ARCH
+  required_resolution: Decide CI-MCP-01 by ADR. Add the proposed state crate (for example eidovra-agent, depending on eidovra-base and eidovra-security) to crate-graph section 2.1 with its section 3.1 row;
+    move AgentCommand, AgentQuery, AgentSession and the agent error enum there; update commands.md section 1, state-model section 2, ARCH-LINT-019 scope and the crate count in AC-ARCH-001.1 (39 becomes
+    40).
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'ADR-0107 answers CI-MCP-01: new core crate eidovra-agent owns AgentCommand, AgentQuery, AgentQueryResult, AgentSession and the agent error enum. crate-graph.md §2.1 and §3.1 rows
+    added (eidovra-agent depends on eidovra-base and eidovra-security; eidovra-core depends on eidovra-agent). commands.md §1 Command::Agent(AgentCommand); state-model.md §2 agent_sessions (AGENT_SESSIONS_MAX
+    64). Crate count in AC-ARCH-001.1 is 42 (crate-graph.md §2) with eidovra-model and eidovra-platform-model also added. ARCH-LINT-019 scope is eidovra-core in archlint.md §3.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-102
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/contracts.md
+  - architecture/crate-graph.md
+  - architecture/_interfaces.md
+  description: effects-jobs.md section 1 defines the core enum Effect (crate eidovra-core) with variants whose request types are owned by PLAT (ClipboardRequest, FilePickRequest, ExternalTarget, with ClipboardOutput
+    and FilePickOutput in EffectOutput) and by UI (Notification for Effect::Notify). PLAT owns only boundary crates (eidovra-platform-native, eidovra-platform-web, eidovra-app-native, eidovra-app-web),
+    crate-graph section 5 forbids core crates from depending on boundary crates, and eidovra-ui is a boundary crate. No core crate can therefore name these types, so eidovra-core cannot compile as specified.
+  severity: critical
+  subsystem: ARCH
+  required_resolution: Assign every PLAT request and output type, and the Notification type, to a core crate (for example eidovra-ui-model for Notification and a new PLAT data crate for the others). Add
+    the crate to crate-graph section 2.1 and its section 3.1 row, and state the location in effects-jobs.md section 1.1.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: Notification is defined in eidovra-ui-model; ClipboardRequest, ClipboardOutput, FilePickRequest, FilePickOutput and ExternalTarget are defined in eidovra-platform-model (ADR-0107).
+    effects-jobs.md §1.1 table names the owner crate of every request type; crate-graph.md §2.1 rows for eidovra-platform-model and eidovra-ui-model and their §3.1 edges to eidovra-core added. No core crate
+    names a boundary crate.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-103
+  documents:
+  - frontend/application-shell/view-models.md
+  - architecture/state-model.md
+  - architecture/crate-graph.md
+  - architecture/runtime.md
+  - architecture/archlint.md
+  description: 'view-models.md section 1 states that the boundary calls free functions in eidovra-ui-model such as view_menus(state: &AppState, now), so eidovra-ui-model must name AppState. AppState is
+    defined in eidovra-core (state-model section 1), eidovra-core depends on eidovra-ui-model (crate-graph section 3.1), and the eidovra-ui-model row of section 3.1 permits only eidovra-base, eidovra-design
+    and eidovra-render-core. This is a compile cycle. Separately, runtime.md section 6.1 step 2 builds the egui frame from qry:app.status through query, while the frontend reads AppState directly, and ARCH-LINT-010
+    forbids eidovra-ui from naming any eidovra_core item except the listed ones. The UI read path is therefore undefined and the one written down cannot be built.'
+  severity: critical
+  subsystem: ARCH
+  required_resolution: 'Choose one read path and make the crate graph and lint table agree with it: either the view functions live in eidovra-core (or in a crate that both eidovra-core and eidovra-ui may
+    depend on without a cycle), or the runtime exposes a read-only snapshot. Update crate-graph section 3.1 and 3.2, the ARCH-LINT-010 allowed-item list and runtime.md section 6.1 step 2. The frontend view-models.md
+    must then be changed to match. Confirm r1: frontend/application-shell/view-models.md line 8 still says each view function is a free function in eidovra-ui-model, which ADR-0108 and crate-graph section
+    3.2 no longer allow for functions that take AppState; move the view functions to eidovra-ui there, as the required resolution asks. [R2 confirm: ARCH-LINT-010 (archlint.md line 55) allows only eidovra_model,
+    eidovra_ui_model, eidovra_design and eidovra_gpu from non-core paths. It does not allow eidovra_view, which eidovra-ui must call under crate-graph 3.2, so the lint rejects the view read path. Add eidovra_view
+    to the allowed list.] [R3: ARCH-LINT-010 (archlint.md line 55) still allows only eidovra_model, eidovra_ui_model, eidovra_design and eidovra_gpu from non-core paths, so the view read path of runtime.md
+    section 6.1 step 2 is still rejected. The required eidovra_view entry is DEF-ARCH-R3-120, which is open. Reopened until that entry lands.]'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'architecture/archlint.md ARCH-LINT-010: the allowed eidovra_core items now include QueryEnvelope (crate-graph §3.2 eidovra-ui row, rulings-r1 R2.2), and the non-core allowed crates
+    include eidovra_view (crate-graph §3.2). The confirm note of this deficiency named eidovra_view; QueryEnvelope was missing from the same list.'
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-104
+  documents:
+  - decisions/ADR-1000.md
+  - architecture/transition.md
+  - architecture/state-model.md
+  - architecture/runtime.md
+  - security/_interfaces.md
+  description: 'ADR-1000 (accepted) requires transition to call authorize(state, env) after envelope validation and before dispatch, for Execute and DryRun alike, and requires SessionState to hold permissions:
+    PermissionState. transition.md section 2 has steps 1 to 7 and no authorize step; state-model section 2 has no permissions field; authorize and PermissionState are not defined in any ARCH document; ADR-1000
+    also requires a new err: row in section 2.1. runtime.md section 9 still says the core never checks grants. security/_interfaces.md CI-SEC-01, CI-SEC-02 and CI-SEC-03 ask for the same changes and are
+    unresolved in ARCH.'
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Add authorize as step 2 of transition (after envelope validation, before the precondition check or immediately after it, stated explicitly) with its error codes in transition.md
+    section 7. Add permissions: PermissionState to SessionState and the field rules to state-model section 2.1. Rewrite runtime.md section 9 to match ADR-1000. Add TEST rows for authorization ordering.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'transition.md §2 step 2 calls authorize(&state, &env) for Execute and DryRun alike (ADR-1000); §2.4 defines authorize; §7 lists its error code; state-model.md §2 SessionState.permissions:
+    PermissionState; runtime.md §9 rewritten to the ADR-1000 rule (the core checks commands in authorize, the host checks grants at the edge); AC-ARCH-047.1 and TEST-ARCH-047 cover ordering; _interfaces.md
+    Consumes lists PermissionState and authorize from SEC.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-105
+  documents:
+  - architecture/contracts.md
+  - architecture/transition.md
+  - architecture/_interfaces.md
+  description: contracts.md section 4 (binding) says a DryRun returns the state and effects Execute would return 'with every effect replaced by its description'. transition.md section 5 instead returns
+    the effects themselves and offers a separate describe_effects function; _interfaces.md CI-ARCH-01 records the disagreement and asks for a decision. Per the rules of contracts.md and identifiers.md,
+    a subsystem document that disagrees with the contract is a deficiency until an ADR changes the contract, and none exists.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Either write an ADR that supersedes the wording of contracts.md section 4 and records the chosen reading, or change transition.md and the dry-run result type so that the returned
+    effect list carries descriptions. Close CI-ARCH-01 with that ADR and reference it from transition.md section 5.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: ADR-0111 records that a dry run returns the same effect list as Execute, superseding the dry-run wording of contracts.md §4. transition.md §5 rewritten to that rule; describe_effects
+    is the separate pure function for descriptions. CI-ARCH-01 in _interfaces.md is closed by ADR-0111; the contracts.md §4 sentence still needs the owner's wording change, which is requested in CI-ARCH-01.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-106
+  documents:
+  - architecture/runtime.md
+  - architecture/effects-jobs.md
+  - architecture/state-model.md
+  - architecture/transition.md
+  - architecture/contracts.md
+  description: runtime.md section 1.1 says the runner returns results as RuntimeInput::Submit envelopes carrying cmd:effect.result, and timers submit cmd:app.tick. No document says which ActorId, CommandId
+    and ReplicaId such envelopes carry or who allocates their CommandId counter. If job results share the user's ActorId, completion order differs from submission order and transition.md check 4 (id greater
+    than last_command_per_actor) rejects valid results as err:app.stale_command_id. EffectResult (effects-jobs section 2) has no timestamp, although contracts.md section 8 says effect results carry a Timestamp.
+    ActorId conventions (commands.md section 3) list no system actor.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Define a reserved system actor id for runner and timer envelopes, with its CommandId allocation rule, state that check 4 never applies to results from that actor, add an issued_at
+    field to EffectResult or define how the host supplies it, and name the owner of the counter. Add a TEST that out-of-order job results from many jobs are all applied.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: ActorId::system() is the reserved actor system (commands.md §3, ADR-0118) used by runner and timer envelopes. transition.md §2.1 check 4 exempts system (commands.md err:app.stale_command_id).
+    runtime.md §1.1 names the runner as owner of the system counter. EffectResult carries issued_at (effects-jobs.md §2). TEST-ARCH-068 applies 1000 jobs' results in random completion order.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-107
+  documents:
+  - architecture/runtime.md
+  - architecture/commands.md
+  - mcp/_interfaces.md
+  description: runtime.md section 2 rule R2 says a rejected envelope is 'reported ... to the submitter', and section 2 says MCP callers receive the command's error as the result. But RuntimeInput::Submit(CommandEnvelope)
+    carries no reply channel (only RuntimeInput::Query carries a ReplyTo), and report_rejection writes only to the platform log. ReplyTo, Inbox and the outcome type returned to a submitter are not defined
+    as types. MCP, CLI and SDK therefore have no specified way to receive CommandError, the DryRun preview or the list of effect ids.
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Give Submit a ReplyTo carrying a typed outcome (Applied with effect ids, Previewed with the dry-run effects, or CommandError). Define the types ReplyTo, Inbox and Outcome in runtime.md
+    section 1.1, and state what happens to the reply when the host is shut down or the inbox is full. Confirm r1: runtime.md section 1.1 defines Outcome::Previewed with effects of type Vec<EffectDescription>,
+    but ADR-0111 and transition.md section 5 say a dry run returns the same effect values as Execute and that descriptions come only from describe_effects; change the Previewed payload to the effect values.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'architecture/runtime.md §1.1: Outcome defined as a heading type with Applied (effects and receipts), Previewed { effects: Vec<Effect>, descriptions, state_epoch } and Rejected; ReplyTo
+    and Inbox defined as headings; DryRun carries the effect values (ADR-0111).'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-108
+  documents:
+  - architecture/runtime.md
+  - architecture/crate-graph.md
+  - architecture/archlint.md
+  description: runtime.md section 6.1 step 3 says each widget interaction in eidovra-ui pushes RuntimeInput::Submit to the inbox. crate-graph section 3.2 allows eidovra-ui to depend on eidovra-runtime.
+    But ARCH-LINT-010 rejects every eidovra_runtime path, because its allowed list names only eidovra_core items, eidovra_ui_model, eidovra_design and eidovra_gpu items. The UI therefore cannot name Inbox,
+    RuntimeInput or any submission function, and the specification gives no alternative channel from UI to host.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Specify the UI to host channel (for example the frame function returns Vec of CommandEnvelope that the host submits, or the UI receives a sink trait defined in eidovra-core). Then
+    make ARCH-LINT-010 and crate-graph section 3.2 agree with it, and state which eidovra_runtime items eidovra-ui may name.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'ADR-0108: eidovra-ui returns UiOutput { commands: Vec<CommandEnvelope> } and the host submits them after the frame (runtime.md §6.1 steps 3 and 4). eidovra-ui does not depend on
+    eidovra-runtime (crate-graph.md §3.2). ARCH-LINT-010 rejects every eidovra_runtime path and ARCH-LINT-023 forbids transition, apply and Effect construction in eidovra-ui (archlint.md §3).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-109
+  documents:
+  - architecture/transition.md
+  - architecture/commands.md
+  - architecture/diagnostics.md
+  - data-model/project-document.md
+  - data-model/index.md
+  description: transition.md section 2.2 defines dispatch(state, command) and handlers fn(&State, Payload), so no handler receives the envelope. diagnostics.md section 1 sets DiagRecord.at from the command's
+    issued_at and DiagRecord.actor from the actor. data-model/project-document.md line 162 says every document-changing command sets metadata from CommandEnvelope::issued_at, and data-model/index.md section
+    8 gives the command function the envelope. transition.md section 1 says Timestamp values come from envelope.issued_at, while transition.md section 10 says issued_at is never used to decide anything.
+    Handlers that need actor, id, replica or issued_at cannot be written as specified.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Define a read-only CommandContext { actor, command_id, replica, issued_at } passed to every handler by dispatch, and state that handlers may record it as metadata but never branch
+    on it. Reconcile transition.md sections 1 and 10, and diagnostics.md section 1 with that rule.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: transition.md §2.2 defines CommandContext { actor, command_id, replica, issued_at }, read-only, passed to every handler by dispatch. Handlers may record it as metadata and never branch
+    on it; §1 and §10 are reconciled to that rule. diagnostics.md §1 takes DiagRecord.at and actor from the context.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-110
+  documents:
+  - architecture/state-model.md
+  - architecture/transition.md
+  - architecture/commands.md
+  - data-model/project-document.md
+  - persistence/_interfaces.md
+  description: 'The check Precondition::DocumentHead (transition.md section 3), the dirty test OpenDocument::is_dirty (state-model section 2) and app.quit (commands.md section 5) all need the head revision
+    of a branch, obtained from head_of. PER''s head_of reads a ProjectState.branches: BranchTable field (persistence/_interfaces.md CI-PER-01). DATA''s ProjectState (data-model/project-document.md section
+    1) has only projects, id_counters, open_projects and asset_index. ARCH has not made the change. The same documents name the function head(doc.branch) (commands.md), head_of(&state.project, branch) (transition.md)
+    and head_of(state, branch) (persistence CI-PER-06), and state-model says is_dirty''s head ''comes from the project store'', which is I/O the core cannot perform. OpenDocument also differs from the shape
+    PER asks for (CI-PER-02: undo: UndoCursor and saved_at: RevisionId, with StoreBinding added to SessionState).'
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Accept or reject CI-PER-01, CI-PER-02 and CI-PER-06 by ADR. Name one function with one signature for the head lookup, state in which layer the branch table is stored, use that name
+    in commands.md, state-model and transition.md, and make is_dirty a pure function of values the core holds. Align OpenDocument field names with PER. Confirm r1: architecture/_interfaces.md (PER row)
+    gives head_of(&ProjectState, BranchId), but ADR-0114 and commands.md, transition.md and state-model.md use head_of(&ProjectState, &BranchId); make the consumes row use the single signature of ADR-0114.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'architecture/transition.md §3: DocumentHead precondition uses the branch bound to the actor and document (state-model S10); architecture/_interfaces.md PER row: head_of takes &BranchId
+    (ADR-0114).'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-111
+  documents:
+  - architecture/crate-graph.md
+  - architecture/commands.md
+  description: 'crate-graph.md section 3 says each row lists what a crate ''may depend on'', but AC-ARCH-002.2 requires the manifest to list ''exactly the crates in the row''s second column''. The rows
+    omit crates that their components must name: eidovra-cli and eidovra-app-native construct CommandEnvelope and Command (core types) without depending on eidovra-core; eidovra-store-fs must return EffectResult
+    (core) without depending on eidovra-core. Every namespace-owning crate needs eidovra-macros for the NAMES table of commands.md section 1.2, but only the eidovra-core row mentions it, and section 2.3
+    calls a procedural macro a ''build-time dependency'', which is the wrong term for a proc-macro dependency.'
+  severity: high
+  subsystem: ARCH
+  required_resolution: Decide whether section 3 rows are exact or upper bounds. If exact, add every needed edge (core types for the boundary binaries and stores, eidovra-macros for every namespace owner)
+    and correct the term to normal dependency. If upper bounds, change AC-ARCH-002.2 and ARCH-LINT-020 accordingly.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'crate-graph.md §3 rows are exact (ADR-0119): every needed edge is listed, including eidovra-core for eidovra-cli, eidovra-app-native and eidovra-store-fs, and eidovra-model and eidovra-macros
+    through the universal edges of §3.5. AC-ARCH-002.2 and ARCH-LINT-020 use the exact rows plus §3.5. The proc-macro dependency is called a normal dependency (crate-graph.md §2.3).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-112
+  documents:
+  - architecture/crate-graph.md
+  - platforms/_interfaces.md
+  - platforms/technology-baseline.md
+  description: platforms/_interfaces.md C-PLAT-02 reports that crate-graph section 4 has no row for glam, miniz_oxide, png, gif, schemars, rmcp, arboard, rfd, open, egui_dock and winit, and that the platform
+    binding crates for pen pressure are not named. Section 4 says any crate not in the table is forbidden in every class until ARCH adds a row by ADR. As written, rmcp cannot be used in eidovra-mcp, png
+    and gif cannot be used in eidovra-export, and egui_dock cannot be used in eidovra-ui.
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Add the rows, each with its class and the crates allowed to name it, by ADR as section 4 requires. Name the pen-pressure binding crates in the boundary crate list of section 2.2
+    and in section 4. Confirm r1: crate-graph.md section 2.2 row for eidovra-platform-native does not name the pen-pressure binding crates (windows, objc2-app-kit); name them in that row as well as in section
+    4, as the required resolution asks.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'architecture/crate-graph.md §2.2: the eidovra-platform-native row names the pen-pressure binding crates (windows and objc2-app-kit for Windows and macOS; x11rb and wayland-protocols
+    for Linux). §4 rows exist for rmcp (eidovra-mcp-host), png and gif (eidovra-export, eidovra-pixel-editor), schemars (eidovra-mcp), egui_dock (eidovra-ui), winit, arboard, rfd, open, miniz_oxide, sha2, x11rb
+    and wayland-protocols, and the windows and objc2-app-kit row names the pen binding. decisions/ADR-0134.md. architecture/enforcement-lints.md §5 wrappers equal the §4 rows.'
+  resolved_by: conv-r3-arch-graph
+  reviewed_by: confirm-r3-arch-graph
+- id: DEF-ARCH-R1-113
+  documents:
+  - architecture/crate-graph.md
+  - architecture/enforcement-lints.md
+  - decisions/ADR-0100.md
+  - geometry/vectors-transform.md
+  - architecture/contracts.md
+  description: crate-graph section 4 and section 5, enforcement-lints section 4.1 and deny.toml (glam with empty wrappers) forbid glam in every core crate. GEO's vectors-transform.md makes glam f64 types
+    the vector representation of eidovra-geometry, which is a core crate, and contracts.md section 10 rule 3 names glam methods as a source to avoid (implying glam is in use). platforms/_interfaces.md C-PLAT-01
+    records the conflict and states that eidovra-geometry cannot satisfy both the allow-list and GEO's requirement.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Decide by ADR either to allow glam in eidovra-geometry with default-features = false and a disallowed-methods rule for its trigonometric methods, or to require GEO to define its own
+    f64 vector and quaternion types. Update section 4, section 5, enforcement-lints section 4.1, section 5 and the clippy lists to match.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'ADR-0109: glam stays forbidden in every core crate (crate-graph.md §4 row; enforcement-lints.md §4.1 and deny.toml). eidovra-geometry defines its own f64 vector and quaternion types
+    under GEO; the conflict is recorded in the GEO area''s consumes. The glam methods remain listed in the clippy lists (enforcement-lints.md §2.2 and §2.3 through eidovra_math).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-114
+  documents:
+  - architecture/crate-graph.md
+  - architecture/enforcement-lints.md
+  - architecture/tests.md
+  description: crate-graph section 3.4 and section 4 allow proptest as a dev-dependency of core crates. proptest depends on rand, which in turn depends on getrandom. enforcement-lints section 5 bans rand
+    with empty wrappers and bans getrandom outside boundary crates, and AC-ARCH-003.2 requires cargo deny check bans to pass on the stack tip. The spec does not say whether cargo-deny checks dev-dependency
+    edges, so either every core crate with property tests fails the stack gate or the dev-dependency permission is void. ARCH-LINT-021 ignores dev edges, so the two checks disagree.
+  severity: high
+  subsystem: ARCH
+  required_resolution: State the cargo-deny configuration for dev-dependencies. Either exempt dev-dependency edges of core test code from the rand and getrandom bans with a stated rule, or remove proptest
+    from the allowed dev-dependencies and name the replacement. Make ARCH-LINT-021 and TEST-ARCH-112 consistent with the choice.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'ADR-0110: proptest is removed from the allowed dev-dependencies (crate-graph.md §3.4). eidovra-conformance is the only dev-dependency of core crates for tests; property tests use
+    the Seed generator (tests.md methods). rand and getrandom bans in enforcement-lints.md §5 and ARCH-LINT-021 stay unchanged, and TEST-ARCH-112 covers them.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-115
+  documents:
+  - architecture/enforcement-lints.md
+  - architecture/crate-graph.md
+  description: enforcement-lints section 5 deny.toml wrappers disagree with crate-graph section 4. eframe is allowed in eidovra-ui by section 4, but its wrappers list only eidovra-app-native and eidovra-app-web,
+    so cargo deny rejects eidovra-ui. wgpu is allowed only in eidovra-gpu by section 4, but its wrappers also list eidovra-app-native and eidovra-app-web. getrandom and tokio are named with wrappers although
+    section 4 has no row for them (and any unlisted crate is forbidden). The brief requires cargo-deny bans per crate class, but deny.toml is per crate only and has no per-class rule.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Generate deny.toml from crate-graph section 4 so that the wrappers equal the section 4 allowed classes, add the eframe wrapper for eidovra-ui, remove wrappers for crates without
+    a section 4 row, and add per-class rules (core, boundary, tool) as the brief requires. Confirm r1: enforcement-lints.md section 5 still gives tokio a wrapper list [rmcp], but crate-graph section 4 has
+    no tokio row, so its wrapper list must be empty or a section 4 row must be added by ADR. [R3: Still not resolved: enforcement-lints.md §5 deny.toml wrapper lists do not equal crate-graph §4 as the resolution
+    claims. (1) egui-wgpu has wrappers [eframe] only, but crate-graph §4 allows egui-wgpu in eidovra-ui and eidovra-app-native and eidovra-app-web, so cargo deny would reject a permitted direct dependency.
+    (2) miniz_oxide wrappers name png and gif, which §4 does not route (§4 says core eidovra-export only, and the per-class paragraph lists only eframe, winit, egui-wgpu, web-sys, js-sys and tokio under
+    rmcp as third-party routes). Fix: egui-wgpu wrappers to [eframe, eidovra-ui, eidovra-app-native, eidovra-app-web]; miniz_oxide wrappers to [eidovra-export] plus only the third-party routes §4 names,
+    or record the png route in §4 by ADR.] [R4: Reopened. AC-ARCH-003.2 (crate-graph 7) still says the wrappers of the forbidden crates name only boundary crates and eidovra-archlint or nothing, but deny.toml
+    now names proptest as the wrapper of rand, rand as the wrapper of rand_core, and rand_core as a wrapper of getrandom (ADR-0143). REQ-ARCH-003 does not reflect these routes, so the spec contradicts itself.
+    ADR-0143 also cites crate-graph 4.1, which does not exist (the forbidden list is enforcement-lints 4.1). The egui-wgpu and miniz_oxide wrapper fixes and the per-class paragraph are confirmed.] [R5:
+    Reopened. The egui-wgpu and miniz_oxide wrappers, the eframe wrapper of eidovra-ui, the removed wrappers and the per-class paragraph are confirmed. Still missing: deny.toml names wgpu as the wrapper
+    of naga (enforcement-lints 5, the naga row), but no crate-graph 4 row or route names wgpu as a route to naga. The crate-graph 4 paragraph says its route list is "exactly" the non-member wrappers of
+    deny.toml, and enforcement-lints 5 per-class text does not list it either. Add the wgpu to naga route (or the wgpu sub-crates that depend on naga directly) to crate-graph 4 and to the per-class paragraph
+    by ADR, or remove it. The same paragraph also omits the wasm-bindgen-test route to wasm-bindgen, which enforcement-lints 5 names; that list must include it so the exact claim holds.] [R6: Reopened.
+    Confirmed: the wgpu to naga route and the wasm-bindgen-test route are now in the crate-graph 4 route table and the enforcement-lints 5 per-class paragraph, and the egui-wgpu, miniz_oxide, eframe-wrapper
+    and per-class fixes hold. Still missing: deny.toml lists eframe as a wrapper of egui-wgpu (the egui-wgpu row of enforcement-lints 5), but the crate-graph 4 route table has no eframe to egui-wgpu row,
+    so the claim that the route table is exactly the third-party wrapper entries is false, and REQ-ARCH-003 (deny.toml permits only the routes listed after the 4 table) is contradicted. Add an eframe to
+    egui-wgpu row to the route table and the per-class paragraph by ADR (ADR-0143 point 4), or remove eframe from that wrapper list and re-check cargo deny. Minor: the per-class paragraph omits the egui_dock
+    to egui route that the table lists; add it to that enumeration.]'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'crate-graph.md section 4 route table: the eframe row now includes egui-wgpu; enforcement-lints.md section 5 per-class paragraph names eframe as a route to egui-wgpu, egui-wgpu as
+    a route to wgpu and egui, and the egui_dock to egui route. Recorded as ADR-0020 item 5 (extends ADR-0143 point 4). The route table now equals the third-party wrapper entries of deny.toml.'
+  resolved_by: fixer-r7-arch
+  reviewed_by: verify-r7-arch
+- id: DEF-ARCH-R1-116
+  documents:
+  - architecture/enforcement-lints.md
+  - decisions/ADR-0900.md
+  - platforms/requirements.md
+  - platforms/technology-baseline.md
+  - architecture/_interfaces.md
+  description: enforcement-lints.md section 2.3 fixes the canonical clippy.toml with msrv = '1.85'. ADR-0900 (accepted) pins Rust 1.100.1 and says the clippy msrv is 1.100.1. platforms/requirements.md and
+    technology-baseline.md both require clippy.toml msrv to be 1.100.1. Section 2.3 also says ARCH must update the text in the same change as any PLAT pin, which did not happen. AC-ARCH-110.2 requires each
+    of the 22 core clippy.toml files to be byte-identical to section 2.3, so the stack gate would enforce the wrong toolchain.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Change msrv in enforcement-lints.md section 2.3 to 1.100.1, and update the record of the canonical text. Confirm that ARCH-LINT-028 and AC-ARCH-110.2 check against the corrected text.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: enforcement-lints.md §2.3 canonical clippy.toml has msrv = "1.100.1" (ADR-0900). The text in §2 states that ARCH updates it in the same change as a PLAT pin. ARCH-LINT-028 and AC-ARCH-110.2
+    check against this corrected text (TEST-ARCH-113).
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-117
+  documents:
+  - architecture/commands.md
+  - architecture/effects-jobs.md
+  - architecture/diagnostics.md
+  - architecture/queries.md
+  description: 'commands.md section 1 defines Command::Job(JobCommand) and Command::Diag(DiagCommand), and queries.md defines QueryRequest::Diag(DiagQuery) and QueryResult::Diag(DiagQueryResult), QueryResult::Job(JobQueryResult)
+    and QueryResult::App(AppStatus). None of JobCommand, DiagCommand, DiagQuery, DiagQueryResult, JobQueryResult or AppStatus has a type: definition with a Rust block (AppStatus appears only as inline prose
+    in queries.md section 2). The variants cmd:job.cancel, cmd:job.progress, cmd:diag.record, cmd:diag.set_level and cmd:diag.clear therefore have no payload enum, so the JSON rules of commands.md section
+    2 and ARCH-LINT-018 cannot be implemented for the job and diag namespaces.'
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Add type: definitions with Rust blocks and owners for JobCommand, DiagCommand, DiagQuery, DiagQueryResult, JobQueryResult and AppStatus, with the variants and field names matching
+    the cmd: and qry: headings. Define the value type of each job and diag query result.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'Type definitions with owners and Rust blocks added: JobCommand (effects-jobs.md, type:JobCommand), DiagCommand, DiagQuery, DiagQueryResult (diagnostics.md), JobQuery, JobQueryResult
+    and AppStatus (queries.md §1 and §2). Variant names match the cmd: and qry: headings (ARCH-LINT-018 and ARCH-LINT-019).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-118
+  documents:
+  - architecture/queries.md
+  - architecture/commands.md
+  - frontend/application-shell/command-palette.md
+  - architecture/contracts.md
+  description: 'queries.md section 1 gives QueryRequest with variants App, Job, Diag, Project, Document and Asset and then the comment ''// ... one variant per remaining namespace of contracts section 9.1
+    that defines queries, added by its owner''. QueryResult is similarly incomplete. contracts.md section 9.2 gives ARCH the enums, and ARCH-LINT-019 checks the QueryRequest enum against the qry: registry,
+    so the enum must be complete in ARCH. The frontend uses qry:ui.palette_search (command-palette.md) and the MCP area uses qry:permission.* and agent queries, none of which has a variant.'
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Write the complete QueryRequest and QueryResult enums with one variant per namespace that defines queries in contracts section 9.1, using the mechanical mapping, and list every qry:
+    identifier that exists in the specification. Make ARCH-LINT-019 check that list.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'queries.md §1 gives complete QueryRequest and QueryResult enums with one variant per namespace that has qry: identifiers (66 namespaces, including ui for qry:ui.palette_search, permission
+    and agent), each mapping by the rule of commands.md §1.1. ARCH-LINT-019 checks equality with the registry (TEST-ARCH-054).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-119
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/commands.md
+  - architecture/incremental-computation.md
+  - persistence/_interfaces.md
+  - architecture/contracts.md
+  description: effects-jobs.md section 2 gives EffectOutput::Job(JobOutput) with an unbounded bytes field, and section 4 delivers it inside the cmd:effect.result command. commands.md section 9 and transition.md
+    section 10 cap envelope JSON at 4 MiB. The derived store budget is 1 GiB (incremental-computation section 4) and JOB_INPUT_INLINE_MAX is 64 MiB, and PER CI-PER-09 asks for a 16 MiB stored bound, so
+    a Done job can produce an output that the command cannot carry. No JOB_OUTPUT limit exists, and the JSON encoding of byte fields is not specified (commands.md section 2 J5 covers integers only). incremental-computation
+    section 2 also says outputs above the budget are never inserted.
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Define how job outputs above a stated limit travel: for example the output is written to Effect::Store and the EffectResult carries only its ContentHash, with the limit stated as
+    a named constant. Specify the JSON encoding of bytes fields, and resolve CI-PER-09 (4 MiB command limit versus 16 MiB stored bound).'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'ADR-0113: JOB_OUTPUT_INLINE_MAX is 1 MiB; a larger output is spilled to the blob store and the EffectResult carries only its ContentHash (effects-jobs.md §2 and §3.4 R2). JOB_INPUT_INLINE_MAX
+    is 64 MiB (ByHash above it). commands.md §2 rule J8 (new) gives lowercase hexadecimal for byte strings, so a 1 MiB output is 2 MiB of JSON inside the 4 MiB envelope limit. CI-PER-09 is answered by ADR-0113:
+    the 4 MiB limit applies to envelopes, and the 16 MiB bound is the blob store''s.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-120
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/incremental-computation.md
+  description: effects-jobs.md section 3.3 defines JobDef.start as fn(&JobInput) -> Result<JobState, JobError> and rule P1 says start and step are pure, depending only on their arguments. Section 3.1 says
+    a ByHash input is resolved by the runtime before the job starts, and also that a ByHash input missing from both stores 'is reported by the job's start as err:job.input_missing'. A pure start cannot
+    look up a store, so the two statements cannot both hold, and the function that performs the lookup is not specified.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Define the resolution as a boundary step that hands start a JobInput::Resolved(bytes) value or an error, make start take only that value, and state which component reports err:job.input_missing
+    and in which situation.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'effects-jobs.md §3.1 and §3.3: the adapter in eidovra-jobs resolves a ByHash input to bytes before start, which takes JobInput::Resolved bytes and no store (start(&[u8]) is pure).
+    err:job.input_missing is reported by that adapter before start (effects-jobs.md §6; TEST-ARCH-069).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-121
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/incremental-computation.md
+  description: effects-jobs.md section 3.4 says a Done output's ContentHash 'must equal the request's cache_key derivation or the result is rejected with err:effect.result_mismatch'. JobRequest.cache_key
+    is the hash of (kind, canonical input) (section 3.1 and incremental-computation section 1.1). JobOutput.content_hash is the hash of the output bytes (section 3.3). No derivation maps one to the other,
+    and incremental-computation section 2 stores the output under cache_key. As written the mismatch check cannot be implemented and the key under which the output is stored is ambiguous.
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'State one rule: the output is stored under cache_key, and the check compares the output''s own content hash with a field of the output or of the request that is defined in section
+    3.1. Give the exact expression and add a TEST for err:effect.result_mismatch.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: effects-jobs.md §3.4 R2 checks JobResult.content_hash against blake3::hash of the bytes; R3 inserts the derived entry under JobRequest.cache_key (incremental-computation.md §1.1).
+    The two hashes are no longer compared with each other. err:effect.result_mismatch is covered by TEST-ARCH-066.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-122
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/state-model.md
+  - architecture/domain-events.md
+  - architecture/incremental-computation.md
+  description: Job lifecycle and cancellation are inconsistent. (a) The table in effects-jobs section 3.4 says progress arrives as 'cmd:effect.result with Continue outcomes', but EffectOutput has no Continue
+    variant and section 4.3 routes progress through cmd:job.progress. (b) job.cancel (section 4) appends to cancelled_effects but does not remove the EffectId from effects_in_flight, so S3 and INV-ARCH-009
+    (in-flight set equals the effects whose result has not been applied) do not say whether the cancelled effect is still in flight; the spec does not say whether the worker sends a final result after CancelJob.
+    (c) cancelled_effects is bounded at 1024 (S2), so a late result for an evicted id returns err:effect.unknown_effect. (d) No handler is specified to insert the JobRecord when Effect::Job is issued, although
+    S4 says jobs keys are exactly the issued Effect::Job ids. (e) S4 says a JobRecord is never removed, while REQ-ARCH-012 and effects-jobs section 3.5 evict finished records.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Make the lifecycle one table of commands and results. Specify the in-flight removal on cancel, whether and how a final result is sent for a cancelled job, what the runner does with
+    err:effect.unknown_effect, which handler inserts the JobRecord, and reconcile S4 with the eviction rule. Add TESTs for each path.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'effects-jobs.md §3.4 has one lifecycle table L1 to L9: progress is cmd:job.progress (no Continue outcome on effect.result); job.cancel (L5) removes the id from effects_in_flight
+    and appends to cancelled_effects; a late result is ignored (L8); transition.md §2.3 step 2a inserts the JobRecord when Effect::Job is issued; an unknown id is err:effect.unknown_effect (L9). TEST-ARCH-061,
+    TEST-ARCH-062 and TEST-ARCH-067 cover the paths.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-123
+  documents:
+  - architecture/incremental-computation.md
+  - architecture/state-model.md
+  - architecture/seeds.md
+  - architecture/tests.md
+  - decisions/ADR-1055.md
+  - performance/budgets.md
+  description: 'incremental-computation section 8 says the store ''is pure data and identical across targets'' and, in the same section, that ''Budgets differ (section 4 table)'': 1 GiB native and 256 MiB
+    browser. DerivedStore.policy is a field of AppState (state-model section 3), and eviction changes which entries remain and total_bytes. AC-ARCH-046.1 requires identical canonical hashes of the output
+    state on native and wasm32, and INV-ARCH-003 requires canonical encoding of AppState to be deterministic. A platform-specific budget therefore makes identical inputs produce different AppState values
+    on different platforms.'
+  severity: high
+  subsystem: ARCH
+  required_resolution: 'Choose one: use the same max_bytes on every platform in the state, and move the platform choice to the boundary configuration, or exclude the derived layer from the cross-platform
+    hash and state that rule in AC-ARCH-046.1. Make section 8 say one thing.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'ADR-0117: max_bytes is an input of the state, set by the boundary profile at runtime creation from eidovra-base::budgets (native 1 GiB, browser 256 MiB). The core does not choose
+    by target. incremental-computation.md §8 says one thing: identical states and policies give identical results on every target. AC-ARCH-046.1 holds.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-124
+  documents:
+  - architecture/state-model.md
+  - architecture/incremental-computation.md
+  - architecture/effects-jobs.md
+  description: state-model section 3 says the 'memo framework' of the derived store is specified in incremental-computation.md. That file specifies only store_insert, store_get, store_touch and evict. It
+    gives no function that takes a request (kind and input) and returns a cached value or the decision to issue Effect::Job, no key-construction signature, and no rule for entries referenced by pending
+    ByHash inputs, which eviction could remove (producing err:job.input_missing). EvictionPolicy holds only max_bytes, so the 'eviction policy interface for PERF' the brief asks for is not specified. The
+    brief asks for pure memoized derivations keyed by content hash, and that is not defined.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Define the memo API as pure functions with signatures (for example memo_lookup(store, kind, input) returning Hit or Miss with the job request), define pinning or the rule that prevents
+    eviction of in-use entries, and define the EvictionPolicy interface PERF may implement, with its inputs and outputs.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'incremental-computation.md §1.2: memo_key and memo_lookup(store, kind, input, requested_by) returning MemoDecision Hit or Miss(JobRequest). §2: store_insert returns InsertOutcome
+    (Inserted, AlreadyPresent, Refused). §4.1: pinned entries are those named by JobRecord.input_ref (new field, state-model.md §2), so eviction never removes an input of an active job. §4: EvictionPolicy
+    { max_bytes, strategy } with LeastRecentlyUsed. TEST-ARCH-091.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-125
+  documents:
+  - architecture/state-model.md
+  - architecture/effects-jobs.md
+  description: REQ-ARCH-012 bounds session collections but not last_command_per_actor (state-model S8, a map keyed by any validated ActorId, which callers choose), effects_in_flight (unbounded set of StoreRequest
+    and GpuRequest ids), or dirty_documents in qry:app.status (bounded by an undefined document count). Each grows with caller input, which is a memory hazard for the MCP server and breaks the bounded-state
+    model of REQ-ARCH-012.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Add named constants and rules for each: a bound and eviction or rejection rule for last_command_per_actor, a bound for effects_in_flight with its error code, and a bound on document
+    count per session.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: state-model.md §5 adds ACTORS_MAX 1024 (last_command_per_actor, err:app.actor_limit), EFFECTS_IN_FLIGHT_MAX 4096 (effects_in_flight, err:effect.in_flight_limit) and DOCUMENTS_PER_SESSION_MAX
+    256 (documents and dirty_documents). REQ-ARCH-012 table and AC-ARCH-012.3 cover them (TEST-ARCH-013).
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-126
+  documents:
+  - architecture/seeds.md
+  description: AC-ARCH-101.2 says draw_u64(Seed(0), i) for i in 0..16 equals the first 16 outputs of SplitMix64, 'where output k is the finalizer applied to state (k + 1) * 0x9E3779B97F4A7C15'. But seeds.md
+    section 1 defines draw_u64(seed, index) as the finalizer of seed + index * gamma, so draw_u64(Seed(0), 0) is the finalizer of 0, which is 0, whereas the first SplitMix64 output is the finalizer of gamma.
+    The criterion is false as written and TEST-ARCH-102 cannot pass. Under the defined function, the first draw of Seed(0) is always zero, which the spec does not mention.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Either change the criterion to draw_u64(seed, i) equal to the SplitMix64 output k = i - 1 for i of at least 1 and state the value at index 0 explicitly, or change draw_u64 to add
+    gamma before mixing so that it matches the published generator. State the consequence for seed 0 and correct TEST-ARCH-102.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'seeds.md AC-ARCH-101.2 rewritten: draw_u64(Seed(0), i) for i in 1..=16 equals SplitMix64 output i (1-based); index 0 returns 0, stated explicitly. TEST-ARCH-102 updated to match.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-127
+  documents:
+  - architecture/seeds.md
+  - architecture/contracts.md
+  - animation/drivers.md
+  description: contracts.md section 12 (binding) declares pub struct StreamKey(pub SmolStr). seeds.md declares pub struct StreamKey(SmolStr) with a private field, a constructor new(&str) -> Result, and
+    validation of 1 to 256 bytes. animation/drivers.md writes StreamKey(anim.noise) as a tuple constructor. Either the animation spec or the seeds spec fails to compile, and the contract and the ARCH document
+    disagree on visibility.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Keep validation, and make the contract text match: state in contracts section 12 that the field is private and StreamKey::new is the only constructor. Ask ANI to use StreamKey::new
+    in drivers.md, or add a note in seeds.md that the constructor is the only one.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: architecture/seeds.md §1 declares StreamKey with a private field and StreamKey::new as the only constructor (ADR-0112), matching contracts §12. The animation/drivers.md tuple constructor
+    is raised as DEF-ANI-R3-121.
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-128
+  documents:
+  - architecture/state-model.md
+  - architecture/transition.md
+  - architecture/commands.md
+  - architecture/_interfaces.md
+  - animation/_interfaces.md
+  - animation/time.md
+  description: state-model S7 and transition.md section 2.3 define armed_wake as the minimum of session.timers values only. animation/_interfaces.md CI-ANI-04 and animation/time.md sections 5.1 and 8 require
+    ARCH to take ANI's next_wake into the armed wake and to call ANI's on_tick(session, now) for every playing playback after app.tick. commands.md section 5 for app.tick lists only timer processing. As
+    specified, a playback's wake can never be armed and playback never advances on tick.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Add a generic wake-source mechanism to finalise (a list of owner-supplied next_wake values, folded into the minimum by name-ordered iteration) and a generic tick-subscriber hook in
+    app.tick, both pure. Update S7, transition.md section 2.3, commands.md app.tick and the CI-ANI-04 row.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'ADR-0116: WAKE_SOURCES and TICK_SUBSCRIBERS are static registries of function pointers (eidovra-core). transition.md §2.3 finalise step 1 folds the wake sources into armed_wake;
+    commands.md app.tick step 2 calls the tick subscribers. state-model.md S7 and S9 updated. TEST-ARCH-130 checks that the registry names are sorted and unique (REQ-ARCH-125).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-129
+  documents:
+  - architecture/runtime.md
+  - architecture/tests.md
+  - decisions/ADR-0106.md
+  - architecture/contracts.md
+  description: The effect-ordering and concurrency rules of runtime.md section 3 (rules 1 to 4, the ADR-0106 guarantee that only Job effects run concurrently, and that results re-enter in completion order)
+    have no REQ, AC or TEST. REQ-ARCH-075 is worded as 'a runner whose run never returns for a job effect still lets apply finish', which contradicts runtime.md section 2, where apply calls run synchronously
+    and returns only after it does. runtime.md section 4 says the quit flush finds Effect::Store 'already in the runner queue', but section 3 says synchronous effects complete inside run, so there is no
+    queue.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add REQ and AC rows for the ordering rules with TEST rows (for example a recording runner whose synchronous effects are observed in list order and whose job effects are started in
+    list order), reword AC-ARCH-075.1 to match apply and run, and correct the quit description.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: runtime.md §3 rules 1 to 4 have REQ-ARCH-076 (AC-ARCH-076.1 recording runner, AC-ARCH-076.2 executor fault) and AC-ARCH-077.1 (out-of-order completion). AC-ARCH-075.1 is reworded
+    to the run-returns-after-handoff semantics. The quit flush in runtime.md §4 is stated for the synchronous order. TEST-ARCH-068, TEST-ARCH-075 and TEST-ARCH-077.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-130
+  documents:
+  - architecture/runtime.md
+  - architecture/contracts.md
+  description: runtime.md section 3 rule 4 says a panic in an executor is 'caught by the executor's catch_unwind on native and rethrown on browser as a logged fault'. On wasm32-unknown-unknown panics abort
+    the module and cannot be caught, so catch_unwind is not available and 'rethrown' is undefined. contracts.md section 5 requires that effects never panic the application and that failures are EffectResults.
+    The browser failure path is therefore unspecified.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Specify the browser failure behaviour (for example the runner validates executor outputs and converts unexpected conditions to EffectFailure; a panic in the browser is an unrecoverable
+    fault that reloads the application state from the last saved revision). Mark the native catch_unwind as defence in depth only.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'runtime.md §3 rule 4: native catch_unwind is defence in depth only; on the browser the runner validates executor outputs and converts unexpected conditions to EffectFailure err:effect.executor_fault
+    (new row in effects-jobs.md §6). A browser panic is a defect that the browser harness reports as a logged fault. AC-ARCH-079.1 and TEST-ARCH-084 cover it.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-131
+  documents:
+  - architecture/runtime.md
+  - architecture/tests.md
+  description: REQ-ARCH-073 requires every host to deliver a wake no earlier than t minus 1 ms, but its only acceptance criterion (AC-ARCH-073.1, TEST-ARCH-074) covers the native host. runtime.md section
+    5 lists a resolution of 1 ms for the browser while the same table says the browser clamps timers to a minimum of 4 ms after nesting. The headless host has no criterion. The browser and headless requirements
+    are unverifiable as written.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add acceptance criteria for the browser and headless hosts with their measured tolerances (the 4 ms clamp as the bound for browser), and correct the resolution column of the table.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: runtime.md §5 resolution column corrected per host (native 1 ms delivery, browser 1 ms with the 4 ms nested clamp, headless 1 ms). AC-ARCH-073.1 keeps the native bound and states
+    the t minus 1 ms lower bound (TEST-ARCH-074). AC-ARCH-073.2 (browser, TEST-ARCH-078) and AC-ARCH-073.3 (headless, TEST-ARCH-079) have tolerances.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-132
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/state-model.md
+  - architecture/tests.md
+  - architecture/transition.md
+  - source-brief.md
+  description: 'Several error codes defined by ARCH have no acceptance criterion or test: err:effect.result_mismatch, err:effect.invalid_result, err:effect.unknown_effect, err:job.input_missing, err:job.step_failed,
+    err:job.table_full (for both the record limit and the 64-per-actor limit), err:job.invalid_progress, err:app.timer_key_invalid and err:seed.invalid_key. The brief (section 19) requires 100 percent unit-test
+    coverage of the functional core with branch coverage where practical, and no requirement in ARCH states that target or how it is measured.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Add a TEST per error code (with Verifies naming an AC) and an AC stating the coverage target for eidovra-core and the verification method (line and branch coverage measured by VER),
+    as the brief requires.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'tests.md: TEST-ARCH-066 (err:effect.result_mismatch), TEST-ARCH-069 (err:job.input_missing), TEST-ARCH-085 (err:effect.unknown_effect, err:effect.invalid_result), TEST-ARCH-086 (err:job.step_failed,
+    err:job.invalid_progress), TEST-ARCH-087 (err:job.table_full, record limit and 64 per actor), TEST-ARCH-088 (err:app.timer_key_invalid, err:seed.invalid_key). REQ-ARCH-124 with AC-ARCH-124.1 (each code
+    tested) and AC-ARCH-124.2 (100 percent line coverage of eidovra-core by VER, TEST-ARCH-089).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-133
+  documents:
+  - architecture/transition.md
+  - architecture/seeds.md
+  - architecture/effects-jobs.md
+  - architecture/tests.md
+  description: Several acceptance criteria cannot be checked as written. AC-ARCH-046.1 uses 'a corpus of 1000 recorded (state, envelope) pairs' without saying where the corpus comes from or how it is recorded.
+    AC-ARCH-063.2 uses 'the reference inputs of PERF' and PERF does not name them here. AC-ARCH-100.1 uses the values in eidovra-seed/tests/vectors.rs and 'a second implementation of the same algorithm',
+    neither of which is named. AC-ARCH-041.1 speaks of '8 combinations' in the criterion, '16 subsets' in its prose and '16 cases' in its test, which are inconsistent counts.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Name the corpus (its generator and seed, stored under a path), name the PERF reference workload identifiers, name the second implementation and the vector file contents, and correct
+    the arithmetic of AC-ARCH-041.1 (16 subsets of checks 1 to 4).
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'AC-ARCH-046.1 names its corpus (transition.md: Seed(0x4549_444F_5652_4101), StreamKey arch.transition.corpus, 1000 pairs). AC-ARCH-063.2 names performance/workloads.md and WL-GEN.
+    AC-ARCH-100.1 names crates/eidovra-seed/tests/vectors.rs (20 pairs) and the second implementation. AC-ARCH-041.1 counts 16 subsets of checks 1 to 4 in transition.md and TEST-ARCH-042.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-134
+  documents:
+  - architecture/enforcement-lints.md
+  - architecture/archlint.md
+  - source-brief.md
+  description: The lint lists are incomplete for their stated purpose. (a) The disallowed-types table has 26 entries and disallowed-methods 39 (65 in total), while AC-ARCH-111.1 says 66. (b) Atomics are
+    covered only for AtomicBool, AtomicU64 and AtomicUsize; AtomicI32, AtomicI64, AtomicU32, AtomicPtr and the other std atomic types are missing. (c) contracts section 10 rule 7 requires ties-to-even rounding,
+    but f64::round (ties away from zero) and float-to-integer 'as' casts are not listed. (d) The file-system list covers only fs::read, fs::write and fs::read_to_string, not File::open, create, remove or
+    metadata, and std::env::args is missing. (e) There is no clippy::todo, no clippy::let_underscore_must_use (so let _ = fallible() bypasses unused_must_use), and no cast_precision_loss although draw_unit_f64
+    converts u64 to f64. (f) ARCH-LINT-014 matches method calls only, so f64::sin(x) and the path form pass.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Correct the entry count, extend the lists with the missing entries and lints, add the rounding rule (f64::round and the float-to-integer casts with a named replacement), and extend
+    ARCH-LINT-014 to path calls. Update TEST-ARCH-111 and its fixture list to match.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'architecture/enforcement-lints.md §1.2: todo added as a deny lint, with the code-span note of rulings-r1 R7.10.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-135
+  documents:
+  - architecture/archlint.md
+  - architecture/transition.md
+  - architecture/enforcement-lints.md
+  - decisions/ADR-0105.md
+  description: Several archlint rules need type information that a syn-based checker does not have, and no resolution method is specified. ARCH-LINT-004, -005, -013, -026 apply to 'layer types' that span
+    crates (transitive closure through Id, DerivedValue and others). ARCH-LINT-012 applies to 'a value of type AppState'. ARCH-LINT-018 requires that the match in dispatch has no wildcard arm, which needs
+    the scrutinee type. ARCH-LINT-025 needs const resolution. ARCH-LINT-012 also flags assignments to session fields, yet transition.md section 2 step 4 assigns session fields inside eidovra-core, which
+    ARCH-LINT-012 does not permit. ARCH-LINT-016 misses assert!, debug_assert!, todo!, unwrap_err, expect_err and index expressions, and ARCH-LINT-010 names 'constructors', which is not a path. ADR-0105
+    says rules are syntax-level plus cargo-metadata, so these rules cannot be decided as written.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: For each rule, state the decidable syntactic approximation (for example the layer types are the explicit list in state-model sections 1 to 3, and the match check requires the scrutinee
+    to be a path named command) or state that the rule is enforced by the compiler instead. Permit the eidovra-core transition implementation to assign its own locals, and list the macros and index forms
+    ARCH-LINT-016 covers.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: archlint.md §2 defines layer types by a name-based closure of the listed roots; §3 states a decidable approximation per rule (004, 005, 011, 012, 013, 018, 019, 025, 026) and a scope
+    note on the syntactic forms; ARCH-LINT-012 allows the transition implementation to assign its own locals; ARCH-LINT-016 lists assert and debug_assert families, unwrap_err, expect_err and index expressions;
+    §1 makes an undecidable form exit 2, never 0.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-136
+  documents:
+  - architecture/archlint.md
+  - architecture/contracts.md
+  description: 'contracts.md section 2 rules 2 and 3 forbid domain functions from mutating values they did not construct, and rule 2 forbids &mut in domain APIs. ARCH-LINT-011 checks only pub, pub(crate)
+    functions and trait methods. A private function in eidovra-core may therefore take fn helper(state: &mut SessionState) and mutate a caller''s value, which the contract forbids, and the rule text ''a
+    local builder inside a private function is not affected'' does not exclude it.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Extend ARCH-LINT-011 to every fn in a core crate whose parameter is &mut of a layer type or a type reachable from AppState, with the local builder exemption restricted to values constructed
+    inside the function.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: archlint.md ARCH-LINT-011 covers every fn in a core crate of any visibility (including private and trait methods) with a &mut parameter of a layer type or a &mut self receiver; the
+    local-builder exemption applies only to values constructed inside that function.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-137
+  documents:
+  - architecture/archlint.md
+  - architecture/crate-graph.md
+  - architecture/tests.md
+  description: archlint.md section 4 places violating and passing fixtures under crates/eidovra-fixtures/fixtures/ARCH-LINT-0nn/, and rules ARCH-LINT-001, -017 and -020 need violating manifests. TEST-ARCH-122
+    and AC-ARCH-121.1 require eidovra-archlint --workspace . to exit 0 on the integrated tree. The spec does not say whether the scan excludes the fixtures directory, and the fixture manifests (for example
+    one adding rand to a core crate) would fail the workspace scan if it did not. AC-ARCH-001.1 requires exactly 39 workspace members, so fixture manifests cannot be members. Where the 'fixture workspace'
+    of rules 001 and 020 lives is not stated.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: State that the workspace scan excludes eidovra-fixtures/fixtures, that fixture manifests are never workspace members, and the directory in which the fixture workspaces for ARCH-LINT-001
+    and -020 are materialised by the self-test. Name the mechanism that makes the fixture for AC-ARCH-112.1 add rand without changing the real eidovra-core manifest.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: archlint.md §1 states that the workspace scan excludes crates/eidovra-fixtures/fixtures/ and that fixture manifests are never workspace members. §4 says --self-test materialises fixture
+    workspaces under target/archlint-fixtures/<rule>/ and that the AC-ARCH-112.1 fixture adds rand to a copy of the eidovra-core manifest, never the real one.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-138
+  documents:
+  - architecture/archlint.md
+  - architecture/enforcement-lints.md
+  - architecture/crate-graph.md
+  description: 'Dangling and inconsistent references in the lint text. ARCH-LINT-009 permits unsafe in boundary crates ''listed in enforcement-lints section 1.1 under the exception list'', but section 1.1
+    contains no exception list. AC-ARCH-004.1 excludes tests/ files only under #[cfg(test)], while archlint.md section 2 excludes every file under tests/. ARCH-LINT-003 forbids a build key in core manifests,
+    while crate-graph section 2.1 calls eidovra-macros a build dependency (see DEF-ARCH-R1-111).'
+  severity: low
+  subsystem: ARCH
+  required_resolution: Name the exception list (empty) in enforcement-lints section 1.1, make the tests/ exclusion identical in archlint.md and AC-ARCH-004.1, and align ARCH-LINT-003 with the macro dependency
+    decision.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'enforcement-lints.md §1.1 ARCH-LINT-009 row: the exception list is named and empty at creation. crate-graph.md AC-ARCH-004.1 and archlint.md §2 both exclude a core crate''s tests/
+    directory. ARCH-LINT-003 forbids build keys and build scripts; eidovra-macros is a normal proc-macro dependency (crate-graph.md §2.3), so the two rules agree.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-139
+  documents:
+  - architecture/tests.md
+  - architecture/commands.md
+  - architecture/state-model.md
+  description: AC-ARCH-013.1, AC-ARCH-020.1, AC-ARCH-036.1, AC-ARCH-110.1 and AC-ARCH-110.2 are not named in any TEST 'Verifies' field, so the requirement-to-test map is incomplete. INV-ARCH-001, INV-ARCH-002,
+    INV-ARCH-013 and INV-ARCH-014 are not verified by any TEST entry; they cite archlint rules, which are not TEST identifiers.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add TEST rows for the five ACs (for example a TEST that runs ARCH-LINT-012, -018, -008, -027 and -028 on the workspace) and an INV verification row for each invariant.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: tests.md verifies AC-ARCH-013.1 (TEST-ARCH-070), AC-ARCH-020.1 (TEST-ARCH-020), AC-ARCH-036.1 (TEST-ARCH-005), AC-ARCH-110.1 and AC-ARCH-110.2 (TEST-ARCH-113), and INV-ARCH-001 (TEST-ARCH-003),
+    INV-ARCH-002, INV-ARCH-013 and INV-ARCH-014 (TEST-ARCH-016). Every AC of ARCH except those newly added with their TEST rows is named in a Verifies field.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-140
+  documents:
+  - architecture/commands.md
+  - architecture/contracts.md
+  - decisions/ADR-0104.md
+  description: contracts.md section 16 gives CommandError.details the type ErrorDetails with the comment 'typed, per-code payload' and E1 requires a typed enum per subsystem. commands.md section 4 defines
+    ErrorDetails as OrdMap<SmolStr, DetailValue>, which is untyped, and gives no typed enum for ARCH's own codes. ADR-0104 says ErrorCode is a validated SmolStr, but commands.md defines ErrorCode(pub SmolStr),
+    a public field that lets any text be constructed, so the validation the ADR relies on can be bypassed.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Make ErrorCode a private field with a validated constructor returning Result, and state whether ErrorDetails is the serialized form of a typed per-code enum (and give that enum for
+    ARCH's codes) or the type itself. Update contracts section 16 by ADR if the former.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'commands.md §3: ErrorCode has a private field and a fallible constructor ErrorCode::new plus ErrorCode::known for the constants of ARCH. commands.md §4: ErrorDetails is the serialized
+    form of the per-code payload, with the typed per-code enum for ARCH''s codes (ADR-0115). CI-ARCH-03 records that contracts.md §16 needs the matching wording.'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-141
+  documents:
+  - architecture/domain-events.md
+  - architecture/archlint.md
+  - traceability/identifiers.md
+  description: 'domain-events.md section 1 (DomainEvent::Owned) and ARCH-LINT-022 require each owner''s events to be listed as evt:<ns>.<name> table rows, and AC-ARCH-082.1 checks them. traceability/identifiers.md
+    section 2.2 defines no evt: identifier form, so the validator does not register these identifiers, and no document has an evt: row.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Add the evt: identifier form to identifiers.md section 2.2 with its definition syntax (table-row definition with fields), and give the ARCH event list as the first evt: rows; name
+    the file in which owners list theirs.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'architecture/domain-events.md §1 (evt form cited from identifiers.md §2.2 and §3.2), §7.1 table of ARCH evt: rows (app.command_applied, app.timer_fired, job.changed, app.lagged,
+    app.receipt), §7.2 owner rows (evt:anim.event_fired in animation/time.md §9).'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-142
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/crate-graph.md
+  - architecture/runtime.md
+  description: effects-jobs.md section 3.3 says 'the registry maps each JobKind to a JobDef', and JobDef holds fn pointers owned by SYN, REN, PHY, EXP and DATA. The spec does not say which crate holds the
+    registry, who constructs it, or how the boundary job pool (eidovra-jobs) obtains it. eidovra-core cannot name the boundary pool, and the owner crates are not listed as dependencies of eidovra-jobs in
+    crate-graph section 3.2.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Name the registry crate (a core crate that depends on the five owner crates) and its constructor, state that the composition roots pass it to eidovra-jobs, and add the edges to crate-graph
+    section 3.2 for eidovra-jobs.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'effects-jobs.md §3.3 job_registry() -> JobRegistry is in eidovra-core (ADR-0113) and maps each JobKind to its JobDef. eidovra-core depends on every owner core crate (crate-graph.md
+    §3.1 row for eidovra-core). eidovra-jobs obtains the registry through eidovra-core (crate-graph.md §3.2 row: eidovra-runtime and eidovra-core).'
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-143
+  documents:
+  - architecture/runtime.md
+  - architecture/crate-graph.md
+  description: Inbox is 'a boundary FIFO (crossbeam-channel native, a VecDeque behind the single browser thread)' with no capacity, no backpressure rule and no overflow behaviour. MCP and automation clients
+    can submit commands at any rate, so the queue grows without bound, while the rest of the spec bounds every buffer (EVENT_QUEUE_MAX, TIMERS_MAX, JOB_RECORDS_MAX).
+  severity: low
+  subsystem: ARCH
+  required_resolution: Give the inbox a named capacity and an overflow rule (reject with a typed error returned through the reply channel of DEF-ARCH-R1-107, or block the submitter), and a TEST for it.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: runtime.md §1.1 gives the inbox a capacity INBOX_MAX 1024 with overflow Outcome::Rejected(err:app.inbox_full) with details limit (reply through ReplyTo, DEF-107). AC-ARCH-078.1 and
+    TEST-ARCH-083 cover the bound.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-144
+  documents:
+  - architecture/transition.md
+  - decisions/ADR-0003.md
+  - source-brief.md
+  description: ADR-0003 says transition 'must stay fast enough for interactive use', but ARCH gives no latency budget or measurement for transition, undo, dry run or query, although brief section 18 asks
+    for budgets and benchmarks. transition.md section 4.2 bounds the nested-command scan by '4096 * 4096 nodes', but the scan is a single pass over at most 4096 top-level commands since nesting is only
+    possible at the top level of a transaction, so the stated bound is unjustified.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Reference the PERF budget ids for transition and query latency (or define them here with a reference workload), and correct the scan bound to O(n) in the number of sub-commands with
+    its justification.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: transition.md §4.2 states the nested-command check is one pass over the sub-commands, O(n) with n at most TXN_COMMANDS_MAX (4096), since nesting is only possible at the top level.
+    New §4.3 refers to the PERF latency criteria AC-PERF-011.3, AC-PERF-012.1 and AC-PERF-013.1 in performance/budgets-interactive.md rather than restating them.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-145
+  documents:
+  - architecture/effects-jobs.md
+  - architecture/contracts.md
+  - architecture/archlint.md
+  description: JobId is an alias of EffectId, a struct of actor, command and index with a JSON object form only. contracts.md section 6.1 requires every id to have a text form (prefix and Crockford base32),
+    and the CLI commands in effects-jobs section 4 (eidovra job cancel <id>, eidovra job get <id>) and the UI panel need a text form to address a job. No text form is defined.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Define the text form of JobId (for example a canonical string of actor, decimal command and index, or a prefixed id from DATA's prefix table) and its parser, and state its round trip
+    in the CLI and MCP tools.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: effects-jobs.md §3.2 gives JobId the text form job_<26 Crockford base32 characters> with a parser; the CLI and MCP tools in effects-jobs.md §4 address jobs by that form.
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-146
+  documents:
+  - architecture/commands.md
+  - architecture/state-model.md
+  - architecture/diagnostics.md
+  - architecture/effects-jobs.md
+  - architecture/incremental-computation.md
+  - architecture/queries.md
+  description: Editorial and algorithmic slips. (a) commands.md section 5, app.quit step 3 returns Ok with Emit(CommandApplied), but transition.md step 6 already appends CommandApplied, so the event would
+    be emitted twice. (b) app.tick step 2 uses now', which step 1 never defines (it defines last_tick'). (c) state-model section 4 says every AppState is serializable 'except SessionState::jobs details
+    ... those are serializable too', which contradicts itself. (d) The 'UI:' surfaces of cmd:effect.result, cmd:app.timer_clear and cmd:diag.record give no reason (identifiers.md section 4 requires one),
+    and cmd:diag.record names ui:panel.log, which is a query surface. (e) describe_effects truncation to 200 bytes does not say whether the suffix counts toward 200. (f) DerivedEntry is described as 'self-describing'
+    (INV-ARCH-004) but stores no request. (g) The EffectId index for a transaction of up to 4096 commands is a u32 with no overflow rule. (h) The 'head' precondition check exposes expected as text in transition
+    section 7 but as ContentHash or RevisionId in section 3.
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Correct each item in place: remove the duplicate emission, define now'' as max(now, last_tick), correct the serialization sentence, add reasons to the UI surfaces, state the truncation
+    rule precisely, remove the self-describing claim or add the request, and make the detail types agree.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: commands.md app.quit returns Ok with no second CommandApplied (transition.md step 6 emits it). app.tick defines now' as max(now, last_tick). state-model.md §4 serialization sentence
+    corrected. The UI surfaces of cmd:effect.result, cmd:app.timer_clear and cmd:diag.record carry reasons (cmd:diag.record has none, as its surface is diagnostics only). describe_effects truncation counts
+    the 3-byte suffix (effects-jobs.md §1.2). The DerivedEntry self-describing claim is removed (incremental-computation.md §1, INV-ARCH-004). EffectId indexes use u32::try_from (effects-jobs.md §2).
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-ARCH-R1-147
+  documents:
+  - architecture/crate-graph.md
+  - architecture/incremental-computation.md
+  - architecture/effects-jobs.md
+  - decisions/ADR-1055.md
+  - decisions/ADR-1054.md
+  description: 'ARCH states its numeric limits by reference only: JOB_STEP_BUDGET_UNITS (''owner-listed constant'', effects-jobs section 3.3), DERIVED_BUDGET_NATIVE and DERIVED_BUDGET_BROWSER (''PERF-owned
+    constant'', incremental-computation section 4), and JOB_BYTE_BUDGET_* which appears in ADR-1055 but nowhere in ARCH. contracts.md section 17 rule 5 requires each constant to be stated. ADR-1055 says
+    these constants live in eidovra-base::budgets, but the eidovra-base responsibility in crate-graph section 2.1 does not include a budgets module.'
+  severity: low
+  subsystem: ARCH
+  required_resolution: State each ARCH-relevant constant with its value and the ADR or PERF file that sets it, add JOB_BYTE_BUDGET_* to the job section, and add the budgets module to the eidovra-base row
+    of crate-graph section 2.1.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: effects-jobs.md §3.3 states JOB_STEP_BUDGET_UNITS = 2^20 (ADR-1054). effects-jobs.md §6 table states JOB_RECORDS_MAX 4096, JOB_INPUT_INLINE_MAX 64 MiB, JOB_OUTPUT_INLINE_MAX 1 MiB,
+    JOB_WORKERS_MAX and JOB_BYTE_BUDGET_NATIVE (1 GiB) and JOB_BYTE_BUDGET_BROWSER (256 MiB) (ADR-1055). incremental-computation.md §4.2 states DERIVED_BUDGET_NATIVE and DERIVED_BUDGET_BROWSER. crate-graph.md
+    §2.1 eidovra-base row names the budgets module (ADR-1055).
+  resolved_by: fix-r1-arch
+  reviewed_by: confirm-r1-arch
+- id: DEF-UI-R1-101
+  documents:
+  - architecture/queries.md
+  - architecture/_interfaces.md
+  description: 'specval.py --check --area ARCH reports ERROR architecture/queries.md:95 and architecture/_interfaces.md:23: reference to undefined ui:statusbar.app. The surface is named by qry:app.status
+    as its UI status-bar surface, and no UI document defines it. A specification that does not pass specval --check is not complete (identifiers.md, section 1 introduction).'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Define ui:statusbar.app in the UI area (frontend/ with the ui: table-row or heading form), or change the ARCH surface to a UI element that exists, and rerun specval --check --area
+    ARCH until it reports no errors.'
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: ui:statusbar.app is defined by its table row in application-shell/panel-registry.md section 3 (application state summary from qry:app.status). specval --check --area ARCH reports
+    0 errors, so the references in architecture/queries.md and architecture/_interfaces.md resolve.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-REN-R1-101
+  documents:
+  - architecture/_interfaces.md
+  - architecture/effects-jobs.md
+  description: 'specval.py --check --area ARCH reports ERROR architecture/_interfaces.md:19: reference to undefined type:GpuOutput. ARCH''s EffectOutput::Gpu(GpuOutput) (effects-jobs.md section 2.1) and
+    the consumes row for REN depend on it, and REN''s documents do not define it. The type is required for the Effect::Gpu result to compile.'
+  severity: medium
+  subsystem: REN
+  required_resolution: Define type:GpuOutput with a Rust block and its owner REN in the rendering area (GpuRequest's output), or change the ARCH reference to the REN identifier that defines it, and rerun
+    specval --check --area ARCH until it reports no errors.
+  raised_by: review-r1-arch
+  status: resolved
+  resolution_evidence: 'rendering/gpu-architecture.md sections 4 and 9: GpuOutput (renamed from GpuResult, rulings-r1 R1.1 placement in a core crate, Effect::Gpu and EffectOutput::Gpu name it), PassTimings,
+    GpuLimits and their placement lines. rendering/index.md and rendering/gpu-capabilities.md updated to the new name; _interfaces.md Provides lists the types. The contracts section 9.2 listing and the
+    CanonicalRender job kind are requested from ARCH (DEF-ARCH-R2-311).'
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren

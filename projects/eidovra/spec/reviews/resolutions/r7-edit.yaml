@@ -1,0 +1,310 @@
+- id: DEF-EDIT-R7-300
+  documents: [editor/non-destructive/reconciliation.md, editor/non-destructive/precedence.md]
+  description: >-
+    Circular definition of the reconciliation input. reconciliation.md section 1 defines ReconcileInput::effective as "precedence.md §3, for every asset of the document", and says edit_reconcile builds "effective assets of the changed assets (from the derived store, keyed by instance output hash)". Section 2 resolves every anchor "in the new effective tree". precedence.md §3.1 states: "Precondition of both functions (DEF-EDIT-R1-016): they are evaluated only on the post-reconciliation state (reconciliation.md §1). An Active entry whose anchor does not resolve in that state ... returns Err(EditError::OverrideAnchorUnresolved)". Reconciliation exists to find the entries whose anchors do not resolve, so it runs on a state where effective_asset returns Err for exactly the assets it must reconcile (a removed knee, a moved part). precedence.md §8 then says "effective_asset is never reached with such an Active entry", which presupposes that reconciliation runs without it. The effective tree that reconciliation reads, and the EffectiveHash used by the changed-input test of reconciliation.md §1 item 1, are therefore undefined. The SCN-01 failure branch (worked-example.md §6) and AC-EDIT-013.6 cannot be built as written.
+  severity: critical
+  subsystem: EDIT
+  required_resolution: >-
+    Name the tree that reconciliation resolves against, with its signature and inputs. The candidate tree is the tier-0 tree with shadowing, which every anchor rule of reconciliation.md §2 needs, or a composition that reports unresolved entries as data rather than as an error. State which hash the changed-input test uses when an entry is unresolved. Restate the precondition of precedence.md §3.1 so that it applies only to the composition after reconciliation, and add an acceptance criterion for reconciliation of a document that holds an unresolved Active entry.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    Changed precedence.md section 3.1: new type:BaseTree and fn base_tree (step 1 of the composition alone, no entry read), and the precondition of effective_asset and effective_asset_with_forced is restated to apply to the composition after reconciliation only. reconciliation.md: ReconcileInput::effective replaced by base (BaseTree per asset) and unavailable; section 2 resolves every anchor against the BaseTree of the host and states the hosts that are absent; section 3 index and section 7 preview read the base tree. model.md section 9.1: BaseHash and reconcile_key, the hash of the changed-input test, defined when entries are unresolved. New AC-EDIT-013.8 (requirements-lifecycle.md) with TEST-EDIT-061; worked-example.md section 6 cites it. Decision in ADR-0518.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-301
+  documents: [editor/non-destructive/model.md, editor/non-destructive/overrides-commands.md, editor/non-destructive/reconciliation.md, editor/non-destructive/requirements-model.md]
+  description: >-
+    The host of a layer is checked by kind only, not by identity. model.md §6.2 is a table of payload, space and OverrideHost kind, and INV-EDIT-001 says each entry is "compatible with the host (model.md §6.2)". Nothing requires an entry's anchor to belong to the layer's own host instance. cmd:override.entry_add (overrides-commands.md §2, algorithm step 1) says "Compute EffectiveAsset for the anchor's asset", but Object and Surface anchors carry only a node id, and no rule says which asset that is. cmd:override.pixel_paint gates only "The binding must be in the document (else target_not_found)", so a pixel entry for binding B2 can be written into a layer hosted by Binding(B1), and a Pixel entry can be written into an Asset-hosted layer. A World anchor on a SceneObject-hosted layer has the same gap. reconciliation.md §3 assumes the opposite ("over the host asset of the entry's layer only"), and no error covers a mismatch: err:override.anchor_incompatible is defined as "payload, space and host pairing not in model.md §6.2", which is kind-only.
+  severity: high
+  subsystem: EDIT
+  required_resolution: >-
+    Add a host-identity rule to model.md §6.2 and INV-EDIT-001: an Asset host requires the anchor node or part to belong to that asset, a Binding host requires the pixel binding to equal the host, and a SceneObject host requires the placement to equal the host. State how the asset of an Object or Surface anchor is found. Add the gate to entry_add, entry_set and pixel_paint with a named error code and its details, and add an acceptance criterion that every mismatch is refused without change.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    model.md section 6.2: new host identity table (Asset host: node is a key of the base tree of the host, which is how the asset of an Object or Surface anchor is found, and a Bone anchor names the host; Binding host: the Pixel anchor and the pixel_paint binding equal the host; SceneObject host: the World anchor equals the host); new code err:override.host_mismatch (errors.md section 2, EditError::OverrideHostMismatch, details layer and host); overrides-commands.md: entry_add, entry_set and pixel_paint gates and Errors lines; INV-EDIT-001 in requirements-model.md restated. New AC-EDIT-001.5 with TEST-EDIT-060. Decision in ADR-0519.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-302
+  documents: [editor/non-destructive/precedence.md, editor/non-destructive/_interfaces.md, editor/non-destructive/reconciliation.md, editor/non-destructive/requirements-behaviour.md, data-model/commands-asset.md, data-model/commands-node.md, rendering/commands.md, environments/commands-scene.md]
+  description: >-
+    EDIT and DATA disagree on what deleting an asset or a node does to overrides. EDIT says deletion produces conflicts: precedence.md §7.2, row "Node deletion or reparent (DATA)", gives "Reconciliation of entries on that node (AnchorRemoved or unchanged)". _interfaces.md row DATA-1 says asset.delete "refuses with err:override.host_in_use" while a layer hosts the asset. DATA cascades silently instead. data-model/commands-asset.md (cmd:asset.delete, step 3) removes "every RenderBinding whose asset is the deleted asset (R13); every Conflict whose target node is in the asset (R19); every override-layer entry naming a node of the asset (R20)", and its Errors list only err:asset.in_use, with no err:override.host_in_use. data-model/commands-node.md step 4 removes "every override-layer entry naming a subtree node (R20)". cmd:render.binding_delete (rendering/commands.md) lists only err:render.not_found, err:document.not_found and err:document.not_open, and cmd:scene.object_delete (environments/commands-scene.md) has no override check. A binding or scene object that hosts a layer can therefore be removed, and reconciliation.md §8 states "Layer host asset absent | Cannot occur through commands", which is false. INV-EDIT-001 (a layer whose host is absent is invalid) is reachable through commands, and REQ-EDIT-013 ("Nothing is discarded silently") is contradicted by the R19 and R20 cascades.
+  severity: high
+  subsystem: EDIT
+  required_resolution: >-
+    Decide one rule and have each owner state it. Either deletion of a host, or of a node that an entry anchors to, is refused with a named EDIT code while layers or entries depend on it, or the deletion parks the affected entries and keeps the layer. Apply the rule to asset.delete, node.delete, render.binding_delete and scene.object_delete. Amend the R19 and R20 cascade text in DATA and the error lists of REN and ENV to match, correct reconciliation.md §8, and add an EDIT acceptance criterion for each deletion path.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    Rule chosen: deletion never removes a layer, an entry or a conflict; reconciliation parks the entries, and a layer whose host is deleted is a valid orphan (ADR-0519, superseding ADR-0514 section 4; err:override.host_in_use withdrawn in errors.md; INV-EDIT-001 restated). reconciliation.md section 2 and the edge case table of section 8 corrected (the claim that a missing host cannot occur is removed); precedence.md section 7.2 rows for node and host deletion; _interfaces.md row DATA-1 replaced; AC-EDIT-013.9 with TEST-EDIT-065 covers asset.delete, node.delete, render.binding_delete and scene.object_delete. REN and ENV need no error change under this rule. DATA cascades R19 and R20 and the DATA command texts are raised as DEF-DATA-R7-870.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-303
+  documents: [editor/non-destructive/worked-example.md, editor/non-destructive/reconciliation.md, editor/non-destructive/requirements-behaviour.md, synthesis/commands.md, architecture/contracts.md]
+  description: >-
+    The reference scenario and AC-EDIT-012.2 assume that a generator change reconciles in the same transition that changes the instance, and no command can do that. worked-example.md §3 says that cmd:generator.instance_set_params with DryRun returns "Reconciled { changed: true, conflicts_opened: 0, conflicts_closed: 0 }" and that "The effective hash the run would produce is H2". synthesis/commands.md gives the effects of cmd:generator.instance_set_params as "one GeneratorEval job for the instance's new run key", and architecture/contracts.md §4 says DryRun "the runtime executes none of them". The output needed for H2 does not exist in the state of a dry run, and reconciliation.md §1 says that an asset whose generator output is absent "is not reconciled by this step". worked-example.md §4 attributes the reconciliation table to the instance_set_params transition. EDIT never names the transition that stores the output (the EffectResult of the GeneratorEval job), so the trigger for reconciling regenerated anatomy is not stated, and AC-EDIT-012.2 (dry run equals execute for every command that triggers reconciliation) cannot hold for these commands.
+  severity: high
+  subsystem: EDIT
+  required_resolution: >-
+    State in reconciliation.md §1 that reconciliation of a regenerated instance runs in the transition that stores its output (the EffectResult of the GeneratorEval job), not in the instance command. Define what a DryRun of a SYN command returns for EDIT, either no reconciled preview or a preview that does not need the job. Correct worked-example.md §3 and §4 and the scope of AC-EDIT-012.2 to match, and add an acceptance criterion for the job-completion trigger.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    reconciliation.md section 1 items 2 and 4: reconciliation of a regenerated instance runs in the cmd:effect.result transition that stores the GeneratorEval output, not in cmd:generator.instance_set_params or instance_set_seed; while the output is absent the asset is listed in ReconcileInput::unavailable and its layers are left unchanged; a DryRun of a SYN command returns the job effect and no EDIT preview. worked-example.md sections 3, 4 and 6 corrected. AC-EDIT-012.2 and REQ-EDIT-012 narrowed to commands whose inputs are in state; new AC-EDIT-012.3 with TEST-EDIT-062 for the job-completion trigger. Decision in ADR-0518.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-304
+  documents: [editor/non-destructive/reconciliation.md, editor/non-destructive/overrides-commands.md, data-model/identity.md]
+  description: >-
+    The allocation calls do not match the DATA allocator. reconciliation.md §4 writes "id := alloc_authored::<Conflict>(counters, replica)" with counters of type &OrdMap<ReplicaId, u64>, and reconciliation.md §1 declares reconcile_document "Infallible (DEF-EDIT-R1-017)". overrides-commands.md step 3 writes alloc_authored::<OverrideLayer>(envelope.replica) with no state argument. data-model/identity.md §4.1 defines pub fn alloc_authored<T: IdKind>(state: &ProjectState, replica: ReplicaId) -> Result<(Id<T>, ProjectState), ModelError>, which returns err:validate.id_exhausted when the counter is u64::MAX. The EDIT functions cannot call the DATA allocator as written, and the spec does not say what reconciliation does when a conflict id cannot be allocated, because the function returns no error.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    Use DATA's signature, or state the adapter that supplies the ProjectState counters. Decide how reconciliation reports id exhaustion, for example as a refusal of the transition with err:validate.id_exhausted through edit.reconcile, and update the infallibility statement and ReconcileOutcome to match.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    reconciliation.md section 1: reconcile_document takes the DATA ProjectState and returns Result<ReconcileOutcome, ModelError>; section 4 allocates with alloc_authored::<Conflict>(project, replica)? as identity.md section 4.1 defines it; edit_reconcile refuses with err:validate.id_exhausted and leaves the input state unchanged. overrides-commands.md layer_create step 3 uses the DATA signature. errors.md lists the code for edit.reconcile. New AC-EDIT-012.4 with TEST-EDIT-063. The remaining cross-owner point is raised as DEF-ARCH-R7-870.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-305
+  documents: [editor/non-destructive/bake.md, editor/non-destructive/errors.md, decisions/ADR-0515.md, editor/non-destructive/requirements-behaviour.md]
+  description: >-
+    The unsupported-payload rule of bake.layer contradicts itself. bake.md §8 says err:bake.unsupported_payload is raised when "the layer has a Surface, Pixel or Transform entry". bake.md §4 (Errors), errors.md §2 and ADR-0515 refuse only Surface and Pixel entries and Transform entries whose anchor is BoneLocal or World. Object-anchored Transform entries are baked by bake.layer (bake.md §4 steps 4 and 4.1, and AC-EDIT-020.6). The UI surface of bake.layer in bake.md §4 is enabled only when the layer "contains only geometry entries", which would hide the Object transform bake that AC-EDIT-020.6 requires.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    Make the bake.md §8 row match bake.md §4 (Surface, Pixel, and Transform entries anchored to BoneLocal or World). Change the UI enablement rule in bake.md §4 to the same predicate, so that the error table, the UI rule, AC-EDIT-020.2 and AC-EDIT-020.6 agree.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    bake.md section 8 row err:bake.unsupported_payload now reads Surface or Pixel entry, or Transform entry anchored to BoneLocal or World; the Errors line of bake.layer states which payloads are supported; the UI rule of bake.layer is enabled exactly when qry:bake.plan for the layer has no refusal (Geometry and Object-anchored Transform entries only, no parked entry, no conflict other than SurfaceStretched, no shared node). New AC-EDIT-020.7 with TEST-EDIT-066; AC-EDIT-020.2 and AC-EDIT-020.6 are unchanged and now agree.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-306
+  documents: [editor/non-destructive/reconciliation.md, synthesis/generated-parts.md, editor/non-destructive/model.md]
+  description: >-
+    reconciliation.md §2.2 contradicts itself on when the part of a Surface anchor is removed. Its opening bullets say "PartRemoved arises only when a part key the anchor refers to is removed from the artifacts". Its mesh-bodied rule, in the same section, returns PartRemoved when "No row has raw == Some(r)", "even when the surface count is equal and anchor.part still exists", and AC-EDIT-013.7 requires the same result. The section also says that "SYN's identity invariance (synthesis/requirements-runtime.md AC-SYN-017.1) holds the identity, and so the PartId, of every kept part key under parameter and seed changes". synthesis/generated-parts.md section 1.5 says that the PartId of a Mesh body is stable only when the raw values at positions 0 to k are equal before and after, and that "The specification gives no wider claim for a Mesh body". AC-SYN-017.1 concerns part identity, not PartId rank. The claim in reconciliation.md §2.2 overstates SYN, and its PartRemoved bullet is wrong for Mesh bodies.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    Restate the PartRemoved rule so that it covers both causes: a removed part key, and for a Mesh body no row whose raw value equals the recorded raw value. Remove the statement that SYN's identity invariance fixes the PartId of a Mesh body. Limit the sentence "a regeneration that changes only extremity kinds ... produces an empty reconciliation list" to the cases in which the raw values are unchanged.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    reconciliation.md section 2.2 rewritten: PartRemoved has two causes (the part is gone from a node that still resolves, and for a Mesh body no row has the recorded raw value, even when the surface count is equal); the sentence that SYN identity invariance fixes the PartId of a Mesh body is removed and the limit of generated-parts.md section 1.5 is stated; the empty-list sentence is limited to anchors whose raw value or part position is unchanged; the Mesh-bodied rules read base[host].rows[node] and ignore record.raw for a stored or shadowed node. AC-EDIT-013.7 is unchanged and agrees.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-307
+  documents: [editor/non-destructive/precedence.md, editor/non-destructive/model.md, geometry/mesh3.md]
+  description: >-
+    precedence.md §3.4 bounds the cost of composition step 2 by "the vertex count per mesh (GEO MAX_VERTICES_PER_MESH)". No document under spec/ outside reviews/ defines that constant; a search finds the name only in precedence.md. architecture/contracts.md §17 rule 5 requires every numeric limit to be stated, and EDIT's limit table (model.md §6.1) does not name it.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    Have GEO define MAX_VERTICES_PER_MESH with its value and enforcement point in geometry/, and cite it from precedence.md §3.4. Alternatively, state the bound with its value in model.md §6.1.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    precedence.md section 3.4 now cites GEO MAX_MESH_VERTICES = 1,048,576 (geometry/mesh3.md, which defines it); model.md section 6.1 lists it as a cited GEO limit; _interfaces.md GEO row names it. GEO needs no change because the constant exists under that name.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-308
+  documents: [editor/non-destructive/bake.md, editor/non-destructive/errors.md, synthesis/commands.md]
+  description: >-
+    The unknown-instance error of cmd:bake.instance is not named. bake.md §3 lists "the SYN code for an unknown instance (_interfaces.md, Consumes SYN-2)" among its Errors. synthesis/commands.md defines err:generator.instance_not_found for the instance commands. errors.md §2 lists no unknown-instance code, and the cross-area need SYN-2 is not marked resolved in editor/non-destructive/_interfaces.md. An error that a command can return must be named (architecture/contracts.md §16 and identifiers.md §4).
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    Name err:generator.instance_not_found in bake.md §3 as an error of bake.instance, and add it to errors.md §2 with its details. Mark SYN-2 resolved in _interfaces.md and cite the SYN definition.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    bake.md section 3 names err:generator.instance_not_found (SYN, synthesis/commands.md) as an error of bake.instance and adds err:override.output_unavailable; errors.md section 2 lists it among the codes of other owners; _interfaces.md row SYN-2 marked resolved. New AC-EDIT-019.4 with TEST-EDIT-063.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-309
+  documents: [editor/non-destructive/bake.md, architecture/commands.md, architecture/transition.md, decisions/ADR-0106.md, editor/pixel-editor/_interfaces.md]
+  description: >-
+    The mechanism of bake.raster_detach is undefined. bake.md §6.2 writes "Cross-area flat transaction (ADR-0106 is not affected: it is one command)" and then runs the ASE layer-create and cel-write commands (ASE-3) and the REN flag write inside one cmd:bake.raster_detach. ADR-0106 concerns the order in which effects run, not transactions. architecture/commands.md forbids nested transactions ("Nested transactions are forbidden (ADR-0101)"), and transition.md §4.2 rejects nesting. No ARCH rule says that one command handler may apply other owners' commands inside its transition. bake.md does not say whether the bake calls ASE's pure command functions directly, which validations and undo entries apply to each sub-step, which ASE error codes the bake can return, or how the ids allocated by ASE reach the DetachedFrame receipt.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    Cite the rule that actually applies. State the mechanism: either ASE exports pure functions that EDIT's transition calls, with the ASE error codes listed in bake.md §6, or the detach is a transaction that ARCH defines. Record the decision in an ADR and list every error code bake.raster_detach can return.
+  raised_by: final-r7-edit
+  status: open
+  resolution_evidence: >-
+    New ADR-0520: bake.raster_detach is one command with one undo step and calls two pure ASE functions (sprite_add_raster_layer, sprite_write_cel), not commands, because handlers never call other handlers (ARCH transition.md section 2.2) and nested transactions are forbidden (ADR-0101). bake.md section 6 Errors lists every code the detach can return (EDIT codes and the six ASE codes, returned unchanged) and section 6.2 states the mechanism and how the ids reach DetachedFrame; _interfaces.md row ASE-3 replaced. New AC-EDIT-021.5 with TEST-EDIT-063. ASE must define the functions: DEF-ASE-R7-870.
+  resolved_by: fixer-r7-edit
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r7-edit. The mechanism is now stated correctly (ADR-0520, bake.md section 6.2, one
+    command calling two pure ASE functions) and the ASE error codes are listed. The list of
+    cmd:bake.raster_detach in bake.md section 6 still omits err:validate.id_exhausted: the ASE functions
+    allocate ids with alloc_authored (ADR-0520, _interfaces.md ASE-3), and the post-transition step
+    edit.reconcile (reconciliation.md section 1, errors.md section 2) can return it. overrides-commands.md
+    carries a preamble for that code, but bake.md has none, so the Errors lines of bake.node, bake.instance,
+    bake.layer, bake.raster_detach and conflict.bake all omit it. Add it to the bake.md Errors lines or to a
+    bake.md preamble, and state the ASE mapping of an allocation failure.
+
+- id: DEF-EDIT-R7-310
+  documents: [editor/non-destructive/reconciliation.md, architecture/transition.md, architecture/contracts.md, synthesis/commands.md, data-model/commands-asset.md]
+  description: >-
+    The conflict-limit refusal is not listed by the commands that can trigger it. reconciliation.md §1 says: "A document whose outcome sets conflict_limit_exceeded refuses the transition with err:override.limit_exceeded (limit = conflicts)". transition.md §2.5 (Scope) registers edit.reconcile for "every successful top-level command". So commands of SYN, DATA, REN and ASE can return an EDIT code. architecture/contracts.md §16 requires "Every command definition lists the error codes it can return". None of those command definitions (for example cmd:generator.instance_set_params in synthesis/commands.md, or cmd:asset.delete in data-model/commands-asset.md) lists err:override.limit_exceeded.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Either restrict the refusal of edit.reconcile to EDIT commands, or require every owner whose command can trigger reconciliation to list err:override.limit_exceeded in its Errors. Record the choice in transition.md §2.5 and in each affected command definition.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    Choice: the refusal is removed rather than listed by every owner. MAX_CONFLICTS_PER_DOCUMENT withdrawn from model.md section 6.1, EditLimit::Conflicts and conflict_limit_exceeded removed (errors.md, reconciliation.md), conflicts are bounded by entries (INV-EDIT-006, MAX_ENTRIES_PER_DOCUMENT), and merge.md section 2 rule 8 refuses a merge above the entry and layer limits. AC-EDIT-023.3 restated; AC-EDIT-027.4 and TEST-EDIT-064 added; ADR-0518 records it. The only code left for the step is err:validate.id_exhausted, raised to ARCH as DEF-ARCH-R7-870.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-311
+  documents: [editor/non-destructive/model.md, editor/non-destructive/_interfaces.md, data-model/limits.md, geometry/tolerances.md]
+  description: >-
+    The unit-quaternion tolerance has three names. model.md §6.1 defines QUAT_NORM_TOLERANCE (1e-12) and cites "the GEO unit-quaternion tolerance (geometry/vectors-transform.md)", a file that names no constant. data-model/limits.md and editor/non-destructive/_interfaces.md (GEO row) name it ROTATION_TOLERANCE. geometry/tolerances.md names it GEO_EPS_UNIT. A second name for a GEO constant is a second representation, which architecture/contracts.md §17 rule 2 forbids.
+  severity: low
+  subsystem: GEO
+  required_resolution: >-
+    Replace QUAT_NORM_TOLERANCE in model.md §6.1 and §4 with GEO's named constant as geometry/tolerances.md defines it, and cite tolerances.md. Use the same name in _interfaces.md.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    model.md section 4 (TransformDelta) and section 6.1 now use GEO's GEO_EPS_UNIT as defined in geometry/tolerances.md and define no second name; _interfaces.md GEO row uses the same name. The second name ROTATION_TOLERANCE of data-model/limits.md is raised to DATA as DEF-DATA-R7-871.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-312
+  documents: [editor/non-destructive/overrides-commands.md, editor/non-destructive/conflicts-commands.md]
+  description: >-
+    Three query result types are used with no type definition, owner or Rust block: LayerSummary (overrides-commands.md §3, qry:override.layer_list), TraceLine (overrides-commands.md §3, qry:override.effective_trace) and ConflictSummary (conflicts-commands.md §3, qry:conflict.list). Their fields appear only inline in the query text. identifiers.md §4 requires a type definition with a fenced Rust block and an Owner line, and architecture/contracts.md §9.2 assigns EDIT's types to EDIT. The field lists are complete, so the defect is the missing definition, not a missing field.
+  severity: low
+  subsystem: EDIT
+  required_resolution: >-
+    Add type:LayerSummary, type:TraceLine and type:ConflictSummary definitions, each with a fenced Rust block and an Owner line, in model.md or the command files, and list them in the Provides table of _interfaces.md.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    New type:LayerSummary and type:TraceLine (overrides-commands.md section 1) and type:ConflictSummary (conflicts-commands.md section 1), each with a Rust block and an Owner line; the query text refers to them; _interfaces.md Provides lists them.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-313
+  documents: [editor/non-destructive/index.md, traceability/identifiers.md, editor/non-destructive/overrides-commands.md, editor/non-destructive/conflicts-commands.md, editor/non-destructive/bake.md]
+  description: >-
+    The Surfaces fields name UI surfaces in prose, for example "UI: the layers panel's 'new layer' action (UI owner)", and index.md §7 says "UI owns the ui: identifiers". identifiers.md §4 says that Surfaces "lists every way a human or program reaches the command", and names menu paths (ui:menu…) and panel controls (ui:…) as the form. No EDIT command names a ui: identifier, so the traceability from EDIT commands to UI controls cannot be checked.
+  severity: low
+  subsystem: UI
+  required_resolution: >-
+    For each UI surface in overrides-commands.md, conflicts-commands.md and bake.md, cite the ui: identifier from the UI registry, or record in _interfaces.md a cross-area need naming the UI row that must define it.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    Each Surfaces field now names an existing ui: identifier where the UI registry has one (ui:panel.document_hierarchy, ui:panel.generation_params, ui:panel.surface_inspector, ui:panel.render_bindings, ui:panel.viewport, ui:menu.generate.bake_instance) and refers to the new cross-area need UI-1 in _interfaces.md for the controls that have no identifier. UI is asked to define them: DEF-UI-R7-870.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-EDIT-R7-314
+  documents: [editor/non-destructive/errors.md, editor/non-destructive/bake.md, editor/non-destructive/conflicts-commands.md, editor/non-destructive/requirements-behaviour.md]
+  description: >-
+    Error lists omit codes that the spec says the commands return. errors.md §2 gives the "Raised by" column of err:override.pixel_mode_mismatch as pixel_paint only, but conflicts-commands.md (cmd:conflict.keep, step 1) says keep refuses with err:override.pixel_mode_mismatch. AC-EDIT-023.4 requires that "every bake.* command return err:override.output_unavailable" when the output is absent, but the Errors lines of cmd:bake.instance, cmd:bake.layer and cmd:bake.raster_detach in bake.md do not list that code. contracts.md §16 requires each command to list the codes it can return.
+  severity: low
+  subsystem: EDIT
+  required_resolution: >-
+    Add err:override.pixel_mode_mismatch to the Raised by column for conflict.keep, and add err:override.output_unavailable to the Errors lines of the three bake commands named above, or amend AC-EDIT-023.4 to name the bake commands that need the output.
+  raised_by: final-r7-edit
+  status: resolved
+  resolution_evidence: >-
+    errors.md: err:override.pixel_mode_mismatch is raised by pixel_paint and conflict.keep; err:override.output_unavailable is raised by entry_add, the two queries, bake.* and conflict.bake. Errors lines of bake.instance, bake.layer, bake.raster_detach and conflict.bake list err:override.output_unavailable; conflict.keep lists the two pixel codes. AC-EDIT-023.4 names conflict.bake as well.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-SCN-R3-879
+  status: resolved
+  resolution_evidence: >-
+    The EDIT side and the scenario now agree. reconciliation.md section 2.2 was rewritten: a regeneration that changes only extremity kinds keeps every part key, an anchor on a surface that the new extremity does not contain (the Paw toe surface named by entry 3 of step 14 of SCN-01, which the Hoof extremity lacks) is PartRemoved by the raw-value rule, and the expected list of a reconciliation scenario is computed from the first and second qry:generator.parts results. reference-scenarios/SCN-01-creature-synthesis.md step 16 removes that surface, step 17 keeps KEYS_17 equal to KEYS_9, and step 18 derives the expected list from steps 9 and 17, as the round 6 note states. AC-EDIT-013.7 and TEST-EDIT-020 cover the rule. The SCN files are not edited by EDIT.
+  resolved_by: fixer-r7-edit
+  reviewed_by: verify-r7-edit
+
+- id: DEF-DATA-R7-870
+  documents: [data-model/commands-asset.md, data-model/commands-node.md, data-model/references.md, data-model/validation.md, editor/non-destructive/_interfaces.md]
+  description: >-
+    DATA removes override entries and conflicts as a side effect of deletion, which EDIT no longer allows (ADR-0519). data-model/commands-asset.md cmd:asset.delete step 3 removes "every Conflict of the document one of whose anchors names a node of the asset ... (R19)" and "every override-layer entry naming a node of the asset (R20)", and its Undo and Errors text describe that cascade. data-model/commands-node.md cmd:node.delete step 4 removes every Conflict whose target node is in the subtree (R19) and every override-layer entry naming a subtree node (R20). data-model/references.md rows R19 and R20 say Cascade (removed). REQ-EDIT-013 and INV-EDIT-004 forbid discarding an entry or a conflict silently, and reconciliation parks the entries instead. Also, validate.document must accept an orphan layer (a layer whose host asset, render binding or scene object is absent), which ADR-0519 makes valid, and no code err:override.host_in_use exists any more (withdrawn in editor/non-destructive/errors.md).
+  severity: high
+  subsystem: DATA
+  required_resolution: >-
+    Remove the R19 and R20 cascades from cmd:asset.delete and cmd:node.delete and change rows R19 and R20 of references.md to a non-cascading rule owned by EDIT reconciliation (the entry and the conflict stay, and reconciliation parks the entry). Leave the R13 removal of render bindings in place and state that the override layer hosted by a removed binding stays as an orphan. Make validate.document and INV-DATA-015 accept an orphan override layer. Update the Undo text of cmd:asset.delete, add a DATA acceptance criterion that deleting an asset or a node leaves Document::overrides and Document::conflicts unchanged except for entry states written by reconciliation, and drop the reference to layers_hosting and err:override.host_in_use from _interfaces.md.
+  raised_by: fixer-r7-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R7-871
+  documents: [data-model/limits.md, data-model/validation.md, geometry/tolerances.md]
+  description: >-
+    data-model/limits.md names the unit-quaternion tolerance ROTATION_TOLERANCE (1e-12) and data-model/validation.md repeats the name, while geometry/tolerances.md names the same quantity GEO_EPS_UNIT (1e-12) and states that GEO defines every tolerance once. EDIT now uses GEO_EPS_UNIT (model.md section 6.1). A second name for a GEO constant is a second representation (contracts section 17 rule 2).
+  severity: low
+  subsystem: DATA
+  required_resolution: >-
+    Replace ROTATION_TOLERANCE in data-model/limits.md and data-model/validation.md by GEO_EPS_UNIT with a citation of geometry/tolerances.md, or state in limits.md that the DATA name is an alias that GEO defines.
+  raised_by: fixer-r7-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R7-870
+  documents: [editor/pixel-editor/structure/layers.md, editor/pixel-editor/structure/cels.md, editor/pixel-editor/_interfaces.md, editor/non-destructive/bake.md]
+  description: >-
+    cmd:bake.raster_detach (EDIT, ADR-0520) cannot run ASE commands, because handlers never call other top-level handlers (architecture/transition.md section 2.2) and nested transactions are forbidden (ADR-0101). It needs two pure state functions from ASE: sprite_add_raster_layer(project: &ProjectState, sprite: Id<Sprite>, name: LayerName) -> Result<(ProjectState, Id<Layer>), AseError>, which applies the checks of cmd:layer.create for a plain image layer placed above the stack, and sprite_write_cel(project, sprite, layer, frame, origin, pixels) -> Result<(ProjectState, Id<Cel>), AseError>, which applies the checks of cmd:cel.create and writes the pixels. ASE defines only the commands today. EDIT lists the codes it returns from them: err:sprite.not_found, err:layer.invalid_name, err:layer.limit_exceeded, err:cel.invalid_size, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded.
+  severity: medium
+  subsystem: ASE
+  required_resolution: >-
+    Define the two functions with the types above in editor/pixel-editor/structure (as the functions that cmd:layer.create and cmd:cel.create call), list the error codes each can return, state that they allocate ids with alloc_authored, and add the consumer row for EDIT to editor/pixel-editor/_interfaces.md. If the exact codes differ, tell EDIT so that bake.md section 6 can list them.
+  raised_by: fixer-r7-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-870
+  documents: [architecture/transition.md, architecture/commands.md, architecture/contracts.md, editor/non-destructive/reconciliation.md]
+  description: >-
+    The post-transition step edit.reconcile (transition.md section 2.5) runs after every successful top-level command and can fail with err:validate.id_exhausted, when the counter of the envelope's replica is u64::MAX and reconciliation must allocate a conflict id (ADR-0518; DATA identity.md section 4.1). contracts section 16 says every command definition lists the error codes it can return, so every command of every owner would have to list a code that only a step raises. transition.md section 2.5 says only that a step error returns that error.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    State in transition.md section 2.5 and commands.md section 4 that a code returned by a registered post-transition step is a gate of every command and need not be repeated in each command's Errors line, and list err:validate.id_exhausted from edit.reconcile there. Alternatively require every owner to list it.
+  raised_by: fixer-r7-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-870
+  documents: [frontend/application-shell/panel-registry.md, frontend/panels/document-hierarchy.md, frontend/workspaces/procedural-synthesis.md, editor/non-destructive/overrides-commands.md, editor/non-destructive/conflicts-commands.md, editor/non-destructive/bake.md]
+  description: >-
+    EDIT's Surfaces fields name existing ui: identifiers where the registry has them (ui:panel.document_hierarchy, ui:panel.generation_params, ui:panel.surface_inspector, ui:panel.render_bindings, ui:panel.viewport, ui:menu.generate.bake_instance), but the controls that run the EDIT commands have no identifier: new layer, rename layer, enable toggle, delete layer and delete entry in the Override layers group of ui:panel.document_hierarchy; bake node, bake layer and detach to raster; and keep, reanchor, discard, bake and reconcile in the Conflicts section of ui:panel.generation_params (cmd:override.* , cmd:conflict.*, cmd:bake.node, cmd:bake.layer, cmd:bake.raster_detach). identifiers.md section 4 requires Surfaces to list every control, so traceability from these commands to the UI cannot be checked.
+  severity: low
+  subsystem: UI
+  required_resolution: >-
+    Define a ui: control identifier for each control listed in the description, in the registry of the panel that hosts it with the command it runs (as panel-registry.md section 1.3 does for other controls), and tell EDIT the names so that its Surfaces fields cite them. EDIT records the need as UI-1 in editor/non-destructive/_interfaces.md.
+  raised_by: fixer-r7-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

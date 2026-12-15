@@ -1,0 +1,340 @@
+- id: DEF-SYN-R7-140
+  documents: [synthesis/nodes/constraint-attach-deform.md, synthesis/semantics/evaluation.md, synthesis/instances-and-versioning.md]
+  description: |
+    joint_chain needs an instance identity that the pure evaluator never receives. nodes/constraint-attach-deform.md section 4 says the bone ids are Id::<Bone>::derived(DerivationKey { root, node_path, ... }) where "root and node_path are those of the evaluating node", and section 4.1 names root as DerivationRoot::GeneratorInstance. But semantics/evaluation.md section 1 defines EvalRequest with only graph, semantic_hash, params, seed, art, limits, library_budgets and cache, and section 2 says a node value "depends only on" its kind, arguments, operands, scope context, parameters, stream seed and art direction, with "Nothing else is an input." instances-and-versioning.md section 5 says "The instance id is not part of the run key, so two instances with identical inputs share their output." Two instances with the same RunKey therefore either receive different Skeleton values (different bone ids) from the same evaluation, or the evaluator cannot compute the bone ids at all. Either outcome breaks AC-SYN-011.1 and the pure-function requirement of REQ-SYN-010 and REQ-SYN-035.
+  severity: critical
+  subsystem: SYN
+  required_resolution: |
+    Decide where the instance-scoped root of joint_chain bone ids is applied. Either pass the root (or the instance id) into EvalRequest and into RunKey, so that equal RunKeys imply equal Skeleton values, or move bone id derivation out of evaluation (joint_chain returns names and node-local data, and the document layer derives ids as it does for parts in seeds-and-keys.md section 5). Amend evaluation.md sections 1, 2 and 4.1, instances-and-versioning.md section 5, and constraint-attach-deform.md section 4 to match, and add an acceptance criterion that equal RunKeys produce equal Skeleton values.
+  raised_by: final-r7-syn
+  status: open
+  resolution_evidence: "Bone ids of joint_chain now use root GeneratorInstance(EVAL_NEUTRAL_INSTANCE), so evaluation reads no instance id: nodes/constraint-attach-deform.md sections 4 and 4.2 (new); semantics/evaluation.md section 2 and 4.1 (joint_chain row); semantics/seeds-and-keys.md section 5.2 (new, bind_skeleton creates instance-bound ids after the run); instances-and-versioning.md section 5 (equal run keys give equal Skeleton values); AC-SYN-041.1 and TEST-SYN-101 (requirements-closure.md, tests.md). The constructor of the neutral id is raised to DATA as DEF-DATA-R7-722."
+  resolved_by: fixer-r7-syn
+  reviewed_by: ""
+  confirm_note: |
+    Reopened by verify-r7-syn. The bone-id route is not sound yet. (1) constraint-attach-deform.md section 4.2
+    says no allocation produces EVAL_NEUTRAL_INSTANCE "because an allocated counter starts at 1
+    (data-model/identity.md section 4.1)". identity.md section 4.1 computes next = counters.get(replica)
+    .unwrap_or(0), so the first allocated counter is 0. The exclusion holds only because authored ids need
+    replica 1..=REPLICA_MAX; the stated reason is wrong. (2) The constant (replica 0, origin bit 0, typed
+    Id<GeneratorInstance>) is outside identity.md section 1.2: built-in ids exist only for Generator and
+    authored ids need replica >= 1. AC-SYN-041.1 and joint_chain depend on it, so this entry depends on
+    DEF-DATA-R7-722, which is open. Needed: correct the rationale in section 4.2 and name a neutral root form
+    that the DATA decoder and constructor admit.
+
+- id: DEF-SYN-R7-141
+  documents: [language/graph-model.md, instances-and-versioning.md, semantics/evaluation.md, requirements-runtime.md]
+  description: |
+    The cache partition is keyed by semantic_hash, which every source edit changes, while the incremental-regeneration text assumes one shared cache. language/graph-model.md section 6 says semantic_hash identifies "the RunKey and the cache partition of the derived store". instances-and-versioning.md section 5 defines the cache input as "the derived store's node-cache snapshot for this semantic hash". Adding one unrelated part call creates a new version with a new semantic_hash, so the snapshot for that hash is empty and every part is recomputed. This contradicts semantics/evaluation.md section 10.4 ("Adding or removing another part changes neither. Unrelated components are not regenerated.") and the row "Adding a node that nothing demanded names | none for existing nodes" in section 10.2, and it contradicts the brief section 6 obligation to avoid regenerating unrelated components.
+  severity: high
+  subsystem: SYN
+  required_resolution: |
+    State the node-cache key without semantic_hash (node keys are already structural per evaluation.md section 4.2) and keep semantic_hash only in RunKey and the derived-store identity of the version; or, if the partition by semantic_hash is intended, delete the claims of evaluation.md sections 10.2 and 10.4 that unrelated nodes are not recomputed after a graph edit and state that a source edit recomputes all nodes. Add an acceptance criterion that measures the recomputed set across an unrelated-part addition.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "The node cache is keyed by NodeKey alone and is shared by all versions: instances-and-versioning.md section 5 (cache row and run key paragraph); language/graph-model.md section 6 (semantic_hash row no longer names a cache partition); semantics/evaluation.md section 10.2 (row for adding an unused node) and 10.4 (holds across versions). Measured by AC-SYN-041.2 and TEST-SYN-102 (recomputed set across an unrelated-part addition)."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-142
+  documents: [synthesis/nodes/shape-and-topology.md, synthesis/nodes/catalog-core.md, synthesis/language/types.md, synthesis/grammars/flora-env/18-part-bodies.md]
+  description: |
+    No catalog operation can construct an arbitrary Curve3, so the tube operation cannot be fed the paths that the grammars need. nodes/shape-and-topology.md section 2 defines tube as taking "path: Curve3" with one constant radius. The only operation that returns a Curve3 is branch (section 4.1), whose branches are "a two-point Curve3::Polyline". polyline returns a planar Polyline from List<Vec2<Length>>. No 3D polyline, spline or curve constructor exists in the catalog, and syntax.md sections 4 and 6 define no literal for Curve3. The flora grammar needs tubes along multi-point 3D paths with per-point radii: grammars/flora-env/18-part-bodies.md maps "Polyline { points, radii }" (tree, bush, root, vine, grass blade, flower stem) to "Shape::Tube { curve, radius, ... } with curve = Curve::Polyline(points)". Roots, vines, tree limbs and grass cannot be expressed through the catalog, so the brief section 6 obligations for shape construction and branching for those assets are unmet.
+  severity: high
+  subsystem: SYN
+  required_resolution: |
+    Add catalog operations that build a 3D polyline (Curve3) from List<Vec3<Length>>, with bounds, fuel class and errors, and a per-point radius form for tube (or a separate radius-profile operation), each with an acceptance criterion and a golden test in tests.md section 4. Alternatively state explicitly which catalog operation yields multi-point 3D curves, and remove the grammar mapping if it cannot exist.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "New operations polyline3 (List<Vec3<Length>> to Curve3, class Q, bounds and errors) and tube_samples (per-sample radii through RadiusProfile::Samples) in nodes/shape-and-topology.md section 2, with a statement that the native flora libraries build GEO Shape::Tube directly by PF-MAP and do not call the catalog. AC-SYN-043.1, TEST-SYN-061 and TEST-SYN-104."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-143
+  documents: [synthesis/language/syntax.md, synthesis/instances-and-versioning.md, synthesis/nodes/shape-and-topology.md]
+  description: |
+    The normative example is not a valid version-1 source. language/syntax.md section 9 says "It is a valid version-1 source, and print(parse(S)) equals S", and instances-and-versioning.md section 9 reproduces the same text as the stored source of gen_...N. Both call ellipsoid(radii: radii, rings: 8, segments: sides). The catalog signature in nodes/shape-and-topology.md section 2 is ellipsoid (radii: Vec3<Length>, chord_error: Length = 0.0005), so rings and segments are unknown arguments and the source fails rule G3 with err:generator.unknown_argument. The parameter sides is then never read by any operation. The stored source, the hashes V-LIMB-SEM and V-LIMB-GRAPH, and the JSON of instances-and-versioning.md section 9.1 are all derived from this text, so they cannot be produced as specified.
+  severity: high
+  subsystem: SYN
+  required_resolution: |
+    Rewrite the example so that every argument it passes exists in the catalog with its bounds and defaults (either remove rings and segments and use a parameter the operation reads, or add those arguments to ellipsoid with a fuel class, bounds and errors). Then regenerate the canonical text, the semantic and graph hashes, the JSON form and the conformance vectors V-LIMB-SEM and V-LIMB-GRAPH, and make the example identical in both documents.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "The example no longer passes rings and segments: it declares param chord_error: Length = 0.0005m in [0.0001m, 0.01m] and calls ellipsoid(radii: radii, chord_error: chord_error). The text is identical in language/syntax.md section 9 and instances-and-versioning.md section 9 (Rust literal, source string and params of the JSON of 9.1; effective parameters sentence). The two hash vectors cannot be computed by SYN; recomputation is raised to VER as DEF-VER-R7-720."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-144
+  documents: [synthesis/requirements-language.md, synthesis/language/graph-model.md, synthesis/semantics/errors.md, synthesis/commands.md]
+  description: |
+    The same source has two different "first errors" under two specified rules. requirements-language.md REQ-SYN-004 and graph-model.md section 8 say validity is checked in the order G10, G1, G2, ..., G9 and that "the first violation is returned". commands.md section 4 says qry:generator.check returns its errors "in declaration order", and that "The first entry equals the error that validation returns (errors.md section 6)". errors.md section 6 repeats both rules. For a source with a G2 forward reference on line 2 and a G1 duplicate name on line 5, validation returns err:generator.duplicate_name, while the first entry of the check query is err:generator.forward_reference. The statement that the two agree is false for every source whose violations are not in declaration order.
+  severity: high
+  subsystem: SYN
+  required_resolution: |
+    Define the order of qry:generator.check explicitly. Either return the validity errors in the rule order G10, G1 to G9 followed by the type errors in declaration order, or keep declaration order and delete the sentence that the first entry equals the validation error. Add an acceptance criterion using a source with a G1 and a G2 violation in reverse declaration order.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "qry:generator.check is ordered by rule G10, G1, ..., G9 and within a rule by declaration order, so its first entry equals the validation error: commands.md section 4; semantics/errors.md section 6; language/graph-model.md section 8; requirements-language.md REQ-SYN-004 statement. AC-SYN-042.1 (reverse-order G1 and G2 source) and TEST-SYN-103."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-145
+  documents: [synthesis/commands.md, synthesis/instances-and-versioning.md, synthesis/generated-parts.md, synthesis/libraries-and-mounts.md]
+  description: |
+    The result of the output, parts and artifacts queries is undefined when the status is Pending. instances-and-versioning.md section 5.2 places Pending before Stale ("Precedence is the order of this table; the first condition that holds gives the status"), so an instance with an earlier output and a queued job reports Pending. commands.md qry:generator.output returns "the output under the instance's current run key, or the output of the latest run when the status is Stale", and its errors cover only "NotRun or Failed". generated-parts.md section 2 and libraries-and-mounts.md section 4 copy the same rule. For Pending with a prior output no rule selects a result, and for Pending with no output no error is listed. Viewport and MCP callers read exactly in this state.
+  severity: high
+  subsystem: SYN
+  required_resolution: |
+    State the result of qry:generator.output, qry:generator.parts and qry:generator.artifacts for status Pending in both cases (with and without an earlier output): either return the latest earlier output as for Stale, or return err:generator.output_not_available with status Pending. Add the Pending cases to the errors lists, to AC-SYN-040.1 and to the artifact acceptance criteria.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "Pending with an earlier output returns the latest earlier output (as Stale); Pending with none returns err:generator.output_not_available with status Pending: commands.md qry:generator.output; generated-parts.md section 2 and AC-SYN-040.1; libraries-and-mounts.md section 4 and AC-SYN-039.1; semantics/errors.md output_not_available row. AC-SYN-042.2 and TEST-SYN-099, TEST-SYN-100, TEST-SYN-103. GeneratorQuery gains Parts and Artifacts variants for the two queries."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-146
+  documents: [synthesis/nodes/constraint-attach-deform.md]
+  description: |
+    The clamp mode of constrain gives two incompatible results for a Shape body. The Semantics column of section 1 says mode "clamp": "each vertex (Mesh3), each point (Curve3) or each shape control value is clamped into the box in object space". The paragraph under the table says "In clamp mode a Shape body is not clamped: the operation fails with invalid_argument (arg part, reason shape_clamp_unsupported)". An implementer cannot tell whether clamping a Shape succeeds or fails. The catalog also has no operation that returns a Shape value, so the question is open only through the shape control value clause.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Delete the shape control value clause from the clamp semantics, keep the refusal with shape_clamp_unsupported as the only Shape behaviour, and state in the same section which operation (if any) yields a Shape body, or remove Shape from the Body variable of part.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "nodes/constraint-attach-deform.md section 1: the shape control value clause is deleted from the clamp semantics; the refusal with shape_clamp_unsupported is the only Shape behaviour, and the text states that no catalog operation returns a Shape (it occurs only in native library parts) and why Shape stays in Body. TEST-SYN-071 unchanged."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-147
+  documents: [synthesis/nodes/catalog-core.md, synthesis/language/types.md, synthesis/semantics/evaluation.md]
+  description: |
+    concat can return a Parts value that violates the Parts ordering invariant. nodes/catalog-core.md section 6 defines concat as "Concatenates the Parts values in order and normalizes ordinals". language/types.md section 3.1 says "Parts is an ordered sequence sorted by the identity triple", and semantics/evaluation.md section 8.4 says "A Parts value is sorted by (key, emitter, ordinal)". normalize_ordinals (section 8.3) renumbers ordinals and does not sort. A concat of Parts whose keys are not in sorted order therefore returns an unsorted Parts, which changes value_hash (section 4.3), the order of cache entries and the result of select_part on ties.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    State that concat sorts its result by identity, as compose does, and add an acceptance criterion with unsorted inputs. If the concatenation order is intended, define a separate result type or remove the sorted invariant for concat results.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "nodes/catalog-core.md concat: normalizes ordinals and then sorts by (key, emitter, ordinal) as compose does. AC-SYN-043.3, TEST-SYN-060 and TEST-SYN-104."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-148
+  documents: [synthesis/nodes/catalog-core.md, synthesis/language/types.md]
+  description: |
+    The signature of div does not admit the integer division that its own rules describe. nodes/catalog-core.md section 3 gives div as "(lhs: Num-or-Vec, rhs: Scalar<b>) -> R" with "Int quotient truncates toward zero". Because rhs must be a Scalar, Int / Int matches no signature, so it cannot be type-checked. language/types.md section 7 says "Int arithmetic (add sub mul div on Int): checked i64 operations ... div truncates toward zero." The notation Num-or-Vec and the result R are not among the variables defined in types.md section 6.1.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Give div an explicit signature for Int / Int (Int result, truncation toward zero, arithmetic error on zero divisor) and an explicit result type for each Num or Vec operand combination, written with the variables of types.md section 6.1. Add the Int case to the golden tests of TEST-SYN-060.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "nodes/catalog-core.md section 3: div has explicit forms Int/Int -> Int (truncation toward zero, arithmetic error on zero), Scalar<a>/Scalar<b>, Vec<a>/Scalar<b>; mul, neg and lerp no longer use the undefined notation Num-or-Vec; language/types.md section 7 gains the Int row of div. AC-SYN-043.2 and TEST-SYN-060."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-149
+  documents: [synthesis/nodes/catalog-core.md, synthesis/nodes/constraint-attach-deform.md, synthesis/nodes/surface-and-composition.md, synthesis/language/types.md]
+  description: |
+    The result dimension of vec2 and vec3 is undefined when a component is an Int. catalog-core.md section 4 gives vec2 and vec3 as "(x: Num, y: Num, z: Num) -> Vec3<d>", where Num is "Int, or any Scalar<d>" (section 1). With Int components no dimension variable is bound, so d has no value. The literal widening of types.md section 5.4 applies only where Scalar<Dimensionless> is expected, so an Int component is not widened. The same gap affects the catalog's own uses: hinge (constraint-attach-deform.md section 3) maps its axis to "(1, 0, 0)" and scatter_dart (surface-and-composition.md section 4.1) passes "axis: (0, 1, 0)" to quat_axis_angle, which requires Vec3<Dimensionless>. Neither the literal forms nor the dimension of Int components are specified.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Constrain the components of vec2 and vec3 to Scalar<d> with one d, or state that an Int component yields Dimensionless. Give the axis constructions used by hinge and scatter_dart in an expression that the grammar can express, and add golden cases for Int components to TEST-SYN-060 and TEST-SYN-072.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "nodes/catalog-core.md vec2 and vec3: an Int component is a Scalar<Dimensionless> (all Int give Dimensionless, mixed dimensions are type_mismatch, not_exact above 2^53), with a note that a tuple in a Default column is catalog notation; language/types.md sections 5.4, 6.1 and 7; hinge axes (constraint-attach-deform.md section 3) and the scatter_dart axis (surface-and-composition.md section 4.1) are written as vec3 calls. AC-SYN-043.2, TEST-SYN-060, TEST-SYN-072."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-150
+  documents: [synthesis/semantics/errors.md, synthesis/nodes/catalog-core.md]
+  description: |
+    errors.md and the catalog disagree on which operation raises err:generator.index_out_of_range. semantics/errors.md section 3 row err:generator.index_out_of_range says it is "Raised by" "at, unwrap_or (nodes/catalog-core.md)". In nodes/catalog-core.md section 7 the row for unwrap_or is "(value: Option<T>, default: T) -> T" with Errors "none". unwrap_or has no index argument, so it cannot raise an index error, and the two documents cannot both be implemented.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Remove unwrap_or from the Raised-by column of the errors.md row, and state the Errors of unwrap_or in catalog-core.md section 7 as none (already the case). Check the golden cases of TEST-SYN-060 against this.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "semantics/errors.md: the Raised-by cell of index_out_of_range now names at and choose (choose raises it, nodes/surface-and-composition.md section 1); unwrap_or is removed and keeps Errors none in nodes/catalog-core.md section 7."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-151
+  documents: [synthesis/nodes/surface-and-composition.md, synthesis/semantics/seeds-and-keys.md]
+  description: |
+    The reason code for a bad part key differs between two documents. nodes/surface-and-composition.md section 2, row part, gives "invalid_argument for a bad key or tag (arg key or tags, reason bad_key)", while part_empty and group say "invalid_argument for a bad key" with no reason. semantics/seeds-and-keys.md section 2.1 says SemanticKey::new returns err:generator.invalid_argument with reason bad_stream_key, and section 3 says a part key "must match the SemanticKey grammar". The same failure therefore has two reason values, depending on which operation reports it, and a conformance test cannot pick one.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Use one reason for every bad part key and tag. Either bad_stream_key (the seeds-and-keys.md rule, with the tag rule stated separately) or a bad_key reason defined in errors.md section 3 with its own rule. Give part_empty and group the same reason, and update TEST-SYN-065 to test it.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "One reason, bad_stream_key (the SemanticKey::new reason of seeds-and-keys.md section 2.1), for a bad key in part, part_empty and group and a bad tag in part: nodes/surface-and-composition.md section 2. AC-SYN-043.4 and TEST-SYN-065."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-152
+  documents: [synthesis/nodes/surface-and-composition.md, synthesis/nodes/noise-pattern-material.md]
+  description: |
+    The material argument of part has a dangling reference and no name check. nodes/surface-and-composition.md section 2 says a non-empty material value "is a material reference name (section 4.4 of noise-pattern-material.md)", but noise-pattern-material.md has sections 4.1 and 4.2 only. Section 4.1 defines material, which refuses a name that is not 1 to 64 bytes of [a-z0-9._-] with reason bad_material_name. part's error list has no material check at all. A part can therefore carry a name that material() refuses, and the two operations give different results for the same string.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Point the reference at section 4.1 of noise-pattern-material.md, add err:generator.invalid_argument (arg material, reason bad_material_name) to the errors of part, and add a golden case to TEST-SYN-065 for an invalid material name.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "nodes/surface-and-composition.md section 2: part points at noise-pattern-material.md section 4.1 and gains invalid_argument (arg material, reason bad_material_name). AC-SYN-043.4 and TEST-SYN-065."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-153
+  documents: [synthesis/nodes/shape-and-topology.md]
+  description: |
+    Two operations refuse arguments "outside its bounds" with no bounds given. In section 2, polygon_regular with signature "(sides: Int, radius: Length)" lists "invalid_argument for sides outside 3..=256 or radius outside its bounds". In section 4.1, branch lists "invalid_argument for ... length outside its bounds". Neither gives a bound for radius or length, or says whether zero or negative values are refused. contracts.md section 17 rule 5 requires every limit and constant that a subsystem relies on to be stated. A radius of zero would produce a degenerate ring, and the error code for that case is not given.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    State the numeric bounds, or the rule (for example radius greater than zero), for polygon_regular.radius and branch.length, state the reason that each refusal carries, and add the boundary cases to the golden tests of TEST-SYN-061 and TEST-SYN-063.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "nodes/shape-and-topology.md: polygon_regular radius and branch length are bounded by [SHAPE_DIM_MIN, SHAPE_DIM_MAX] (zero and negative refused) with reasons radius_range, sides_range and length_range. AC-SYN-043.4, TEST-SYN-061, TEST-SYN-063."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-154
+  documents: [synthesis/instances-and-versioning.md, synthesis/commands.md]
+  description: |
+    cmd:generator.instance_set_version has no rule for a target equal to the pinned version. instances-and-versioning.md section 4.2 covers "target t > v" and section 4.5 covers "A target t < v" (version_downgrade). commands.md gives the Errors, Result and Algorithm of cmd:generator.instance_set_version without a case for t = v. The result for t = v (a no-op returning Unit, an error, or a new pin) is not stated, and it decides whether an undo step and a GeneratorEval job are produced.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    State the result for t equal to v (for example a no-op with Unit, no undo step and no job, or an error code), list it in the command's Errors or Result, and add the case to AC-SYN-021.2.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "A target equal to the pinned version is a no-op returning Unit with no state change, no undo step and no job: commands.md cmd:generator.instance_set_version (Result, Effects, Algorithm); instances-and-versioning.md section 4.2; AC-SYN-021.2 in requirements-runtime.md; TEST-SYN-041."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-155
+  documents: [synthesis/commands.md, synthesis/instances-and-versioning.md]
+  description: |
+    cmd:generator.create does not define the error for a malformed generator name. instances-and-versioning.md section 2 gives the Generator name as "1..=64 bytes, [a-z0-9][a-z0-9._-]*". commands.md cmd:generator.create takes name and lists in its Errors only err:generator.name_taken and "every validity error of errors.md section 3 that the source produces". The malformed-name error appears only for cmd:generator.rename (reason bad_name). The create command therefore refuses a bad name with a code the specification does not give, or accepts it.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Add err:generator.invalid_argument (arg name, reason bad_name) to the Errors of cmd:generator.create, state the check order against name_taken, and add a case for a malformed create name to the command tests.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "cmd:generator.create returns err:generator.invalid_argument (arg name, reason bad_name) for a malformed name, checked first, before parsing and before name_taken: commands.md section 3. AC-SYN-042.3 and TEST-SYN-103."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-156
+  documents: [synthesis/semantics/errors.md, synthesis/instances-and-versioning.md]
+  description: |
+    The GenError variants do not carry all the details that the error table requires. errors.md section 3, row err:generator.param_out_of_range, lists details "param, value, lo, hi", but section 2 defines ParamOutOfRange { param: SmolStr } only. Section 4 says the details "hold exactly the keys of the table row", which cannot be filled from the error value. Separately, instances-and-versioning.md section 4.4 returns err:generator.migration_invalid with "rule and block" when an override fails validation after migration, but MigrationRule has only M1 to M4, so no rule value exists for that failure.
+  severity: medium
+  subsystem: SYN
+  required_resolution: |
+    Add value, lo and hi to GenErrorKind::ParamOutOfRange. For the post-migration validation failure either add a rule variant with its own row in errors.md section 3, or return the section 3.2 validation code unchanged and state that migration_invalid is raised only for rules M1 to M4.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "semantics/errors.md: GenErrorKind::ParamOutOfRange carries param, value, lo and hi; migration_invalid is raised only for M1 to M4 (row text), and instances-and-versioning.md section 4.4 returns the section 3.2 code unchanged for a post-migration override failure; commands.md instance_set_version Errors. AC-SYN-042.4 and TEST-SYN-103."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R7-157
+  documents: [synthesis/semantics/evaluation.md, synthesis/tests.md]
+  description: |
+    evaluation.md section 11 points at the wrong test. It says "The reference-machine test of TEST-SYN-044 measures the latency of the most expensive node." In tests.md, TEST-SYN-044 is "Cancellation" and verifies AC-SYN-023.2. The latency test is TEST-SYN-081, which verifies AC-SYN-023.4 and is the test named in _interfaces.md for the cancellation latency.
+  severity: low
+  subsystem: SYN
+  required_resolution: |
+    Change the reference in evaluation.md section 11 from TEST-SYN-044 to TEST-SYN-081.
+  raised_by: final-r7-syn
+  status: resolved
+  resolution_evidence: "semantics/evaluation.md section 11 now cites TEST-SYN-081."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-SYN-R2-130
+  status: open
+  resolution_evidence: "Already delivered: type:SemanticKey (seeds-and-keys.md 2.1) and the id mapping gen_0000000000000G00000000000N (counter 21) in instances-and-versioning.md section 9. The source now reads param chord_error and every argument exists (DEF-SYN-R7-143). Not deliverable by SYN alone: the complete Generator JSON needs the 64-character V-LIMB-SEM and V-LIMB-GRAPH values, which are BLAKE3 outputs over the canonical encoding that this round may not compute. Raised to VER as DEF-VER-R7-720; domain/examples.md gen_OAK stays with DEF-DOM-R3-160."
+  resolved_by: fixer-r7-syn
+  reviewed_by: ""
+
+- id: DEF-SYN-R4-510
+  status: open
+  resolution_evidence: "generated-parts.md 1.5 states only the sufficient direction (equal ascending raw sequences at positions 0 to k imply PartId(k) names the surface with the same raw value), states that the converse is not guaranteed with the example {1,2,3} to {0,2,3}, and no longer says has moved; AC-SYN-040.3 and TEST-SYN-100 assert the guarantee, record raw at k for the other cases and do not describe a classification as stability. The consumer side stays with DEF-EDIT-R6-345."
+  resolved_by: fixer-r7-syn
+  reviewed_by: ""
+  confirm_note: |
+    Reopened by verify-r7-syn. generated-parts.md 1.4 still says the value PartId(0) is stable under every
+    parameter and seed change whenever the surface list is non-empty, "because position 0 does not depend on
+    any parameter". For a Mesh body, PartId(0) names the surface with the smallest raw part value, and a
+    parameter change can move that value (1.5). The reason is false and the claim conflicts with the
+    one-directional rule of 1.5. Needed: restrict the claim in 1.4 to Shape bodies, or state it for Mesh
+    bodies only under the 1.5 condition. The consumer side stays with DEF-EDIT-R6-345.
+
+- id: DEF-SYN-R4-332
+  status: open
+  resolution_evidence: "The id question is closed: the Generator is stored under gen_0000000000000G00000000000N, counter 21, stated in instances-and-versioning.md section 9. The source changed by DEF-SYN-R7-143, so the section 9 source is no longer the one of the earlier text, and the JSON of 9.1 carries the corrected params. The two hashes are still stand-ins because only the reference machine can compute them: DEF-VER-R7-720 asks VER to record V-LIMB-SEM and V-LIMB-GRAPH from the corrected source."
+  resolved_by: fixer-r7-syn
+  reviewed_by: ""
+
+- id: DEF-SYN-R4-360
+  status: resolved
+  resolution_evidence: "ADR-0021 (decisions/ADR-0021.md, number 0021 taken from the principal range because 0250 to 0299 is full) records one code, err:generator.limit_exceeded, for a raised budget on any request and amends ADR-0296 item 4. semantics/limits-and-fuel.md LB2 and AC-SYN-036.1 in requirements-runtime.md name it and cite the ADR. GRM alignment raised as DEF-GRM-R7-721."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-GRM-R6-376
+  status: resolved
+  resolution_evidence: "libraries-and-mounts.md section 3 rule N3 names rule PM-MAP for the fauna library and rule PF-MAP of flora-env/18-part-bodies.md for the thirteen flora and environment libraries, states that bodies are Shape or Mesh only, and that export/generated-sources.md section 2 accepts them."
+  resolved_by: fixer-r7-syn
+  reviewed_by: verify-r7-syn
+
+- id: DEF-VER-R7-720
+  documents: [synthesis/instances-and-versioning.md, verification/test-data.md]
+  description: |
+    The tapered-limb source of instances-and-versioning.md section 9 was corrected by DEF-SYN-R7-143 (param chord_error, ellipsoid called with radii and chord_error). The vectors V-LIMB-SEM and V-LIMB-GRAPH of TEST-SYN-095 and the stand-ins in the JSON of section 9.1 (DEF-VER-R6-346, DEF-SYN-R2-130, DEF-SYN-R4-332) must be computed from this source.
+  severity: medium
+  subsystem: VER
+  required_resolution: |
+    Compute V-LIMB-SEM and V-LIMB-GRAPH from the corrected section 9 source with the reference machine, record both in vectors/limb-hashes.tsv, and name the 64-character hex values so SYN can replace the two stand-ins.
+  raised_by: fixer-r7-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-GRM-R7-721
+  documents: [synthesis/grammars/fauna/08-pixel-scale-validation.md, synthesis/grammars/fauna/09-library-exposure.md, synthesis/grammars/fauna/_interfaces.md]
+  description: |
+    ADR-0021 records err:generator.limit_exceeded as the one code for a raised library budget and amends ADR-0296 item 4. The fauna documents still name err:grm.param_out_of_range for a raised budget (08 section 3, 09 section 1 rule 6) and say the two codes are the same refusal.
+  severity: medium
+  subsystem: GRM
+  required_resolution: |
+    Change 08 section 3, 09 section 1 rule 6 and the _interfaces note to err:generator.limit_exceeded for a raised budget (details limit, value, max), keep err:grm.param_out_of_range for a parameter value outside its range, and cite ADR-0021.
+  raised_by: fixer-r7-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R7-722
+  documents: [data-model/identity.md]
+  description: |
+    Evaluation derives bone ids of joint_chain under DerivationRoot::GeneratorInstance(EVAL_NEUTRAL_INSTANCE), the Id<GeneratorInstance> whose 128-bit value is 0 (replica 0, counter 0), built by a registry constructor like the native library ids. Id::derived with this root, and the reservation of counter 0 so no allocation produces it, are not stated in identity.md.
+  severity: medium
+  subsystem: DATA
+  required_resolution: |
+    State in identity.md that the built-in id with replica 0 and counter 0 of prefix gin_ is reserved for evaluation, that the built-in constructor accepts it, and that Id::derived accepts a DerivationRoot::GeneratorInstance with it.
+  raised_by: fixer-r7-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

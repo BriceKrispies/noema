@@ -1,0 +1,759 @@
+- id: DEF-GEO-R1-001
+  documents:
+  - geometry/vectors-transform.md
+  - geometry/tolerances.md
+  description: 'AC-GEO-003.2 (vectors-transform.md lines 101-106) requires |A^-1(A(p)) - p| <= 1e-12 * max(1, |p|) for every Affine3 with |det(m)| > 1e-30, and GEO_EPS_DET (tolerances.md line 19) is an
+    absolute determinant threshold with no conditioning rule. Transforms that pass Transform::validate (AC-GEO-002.1 allows scales in [1e-8, 1e8]) can have a condition number near 1e16 while det is 1: scale
+    (1e8, 1e-8, 1) under a non-axis rotation. The adjugate inverse then has round-trip errors of the order of |p|, so the criterion cannot be met for accepted inputs and the spec gives no conditioning bound
+    or precondition.'
+  severity: high
+  subsystem: GEO
+  required_resolution: 'Add a named conditioning tolerance (for example GEO_COND_MAX, unit dimensionless) to tolerances.md, make Affine3::inverse return err:geometry.singular_transform when the bound is
+    exceeded, and restate AC-GEO-003.2 for the accepted class. Add an AC that uses the rotated (1e8, 1e-8, 1) example. Confirm r1: AC-GEO-003.3 second clause says every R diag(s) with each s_i in [1e-3,
+    1] has kappa_F <= GEO_COND_MAX, but kappa_F = sqrt(sum s_i^2) * sqrt(sum s_i^-2), which is about 1414 at s = (1e-3, 1, 1), so seeded samples near that corner are refused and the clause cannot pass as
+    written. Restrict the sampling range (for example s_i in [1e-2, 1], where kappa_F is at most about 300) or restate the clause.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'vectors-transform.md: GEO_COND_MAX = 1e3 (tolerances.md section 1, ADR-0311) bounds the Frobenius condition number on Affine3::inverse, which returns err:geometry.singular_transform
+    above it. AC-GEO-003.2 is restated for the accepted class; AC-GEO-003.3 samples s_i in [1e-2, 1] with kappa_F <= 142 (the corner of the first-round range is excluded).'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-002
+  documents:
+  - geometry/tolerances.md
+  - geometry/vectors-transform.md
+  - geometry/shapes.md
+  - geometry/curves.md
+  description: 'REQ-GEO-008 (tolerances.md lines 62-67) requires every threshold used in geometry to be a named tolerance. Several are not: the Transform scale upper bound 1e8 (vectors-transform.md line
+    72, AC-GEO-002.1); the slerp switch |dot| > 1 - 1e-12 (AC-GEO-004.2, line 127); the frame degeneracy test c2 > 1e-24 (shapes.md line 352); EXTRUDE_SCALE_MAX (shapes.md line 39), which is absent from
+    tolerances.md; the Tessellation ranges (min_sides 3..256, max_bands 4..256, max_tube_samples 2..4096, shapes.md lines 84-87); and RadiusProfile::Samples length 2..4096 (shapes.md line 52). AC-GEO-008.1
+    excludes only the literals 0, 1, 2, 0.5 and 0.0, so these literals pass the static scan.'
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'Add each value as a named row with value and unit in tolerances.md section 1 or 2 (for example GEO_SCALE_MAX, GEO_SLERP_PARALLEL_EPS, GEO_FRAME_TANGENT_MIN_SQ, EXTRUDE_SCALE_MAX,
+    SHAPE_SIDES_MIN, PROFILE_SAMPLES_MIN, PROFILE_SAMPLES_MAX), reference the names from vectors-transform.md, shapes.md and curves.md, and restate AC-GEO-008.1 with the complete list of allowed literals.
+    Confirm r1: shapes.md REQ-GEO-041 still writes the band floor as the literal 4 in B = max(4, B_req). It must use SHAPE_BANDS_MIN, as the deficiency required, because AC-GEO-008.1 allows no literal 4.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'tolerances.md names every threshold: GEO_SCALE_MAX, GEO_COND_MAX, GEO_SLERP_PARALLEL_EPS, GEO_FRAME_TANGENT_MIN_SQ, GEO_BVH_EXPAND, EXTRUDE_SCALE_MAX, GEO_CUT_MIN_SPACING, GEO_CHORD_MIN,
+    GEO_CHORD_MAX (section 1) and SHAPE_SIDES_MIN/MAX, SHAPE_BANDS_MIN/MAX, PROFILE_SAMPLES_MIN, TUBE_SAMPLES_MIN, MAX_TUBE_SAMPLES, CLOSED_LOOP_POINTS_MIN, LOOP_VALENCE_MIN (section 2). shapes.md REQ-GEO-041
+    now reads B = max(SHAPE_BANDS_MIN, B_req). AC-GEO-008.1 lists the complete allowed literals (0, 1, 2, 0.5, 0.0) and the named formula coefficients. ExplicitCounts (shapes.md) uses the SHAPE_* bounds
+    by name.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-003
+  documents:
+  - geometry/vectors-transform.md
+  description: Transform::lerp returns Result (vectors-transform.md line 265), but no clause says when the result is singular or invalid. Linear interpolation of scale between a negative and a positive
+    component (for example -1 and 1 at t = 0.5) passes through zero, and the rotation is only renormalized, never checked against Transform::validate. The error code for a zero scale in the result, and
+    whether lerp validates its output against AC-GEO-002.1, are not stated.
+  severity: medium
+  subsystem: GEO
+  required_resolution: State that the lerp result is validated with Transform::validate, name the code returned for a zero or out-of-range component of the result, and add an AC for opposite-sign scales
+    at t = 0.5.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: vectors-transform.md passes the lerp result through Transform::validate. A zero or opposite-sign scale at t = 0.5 returns singular_transform, and a scale above GEO_SCALE_MAX returns
+    invalid_transform. AC-GEO-004.3 covers the opposite-sign case at t = 0.5 and t = 0.25.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-004
+  documents:
+  - geometry/planar.md
+  - geometry/mesh3.md
+  - geometry/tolerances.md
+  description: The signed area of a ring (planar.md line 32, shoelace over absolute coordinates) and the signed volume sum a . (b x c) / 6 (mesh3.md line 206, index order, absolute positions) are evaluated
+    on coordinates up to GEO_COORD_LIMIT = 1e6 m (tolerances.md line 21). Near 1e6 m the terms are of order 1e12 (area) and 1e18 (volume), so f64 rounding error is about 1e-4 m^2 and about 1e2 m^3. These
+    are compared with GEO_EPS_AREA = 1e-18 m^2 (planar.md REQ-GEO-011(b)) and with the sign test vol > 0 (mesh3.md REQ-GEO-032). A valid 1 mm polygon or a valid 1 mm solid placed 1e6 m from the origin then
+    gets an arbitrary orientation or sign, and polygon_invalid or inconsistent_winding is reported for valid input. No clause requires translation-relative evaluation.
+  severity: critical
+  subsystem: GEO
+  required_resolution: 'Specify that signed area and signed volume are evaluated by differences from a stated reference point of the ring or mesh (for example its first vertex, index 0), give the rounding
+    error bound as a function of coordinate magnitude, and add ACs for the same 1 mm polygon and solid at offsets 0, 1e3 and 1e6 m with exact orientation results. Restate GEO_EPS_AREA at the reference scale
+    in the same change. Confirm r1: the new approximate clauses cannot be met. AC-GEO-011.2 (planar.md) requires offset signed areas within 4u*4*(1e-3)^2 m^2 of the offset-0 value, and AC-GEO-032.3 (mesh3.md)
+    requires volumes within 4uT(1e-3)^3/2 m^3. Binary64 coordinates near 1e3 m and 999 999 m are rounded by about 1e-13 m and 6e-11 m, which moves the area by about 1e-16 m^2 and the volume by about 1e-19
+    m^3, far above those bounds. Keep the exact orientation and validity results and restate or drop the approximate clauses.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'planar.md (signed area) and mesh3.md (REQ-GEO-032 volume) are evaluated as fixed_tree_reduce of translation-relative differences d_i = r_i - r_0 (ADR-0312). tolerances.md GEO_EPS_AREA
+    carries the reference scale: the error bound 4u(n-2)D^2 makes the degeneracy test exact for D <= 1e-3 m and n <= 1024. AC-GEO-011.2 and AC-GEO-032.3 are restated against the rational reference of the
+    stored binary64 vertices (bounds 4u(n-2)D^2 and 4uTD^3/2). Round-1 offset bounds that could not be met are replaced.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-005
+  documents:
+  - geometry/curves.md
+  description: ArcLengthTable has N = segments x 256 samples (curves.md lines 80-82), and segments = points.len() - 1 for open polylines. At MAX_POLYLINE_POINTS = 65 536 (line 28) that is 16 776 960 entries,
+    about 268 MB at the stated 16 bytes per entry. The Resource constraints section (lines 224-227) bounds only Catmull-Rom curves, and the Security considerations (line 236) claim the bound is enforced
+    before allocation, which is not true for polylines. resample(n) (line 155) has no upper bound on n, so one query can request an unbounded output.
+  severity: high
+  subsystem: GEO
+  required_resolution: Give polylines an exact arc-length table of size points - 1 (the table needs only segment lengths), or state a named sample bound for all kinds. Add a named limit for resample(n)
+    returning err:geometry.limit_exceeded, and extend Resource constraints to every curve kind.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'curves.md sets the ArcLengthTable size per kind: polylines N = S exactly, Bezier N = 256 per segment, Catmull-Rom N = S x 256. resample(n) refuses n below 2 with parameter_out_of_range
+    and n above CURVE_RESAMPLE_MAX = 4096 with limit_exceeded. The Resource constraints section covers every curve kind, and the security text states what is checked before allocation.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-006
+  documents:
+  - geometry/curves.md
+  description: Catmull-Rom knots are underspecified at the ends and around closed loops. REQ-GEO-022 (lines 134-139) defines t_0 = 0 and t_{i+1} = t_i + |P_{i+1} - P_i|^alpha, and gives phantoms P_-1 and
+    P_n for open curves, but never states the knots t_-1 and t_n that segment 0 and the last segment need. For closed curves it says only 'knots extended by the same rule around the loop' and does not define
+    the wrap-around knot values. S for closed polylines and closed Catmull-Rom is given only in passing (line 81). AC-GEO-021.2 (line 128) checks eval at 'the knot parameters u_k returned by the construction',
+    but the construction returns knots t, not the global parameter u, and returns no u_k.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Define t_-1 and t_n for open curves, define the closed-loop knot sequence explicitly (for example by indexing P_{k mod n} with knot increments), state the segment count S for closed
+    kinds, and make AC-GEO-021.2 refer to the global parameter values that the segment mapping produces.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: curves.md REQ-GEO-022 defines the open phantoms t_-1 = t_0 - |P_1 - P_0|^alpha and t_n = t_{n-1} + |P_{n-1} - P_{n-2}|^alpha. The closed loop uses cyclic indices P_{k mod n} with
+    t_k = t_{k mod n} + floor(k/n) L and S = n. AC-GEO-021.2 evaluates at u = k/S, the global parameter that the segment mapping produces.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-007
+  documents:
+  - geometry/planar.md
+  description: The orientation rules for polygons contradict each other. REQ-GEO-011(b) (line 73) makes an outer ring with signed area <= GEO_EPS_AREA invalid and a hole with non-negative area invalid.
+    REQ-GEO-012 (line 95) reverses an outer ring with negative area and a hole with positive area. AC-GEO-011.1 (line 84) expects a wrong-sign area to return polygon_invalid, while AC-GEO-012.1 (line 102)
+    expects injected reversed rings to be normalized into a valid polygon. The spec does not say whether validation runs on the raw payload before or after normalization.
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'State the pipeline explicitly: either validation runs on the raw payload and reversed rings are invalid, or normalization runs first and only then validation. Make REQ-GEO-011(b),
+    AC-GEO-011.1 and AC-GEO-012.1 agree with that pipeline.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'planar.md fixes the pipeline: normalization (reversal of wrong-sign rings and holes) runs first and validation runs on the normalized ring. REQ-GEO-011(b) and AC-GEO-011.1 are stated
+    for the normalized ring, and AC-GEO-012.1 checks that injected reversed rings become valid.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-008
+  documents:
+  - geometry/planar.md
+  - decisions/ADR-0301.md
+  description: The complexity claim for triangulation is wrong for the algorithm as written. planar.md lines 219-220 claim O(N^2) clipping and about 1.7 x 10^7 primitive tests at N = 4 096. Step 5 (lines
+    211-214) scans the list from the head and tests each candidate for ear status by checking all other list vertices. Each candidate test is O(N), so one ear search costs O(N^2), and with N ears the worst
+    case is O(N^3), about 7 x 10^10 tests at the limit. The spec neither caches ear status nor bounds the work, and it gives the triangulation no job designation or time bound.
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'Either describe an ear-status cache with incremental updates and state its O(N^2) bound, or correct the complexity to O(N^3) and state the work budget. Route triangulation above
+    a named size through a job (contracts section 14), and state which. Confirm r1: decisions/ADR-0301.md is still cited and still says polygons are limited to 4 096 vertices and that the worst-case cost
+    is O(N^2). planar.md and ADR-0310 now say MAX_POLYGON_VERTICES is 1 024 and the worst case is O(N^3). Amend ADR-0301 or mark it superseded by ADR-0310 in its own text.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'planar.md: the triangulation worst case is stated as O(N^3) for N <= MAX_POLYGON_VERTICES = 1024 (ADR-0301 consequences amended), with TRIANGULATION_COMMAND_MAX = 256 on the command
+    path and the triangulation job form (GeometryJob) above it (ADR-0310). The job path is named in commands.md section 5 and _interfaces.md Consumes.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-009
+  documents:
+  - geometry/planar.md
+  description: Polygon validity condition REQ-GEO-011(c) (lines 74-76) requires that no two edges over all rings intersect or touch. Checked pairwise, with MAX_POLYGON_VERTICES = 65 536 (tolerances.md line
+    39), that is about 2.1 x 10^9 segment-pair tests in one command, with no spatial index, no job form and no work bound. The triangulation limit (4 096) only rejects later, so validation of a 65 536-vertex
+    polygon is the expensive step. The Security considerations (line 272) state that validation prevents unbounded work, which the pairwise check does not achieve.
+  severity: medium
+  subsystem: GEO
+  required_resolution: State the validation algorithm for edge intersection (for example a uniform grid or sweep with stated worst case), route validation above a named size through a job, or lower MAX_POLYGON_VERTICES
+    to a value whose pairwise cost is stated.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: planar.md states the pairwise validation bound at 1 024 vertices (about 5.2e5 segment pairs). MAX_POLYGON_VERTICES is lowered to 1 024, which makes validation cost bounded by that
+    stated count, and triangulation above 256 vertices is a job. The Security section states the bound that is actually achieved. ADR-0310.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-010
+  documents:
+  - geometry/planar.md
+  - decisions/ADR-0301.md
+  description: The robustness of the triangulation predicates is not specified, although the task requires the choice to be made. The ear test (planar.md lines 207-210) decides 'lies in the closed triangle'
+    by position without a tolerance, and classifies vertices with cross products compared to GEO_EPS_AREA. The bridge crossing (lines 194-199 and 259-261) uses exact equality tests such as M.y = a.y and
+    'the lower index' tie-breaks on computed x. Nothing states how near-degenerate input (nearly collinear bridge edges, vertices a few GEO_EPS_POS apart) is handled, or whether the output is guaranteed
+    to be a partition. ADR-0301 rejects a robust in-circle predicate but does not discuss the orientation predicates that clipping uses.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Specify the orientation and point-in-triangle predicates (inputs, tolerance, exact or filtered arithmetic), state how bridge crossings resolve near-zero denominators, and add a near-degenerate
+    corpus AC that checks the partition property of INV-GEO-011 at the GEO_EPS_POS scale.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'planar.md specifies the predicates: an orientation sign is zero when the cross product magnitude is at most GEO_EPS_AREA, containment in a closed triangle requires every barycentric
+    value at least -GEO_EPS_AREA, bridge crossings use the half-open rule (a.y > M.y) differs from (b.y > M.y) with a GEO_EPS_POS touching test, and the output is a partition. AC-GEO-014.3 checks the partition
+    at the GEO_EPS_POS scale. ADR-0310.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-011
+  documents:
+  - geometry/planar.md
+  - geometry/errors.md
+  description: Triangulation output keeps every original vertex in positions (planar.md lines 185-186, 'positions are the original vertices of P'), but collinear vertices removed in step 5 (lines 211-212)
+    are referenced by no triangle. REQ-GEO-016 (lines 167-169) does not say whether unreferenced vertices are allowed in a Mesh2. errors.md (line 115) defines err:geometry.vertex_unreferenced for 'a mesh
+    whose vertices must all be referenced', and Mesh3 requires it (mesh3.md REQ-GEO-032). The Mesh2 output of triangulation is therefore either invalid under one reading or silently carries unused vertices
+    under the other.
+  severity: medium
+  subsystem: GEO
+  required_resolution: State whether Mesh2 must reference every vertex. If it must, compact the positions after clipping and add the compaction to the triangulation algorithm and to the vertex-count AC.
+    If not, say so in REQ-GEO-016 and in errors.md.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: planar.md removes collinear vertices from the outline and drops vertices that no triangle references (compaction step of the triangulation). REQ-GEO-016 requires every Mesh2 vertex
+    to be referenced, and AC-GEO-016.1 includes a vertex_unreferenced case. The output positions are the referenced vertices only.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-012
+  documents:
+  - geometry/planar.md
+  - geometry/index.md
+  description: 'AC-GEO-013.1 (planar.md lines 119-122) compares the segment-touching predicate with ''exact rational arithmetic on the same decimal inputs'', while index.md line 221-222 says exact references
+    use ''the same f64 inputs''. A decimal grid of step 1e-9 is not representable in f64, so the two references differ. The segment-to-segment distance that the predicate computes is also not given: REQ-GEO-013
+    defines ''touching'' as distance at most GEO_EPS_POS, but no algorithm for segment distance is stated in planar.md (spatial.md defines only point-to-segment).'
+  severity: low
+  subsystem: GEO
+  required_resolution: Choose one input basis for exact references (f64 values) and state it in both places. Add the segment-to-segment distance algorithm, or reference the point-to-segment formula with
+    the two-segment case stated.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'AC-GEO-013.1 uses the f64 input values as the exact-arithmetic basis, which is stated in planar.md and in index.md section 19. planar.md adds the segment-to-segment touching algorithm
+    (Algorithm: segment touching) with its two-segment distance cases.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-013
+  documents:
+  - geometry/mesh3.md
+  - geometry/queries.md
+  description: 'The validation algorithm does not implement REQ-GEO-030 to REQ-GEO-032, although qry:geometry.check_mesh (queries.md line 52) and REQ-GEO-037 say it runs them. Algorithm: validation (mesh3.md
+    lines 351-364) covers only the edge table, edge classes, fans, signed volume, coincident pairs and sorting. It has no steps for: index range (REQ-GEO-031); repeated indices and degenerate triangles
+    by area (REQ-GEO-031); duplicate triangles (REQ-GEO-031, mapped to err:geometry.duplicate_triangle); corner UV range (REQ-GEO-031); attribute lengths of parts and corner_uv (REQ-GEO-030); the count
+    limits (REQ-GEO-030); and vertex_unreferenced (REQ-GEO-032, line 212). An implementation built from the algorithm would report a different issue set from the one the requirements define.'
+  severity: high
+  subsystem: GEO
+  required_resolution: Add one algorithm step per missing check, with its ordering, its error code and its place in the sort order, and add an AC that checks each code with a one-fault fixture. State which
+    checks run before the edge table is built, so that index ranges are verified before any array access.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'mesh3.md Algorithm: validation now has steps V0 to Sort: attribute lengths and count limits, positions, index range (V2, before any array access), triangle form, UV range, duplicate
+    triangles, edge table, fans, referencing, volume, coincidence and sorting. REQ-GEO-037 states which steps are skipped after an index fault. AC-GEO-030.1, AC-GEO-031.1, AC-GEO-032.1 and AC-GEO-037.1
+    use one-fault fixtures.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-014
+  documents:
+  - geometry/mesh3.md
+  - geometry/index.md
+  description: Mesh3::transformed (mesh3.md REQ-GEO-035, lines 269-273, and its algorithm at lines 368-370) computes p' = A.m p + A.t for every position and writes it without checking the result. The cross-cutting
+    invariant of index.md line 171 requires every stored value to be finite and within GEO_COORD_LIMIT, and Transform::validate limits translation to 1e6 m, but a mesh transform can take a valid vertex
+    far outside the limit (for example a 1e5 m scale on a vertex at 1e2 m) or to infinity through overflow of an intermediate. The spec gives no error for this case.
+  severity: medium
+  subsystem: GEO
+  required_resolution: After computing each transformed position, check finiteness and the GEO_COORD_LIMIT bound before writing, return err:geometry.invalid_transform or err:geometry.non_finite_value with
+    the first offending index, and add an AC for a transform that exits the limit.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: mesh3.md REQ-GEO-035 and its transform algorithm check each transformed position for finiteness and GEO_COORD_LIMIT before any position is written, returning non_finite_value or parameter_out_of_range
+    with the first offending vertex index. AC-GEO-035.3 covers a vertex scaled beyond the limit and an overflowing transform.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-015
+  documents:
+  - geometry/mesh3.md
+  - geometry/commands.md
+  - decisions/ADR-0305.md
+  description: mesh3.md non-responsibilities (lines 430-433) state that mesh repair (merging coincident vertices, filling holes, fixing windings) 'is an explicit command in commands.md (geometry.remove_triangles
+    with class = Surface, and geometry.subdivide)'. commands.md defines no merge, fill or winding-fix command, and subdivide and remove_triangles are not repairs. ADR-0305 (line 6) repeats this. Separately,
+    Mesh3::class can only change through remove_triangles, which requires a non-empty selection, so a surface shell that becomes closed by triangles_add cannot be re-declared as Solid without removing triangles.
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'Either add explicit repair commands with their errors, undo and surfaces, or remove the repair claim from mesh3.md and ADR-0305. Add a command or a stated rule for changing MeshClass
+    that does not require a removal. Confirm r1: decisions/ADR-0305.md line 6 still says Repair is explicit (remove_triangles, subdivide). The required resolution removes the repair claim from ADR-0305
+    as well as mesh3.md; the resolution deferred that to its owner. Remove the sentence from ADR-0305.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'ADR-0305 consequences no longer describe repair: there is no repair command, and a class change is geometry.set_class (ADR-0313, which supersedes the repair sentence). commands.md
+    lists cmd:geometry.set_class with its own payload. ADR-0305 amended in this round; ADR-0313 consequences updated to match.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-016
+  documents:
+  - geometry/subdivision.md
+  - geometry/mesh3.md
+  - geometry/_interfaces.md
+  description: The composed VertexMap of multi-level subdivision violates the parent bound that the same spec requires. subdivision.md lines 184-186 compose each level's origin lists by multiplying and
+    summing weights per parent, and the Resource constraints (line 234-235) state 'at most 4 parent entries per new vertex'. mesh3.md (line 109-111) and REQ-GEO-038 (lines 321-323) allow 1 to 4 parents.
+    But a level-3 edge vertex has two level-2 parents, each with up to 4 original parents, so it can have up to 8 distinct original parents, and a level-4 vertex up to 16 (midpoint and Loop alike). subdivide
+    with levels 3 or 4 therefore returns maps that fail REQ-GEO-038 by the spec's own definition, and RIG's rule (_interfaces.md line 270, 'keep at most four bones') cannot be met for such vertices.
+  severity: critical
+  subsystem: GEO
+  required_resolution: 'Change the composed representation so that it stays within the bound (for example by storing a per-level chain of maps and expanding lazily, or by raising the bound with an ADR that
+    also changes RIG''s four-bone rule), state the new bound in mesh3.md and subdivision.md, and add an AC for levels 3 and 4 that checks the structural map check and the bone count. Confirm r1: subdivision.md
+    line 8 still gives the subdivision signature as Mesh3 x levels x mode -> (Mesh3, VertexMap), a single map. That contradicts SubdivisionResult.level_maps in the same file and REQ-GEO-054. Change line
+    8 to return SubdivisionResult.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'subdivision.md: SubdivisionResult.level_maps is the chain of per-level VertexMaps (ADR-0314); REQ-GEO-054 uses LOOP_VALENCE_MIN; new AC-GEO-054.3 bounds composed parents by 2^levels
+    (8 at L = 3, 16 at L = 4) and the weight sums by GEO_EPS_WEIGHT. TEST-GEO-054 Verifies AC-GEO-054.3. RIG''s reduction to four bones is R6.8 (_interfaces.md Consumes and Contract issue 8).'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-017
+  documents:
+  - geometry/subdivision.md
+  description: AC-GEO-052.1 (subdivision.md lines 96-97) requires that, after one Loop level on a closed icosahedron, 'all vertices remain on a common sphere' with an analytic radius. That is false under
+    the stated rules. With unit circumradius and valence 5, beta_5 = (1/5)(5/8 - (3/8 + cos(72 deg)/4)^2) is about 0.084093, so each original vertex lands at radius about 0.76754. Each edge vertex (3/8)(a+b)
+    + (1/8)(c+d) lands at radius about 0.76942. The two orbits differ by about 0.24 percent. The criterion is therefore unsatisfiable as written, and TEST-GEO-052 inherits the error.
+  severity: high
+  subsystem: GEO
+  required_resolution: Restate AC-GEO-052.1 per vertex orbit with the closed-form radii of original and edge vertices, or remove the common-sphere claim. Give the exact expression for each radius so that
+    the reference is computable without cos(72 deg) being rounded differently from the implementation.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'subdivision.md AC-GEO-052.1 is restated per vertex orbit: the original vertices of the unit icosahedron land at r_v = (29 + 9 sqrt5)/64 and the edge vertices at r_e = sqrt((5 + 2
+    sqrt5)/16). beta_5 = (13 - sqrt5)/128 is stated, and AC-GEO-052.3 checks the Loop update against the closed forms in binary64.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-018
+  documents:
+  - geometry/commands.md
+  - geometry/subdivision.md
+  description: commands.md lines 18-20 say that a command whose result exceeds MAX_COMMAND_GEOMETRY_TRIANGLES (262 144) returns err:geometry.limit_exceeded, and that 'larger edits are performed by the job
+    form of the same functions (contracts section 14), outside this namespace'. No job form is defined and no command or query starts one. Subdividing a 131 072-triangle mesh once already produces 524 288
+    triangles and fails, so geometry.subdivide, geometry.extrude_triangles and geometry.triangles_add have no reachable path for moderately large assets. The subdivision file states that subdivision runs
+    as a job for preview (subdivision.md line 247-248), but that is not the command path.
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'Name the job kind and the command or query that submits it (for example a geometry job for subdivide with its result delivered through EffectResult), state its cancellation and failure
+    behaviour, or state that over-limit edits are refused and give the supported maximum for each command. Confirm r1: subdivision.md line 271 says the viewport preview is submitted as GeometryJob::Subdivide,
+    a job kind that commands.md section 5 does not define (its forms are Command, Triangulate, CheckMesh and BuildBvh). Name the existing form, GeometryJob::Command submitted by geometry.submit_job, in
+    subdivision.md.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'commands.md section 5 and cmd:geometry.submit_job: a job is GeometryJob::Command with base_revision (actor''s active branch, R4.2) and the nested command''s document and node must
+    equal the submission''s. subdivision.md Interaction names geometry.submit_job wrapping geometry.subdivide as GeometryJob::Command. The commit rule is requested of ARCH (DEF-ARCH-R2-250).'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-019
+  documents:
+  - geometry/shapes.md
+  - geometry/commands.md
+  - geometry/index.md
+  description: The command identifier for setting a shape is cmd:geometry.shape_set in commands.md (line 195), index.md (line 100) and _interfaces.md (line 302), but shapes.md line 415 names 'geometry.set_shape'.
+    The identifier does not exist in the registry, and identifiers.md section 2.2 requires that commands have one definition.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Change shapes.md line 415 to cmd:geometry.shape_set, and check every reference to a command name in geometry/ against the command table.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: shapes.md now names cmd:geometry.shape_set, matching commands.md, index.md and _interfaces.md. The name geometry.set_shape is no longer used in geometry/.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-020
+  documents:
+  - geometry/commands.md
+  description: Some payload lists must not contain repeated indices, but the errors for that case are not defined. cmd:geometry.vertex_move (line 226) says 'Indices may not repeat' and cmd:geometry.extrude_triangles
+    (line 268) says 'no repeats', but neither lists an error code for a repeat. The same gap exists for remove_triangles (triangle list), triangles_add (new triangle list), assign_parts (triangle list)
+    and set_corner_uv (corner list, where a repeated triangle and corner is not stated). The Error behaviour section says each command lists its codes, so the case is unreachable as specified.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Add a code (for example err:geometry.duplicate_index with the index in the details, placed in errors.md section 1 and in the GeometryCode order), state for each list command whether
+    repeats are refused or merged, and list the code in each command's Errors field.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'commands.md section 1 states the payload list rule: a repeated index or repeated (triangle, corner) pair returns err:geometry.duplicate_index with the position of the second occurrence.
+    Each list command lists this code in its Errors field. err:geometry.duplicate_index is defined in errors.md (30 codes in total). ADR-0318.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-021
+  documents:
+  - geometry/commands.md
+  - geometry/errors.md
+  description: Two error mismatches. cmd:geometry.vertex_move (commands.md line 230) returns err:geometry.invalid_transform for a position outside GEO_COORD_LIMIT, but errors.md line 100 defines invalid_transform
+    only for a Transform. errors.md line 123 and its table describe wrong_geometry_kind's detail as 'actual = kind name', while the GeometryError struct (errors.md lines 196-197) names that field kind_found,
+    and the mapping in commands.md line 13 uses kind_found.
+  severity: low
+  subsystem: GEO
+  required_resolution: Use a code whose definition covers a coordinate-limit violation (for example err:geometry.parameter_out_of_range or a new code), and make the errors.md table and the GeometryError
+    fields use the same field name.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: cmd:geometry.vertex_move returns err:geometry.parameter_out_of_range for a position beyond GEO_COORD_LIMIT, and invalid_transform is used only for a Transform (errors.md). The wrong_geometry_kind
+    detail is kind_found in errors.md and in commands.md. ADR-0318.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-022
+  documents:
+  - geometry/surface.md
+  - geometry/commands.md
+  - geometry/component.md
+  description: The kind of a SurfaceParam is defined in two conflicting ways. REQ-GEO-071 (surface.md lines 67-68) makes kind Periodic when the part has any periodic wall triangle, and Patch otherwise.
+    REQ-GEO-081 (commands.md lines 122-123) gives every part that appears after an edit a default SurfaceParam with kind = Patch, which contradicts REQ-GEO-071 for a part assigned by assign_parts that contains
+    wall triangles. cmd:geometry.set_surface (commands.md lines 315-318) replaces the whole SurfaceParam, including kind, and validates only the extent, so a caller can store Periodic for a Patch part or
+    the reverse, which REQ-GEO-071 forbids.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Derive kind from the triangles in every path (commit validation of REQ-GEO-081 and set_surface), refuse a set_surface payload whose kind disagrees with the derived kind, and make
+    the default of REQ-GEO-081 use the same derivation.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: SurfaceKind is authored and stored with the surface list (ADR-0316). Tessellation and import set it, parts created by edits get Patch, a surviving part keeps its kind (REQ-GEO-081),
+    and set_surface refuses a kind that differs from the stored kind. The literal derive-from-triangles rule is not used because Mesh3 records no wall or cap role; ADR-0316 gives the reason.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-023
+  documents:
+  - geometry/shapes.md
+  description: The class of a closed tube with CapKind::None is contradictory. shapes.md REQ-GEO-040 (lines 121-126) says a Tube may be closed only when caps == None, and that tessellation yields Surface
+    for 'Tube with CapKind::None'. AC-GEO-044.3 (lines 248-249) requires that a closed curve with CapKind::None 'tessellates to a valid Solid'. The class decides which validation rules apply (mesh3.md REQ-GEO-032),
+    so the same mesh is checked as Surface by one clause and Solid by another.
+  severity: high
+  subsystem: GEO
+  required_resolution: Decide the class of a closed uncapped tube (Solid if the loop is closed and oriented, otherwise Surface), state it once in REQ-GEO-040 and AC-GEO-040.2, and make AC-GEO-044.3 use
+    the same class.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'shapes.md REQ-GEO-040 and AC-GEO-040.2 state one class for each tube: an open curve with CapKind::None is Surface, and a closed curve with CapKind::None is Solid. AC-GEO-044.3 in
+    tube.md uses the same class. ADR-0315.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-024
+  documents:
+  - geometry/shapes.md
+  description: 'Closed tubes cannot be tessellated as specified. (a) Adaptive sampling (shapes.md lines 332-334) places samples at s_i = i/(n-1) for i = 0..n-1, so for a closed curve sample n-1 has the
+    same position as sample 0, and the spec does not drop it. (b) REQ-GEO-044 step 2 uses double-reflection rotation-minimizing frames (lines 348-353), which are not periodic: the frame N_{n-1} generally
+    differs from N_0 by the total twist, so the rings of samples 0 and n-1 do not coincide and cannot be welded. Wang et al. (2008), cited in the spec, give a twist correction for closed curves, but the
+    spec does not include it. (c) AC-GEO-044.3 (line 248) requires ring n-1 to be welded to ring 0 with no boundary edges, which the algorithm does not achieve. TEST-GEO-044 inherits the error.'
+  severity: high
+  subsystem: GEO
+  required_resolution: For closed curves, drop the duplicate endpoint sample and state the closed-curve frame rule, including the twist correction taken from Wang et al. (2008) with its parameters. Give
+    the welding rule for the seam (which ring indices are shared and which corner UVs carry the wrap), and state the default of the band v coordinate across the wrap.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: tube.md samples a closed curve at s_i = i/n for i = 0..n-1, without a duplicate endpoint. Frames are computed by double reflection and corrected by the closed-loop twist angle theta
+    = atan2((T_0 x N_n).N_0, N_n.N_0), distributed by arc length (Wang et al. 2008). The rings are welded by the wrap quad, and AC-GEO-044.3 and AC-GEO-044.4 check the weld and the closing frame. ADR-0315.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-025
+  documents:
+  - geometry/shapes.md
+  - geometry/surface.md
+  description: Closed tubes with cuts and their UVs are underspecified. AC-GEO-046.1 (shapes.md lines 287-289) requires the number of distinct part ids to be cuts + 1 for tubes. On a closed loop the segments
+    [c_m, c_0) wrap around, so there are m segments, or m + 1 if the seam is a separate part, and the spec does not say which. Band corner UVs (shapes.md line 224) use v = s_i, which jumps from about 1
+    to 0 across the closed seam, so triangles on the seam have corner v values spanning the whole range. surface.md (line 30) defines SurfaceKind::Periodic only for u, and the spec does not say how v is
+    handled for a closed loop.
+  severity: medium
+  subsystem: GEO
+  required_resolution: State the part count and part assignment for closed tubes with cuts, state the corner UV rule across the closed seam, and restate AC-GEO-046.1 for closed curves.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: A closed tube with m cuts has m + 1 parts, with the seam belonging to the last segment (tube.md, AC-GEO-046.1 restated for closed curves). The band v coordinate runs from s_{n-1}
+    on the first ring to 1 on ring 0 across the wrap quad (AC-GEO-044.4). Tube parts are Periodic in surface.md.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-026
+  documents:
+  - geometry/shapes.md
+  description: AC-GEO-044.2 (shapes.md lines 240-242) requires the signed volume of a straight tube of radius 0.1 m and length 1 m to be within 1e-3 relative of pi r^2 L (+ 4/3 pi r^3 for Round). The AC
+    does not name max_chord_error, so Tessellation::DEFAULT (0.5 mm) applies. At that setting, REQ-GEO-041 gives 32 sides for r = 0.1 m, and a regular 32-gon has area ratio (S / 2pi) sin(2pi / S), about
+    0.9936, so the volume is about 0.6 percent low. The criterion fails with the default parameters that the spec states elsewhere to be the defaults of every bake.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Name the max_chord_error (and max_sides, if needed) used by AC-GEO-044.2, or relax the tolerance to one that the default tessellation meets, and state the polygon area bias of REQ-GEO-041
+    in the criterion.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: AC-GEO-044.2 names max_chord_error = 1e-5 m, which gives S = 223 sides under max_sides = 256, and states the polygonal bias (2 pi/S)^2/6, about 1.3e-4, which is below the 1e-3 tolerance.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-027
+  documents:
+  - geometry/shapes.md
+  - geometry/tolerances.md
+  description: 'The side and band clamps in REQ-GEO-041 (shapes.md lines 148-152) silently break the chord criterion that defines them, and AC-GEO-041.1 requires the criterion for radii up to 10 m. At the
+    default max_chord_error = 0.5 mm the required side count for r = 0.1 m is fine, but for r above about 6.6 m it exceeds max_sides = 256, so the sagitta is about 7.5e-4 m, above epsilon. AC-GEO-041.1
+    (line 157-158) asserts the sagitta bound for radii in [epsilon, 10] m, so it fails for radii above that threshold. Spheres are similar: max_bands = 64 limits latitude bands, and above about 1.7 m the
+    latitude chord error exceeds epsilon. The spec does not say that the criterion can be violated by the clamps, nor return a result or error for that case.'
+  severity: high
+  subsystem: GEO
+  required_resolution: Either state that the chord bound holds only inside the clamp range and add an error or a documented fallback for larger radii, or raise the clamps, with the limit on the result size
+    stated. Restate AC-GEO-041.1 and the sphere band criterion so that they agree with the chosen behaviour.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'ADR-0319: REQ-GEO-041 refuses instead of clamping. A required count above max_sides or max_bands returns limit_exceeded with the cap and the required count. The default max_bands
+    is 256, so spheres up to about 6.6 m bake at the default chord error. AC-GEO-041.1 is restated for the refusal above r_max(256), and AC-GEO-041.2 checks the default unit sphere.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-028
+  documents:
+  - geometry/surface.md
+  - geometry/shapes.md
+  description: 'The single SurfaceParam of an extrusion part does not describe its geometry. surface.md (lines 118-119) gives part 0 of Extrude the extent (P_outer, |height|), the outer perimeter of the
+    unscaled polygon. But the walls of the holes are parameterized along their own length (shapes.md line 262), the cap corners map to the bounding box of the outer ring (shapes.md lines 264-265), and top_scale
+    does not appear in the extent. The metric of ADR-0306 is therefore inconsistent across one part: a hole wall corner with u = 1 and a cap corner with u = 1 map to different metres, and the texel grid
+    of REN and ART is distorted by the scale. The spec does not state this, and REN and ART rely on the metric being one linear map per part.'
+  severity: medium
+  subsystem: GEO
+  required_resolution: Either split an extrusion into parts that each have one linear metric (outer walls, hole walls, caps), or define the cap and hole-wall parameterizations in terms of the same extent
+    as the walls, and state the metric error of the chosen mapping in surface.md.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'surface.md defaults table and shapes.md REQ-GEO-045 split an extrusion into 2 + h parts: part 0 outer wall, part 1 both caps, part 2 + j hole walls. Each part has one linear metric,
+    and the top-scale effect on the metric is stated in surface.md. ADR-0316.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-029
+  documents:
+  - geometry/shapes.md
+  description: For Extrude, top_scale is accepted in (0, EXTRUDE_SCALE_MAX] (shapes.md line 125), but REQ-GEO-040 validates only the unscaled polygon. A small top_scale, such as 1e-9, makes the top outline's
+    area about 1e-18 times the base area, which is at or below GEO_EPS_AREA, so the top cap triangulation of REQ-GEO-045 (line 259-260) fails or yields degenerate triangles. The error code for this case
+    is not stated, and the Error behaviour table (shapes.md lines 378-384) does not cover it.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Validate the scaled top outline with the planar rules and state the code returned (for example err:geometry.polygon_invalid with index = ring index), or add a minimum top_scale in
+    tolerances.md that keeps the scaled area above GEO_EPS_AREA, and add an AC for the boundary.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: shapes.md REQ-GEO-045 validates the scaled top outline with the planar rules, and a collapsed outline returns polygon_invalid with index 0. AC-GEO-045.2 covers top_scale 1e-9 (refused)
+    and 1e-3 (accepted). The Error behaviour table lists the codes.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-030
+  documents:
+  - geometry/shapes.md
+  - geometry/shapes.md
+  description: Two small contradictions in shape validity. REQ-GEO-040 (shapes.md line 118-123) puts each tube radius in [SHAPE_DIM_MIN, SHAPE_DIM_MAX] and also requires 'positive and finite' values, so
+    the two rules differ for radii below 1e-6 m. AC-GEO-044.3 (line 249-250) says a closed curve with a Flat or Round cap is 'rejected by REQ-GEO-040', but REQ-GEO-040 does not name a code for that case,
+    and the closed-curve rule of REQ-GEO-040 is not in the Error behaviour table.
+  severity: low
+  subsystem: GEO
+  required_resolution: Choose one radius rule (the dimension range, or positive and finite with a separate lower bound) and state the code for a closed capped tube, then add it to the Error behaviour table.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'shapes.md REQ-GEO-040 uses one radius rule: the dimension range SHAPE_DIM_MIN to SHAPE_DIM_MAX. Out-of-range tube radii return radius_invalid. A closed tube with a cap returns curve_invalid,
+    which is listed in tube.md REQ-GEO-044 and in its Error behaviour table. AC-GEO-040.1 covers the boundary values.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-031
+  documents:
+  - geometry/vectors-transform.md
+  - geometry/shapes.md
+  - geometry/subdivision.md
+  - geometry/tests.md
+  description: Several acceptance criteria name a reference that cannot be computed as stated. AC-GEO-004.2 (vectors-transform.md lines 125-127) compares against 'the exact slerp value'. AC-GEO-044.1 (shapes.md
+    lines 232-234) compares frames against 'a reference computed with the same samples in extended precision', and Rust stable has no extended-precision float type; TEST-GEO-004 and TEST-GEO-044 repeat
+    the method. AC-GEO-052.1 (subdivision.md lines 96-97) and TEST-GEO-052 compare against an 'exact arithmetic' radius although the Loop weight contains cos(2 pi / 5), which is irrational. Under identifiers.md
+    section 4 an approximate criterion needs a tolerance and a reference; these criteria name neither a computable reference nor a method.
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'For each criterion, name a computable reference: an arbitrary-precision library or a rational enclosure with its precision stated, or a closed-form value and its evaluation method.
+    Put the method in the criterion and in the test entry.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: Each criterion names its reference. AC-GEO-004.2, AC-GEO-044.1 and AC-GEO-052.1 use 50-digit mpmath fixtures (mpmath is listed in index.md references, licence checked at mpmath.org)
+    or closed forms evaluated in binary64. AC-GEO-052.3 uses the closed forms. TEST-GEO-004, TEST-GEO-044 and TEST-GEO-052 repeat these methods.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-032
+  documents:
+  - geometry/spatial.md
+  description: The BVH traversal cannot guarantee the bit-for-bit equality with brute force that REQ-GEO-064 and AC-GEO-064.1 require. spatial.md lines 254-256 skip a node when its slab entry parameter
+    is strictly greater than t_best, with the slab test computed in f64 from reciprocals. The bounds of a triangle are the exact componentwise min and max of its corners, so a hit on a face of a bounding
+    box (for example an axis-aligned triangle lying on the box plane, or a ray through a box face in a box mesh) gives a slab entry parameter that can exceed the triangle's own t by rounding. The node is
+    then skipped and the BVH misses a hit that brute force finds. The spec does not inflate bounds or state a conservative slab test.
+  severity: high
+  subsystem: GEO
+  required_resolution: Specify a conservative slab test (for example bounds expanded by a stated multiple of the ulp or by GEO_EPS_POS, with the expansion applied in both build and traversal), and add the
+    axis-aligned box mesh and axis-aligned ray cases to the AC-GEO-064.1 corpus.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'spatial.md specifies a conservative slab test: node boxes are expanded by GEO_BVH_EXPAND = 1e-8 m in the slab test only, and a node is skipped only when its computed entry parameter
+    exceeds t_best(1 + 8u) + 8u. The rounding argument is in the algorithm text. AC-GEO-064.1 adds box-face and grazing rays. ADR-0317.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-033
+  documents:
+  - geometry/spatial.md
+  - geometry/queries.md
+  description: REQ-GEO-064 (spatial.md lines 177-179) requires closest_point_mesh through the BVH to return the brute-force result, and qry:geometry.closest_point (queries.md line 77-83) uses the BVH for
+    meshes above BVH_MAX_LEAF, but no BVH closest-point traversal is specified. The only traversal algorithm is for ray_cast (lines 251-263). The pruning rule for closest point (which node distance bound
+    to use, when a node is skipped, and how ties in distance are resolved to the smaller triangle index as REQ-GEO-062 requires) is absent, so the result is not determined by the spec.
+  severity: high
+  subsystem: GEO
+  required_resolution: Add an algorithm 'BVH traversal for closest_point_mesh' that states the node lower bound (for example the squared distance from the point to the node box), the skip condition, the
+    visit order, and the tie rule on equal distance and index, and add a worked example to tests.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'spatial.md adds Algorithm: BVH traversal for closest_point_mesh. It uses the computed squared distance to the node box as the lower bound, skips a node whose root exceeds the best
+    distance by more than GEO_EPS_POS, visits the nearer child first with ties to the left, and resolves ties by the smaller triangle index. ADR-0317.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-034
+  documents:
+  - geometry/spatial.md
+  - geometry/mesh3.md
+  description: 'The BVH depth bound is contradictory. AC-GEO-063.1 (spatial.md lines 162-164) requires that the depth is at most BVH_MAX_DEPTH = 64. The algorithm (lines 247-249) says depth is at most BVH_MAX_DEPTH
+    plus ceil(log2 T), which is up to 85 for T = MAX_BVH_TRIANGLES: after 64 SAH levels the median rule still halves ranges. The traversal stack bound of at most BVH_MAX_DEPTH + 1 entries (line 310) is
+    wrong by the same amount.'
+  severity: medium
+  subsystem: GEO
+  required_resolution: Either make the depth bound hold (the median rule must apply from a depth that makes the total depth at most 64 for all T up to MAX_BVH_TRIANGLES, or the cap must be raised), or restate
+    AC-GEO-063.1 and the stack bound as BVH_MAX_DEPTH + ceil(log2 T).
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: spatial.md makes the median rule apply from depth BVH_SAH_MAX_DEPTH = 43. The argument gives leaf depth at most 43 + 19 = 62 for T up to 2^21, so the BVH_MAX_DEPTH = 64 bound holds,
+    and the traversal stack is at most 65 entries. AC-GEO-063.1 is restated to match. ADR-0317.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-035
+  documents:
+  - geometry/spatial.md
+  description: The BVH construction ordering is circular. Step 2b (spatial.md lines 230-231) makes a leaf for n <= BVH_MAX_LEAF when 'the best split below is not cheaper than the leaf', but the best split
+    is computed only in step 2d (lines 234-239), which tells the reader to return to step b. The order of evaluation is not stated, so two implementations could evaluate the leaf decision before or after
+    the split search.
+  severity: low
+  subsystem: GEO
+  required_resolution: Reorder step 2 so that the SAH cost is computed first and the leaf decision uses it, and state the leaf cost constant (for example 1 per primitive) in the same units as the split
+    cost.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'spatial.md step 2 is reordered: the best SAH split is computed first (step c), the leaf decision uses its cost (step d), and the leaf cost is 1 per primitive in split-cost units.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-036
+  documents:
+  - geometry/queries.md
+  - geometry/spatial.md
+  - decisions/ADR-0307.md
+  description: queries.md line 74-75 says that meshes of up to BVH_MAX_LEAF triangles are tested by brute force and larger meshes use the BVH. BVH_MAX_LEAF is 4 primitives per leaf (spatial.md line 88),
+    so this is a misused constant, and the brute-force threshold it was meant to name is not defined anywhere. Separately, ray_cast and closest_point refuse meshes above MAX_BVH_TRIANGLES = 1 048 576 with
+    err:geometry.limit_exceeded (queries.md lines 72, 125-126; spatial.md line 293), while meshes of up to 2 097 152 triangles are valid (mesh3.md). Viewport picking (spatial.md line 323) therefore cannot
+    be served for meshes between those two sizes, and ADR-0307 (line 6) says the query path refuses them while construction may run as a job, which the query definitions do not provide for.
+  severity: high
+  subsystem: GEO
+  required_resolution: 'Name the brute-force threshold as a tolerances.md limit with its value, correct the reference to BVH_MAX_LEAF, and state the behaviour for meshes above MAX_BVH_TRIANGLES (a job that
+    builds the BVH and returns the answer through EffectResult, or a stated brute-force fallback with its cost). Confirm r1: decisions/ADR-0307.md line 6 still says meshes above MAX_BVH_TRIANGLES are refused
+    on the query path, the claim the deficiency required removed. ADR-0317 changes it, but ADR-0307 is neither amended nor marked superseded. Amend ADR-0307 Consequences to match ADR-0317.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'queries.md and spatial.md: the query path never refuses by size (ADR-0317, queries.md section on limits). A mesh above MAX_BVH_TRIANGLES is answered by brute force; a BVH of up to
+    MAX_BVH_TRIANGLES is built as GeometryJob::BuildBvh. ADR-0307 consequences amended to match. QUERY_BRUTE_FORCE_MAX_TRIANGLES = 64 (tolerances.md section 2).'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-037
+  documents:
+  - geometry/queries.md
+  - geometry/spatial.md
+  description: qry:geometry.closest_point (queries.md lines 81-83) returns the closest point of the outline of a Planar(Polygon) and of the triangles of a Planar(Mesh2). REQ-GEO-062 (spatial.md lines 137-141)
+    defines closest-point algorithms only for Mesh3 triangles (Ericson, Voronoi regions) and for polylines (segments). Neither a polygon ring (edges with holes) nor a Mesh2 (2-D triangles in the z = 0 plane)
+    has a stated algorithm, tie rule or index meaning. ClosestPoint.param (spatial.md line 55) is a single number and cannot give the barycentric location of a point on a triangle, which is what the query
+    description needs.
+  severity: medium
+  subsystem: GEO
+  required_resolution: Add the ring and Mesh2 closest-point rules (segment-based over ring edges, with the index convention and the tie rule), and replace ClosestPoint.param by the barycentric triple or
+    a documented two-field form.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: spatial.md REQ-GEO-062 defines the closest-point rules for Mesh3, Mesh2, polygon outline and polyline, with edge numbering for rings and tie rules. ClosestPoint.param is replaced
+    by the enum ClosestParam (Triangle with barycentric weights, or Segment with its parameter). queries.md states the target and index for each kind.
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-038
+  documents:
+  - geometry/queries.md
+  - geometry/component.md
+  description: queries.md line 119 says 'a Mesh must have triangles to be valid' when describing bounds of a one-vertex mesh, but component.md line 298 states that a Mesh with zero triangles is a valid
+    Surface with an empty surface list, and mesh3.md edge case (line 396) says the empty mesh is a valid Surface. The two statements disagree about whether a zero-triangle mesh is valid.
+  severity: low
+  subsystem: GEO
+  required_resolution: 'Correct queries.md line 119 to match mesh3.md and component.md, and state explicitly what bounds returns for a Mesh with positions and no triangles. Confirm r1: component.md line
+    122 still states without qualification that a Mesh with zero triangles is a valid Surface. mesh3.md edge case (line 447) says positions with no triangles are valid only if every vertex is referenced,
+    so V > 0 gives vertex_unreferenced. The disagreement the deficiency names remains for V > 0. Qualify component.md line 122 to the empty mesh (V = 0, T = 0).'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'queries.md Definitions: every query takes document: Id<Document> and node: Id<Node> (rulings-r1 R3.6, as commands.md section 1), and carries its actor only through QueryEnvelope
+    (R2.2). component.md: an empty Mesh (V = 0, T = 0) is a valid surface; a mesh with V > 0 and no triangles is refused by vertex_unreferenced.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-039
+  documents:
+  - geometry/component.md
+  - data-model/_interfaces.md
+  description: The Geometry payload disagrees with the DATA interface that consumes it. data-model/_interfaces.md line 35 describes GEO's Geometry as 'a sum of Shape, Mesh2, Mesh3, Polyline, Polygon, Curve'.
+    component.md (lines 215-225) defines Geometry as Shape, Mesh(MeshGeometry) and Planar(PlanarGeometry), where PlanarGeometry is Polyline, Polygon or Mesh2. Curve is not a payload at all, although the
+    index says curves drive tubes and rig chains, and Mesh3 is always wrapped in MeshGeometry, which requires a surface list and corner_uv. A DATA component table built from the DATA description would not
+    match GEO's type.
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'Decide whether a node may hold a Curve payload (if yes, add a Curve variant with its validity and dim rules; if no, say so), and make data-model/_interfaces.md line 35 name the actual
+    GEO variants with the MeshGeometry wrapper. Confirm r1: data-model/_interfaces.md line 47 still defines GEO''s Geometry as a sum of Shape, Mesh2, Mesh3, Polyline, Polygon and Curve. The required change
+    to that document has not been made; only the GEO-side request (Contract issue 10) exists. Either DATA changes that line or the entry is re-scoped as a DATA-owned task, not resolved here.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'component.md: the GEO payload variants are Shape, Mesh(MeshGeometry) and Planar(PlanarGeometry); a bare Curve is not a Geometry payload. The cross-area correction of data-model/_interfaces.md
+    line 35 is raised as DEF-DATA-R2-250 in this file; the DATA file is not edited by GEO. component.md cites item 10 of _interfaces.md Contract issues.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-GEO-R1-040
+  documents:
+  - geometry/_interfaces.md
+  - editor/non-destructive/_interfaces.md
+  description: 'EDIT''s interface requests GEO-1, mesh_surface_point(mesh: &Mesh3, part: PartId, u: f64, v: f64) -> Result<Vec3, GeometryError>, with the note ''GEO must define it with the same surface
+    parameterization as SurfaceParam::metric'' (editor/non-destructive/_interfaces.md line 20). GEO''s Provides list (_interfaces.md lines 286-306) and its function list (index.md lines 107-111) do not
+    include this function, and no GEO file defines it, so EDIT''s anchor computation has no owner.'
+  severity: medium
+  subsystem: GEO
+  required_resolution: Add mesh_surface_point to surface.md (or spatial.md) with its algorithm, its errors (uv_out_of_range, surface_invalid, non_finite_value) and its interpretation of u and v under the
+    linear metric, add it to _interfaces.md Provides, and add an AC that it equals the inverse of metric on the surface.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'surface.md REQ-GEO-074 and Algorithm: mesh_surface_point define the function, its errors (uv_out_of_range, non_finite_value, surface_invalid) and its interpretation under the linear
+    metric. AC-GEO-074.1 checks that it inverts the corner-UV map. _interfaces.md lists it under Provides and queries.md refers to it.'
+  resolved_by: fix-r1-geo
+  reviewed_by: confirm-r1-geo
+- id: DEF-GEO-R1-041
+  documents:
+  - geometry/tests.md
+  description: Several test entries cannot run inside a routine test suite. TEST-GEO-015 requires a seeded fuzz run of 10 000 000 mutated polygons. TEST-GEO-060 requires 100 000 rays against 1 000 triangles
+    in exact rational arithmetic (about 10^8 exact operations). TEST-GEO-064 requires 200 meshes of up to 4 096 triangles with 10 000 rays and 10 000 points each, a brute-force scan of about 8 x 10^9 primitive
+    tests. The spec names no budget for a suite, so these tests are unverifiable within any stated limit of the project, and the coordinator cannot run them on a stack.
+  severity: low
+  subsystem: GEO
+  required_resolution: 'Split these into a routine tier with a stated size and a heavy tier that runs on the stack as a named coordinator check, and state the wall-clock or operation budget of each tier.
+    Confirm r1: planar.md AC-GEO-015.1 still says the routine tier runs 1 000 000 mutated polygons, while tests.md TEST-GEO-015 sets routine at 10 000 (heavy 10 000 000) inside the stated budget. Change
+    AC-GEO-015.1 to the routine count of 10 000 to match tests.md.'
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'tests.md preamble: the routine tier of geometry is bounded at 5e9 operations in total, and each count is stated as N (heavy M) so that the routine suite fits the per-test budget.
+    Static checks (TEST-GEO-001, TEST-GEO-008, TEST-GEO-047) are regression checks on the emitted Rust, and the Noema kernel enforces the same rules on the definitions (ADR-0015). TEST-GEO-049 is added
+    for REQ-GEO-049.'
+  resolved_by: integ-r2-geo
+  reviewed_by: confirm-r2-geo
+- id: DEF-SYN-R1-001
+  documents:
+  - synthesis/nodes/shape-and-topology.md
+  - geometry/shapes.md
+  - geometry/subdivision.md
+  description: SYN defines its own constructions for primitives that GEO already defines, which violates contracts section 17.2 (one representation per concept). shape-and-topology.md (lines 4-5) says mesh
+    construction 'uses the explicit constructions below, not GEO's tessellation parameters'. Its sphere, ellipsoid, capsule, frustum, box, tube and extrude (lines 40-50) use rings and segments defaults
+    of 8 and 12 and a fixed capsule rule, instead of GEO's chord-error-derived counts (shapes.md REQ-GEO-041). Box is 8 shared vertices there, while GEO REQ-GEO-043 requires 24 per-face vertices for per-face
+    UVs. tube's caps default to flat and are 'none' otherwise, while GEO requires a CapKind. extrude uses taper_end where GEO has top_scale. Two tessellations of the same shape with different counts and
+    UV layouts make the same asset compile differently depending on the operation used.
+  severity: high
+  subsystem: SYN
+  required_resolution: Make SYN's primitive operations call GEO's Shape and Tessellation (with the parameters taken from SYN arguments), or move the primitives into GEO and delete the SYN constructions.
+    Map taper_end to top_scale and caps to CapKind in one place, and add an AC that compares the two outputs for each primitive.
+  raised_by: review-r1-geo
+  status: resolved
+  resolution_evidence: 'spec/synthesis/nodes/shape-and-topology.md rewritten: section 1.1 states that every primitive builds the GEO Shape of its row and
+
+    tessellates it with Tessellation { max_chord_error: chord_error, ..Tessellation::DEFAULT }; the argument mapping (caps to CapKind,
+
+    taper_end to top_scale) and the single GEO error mapping are in one place; the ring-band revolution (round-1 section 1.1), the
+
+    sweep frames (round-1 section 1.2 and 5) and the segments and rings arguments are removed; section 2 rows for ellipsoid, sphere,
+
+    capsule, box, frustum, tube, lathe and extrude call GEO (geometry/shapes.md, geometry/tube.md). Decision recorded in
+
+    spec/decisions/ADR-0271.md. spec/synthesis/semantics/errors.md section 3 note refers to the single mapping. New criterion
+
+    AC-SYN-030.7 in spec/synthesis/requirements-runtime.md compares each primitive with its GEO shape bit for bit; verified by
+
+    TEST-SYN-092 in spec/synthesis/tests.md. lathe needs GEO Shape::Lathe, which is requested as DEF-GEO-R2-163.'
+  resolved_by: integ-r2-syn
+  reviewed_by: confirm-r2-syn

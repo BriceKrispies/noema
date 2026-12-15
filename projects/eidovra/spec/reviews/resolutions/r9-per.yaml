@@ -1,0 +1,73 @@
+- id: DEF-PER-R7-460
+  status: resolved
+  resolution_evidence: >-
+    One head_of exists: persistence/revisions-branches.md section 4 head_of(&PersistenceSession, BranchId) -> Option<RevisionRef>,
+    called as head_of(&state.session.persistence, branch); persistence/_interfaces.md CI-PER-01 and CI-PER-06 state it and the
+    envelope actor's binding (ADR-0867); AC-PER-034.3 in persistence/revisions-branches.md checks that DocumentHead uses the
+    binding of the envelope actor. ADR-0114 has Status superseded by ADR-0090 (item 3), and architecture/_interfaces.md,
+    transition.md section 3 and state-model.md already use the ADR-0090 signature. No PER text still carries the old signature.
+  resolved_by: conv-r9-per
+  reviewed_by: confirm-r9-per
+- id: DEF-PER-R7-463
+  status: resolved
+  resolution_evidence: >-
+    persistence/history-undo.md section 6 rebuild now follows the chain of the branch through the BranchMove.previous of its own
+    move, stops at the first revision whose moved list does not name the branch (the fast-forward boundary), and states the
+    rebuilt count including the limit-saturated case; section 3.2 says that neither the Promote entry nor the entries below it
+    are rebuilt; REQ-PER-045 now says the rebuilt stack equals the pre-close entries newer than the newest Promote entry (all
+    when none); AC-PER-045.1 adds saturated histories, AC-PER-045.3 adds limits 1 to 150, saturated histories, the dropped-promote
+    case and the rule that nothing at or below the Promote entry is rebuilt; INV-PER-007 wording follows the stop rule;
+    persistence/store-api.md section 4 step History uses the same chain; TEST-PER-045 in persistence/tests.md extended.
+  resolved_by: conv-r9-per
+  reviewed_by: confirm-r9-per
+- id: DEF-SEC-R7-502
+  status: open
+  confirm_note: "owner_of(&ProjectState, Id<T>) cannot reach the index it says it uses: the memo lives in DerivedStore, which is a field of AppState (state-model.md line 32), not of ProjectState, and the signature takes no store or index argument, so the function is not a pure function of its explicit inputs (contracts.md section 2 rule 1) and the cost and cold/warm claims of REQ-PER-130 and AC-PER-130.3 have no defined input path. Add the DerivedStore (or the OwnerIndex) as an explicit parameter, as DATA's locate(&AssetLocator, ...) pattern does, and update the call sites in security/capabilities.md section 4.3 step 2. Also, the library-entry target in capabilities.md section 4.3 step 2 needs project_of_library(&ProjectState, Id<T>) -> Option<Id<Project>>, which persistence/ does not define (only security/_interfaces.md refers to it as DEF-PER-R9-600, not defined in any file here); owner_of returns None for library entries, so SEC has no project for them."
+  resolution_evidence: >-
+    persistence/target-resolution.md section 1 now defines owner_in(&OwnerIndex, Id<T>) (the pure binary search, no state), and
+    owner_of(&ProjectState, Id<T>) as a function of the state alone: the first project in ascending id order whose
+    build_owner_index holds the key, with the index obtained through the DerivedStore memo of a pure function (a cache, not an
+    input; same result cold, warm or stale). The cost is stated (sum over the projects of floor(log2 n_p) + 1 comparisons warm).
+    REQ-PER-130, AC-PER-130.1, AC-PER-130.2 (unresolved identifier gives None and the all-None target) and AC-PER-130.3 (updated
+    for 4 projects, cold/warm/stale) cover it; TEST-PER-130 in persistence/tests.md updated. CI-SEC-11 evidence is SEC's
+    (DEF-SEC-R8-631).
+  resolved_by: conv-r9-per
+  reviewed_by: ""
+- id: DEF-PER-R7-900
+  status: open
+  confirm_note: "Same unresolved defect as DEF-SEC-R7-502: persistence/target-resolution.md section 1 gives owner_of(&ProjectState, Id<T>) but evaluates it through the DerivedStore memo (an AppState field), so the function has an undeclared input; and project_of_library, required by security/capabilities.md section 4.3 step 2 for library entries, is not defined in persistence/. Both must be added to the signatures and to REQ-PER-130 with an acceptance criterion."
+  resolution_evidence: >-
+    Same change as DEF-SEC-R7-502: persistence/target-resolution.md sections 1 and 2 (owner_in, owner_of, project_of, the
+    memoized index, REQ-PER-130, AC-PER-130.1 to AC-PER-130.3), persistence/_interfaces.md Provides row for SEC, TEST-PER-130.
+  resolved_by: conv-r9-per
+  reviewed_by: ""
+- id: DEF-PER-R8-322
+  status: resolved
+  resolution_evidence: >-
+    persistence/commands-project-document.md section 1 rule 1 states that open_projects is inserted by cmd:project.new and by the
+    transition that applies the History step of cmd:project.open, cmd:project.import and cmd:autosave.recover, removed by
+    cmd:project.close, cites S20 of state-model.md and says the gate never returns err:project.opening; cmd:project.open,
+    cmd:project.import and cmd:project.close carry the same statement. persistence/store-api.md section 4 step History,
+    REQ-PER-028 and AC-PER-028.1 now separate err:project.opening (commands that open or load the location) from
+    err:validate.project_not_open (the gate). The six events are already Owned events (namespace and name, domain-events.md
+    section 7.2) in persistence/_interfaces.md Owned events; no DomainEvent::ProjectOpened form remains in persistence/.
+    TEST-PER-028 updated.
+  resolved_by: conv-r9-per
+  reviewed_by: confirm-r9-per
+- id: DEF-SEC-R9-570
+  documents: [security/capabilities.md, security/_interfaces.md, persistence/target-resolution.md]
+  description: >-
+    capabilities.md section 4.3 step 2 writes project_of(id) and the CI-SEC-11 rows write project_of(document), while PER defines
+    project_of(&ProjectState, Id<Document>) -> Option<Id<Project>> and owner_of(&ProjectState, Id<T>) -> Option<Id<Document>>
+    (persistence/target-resolution.md section 1, REQ-PER-130, AC-PER-130.1 to AC-PER-130.3). The status text of CI-SEC-11 still
+    says no owner_of or project_of is named in persistence/.
+  severity: low
+  subsystem: SEC
+  required_resolution: >-
+    Cite REQ-PER-130 and the full signatures in capabilities.md section 4.3 step 2, and replace the CI-SEC-11 status with the
+    evidence (persistence/target-resolution.md, TEST-PER-130).
+  raised_by: conv-r9-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

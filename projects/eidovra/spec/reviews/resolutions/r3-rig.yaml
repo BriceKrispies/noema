@@ -1,0 +1,86 @@
+- id: DEF-GRM-R2-191
+  status: resolved
+  resolution_evidence: >-
+    rigging/generation.md section 1.1: PlanJoint gains contact_radius (metres, in [0, RIG_BONE_LENGTH_MAX]; the r_c of
+    fauna 04 section 5.4 for a Foot joint, 0 otherwise). Section 1.2 step 1 validates it (err:rig.invalid_skeleton,
+    rule contact_radius). Section 1.2 step 4 sets ContactPoint.radius from it and keeps threshold = 0.002 m as a separate
+    tolerance, and states ground_y = min over Foot contacts of (world_y(c) - c.radius). AC-RIG-040.2 verifies the radius
+    and the ground. rigging/data-structures.md section 6.2: ContactPoint gains radius; REQ-RIG-006 and AC-RIG-006.1 state
+    its range and its separation from threshold. rigging/commands.md section 4.3: cmd:ik.contact_set payload gains radius.
+    rigging/pixels-validation.md V09 and rigging/command-criteria.md AC-RIG-083.18 check the radius. ADR-0566 records the
+    decision. rigging/_interfaces.md GRM row accepts the request. The GRM side (populating contact_radius) is raised as
+    DEF-GRM-R3-400.
+  resolved_by: conv-r3-rig
+  reviewed_by: confirm-r3-rig
+- id: DEF-RIG-R2-760
+  status: resolved
+  resolution_evidence: >-
+    rigging/generation.md section 3.3 (new) names the unit of RigAutoWeights as one vertex-bone pair (ADR-1070) and counts
+    phase G (V finalised vertices and 2E examined edge ends per bone) and phase W (V emitted pairs per bone), total
+    |bones| * (2|vertices| + 2E) exactly, every step at most JOB_STEP_BUDGET_UNITS = 2^20 units; the job state matrix is at
+    most 128 MiB at the admitted limits. Section 3.2 states that MAX_MESH_VERTICES is not admitted by cmd:skin.auto_weights
+    (refused with err:skin.auto_failed, rule limit, before any job), and that the largest admitted count is
+    RIG_AUTO_WEIGHT_MAX_VERTICES = 262144 (data-structures.md section 1 row updated). New AC-RIG-042.4 (step bound and exact
+    unit sum) and AC-RIG-042.5 (admitted count) in generation.md. rigging/skinning.md section 9 gets the admitted-size row.
+    rigging/_interfaces.md PERF row names the unit and the admitted count. ADR-0567 records the decision. The change of
+    WL-RIG-AUTO to 262144 vertices is a PERF change, raised as DEF-PERF-R3-401.
+  resolved_by: conv-r3-rig
+  reviewed_by: confirm-r3-rig
+- id: DEF-RIG-R2-250
+  status: resolved
+  resolution_evidence: >-
+    rigging/_interfaces.md Consumes GEO rows cite the level_maps chain (AC-GEO-054.2, AC-GEO-054.3, at most 2^levels
+    composed parents, MAX_SUBDIVIDE_LEVELS = 4); CI-RIG-08 status row states that the fresh-vertex merge composes the chain
+    and applies R6.8 to the composed weights. rigging/skinning.md section 5 rewritten: step 1 composes the chain per final
+    vertex (k <= 2^L), step 2 forms raw weights from the composed weights without intermediate truncation, keeps the four
+    largest (ties by lower Id<Bone>) and normalises by 4.1; fresh vertices allowed only in the final map. Criteria
+    AC-RIG-033.1 and AC-RIG-033.2 and REQ-RIG-033 updated, and skinning.md section 9 gains the chain-depth row. The command
+    cmd:skin.remap_vertices takes vertex_maps: Vec<VertexMap> (rigging/commands.md section 4.4), and command-criteria.md
+    AC-RIG-083.4 is updated. ADR-0567 records the decision.
+  resolved_by: conv-r3-rig
+  reviewed_by: confirm-r3-rig
+- id: DEF-GRM-R3-400
+  documents:
+    - rigging/generation.md
+    - synthesis/grammars/fauna/_interfaces.md
+  description: >-
+    RIG now takes PlanJoint.contact_radius (rigging/generation.md section 1.1), the r_c of fauna 04 section 5.4 for each
+    Foot joint, and stores it as ContactPoint.radius (ADR-0566). The fauna grammar's plan construction (its articulation
+    records and the build of SkeletonPlan) does not yet populate this field, so the ground of a built skeleton would be
+    computed from a value GRM does not supply.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    GRM sets PlanJoint.contact_radius on every joint of the plan: for a Foot joint, the value r_c(leaf) of 04 section 5.4
+    (max(pad_radius_m, 0.4 * pad_radius_m + toe_radius_m) for Paw, height_m for Hoof, radius_m for Tip, and the Tarsus rule),
+    and 0 for every other joint. The fauna _interfaces.md RIG row and 03-articulation.md section 3 name this field, and
+    AC-GRM-032.1 (or the criterion that checks the built skeleton) compares the built ContactPoint.radius with r_c.
+  raised_by: conv-r3-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R3-401
+  documents:
+    - performance/workloads.md
+    - decisions/ADR-1070.md
+    - performance/techniques-incremental.md
+    - rigging/generation.md
+  description: >-
+    WL-RIG-AUTO uses one mesh of MAX_MESH_VERTICES (1 048 576) vertices, but cmd:skin.auto_weights admits at most
+    RIG_AUTO_WEIGHT_MAX_VERTICES = 262 144 vertices, inline and as a job (rigging/generation.md section 3.2, ADR-0567).
+    A reference input that RIG refuses cannot verify AC-PERF-045.1 for RigAutoWeights, and ADR-1070 says the workload is the
+    largest mesh the mesh limits admit.
+  severity: medium
+  subsystem: PERF
+  required_resolution: >-
+    Change WL-RIG-AUTO in performance/workloads.md to one mesh of 262 144 vertices (the admitted maximum, with the same 64
+    bone chain and grid layout, adjusted to the vertex count), and state in ADR-1070 and techniques-incremental.md section 4
+    that the largest admitted input of RigAutoWeights is RIG_AUTO_WEIGHT_MAX_VERTICES, with the unit of rigging/generation.md
+    section 3.3 (vertex-bone pair, 2 * |vertices| + 2E units per bone). Update the reference-input column of the
+    techniques-incremental.md table to match.
+  raised_by: conv-r3-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

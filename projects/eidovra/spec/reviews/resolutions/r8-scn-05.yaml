@@ -1,0 +1,35 @@
+- id: DEF-SCN-R7-867
+  status: resolved
+  resolution_evidence: >-
+    spec/reference-scenarios/SCN-05-autonomous-mcp.md: new section "Step-to-MCP index" (after the Expected result bullets) lists, for every
+    step 1 to 22 (6a included) of SCN-05-autonomous-mcp-3.md, the protocol requests and the MCP tool calls in the order the agent sends
+    them, with the generic tool and the commands it composes, and the number of audit entries the step adds. Step 3 is the only step with
+    no MCP tool call (its only request is tools/list, a protocol request); every other step has at least one tool call, and steps 1 and 2
+    have calls but add no audit entry (no session). The index is the step numbering that mcp/worked-session.md section 10 must cite; that
+    remapping is MCP's and is raised as DEF-MCP-R8-765. Correction found while building the index: the per-step counts sum to 31 audit
+    entries for steps 4 to 20, not 30, so the expected count is changed in SCN-05-autonomous-mcp.md (Expected result: 31 final entries),
+    SCN-05-autonomous-mcp-2.md (AC-SCN-511.1: exactly 31 entries, seq 1 to 31, the read's own entry seq 32, the close seq 33) and
+    SCN-05-autonomous-mcp-3.md (step 21 row: seq 1 to 31).
+  resolved_by: conv-r8-scn-05
+  reviewed_by: confirm-r8-scn-05
+- id: DEF-MCP-R8-765
+  documents:
+  - mcp/worked-session.md
+  - reference-scenarios/SCN-05-autonomous-mcp.md
+  description: >-
+    mcp/worked-session.md section 10 numbers its rows 1.1 to 9 and does not correspond one to one to the 22 steps of SCN-05 (with step 6a).
+    Examples: its row 2.1 (batch of generator instances) has no SCN-05 step of that form, since SCN-05 creates instances in steps 4 to 6 and
+    batches assets and mounts in step 6a; its row 3.1 (resource read of an asset) has no such step, since SCN-05 step 11 reads a render;
+    its row 4.3 (stale precondition) is failure row F2 of SCN-05, not a step; its row 5.3 (progress notifications) has no SCN-05 step. The
+    SCN-05 side is now fixed: the Step-to-MCP index of reference-scenarios/SCN-05-autonomous-mcp.md lists the MCP calls of each step.
+  severity: medium
+  subsystem: MCP
+  required_resolution: >-
+    Rewrite the table of mcp/worked-session.md section 10 so that every row cites the SCN-05 step number(s) of the Step-to-MCP index in
+    reference-scenarios/SCN-05-autonomous-mcp.md, with the same tool names and expected results, one row per step 1 to 22 (6a included),
+    and with each failure row F1 to F9 cited by its row letter. Its test column then names the TEST-MCP entries that cover that step.
+  raised_by: conv-r8-scn-05
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

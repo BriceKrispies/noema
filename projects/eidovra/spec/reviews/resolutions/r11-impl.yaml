@@ -1,0 +1,168 @@
+- id: DEF-IMPL-R11-680
+  documents: [implementation/work-packages.md, architecture/contracts.md, raster/colour-modes.md]
+  description: >-
+    WP-07 Scope (implementation/work-packages.md, line 67) says "Palette selection uses OKLab in `f64` with ties to the
+    lowest index (contracts §11)". contracts.md §11 (binding, amended by ADR-0017) says nearest-colour selection uses
+    squared Euclidean distance over the integer Q12 OKLab tables of RAS (raster/colour-modes.md §8.4, ADR-0361), and
+    that f64 OKLab is only the reference from which those tables are generated. A package built from the WP-07 text
+    would select palette indices with different arithmetic from the canonical colour path, so its output would not
+    match the specified result.
+  severity: critical
+  subsystem: IMPL
+  required_resolution: >-
+    Rewrite the WP-07 Scope sentence to name integer Q12 OKLab nearest-colour selection with squared Euclidean distance,
+    as contracts §11 and raster/colour-modes.md §8.4 state, with ties to the lowest index; state that f64 OKLab only
+    generates the tables.
+  raised_by: final-r11-impl
+  status: resolved
+  resolution_evidence: "work-packages.md WP-07 Scope: nearest-colour selection now states squared Euclidean distance over the integer Q12 OKLab tables (contracts §11, raster/colour-modes.md §8.4, ADR-0361), ties to the lowest index, and that f64 OKLab only generates the tables."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl
+- id: DEF-IMPL-R11-681
+  documents: [implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, implementation/dependency-graph.md, implementation/plan-integrity.md]
+  description: >-
+    Thirty requirements appear in no work package Requirements field: REQ-ARCH-160 to REQ-ARCH-170
+    (architecture/gates-requirements.md), REQ-ASE-054, REQ-ASE-579, REQ-ASE-821, REQ-ASE-822, REQ-ASE-823,
+    REQ-DATA-036, REQ-DATA-037, REQ-GEO-087, REQ-MCP-051, REQ-PER-130, REQ-PER-131, REQ-PER-132, REQ-PHY-069,
+    REQ-PHY-070, REQ-PLAT-036, REQ-RAS-043, REQ-REN-026, REQ-UI-148, REQ-UI-149. dependency-graph.md section 5 gives
+    "Requirement total: 2003" and section 12 states "Each is listed in exactly one package's Requirements field, none is
+    unassigned". `python tools/specval.py --check --area IMPL` reports these as step 1 errors and reports the requirement
+    set as 2033 (step 7 error at dependency-graph.md line 234). REQ-IMPL-001 and brief section 22 require each
+    requirement to belong to exactly one package, so these requirements have no owning package and no completion gate.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Add each of the thirty requirements to the Requirements field of the package that implements its area, update the
+    per-package counts and the total in dependency-graph.md sections 5 and 12, and rerun the validator until the
+    single-owner step reports no error.
+  raised_by: final-r11-impl
+  status: resolved
+  resolution_evidence: "Thirty requirements added to Requirements fields: REQ-ARCH-160..165,167..169 to WP-02; REQ-ARCH-166,170 to WP-03; REQ-ASE-054 to WP-24; REQ-ASE-579,821,822,823 to WP-20; REQ-DATA-036,037 to WP-04; REQ-GEO-087 to WP-06; REQ-MCP-051 to WP-42; REQ-PER-130,132 to WP-38; REQ-PER-131 to WP-36; REQ-PHY-069,070 to WP-15; REQ-PLAT-036 to WP-39; REQ-RAS-043 to WP-07; REQ-REN-026 to WP-09; REQ-UI-148,149 to WP-29 (work-packages.md, -2.md, -3.md). dependency-graph.md section 5 counts recomputed, total 2033 (line 234 and section 12). python tools/specval.py --check --area IMPL reports 0 errors."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl
+- id: DEF-IMPL-R11-682
+  documents: [implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, implementation/dependency-graph.md]
+  description: >-
+    Ninety-one tests that verify acceptance criteria of a package's own requirements are missing from that package's
+    Completion gate (validator step 3, AC-VER-023.5). Counts by package: WP-29 30 (TEST-UI-152 to TEST-UI-168,
+    work-packages-2.md line 95), WP-35 12 (TEST-UI-675 to TEST-UI-773, work-packages-3.md line 11), WP-48 12 (TEST-VER-071
+    to TEST-VER-082, work-packages-3.md line 103), WP-31 8 (TEST-UI-655 to TEST-UI-666, work-packages-2.md line 109), WP-15
+    6 (TEST-PHY-151 to TEST-PHY-156, work-packages.md line 127), WP-34 5, WP-30 4, WP-06 3 (TEST-GEO-017, -065, -088),
+    WP-12 3 (TEST-GRM-617 to TEST-GRM-619), WP-08 2, WP-09 2, WP-10 1, WP-17 1, WP-42 1 (TEST-MCP-065), WP-43 1
+    (TEST-AUTO-018). dependency-graph.md section 12 states "0 verifying tests missing from the owner's gate" and says
+    REQ-UI-141 "has three criteria, AC-UI-141.1 to AC-UI-141.3, that no test verifies yet", while the registry has
+    TEST-UI-158 verifying AC-UI-141.1. A package can therefore close its gate without running tests of its own
+    acceptance criteria, and the recorded check result is wrong.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Add each of the 91 tests to the Completion gate of the package that owns the requirement of its Verifies field, correct
+    the section 12 check result and the REQ-UI-141 statement, and rerun the validator until step 3 reports no error.
+  raised_by: final-r11-impl
+  status: resolved
+  resolution_evidence: "Every missing verifying test added to the Completion gate of the owning package in work-packages.md, -2.md and -3.md (WP-29 32, WP-35 13, WP-48 12, WP-31 8, WP-15 15 including the new requirements' tests, and the rest). dependency-graph.md section 12 now records the added tests and states that TEST-UI-158 verifies AC-UI-141.1 to AC-UI-141.3 and is in the WP-29 gate. Step 3 reports no error."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl
+- id: DEF-IMPL-R11-683
+  documents: [implementation/dependency-graph.md, implementation/work-packages-3.md, architecture/crate-graph.md]
+  description: >-
+    The two application binaries have no owning work package. crate-graph.md (section 2.2, and the binary-target
+    criterion) defines eidovra-app-native (native desktop binary) and eidovra-app-web (browser binary) as composition
+    roots, and crate-graph.md states that exactly these crates, with eidovra-cli, produce application binaries.
+    dependency-graph.md section 3 lists them as hosts and composition roots (line 154), but no WP-NN Scope, Requirements
+    field or Completion gate names either crate (a search of work-packages.md, work-packages-2.md and work-packages-3.md
+    finds no occurrence). WP-39 covers the platform crates only. Brief section 22 and ADR-0015 require native and browser
+    builds of one application, so no package delivers a runnable desktop or browser application.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Assign eidovra-app-native and eidovra-app-web to a work package with its Depends on field and a Completion gate test
+    that builds and starts each host, and list the requirements that the composition of the hosts must satisfy in that
+    package's Requirements field.
+  raised_by: final-r11-impl
+  status: resolved
+  resolution_evidence: "eidovra-app-native and eidovra-app-web assigned to WP-43 (work-packages-3.md): Scope names both composition roots, Depends on adds WP-03, WP-10, WP-29, WP-36 (and the existing WP-39, WP-41), Requirements takes REQ-PLAT-003, REQ-PLAT-020, REQ-PLAT-021 from WP-39, gate adds TEST-PLAT-005, -015, -024, -035, -056 (TEST-PLAT-005 starts the native host, TEST-PLAT-056 builds dist/ and starts the browser host). WP-39 loses those three requirements and TEST-PLAT-005, -015, -024. dependency-edges.md, dependency-graph.md section 5 and gate row G8 updated."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl
+- id: DEF-IMPL-R11-684
+  documents: [implementation/work-packages.md, architecture/crate-graph.md, decisions/ADR-0262.md, decisions/ADR-0270.md]
+  description: >-
+    The core crate eidovra-synth-render has no owning package. crate-graph.md line 52 defines it as the SYN core crate that
+    implements RasterizeProvider and holds the GeneratorEval adapter (ADR-0262, ADR-0270), and line 124 gives its
+    dependencies. No WP-NN Scope names it. WP-11 Scope (work-packages.md line 95) instead places "the eidovra-synth crate
+    with its joint_chain and rasterise providers". ADR-0262 says eidovra-synth cannot depend on the renderer, so the REN
+    provider cannot be implemented inside eidovra-synth. An implementer cannot tell which package writes the provider and
+    the GeneratorEval job adapter, or in which crate.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Assign eidovra-synth-render to WP-11 (or a named package) in its Scope, Depends on field and gate, state that
+    eidovra-synth declares only the RasterizeProvider trait and joint_chain, and list the GeneratorEval adapter in the same
+    package.
+  raised_by: final-r11-impl
+  status: open
+  confirm_note: >-
+    Reopened by verify-r11-impl. WP-09 now owns eidovra-synth-render and WP-11 no longer owns it, so the ownership
+    defect is gone. A new contradiction remains: the WP-11 Completion gate (implementation/work-packages.md line 99)
+    still lists TEST-SYN-043, TEST-SYN-070 and TEST-SYN-088, which the resolution says need the canonical
+    RasterizeProvider. WP-11 is gate G3 and WP-09 delivers the provider at G4, and dependency-graph.md section 10 (G4 row)
+    says these three run in G4 and not in G3. WP-11 cannot pass its gate as written. Remove the three tests from the
+    WP-11 gate; they stay in the WP-09 gate. The WP-11 Scope sentence that says they also run in the WP-09 gate should
+    then state only that.
+  resolution_evidence: "eidovra-synth-render assigned to WP-09 (work-packages.md): Scope names the RasterizeProvider implementation and the GeneratorEval job adapter; WP-11 Scope now says eidovra-synth declares only the RasterizeProvider trait, NoRasterizer and joint_chain. WP-11 cannot own the crate because WP-09 is in gate G4 after WP-11 (G3) and WP-17 depends on WP-11. WP-09 Depends on adds WP-03 and WP-11; its gate adds TEST-SYN-043, -070, -088, which need the canonical provider (also in the WP-11 gate; G4 row of dependency-graph.md section 10 states they run at G4). dependency-edges.md and section 5 updated."
+  resolved_by: fixer-r11-impl
+  reviewed_by: ""
+- id: DEF-IMPL-R11-685
+  documents: [implementation/work-packages.md, implementation/work-packages-3.md, implementation/dependency-graph.md, performance/parallelism.md, geometry/mesh3.md]
+  description: >-
+    The crate eidovra-math has no owning work package, and its fixed_tree_reduce is scheduled after the gate that needs it.
+    WP-06 (geometry, gate G2) Scope says "Transcendental functions come from `eidovra-math`" and its Depends on field names
+    WG-6582 "for `eidovra-math`" (work-packages.md line 60). No WP-NN Scope names eidovra-math as a package deliverable.
+    performance/parallelism.md line 96 places fixed_tree_reduce in eidovra-math, and geometry/mesh3.md (lines 219, 400 and
+    443) uses it for the mesh volume and vertex accumulation, which WP-06 implements. The only package scope that names
+    fixed_tree_reduce is WP-47 (work-packages-3.md line 93, gate G9), and WP-06 does not depend on WP-47. An implementer
+    of WP-06 cannot build the reductions its own geometry needs before gate G2.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Assign eidovra-math, including the transcendental wrapper and fixed_tree_reduce, to a package that gate G2 can reach
+    before WP-06, add that package to WP-06's Depends on field, and restrict WP-47 to the measurement and the technique
+    rules for the reduction.
+  raised_by: final-r11-impl
+  status: resolved
+  resolution_evidence: "eidovra-math, with the transcendental wrapper (interim libm, replaced by WG-6582 output before G2) and fixed_tree_reduce, assigned to WP-04 (G0) in work-packages.md Scope; WP-06 Scope and Depends on state that WP-04 delivers them; WP-47 Scope restricted to the measurement and technique rules of the parallel reduction (work-packages-3.md)."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl
+- id: DEF-IMPL-R11-686
+  documents: [implementation/dependency-edges.md, implementation/dependency-graph.md, implementation/work-packages.md, architecture/incremental-computation.md, environments/scatter.md, environments/tests.md, verification/test-data.md]
+  description: >-
+    Two named computed vectors are missing from the implementation's generated-vector table. rulings-r1 R13.1 requires each
+    computed vector to be generated and frozen in the gate of the package that implements its producing function, and says
+    the implementation dependency graph lists it there. dependency-edges.md "Generated vectors in the gates" (line 390) lists
+    only vectors/limb-hashes.tsv and vectors/token-digest.tsv. Two more are defined elsewhere: V-CACHE-KEY, with
+    vectors/cache-key.tsv generated by `conformance vectors cache-key`, which AC-ARCH-093.2 requires
+    (incremental-computation.md section 1.1), and V-ENV-FINGERPRINT, with vectors/env-fingerprint.tsv generated by
+    `conformance vectors env-fingerprint` (environments/tests.md, TEST-ENV-119, which WP-18's gate names). No package scope
+    names the producing function of either vector or the command that freezes it, so the WP-18 gate and AC-ARCH-093.2 can
+    not be run from the implementation documents as written.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Add vectors/cache-key.tsv and vectors/env-fingerprint.tsv to the generated-vector table of dependency-edges.md with
+    their producing packages and commands, name each vector in that package's Scope, and add the freezing step to that
+    package's Completion gate, as work-packages.md does for the two existing vectors.
+  raised_by: final-r11-impl
+  status: resolved
+  resolution_evidence: "dependency-edges.md Generated vectors table gains vectors/cache-key.tsv (V-CACHE-KEY, WP-03, memo_key, conformance vectors cache-key, TEST-ARCH-138) and vectors/env-fingerprint.tsv (V-ENV-FINGERPRINT, WP-18, MemberFingerprint, conformance vectors env-fingerprint, TEST-ENV-119). WP-03 and WP-18 Scope name the vectors and each package carries a Generated vectors bullet after its Completion gate with the freezing step."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl
+- id: DEF-IMPL-R9-616
+  status: resolved
+  resolution_evidence: "tools/specval.py now implements the seven steps of AC-VER-023.5 (function check_plan) and the fixture runner run_fixtures over tools/fixtures/specval/ with manifest.sha256; python tools/specval.py --check --area IMPL reports 0 errors on the committed tree. plan-integrity.md TEST-IMPL-001 Method now names that code and no longer says the steps are applied by hand; dependency-graph.md section 12 check procedure states the same."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl
+- id: DEF-IMPL-R9-617
+  status: resolved
+  resolution_evidence: "Under rulings R13.1 the vector files are produced at the producing package's gate, not typed into the specification. WP-11 (limb-hashes), WP-41 (token-digest), WP-03 (cache-key) and WP-18 (env-fingerprint) each carry a Generated vectors bullet, and dependency-edges.md lists all four vectors with commands. Reporting the values to SYN and MCP is a coordinator step after generation; both documents already use the named placeholders as complete text."
+  resolved_by: fixer-r11-impl
+  reviewed_by: verify-r11-impl

@@ -1,0 +1,624 @@
+- id: DEF-UI-R1-705
+  status: resolved
+  resolution_evidence: >-
+    rendering/commands.md Surfaces name only ui:panel.viewport (application-shell/panel-registry.md section 1); the camera, zoom, pan,
+    reset, preview and fit names are plain text, and specval --check --area REN reports 0 errors. Decision recorded in
+    application-shell/_interfaces.md section 5: UI defines no ui: sub-element identifiers for viewport controls, render menu entries or
+    viewport shortcuts.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R1-512
+  status: resolved
+  resolution_evidence: >-
+    application-shell/menus-file-edit-view-image-layer-select.md section 3: ui:menu.view.zoom_actual is Mod+1 and cites input-mapping.md
+    G-10 (Ctrl+1 actual size); ui:menu.view.zoom_fit is Mod+0 and cites G-09 (Ctrl+0 fit). The fit description states the single rule of
+    viewport/state.md section 3.5. The section 7 note gives Mod+0 fit (G-09) and Mod+1 actual size (G-10).
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-374
+  status: resolved
+  resolution_evidence: >-
+    application-shell/menus-tools-window-settings-help.md section 1: one ui:tool.<serial name> row for each of the 24 ToolId variants of
+    editor/pixel-editor/tools/stroke-model.md section 2 (ui:tool.slice and ui:tool.tile_draw kept), each selecting cmd:tool.select { tool: <serial> }
+    and checked by ui:predicate.tool_active. The section states that the active tool is ToolState.active (editor/pixel-editor/colour.md section 3).
+    The CI-UI-06 and CI-UI-07 closure is in frontend/viewport/_interfaces.md, which this area does not edit; raised as DEF-UI-R3-624.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-880
+  status: resolved
+  resolution_evidence: >-
+    application-shell/types.md section 9: the literals MENU_BAR_H, CONTEXT_BAR_H, STATUS_BAR_H, TAB_STRIP_H, SPLITTER_HIT, FLOAT_MIN_W/H,
+    FLOAT_DEFAULT_W/H, FLOAT_TITLE_H and TOOLTIP_MAX_WIDTH are withdrawn. New section 9.1 ShellMetrics reads ThemeTokens fields
+    (metrics.menu_bar_h, toolbar_h, status_bar_h, tab_strip_h, panel_title_h; panels.splitter_hit_w, tooltip_max_w, floating_min_w/h,
+    floating_default_w/h). DRAG_START_POINTS and DOUBLE_CLICK_MS are withdrawn to components/index.md section 6.2 (REORDER_DRAG_START_PT,
+    DOUBLE_CLICK_MS). docking.md, docking-requirements.md, application-shell/index.md and window-and-chrome.md cite the accessors.
+    SIDE_DOCK_MIN_W, BOTTOM_DOCK_MIN_H, VIEWPORT_MIN_W/H and SPLITTER_W keep the ADR-0992 values (types.md section 9.1); the residual
+    conflict with the DS rows is raised as DEF-DS-R3-632 and DEF-ARCH-R3-631.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-882
+  status: resolved
+  resolution_evidence: >-
+    application-shell/focus-and-keyboard.md section 7 now cites the single focus indicator of design-system/color.md section 5 and tokens.md
+    section 10 (one 1 pt focus_ring outline, inner edge 1 pt outside, outer edge 2 pt outside), shown exactly when keyboard modality is set.
+    The always-shown rule for modal controls is deleted. REQ-UI-095 (Statement and AC-UI-095.1) is restated to match.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-978
+  status: open
+  resolution_evidence: >-
+    application-shell/types.md keeps the single definition of type:CommandRef (struct CommandRef(pub SmolStr)), as rulings-r1 R8 requires.
+    The duplicate at frontend/components/index.md section 6 is in the components owner's file and is not edited here; raised as
+    DEF-UI-R3-623.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "components/index.md section 6 still defines type:CommandRef (line 80) with a second shape; DEF-UI-R3-623 is open. The duplicate is not removed."
+- id: DEF-UI-R2-705
+  status: resolved
+  resolution_evidence: >-
+    frontend/index.md rule 7 (new) and the rule 3 and section 3 gesture rows: stroke input is the PLAT PointerSample stream with PointerKind,
+    carrying pressure, tilt and the eraser end (rulings-r1 R5.4 and R5.5); egui pointer events serve widgets only. Rule 7 requires the
+    Diagnostics panel to show CAP-PLAT-PEN, CAP-PLAT-PEN-TILT and CAP-PLAT-PEN-ERASER. The Diagnostics document is raised as DEF-UI-R3-620.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-915
+  status: open
+  resolution_evidence: >-
+    application-shell/panel-registry.md section 1 keeps the 28 rows (workspaces and menus place these panels), and each row's behaviour is
+    owed by its directory under panels/common.md. The panel documents, and the ui:panel.diagnostics document, are raised as DEF-UI-R3-620.
+    The shell defines no PanelKind variant for them.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "panels/ still has no panel document for the 28 registry rows (panels/diagnostics.md defines only the Log panel); DEF-UI-R3-620 is open. Rows are kept without their documents."
+- id: DEF-UI-R2-981
+  status: resolved
+  resolution_evidence: >-
+    application-shell/panel-registry.md section 1: PanelDescriptor.default_side is DockSide (docking.md section 1). DefaultSide is withdrawn.
+    The table values are Left, Right and Bottom; no registry row takes Top, and the section says so.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-975
+  status: resolved
+  resolution_evidence: >-
+    application-shell/types.md section 1: UiState.interaction: InteractionState (interactions/state-machines.md section 1.2), default Idle,
+    session-only, never persisted or undoable. The UiTransient statement is replaced by the statement of the placement. application-shell/
+    _interfaces.md sections 2 and 3 (item 8) are updated. The ADR-0956 amendment is requested as DEF-ARCH-R3-629.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-976
+  status: resolved
+  resolution_evidence: >-
+    application-shell/commands-queries.md section 5a (cmd:ui.export_pick_destination: the refusal comes from the export write) and section 6
+    (the err:permission.path_refused notification, the rule string F-SEC-nn only, and no path or token in the notification). The file pick and
+    project open paths are named (ui:menu.file.open, ui:menu.file.save_as, cmd:project.open, cmd:project.save_as). application-shell/
+    _interfaces.md section 3 item 9 lists R7.3. The panel reporting is raised as DEF-UI-R3-625 and the EXP write rule as DEF-EXP-R3-626.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-943
+  status: open
+  resolution_evidence: >-
+    Same placement as DEF-UI-R2-975: application-shell/types.md section 1 holds UiState.interaction with its key type, default and
+    persistence class, and the UiTransient note is replaced. The viewport interaction and state-machines.md section 1.3 agree with that
+    placement. The ADR-0956 amendment is requested as DEF-ARCH-R3-629.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0956 still keeps gesture state transient and no amendment is recorded; DEF-ARCH-R3-629 is open. The required record of the change is missing."
+- id: DEF-UI-R2-947
+  status: open
+  resolution_evidence: >-
+    The shell's files apply the rulings: zoom bound [0.0625, 64.0] and the one fit rule of viewport/state.md section 3.5
+    (application-shell/menus-file-edit-view-image-layer-select.md section 3), and UiState.interaction (application-shell/types.md section 1).
+    No ADR number in 0950 to 0999 is free, so the superseding records are requested from the decisions owner as DEF-ARCH-R3-629.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0974, ADR-0988 and ADR-0956 are still unsuperseded and no superseding record exists in 0950 to 0999 or elsewhere; DEF-ARCH-R3-629 is open."
+- id: DEF-UI-R2-984
+  status: resolved
+  resolution_evidence: >-
+    Same placement as DEF-UI-R2-975: application-shell/types.md section 1 adds interaction (InteractionState) to UiState with default Idle
+    and session-only persistence, and removes the UiTransient statement. application-shell/_interfaces.md section 2 lists the field.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-985
+  status: open
+  resolution_evidence: >-
+    application-shell/types.md defines CommandRef (struct CommandRef(pub SmolStr)) and is the keeper under rulings-r1 R8. The second
+    definition with a different shape at frontend/components/index.md section 6 is in the components owner's file; raised as
+    DEF-UI-R3-623.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "components/index.md section 6 still defines a second type:CommandRef with a different shape (DEF-UI-R3-623 open). The duplicate is not removed."
+- id: DEF-UI-R2-986
+  status: open
+  resolution_evidence: >-
+    cmd:ui.export_pick_destination keeps Errors: none, with the reason recorded in application-shell/commands-queries.md section 5a: the pick
+    stores an opaque locator and does not test containment; SEC's refusal (err:permission.path_refused, rule F-SEC-08) arrives from the export
+    write, which the shell reports and on which it clears pending_export (commands-queries.md section 6). The export-settings reporting is raised
+    as DEF-UI-R3-625; cmd:export.write Errors as DEF-EXP-R3-626.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "cmd:export.write Errors still lack err:permission.path_refused (DEF-EXP-R3-626 open) and panels/export-settings.md does not state the refusal state (DEF-UI-R3-625 open)."
+- id: DEF-UI-R2-310
+  status: resolved
+  resolution_evidence: >-
+    application-shell/_interfaces.md section 5 decides that UI defines no ui: identifiers for the viewport controls, render menu entries or
+    viewport shortcuts named in rendering/commands.md; those names stay plain text there. The only identifier named by REN is ui:panel.viewport
+    (application-shell/panel-registry.md section 1), and specval --check --area REN reports 0 errors.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-311
+  status: resolved
+  resolution_evidence: >-
+    The shell names no cmd:light.* command and no qry:light.list (grep of application-shell is empty). ui:menu.scene.lights is now
+    cmd:scene.object_add with kind Light (application-shell/menus-animation-physics-scene.md section 3, rulings-r1 R9.1). The removal in
+    frontend/workspaces/_interfaces.md, frontend/workspaces/scene-composition.md and frontend/panels/_interfaces.md is raised as DEF-UI-R3-621.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R1-668
+  status: rejected
+  resolution_evidence: >-
+    The entry has no content to act on: its description is '(see id)', it names no identifier, document or defect, and its
+    required_resolution is 'Owner decides'. No document change can resolve it. Rejected as not actionable; the raiser is asked to restate
+    it as a defect with identifiers and documents.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R1-101
+  status: resolved
+  resolution_evidence: >-
+    ui:statusbar.app is defined by its table row in application-shell/panel-registry.md section 3 (application state summary from
+    qry:app.status). specval --check --area ARCH reports 0 errors, so the references in architecture/queries.md and architecture/_interfaces.md
+    resolve.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R1-400
+  status: open
+  resolution_evidence: >-
+    The names are defined as rows: application-shell/menus-sprite-generate-geometry-rig.md (ui:menu.cel.link, unlink, new_cel, clear;
+    ui:menu.slice.new_key, delete_key, delete; ui:menu.tileset.remove_unused), application-shell/menus-file-edit-view-image-layer-select.md
+    section 3 (ui:menu.view.grid_settings, grid_reset, clear_guides) and application-shell/menus-tools-window-settings-help.md section 1
+    (ui:tool.slice, ui:tool.tile_draw and 22 more). The mapping is recorded in application-shell/_interfaces.md section 4. The stale ASE line is
+    raised as DEF-ASE-R3-627. specval --check --area UI reports 0 errors.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "editor/pixel-editor/structure/_interfaces.md line 58 still says UI has not defined these ids, and the ASE mapping is not recorded there (DEF-ASE-R3-627 open)."
+- id: DEF-UI-R1-001
+  status: open
+  resolution_evidence: >-
+    The UI shell cites ADR-0983, ADR-0984 and ADR-0985 as the surviving texts (frontend/index.md section 5; application-shell/_interfaces.md
+    section 3 item 4). Marking ADR-0968, ADR-0969 and ADR-0970 superseded is an edit to those records, which this area does not make; it is
+    raised as DEF-ARCH-R3-630.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0968, ADR-0969 and ADR-0970 are still status accepted and unmarked; the duplicate pairs with ADR-0983, ADR-0984 and ADR-0985 remain (DEF-ARCH-R3-630 open)."
+- id: DEF-UI-R1-402
+  status: open
+  resolution_evidence: >-
+    application-shell/menus-tools-window-settings-help.md: row ui:menu.tools.agent_revoke_all (cmd:permission.revoke_all { actor }, enabled by
+    ui:predicate.mcp_connected) and section 6, REQ-UI-141 with AC-UI-141.1 (one activation leaves zero grants) and AC-UI-141.2 (the next agent
+    call is refused with err:permission.denied). The SEC side (permission-commands.md section 2 still says UI: none for revoke) is raised as
+    DEF-SEC-R3-628.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "security/permission-commands.md section 2 still gives UI: none for cmd:permission.revoke and cmd:permission.revoke_all (DEF-SEC-R3-628 open), contradicting the shell's ui:menu.tools.agent_revoke_all."
+- id: DEF-UI-R1-547
+  status: open
+  resolution_evidence: >-
+    Same as DEF-UI-R1-001: ADR-0983, ADR-0984 and ADR-0985 are the surviving texts named in frontend/index.md section 5 and
+    application-shell/_interfaces.md section 3 item 4. Withdrawing or superseding ADR-0968, ADR-0969 and ADR-0970 is raised as DEF-ARCH-R3-630.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0968, ADR-0969 and ADR-0970 are still status accepted and unmarked, so two accepted texts per decision remain (DEF-ARCH-R3-630 open)."
+- id: DEF-UI-R2-431
+  status: open
+  resolution_evidence: >-
+    Same definitions as DEF-UI-R1-400 (menu rows and ui:tool.<serial name> rows). The mapping is recorded in application-shell/_interfaces.md
+    section 4 and the stale ASE line in editor/pixel-editor/structure/_interfaces.md is raised as DEF-ASE-R3-627.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "editor/pixel-editor/structure/_interfaces.md line 58 still says UI has not defined these ids (DEF-ASE-R3-627 open); the required correction and ASE-side mapping are missing."
+- id: DEF-UI-R2-432
+  status: open
+  resolution_evidence: >-
+    ui:panel.preview is defined by its row in application-shell/panel-registry.md section 1 (Preview, right; its document is owed by
+    panels/). ui:menu.view.play is not defined; the preview window is ui:panel.preview (application-shell/_interfaces.md section 4).
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "No preview document exists in frontend/panels/ and the DocumentView fields ui:panel.preview reads are not stated anywhere; the resolution only defers the document."
+- id: DEF-UI-R2-460
+  status: resolved
+  resolution_evidence: >-
+    application-shell/commands-queries.md section 4: cmd:prefs.keymap_bind Errors add err:keymap.unsupported_key (ASE keymap namespace,
+    rulings-r1 R7.8); unbinding is chord None; reset is cmd:prefs.reset with scope keymap. application-shell/focus-and-keyboard.md and the
+    accessibility keyboard file contain no err:ui.keymap_* code.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-881
+  status: open
+  resolution_evidence: >-
+    application-shell/docking.md, the Float variant comment: the centred floating default reads ShellMetrics::float_default_w and
+    float_default_h, which are 280 x 320 points (design-system/tokens.md section 6), replacing 360 x 280 (application-shell/types.md
+    section 9.1).
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "docking.md section 8 (drag-release transition, around line 396) still emits Floating with a 360x280 default size; the floating default must read ShellMetrics float_default_w and float_default_h (280 x 320)."
+- id: DEF-UI-R2-731
+  status: resolved
+  resolution_evidence: >-
+    application-shell/documents-and-fullscreen.md section 3.1: cmd:document.close is submitted with confirmed false, and Discard submits
+    confirmed true only after the Confirm modal (persistence/commands-project-document.md; ADR-0869 has no force field). The same rule is stated
+    for cmd:project.close. No force close remains in the shell's document or project close paths; cmd:app.quit's force belongs to ARCH and is
+    unchanged. application-shell/_interfaces.md section 1 is updated to confirmed.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-913
+  status: open
+  resolution_evidence: >-
+    application-shell/panel-registry.md section 1: the ui:panel.export_targets row is removed (the export targets are a section of
+    ui:panel.export_settings). The ui:panel.diagnostics row is kept as a distinct Diagnostics panel, separate from ui:panel.log.
+    application-shell/menus-sprite-generate-geometry-rig.md names ui:panel.diagnostics. The Diagnostics document is raised as DEF-UI-R3-620;
+    the workspace references as DEF-UI-R3-622.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "The Diagnostics row (ui:panel.diagnostics) is kept as a distinct panel but has no document of its own; DEF-UI-R3-620 is open and panels/diagnostics.md defines only the Log panel."
+- id: DEF-UI-R2-944
+  status: resolved
+  resolution_evidence: >-
+    Same rows as DEF-UI-R1-512: application-shell/menus-file-edit-view-image-layer-select.md section 3 binds ui:menu.view.zoom_fit to Mod+0 with
+    the fit rule of viewport/state.md section 3.5, and ui:menu.view.zoom_actual to Mod+1, each citing its own keymap row (G-09 and G-10).
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-972
+  status: open
+  resolution_evidence: >-
+    application-shell/menus-file-edit-view-image-layer-select.md section 1: rows ui:menu.file.export (Mod+E, cmd:export.compile),
+    ui:menu.file.export_as (Mod+Shift+E, cmd:export.write) and ui:menu.file.export_profile_new (cmd:export.profile_create). The shortcut row
+    ui:shortcut.export.compile is defined in section 7 (Mod+E). The EXP-side name ui:panel.export.package and the duplicate definitions in
+    export/_interfaces.md are raised as DEF-EXP-R3-626.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "export/_interfaces.md lines 74 to 77 still define ui:menu.file.export, ui:menu.file.export_as, ui:menu.file.export_profile_new and ui:shortcut.export.compile as first-column rows, duplicating the shell (DEF-EXP-R3-626 open)."
+- id: DEF-UI-R1-704
+  status: open
+  resolution_evidence: >-
+    application-shell/types.md section 9.2 states that 1024 x 640 is the minimum window figure that ADR-0992 records, and does not attribute
+    it to the brief. The attribution inside ADR-0992 Context is an edit to that decision record, which this area does not make; raised as
+    DEF-ARCH-R3-631 with the metric-list conflict.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0992 Context still attributes the 1024x640 minimum window and the 1366x768 laptop size to the brief, which the source brief does not state (DEF-ARCH-R3-631 open)."
+- id: DEF-UI-R2-400
+  status: resolved
+  resolution_evidence: >-
+    application-shell/dialogs-notifications-progress.md section 3 (clipboard notice): one Info notification (section 2.1, 4000 ms, non-sticky)
+    when a copy-family or cut command returns ClipboardInfo.system_write_requested = false, with the text 'Kept in Eidovra only: the image is
+    too large for the system clipboard.' It is posted after the command succeeds, is non-blocking, and is not posted when the field is true.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: confirm-r3-ui-shell
+- id: DEF-UI-R2-970
+  status: open
+  resolution_evidence: >-
+    application-shell/docking.md section 1 defines SplitSize with FirstFixed(u16), SecondFixed(u16) and Permille, and the shell text uses
+    these names. Aligning the wording of ADR-0998 is an edit to that record, raised as DEF-ARCH-R3-633.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "ADR-0998 still names the split concept Fixed/Remainder, not the SplitSize variants FirstFixed, SecondFixed and Permille (DEF-ARCH-R3-633 open)."
+- id: DEF-UI-R2-974
+  status: open
+  resolution_evidence: >-
+    application-shell/commands-queries.md preface names the replacements: cmd:workspace.dock_move (floating, docking and moving a panel) and
+    cmd:ui.focus_set with FocusRegion::Panel (focus). The shell defines no cmd:panel.dock, cmd:panel.float or cmd:panel.focus. The trace rows
+    in traceability/commands.md are raised as DEF-ARCH-R3-634.
+  resolved_by: conv-r3-ui-shell
+  reviewed_by: ""
+  confirm_note: "traceability/commands.md still has no rows for the removed cmd:panel.dock, cmd:panel.float and cmd:panel.focus (DEF-ARCH-R3-634 open)."
+- id: DEF-UI-R3-620
+  documents:
+    - frontend/panels/
+    - frontend/application-shell/panel-registry.md
+  description: >-
+    The panel registry (application-shell/panel-registry.md section 1) lists 28 panel rows that have no panel document in frontend/panels/:
+    ui:panel.agent_permissions, agent_sessions, animation_layers, animation_states, art_metrics, biomes, color, diagnostics,
+    document_overrides, force_fields, generator_source, lights, palette_remap, palette_usage, pattern, pattern_editor, physics_bodies,
+    projection, ramps, reference_scenes, scatter_rules, sim_controls, sim_timeline, skin_weights, surface_inspector, tool_options,
+    variation_set and variations. The Diagnostics row is distinct from Log and needs its own document showing the three pen capability rows.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Write one panel document per listed row in frontend/panels/, following panels/common.md section 1.1, with its PanelKind variant. The
+    Diagnostics document (ui:panel.diagnostics) shows CAP-PLAT-PEN, CAP-PLAT-PEN-TILT and CAP-PLAT-PEN-ERASER (frontend/index.md rule 7) and is
+    separate from ui:panel.log.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-621
+  documents:
+    - frontend/workspaces/_interfaces.md
+    - frontend/workspaces/scene-composition.md
+    - frontend/panels/_interfaces.md
+  description: >-
+    The light commands withdrawn by ADR-0417 and rulings-r1 R9.1 are still named: cmd:light.* and qry:light.list in
+    workspaces/_interfaces.md (line 54), workspaces/scene-composition.md (line 140) and panels/_interfaces.md (C-8, C-17, C-27). A light panel
+    that dispatches cmd:light.add fails validation after the UI has changed.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Replace them with cmd:scene.object_add (kind Light) for scene lights, as ui:menu.scene.lights does, and with the LightConvention query of
+    ART for the key light (ADR-0417). Remove qry:light.list.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-622
+  documents:
+    - frontend/workspaces/index.md
+    - frontend/workspaces/_interfaces.md
+    - frontend/workspaces/mcp-activity.md
+  description: >-
+    The Diagnostics group has two registry rows, ui:panel.log (Log) and ui:panel.diagnostics (Diagnostics), which are distinct panels
+    (application-shell/panel-registry.md section 1). workspaces/_interfaces.md (line 46) treats the three diagnostics-group rows as separate
+    panels, and mcp-activity.md places ui:panel.diagnostics. The workspace documents do not say which row each diagnostics tab is.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Name ui:panel.log or ui:panel.diagnostics for each diagnostics-group tab, and state which panel each is, as DEF-UI-R2-914 asks.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-623
+  documents:
+    - frontend/components/index.md
+    - frontend/application-shell/types.md
+  description: >-
+    frontend/components/index.md section 6 (line 80) defines type:CommandRef again, as struct CommandRef { id: CommandId } with Owner UI. The
+    shell's definition (application-shell/types.md, struct CommandRef(pub SmolStr)) is the keeper under rulings-r1 R8. Two definitions of one
+    identifier with different shapes; the validator reports it defined twice.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Delete the type:CommandRef definition at components/index.md section 6 and reference application-shell/types.md. Keep type:Dispatch.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-624
+  documents:
+    - frontend/viewport/_interfaces.md
+  description: >-
+    CI-UI-06 and CI-UI-07 ask ASE to rename PointerSample and InputDevice. ASE now uses StrokeSample and PLAT's PointerKind (rulings-r1 R5.5),
+    and the active tool is ToolState.active (editor/pixel-editor/colour.md section 3). The viewport's _interfaces.md still lists both as open.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Close CI-UI-06 and CI-UI-07, citing editor/pixel-editor/tools/navigation-picking.md section 4 and StrokeSample, and state that the active tool
+    is ToolState.active.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-625
+  documents:
+    - frontend/panels/export-settings.md
+  description: >-
+    A destination picked through cmd:ui.export_pick_destination can be refused by SEC at the export write with err:permission.path_refused
+    (rule F-SEC-08). The panel does not say how the refusal is shown, that pending_export is cleared, or what its error state shows
+    (DEF-UI-R2-986). The shell rule is in application-shell/commands-queries.md sections 5a and 6.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    State in the export panel's error states the refusal notification, the cleared pending export, and the picker state kept after a refusal,
+    citing the shell codes.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R3-626
+  documents:
+    - frontend/
+    - export/compile-pipeline.md
+    - export/_interfaces.md
+  description: >-
+    (a) compile-pipeline.md section 8 names ui:panel.export.package, a removed form; the EXP panel identifier is ui:panel.export_settings.package
+    (DEF-UI-R2-972). (b) export/_interfaces.md lines 74 to 77 define ui:menu.file.export, ui:menu.file.export_as,
+    ui:menu.file.export_profile_new and ui:shortcut.export.compile as first-column table rows; the shell defines them in
+    application-shell/menus-file-edit-view-image-layer-select.md, and the validator reports each as defined twice. (c) cmd:export.write Errors
+    lack err:permission.path_refused for a destination refused by the SEC filesystem scope (DEF-UI-R2-986, rulings-r1 R7.3).
+  severity: high
+  subsystem: EXP
+  required_resolution: >-
+    (a) Replace ui:panel.export.package with ui:panel.export_settings.package. (b) Change the four export/_interfaces.md rows so the identifiers
+    are not in the first column (the shell is the owner of those menu and shortcut rows). (c) Add err:permission.path_refused to the Errors of
+    cmd:export.write.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R3-627
+  documents:
+    - editor/pixel-editor/structure/_interfaces.md
+  description: >-
+    Line 58 states that UI has not defined ui:menu.cel.link, ui:menu.cel.unlink, ui:menu.cel.new_cel, ui:menu.cel.clear, ui:menu.slice.new_key,
+    ui:menu.slice.delete_key, ui:menu.slice.delete, ui:menu.tileset.remove_unused, ui:menu.view.grid_settings, ui:menu.view.grid_reset,
+    ui:menu.view.clear_guides, ui:tool.slice and ui:tool.tile_draw (DEF-UI-R2-431, DEF-UI-R2-432). These are now defined in the shell's menu
+    files (application-shell/_interfaces.md section 4), so the line is false.
+  severity: medium
+  subsystem: ASE
+  required_resolution: >-
+    Correct line 58 to cite application-shell/_interfaces.md section 4 and the menu and tool rows. The Surfaces fields of the ASE files stay as
+    they are.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R3-628
+  documents:
+    - security/permission-commands.md
+  description: >-
+    cmd:permission.revoke (section 2) and cmd:permission.revoke_all (section 2) state Surfaces 'UI: none', so no human control in the UI revokes
+    an agent's grants (DEF-UI-R1-402). The shell now provides ui:menu.tools.agent_revoke_all (application-shell/menus-tools-window-settings-help.md
+    section 6, REQ-UI-141), which issues cmd:permission.revoke_all with the agent's actor.
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    Name ui:menu.tools.agent_revoke_all in the Surfaces of cmd:permission.revoke_all, and state which human-trust commands the native UI issues.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-629
+  documents:
+    - decisions/ADR-0974.md
+    - decisions/ADR-0988.md
+    - decisions/ADR-0956.md
+  description: >-
+    Three accepted records are superseded in part (DEF-UI-R2-947). ADR-0974 and ADR-0988 give a 16x display zoom bound and an integer-only fit
+    rule, superseded by rulings-r1 R5.3 ([0.0625, 64.0]) and viewport/state.md section 3.5. ADR-0956 keeps gesture state transient, superseded
+    by rulings-r1 R4.3 (UiState.interaction). Every number in 0950 to 0999 is in use, so the superseding records need numbers outside that range.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Allocate numbers for records that state the zoom bound, the fit rule and the placement of the gesture state, and mark the three superseded
+    records with those numbers.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-630
+  documents:
+    - decisions/ADR-0968.md
+    - decisions/ADR-0969.md
+    - decisions/ADR-0970.md
+    - decisions/ADR-0983.md
+    - decisions/ADR-0984.md
+    - decisions/ADR-0985.md
+  description: >-
+    Three pairs of accepted ADRs carry one decision under two numbers (DEF-UI-R1-001, DEF-UI-R1-547): ADR-0968 and ADR-0983 (three-layer view
+    model shell), ADR-0969 and ADR-0984 (window chrome, identical), ADR-0970 and ADR-0985 (menus, with predicates). Neither of each pair is
+    marked superseded.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Mark ADR-0968, ADR-0969 and ADR-0970 superseded by ADR-0983, ADR-0984 and ADR-0985, with the superseding text recorded as identifiers.md
+    section 4 requires. The UI shell cites the latter three.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-631
+  documents:
+    - decisions/ADR-0992.md
+    - frontend/application-shell/types.md
+  description: >-
+    ADR-0992 Context attributes a 1024 x 640 minimum window and a 1366 x 768 laptop size to the brief, which spec/requirements/source-brief.md
+    does not state (DEF-UI-R1-704). Its metric list (menu bar 24, status bar 24, tab strip 24, tool-options bar 32) does not match the DS
+    density values of design-system/tokens.md section 6 (menu bar 24 or 26, status bar 22 or 24, toolbar 28 or 32, tab strip 24), which the shell
+    now reads through ShellMetrics.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Correct the Context of ADR-0992 to cite the actual source of the two figures, and state how its metric list relates to the ShellMetrics
+    reads (application-shell/types.md section 9.1).
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DS-R3-632
+  documents:
+    - frontend/design-system/tokens.md
+    - frontend/design-system/_interfaces.md
+  description: >-
+    tokens.md section 6.1 names MIN_PANEL_W (180, side_min_w 160) and MIN_PANEL_H (120, bottom_min_h 96), which no shell constant defines. The
+    shell keeps SIDE_DOCK_MIN_W 200 and BOTTOM_DOCK_MIN_H 120 because ADR-0992 fixes them, and those differ from side_min_w and bottom_min_h.
+    tokens.md section 6 gives viewport_min_w 320 and viewport_min_h 240, against the ADR-0992 viewport floor of 480 x 320
+    (application-shell/types.md section 9.1).
+  severity: medium
+  subsystem: DS
+  required_resolution: >-
+    Remove the MIN_PANEL rows of section 6.1, or name the shell constant each one means. Reconcile the viewport floor with ADR-0992.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-633
+  documents:
+    - decisions/ADR-0998.md
+    - frontend/application-shell/docking.md
+  description: >-
+    ADR-0998 names the split concept Fixed/Remainder. The shell type is SplitSize with FirstFixed(u16), SecondFixed(u16) and Permille
+    (application-shell/docking.md section 1). The ADR text and the type name disagree (DEF-UI-R2-970).
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Align the wording of ADR-0998 with the SplitSize variant names, or add an addendum that maps them.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-634
+  documents:
+    - traceability/commands.md
+  description: >-
+    The removed command names cmd:panel.dock, cmd:panel.float and cmd:panel.focus have no trace rows recording their replacements
+    (DEF-UI-R2-974): cmd:workspace.dock_move for floating and docking a panel, and cmd:ui.focus_set for focus.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Add rows mapping the removed names to the replacements, or state that they are retired.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-635
+  documents:
+    - architecture/rulings-r1.md
+    - decisions/ADR-0417.md
+    - decisions/ADR-0814.md
+    - decisions/ADR-0960.md
+    - decisions/ADR-0967.md
+    - decisions/ADR-1017.md
+    - decisions/ADR-1018.md
+  description: >-
+    specval --check reports reference errors in these files: type:Side (rulings-r1.md line 125, renamed DockSide by R8), type:Light and
+    qry:light.list (ADR-0417, withdrawn by R9.1), cmd:branch.promote (ADR-0814), ui:panel.layers (ADR-0960), ui:panel.perf (ADR-0967), and
+    cmd:agent.audit_append (ADR-1017, ADR-1018).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Correct each reference to a defined identifier, or mark it withdrawn with the superseding identifier, and re-run specval --check.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-636
+  documents:
+    - reference-scenarios/SCN-02-interactive-vegetation.md
+  description: >-
+    Step 5 (line 48) names ui:panel.viewport.inspect, which no UI document defines. The viewport's sub-controls are plain text
+    (application-shell/_interfaces.md section 5). The file also has validator errors: a missing 'Expected result' field, undefined REQ-SCN-200 and
+    REQ-SCN-299, and an undefined eff:Job.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Write the inspection mode of the viewport as plain text, and correct the other validator errors of the file.
+  raised_by: conv-r3-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

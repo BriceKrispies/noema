@@ -1,0 +1,16 @@
+Round-9 convergence work list for 'geo' (area GEO; files geometry/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (1), most severe first
+- DEF-GEO-R7-188 [medium] docs=['geometry/mesh3.md', 'geometry/queries.md']: Validation has no rule for whether later steps run after a non-finite position. mesh3.md step V1 says "Every component is finite (non_finite_value, index = vertex)", and only V2 causes later steps to be skipped (REQ-GEO-037: "Where an earlier step reports an index issue (V2), the steps that need valid indices are skipped"). V3 computes triangle areas, V5 sorts indices, Vol computes the signed volume, and C places vertices in grid cells with cell size GEO_EPS_POS. With a NaN coordinate, the area comparison is false, the volume is NaN, and the grid cell index is undefined. The contents of MeshReport, including coincident_vertex_pairs and the issue list, are therefore not determined for such input. REQ-GEO-030 and REQ-GEO-031 at construction do not check finiteness at all. || REQUIRED: State that V1 non-finite positions stop the algorithm after the report of V1 (as V0 does for counts), or state how V3, V5, Vol and C treat a non-finite vertex. Add an acceptance criterion with a NaN coordinate and an expected MeshReport. [R8: Reopened: the fix defines a NaN-holding Mesh3 in memory (AC-GEO-037.2, and mesh3.md Error behaviour: V1 reports 'concern meshes held in memory that were not built from a payload'), but contracts.md section 10.4 forbids NaN and infinity in domain state, and Mesh3 is domain state. The spec does not say how such a mesh can exist, so AC-GEO-037.2 tests a state the binding contract excludes. Still missing: either state that V1's non-finite branch is a defensive check for input that never reaches a stored Mesh3 (and that AC-GEO-037.2 is a direct call on the raw position array, not on a Mesh3 value), or narrow it to the rule the contract already gives. The V1 stop rule itself is concrete and consistent.]
+
+## C. New principal rulings (R12) — apply those naming your area
+## R12. Rulings during round 8
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R12.1 | **Validator rules of REQ-VER-023.** `tools/specval.py` now enforces AC-VER-023.1 (identifier fragments in heading and identifier-list field positions), AC-VER-023.2 (ownership and duplicates, as before) and AC-VER-023.3 (every AC and INV is named by a TEST `Verifies` field). The format of error catalogues is the principal's (identifiers.md). Catalogues are not required to carry a `Returned by` column. AC-VER-023.4 is therefore restated by VER as a one-directional check: every code in a command's or query's `Errors` field resolves to a defined `err:` identifier (the dangling-reference check), and every defined `err:` code is named by at least one `Errors` field, acceptance criterion or test, so no catalogue entry is orphaned. | VER, all |
+| R12.2 | **Test coverage is part of completeness.** An AC or INV that no TEST names is a validator error. Areas add TEST entries (with `Verifies` and `Method`) for each one the validator reports. A PRD criterion is verified by a TEST-PRD that runs the conformance check its criterion names. | all |
+

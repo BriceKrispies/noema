@@ -1,0 +1,212 @@
+# Round 4 resolutions for area ASE part D (ids 600-799). Written only by conv-r4-ase-d.
+# Part A: the 12 open deficiencies of the work list (section B), none in section A (validator errors in part D: none).
+# Part B: new deficiencies for owners outside this writer's files, as full entries (identifiers.md section 7).
+
+- id: DEF-ASE-R1-607
+  status: resolved
+  resolution_evidence: |-
+    formats/types.md section 2.1: the filename_pattern row now says refused unless default for Png and Gif single images
+    (honoured for split outputs, one name per unit, png-gif.md section 6.4), and for Bmp, Tga, Ico, Jpeg, Pcx, Svg and Sheet
+    the cells say refused unless default or honoured (sheets/index.md section 6.2). A legend paragraph after the table states
+    that "not used" and "refused unless default" are the same rule. The ExportOptions split field (SplitMode Layers, Tags,
+    Slices, Grid) is the single command path of --split-layers, --split-tags, --split-slices and --split-grid. The earlier
+    confirm items stay closed: the scale row of the Sheet column is refused unless None (sheets/index.md section 4.2), and
+    formats/types.md section 3 names the {cell} token for grid splits. parity/part-d.md section 3.2 carries the --save-as
+    honour rule. JPEG quality and background are ExportOptions fields only (other-formats.md sections 4.1 and 4.2).
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R2-440
+  status: resolved
+  resolution_evidence: |-
+    formats/other-formats.md section 5 (FLI paragraph): a speed-0 FLI frame with a 0 ms result is stored as 1 ms with
+    FrameDurationRaised (the FLC rule), and a computed duration above 65,535 ms (speed above 4,587) is refused with
+    err:sprite.format_invalid_field. AC-ASE-647.2 states both. formats/png-gif.md section 4.3: a 0 cs GIF delay is stored
+    as 1 ms with GifZeroDelay, and a delay above 6,553 cs is clamped to 65,535 ms with the new GifDelayClamped warning
+    (formats/types.md section 4). AC-ASE-623.3 (new) states the zero-delay import rule. formats/types.md section 6 lists
+    the FLI rule. ase-chunks.md section 4.1 rule 11 and AC-ASE-614.1 already state the 1..=65535 range. Part D keeps no stored zero.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R2-936
+  status: open
+  resolution_evidence: |-
+    Operative text applies R6.4 literally: formats/ase-chunks.md section 4.1 rule 11 stores a zero frame duration as 1 ms
+    with FrameDurationRaised whatever the header speed is, the header-speed path is removed, and section 3 speed_ms comment
+    says it is never used for a duration. formats/types.md section 6 states the same rule. ase-chunks-requirements.md
+    REQ-ASE-614 and AC-ASE-614.1 check it for header speed 0 and 7. Not done here: decisions/ADR-0483.md Decision and
+    Consequences still say that a zero duration takes the header speed when non-zero. That file is outside this writer's
+    write set and no ASE-range ADR number is free (decisions/README.md lists 0450 to 0499), so the amendment is raised as
+    DEF-ASE-R4-495. This deficiency stays open until that amendment lands.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: ""
+
+- id: DEF-ASE-R3-348
+  status: resolved
+  resolution_evidence: |-
+    formats/_interfaces.md section 4 item 4 no longer cites ADR-0489 for the export-options rule; it cites
+    formats/types.md section 2.1 and DEF-ASE-R1-607 and takes no ADR number. grep of editor/pixel-editor/formats/ finds no
+    ADR-0489 reference. ADR-0489 exists in decisions/ (Tiled Mode, owned by part A, cited by parity/part-a.md). python
+    tools/specval.py --check --area ASE reports 0 errors.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R1-632
+  status: resolved
+  resolution_evidence: |-
+    formats/ase-chunks-requirements.md REQ-ASE-615 statement restates the claim on the named corpus versions: {v1.3.18} (the
+    VER manifest, AC-ASE-616.1 and AC-ASE-615.4), with no release branch in the decoder, and a same-content claim only for
+    manifest versions. AC-ASE-615.4 criterion states the same rule (one decoding rule, no same-content claim for releases
+    outside the manifest). The known-chunk unknown-flag-bits rule is stated in REQ-ASE-615 and formats/ase-chunks.md
+    section 7 (read the defined fields, warn UnknownFlagBits, ignore the bits). Section 7 limits the claim to the corpus
+    versions named there.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R3-320
+  status: resolved
+  resolution_evidence: |-
+    shortcuts/index.md section 5 gains the row cmd:image.clear, context Canvas, chord Delete, source selection/commands.md
+    section 5a and pixel editor Edit > Delete (Del, pixel-editor.org/docs/edit-menu/, verified 2026-12-07). The context rule is in
+    section 2.2 (Canvas and Timeline:<kind> contexts, resolved before Global). The Timeline Delete rows are split by kind:
+    cmd:cel.delete (Timeline:cel), cmd:frame.delete (Timeline:frame), cmd:layer.delete (Timeline:layer), cmd:slice.delete
+    (Timeline:slice), so they do not collide with the Canvas row. The sentence on Delete in section 5 rules and the
+    cmd:mask.delete_saved row now point to the Canvas row. Surfaces of cmd:image.clear (menu, MCP image_clear, CLI image clear)
+    are all reflected in the table.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R3-323
+  status: resolved
+  resolution_evidence: |-
+    Same evidence as DEF-ASE-R3-348: formats/_interfaces.md no longer cites ADR-0489 for the export-options type, and
+    python tools/specval.py --check --area ASE reports 0 errors.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R3-344
+  status: resolved
+  resolution_evidence: |-
+    shortcuts/index.md section 5: cmd:tag.set_properties is unbound with the double-click gesture of timeline/behaviour.md
+    section 4.2, and F2 is cmd:tag.create only. cmd:slice.delete is bound to Delete in context Timeline:slice (timeline/behaviour.md
+    section 2). cmd:tilemap.set_edit_mode and cmd:tileset.create are unbound with the pointer controls of
+    tilemaps/tilesets.md section 4.3 and no Space chord. AC-ASE-701.2 covers the new rows.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R3-913
+  status: resolved
+  resolution_evidence: |-
+    shortcuts/index.md section 5: two rows of cmd:transform.flip, Shift+H with axis Horizontal and Shift+V with axis Vertical,
+    cited to pixel editor Edit > Flip Horizontal and Flip Vertical (pixel-editor.org/docs/flip/, verified 2026-12-07). Section 5 rules
+    record the two keys. AC-ASE-701.2 requires each key once. The part B flip row (parity/part-b.md) is outside this writer's
+    write set and is raised as DEF-ASE-R4-497.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-ASE-R3-914
+  status: open
+  resolution_evidence: |-
+    parity/part-d-preferences.md section 1.3 row files.recover_interval_s: default 60 (was 300), range 5..=3600 s (was 30..=3600),
+    basis decision ADR-0498. The default equals AUTOSAVE_INTERVAL_DEFAULT_MS = 60,000 and the range equals
+    AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS of persistence/autosave-recovery.md section 2. The pixel editor Data
+    Recovery default of 2 minutes (pixel-editor.org/docs/data-recovery/, verified 2026-12-07) is a stated difference in the row.
+    PER must read the preference as the autosave source: raised as DEF-PER-R4-496.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: ""
+  confirm_note: "Still missing: traceability/pixel-editor-parity.md line 83 still says 'the preference default is 300 s (files.recover_interval_s)'. It must say 60 s to match part-d-preferences.md section 1.3. The 60 s decision is cited to ADR-0498, but ADR-0498 records only the category mapping and the cel content format, so the cited ADR does not state the value. PER still has to read the preference (DEF-PER-R4-496, open)."
+
+- id: DEF-ASE-R3-861
+  status: resolved
+  resolution_evidence: |-
+    sheets/index.md section 6.2 (new, Sheet file names): the PNG and JSON stem is base_name expanded by the non-frame tokens
+    of section 6 and sanitised by section 6.1; PNG is stem.png, JSON is stem.json; a split with no matching token appends the
+    unit name after one space; empty is _; duplicates are err:sheet.filename_conflict. sheets/index.md section 3 payload
+    and section 2.1 SheetOutput.png_name refer to it, and section 2.8 names {cell} for Grid. sheets/index.md section 6 adds
+    the {cell} token. sheets/requirements.md AC-ASE-667.3 (new, under REQ-ASE-667, TEST-ASE-667 verifies it) gives the exact
+    file names for the default options, a Tags split and an unsaved document.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: confirm-r4-ase-d
+
+- id: DEF-SCN-R3-953
+  status: open
+  resolution_evidence: |-
+    formats/types.md section 2 states the default of filename_pattern: "{title}", the value of the field comment, with the rule
+    that a sequence or split output whose pattern lacks its token gets the token appended (so the default gives {title} {frame}
+    for a sequence). The field comment in the ExportOptions block carries the default. Every other field of ExportOptions has
+    its default in its comment (formats/types.md section 2). Step 9 of SCN-06 can therefore be completed from the text.
+  resolved_by: conv-r4-ase-d
+  reviewed_by: ""
+  confirm_note: "Still missing: formats/types.md section 2 now fixes the default of filename_pattern as {title}, but sheets/index.md section 4.4 gives the default of sheet frame entries as {title} {frame}, and sheets/index.md line 56 gives {title} for SpriteSheetOptions.filename_pattern. The appended-token rule of types.md section 2 covers sequences and split outputs only, so a multi-frame sheet with the default names every entry {title} and fails with err:sheet.filename_conflict. State one default for sheet entries in types.md section 2 and make sheets/index.md section 4.4 and line 56 agree."
+
+- id: DEF-ASE-R4-495
+  documents: [decisions/ADR-0483.md, editor/pixel-editor/formats/types.md, editor/pixel-editor/formats/ase-chunks.md]
+  description: ADR-0483 Decision and Consequences still say that a .pixel-editor frame with duration 0 takes the header speed when it is non-zero. Ruling R6.4 and the operative rule ase-chunks.md section 4.1 rule 11 store 1 ms with FrameDurationRaised instead, so the accepted decision and its rule contradict.
+  severity: high
+  subsystem: ASE
+  required_resolution: Amend decisions/ADR-0483.md Decision and Consequences to the literal R6.4 rule (zero stored as 1 ms with FrameDurationRaised, header speed never used for a duration), or record a superseding ADR in the ASE range and mark ADR-0483 superseded. Then run python tools/specval.py --check --area ASE.
+  raised_by: conv-r4-ase-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PER-R4-496
+  documents: [persistence/autosave-recovery.md, editor/pixel-editor/parity/part-d-preferences.md]
+  description: The autosave interval default is held twice. PER autosave-recovery.md section 2 sets AUTOSAVE_INTERVAL_DEFAULT_MS to 60,000 ms, and the ASE preference files.recover_interval_s is now 60 s with range 5..=3600 s (part-d-preferences.md section 1.3). PER does not read the preference, so an implementer cannot tell which value governs the autosave.
+  severity: medium
+  subsystem: PER
+  required_resolution: State in autosave-recovery.md section 2 that the autosave interval default is the value of files.recover_interval_s (60 s, ASE part D preferences), that AUTOSAVE_INTERVAL_DEFAULT_MS is that value, and that the minimum and maximum equal the preference range. The pixel editor default of 2 minutes stays a stated difference.
+  raised_by: conv-r4-ase-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R4-497
+  documents: [editor/pixel-editor/parity/part-b.md, editor/pixel-editor/shortcuts/index.md]
+  description: The part B flip row for cmd:transform.flip cites no key, while the default table of shortcuts/index.md now binds Shift+H (axis Horizontal) and Shift+V (axis Vertical) to it, citing pixel editor Edit > Flip. The part B row must cite the same keys so the parity matrix and the keymap agree.
+  severity: medium
+  subsystem: ASE
+  required_resolution: In parity/part-b.md, add the Shift+H and Shift+V defaults of shortcuts/index.md section 5 to the cmd:transform.flip row, citing pixel-editor.org/docs/flip/.
+  raised_by: conv-r4-ase-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R4-498
+  documents: [editor/pixel-editor/shortcuts/index.md, frontend/application-shell/commands-queries.md]
+  description: shortcuts/index.md section 2.2 now resolves key events through contexts Canvas (the viewport with keyboard focus) and Timeline:cel, Timeline:frame, Timeline:layer, Timeline:slice (the Timeline with a selection of that kind), ahead of Timeline and Global. The UI resolver and the viewport do not yet define these contexts, so the Delete rows of section 5 cannot be dispatched.
+  severity: high
+  subsystem: UI
+  required_resolution: Define the Canvas and Timeline:<kind> contexts in the UI keymap resolver (frontend/application-shell and frontend/viewport), route Delete in the viewport to cmd:image.clear and in the Timeline to the command of the selection kind, and state the resolution order of shortcuts/index.md section 2.2 there.
+  raised_by: conv-r4-ase-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R4-499
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art-3.md, editor/pixel-editor/sheets/index.md]
+  description: SCN-04 step 36 exports a sprite sheet without naming the base_name payload of cmd:sheet.export. sheets/index.md section 6.2 now defines the file names from base_name, so the step cannot name the files it expects (traditional_pixel_art.png and traditional_pixel_art.json) until its base_name value is stated.
+  severity: medium
+  subsystem: SCN
+  required_resolution: In step 36, state base_name as {title} (or the literal stem traditional_pixel_art), and state that the expected files are traditional_pixel_art.png and traditional_pixel_art.json under sheets/index.md section 6.2.
+  raised_by: conv-r4-ase-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R4-500
+  documents: [frontend/application-shell/panel-registry.md, editor/pixel-editor/timeline/onion-skin.md, editor/pixel-editor/structure/sprite.md]
+  description: Two ui:panel identifiers used by specification files have no row in the panel registry, which R10.4 names as the only list of ui:panel ids. ui:panel.new_sprite is named by structure/sprite.md (part C), and ui:panel.timeline.configure by timeline/onion-skin.md and structure/_interfaces.md. timeline.configure names a dialog, so it may need a different identifier.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a registry row and a panel document in frontend/panels/ for ui:panel.new_sprite, or name the dialog by a ui:menu or ui:dialog identifier and update the citing files. Decide for ui:panel.timeline.configure in the same change.
+  raised_by: conv-r4-ase-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

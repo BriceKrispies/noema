@@ -1,0 +1,256 @@
+- id: DEF-SEC-R11-500
+  documents: [security/grants.md, security/capabilities.md, architecture/transition.md]
+  description: |-
+    Transaction children bypass the authorization rules that look only at the envelope command. grants.md section 4 step 2 refuses an Agent whose env.command is permission.grant, permission.apply_profile or permission.set_policy; step 2a checks Host scope only for an env.command of cmd:agent.open; step 5 applies rule G8 only when env.command is cmd:agent.open; rule G10 in grants.md section 2 reads "an envelope whose command payload has confirmed = true". architecture/transition.md section 4 states "Sub-commands are not individually envelope-checked", and capabilities.md section 4.5 gives cmd:txn.apply only the union of its children's permissions. When env.command is cmd:txn.apply, none of steps 2, 2a, 5 or G10 inspects the children. An Agent holding Write(permission) at a covering scope passes authorize with a child permission.grant, which AC-SEC-005.1 says is refused "with and without Write(permission)". An author-profile Agent holding Write(agent) passes with a child agent.open that exceeds rule G8 or names Host scope (G9). The same document contradicts this: grants.md section 4.2 (denial_record) reads "the child of lowest index i whose envelope (env with command := children[i]) is refused by authorize", which assumes authorize runs on each child envelope. The acceptance criteria AC-SEC-005.1, AC-SEC-005.2, AC-SEC-005.5 and AC-SEC-038.1 are tested only with top-level commands (tests.md TEST-SEC-006, TEST-SEC-040, TEST-SEC-075, TEST-SEC-076).
+  severity: critical
+  subsystem: SEC
+  required_resolution: |-
+    State in grants.md section 4 that the pure authorization function is applied to every child of cmd:txn.apply with that child's envelope (steps 2, 2a, 3 to 5 and G10 included), so that the first refused child is reported with its index path. Make capabilities.md section 4.5 and transition.md section 4 say the same. Add acceptance criteria and tests with Agent transactions that contain a permission.grant child, an agent.open child with Host scope, a wider-than-held agent.open child, and a child with confirmed = true, each refused with the code its top-level form returns.
+  raised_by: final-r11-sec
+  status: open
+  resolution_evidence: "security/grants.md section 2 (G10 transaction clause, new G11), section 4 steps 2 and 2b (each child authorized as its own envelope, first refused child returned with path [index] prefixed), section 7 AC-SEC-005.6; security/capabilities.md section 4.5 rewritten to the same rule; TEST-SEC-040 names AC-SEC-005.6. Architecture side (transition.md section 4) raised as DEF-ARCH-R11-904."
+  resolved_by: fixer-r11-sec
+  confirm_note: |-
+    Reopened by verify-r11-sec. grants.md section 4 step 2b says a refused child's error gets its path prefixed by [i], and in the same step says 'for an Agent, denied with no path'. authorize returns the denied error with path [] (AC-SEC-002.4 requires no path for an unauthorized caller), so the rule for an Agent is contradictory. AC-SEC-005.6 ('[index] plus the field path') and TEST-SEC-040 ('path equality with the top-level form') disagree with each other in the same way. State one rule for Agent refusals in step 2b, AC-SEC-005.6 and TEST-SEC-040.
+    The required transition.md section 4 change is not made: DEF-ARCH-R11-904 is open, so the required resolution is not met yet.
+  reviewed_by: ""
+
+- id: DEF-SEC-R11-501
+  documents: [security/capabilities.md, security/capability-requirements.md, security/permission-commands.md, persistence/revisions-branches.md]
+  description: |-
+    capabilities.md section 4.3 rule 2 resolves every identifier by owner and, for "any other T" (which covers T = Branch, because persistence/revisions-branches.md defines BranchId as Id<Branch>), states "The branch is session.documents[doc].branch when the document is open". The identity of a branch named in a payload is therefore discarded. A payload naming destination branch main (cmd:branch.fast_forward and cmd:branch.merge name their destination by BranchId) resolves to the session's own branch. An Agent holding BranchPromote or BranchMerge together with Write(branch) at Branch(p, d, agent/a) passes step 4, because covers(Branch(p, d, agent/a), target) is true, and so it can promote or merge into main. This contradicts REQ-SEC-003 ("a Branch grant never covers another document or branch, including through an identifier"), ADR-1011 item (1) ("each identifier gives a (project, document, branch) target"), ADR-1017 ("whose resolution must lie inside the grant's scope") and AC-SEC-003.1 ("An agent with Write(layer) at Branch(d, agent/a) is refused on branch main of d").
+  severity: critical
+  subsystem: SEC
+  required_resolution: |-
+    Define the target of an identifier whose type is Branch as that branch (its document from owner_of, its branch equal to the identifier), and keep the session-branch rule only for a target that has no branch identifier. Add tests: a Branch-scoped Agent holding BranchPromote, or BranchMerge with Write(branch), at Branch(p, d, agent/a) is refused for destination main of d and admitted for agent/a; and a cmd:branch.fast_forward whose destination is a branch of another document is refused for a Document-scoped grant of d.
+  raised_by: final-r11-sec
+  status: open
+  resolution_evidence: "security/capabilities.md section 4.3 rule 2: new T = Branch bullet (the named branch is the target; its document from owner_of and its project from project_of; no substitution by the session branch); security/capability-requirements.md AC-SEC-003.4 (new), verified by TEST-SEC-041. PER's owner_of covers branches (persistence/target-resolution.md, REQ-PER-130)."
+  resolved_by: fixer-r11-sec
+  confirm_note: |-
+    Reopened by verify-r11-sec. AC-SEC-003.4 has a second clause (BranchPromote at Document(p, d) naming a branch of another document is refused), but TEST-SEC-041's method has no case for it: its cases use only a Branch-scoped grant. The required Document-scoped test is therefore not run. Add that case to TEST-SEC-041.
+  reviewed_by: ""
+
+- id: DEF-SEC-R11-502
+  documents: [security/supply-chain-and-wasm.md, security/host-hardening.md, mcp/hosting.md, platforms/browser-host.md]
+  description: |-
+    The browser page policy is not deliverable together with the pairing rules. supply-chain-and-wasm.md section 3 requires a CSP whose connect-src names http://127.0.0.1:<P> and ws://127.0.0.1:<P>, and its rule C2 says "<P> is written into the served policy at start; the page is served with no other value". The policy is "set by the static file server of the build or the host (PLAT chooses the mechanism)". The port is not fixed: host-hardening.md rule B3 allows port 0 and the user sets pairing.port. A static bundle cannot contain a port chosen at start, and platforms/browser-host.md serves "the module, worker and static files from the origin that served the page". If the host serves the page, its origin is http://127.0.0.1:<P>, and host-hardening.md section 3.1 says "release builds refuse http origins with err:permission.origin_refused", while mcp/hosting.md section 4.2 allows only "https://host[:port]" outside development builds. If an https page is served elsewhere, its policy cannot name the per-run port, and C5 forbids any other loopback port. No platforms document names a CSP delivery mechanism, the X-Frame-Options header of rule C3 or the --max-memory flag of W-S2; CI-SEC-15 (owner PLAT) is still open. A release browser build therefore cannot satisfy C2 and also pair under section 3.1.
+  severity: critical
+  subsystem: SEC
+  required_resolution: |-
+    Choose one delivery model and state it in SEC, MCP and PLAT. Either the host serves the page from an origin that release builds accept (define that origin rule and the TLS or allowlist behaviour it needs), or the page is a static bundle whose loopback port is fixed before the bundle is built or fixed by a documented pairing.port rule, with C2 and C5 restated for that port. PLAT names the CSP delivery mechanism, the X-Frame-Options header and the --max-memory link flag. mcp/hosting.md section 4.2 and host-hardening.md section 3.1 are aligned with the chosen model, and AC-SEC-031.1 is restated for it.
+  raised_by: final-r11-sec
+  status: open
+  resolution_evidence: "SEC side, delivery model chosen: the host serves the page at the self origin http://127.0.0.1:P (ADR-1021, new). security/host-hardening.md section 3.1 (Self origin paragraph: release accepts exactly that origin with Host 127.0.0.1:P, never localhost or [::1]); section 6 request-body row; section 7 AC-SEC-011.3 (TEST-SEC-012). security/supply-chain-and-wasm.md section 3 (CSP value, C2 bound-port rule, C3 header, AC-SEC-031.1 restated for the host-served page). Other areas raised: DEF-PLAT-R11-900 (header mechanism, X-Frame-Options, --max-memory) and DEF-MCP-R11-901 (mcp/hosting.md section 4.2 must allow the self origin)."
+  resolved_by: fixer-r11-sec
+  confirm_note: |-
+    Reopened by verify-r11-sec. The release pairing path still contradicts itself across documents. mcp/hosting.md section 4.2 allows only https origins in pairing.origins and says an empty list means no browser can pair, while host-hardening.md section 3.1 accepts the self origin in release builds (DEF-MCP-R11-901, open). PLAT has not named the CSP delivery mechanism, the X-Frame-Options header or the --max-memory flag (DEF-PLAT-R11-900, open), which the required resolution asks for.
+    Also in security/tests.md, TEST-SEC-038 still checks 'CSP header equality with the pinned port', the model ADR-1021 removed. Restate it as the bound port P.
+  reviewed_by: ""
+
+- id: DEF-SEC-R11-503
+  documents: [security/capabilities.md, security/grants.md, security/permission-commands.md, security/capability-requirements.md]
+  description: |-
+    The target and the refusal of cmd:permission.revoke_all are undefined. capabilities.md section 4.2 gives the row "cmd:permission.revoke_all | Write(permission) | the actor's grants, all scopes", a target that section 4.3 does not define. Its payload field actor is an ActorId, not an identifier, so rule 1 yields no target field. Rule 3 then gives the active document ("A command in a document namespace (§4.4 excludes the others) with no target field acts on session.active_document"), and section 4.4 does not list permission.revoke_all as targetless. An Agent with Write(permission) covering the active document can therefore pass authorize step 4. grants.md rule G2(c) says revoke_all is "Host or Human only", and permission-commands.md gives err:permission.denied for an Agent caller "rule G2(c)", but grants.md section 4 step 2 names only permission.grant, permission.apply_profile and permission.set_policy. AC-SEC-005.3 ("revoking all grants of an actor, is refused with err:permission.denied in 300 of 300 cases") and ADR-1011 (permission commands "had no target, so the covering check tested nothing") are not met by the text.
+  severity: high
+  subsystem: SEC
+  required_resolution: |-
+    State the target of cmd:permission.revoke_all and of any permission command whose only argument is an ActorId. Add the G2(c) refusal to authorize step 2 for permission.revoke_all with an Agent caller, so the result does not depend on target resolution. State whether the permission namespace is a document namespace for section 4.3 rule 3. Add a test in which an Agent holds Write(permission) on the active document and calls permission.revoke_all for another actor.
+  raised_by: final-r11-sec
+  status: resolved
+  resolution_evidence: "security/grants.md section 2 G2(c) (Agent refused whatever it holds), section 4 step 2 (permission.revoke_all added to the Agent refusal list); security/capabilities.md section 4.2 row cmd:permission.revoke_all (scope-free, not an identifier), section 4.4 (targetless, rule 3 does not apply); AC-SEC-005.7 verified by TEST-SEC-040 (Write(permission) at every scope, any ActorId)."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+
+- id: DEF-SEC-R11-504
+  documents: [security/capabilities.md, security/capability-requirements.md, architecture/effects-jobs.md, security/grants.md]
+  description: |-
+    Job commands are not protected against agents. The job namespace is scope-free (capabilities.md section 4.4: "A command in one of the namespaces app, effect, job or diag ... has no document target"), and no row of section 4.2 or host-only list in section 4.4 covers cmd:job.progress or cmd:job.cancel. effects-jobs.md defines cmd:job.cancel with payload { job: JobId } and cmd:job.progress with payload { job: JobId, progress: Progress }, and says the job adapter, a host component, sends progress. Under the default row of section 4.2 both need Write(job). The author profile holds Write(job), because it excludes only project, export, permission, app and diag, and the bridge profile (author plus Write(export) minus Write(agent)) holds it too. An Agent or the bridge can therefore cancel any queued or running job of any actor, and can set a queued job to Running (effects-jobs.md row L2). Only effect.result is protected by HostEffects.
+  severity: high
+  subsystem: SEC
+  required_resolution: |-
+    Classify cmd:job.progress as host-only, with its capability named in capabilities.md section 2 and section 4.2 (or as HostEffects if that is the intent), and decide whether cmd:job.cancel is host-only or allowed to the actor that started the job, stating the ownership check if it is allowed. Remove Write(job) from the author and bridge profiles if job commands are not agent commands, and add the rows to the host-only list of section 4.4. Add tests in which an author Agent issues job.progress and job.cancel for a job of another actor and is refused.
+  raised_by: final-r11-sec
+  status: resolved
+  resolution_evidence: "security/grants.md section 2 G11 (new: job.progress Host only, job.cancel Host or Human), section 4 step 2 (job.progress, job.cancel refused for Agent); security/capabilities.md section 2 (HostEffects names cmd:job.progress), section 4.2 rows cmd:job.progress and cmd:job.cancel, section 4.4 host-only list, section 9 author profile (Write(job) removed; bridge inherits); AC-SEC-005.7 verified by TEST-SEC-040. Architecture side (effects-jobs.md command table) raised as DEF-ARCH-R11-905."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+
+- id: DEF-SEC-R11-505
+  documents: [security/untrusted-input.md, security/resource-limits.md, security/_interfaces.md, export/index.md, verification/fuzzing.md]
+  description: |-
+    The archive input has no owner operation and no error code. untrusted-input.md U5 names "Archives (zip)" with parser owner EXP and entry point read_archive; resource-limits.md section 4 sets ARCHIVE_ENTRIES_MAX, ARCHIVE_ENTRY_BYTES_MAX, ARCHIVE_TOTAL_BYTES_MAX, ARCHIVE_NESTING_MAX and a stored and DEFLATE method rule. resource-limits.md section 5 maps "Archive limits | EXP | the export area's limit code", and AC-SEC-021.1 requires that the reader "returns the section 5 code". No document under export/ defines read_archive, an archive reader or any err: code for an archive refusal. The open contract issue CI-SEC-14 (security/_interfaces.md, owner EXP) confirms this. An implementer cannot name the error of a refused archive, cannot decide whether archive input is a feature at all, and cannot satisfy AC-SEC-021.1 or fuzz_archive_read (verification/fuzzing.md) as written.
+  severity: high
+  subsystem: EXP
+  required_resolution: |-
+    Either EXP defines the archive reader (scope, entry point, accepted formats, and its error codes with details) in export/ and names in resource-limits.md section 5 the code it returns, or SEC removes U5 and the archive rows of resource-limits.md sections 4 and 5 with a recorded reason. The fuzz target of verification/fuzzing.md is updated to the chosen entry point.
+  raised_by: final-r11-sec
+  status: open
+  resolution_evidence: "SEC removes the archive input with a recorded reason: decisions/ADR-1020.md (new). security/untrusted-input.md U5 row withdrawn and fuzz_archive_read row removed; security/resource-limits.md section 4 (archive ceilings withdrawn), section 5 (archive row removed), REQ-SEC-021 and AC-SEC-021.1 withdrawn; security/tests.md TEST-SEC-026 withdrawn; security/_interfaces.md CI-SEC-14 resolved; security/index.md and threat-model.md TH-08 updated. The fuzz target list of verification/fuzzing.md is raised as DEF-VER-R11-903."
+  resolved_by: fixer-r11-sec
+  confirm_note: |-
+    Reopened by verify-r11-sec. The required resolution says the fuzz target of verification/fuzzing.md is updated. That file still lists fuzz_archive_read (row for read_archive, U5), which ADR-1020 withdraws. Open as DEF-VER-R11-903; close the item when that row is removed.
+  reviewed_by: ""
+
+- id: DEF-SEC-R11-506
+  documents: [security/host-hardening.md, security/resource-limits.md, security/permission-commands.md, security/capability-requirements.md]
+  description: |-
+    The HTTP request body limit has no defined refusal. host-hardening.md section 6 lists "Request body | 4 MiB | §3.5, before JSON decoding" and EdgePolicy::max_body_bytes is 4,194,304, but no status and no error code are given for a body above the limit. resource-limits.md section 5 maps FRAME_MESSAGE_BYTES_MAX and HTTP_HEADER_BYTES_MAX (a size refusal closes the connection with 413 and no code) and COMMAND_PAYLOAD_BYTES_MAX (err:app.invalid_payload), and has no row for max_body_bytes. REQ-SEC-022 says the boundary "refuses an input larger than INPUT_BYTES_MAX ... and refuses a frame or body larger than its limit", but AC-SEC-022.1 covers only "200 files and 200 frames one unit above each limit" and "the refusal code is returned in 400 of 400 cases". Nothing verifies an oversize request body, and an implementer must choose its status, code and connection behaviour.
+  severity: high
+  subsystem: SEC
+  required_resolution: |-
+    Define the response to a request body above max_body_bytes (status, code or no code, and whether the connection closes), add that row to resource-limits.md section 5 and host-hardening.md section 6, and extend AC-SEC-022.1 and its test TEST-SEC-027 to request bodies one unit above the limit.
+  raised_by: final-r11-sec
+  status: resolved
+  resolution_evidence: "security/host-hardening.md section 6 row Request body (413, no body, no code, connection closed, decoder not called); security/resource-limits.md section 5 row HTTP_BODY_BYTES_MAX (new); AC-SEC-022.1 extended to 200 request bodies one unit above the limit; TEST-SEC-027 method extended to request bodies."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+
+- id: DEF-SEC-R11-507
+  documents: [security/filesystem-scope.md, security/resource-limits.md, security/audit-and-secrets.md]
+  description: |-
+    The Unicode rule for paths is incomplete. filesystem-scope.md section 2.1 step 1 states that a relative path "must be valid UTF-8 and NFC-normalized", and then says only that control characters are refused. It does not say whether a path that is not NFC is refused under F-SEC-02 or normalized before contain_text runs, and it does not name the Unicode version or the table that the pure core uses to test or apply NFC. contain_text is a pure core function (contracts section 2, rule 5) that has no ambient data source. AC-SEC-015.1 includes "100 NFC-variant names" in its corpus but asserts only that no case resolves outside the root, which both behaviours satisfy. The same input can therefore produce different TextPath values in two correct implementations, and the expected result of a non-NFC input is not stated anywhere.
+  severity: high
+  subsystem: SEC
+  required_resolution: |-
+    State that a path that is not NFC is refused with F-SEC-02, or state the normalization applied before step 1 and its result, and name the Unicode version whose NFC data the emitted core carries as a pinned constant or generated table. Add an exact acceptance criterion with a fixed list of NFC and non-NFC inputs and the expected result (TextPath or the rule string) of each.
+  raised_by: final-r11-sec
+  status: resolved
+  resolution_evidence: "security/filesystem-scope.md section 2.1 step 1: a non-NFC rel is refused with F-SEC-02, never normalized; pinned constant UNICODE_NFC_VERSION = 16.0.0 with the generated table; AC-SEC-015.6 (new) gives the fixed NFC and non-NFC inputs with expected results; AC-SEC-015.1 corpus wording changed to non-NFC names; TEST-SEC-018 names AC-SEC-015.6. The platform pin of the Unicode version is raised as DEF-PLAT-R11-902."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+
+# Work list from reviews/routing/r10-sec.txt section B
+- id: DEF-SEC-R8-601
+  status: resolved
+  resolution_evidence: "security/audit-and-secrets.md section 3 has the row mcp.allow_destructive (Rust field allow_destructive, boolean, default false, host-config.json), with the rule that a value other than the JSON literal true reads as false; section 3 closing paragraph records a change of the key as PermissionChanged (command host-config.read, scope ScopeRecord kind host), verified by AC-SEC-028.5. Checked this round, no edit needed."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+- id: DEF-SEC-R8-631
+  status: resolved
+  resolution_evidence: "security/_interfaces.md CI-SEC-11 row resolved (round 11): persistence/target-resolution.md REQ-PER-130 with project_of_library (DEF-PER-R9-600) and library-scope.md AC-PER-118.1 giving err:branch.library_scope to a project-scope agent and err:permission.denied otherwise (DEF-PER-R9-601 closed on PER's side). security/capabilities.md section 4.3 step 2 uses owner_of(&ProjectState, id) and project_of(&ProjectState, id); the branch rule of DEF-SEC-R11-501 is in the same step."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+- id: DEF-SEC-R9-316
+  status: resolved
+  resolution_evidence: "security/grants.md section 4.2 defines denial_record(state, env) and denial_query_record(state, envelope) with the four origins; AC-SEC-028.4 (grants.md section 7) requires one record per refusal for each origin and is named by TEST-SEC-035. Checked this round, no edit needed."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+- id: DEF-SEC-R9-540
+  status: open
+  resolution_evidence: "security/capabilities.md section 4.2 row cmd:document.revert requires Write(document) and HistoryRewrite (named row, so it is not left to the default Write(document) row); the REWRITE_VERBS note keeps the document namespace outside the namespace rule. The MCP mapping that must follow this single set (mcp/security.md M-2 and the document_revert row) is raised as DEF-MCP-R11-906."
+  resolved_by: fixer-r11-sec
+  confirm_note: |-
+    Reopened by verify-r11-sec. The required resolution asks that the single capability set match MCP rule M-2 or M-1. mcp/security.md M-2 still computes write.document only for document_revert (DEF-MCP-R11-906, open), so the two documents still disagree on the capability set.
+  reviewed_by: ""
+- id: DEF-SEC-R9-570
+  status: resolved
+  resolution_evidence: "security/capabilities.md section 4.3 step 2 cites persistence/target-resolution.md REQ-PER-130 and writes owner_of(&ProjectState, AnyId) and project_of(&ProjectState, id); security/_interfaces.md CI-SEC-11 row carries the evidence (round 11)."
+  resolved_by: fixer-r11-sec
+  reviewed_by: verify-r11-sec
+
+# New entries for other owners raised by the SEC fixer (round 11)
+- id: DEF-PLAT-R11-900
+  documents: [platforms/browser-host.md, security/supply-chain-and-wasm.md, security/host-hardening.md]
+  description: |-
+    The host now serves the browser page from its self origin http://127.0.0.1:P (ADR-1021). PLAT has not yet named the mechanism that sends the Content-Security-Policy of supply-chain-and-wasm.md section 3 with each page response, the header X-Frame-Options: DENY of rule C3, or the link flag --max-memory=2147483648 of rule W-S2. platforms/browser-host.md says the module and static files come from the origin that served the page, which is consistent with this model but does not say which component sends the headers.
+  severity: high
+  subsystem: PLAT
+  required_resolution: |-
+    Name in platforms/browser-host.md the component that sends the page policy, X-Frame-Options and the link flag, state that the bound port P is used in the policy of each response, and add the capability row and conformance test that check the header bytes of the host-served page at http://127.0.0.1:P. Close CI-SEC-15 for these three items.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R11-901
+  documents: [mcp/hosting.md, security/host-hardening.md]
+  description: |-
+    mcp/hosting.md section 4.2 allows only https origins outside development builds. ADR-1021 and host-hardening.md section 3.1 now accept, in release builds, exactly the self origin http://127.0.0.1:P with Host 127.0.0.1:P. The pairing handshake in hosting.md must accept the self origin as the origin of its pair frame, and the pairing.port rule must say that 0 is replaced by the bound port before the page is served.
+  severity: high
+  subsystem: MCP
+  required_resolution: |-
+    Update mcp/hosting.md section 4.2 and section 4.3 step 4 to accept the derived self origin in release builds, name the pairing.origins behaviour (the self origin is never listed there), and state the port 0 rule as in host-hardening.md section 5 B3. Then restate REQ-MCP tests for pairing from the self origin.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R11-902
+  documents: [platforms/technology-baseline.md, security/filesystem-scope.md]
+  description: |-
+    security/filesystem-scope.md section 2.1 step 1 names the pinned constant UNICODE_NFC_VERSION = "16.0.0" and a generated NFC table emitted into the core. platforms/technology-baseline.md pins no Unicode data version, so the table has no pinned source.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: |-
+    Add the Unicode version 16.0.0 UCD normalization data (UAX #15 data files) to platforms/technology-baseline.md as a pinned input with its SHA-256 in the build configuration, and state that Noema's generator reads only that pin.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R11-903
+  documents: [verification/fuzzing.md, security/untrusted-input.md]
+  description: |-
+    The fuzz target fuzz_archive_read (U5, read_archive) is withdrawn by ADR-1020 with the archive input. verification/fuzzing.md still lists it, and the security/_interfaces.md CI-SEC-16 row still names the fuzz harness for the untrusted-input targets.
+  severity: medium
+  subsystem: VER
+  required_resolution: |-
+    Remove fuzz_archive_read from verification/fuzzing.md, mark it withdrawn with ADR-1020 as the reason, and check that the campaign count and the fuzz gate of the other targets are unchanged.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-904
+  documents: [architecture/transition.md, security/grants.md]
+  description: |-
+    architecture/transition.md section 4 (line of the sub-command rule) states "Sub-commands are not individually envelope-checked and do not bump last_command_per_actor". grants.md section 4 step 2b now authorizes each child of cmd:txn.apply as its own envelope, with the first refused child returned with its index path, so the two documents disagree.
+  severity: high
+  subsystem: ARCH
+  required_resolution: |-
+    Replace that sentence in transition.md section 4 with the rule of grants.md section 4 step 2b (each child is authorized as its own envelope against the state transition received, and the first refused child is returned with path [index] prefixed). Keep the statement about last_command_per_actor, and add the AC of AC-SEC-005.6 to the transition acceptance criteria by reference.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-905
+  documents: [architecture/effects-jobs.md, security/grants.md]
+  description: |-
+    effects-jobs.md gives the command table of cmd:job.progress (sent by the job adapter) and cmd:job.cancel without a stated authorization. grants.md G11 now makes cmd:job.progress Host only (capability host.effects) and cmd:job.cancel Host or Human only; an Agent or bridge naming either is refused.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: |-
+    State in effects-jobs.md, beside each cmd:job command, that job.progress is host-only and job.cancel is refused to agents (grants.md G11), so that the job adapter and the UI cancel path are the only senders.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R11-906
+  documents: [mcp/security.md, mcp/tool-generation.md, security/capabilities.md]
+  description: |-
+    capabilities.md section 4.2 requires Write(document) and HistoryRewrite for cmd:document.revert (DEF-SEC-R9-540), and Write(job) is no longer an author capability (G11 makes job.progress and job.cancel non-agent commands). mcp/security.md M-2 and its document_revert row still compute write.document only, and the generated tool surface may still offer job.* commands to agents.
+  severity: medium
+  subsystem: MCP
+  required_resolution: |-
+    Make the document_revert row of mcp/security.md require write.document and history.rewrite, as capabilities.md section 4.2 does. Exclude cmd:job.progress and cmd:job.cancel from the agent tool registry (tool-generation.md), so that no agent tool names a job command.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-907
+  documents: [decisions/README.md, decisions/ADR-1020.md, decisions/ADR-1021.md]
+  description: |-
+    ADR-1020 (no archive input) and ADR-1021 (host-served self origin) were added in the SEC range. decisions/README.md lists ADR-1000 to ADR-1019 and does not yet list them.
+  severity: low
+  subsystem: ARCH
+  required_resolution: |-
+    Add the rows for ADR-1020 and ADR-1021 to decisions/README.md in the form of its ADR-1019 row.
+  raised_by: fixer-r11-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

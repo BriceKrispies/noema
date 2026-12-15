@@ -1,0 +1,18 @@
+- id: DEF-PERF-R4-555
+  status: resolved
+  resolution_evidence: >-
+    performance/workloads.md section 3, row WL-ANI-BAKE, has the two admitted cases of animation/limits.md section 5 with their unit counts under ADR-1070: Case A (reduce true) D = 8 191 000 us, N = 8 191, M = 8 192, C = 1 024 channels, tolerance 2^-10, AnimBake units 8 388 608 and CurveSimplify units 34 347 156 480; Case B (reduce false) D = 65 535 000 us, N = 65 535, M = 65 536, C = 16 channels, AnimBake units 1 048 576 and CurveSimplify units 0. Row WL-ANI-CURVE names the curve.simplify row (n = 8 192, 33 542 145 CurveSimplify units). The per-step criterion (every step at most 2^20 units) is unchanged. Arithmetic re-checked and matched against animation/limits.md section 5 (MAX_CHANNELS_PER_CLIP, MAX_KEYS_PER_CLIP, the reduce-true and reduce-false rows, curve.simplify). The contradiction with decisions/ADR-1070.md, which named WL-ANI-BAKE as one channel of 65 536 samples, is closed by the new decisions/ADR-1074.md (accepted, PERF range), which amends ADR-1070's reference-input sentence for AnimBake and CurveSimplify so that workloads.md section 3 is the authority; ADR-1070 itself is not edited. The WL-ANI-BAKE row now cites ADR-1074.
+  resolved_by: conv-r6-perf
+  reviewed_by: confirm-r6-perf
+- id: DEF-PERF-R3-264
+  status: resolved
+  resolution_evidence: >-
+    PERF side, verified this round: performance/techniques-gpu.md section 4 names the G1 dispatches cs_depth_max, cs_ordinal_min and cs_resolve and the G2 dispatch cs_shadow_depth_max (ADR-0429), with the winner buffers winner_depth and winner_ordinal and the budget unit of one u32 per physical pixel each (and one u32 per shadow texel); section 13 lists AC-PERF-054.1 to 054.6, with AC-PERF-054.4 requiring the p95 of each G1 and G2 pass from the per-dispatch timers and AC-PERF-054.6 the exact dispatch and buffer counts. performance/tests.md TEST-PERF-008 Verifies includes AC-PERF-054.4 and AC-PERF-054.5, and its Method reads qry:render.pass_timings per measured frame and records the p95 of the per-dispatch entries. Dependency, not re-raised: the PassTimings per-dispatch entries that the timer read needs are rendering/gpu-architecture.md section 4 and rendering/commands.md, owned by REN and already raised as DEF-REN-R5-615 (open, outside this area). The PERF text does not depend on that entry's wording; the measurement can run once DEF-REN-R5-615 lands.
+  resolved_by: conv-r6-perf
+  reviewed_by: confirm-r6-perf
+- id: DEF-PERF-R5-301
+  status: resolved
+  resolution_evidence: >-
+    performance/measurement.md section 3: type:FrameSample now has a Crate bullet stating that PERF defines FrameSample and FrameTimings and that they are compiled in eidovra-ui-model (ADR-0144), placement only, with plain-data fields only (u64, f64, Timestamp from eidovra-base, Vec), no eidovra-security type and no token. type:FrameTimings has a Crate bullet pointing to the same crate and rule. No other PERF text changed for this item.
+  resolved_by: conv-r6-perf
+  reviewed_by: confirm-r6-perf

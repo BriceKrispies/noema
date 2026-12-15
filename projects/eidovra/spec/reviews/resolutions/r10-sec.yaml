@@ -1,0 +1,129 @@
+- id: DEF-SEC-R8-601
+  status: resolved
+  resolution_evidence: >-
+    security/audit-and-secrets.md section 3: the preference table row `mcp.allow_destructive` now names the Rust field
+    `allow_destructive: bool` of the MCP connection start-up input (mcp/security.md section 3.2), the boolean type (JSON literal
+    true or false), the default false, and the store host-config.json (platforms/native-host.md section 10.2). The paragraph
+    after the table states that a value other than the JSON literal true reads as false with no error, and that the first read
+    of a process compares with false. The PermissionChanged record of a change is now stated with its fields: caller host,
+    command host-config.read (the one non-command value, named in the command rule of section 2.1), capability
+    Some("mcp.allow_destructive"), scope ScopeRecord { kind: "host", project: None, document: None, branch: None } and
+    removed_count 0. The concerned-actor wording is removed from section 2.4 rule C1 and from AC-SEC-028.3. New AC-SEC-028.5
+    (section 6) is verified by TEST-SEC-035 (tests.md).
+  resolved_by: conv-r10-sec
+  reviewed_by: confirm-r10-sec
+- id: DEF-SEC-R8-631
+  status: open
+  confirm_note: "Reopened per the routing: the PER items this resolution waits on are not closed. DEF-PER-R9-600 and DEF-PER-R9-601 are marked resolved only in resolutions/r10-per.yaml, with no reviewer, and remain status open in deficiencies/r9-integration.yaml. The resolution text and the CI-SEC-11 status row in security/_interfaces.md still name them as open with PER, and DEF-PER-R10-585 as open, which will be stale once PER closes them. The SEC text itself (capabilities.md section 4.3 step 2 with the AnyId signatures and the library-entry step) agrees with persistence/target-resolution.md and library-scope.md. To close: PER's items get a reviewer and status resolved in the deficiency registry, then SEC updates the stale open-with-PER wording in this evidence and in CI-SEC-11, and this item is reconfirmed."
+  resolution_evidence: >-
+    security/capabilities.md section 4.3 step 2 now uses the rulings-r1 R13.3 forms owner_of(&ProjectState, AnyId) and
+    project_of(&ProjectState, AnyId), cites persistence/target-resolution.md (REQ-PER-130, TEST-PER-130) and states the
+    library-entry step once: a library entry has no owning document, its project is project_of(&ProjectState, id), an
+    agent with the project-scope grant reaches err:branch.library_scope, and an agent without it or an identifier no project
+    holds is refused with err:permission.denied. security/_interfaces.md: the PER consumes rows state the R13.3 signatures,
+    and the CI-SEC-11 status row cites the PER evidence and names the open PER items. The PER-side items that remain open
+    with PER are DEF-PER-R9-600 (library form), DEF-PER-R9-601 (refusal order in library-scope.md and AC-PER-118.1) and
+    DEF-PER-R10-585 (the AnyId signatures of R13.3 in target-resolution.md).
+  resolved_by: conv-r10-sec
+  reviewed_by: ""
+- id: DEF-SEC-R9-316
+  status: resolved
+  resolution_evidence: >-
+    security/grants.md new section 4.2 defines the pure functions denial_record(&AppState, &CommandEnvelope) ->
+    Option<SecurityEvent> and denial_query_record(&AppState, &QueryEnvelope) -> Option<SecurityEvent>, with the procedure
+    of the four origins (Command, TransactionChild, EffectEgress by re-running transition after authorize, Query), the
+    capability text and path_len rules, and the rule that only err:permission.denied is a record. security/audit-and-secrets.md
+    section 2.1: AuthorizationDenied gains the field origin of type DenialOrigin, a new type section 2.1 type:DenialOrigin
+    (four variants), and the command rule names query ids for the Query origin. The interfaces table of grants.md section 6
+    and security/_interfaces.md (Provides, ARCH row) list both functions. New AC-SEC-028.4 (grants.md section 7) states one
+    record per refusal for each origin, and TEST-SEC-035 (tests.md) verifies it. The runtime's query branch is an ARCH item
+    (DEF-ARCH-R10-585).
+  resolved_by: conv-r10-sec
+  reviewed_by: confirm-r10-sec
+- id: DEF-SEC-R9-540
+  status: resolved
+  resolution_evidence: >-
+    security/capabilities.md section 4.2: a named row for cmd:document.revert with the single capability set
+    Write(document) and HistoryRewrite (target section 4.3, the DestructiveConfirm row applying through confirmed), and the
+    REWRITE verb paragraph states that the document namespace has its own row. Section 9 profiles are unchanged: author,
+    reviewer, exporter and bridge exclude HistoryRewrite, so no default profile lets an agent revert. This matches
+    persistence/commands-document-activate-revert.md cmd:document.revert (Surfaces: HistoryRewrite and DestructiveConfirm).
+    MCP's mapping of document_revert to write.document alone (mcp/security.md section 2.2 table) is MCP's change, raised as
+    DEF-MCP-R10-585.
+  resolved_by: conv-r10-sec
+  reviewed_by: confirm-r10-sec
+- id: DEF-SEC-R9-570
+  status: resolved
+  resolution_evidence: >-
+    security/capabilities.md section 4.3 step 2 cites persistence/target-resolution.md REQ-PER-130 and gives the full
+    signatures owner_of(&ProjectState, AnyId) -> Option<OwnerRef> and project_of(&ProjectState, AnyId) -> Option<Id<Project>>
+    of rulings-r1 R13.3, with the project-state argument in every call. security/_interfaces.md CI-SEC-11 status row replaced
+    with the evidence (persistence/target-resolution.md REQ-PER-130, AC-PER-130.1 to AC-PER-130.3 and TEST-PER-130) and the
+    open PER items. The Consumes row of PER in the same file states the R13.3 form.
+  resolved_by: conv-r10-sec
+  reviewed_by: confirm-r10-sec
+- id: DEF-ARCH-R10-585
+  documents:
+  - architecture/runtime.md
+  - security/grants.md
+  description: >-
+    The runtime appends an AuthorizationDenied record only on the Err branch of transition (runtime.md section 2, R3b). The
+    query branch of the same loop replies with query(&self.state, &q) and appends nothing, so a refused query produces no
+    record. security/audit-and-secrets.md AC-SEC-028.1 and REQ-SEC-028 require one record for each refusal of the query path,
+    and security/grants.md section 4.2 defines denial_query_record(&AppState, &QueryEnvelope) for it.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    runtime.md section 2: the query branch calls denial_query_record(&self.state, &q) and appends its record through the audit
+    path of R3a when it returns Some, before the reply is sent, and the rule table gains a row for it. The record is written
+    in the same way as the command record (A5, A7). The state is unchanged on a refused query, so the record is the only
+    effect.
+  raised_by: conv-r10-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R10-585
+  documents:
+  - mcp/security.md
+  - security/capabilities.md
+  description: >-
+    security/capabilities.md section 4.2 now has the named row cmd:document.revert with Write(document) and HistoryRewrite,
+    which takes the place of the default Write(document) row for that command (DEF-SEC-R9-540). mcp/security.md section 3.3
+    (table row document_revert) still maps the tool to write.document (M-1) alone, and the rule M-2 names the four
+    namespaces only, so the generated capability set of document_revert omits history.rewrite.
+  severity: medium
+  subsystem: MCP
+  required_resolution: >-
+    mcp/security.md section 2.2: the row document_revert lists write.document and history.rewrite, taken from the cmd:document.revert row
+    of capabilities.md section 4.2 (rule M-1 default is overridden for this command, as M-16 is for the autosave commands),
+    with the M-14 and destructive-flag rules unchanged. The rule table of section 2.1 states that a command with a named row in
+    capabilities.md section 4.2 takes that row. An agent profile lists the tool only if it holds both capabilities, so
+    no default profile lists document_revert.
+  raised_by: conv-r10-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R10-585
+  documents:
+  - persistence/target-resolution.md
+  - security/_interfaces.md
+  description: >-
+    rulings-r1 R13.3 (binding) assigns PER the signatures owner_of(&ProjectState, AnyId) -> Option<OwnerRef> and
+    project_of(&ProjectState, AnyId) -> Option<Id<Project>>, covering every authored entity kind including library entries.
+    persistence/target-resolution.md section 1 still defines owner_of<T: IdKind>(state, Id<T>) -> Option<Id<Document>> and
+    project_of(state, Id<Document>) -> Option<Id<Project>>, with no library form. security/capabilities.md section 4.3 step 2
+    now calls the R13.3 forms, so SEC's side depends on this change.
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    persistence/target-resolution.md section 1 and REQ-PER-130 define owner_of(&ProjectState, AnyId) -> Option<OwnerRef> and
+    project_of(&ProjectState, AnyId) -> Option<Id<Project>> as R13.3 states, with OwnerRef's variants named, the library-entry
+    rule of DEF-PER-R9-600 folded into project_of, the owner index of AC-PER-130.3 kept as the implementation of owner_of, and
+    the AC and TEST entries updated to the AnyId forms; persistence/_interfaces.md states the same forms for SEC.
+  raised_by: conv-r10-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

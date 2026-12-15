@@ -1,0 +1,139 @@
+# Round-3 convergence resolutions, area DS and UI components (author conv-r3-ds).
+# Scope: spec/frontend/design-system/ and spec/frontend/components/ only.
+# Entries with status resolved or rejected are DS deficiencies handled here; reviewed_by is left for the reviewer.
+# Entries whose id starts with DEF-UI-R3 are new deficiencies for the UI owner (identifiers.md section 7).
+- id: DEF-DS-R1-208
+  status: resolved
+  resolution_evidence: 'DS side verified single, no further DS edit needed: color.md section 5 (ThemeColors::focus_ring, Strokes::focus_w = 1.0 pt, inner edge 1 pt outside the visual rectangle, shown only
+    when keyboard modality is set, no black or white focus colour) and tokens.md section 10 (same token set, ''the only focus indicator''). The two contradicting UI documents are not editable in this area
+    and are raised as DEF-UI-R3-640 (application-shell/focus-and-keyboard.md section 7) and DEF-UI-R3-641 (accessibility/colour-blind.md section 2).'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R1-209
+  status: open
+  resolution_evidence: 'frontend/design-system/tokens.md: section 6 side and bottom minimum rows reframed as content floors (side_min_w, bottom_min_h) distinct from SIDE_DOCK_MIN_W and BOTTOM_DOCK_MIN_H;
+    section 6.1 rewritten as the table of ShellMetrics readings in application-shell/types.md section 9.1, with the MIN_PANEL_W and MIN_PANEL_H rows withdrawn; AC-DS-005.4 and TEST-DS-032 (b) now compare
+    each ShellMetrics function with its ThemeTokens field in all four pairs. frontend/design-system/chrome.md section 3 and egui-mapping.md section 5: tooltip_width renamed to PanelMetrics::tooltip_max_w.
+    The shell already reads the tokens (types.md section 9.1, DEF-UI-R2-880). The remaining docking.md section 8 floating default (360 x 280) is raised as DEF-UI-R3-642.'
+  resolved_by: conv-r3-ds
+  reviewed_by: ''
+  confirm_note: "Still open: application-shell/docking.md section 8 line 396 gives the floating default of a dropped panel as 360 x 280 (Floating rect clamped), while ShellMetrics::float_default_w x float_default_h = 280 x 320 (tokens.md section 6.1, types.md section 9.1). The shell constant pairs are otherwise aligned (types.md section 9.1 reads ThemeTokens; FLOAT_*, SPLITTER_HIT, TOOLTIP_MAX_WIDTH literals withdrawn). Close when docking.md line 396 cites ShellMetrics float default (DEF-UI-R3-642). The MIN_WORKSPACE 1024 x 640 vs window_min 960 x 600 pair is accepted as a layout figure with a must-be-at-least rule (types.md section 9.2)."
+- id: DEF-DS-R1-211
+  status: resolved
+  resolution_evidence: 'DS side verified consistent: tokens.md section 9 (animation_time_s = 0.0; only spinner, indeterminate bar and the viewport view easings view_zoom_ease_ms 120 and view_fit_ease_ms
+    200 move), REQ-DS-009, AC-DS-009.1, AC-DS-009.2, chrome.md section 3 (tooltip appears and hides in one frame, no fade), egui-mapping.md section 7 (Style::animation_time = 0.0). Edited in this round
+    only in egui-mapping.md section 3.1 wording. The reduced-motion durations of frontend/accessibility/reduced-motion.md section 2 and the acceptance criterion of frontend/accessibility/requirements.md
+    line 106 are raised as DEF-UI-R3-643.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R2-373
+  status: resolved
+  resolution_evidence: 'frontend/design-system/icons.md: section 5 Maps-to column now names the 24 serial names of ToolId (editor/pixel-editor/tools/stroke-model.md section 2): rectangular_marquee, lasso, magic_wand,
+    rectangle, paint_bucket remapped; ui:icon.tool.brush withdrawn (not a ToolId variant); eleven new rows ui:icon.tool.spray, curve, filled_rectangle, filled_ellipse, contour, polygon, gradient, blur,
+    jumble, slice, tile_draw added; section 1.1 gains the FE filled ellipse primitive; new AC-DS-017.3 (every ToolId variant has exactly one icon) verified by TEST-DS-024. frontend/design-system/_interfaces.md
+    ASE row now names the serial names.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R2-460
+  status: resolved
+  resolution_evidence: 'Same change as DEF-DS-R2-373: frontend/design-system/icons.md section 5 (Maps-to column renamed to the stroke-model.md section 2 serial names, one icon per variant) and AC-DS-017.3
+    with TEST-DS-024. The ASE-owned deficiency DEF-ASE-R1-010 can now be checked by the ASE reviewer against icons.md section 5; this area does not close it.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R1-229
+  status: resolved
+  resolution_evidence: 'DS side verified: one visibility rule stated identically in color.md section 5 (shown exactly when keyboard modality is set; a pointer press clears it; no modal exception) and tokens.md
+    section 10; AC-DS-013.3 and TEST-DS-034 test the click case. The contrary rule (ring always shown on modal controls) in frontend/application-shell/focus-and-keyboard.md section 7 line 174 is raised
+    as DEF-UI-R3-640.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R1-231
+  status: resolved
+  resolution_evidence: 'frontend/design-system/tokens.md section 3.1: new paragraph ''The manifest is the pin (decision of this document)'': eidovra-ui/assets/fonts/MANIFEST.toml holds exactly five [[file]]
+    entries with name, release_tag, archive, archive_bytes and a 64-character lowercase sha256; the upstream tags and archive byte sizes of the table are the pinned release identities. AC-DS-002.2 (tokens.md
+    section 11) rewritten to be measurable (five entries, field set, hash format, equality with the file). design-system/_interfaces.md contract issue 3 updated to the same decision. The SHA-256 values
+    are not in the specification: they cannot be computed without the archives, and the manifest is the recorded place for them.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R2-970
+  status: open
+  resolution_evidence: 'frontend/design-system/color.md: section 2 struct gains ThemeColors::control_fill (26 fields); section 2.1 value row control_fill #2F343C dark, #E2E6EC light; section 2.2 note (same
+    values as hover, own role token); section 3 state row for workspace tool buttons and option fields; section 4.2 contrast rows text_primary on control_fill (10.20 dark, 13.50 light) and control_border
+    on control_fill (3.21 dark, 3.17 light), computed by the method of section 4.1; section 4.3 placements include control_fill; AC-DS-010.2 and section 11 counts updated to 26 and 52. Citation from frontend/workspaces/_interfaces.md
+    section 4 item 5 and the mockup palette is raised as DEF-UI-R3-644.'
+  resolved_by: conv-r3-ds
+  reviewed_by: ''
+  confirm_note: "Still open: the token exists (color.md section 2.1, control_fill #2F343C / #E2E6EC, contrast in section 4.2), but the workspace documents still say it does not. frontend/workspaces/_interfaces.md line 72 (contract issue 5) still says the mockups use hover because no control-fill token exists, and frontend/mockups/index.md line 18 still names hover for the control fill. Required citation of color.md section 2.1 in workspaces/_interfaces.md section 4 item 5 not applied (DEF-UI-R3-644)."
+- id: DEF-UI-R3-640
+  documents:
+  - frontend/application-shell/focus-and-keyboard.md
+  description: focus-and-keyboard.md section 7 defines the focus ring as a 2-point outline in the accent-focus token (line 104) and states at line 174 that the ring is shown exactly when keyboard modality
+    is set and always on modal controls. The single focus indicator of the design system is ThemeColors::focus_ring at Strokes::focus_w = 1.0 pt, inner edge 1 pt outside the visual rectangle, shown only
+    when keyboard modality is set, with no modal exception (design-system/color.md section 5, tokens.md section 10).
+  severity: high
+  subsystem: UI
+  required_resolution: Replace the ring definition of section 7 (line 104) with a citation of color.md section 5 and tokens.md section 10 (1 pt, focus_ring, 1 pt offset). Delete the modal-control visibility
+    clause of line 174 and the test criterion that depends on it, and keep the keyboard-modality rule. Restates DEF-UI-R2-882 against the current line numbers.
+  raised_by: conv-r3-ds
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R3-641
+  documents:
+  - frontend/accessibility/colour-blind.md
+  description: colour-blind.md section 2 gives the focus ring a black outer line and a white inner line (lines 25 and 26, with blue named as the focus ring accent in DS at line 31) and section 2 lines 83
+    and 84 repeat the pair. The design system defines one focus token, ThemeColors::focus_ring, and no second contrasting line (design-system/color.md section 5).
+  severity: high
+  subsystem: UI
+  required_resolution: Remove the black and white focus pair from the palette roles of section 2 and the focus ring statement of lines 83 and 84; state that the focus ring is the focus_ring token of color.md
+    section 5. Restates DEF-UI-R2-883 against the current line numbers.
+  raised_by: conv-r3-ds
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R3-642
+  documents:
+  - frontend/application-shell/docking.md
+  description: docking.md section 8 gives the default size of a floating panel dropped from the workspace as 360 x 280 (line 396). The floating default is PanelMetrics::floating_default_w x floating_default_h
+    = 280 x 320, read by ShellMetrics::float_default_w and float_default_h (design-system/tokens.md section 6, application-shell/types.md section 9.1). Line 263 of docking.md already states 280 x 320.
+  severity: medium
+  subsystem: UI
+  required_resolution: Change line 396 to the ShellMetrics float default (280 x 320) and cite the function by name. Restates DEF-UI-R2-881 against the current line numbers.
+  raised_by: conv-r3-ds
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R3-643
+  documents:
+  - frontend/accessibility/reduced-motion.md
+  - frontend/accessibility/requirements.md
+  description: reduced-motion.md section 2 lists a tooltip fade of 100 ms (line 40), a panel show and hide slide of 150 ms (line 42) and a gizmo hover emphasis of 80 ms, which the chrome does not have (design-system/tokens.md
+    section 9, ADR-0959 item 3). requirements.md line 106 sets acceptance durations for the same three entries.
+  severity: high
+  subsystem: UI
+  required_resolution: Remove the tooltip, panel and gizmo chrome rows from reduced-motion.md section 2 and their durations from the acceptance criterion of requirements.md line 106. Keep the viewport zoom
+    easing (120 ms) and fit easing (200 ms) as viewport motion that reduced motion sets to 0 (tokens.md section 9, Motion::view_zoom_ease_ms and view_fit_ease_ms). Restates DEF-UI-R2-884 against the current
+    line numbers.
+  raised_by: conv-r3-ds
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R3-644
+  documents:
+  - frontend/workspaces/_interfaces.md
+  - frontend/mockups/index.md
+  description: 'Workspace contract issue 5 (workspaces/_interfaces.md section 4) and the mockup palette row ''Control fill'' (mockups/index.md section 1) use the hover value for the control fill because
+    no control-fill token existed. The token now exists: ThemeColors::control_fill, dark #2F343C and light #E2E6EC (design-system/color.md section 2.1).'
+  severity: medium
+  subsystem: UI
+  required_resolution: Cite color.md section 2.1 ThemeColors::control_fill in workspaces/_interfaces.md section 4 item 5 and mark that item resolved; in the mockup palette row, name control_fill as the
+    design-system token. The value does not change. Closes the workspace part of DEF-UI-R2-978.
+  raised_by: conv-r3-ds
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

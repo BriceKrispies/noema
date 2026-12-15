@@ -1,0 +1,63 @@
+- id: DEF-GRM-R2-641
+  status: open
+  confirm_note: "08 section 9a still refuses convex_hull, ellipsoid and the water floor trigger heightfield, contrary to ADR-0772 (accepted), which encodes ConvexHull, Ellipsoid and trigger colliders and exports rock and bush envelope hulls and water floor triggers. It also contradicts rig-physics-scene.md section 9 rule 3 and AC-EXP-048.2 and AC-EXP-048.4. The cited rule 3a names only Cylinder, Prism and Plane, fluid_region is rule 3b, and there is no rule 3c. AC-GRM-568.3 and AC-GRM-568.6 require refusals that EXP no longer imposes. Bring 08 section 9a, REQ-GRM-568 (16-requirements-r3.md) and TEST-GRM-598 to ADR-0772, and add export ACs for the exportable rock, bush envelope and water floor trigger values."
+  resolution_evidence: "synthesis/grammars/flora-env/08-physics-wind.md section 9a: the two water rows now name the EXP refusal codes that exist in export/rig-physics-scene.md section 9 rules 3b and 3c (err:export.collider_unsupported kind trigger; kind fluid_region; AC-EXP-048.4), so no row says 'EXP to decide'; the convex hull and ellipsoid note cites rule 3a and AC-EXP-048.2. synthesis/grammars/flora-env/16-requirements-r3.md: AC-GRM-568.3 names the kinds trigger and fluid_region; new AC-GRM-568.4 (rigid-owned Sphere, Capsule and Box colliders exported exactly), AC-GRM-568.5 (static-owned building Box exported exactly) and AC-GRM-568.6 (Ellipsoid trigger refused, kind ellipsoid). synthesis/grammars/flora-env/17-verification-r3.md: TEST-GRM-598 Verifies now lists AC-GRM-568.1 to 568.6. Every exportable value of 08 section 9a has one export AC, and every refused value has one."
+  resolved_by: conv-r4-grm-flora
+  reviewed_by: ""
+- id: DEF-GRM-R3-180
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/04-roots-vines-rocks.md section 2.3 rewritten: the frame is target object space with target_transform applied (resolve_anchor returns target_transform.apply(attachment + offset)), then p_0 = vine_transform inverse applied to the world point (anchor_in_vine_space); the attachment rule per PartGeometry kind (Polyline points[0], Point position, none for Polygon, Ring3, Mesh, Heightfield, Particle, Box) is stated; AnchorNotFound maps to err:grm.anchor_unresolved with {anchor_key}. New AC-GRM-534.6 in synthesis/grammars/flora-env/12-requirements-kinds.md is the ENV AC-ENV-106.1 criterion on the same inputs (10 000 anchors and targets, exact). TEST-GRM-534 in synthesis/grammars/flora-env/13-verification.md verifies AC-GRM-534.6."
+  resolved_by: conv-r4-grm-flora
+  reviewed_by: confirm-r4-grm-flora
+- id: DEF-GRM-R3-181
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md sections 1.2, 1.3, 3 and 6 reference synthesis/grammars/common.md (GRM_GRAMMAR_VERSION, GrmPlanHeader, GrmStage, GrmDiagnostic, GrmErrorCode) by name and define none of them; the provisional markers are gone; synthesis/grammars/flora-env/14-output-types.md sections 1 and 5 reference common.md and the StageFingerprint hash is DATA's ContentHash; the stale provisional note in synthesis/grammars/flora-env/_interfaces.md (Contract issues item 6) is replaced by the resolved state. The flora stage list of 01 section 3 equals GrmStage's flora variants in common.md section 2 (Envelope, Skeleton, Radii, Surface, Foliage, Displace, Materials, Readability, Physics, Colliders, Assemble). err:grm.nonpositive_value is referenced from common.md section 4 by 01 section 10 and 08 section 2.3."
+  resolved_by: conv-r4-grm-flora
+  reviewed_by: confirm-r4-grm-flora
+- id: DEF-GRM-R3-462
+  status: open
+  confirm_note: "04 section 2.3 is now correct, but 01-common-model.md section 10 (the err:grm.anchor_unresolved row, line 502) still says the error is reported by ENV (ENV reports it; 04 section 2.3). environments/model-scene.md section 8 and 04 section 2.3 say the generator that runs the vine reports it. Change that row so the reporter is the generator that runs the vine, as 04 section 2.3 states."
+  resolution_evidence: "synthesis/grammars/flora-env/04-roots-vines-rocks.md section 2.3 states that the generator that runs the vine reports err:grm.anchor_unresolved with {anchor_key} when ENV's resolve_anchor returns EnvError::AnchorNotFound, and that no vine is generated; the grammar keeps only the non-finite check (err:grm.nonfinite_value, field anchor_world_position). Matches environments/model-scene.md section 8 and REQ-ENV-014."
+  resolved_by: conv-r4-grm-flora
+  reviewed_by: ""
+- id: DEF-GRM-R3-834
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md section 1.4 (Physics switch): physics_enabled is a Bool ParamSpec (GenType::Bool, default true, no range, jitter 0.00), set by cmd:generator.instance_set_params. Parameter-table rows added: synthesis/grammars/flora-env/02-trees.md section 1.2 (with the set example, since the only way to turn tree physics off for export), 03-bushes-grass-flowers.md (bush, grass and flower tables), 04-roots-vines-rocks.md (vine and rock tables), 05-terrain-water.md (water table), 06-buildings-props.md (building and prop tables). SCN-02 still lacks a step that sets it false before export: raised as DEF-SCN-R4-376."
+  resolved_by: conv-r4-grm-flora
+  reviewed_by: confirm-r4-grm-flora
+- id: DEF-GRM-R3-845
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md section 1.4 (Shipped library entries): one entry per flora-env grammar kind used by a scene (flora.tree Tree, flora.bush Bush, flora.grass Grass, flora.flower Flower, flora.rock Rock, flora.water_body WaterBody, flora.fog FxAtmosphere, flora.particles FxParticle), each with its fixed generator id (the eight ids of reference-scenarios/SCN-03-environment-synthesis.md), grammar_version 1 and empty default overrides. Kinds without an entry in v1 (RootSystem, Vine, TerrainFormation, Building, Prop) are stated. SCN-02 uses different ids for flora.tree, flora.bush and flora.grass: raised as DEF-SCN-R4-375 so that the same table governs both scenarios."
+  resolved_by: conv-r4-grm-flora
+  reviewed_by: confirm-r4-grm-flora
+- id: DEF-GRM-R2-194
+  status: open
+  confirm_note: "14-output-types.md section 5 gives the GrmError variant NonpositiveValue only the detail field, but common.md section 4 gives err:grm.nonpositive_value the details {field, value}, and 01 section 10 repeats that. The union is stated to be the one-to-one mapping of those codes, so it contradicts the shared table. Give NonpositiveValue a value field in 14 section 5. 08 section 2.3 also names only {field} for this code and should name {field, value}."
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md section 10: the local err:grm.nonpositive_value row is deleted and the shared-code paragraph names all six shared codes of synthesis/grammars/common.md section 4 (nonpositive_value with {field, value}); synthesis/grammars/flora-env/09-readability.md section 7: the local err:grm.budget_exceeded table row is replaced by a sentence that references the shared code (removes the second definition); synthesis/grammars/flora-env/14-output-types.md section 5: GrmError is stated to be the Rust union of the shared codes (common.md section 4) and the flora codes (01 section 10), defining no code. type:ContentHash is not defined in flora-env (DATA owns it; 14 section 1 references it)."
+  resolved_by: conv-r4-grm-flora
+  reviewed_by: ""
+- id: DEF-GRM-R1-504
+  status: open
+  confirm_note: "not handled"
+- id: DEF-SCN-R4-375
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, synthesis/grammars/flora-env/01-common-model.md]
+  description: SCN-02 names library generator ids gen_01HZX7MHR4T8KV2QN6WB9XJ3DF (flora.tree), gen_01HZX7MJS6W3PB9NV4RT2KQ8XD (flora.bush) and gen_01HZX7MKT9X4QD2RB7NW5VK3HJ (flora.grass). SCN-03 and flora-env 01 section 1.4 fix different ids for the same library entry names (gen_01HZY3A5K2H4TA7XY1BP6CV9QJ, gen_01HZY3A6M3J5VB8YZ2CQ7DW1RK, gen_01HZY3A7N4K6VC9ZA3DR8EX2SM). A shipped entry must have one id, so the two scenarios cannot both be right.
+  severity: medium
+  subsystem: SCN
+  required_resolution: SCN-02 uses the ids of flora-env 01 section 1.4 for flora.tree, flora.bush and flora.grass, in its library table, its preconditions and its steps 3, 4 and 5 (and every instance and generator reference derived from them). Alternatively, if SCN-02 is kept, flora-env 01 section 1.4 is changed by GRM to the ids of SCN-02 and SCN-03 is changed to match; that choice is the owner's.
+  raised_by: conv-r4-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-376
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, synthesis/grammars/flora-env/02-trees.md]
+  description: The export of SCN-02 writes the tree and bush. With physics enabled, flora-env 08 section 9a makes that export fail (particle endpoints and compliance are refused in v1). SCN-02 has no step that sets physics_enabled to false before export; its only physics-related step (step 12) changes the wind drag coefficient. The command for the switch now exists (cmd:generator.instance_set_params with set physics_enabled false, flora-env 01 section 1.4 and 02 section 1.2).
+  severity: medium
+  subsystem: SCN
+  required_resolution: Add a step before the export step that sets physics_enabled to false on the tree and bush instances with cmd:generator.instance_set_params (name the instance ids), with the expected result that the physics values of those outputs are empty. State the expected export outcome for that configuration.
+  raised_by: conv-r4-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

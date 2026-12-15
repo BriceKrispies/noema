@@ -1,0 +1,320 @@
+- id: DEF-UI-R4-750
+  status: resolved
+  resolution_evidence: >-
+    frontend/application-shell/workspaces-presets.md section 2.0b defines preset(id) for the twelve ids in the SplitSize notation of docking.md section 1, each with the Document group DOC[ui:panel.viewport] in the root subtree and no deferral sentence. The differences of the export_compilation tree (sub-element tabs written as ui:panel.export_settings.package and .validate, forbidden by R10.4) are removed: the sections are controls of ui:panel.export_settings, and the lower centre group is ui:panel.jobs and ui:panel.performance. New AC-UI-050.4 (rectangles reproduce) and TEST-UI-128. The workspace documents cite the trees; their prose is re-aligned through DEF-UI-R5-663.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R2-943
+  status: resolved
+  resolution_evidence: >-
+    frontend/application-shell/types.md section 1 records the decision: UiState.interaction governs (rulings-r1 R4.3, ADR-0146 item 2), with default Idle, session persistence class and no UiTransient note for the viewport gesture; _interfaces.md items 4 and 8 and ADR-0956 (status note 'Superseded in part by ADR-0146 item 2 and rulings-r1 R4.3') record the amendment.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R2-947
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0974.md and decisions/ADR-0988.md gain the line 'Superseded in part by ADR-0146' (zoom bound [0.0625, 64.0], 68-entry step table, single table-based fit rule of viewport/state.md section 3.5); decisions/ADR-0956.md names ADR-0146 item 2 for the placement of the gesture state. ADR-0146 is the principal record outside the full UI range, so no new number was needed.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R3-664
+  status: resolved
+  resolution_evidence: >-
+    ADR-0146 items 9, 10 and 11 are the records; decisions/ADR-0961.md (local highlight clause superseded by ADR-0146 item 9 and ADR-0148), ADR-0960.md and ADR-0967.md (panel ids ui:panel.layer_hierarchy and ui:panel.performance, write list with cmd:ui.sampler_pause, cmd:ui.export_pick_destination and cmd:ui.export_cancel) and ADR-0966.md (cmd:branch.fast_forward, ADR-0814) now say so in their text and in an 'Amended by' or 'Superseded in part by' line. specval --check reports 0 errors.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R3-680
+  status: resolved
+  resolution_evidence: >-
+    Same decision and evidence as DEF-UI-R2-943: frontend/application-shell/types.md section 1 (UiState.interaction governs, ADR-0146 item 2), _interfaces.md items 4 and 8, decisions/ADR-0956.md status note. The shell names one location; the viewport side is DEF-UI-R4-692 of the viewport author.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R3-701
+  status: resolved
+  resolution_evidence: >-
+    frontend/application-shell/types.md section 9.1a now states one reference metric set (REF_MENU_BAR_H 24, REF_CONTEXT_BAR_H 32, REF_STATUS_BAR_H 24, REF_TAB_STRIP_H 24, TOOL_STRIP_W 40; ShellLimits constants added) with work_area_ref(W, H) = (W - 40, H - 80), which gives 1880 x 1000, 1326 x 688 and 984 x 560 as the workspace tables use; ADR-0146 item 4 and ADR-0992 name the same set. window-and-chrome.md REQ-UI-013, -014, -015 and AC-UI-013.1, AC-UI-015.1 state the bars under the reference metrics (TEST-UI-133). Floating default is ShellMetrics::float_default_w x float_default_h (280 x 320) in docking.md sections 4.6 and 8.1 and types.md; FLOAT_VISIBLE_MIN_W x FLOAT_VISIBLE_MIN_H names 48 x 24. The workspace tables need no change; DEF-UI-R5-663 asks them to cite the REF_ names.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-498
+  status: resolved
+  resolution_evidence: >-
+    frontend/application-shell/focus-and-keyboard.md section 4.1 defines type:KeymapContext (Global, Canvas, Timeline, Timeline:cel, :frame, :layer, :slice, Hold) and the resolution order tool, Canvas, Timeline:<kind>, Timeline, Global of shortcuts/index.md section 2.2, the Delete routing (cmd:image.clear in the viewport, cmd:cel.delete, cmd:frame.delete, cmd:layer.delete, cmd:slice.delete by selection kind) and the digit keys 1 to 6; REQ-UI-097 with AC-UI-097.1 and AC-UI-097.2, TEST-UI-127; types.md MenuContext.timeline_selection_kind; view-models.md section 3.2; commands-queries.md cmd:prefs.keymap_bind payload gains context. The viewport side is DEF-UI-R5-667.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-570
+  status: resolved
+  resolution_evidence: >-
+    frontend/application-shell/menus-animation-physics-scene.md section 3.1 specifies the wind form field by field with ui:menu.scene.wind.* identifiers (zone_list, add_zone, remove_zone, move_up, move_down, name, bounds, direction_az, direction_el, speed, gust_amplitude, gust_period, seed, new_seed, apply, cancel), the ranges of environments/interaction-physics.md section 2, MAX_WIND_ZONES 16, one cmd:scene.set_wind envelope with the complete list per Apply, the display of err:scene.wind_invalid and err:scene.limit_exceeded, REQ-UI-142 with AC-UI-142.1 (SCN-02 wind 4.0 m/s, 50 % gusts, 6 s) and AC-UI-142.2, TEST-UI-131.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-870
+  status: resolved
+  resolution_evidence: >-
+    menus-file-edit-view-image-layer-select.md: ui:menu.file.reopen_closed (Mod+Shift+T, not bound on the web, disabled by closed_documents_available), ui:menu.edit.new_sprite_from_selection (Mod+Alt+N, web profile gives the chord to project.new), ui:menu.view.zoom_level_16 and zoom_level_32, updated zoom_levels description (1, 2, 4, 8, 16, 32), the Tiled mode submenu with four checked rows, REQ-UI-144 and AC-UI-144.1; menus-sprite-generate-geometry-rig.md section 5.1 ui:menu.sprite.transfer_from_document with its form controls; menus-predicates.md new predicates and the browser table row; types.md MenuContext fields; focus-and-keyboard.md digit keys 1 to 6 (REQ-ASE-807); TEST-UI-130. The viewport command surfaces are DEF-UI-R5-667 and the ASE citations DEF-ASE-R5-668.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-871
+  status: resolved
+  resolution_evidence: >-
+    panel-registry.md section 1 row ui:panel.recovery (Recover files) with section 1.3 controls ui:control.recovery.list, refresh, recover and discard bound to qry:autosave.recoverable, cmd:autosave.probe, cmd:autosave.recover and cmd:project.discard_recovery, focus order and the start-up notification, REQ-UI-145 and AC-UI-145.1, TEST-UI-132; dialogs-notifications-progress.md section 1.5 ModalKind::SequenceConfirm with ui:modal.sequence_confirm, .yes and .no (Yes issues cmd:sprite.import_sequence, No or close issues cmd:sprite.import), REQ-UI-143 and AC-UI-143.1, TEST-UI-129; types.md ModalKind and SequenceConfirmSpec. The panel document is DEF-UI-R5-662.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-693
+  status: resolved
+  resolution_evidence: >-
+    specval --check reports one definition of type:CommandRef (frontend/application-shell/types.md section 2); frontend/components/index.md no longer holds a type:CommandRef heading (it cites the shell type) and type:Dispatch is kept.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R1-001
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0968.md, ADR-0969.md and ADR-0970.md are status superseded with a 'Superseded by' line naming ADR-0983, ADR-0984 and ADR-0985 (ADR-0146 item 3); ADR-0983 now states the two-crate placement of rulings-r1 R1.2; ADR-0997, which gave the opposite direction, is status superseded by ADR-0146 item 3. Shell citations read the surviving numbers (_interfaces.md item 4). Remaining citations of the old numbers in other areas are DEF-UI-R5-663 and DEF-PLAT-R5-664.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R1-402
+  status: resolved
+  resolution_evidence: >-
+    menus-tools-window-settings-help.md: new row ui:menu.tools.agent_revoke (cmd:permission.revoke with actor, capability and scope chosen from qry:permission.actor) beside ui:menu.tools.agent_revoke_all, and AC-UI-141.3 (menu row and the per-row Revoke of ui:panel.agent_permissions each issue one cmd:permission.revoke, the next call needing the grant is refused with err:permission.denied). security/permission-commands.md sections 2 and 7 still say UI: none for cmd:permission.revoke: raised as DEF-SEC-R5-666.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R1-547
+  status: resolved
+  resolution_evidence: >-
+    Same change as DEF-UI-R1-001: ADR-0968, ADR-0969 and ADR-0970 are superseded by ADR-0983, ADR-0984 and ADR-0985 and the survivor text is stated (ADR-0146 item 3); ADR-0997 is superseded by ADR-0146.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-300
+  status: resolved
+  resolution_evidence: >-
+    Same change as DEF-UI-R1-001: one decision of record per pair (ADR-0983, ADR-0984, ADR-0985); the wording of the superseded records is already contained in the survivors (ADR-0985 additionally carries the generated-row predicates), ADR-0983 corrected to the two crates of R1.2; citations in frontend/application-shell/ read the survivors, other areas through DEF-UI-R5-663 and DEF-PLAT-R5-664.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-317
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0968, -0969, -0970 status superseded with the ADR-0983, -0984, -0985 pointers; superseded-in-part notes naming ADR-0146 added to ADR-0974, ADR-0988 and ADR-0956; ADR-0992 Context corrected (1024x640 and 1366x768 are shell design choices, metric list is the reference set of types.md section 9.1a); ADR-0998 wording uses SplitSize FirstFixed, SecondFixed and Permille.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-326
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0960.md and decisions/ADR-0967.md name ui:panel.layer_hierarchy and ui:panel.performance (registry rows); specval --check reports no undefined id for these files.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-483
+  status: resolved
+  resolution_evidence: >-
+    menus-file-edit-view-image-layer-select.md section 4: ui:menu.image.canvas_size maps to cmd:image.canvas_size (part B) only, and the description states that it delegates to cmd:sprite.resize_canvas, which has no menu row.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-500
+  status: open
+  resolution_evidence: >-
+    panel-registry.md section 1.2 states that the registry is the only written form: new_sprite is not a panel (surface is ui:menu.file.new_sprite; no file of the specification names ui:panel.new_sprite any more), and ui:panel.timeline.configure is a sub-element defined once by panels/animation-timeline.md (a dialog of ui:panel.timeline), so neither needs a registry row.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: ""
+  confirm_note: "panel-registry.md section 1.4 says ui:panel.timeline.configure is a sub-element that panels/animation-timeline.md defines, but that file withdraws the id (Withdrawn, superseded by ui:control.timeline.configure). The citing files named by the defect (ASE timeline/onion-skin.md and structure/_interfaces.md) still cite the withdrawn id, so the decision is not carried through."
+- id: DEF-UI-R4-634
+  status: open
+  resolution_evidence: >-
+    window-and-chrome.md section 2.2: Discard is the confirmed discard path of ADR-0869 and REQ-PER-056 (cmd:project.close with confirmed: true for each dirty project behind the Confirm modal, then cmd:app.quit { force: false }); no force flag is set on any close path. cmd:app.quit's own force field in architecture/commands.md is raised as DEF-ARCH-R5-660.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: ""
+  confirm_note: "window-and-chrome.md section 2.2 still issues cmd:app.quit with a force field on the close and Discard paths (force: false), while the same paragraph says no force flag is set. The defect asks for Discard with no force flag. Remove the field from the shell's quit calls, or state the dependency on DEF-ARCH-R5-660 (still open) explicitly."
+- id: DEF-UI-R4-796
+  status: resolved
+  resolution_evidence: >-
+    panel-registry.md section 1.4 states that a row beginning 'see' is a registry row and the heading ui:panel.<name> in the panel document of its last column is the single definition (project_explorer, generation_params, export_settings and every other see row), and that sub-element and control ids (ui:control.export_settings.add_profile, compile, write and the others used by SCN-01 and SCN-02) are defined once in panels/export-settings.md and not in the registry. The scenario and EXP spellings with the ui:panel prefix are DEF-EXP-R5-669.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-825
+  status: resolved
+  resolution_evidence: >-
+    workspaces-presets.md section 2.0c: preset(pixel_edit) holds ui:panel.timeline and not ui:panel.frames_cels; the documented surface of cel creation is the menu row ui:menu.cel.new_cel acting on the layer and frame selected in the timeline; frames_cels is the table form opened on demand. New AC-UI-050.5 and TEST-UI-128. frame-cel-management.md is DEF-UI-R5-661 and SCN-04 DEF-SCN-R5-665.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-720
+  status: open
+  resolution_evidence: >-
+    panel-registry.md section 1 row 'see ui:panel.render_bindings' (Render bindings, right, dockable, requires document, owner frontend/panels/render-bindings.md), 65 rows and 64 dockable stated in section 1.1 and AC-UI-121.1; menus-animation-physics-scene.md row ui:menu.render.render_canonical (cmd:render.canonical for the focused binding, predicate render_binding_focused, MenuContext.render_binding_focused). PanelKind::RenderBindings in panels/common.md section 1 is DEF-UI-R5-662.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: ""
+  confirm_note: "panel-registry.md section 1 holds 64 rows (63 dockable plus the viewport), but section 1.1 and AC-UI-121.1 state 65 rows and 64 dockable panels. The stated counts must match the table."
+- id: DEF-UI-R4-753
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0960.md and ADR-0967.md use ui:panel.layer_hierarchy and ui:panel.performance; specval --check reports 0 errors.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-754
+  status: open
+  resolution_evidence: >-
+    panel-registry.md section 1.2 'The registry is the only written form': the rename table of alias names is removed and the section states that the registry rows are the only written form (rulings-r1 R10.4); workspaces-presets.md section 2.1 and _interfaces.md no longer cite the table.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: ""
+  confirm_note: "The rename table is removed from panel-registry.md, but frontend/workspaces/_interfaces.md still reproduces the alias table (generation_parameters, skeleton_hierarchy, perf, layers and others) that rulings-r1 R10.4 removes. Delete it, or state it as a reading aid no document may write, and correct the evidence that workspace files no longer cite it."
+- id: DEF-UI-R1-704
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0992.md Context states that the 1366x768 laptop size and the 1024x640 minimum window are design choices of the UI shell area that the source brief does not state, and a 'Corrected by ADR-0146 item 4' line records the reference metric set.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R2-970
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0998.md Decision uses SplitSize::FirstFixed(u16), SecondFixed(u16) and Permille(u16) and a 'Corrected by ADR-0146 item 5' line records the mapping from Fixed and Remainder.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R2-974
+  status: resolved
+  resolution_evidence: >-
+    frontend/application-shell/commands-queries.md preface and ADR-0146 item 6 state that cmd:panel.dock, cmd:panel.float and cmd:panel.focus are retired, replaced by cmd:workspace.dock_move and cmd:ui.focus_set; traceability/commands.md is generated from the command definitions (ADR-0146 consequences), so a retired name has no row and the retirement statement is the record.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-302
+  status: resolved
+  resolution_evidence: >-
+    frontend/application-shell/index.md section 3 lists the eidovra-ui-model responsibilities (UiState, DockTree, WorkspaceLayout, ViewportState, Preferences, Notification and the presentation of the selection) and puts the palette search and every view_* function in eidovra-view only, matching architecture/crate-graph.md section 2.1; ADR-0983 states the same placement.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-695
+  status: rejected
+  resolution_evidence: >-
+    The files named do not exist: frontend/manipulation.md and frontend/requirements-ui.md are not in the specification. The same defect is at frontend/viewport/manipulation.md and is assigned to the viewport author as DEF-UI-R4-752 (original DEF-UI-R3-702), whose files are frontend/viewport/ and frontend/interactions/; the shell has no part of it.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-UI-R4-301
+  status: rejected
+  resolution_evidence: >-
+    Every deficiency id is unique: a scan of all id fields of spec/reviews/deficiencies/*.yaml finds DEF-UI-R1-001 once (r1-plat.yaml) and DEF-UI-R1-002 once (r1-art.yaml), and no entry of r1-ren.yaml carries either. The files are outside this area's write set and no rename is needed.
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-ARCH-R5-660
+  documents: [architecture/commands.md, persistence/commands-project-document.md]
+  description: >-
+    cmd:app.quit in architecture/commands.md keeps the payload { force: bool } with 'force = true ignores unsaved documents'. ADR-0869 and REQ-PER-056 removed the force flag from every close path and allow a discard only with confirmed = true. The shell now issues cmd:project.close with confirmed for each dirty project and then cmd:app.quit { force: false } (window-and-chrome.md section 2.2), so a force quit is a second discard path that no confirmation guards.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Remove force from the cmd:app.quit payload, or restate it so that a quit with unsaved documents is only reachable after the confirmed closes, and state the choice against ADR-0869 with an AC.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R5-661
+  documents: [frontend/panels/frame-cel-management.md, frontend/panels/_interfaces.md]
+  description: >-
+    preset(pixel_edit) holds ui:panel.timeline and no ui:panel.frames_cels (application-shell/workspaces-presets.md section 2.0c). frame-cel-management.md still documents cel creation against the frames and cels panel.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    State in frame-cel-management.md that the panel is the table form of the timeline, that cel creation by ui:menu.cel.new_cel acts on the layer and frame selected in the timeline with no other panel open, and that the panel is opened with cmd:panel.open when wanted.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R5-662
+  documents: [frontend/panels/render-bindings.md, frontend/panels/common.md, frontend/panels/index.md]
+  description: >-
+    Two panels have a registry row and no complete panel document: ui:panel.render_bindings (render-bindings.md says 'no registry row yet'; common.md section 1 has no PanelKind::RenderBindings) and ui:panel.recovery (application-shell/panel-registry.md sections 1 and 1.3: the Recover files list with ui:control.recovery.list, refresh, recover and discard, bound to qry:autosave.recoverable, cmd:autosave.probe, cmd:autosave.recover and cmd:project.discard_recovery, REQ-UI-145). The recovery panel has no document in frontend/panels/.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Add PanelKind::RenderBindings and PanelKind::Recovery to common.md section 1, remove the 'no registry row yet' text of render-bindings.md, and write frontend/panels/recovery.md (layout, states, empty text, focus order, acceptance criteria) whose heading names the panel in words and cites the registry row without defining ui:panel.recovery a second time.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R5-663
+  documents: [frontend/workspaces/index.md, frontend/workspaces/_interfaces.md, frontend/workspaces/procedural-synthesis.md, frontend/workspaces/scene-composition.md, frontend/workspaces/export-compilation.md]
+  description: >-
+    The workspace documents still cite ADR-0969 and ADR-0970 (index.md lines 54 and 250, _interfaces.md line 13), which are superseded by ADR-0984 and ADR-0985; the prose group lists of the procedural synthesis, scene composition and export compilation documents must follow workspaces-presets.md section 2.0b (the export_compilation lower centre group is ui:panel.jobs and ui:panel.performance, and its Document group holds only the viewport); and the work areas and bar heights should cite the REF_ constants of application-shell/types.md section 9.1a (reference set 24, 32, 24, 24; 1880 x 1000, 1326 x 688, 984 x 560).
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Cite ADR-0984 and ADR-0985, restate the groups of the three presets from workspaces-presets.md section 2.0b, name the reference metrics by their REF_ constants and the 48 x 24 figure by FLOAT_VISIBLE_MIN_W and FLOAT_VISIBLE_MIN_H, and close DEF-UI-R4-690 and DEF-UI-R5-720 against them.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R5-664
+  documents: [platforms/native-host.md, platforms/_interfaces.md]
+  description: >-
+    platforms/native-host.md line 197 and platforms/_interfaces.md line 115 cite ADR-0968, which is superseded by ADR-0983 (ADR-0146 item 3).
+  severity: low
+  subsystem: PLAT
+  required_resolution: >-
+    Replace the citation ADR-0968 by ADR-0983 in both files.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R5-665
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md]
+  description: >-
+    SCN-04 precondition 8 and rows 4, 18 and 27 open ui:panel.frames_cels before ui:menu.cel.new_cel. preset(pixel_edit) holds the timeline and not that panel, and the documented surface of cel creation is the menu row acting on the layer and frame selected in the timeline (application-shell/workspaces-presets.md section 2.0c).
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Remove the cmd:panel.open step for ui:panel.frames_cels from rows 4, 18 and 27, state the timeline selection as the precondition of ui:menu.cel.new_cel and correct precondition 8.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R5-666
+  documents: [security/permission-commands.md]
+  description: >-
+    permission-commands.md sections 2 and 7 give cmd:permission.revoke 'UI: none' and say the native UI issues only cmd:permission.revoke_all. The shell now has ui:menu.tools.agent_revoke and the per-row Revoke of ui:panel.agent_permissions, both issuing cmd:permission.revoke for the user actor (application-shell/menus-tools-window-settings-help.md, AC-UI-141.3).
+  severity: medium
+  subsystem: SEC
+  required_resolution: >-
+    State both UI surfaces for cmd:permission.revoke in section 2 and correct the sentence of section 7, with an acceptance criterion that the user actor can revoke one grant from the UI.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R5-667
+  documents: [frontend/viewport/commands.md, frontend/viewport/input-mapping.md, frontend/viewport/index.md]
+  description: >-
+    The viewport documents do not yet state the keymap contexts of application-shell/focus-and-keyboard.md section 4.1: the Canvas context, Delete with the viewport focused issuing cmd:image.clear, and the bare keys 1 to 6 issuing cmd:viewport.set_zoom with Level(1), Level(2), Level(4), Level(8), Level(16) and Level(32) with the view-centre anchor (REQ-ASE-807).
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Add the Canvas rows (Delete and the keys 1 to 6) to the viewport command surfaces and input mapping and cite focus-and-keyboard.md section 4.1 for the resolution order.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R5-668
+  documents: [editor/pixel-editor/parity-gaps/session-help.md, editor/pixel-editor/parity-gaps/view.md, editor/pixel-editor/parity-gaps/transfer-profile.md, editor/pixel-editor/parity-gaps/sequence-cli.md]
+  description: >-
+    These files say the menu rows and the confirmation modal are 'requested from UI'. The shell now defines ui:menu.file.reopen_closed, ui:menu.edit.new_sprite_from_selection, ui:menu.view.zoom_level_16, ui:menu.view.zoom_level_32, ui:menu.view.tiled_mode with its four rows, ui:menu.sprite.transfer_from_document, ui:panel.recovery and ui:modal.sequence_confirm.
+  severity: low
+  subsystem: ASE
+  required_resolution: >-
+    Cite those identifiers in the Surfaces lines and remove the 'requested from UI' wording.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R5-669
+  documents: [export/compile-pipeline.md, traceability/commands.md, reference-scenarios/SCN-01-creature-synthesis-2.md, reference-scenarios/SCN-02-interactive-vegetation-3.md]
+  description: >-
+    The Surfaces lines and scenario rows name ui:panel.export_settings.add_profile, .compile, .package, .validate and .write, while panels/export-settings.md defines the controls once as ui:control.export_settings.* (panels/common.md section on sub-elements).
+  severity: low
+  subsystem: EXP
+  required_resolution: >-
+    Use the ui:control.export_settings.* identifiers in the EXP Surfaces lines and ask the scenario owner to do the same, so that each id is a defined id.
+  raised_by: conv-r5-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,188 @@
+- id: DEF-UI-R7-540
+  status: resolved
+  resolution_evidence: PER now defines cmd:document.activate (persistence/commands-project-document.md); frontend/application-shell/documents-and-fullscreen.md section 1 names it as the one command that sets SessionState.active_document and fixes the ordered list cmd:document.activate, cmd:workspace.select_tab, cmd:ui.focus_set (with via) for every active-tab change; frontend/application-shell/commands-queries.md cmd:workspace.select_tab Surfaces says TabGroup::active only; frontend/application-shell/_interfaces.md section 1 DECISION rows replaced by cmd:document.activate and cmd:document.revert (section 3 states no DECISION NEEDED row remains); ADR-0022 item 4; AC-UI-040.2 verified by TEST-UI-151 in frontend/application-shell/testing-coverage.md.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-541
+  status: resolved
+  resolution_evidence: frontend/application-shell/types.md crate-placement paragraph lists the dependency edges of eidovra-ui-model for SelectionTarget and SelectionScope (no edge to eidovra-core) and now cites the crate graph rows that ARCH landed (architecture/crate-graph.md sections 2.1 and 3.1, ADR-0022 item 1); the stale 'updated in DEF-ARCH-R7-923' sentence is replaced.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-981
+  status: open
+  resolution_evidence: 'frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.new_sprite is cmd:sprite.create on Mod+N (browser Mod+Alt+N); ui:menu.file.new_project has no default chord (it opens the form that submits cmd:project.new); frontend/application-shell/menus-predicates.md section 4.2 and the reserved-chord table bind Mod+N and its browser alternative Mod+Alt+N to cmd:sprite.create; decision in decisions/ADR-0024.md item 2 (supersedes ADR-1155 item 3 for the web chord). Also closes DEF-UI-R8-496 of r8-ase-d.yaml. The shortcut table row of New project and the PLAT and ASE texts are raised as DEF-ASE-R8-692 and DEF-PLAT-R8-695.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: ''
+  confirm_note: "New project has no chord (ADR-0024 item 2) where the required resolution asked for a chord the shortcut table names. That is acceptable only if the cross-area texts are raised. Neither is raised: scenario SCN-04 step 1 still names ui:menu.file.new_project (Mod+N), and editor/pixel-editor/parity-gaps/transfer-profile.md lines 101-102 still give New project Mod+N and the web Mod+Alt+N. Raise both as deficiencies, then close."
+- id: DEF-UI-R7-542
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/commands-queries.md section 5: every qry:ui.* query (palette_search, menu_state, menu_context, status_bar, notifications, modal, canvas_cursor, keymap) now has an Answered by line naming its function in the module ui_queries of eidovra-core (ADR-0022 item 2); frontend/application-shell/view-models.md section 1 lists the same functions including keymap_bindings; architecture/crate-graph.md rows of eidovra-ui-model, eidovra-view and eidovra-core (landed by ARCH) match; TEST-UI-138 checks equality of query and view results.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-544
+  status: resolved
+  resolution_evidence: ARCH landed JobRecord.running_since (architecture/state-model.md, effects-jobs.md rule L2, queries.md qry:job.list, ADR-0094); frontend/application-shell/dialogs-notifications-progress.md section 4.2 and frontend/application-shell/_interfaces.md ARCH row cite those definitions instead of the request; AC-UI-082.1 fixes the 1000 ms rule against running_since at +999 ms, +1000 ms and None and is now verified by TEST-UI-145 in frontend/application-shell/testing-coverage.md.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R6-555
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/types.md type:RecentEntry defines the locator by one grammar table: native:<key> (key 1 to 64 of [A-Za-z0-9_-], native-host.md sections 5.3 and 10.1), opfs:<name> (name 1 to 128 of [a-z0-9._-], a pack under eidovra/projects/, browser-host.md section 5.1, passed as StoreLocation::Opfs) and handle:<token> (1 to 20 decimal digits, not passed by the probe); the drafts/ form is removed; field comment changed; frontend/application-shell/commands-queries.md cmd:prefs.recent_add Errors and err:prefs.value_out_of_range cover a malformed locator; frontend/application-shell/window-and-chrome.md start-up step 2 cites the forms. PLAT alignment of the key grammar raised as DEF-PLAT-R8-695.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-790
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/commands-queries.md cmd:prefs.keymap_bind payload is { command, args, chord: Option<Chord>, unbind, replace, profile, context }: unbind true with chord None removes every chord of the command in the context, with Some(c) removes only that chord, citing shortcuts/index.md sections 2.1 and 2.3 and AC-ASE-702.3; frontend/application-shell/types.md Preferences.keymap is OrdMap<KeymapProfile, Keymap> (several chords per command). The shortcuts text that still says unbinding is chord None only is raised as DEF-ASE-R8-692.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-791
+  status: open
+  resolution_evidence: frontend/application-shell/types.md type:Chord states that the stored and displayed text is the canonical text of editor/pixel-editor/shortcuts/index.md section 1 with the one-to-one mapping of its section 1.1 (11 keys differ from the enum names), and that parsing accepts any modifier order and case.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: ''
+  confirm_note: "types.md type:Chord says 11 keys differ from the enum names, but the mapping it lists (Num0 to Num9, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Equals, Backquote) names 16 keys. Correct the count or drop it."
+- id: DEF-UI-R7-992
+  status: resolved
+  resolution_evidence: frontend/application-shell/testing-coverage.md TEST-UI-158 verifies AC-UI-141.1, AC-UI-141.2 and AC-UI-141.3 (ui-interaction); IMPL adds it to the WP-29 completion gate.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-874
+  status: resolved
+  resolution_evidence: frontend/application-shell/types.md type:RecentEntry locator grammar with the three forms native:<key>, opfs:<name>, handle:<token> and the length limit of 133 bytes (see DEF-UI-R6-555).
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-546
+  status: resolved
+  resolution_evidence: PER defined cmd:document.revert (persistence/commands-project-document.md); the File menu has the row ui:menu.file.revert (frontend/application-shell/menus-file-edit-view-image-layer-select.md section 1) enabled by the new predicate ui:predicate.document_dirty (frontend/application-shell/menus-predicates.md, MenuContext.document_dirty in frontend/application-shell/types.md, field source and reason ui:reason.document_dirty in frontend/application-shell/view-models.md); the confirmation flow is frontend/application-shell/documents-and-fullscreen.md section 3.4; frontend/application-shell/_interfaces.md PER row updated; decisions/ADR-0024.md item 3 supersedes ADR-0022 item 5.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-940
+  status: resolved
+  resolution_evidence: 'UiState.keyboard_modality: bool added to frontend/application-shell/types.md (new type:FocusVia); removed from UiTransient in frontend/application-shell/view-models.md section 6; cmd:ui.focus_set carries via and sets the flag (frontend/application-shell/commands-queries.md); frontend/application-shell/focus-and-keyboard.md section 7 states the rule on UiState.keyboard_modality; frontend/index.md rule 3 corrected; decisions/ADR-0024.md item 1 is the pointer note for ADR-0959 item 4.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-941
+  status: open
+  resolution_evidence: 'Shell side: UiState.keyboard_modality now exists (frontend/application-shell/types.md) with the writer cmd:ui.focus_set (ADR-0024 item 1). The three design-system files are not in this area''s files; the replacement of UiTransient::keyboard_modality by UiState.keyboard_modality there is raised as DEF-DS-R8-690.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: ''
+  confirm_note: "The three design-system files still name UiTransient::keyboard_modality (color.md line 259, tokens.md lines 448-449, _interfaces.md line 24). The replacement was handed to DEF-DS-R8-690, which is still open, so the cited files are unchanged. Keep open until those files change."
+- id: DEF-UI-R7-942
+  status: open
+  resolution_evidence: 'Shell side: PanelGesture::FieldScrub is a value of UiState.interaction (InteractionState::Panel) in frontend/application-shell/view-models.md section 6, with InteractionState defined once in interactions/state-machines.md section 1.2. The components files are not in this area''s files; the wording change there is raised as DEF-DS-R8-691.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: ''
+  confirm_note: "components/index.md lines 202 and 246, controls.md line 348 and numeric-and-curves.md line 93 still place the colour-square drag and the numeric field scrub in UiTransient. The replacement was handed to DEF-DS-R8-691, which is still open, so the cited files are unchanged. Keep open until those files change."
+- id: DEF-UI-R7-943
+  status: resolved
+  resolution_evidence: frontend/application-shell/types.md (interaction field note and the Decision paragraph) cites interactions/state-machines.md section 1.2 as the single definition of InteractionState and no longer says UiTransient::Gesture; frontend/application-shell/view-models.md PanelGesture comment says it defines PanelGesture only.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-950
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/workspaces-presets.md section 5.3 step 4a and frontend/application-shell/commands-queries.md err:workspace.layout_panel_unknown now state the removal rule of workspaces/index.md section 9 step 1 identically: the unknown id is removed, its tab group keeps its other tabs, an emptied group is removed, one Warning is posted, nothing is placed in its stead.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-951
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/workspaces-presets.md section 2.0b states that preset(art_direction) places neither ui:panel.pattern_editor nor ui:panel.pattern and that they are opened by cmd:panel.open with Float { rect: None } (decision in decisions/ADR-0024.md item 4); the floating-open sentence of workspaces/art-direction.md section 4 stays correct.'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-UI-R7-707
+  status: open
+  resolution_evidence: decisions/ADR-0024.md item 5 records that ADR-0019 refines ADR-0981 and ADR-0996; ADR-0981 and ADR-0996 are not in this area's files, and the new record is the principal-range pointer.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: ''
+  confirm_note: "decisions/ADR-0981.md and decisions/ADR-0996.md still carry no pointer to ADR-0019. ADR-0024 item 5 is a pointer in another record and does not satisfy the required note in the refined records. Add the note to ADR-0981 and ADR-0996, both in the UI range 0950-0999."
+- id: DEF-UI-R7-870
+  status: open
+  resolution_evidence: frontend/application-shell/panel-registry-edit-controls.md defines 12 control identifiers (ui:control.document_hierarchy.override_layer_new, override_layer_name, override_layer_enabled, override_layer_delete, override_entry_delete, bake_node, bake_layer; ui:control.render_bindings.detach_raster; ui:control.generation_params.conflict_keep, conflict_reanchor, conflict_discard, conflict_bake) each with the command it runs, REQ-UI-148, AC-UI-148.1 and TEST-UI-169; cmd:conflict.reconcile has no control because its Surfaces field states UI none. frontend/application-shell/panel-registry.md section 1.3 points to the file. EDIT citing the ids is raised as DEF-EDIT-R8-693 and the panel documents as DEF-UI-R8-694.
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: ''
+  confirm_note: "frontend/workspaces/procedural-synthesis.md (lines 78, 95 and 132) still names cmd:conflict.reconcile as a Conflicts-section UI action with a Reconcile step, while editor/non-destructive/conflicts-commands.md states UI: none and panel-registry-edit-controls.md has no reconcile control. Remove reconcile from the workspace text or give it a ui:control identifier and align the EDIT Surfaces field."
+- id: DEF-UI-R7-930
+  status: resolved
+  resolution_evidence: 'frontend/application-shell/panel-registry.md: the ui:panel.terrain row is a see row naming frontend/panels/terrain.md, the owed sentences (terrain, recovery, diagnostics) are removed, REQ-UI-146 states that the section 1.6 control rows remain the definitions of the terrain control identifiers while terrain.md states payloads and states, and PanelKind::ALL holds 64 (panels/common.md).'
+  resolved_by: conv-r8-ui-shell
+  reviewed_by: confirm-r8-ui-shell
+- id: DEF-DS-R8-690
+  documents:
+  - frontend/design-system/color.md
+  - frontend/design-system/tokens.md
+  - frontend/design-system/_interfaces.md
+  description: The focus ring rule names UiTransient::keyboard_modality (color.md line 259, tokens.md line 449, _interfaces.md line 24). The field is UiState.keyboard_modality (application-shell/types.md section 1, written only by cmd:ui.focus_set via, ADR-0024 item 1, accessibility/keyboard-focus.md section 5).
+  severity: medium
+  subsystem: DS
+  required_resolution: Replace UiTransient::keyboard_modality by UiState.keyboard_modality in the three files, and name cmd:ui.focus_set (via Keyboard or Pointer) as the writer.
+  raised_by: conv-r8-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-DS-R8-691
+  documents:
+  - frontend/components/index.md
+  - frontend/components/controls.md
+  - frontend/components/numeric-and-curves.md
+  description: These files place the colour square drag and the numeric field scrub (UiTransient::Gesture, numeric-and-curves.md line 93) in the boundary, which rulings-r1 R11.1 supersedes. The gesture is PanelGesture::FieldScrub held in UiState.interaction as InteractionState::Panel (application-shell/view-models.md section 6; InteractionState is defined once in interactions/state-machines.md section 1.2).
+  severity: medium
+  subsystem: DS
+  required_resolution: Replace the UiTransient gesture wording by UiState.interaction (PanelGesture::FieldScrub) in the three components files; the commit stays one command on release.
+  raised_by: conv-r8-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R8-692
+  documents:
+  - editor/pixel-editor/shortcuts/index.md
+  description: Three texts disagree with the shell after DEF-UI-R7-981 and DEF-UI-R7-790. (a) Section 4.3 and the cmd:clipboard.new_sprite_from_selection row say Mod+Alt+N is the web chord of New project; ADR-0024 item 2 makes it the browser alternative of Mod+N, which runs cmd:sprite.create, and gives cmd:project.new no default chord. (b) The table has no cmd:project.new row although section 5 lists cmd:project.* defaults. (c) Section 2.1 says unbinding is cmd:prefs.keymap_bind with chord None; the payload is now { command, args, chord, unbind, replace, profile, context } (application-shell/commands-queries.md), with unbind true and chord None removing every chord and Some(c) removing one.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Restate section 4.3 and the Mod+Alt+N row for the web as the alternative of Mod+N (cmd:sprite.create); add a cmd:project.new row as unbound with the reason; restate section 2.1 unbinding with the unbind flag and cite the payload.
+  raised_by: conv-r8-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-EDIT-R8-693
+  documents:
+  - editor/non-destructive/overrides-commands.md
+  - editor/non-destructive/conflicts-commands.md
+  - editor/non-destructive/bake.md
+  - editor/non-destructive/_interfaces.md
+  description: The controls that run the EDIT commands now have identifiers (application-shell/panel-registry-edit-controls.md, REQ-UI-148), but the Surfaces fields still say '(UI-1)' and describe the controls in words.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: 'Cite in each Surfaces field the identifier of its control: ui:control.document_hierarchy.override_layer_new, override_layer_name, override_layer_enabled, override_layer_delete, override_entry_delete, bake_node, bake_layer; ui:control.render_bindings.detach_raster; ui:control.generation_params.conflict_keep, conflict_reanchor, conflict_discard, conflict_bake; and close the UI-1 row of _interfaces.md.'
+  raised_by: conv-r8-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R8-694
+  documents:
+  - frontend/panels/document-hierarchy.md
+  - frontend/panels/generation-parameters.md
+  - frontend/panels/render-bindings.md
+  description: The panel documents of the Override layers group, the Conflicts section and the Detach to raster action do not cite the control identifiers that application-shell/panel-registry-edit-controls.md defines for them.
+  severity: low
+  subsystem: UI
+  required_resolution: Cite each ui:control.* identifier of panel-registry-edit-controls.md in the layout and control list of its panel document without defining it a second time.
+  raised_by: conv-r8-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PLAT-R8-695
+  documents:
+  - platforms/browser-host.md
+  - platforms/native-host.md
+  description: (a) browser-host.md section 9.1 names Mod+N as New document with the web alternative Mod+Alt+N; Mod+N is New sprite (cmd:sprite.create, ADR-1156) and ADR-0024 item 2 states that the web alternative runs cmd:sprite.create. (b) The native recent key of RecentEntry.locator native:<key> has no stated grammar in native-host.md sections 5.3 and 10.1; application-shell/types.md RecentEntry fixes it as 1 to 64 characters of [A-Za-z0-9_-].
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Restate the Mod+N row as New sprite; state the recent key grammar of types.md in native-host.md sections 5.3 and 10.1 and keep the opfs and handle forms as written.
+  raised_by: conv-r8-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

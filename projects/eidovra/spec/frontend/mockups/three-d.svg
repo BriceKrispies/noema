@@ -1,0 +1,625 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">
+<!-- 3D workspace (ui:ws.three_d), WG-6849. preset(three_d) as integrated. Colours: dark theme values of the mockup palette in mockups/index.md; artwork fills are sample content. -->
+<!-- Differences from the earlier mockup of this workspace: New workspace three_d with the tree of preset(three_d): scene hierarchy, asset browser and model import; materials and modifiers; a two-up Document viewport (3D view and pixel preview); directional sprites, timeline and log; camera presets and render bindings on the right. -->
+<rect x="0" y="0" width="1920" height="1080" fill="#1B1D21"/>
+<!-- Menu bar 24 -->
+<rect x="0" y="0" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="16" fill="#E6E8EB">File</text>
+<text x="55" y="16" fill="#E6E8EB">Edit</text>
+<text x="98" y="16" fill="#E6E8EB">View</text>
+<text x="141" y="16" fill="#E6E8EB">Image</text>
+<text x="191" y="16" fill="#E6E8EB">Layer</text>
+<text x="241" y="16" fill="#E6E8EB">Select</text>
+<text x="298" y="16" fill="#E6E8EB">Sprite</text>
+<text x="355" y="16" fill="#E6E8EB">Generate</text>
+<text x="425" y="16" fill="#E6E8EB">Geometry</text>
+<text x="495" y="16" fill="#E6E8EB">3D</text>
+<text x="525" y="16" fill="#E6E8EB">Rig</text>
+<text x="562" y="16" fill="#E6E8EB">Animation</text>
+<text x="639" y="16" fill="#E6E8EB">Physics</text>
+<text x="703" y="16" fill="#E6E8EB">Scene</text>
+<text x="753" y="16" fill="#E6E8EB">Tools</text>
+<text x="803" y="16" fill="#E6E8EB">Window</text>
+<text x="860" y="16" fill="#E6E8EB">Settings</text>
+<text x="930" y="16" fill="#E6E8EB">Help</text>
+<!-- Tool-options bar 32 -->
+<rect x="0" y="24" width="1920" height="32" fill="#2A2E35"/>
+<rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
+<text x="12" y="44" fill="#E6E8EB">Mode</text>
+<rect x="51" y="30" width="57" height="20" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="57" y="44" fill="#E6E8EB">Object</text>
+<rect x="118" y="30" width="43" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="124" y="44" fill="#A3A9B3">Edit</text>
+<rect x="171" y="30" width="43" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="177" y="44" fill="#A3A9B3">Pose</text>
+<rect x="224" y="32" width="1" height="16" fill="#3A404A"/>
+<rect x="235" y="30" width="43" height="20" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="241" y="44" fill="#E6E8EB">Move</text>
+<rect x="288" y="30" width="57" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="294" y="44" fill="#A3A9B3">Rotate</text>
+<rect x="355" y="30" width="50" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="361" y="44" fill="#A3A9B3">Scale</text>
+<rect x="415" y="30" width="84" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="421" y="44" fill="#A3A9B3">Snap: 0.25</text>
+<rect x="509" y="32" width="1" height="16" fill="#3A404A"/>
+<rect x="520" y="30" width="117" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="526" y="44" fill="#A3A9B3">Import model...</text>
+<rect x="647" y="30" width="104" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="653" y="44" fill="#A3A9B3">Add primitive</text>
+<rect x="761" y="32" width="1" height="16" fill="#3A404A"/>
+<rect x="772" y="30" width="104" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="778" y="44" fill="#A3A9B3">View: Iso 2:1</text>
+<rect x="886" y="30" width="104" height="20" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="892" y="44" fill="#E6E8EB">Pixel preview</text>
+<rect x="1000" y="30" width="64" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1006" y="44" fill="#A3A9B3">Bake...</text>
+<!-- Left tool strip 40 -->
+<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
+<rect x="8" y="64" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="80" fill="#E6E8EB" font-size="10" text-anchor="middle">Sl</text>
+<rect x="8" y="96" width="24" height="24" fill="#1F4470"/>
+<text x="20" y="112" fill="#E6E8EB" font-size="10" text-anchor="middle">Mv</text>
+<rect x="8" y="128" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="144" fill="#E6E8EB" font-size="10" text-anchor="middle">Ro</text>
+<rect x="8" y="160" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="176" fill="#E6E8EB" font-size="10" text-anchor="middle">Sc</text>
+<rect x="8" y="192" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="208" fill="#E6E8EB" font-size="10" text-anchor="middle">Ex</text>
+<rect x="8" y="232" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="248" fill="#E6E8EB" font-size="10" text-anchor="middle">Cm</text>
+<rect x="8" y="264" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="280" fill="#E6E8EB" font-size="10" text-anchor="middle">Pn</text>
+<rect x="8" y="296" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="312" fill="#E6E8EB" font-size="10" text-anchor="middle">Zo</text>
+<rect x="8" y="328" width="24" height="24" fill="#2F343C"/>
+<text x="20" y="344" fill="#E6E8EB" font-size="10" text-anchor="middle">Ms</text>
+<!-- Status bar 24 -->
+<rect x="0" y="1056" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">objects 7   selected hero_3d   faces 1,204   camera Iso 2:1   render 96 x 96 px   palette forest32</text>
+<text x="1908" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">Pixel render: up to date   Corrections kept: 3 frames   Depth compositing: on</text>
+<rect x="40" y="56" width="300" height="460" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="57" width="298" height="24" fill="#2A2E35"/>
+<text x="310" y="73" fill="#A3A9B3">+1</text>
+<rect x="41" y="57" width="125" height="24" fill="#22252A"/>
+<rect x="41" y="79" width="125" height="2" fill="#3D8BD9"/>
+<text x="53" y="73" fill="#E6E8EB">Scene hierarchy</text>
+<text x="178" y="73" fill="#A3A9B3">Asset browser</text>
+<rect x="49" y="90" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="93" width="4" height="4" fill="#E6E8EB"/>
+<text x="67" y="100" fill="#E6E8EB">v Scene: hero_turntable</text>
+<rect x="41" y="107" width="298" height="22" fill="#1F4470" opacity="0.6"/>
+<rect x="49" y="112" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="115" width="4" height="4" fill="#E6E8EB"/>
+<text x="81" y="122" fill="#E6E8EB">v hero_3d (mesh, armature)</text>
+<rect x="49" y="134" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="137" width="4" height="4" fill="#E6E8EB"/>
+<text x="95" y="144" fill="#E6E8EB">body_main</text>
+<rect x="49" y="156" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="159" width="4" height="4" fill="#E6E8EB"/>
+<text x="95" y="166" fill="#E6E8EB">armature</text>
+<rect x="49" y="178" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="181" width="4" height="4" fill="#E6E8EB"/>
+<text x="95" y="188" fill="#E6E8EB">v hand_r</text>
+<rect x="49" y="200" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="203" width="4" height="4" fill="#E6E8EB"/>
+<text x="109" y="210" fill="#E6E8EB">short_sword</text>
+<rect x="49" y="222" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="225" width="4" height="4" fill="#E6E8EB"/>
+<text x="81" y="232" fill="#E6E8EB">Camera_iso</text>
+<rect x="49" y="244" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="247" width="4" height="4" fill="#E6E8EB"/>
+<text x="81" y="254" fill="#E6E8EB">Light_key (directional)</text>
+<rect x="49" y="266" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="269" width="4" height="4" fill="#E6E8EB"/>
+<text x="81" y="276" fill="#E6E8EB">Light_fill (point)</text>
+<rect x="49" y="288" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="52" y="291" width="4" height="4" fill="#E6E8EB"/>
+<text x="81" y="298" fill="#E6E8EB">ground</text>
+<text x="49" y="503" fill="#A3A9B3" font-size="10">Source: hero.glb (linked, watched)   Version 3</text>
+<rect x="40" y="521" width="300" height="535" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="522" width="298" height="24" fill="#2A2E35"/>
+<rect x="41" y="522" width="85" height="24" fill="#22252A"/>
+<rect x="41" y="544" width="85" height="2" fill="#3D8BD9"/>
+<text x="53" y="538" fill="#E6E8EB">Materials</text>
+<text x="138" y="538" fill="#A3A9B3">Modifiers</text>
+<text x="49" y="562" fill="#E6E8EB">Material: hero_skin</text>
+<rect x="49" y="572" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="79" y="587" fill="#E6E8EB">Albedo</text>
+<text x="161" y="587" fill="#A3A9B3">hero_albedo.png</text>
+<rect x="49" y="600" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="79" y="615" fill="#E6E8EB">Normal</text>
+<text x="161" y="615" fill="#A3A9B3">generated from height</text>
+<rect x="49" y="628" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="79" y="643" fill="#E6E8EB">Height</text>
+<text x="161" y="643" fill="#A3A9B3">hero_height.png</text>
+<rect x="49" y="656" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="79" y="671" fill="#E6E8EB">Emission</text>
+<text x="161" y="671" fill="#A3A9B3">none</text>
+<rect x="49" y="684" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="79" y="699" fill="#E6E8EB">Roughness</text>
+<text x="161" y="699" fill="#A3A9B3">0.8 constant</text>
+<rect x="49" y="712" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="79" y="727" fill="#E6E8EB">Metallic</text>
+<text x="161" y="727" fill="#A3A9B3">0.0 constant</text>
+<rect x="49" y="740" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="79" y="755" fill="#E6E8EB">Occlusion</text>
+<text x="161" y="755" fill="#A3A9B3">baked</text>
+<rect x="49" y="774" width="110" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="104" y="788" fill="#E6E8EB" text-anchor="middle">Assign texture...</text>
+<rect x="167" y="774" width="110" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="222" y="788" fill="#E6E8EB" text-anchor="middle">Generate maps</text>
+<text x="49" y="820" fill="#A3A9B3" font-size="10">Slots: 2   Palette lock: forest32</text>
+<rect x="345" y="56" width="1230" height="695" fill="#16181C" stroke="#3A404A"/>
+<rect x="346" y="57" width="1228" height="24" fill="#2A2E35"/>
+<rect x="346" y="57" width="110" height="24" fill="#22252A"/>
+<rect x="346" y="79" width="110" height="2" fill="#3D8BD9"/>
+<text x="358" y="73" fill="#E6E8EB">Viewport</text>
+<text x="472" y="73" fill="#A3A9B3">hero.eid</text>
+<rect x="346" y="82" width="1228" height="22" fill="#22252A"/>
+<rect x="354" y="84" width="97" height="18" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="402.5" y="97" fill="#E6E8EB" text-anchor="middle">Layout: 2-up</text>
+<rect x="457" y="84" width="90" height="18" fill="#2F343C" stroke="#3A404A"/>
+<text x="502" y="97" fill="#E6E8EB" text-anchor="middle">Perspective</text>
+<rect x="553" y="84" width="97" height="18" fill="#2F343C" stroke="#3A404A"/>
+<text x="601.5" y="97" fill="#E6E8EB" text-anchor="middle">Orthographic</text>
+<rect x="656" y="84" width="64" height="18" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="688" y="97" fill="#E6E8EB" text-anchor="middle">Iso 2:1</text>
+<rect x="726" y="84" width="111" height="18" fill="#2F343C" stroke="#3A404A"/>
+<text x="781.5" y="97" fill="#E6E8EB" text-anchor="middle">Shading: pixel</text>
+<rect x="843" y="84" width="70" height="18" fill="#2F343C" stroke="#3A404A"/>
+<text x="878" y="97" fill="#E6E8EB" text-anchor="middle">Overlays</text>
+<line x1="960" y1="104" x2="960" y2="751" stroke="#3A404A" stroke-width="2"/>
+<text x="366" y="126" fill="#A3A9B3" font-size="10">3D view   Iso 2:1   26.57 deg</text>
+<text x="976" y="126" fill="#A3A9B3" font-size="10">Pixel preview   96 x 96   x4</text>
+<clipPath id="c3d"><rect x="346" y="105" width="612" height="645"/></clipPath><g clip-path="url(#c3d)">
+<line x1="650" y1="320" x2="250" y2="520" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="1050" y1="520" x2="650" y2="320" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="690" y1="340" x2="290" y2="540" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="1010" y1="540" x2="610" y2="340" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="730" y1="360" x2="330" y2="560" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="970" y1="560" x2="570" y2="360" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="770" y1="380" x2="370" y2="580" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="930" y1="580" x2="530" y2="380" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="810" y1="400" x2="410" y2="600" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="890" y1="600" x2="490" y2="400" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="850" y1="420" x2="450" y2="620" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="850" y1="620" x2="450" y2="420" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="890" y1="440" x2="490" y2="640" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="810" y1="640" x2="410" y2="440" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="930" y1="460" x2="530" y2="660" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="770" y1="660" x2="370" y2="460" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="970" y1="480" x2="570" y2="680" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="730" y1="680" x2="330" y2="480" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="1010" y1="500" x2="610" y2="700" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="690" y1="700" x2="290" y2="500" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="1050" y1="520" x2="650" y2="720" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+<line x1="650" y1="720" x2="250" y2="520" stroke="#3A404A" stroke-width="1" opacity="0.6"/>
+</g>
+<path d="M590 470L650 500L650 560L590 530Z" fill="#3E7B5C"/>
+<path d="M710 470L650 500L650 560L710 530Z" fill="#2E4F6B"/>
+<path d="M650 440L710 470L650 500L590 470Z" fill="#6FA66B"/>
+<path d="M620 410L650 425L650 455L620 440Z" fill="#C9A37A"/>
+<path d="M680 410L650 425L650 455L680 440Z" fill="#8A5A3B"/>
+<path d="M650 395L680 410L650 425L620 410Z" fill="#E0C27A"/>
+<path d="M704 500L722 509L722 527L704 518Z" fill="#6FA66B"/>
+<path d="M740 500L722 509L722 527L740 518Z" fill="#3E7B5C"/>
+<path d="M722 491L740 500L722 509L704 500Z" fill="#A9C27A"/>
+<line x1="650" y1="470" x2="760" y2="525" stroke="#F2766B" stroke-width="2"/>
+<line x1="650" y1="470" x2="540" y2="525" stroke="#3D8BD9" stroke-width="2"/>
+<line x1="650" y1="470" x2="650" y2="340" stroke="#6FA66B" stroke-width="2"/>
+<text x="766" y="532" fill="#F2766B" font-size="10">X</text>
+<text x="530" y="532" fill="#3D8BD9" font-size="10">Z</text>
+<text x="656" y="336" fill="#6FA66B" font-size="10">Y</text>
+<circle cx="520" cy="250" r="8" fill="none" stroke="#E0A23B" stroke-width="2"/>
+<line x1="520" y1="258" x2="560" y2="330" stroke="#E0A23B" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="780" y="230" width="30" height="18" fill="none" stroke="#A3A9B3" stroke-width="1"/>
+<text x="796" y="262" fill="#A3A9B3" font-size="10" text-anchor="middle">Camera_iso</text>
+<rect x="1008" y="148" width="292" height="388" fill="none" stroke="#3A404A"/>
+<rect x="1150" y="170" width="24" height="24" fill="#5B3A29"/>
+<rect x="1174" y="170" width="24" height="24" fill="#5B3A29"/>
+<rect x="1198" y="170" width="24" height="24" fill="#5B3A29"/>
+<rect x="1222" y="170" width="24" height="24" fill="#5B3A29"/>
+<rect x="1126" y="194" width="24" height="24" fill="#5B3A29"/>
+<rect x="1150" y="194" width="24" height="24" fill="#8A5A3B"/>
+<rect x="1174" y="194" width="24" height="24" fill="#8A5A3B"/>
+<rect x="1198" y="194" width="24" height="24" fill="#8A5A3B"/>
+<rect x="1222" y="194" width="24" height="24" fill="#8A5A3B"/>
+<rect x="1246" y="194" width="24" height="24" fill="#5B3A29"/>
+<rect x="1126" y="218" width="24" height="24" fill="#5B3A29"/>
+<rect x="1150" y="218" width="24" height="24" fill="#8A5A3B"/>
+<rect x="1174" y="218" width="24" height="24" fill="#C9A37A"/>
+<rect x="1198" y="218" width="24" height="24" fill="#C9A37A"/>
+<rect x="1222" y="218" width="24" height="24" fill="#8A5A3B"/>
+<rect x="1246" y="218" width="24" height="24" fill="#5B3A29"/>
+<rect x="1150" y="242" width="24" height="24" fill="#5B3A29"/>
+<rect x="1174" y="242" width="24" height="24" fill="#C9A37A"/>
+<rect x="1198" y="242" width="24" height="24" fill="#C9A37A"/>
+<rect x="1222" y="242" width="24" height="24" fill="#5B3A29"/>
+<rect x="1102" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1126" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1150" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1174" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1198" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1222" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1246" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1270" y="266" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1078" y="290" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1102" y="290" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1126" y="290" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1150" y="290" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1174" y="290" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1198" y="290" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1222" y="290" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1246" y="290" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1270" y="290" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1294" y="290" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1078" y="314" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1102" y="314" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1126" y="314" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1150" y="314" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1174" y="314" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1198" y="314" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1222" y="314" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1246" y="314" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1270" y="314" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1294" y="314" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1318" y="314" width="24" height="24" fill="#E0C27A"/>
+<rect x="1078" y="338" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1102" y="338" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1126" y="338" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1150" y="338" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1174" y="338" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1198" y="338" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1222" y="338" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1246" y="338" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1270" y="338" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1294" y="338" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1318" y="338" width="24" height="24" fill="#E0C27A"/>
+<rect x="1342" y="338" width="24" height="24" fill="#E0C27A"/>
+<rect x="1078" y="362" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1102" y="362" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1126" y="362" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1150" y="362" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1174" y="362" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1198" y="362" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1222" y="362" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1246" y="362" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1270" y="362" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1294" y="362" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1342" y="362" width="24" height="24" fill="#E0C27A"/>
+<rect x="1078" y="386" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1102" y="386" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1126" y="386" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1150" y="386" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1174" y="386" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1198" y="386" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1222" y="386" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1246" y="386" width="24" height="24" fill="#3E7B5C"/>
+<rect x="1270" y="386" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1294" y="386" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1102" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1126" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1150" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1174" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1198" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1222" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1246" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1270" y="410" width="24" height="24" fill="#2E4F6B"/>
+<rect x="1102" y="434" width="24" height="24" fill="#1B1D21"/>
+<rect x="1126" y="434" width="24" height="24" fill="#1B1D21"/>
+<rect x="1246" y="434" width="24" height="24" fill="#1B1D21"/>
+<rect x="1270" y="434" width="24" height="24" fill="#1B1D21"/>
+<rect x="1102" y="458" width="24" height="24" fill="#1B1D21"/>
+<rect x="1126" y="458" width="24" height="24" fill="#1B1D21"/>
+<rect x="1246" y="458" width="24" height="24" fill="#1B1D21"/>
+<rect x="1270" y="458" width="24" height="24" fill="#1B1D21"/>
+<rect x="1078" y="482" width="24" height="24" fill="#5B3A29"/>
+<rect x="1102" y="482" width="24" height="24" fill="#5B3A29"/>
+<rect x="1126" y="482" width="24" height="24" fill="#5B3A29"/>
+<rect x="1246" y="482" width="24" height="24" fill="#5B3A29"/>
+<rect x="1270" y="482" width="24" height="24" fill="#5B3A29"/>
+<rect x="1294" y="482" width="24" height="24" fill="#5B3A29"/>
+<rect x="1174" y="290" width="24" height="24" fill="none" stroke="#E0A23B" stroke-width="2"/>
+<text x="1350" y="270" fill="#E0A23B" font-size="11">Manual corrections: 14 px kept</text>
+<text x="1350" y="290" fill="#A3A9B3" font-size="11">Direction 8 of 8: SE  315 deg</text>
+<text x="1350" y="310" fill="#A3A9B3" font-size="11">Palette: forest32 (locked)</text>
+<text x="1350" y="330" fill="#A3A9B3" font-size="11">Depth: occluded by wall at 2 px</text>
+<rect x="345" y="756" width="1230" height="300" fill="#22252A" stroke="#3A404A"/>
+<rect x="346" y="757" width="1228" height="24" fill="#2A2E35"/>
+<rect x="346" y="757" width="152" height="24" fill="#22252A"/>
+<rect x="346" y="779" width="152" height="2" fill="#3D8BD9"/>
+<text x="358" y="773" fill="#E6E8EB">Directional sprites</text>
+<text x="510" y="773" fill="#A3A9B3">Timeline</text>
+<text x="588" y="773" fill="#A3A9B3">Log</text>
+<text x="354" y="799" fill="#E6E8EB">Set: hero_8dir</text>
+<rect x="466" y="787" width="97" height="18" fill="#2F343C" stroke="#3A404A"/>
+<text x="514.5" y="800" fill="#E6E8EB" text-anchor="middle">4 directions</text>
+<rect x="569" y="787" width="97" height="18" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="617.5" y="800" fill="#E6E8EB" text-anchor="middle">8 directions</text>
+<rect x="672" y="787" width="77" height="18" fill="#2F343C" stroke="#3A404A"/>
+<text x="710.5" y="800" fill="#E6E8EB" text-anchor="middle">Custom 16</text>
+<text x="769" y="799" fill="#A3A9B3">Camera: Iso 2:1   Start: S   Step: 45 deg   Animations: idle, run   Output: 96 x 96 per frame</text>
+<rect x="354" y="813" width="116" height="132" fill="#2F343C" stroke="#3A404A"/>
+<rect x="382" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="382" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="382" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="382" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="394" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="394" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="394" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="394" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="406" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="406" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="406" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="406" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="418" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="418" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="418" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="418" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="430" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="430" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="430" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="430" y="877" width="12" height="12" fill="#2E4F6B"/>
+<text x="412" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">S  0 deg</text>
+<rect x="476" y="813" width="116" height="132" fill="#2F343C" stroke="#3A404A"/>
+<rect x="504" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="504" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="504" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="504" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="516" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="516" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="516" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="516" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="528" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="528" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="528" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="528" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="540" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="540" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="540" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="540" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="552" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="552" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="552" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="552" y="889" width="12" height="12" fill="#2E4F6B"/>
+<text x="534" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">SW  45 deg</text>
+<rect x="598" y="813" width="116" height="132" fill="#2F343C" stroke="#3A404A"/>
+<rect x="626" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="626" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="626" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="626" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="638" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="638" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="638" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="638" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="650" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="650" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="650" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="650" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="662" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="662" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="662" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="662" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="674" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="674" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="674" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="674" y="889" width="12" height="12" fill="#2E4F6B"/>
+<text x="656" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">W  90 deg</text>
+<rect x="720" y="813" width="116" height="132" fill="#2F343C" stroke="#3A404A"/>
+<rect x="748" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="748" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="748" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="748" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="760" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="760" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="760" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="760" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="772" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="772" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="772" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="772" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="784" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="784" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="784" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="784" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="796" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="796" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="796" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="796" y="877" width="12" height="12" fill="#2E4F6B"/>
+<text x="778" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">NW  135 deg</text>
+<rect x="842" y="813" width="116" height="132" fill="#2F343C" stroke="#3A404A"/>
+<rect x="870" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="870" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="870" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="870" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="882" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="882" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="882" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="882" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="894" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="894" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="894" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="894" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="906" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="906" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="906" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="906" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="918" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="918" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="918" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="918" y="889" width="12" height="12" fill="#2E4F6B"/>
+<text x="900" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">N  180 deg</text>
+<rect x="964" y="813" width="116" height="132" fill="#2F343C" stroke="#3A404A"/>
+<rect x="992" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="992" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="992" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="992" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1004" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1004" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1004" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1004" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1016" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1016" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1016" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1016" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1028" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1028" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1028" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1028" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1040" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1040" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1040" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1040" y="889" width="12" height="12" fill="#2E4F6B"/>
+<text x="1022" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">NE  225 deg</text>
+<rect x="1086" y="813" width="116" height="132" fill="#2F343C" stroke="#3A404A"/>
+<rect x="1114" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1114" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1114" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1114" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1126" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1126" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1126" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1126" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1138" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1138" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1138" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1138" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1150" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1150" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1150" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1150" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1162" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1162" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1162" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1162" y="877" width="12" height="12" fill="#2E4F6B"/>
+<text x="1144" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">E  270 deg</text>
+<rect x="1208" y="813" width="116" height="132" fill="#2F343C" stroke="#1F4470"/>
+<rect x="1208" y="813" width="116" height="132" fill="none" stroke="#3D8BD9" stroke-width="2"/>
+<rect x="1236" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1236" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1236" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1236" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1248" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1248" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1248" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1248" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1260" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1260" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1260" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1260" y="889" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1272" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1272" y="841" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1272" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1272" y="877" width="12" height="12" fill="#2E4F6B"/>
+<rect x="1284" y="829" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1284" y="853" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1284" y="865" width="12" height="12" fill="#3E7B5C"/>
+<rect x="1284" y="889" width="12" height="12" fill="#2E4F6B"/>
+<text x="1266" y="931" fill="#A3A9B3" font-size="10" text-anchor="middle">SE  315 deg</text>
+<text x="354" y="969" fill="#A3A9B3">Frames: 8 directions x 2 animations x 8 frames = 128 sprites   Sheet 1536 x 768   Padding 1 px</text>
+<rect x="354" y="981" width="130" height="20" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="419" y="995" fill="#E6E8EB" text-anchor="middle">Regenerate set</text>
+<rect x="492" y="981" width="140" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="562" y="995" fill="#E6E8EB" text-anchor="middle">Bake to sprite sheet</text>
+<rect x="640" y="981" width="140" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="710" y="995" fill="#E6E8EB" text-anchor="middle">Corrections: review</text>
+<text x="796" y="995" fill="#A3A9B3" font-size="10">Regenerating keeps painted corrections on cels whose source pose is unchanged; the others are listed.</text>
+<rect x="1580" y="56" width="340" height="480" fill="#22252A" stroke="#3A404A"/>
+<rect x="1581" y="57" width="338" height="24" fill="#2A2E35"/>
+<text x="1593" y="73" fill="#A3A9B3">Properties</text>
+<text x="1685" y="73" fill="#A3A9B3">Transform</text>
+<rect x="1758" y="57" width="119" height="24" fill="#22252A"/>
+<rect x="1758" y="79" width="119" height="2" fill="#3D8BD9"/>
+<text x="1770" y="73" fill="#E6E8EB">Camera presets</text>
+<rect x="1581" y="81" width="338" height="20" fill="#2A2E35"/>
+<text x="1589" y="95" fill="#E6E8EB">v Camera_iso</text>
+<text x="1589" y="123" fill="#A3A9B3">Projection</text>
+<rect x="1685" y="109" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="123" fill="#E6E8EB">Orthographic</text>
+<text x="1589" y="149" fill="#A3A9B3">Preset</text>
+<rect x="1685" y="135" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="149" fill="#E6E8EB">Iso 2:1 (26.57 deg)</text>
+<text x="1589" y="175" fill="#A3A9B3">Yaw</text>
+<rect x="1685" y="161" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="175" fill="#E6E8EB">45.0 deg</text>
+<text x="1589" y="201" fill="#A3A9B3">Pitch</text>
+<rect x="1685" y="187" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="201" fill="#E6E8EB">30.0 deg</text>
+<text x="1589" y="227" fill="#A3A9B3">Size</text>
+<rect x="1685" y="213" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="227" fill="#E6E8EB">3.0 m</text>
+<text x="1589" y="253" fill="#A3A9B3">Pixels per unit</text>
+<rect x="1685" y="239" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="253" fill="#E6E8EB">32</text>
+<text x="1589" y="279" fill="#A3A9B3">Near / far</text>
+<rect x="1685" y="265" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="279" fill="#E6E8EB">0.1 / 100 m</text>
+<rect x="1581" y="297" width="338" height="20" fill="#2A2E35"/>
+<text x="1589" y="311" fill="#E6E8EB">v Camera presets</text>
+<text x="1911" y="311" fill="#A3A9B3" text-anchor="end">6</text>
+<rect x="1589" y="323" width="322" height="20" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="1597" y="337" fill="#E6E8EB">Iso 2:1</text>
+<rect x="1589" y="347" width="322" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1597" y="361" fill="#E6E8EB">Dimetric 3/4</text>
+<rect x="1589" y="371" width="322" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1597" y="385" fill="#E6E8EB">Top-down</text>
+<rect x="1589" y="395" width="322" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1597" y="409" fill="#E6E8EB">Side</text>
+<rect x="1589" y="419" width="322" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1597" y="433" fill="#E6E8EB">RPG 45</text>
+<rect x="1589" y="447" width="100" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1639" y="461" fill="#E6E8EB" text-anchor="middle">Save preset</text>
+<rect x="1697" y="447" width="100" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1747" y="461" fill="#E6E8EB" text-anchor="middle">Duplicate</text>
+<rect x="1580" y="541" width="340" height="515" fill="#22252A" stroke="#3A404A"/>
+<rect x="1581" y="542" width="338" height="24" fill="#2A2E35"/>
+<rect x="1581" y="542" width="125" height="24" fill="#22252A"/>
+<rect x="1581" y="564" width="125" height="2" fill="#3D8BD9"/>
+<text x="1593" y="558" fill="#E6E8EB">Render bindings</text>
+<text x="1718" y="558" fill="#A3A9B3">Lights</text>
+<text x="1783" y="558" fill="#A3A9B3">Preview</text>
+<rect x="1581" y="566" width="338" height="20" fill="#2A2E35"/>
+<text x="1589" y="580" fill="#E6E8EB">v Resolution and palette</text>
+<text x="1589" y="608" fill="#A3A9B3">Pixel size</text>
+<rect x="1685" y="594" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="608" fill="#E6E8EB">96 x 96 px</text>
+<text x="1589" y="634" fill="#A3A9B3">Palette</text>
+<rect x="1685" y="620" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="634" fill="#E6E8EB">forest32 (locked)</text>
+<text x="1589" y="660" fill="#A3A9B3">Viewport scale</text>
+<rect x="1685" y="646" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="660" fill="#E6E8EB">x4 (display only)</text>
+<rect x="1581" y="680" width="338" height="20" fill="#2A2E35"/>
+<text x="1589" y="694" fill="#E6E8EB">v Shading</text>
+<text x="1589" y="722" fill="#A3A9B3">Light bands</text>
+<rect x="1685" y="708" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="722" fill="#E6E8EB">4</text>
+<text x="1589" y="748" fill="#A3A9B3">Dither</text>
+<rect x="1685" y="734" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="748" fill="#E6E8EB">Bayer 4x4  0.35</text>
+<text x="1589" y="774" fill="#A3A9B3">Outline</text>
+<rect x="1685" y="760" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="774" fill="#E6E8EB">1 px inner + outer</text>
+<rect x="1581" y="794" width="338" height="20" fill="#2A2E35"/>
+<text x="1589" y="808" fill="#E6E8EB">v Output</text>
+<text x="1589" y="836" fill="#A3A9B3">Bake to</text>
+<rect x="1685" y="822" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="836" fill="#E6E8EB">Layer group "hero_3d"</text>
+<text x="1589" y="862" fill="#A3A9B3">Reference layer</text>
+<rect x="1685" y="848" width="226" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1691" y="862" fill="#E6E8EB">trace  opacity 40%</text>
+<text x="1589" y="886" fill="#A3A9B3" font-size="10">Last render 14:02:11  source version 3  up to date</text>
+<!-- Callouts -->
+<g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
+<circle cx="990" cy="56" r="10" fill="#E0A23B"/><text x="990" y="60">1</text>
+<circle cx="20" cy="360" r="10" fill="#E0A23B"/><text x="20" y="364">2</text>
+<circle cx="320" cy="140" r="10" fill="#E0A23B"/><text x="320" y="144">3</text>
+<circle cx="320" cy="640" r="10" fill="#E0A23B"/><text x="320" y="644">4</text>
+<circle cx="925" cy="94" r="10" fill="#E0A23B"/><text x="925" y="98">5</text>
+<circle cx="470" cy="795" r="10" fill="#E0A23B"/><text x="470" y="799">6</text>
+<circle cx="1300" cy="800" r="10" fill="#E0A23B"/><text x="1300" y="804">7</text>
+<circle cx="1905" cy="130" r="10" fill="#E0A23B"/><text x="1905" y="134">8</text>
+<circle cx="1905" cy="640" r="10" fill="#E0A23B"/><text x="1905" y="644">9</text>
+<circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
+</g>
+</svg>

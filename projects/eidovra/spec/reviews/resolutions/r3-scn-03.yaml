@@ -1,0 +1,582 @@
+# Round-3 deficiencies raised by the SCN-03 writer (label write-r3-scn-03) for other areas. Format: identifiers.md section 7.
+# Status is open; resolved_by and reviewed_by are filled by the owning area and its reviewer.
+
+- id: DEF-GRM-R3-845
+  documents: [synthesis/grammars/flora-env/_interfaces.md, synthesis/grammars/flora-env/index.md, reference-scenarios/SCN-03-environment-synthesis.md]
+  description: >-
+    The forest scenario needs one library generator per flora-env grammar kind used by a scene: Tree, Bush, Grass, Flower, Rock,
+    WaterBody, FxAtmosphere and FxParticle. The spec names a library generator id only for the oak (gen_OAK, domain examples section 0.1).
+    SCN-03 fixes eight library ids and assumes each is a Generator at grammar_version 1 whose plan kind is the grammar kind. The spec does not
+    say how a grammar kind becomes a named library entry, nor which entries the project library ships with.
+  severity: high
+  subsystem: GRM
+  required_resolution: >-
+    State the library entries that ship with a project, one per grammar kind, with their ids or the rule that allocates them, their
+    grammar_version and their default overrides. Without this an implementer must invent the library. Align with the library addressing
+    SCN-02 raises for Tree, Bush and Grass.
+  raised_by: write-r3-scn-03
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R3-846
+  documents: [frontend/application-shell/panel-registry.md, frontend/workspaces/scene-composition.md, environments/commands-scene.md, environments/commands-terrain-biome.md]
+  description: >-
+    The ENV scene commands name a "scene panel" (climate, atmosphere, wind, extent, seed, LOD), a "depth panel" (scene.set_layers) and a
+    "scene panel wind list" (scene.set_wind), but the panel registry has no ui:panel identifier for scene-level settings or for the depth
+    partition. SCN-03 uses ui:panel.properties, ui:menu.scene.wind and ui:menu.scene.terrain as the nearest real elements for steps 1, 26, 27 and 28.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Add a ui:panel identifier for the scene settings (or a section of ui:panel.properties with its own ui: ids) and one for the depth
+    partition (band list editing and the layer plan of qry:scene.layer_plan), and register them in panel-registry.md.
+  raised_by: write-r3-scn-03
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-REN-R3-847
+  documents: [rendering/commands.md, rendering/pipeline.md, environments/depth-render.md]
+  description: >-
+    RenderBindingValue requires a sprite (sprite: Id<Sprite>), but a RenderSource::Scene render is a whole-scene image in all bands
+    (depth-render section 5.4). REN does not say which sprite receives the render of a scene source, whether a scene binding may name a
+    sprite that holds no layers, or whether the sprite size must match the camera view. SCN-03 creates a 256 by 256 sprite as the target (step 29).
+  severity: medium
+  subsystem: REN
+  required_resolution: >-
+    State the sprite contract of RenderSource::Scene: the sprite that holds the derived layers of the render, its size rule and the
+    layers it must hold, with the matching AC.
+  raised_by: write-r3-scn-03
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ENV-R3-848
+  documents: [environments/depth-render.md, environments/requirements-depth-render.md, export/compile-pipeline.md]
+  description: >-
+    composition_exact is defined only by the emptiness of the straddling list (depth-render section 5.3). A scene whose exported bands
+    carry parallax other than 1.0 or band haze is therefore reported exact although its composition is not the flattened render (REQ-ENV-089
+    excludes that case only from the golden test). The export package manifest has no field that states the composition status, so a reader
+    of the package cannot tell the two cases apart.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Either define composition_exact as also false when any exported band has parallax other than 1.0 or haze, with an AC, or state
+    that the flag is only the straddling test and add a manifest field (EXP) that reports parallax and haze per band.
+  raised_by: write-r3-scn-03
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R3-896
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, environments/model-scene.md]
+  description: >-
+    Step 22 states that member G0 has DerivationKey semantic_key "grass" and ordinal 0, and step 23 reuses that key as the
+    override_set key. environments/model-scene.md section 3.x fixes a scatter member key as semantic_key = tile.{ix}.{iz} (for tile
+    (0, 0), "tile.0.0") and ordinal = the member's candidate index in the tile candidate list (scatter.md section 4.2). A first grass
+    member is not necessarily ordinal 0, and "grass" is not the semantic key of any member. An implementer who follows the table
+    addresses no member (err:scatter.not_found) or an orphan.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Give the key of G0 as the DerivationKey that model-scene section 3.x produces for its candidate: root ScatterRule sct_01HZY3AW2GJ9SZ3XY6AP2BV5QJ,
+    node_path [], semantic_key "tile.0.0", and the ordinal of that candidate read from the step 22 result. Use that key in step 23 and in
+    AC-SCN-305.1.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "SCN-03-environment-synthesis.md step 22 and step 23 (SCN-03-environment-synthesis-2.md) now give G0 the DerivationKey root ScatterRule sct_01HZY3AW2GJ9SZ3XY6AP2BV5QJ, node_path [], semantic_key tile.0.0 and ordinal N, the candidate index of G0 read from the step 21 result (environments/model-scene.md 3.x). The key is used in step 23; AC-SCN-305.1 names G0 as defined by step 22."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-897
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, frontend/viewport/state.md, rendering/commands.md]
+  description: >-
+    Step 32 binds the viewport to "ViewportBinding of rbd_01HZY3B39QS7ZG1EF4HW9JC3YZ". frontend/viewport/state.md section 1.4 defines
+    ViewportBinding as { document, source: RenderSource, frame: u32 } and holds no RenderBinding id. The viewport's canonical request is
+    built by viewport_request(state, binding, art) from the viewport state, so nothing makes it equal to the stored request hash H1 of
+    step 31 (built from the binding camera). The claim that the viewport shows H1, and AC-SCN-312.2 (the depth-view golden), cannot be
+    checked as written.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Write the ViewportBinding value literally, for example { document: doc_0000000000000G000000000003, source: { Scene: { scene, time, bands: All } },
+    frame: 0 }. Either state that viewport_request of that binding and the viewport camera give the stored hash H1, or change step 32 and
+    AC-SCN-312.2 to the hash the viewport computes. If a viewport must name a RenderBinding, record that gap for UI and REN.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Step 32 (SCN-03-environment-synthesis-2.md) binds the literal ViewportBinding {document, source Scene of all bands, frame 0} (frontend/viewport/state.md 1.4). The viewport request hash H_V is read from its ViewportStatus (state.md 1.4.1 and 8), and the depth view golden of AC-SCN-312.2 is stated for H_V. H1 stays the request hash of the render binding of step 31, read by step 33 and AC-SCN-312.1."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-898
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, rendering/art-direction/model.md, rendering/art-direction/commands-artdir.md]
+  description: >-
+    Precondition 7 gives the starting art direction only as pixels_per_metre 16.0, a 16-entry palette of opaque Rgba8 values, and a
+    ramp haze_far of two or more steps. It gives no palette entry values, no ramp steps, and none of the other ArtDirection fields
+    (shading bands, light convention, dither, outline, atmosphere, detail, scale, constraints, family ramps). Step 34's payload, "the
+    16 entries of precondition 7 with entry 3 replaced", cannot be built, and the byte-equal goldens of AC-SCN-313.1, AC-SCN-311.2 and
+    AC-SCN-312.2 depend on every one of these values. The starting state is not exact, as the scenario's own preconditions require.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Give the complete starting ArtDirection as JSON (all 16 palette entries, the haze_far ramp steps as PaletteIndex values, and every
+    other field the ART model requires, or a named preset with its values). Write step 34's entries as the explicit 16-entry array.
+  raised_by: review-r3-scn-03
+  status: open
+  resolution_evidence: "Precondition 7 names ArtDirPreset::Initial (rendering/art-direction/fixtures.md; preset.md Palette and Scalar values), whose palette has 50 entries and whose ramp haze-sky (indices 30 to 34) is the ramp of its atmosphere. Steps 28 and 35 use haze-sky in place of haze_far. Step 34 gives the 50 entries of that preset with entry 3 replaced by [122,143,60,255], as a named preset with its values, in place of the 16-entry array."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: ""
+  confirm_note: "Reopened: AC-SCN-307.1 still names haze_far as the ramp of band far, but step 28 and step 35 now use haze-sky and precondition 7 names haze-sky. The criterion cannot pass as written."
+
+- id: DEF-SCN-R3-899
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, physics/commands.md, physics/performance.md]
+  description: >-
+    Step 37 sends cmd:sim.step with count 120 and expects the session at step 120 with no effect. physics/commands.md (cmd:sim.step)
+    returns SimReceipt::JobStarted { job } when count > INLINE_STEP_LIMIT, and physics/performance.md (inline rule) fixes
+    INLINE_STEP_LIMIT at 5. A count of 120 is therefore an Effect::Job, the session is not at step 120 when the command returns, and
+    the effects column "none" and the expected result "session.sim holds a SimSession at step 120" are wrong. AC-SCN-314.1 and
+    AC-SCN-314.2 depend on this.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    State the job path: the effect is Effect::Job(JobRequest), the receipt is JobStarted, the result returns through
+    Command::EffectResult, and step 37 waits for it before reading qry:sim.state. Alternatively run inline steps of at most 5 counts and
+    correct the effects column.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Step 37 (SCN-03-environment-synthesis-2.md) states the job path: cmd:sim.step with count 120 is above INLINE_STEP_LIMIT 5 (physics/performance.md section 2), returns SimReceipt::JobStarted, runs as Effect::Job with JobKind::SimRun, returns through Command::EffectResult (contracts 14), and the step waits for the result before qry:sim.state (step 120). The effects column is corrected; AC-SCN-314.1 and AC-SCN-314.2 keep their checks."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-900
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, environments/canonical-fixture.md, domain/examples.md]
+  description: >-
+    The preconditions contradict each other. Precondition 2 states "no override", and fixture section 2 and domain examples section 4.2
+    give Scene.overrides = []. Precondition 4 states that override ovl_0000000000000G00000000000M "exists and is referenced by no member
+    (domain examples section 4.2)". In domain examples, ovl_...M is an EDIT OverrideLayer stored in the document and anchored to a
+    derived branch node of gen_OAK (the generator text before section 4.2), not a scene override, and section 4.2 does not mention it.
+    The expected result's "one override" follows the second reading. The implementer cannot tell where the override lives or whether
+    the scene starts with one.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Pick one state and write it. Either the document holds the EDIT override layer ovl_...M (cite the generator text of domain examples
+    and remove it from the scene preconditions, keeping Scene.overrides empty), or the scene holds a scatter override, which changes the
+    fixture and domain section 4.2. Correct the expected result to match.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Precondition 4 now says the document holds the EDIT override layer ovl_0000000000000G00000000000M, anchored to a derived node of gen_OAK (domain examples section 4), which is not a scene override; Scene.overrides is empty (precondition 2). The expected result counts one scatter member override (step 23) and the EDIT layer separately."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-901
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, reference-scenarios/SCN-03-environment-synthesis-3.md]
+  description: >-
+    AC-SCN-311.1 requires the four rules at tiles (0,0), (1,0), (0,1) and (1,1), stage Final, to be byte-equal before step 34 and after
+    step 35. Step 36 compares "the four rules for tile (0,0)" with the results of step 21. Steps 21 and 22 query only the grass rule at
+    tile (0,0). No step records the tree, flower or rock rule results, or the other three tiles, before step 34. The before-state
+    that the criterion compares against is never captured, so AC-SCN-311.1 and step 36's comparison cannot be checked.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Add query rows before step 34 that record qry:scatter.preview_tile at stage Final for the four rules at the four tiles, identified by
+    their results or hashes. Make step 36 and AC-SCN-311.1 refer to those recorded values.
+  raised_by: review-r3-scn-03
+  status: open
+  resolution_evidence: "Step 33 (SCN-03-environment-synthesis-2.md) now records qry:scatter.preview_tile at stage Final for the four rules at tiles (0,0), (1,0), (0,1) and (1,1), sixteen results, before step 34. AC-SCN-311.1 compares against them and step 36 compares the sixteen results of step 33 instead of step 21."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: ""
+  confirm_note: "Reopened: AC-SCN-311.1 still says the four rules of step 21, but step 21 queries only the grass rule at tile (0, 0). TEST-SCN-308 still cites steps 21, 34 and 35. The before-state is the sixteen results of step 33 and the criterion must name them."
+
+- id: DEF-SCN-R3-902
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, export/compile-pipeline.md]
+  description: >-
+    The payloads of the two export profiles (steps 38 and 39) are not values of the owner's types. cmd:export.profile_create takes an
+    ExportProfile directly, not a { "profile": ... } wrapper. ExportProfile.sources is an ExportSources value, a struct of four id lists
+    (assets, sprites, scenes, clips), but the row gives the prose "ExportSources naming document doc_...3". runtime is an
+    Option<ErfOptions>, written as the prose "ErfOptions default (runtime-format.md)". Neither profile can be built from the table.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Write each profile as the literal ExportProfile JSON: sources as the four id lists (the oak and hound assets and the scene for the
+    environment profile; the oak asset for the asset profile), runtime as the ErfOptions field values or the named default constructor with
+    its values, and no wrapper key.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Steps 38 and 39 pass the ExportProfile value directly with no wrapper (compile-pipeline.md ExportProfile). sources is the ExportSources value with its four id lists, and runtime is the literal ErfOptions of SCN-02-interactive-vegetation-3.md step 21 with physics None, because the spec gives no named default constructor (SCN-03-environment-synthesis.md notation paragraph)."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-903
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, environments/model-scene.md]
+  description: >-
+    Step 23's override payload is not a value. Its transform translation is the array ["G0 translation from step 22 plus [0.5, 0.0, 0.0]"],
+    a string inside a Vec3 of f64. Its fingerprint is the text "MemberFingerprint of G0 from step 22", where ObjectOverride.fingerprint
+    is a 16-byte MemberFingerprint. No step states G0's translation as numbers, so the edit cannot be built from the table.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    State G0's translation from the step 22 result as three numbers and the new translation as those numbers plus 0.5 on x, and state the
+    fingerprint as the 16 bytes read from step 22 with the field it is read from.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Step 23 gives the edit translation as T0 of step 22 with x increased by 0.5, and the fingerprint as F0, the 16-byte MemberFingerprint of G0 read from the step 22 result (ObjectOverrideEdit.fingerprint, environments/model-scene.md). The payload is the ObjectOverride edit of cmd:scatter.override_set."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-904
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, environments/queries.md]
+  description: >-
+    Several query rows omit required parameters. qry:terrain.sample (steps 1, 20) needs project, document, scene and terrain, and
+    qry:biome.evaluate (step 2) needs project, document and scene; the rows give only x and z. qry:scene.inspect_object (steps 10, 15, 24),
+    qry:scene.objects (step 11) and qry:scene.layer_plan (steps 27, 33) need project, document and scene. qry:scatter.override_status
+    (step 23) needs project, document, scene and the rule. qry:generator.status (steps 3 to 9) needs document and instance, and
+    qry:generator.output (steps 3, 8) needs document, instance and an output name that the row does not give.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Write each query with its complete Parameters value from its owner's definition, including the output name that the grammar document
+    defines for each kind, so that every row can be run as written.
+  raised_by: review-r3-scn-03
+  status: open
+  resolution_evidence: "Every query row of steps 1 to 42 now carries its full parameter set from environments/queries.md (terrain.sample, biome.evaluate, scene.inspect_object, scene.objects, scene.layer_plan, scatter.override_status, scatter.preview_tile) and synthesis/commands.md (generator.status, generator.output). generator.output names its output key (parts or physics) in the row."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: ""
+  confirm_note: "Reopened: query rows still give no parameters in steps 12 and 15 (qry:scene.inspect_object), 14 (qry:artdir.key_light), 29 (qry:sprite.info), 31 (qry:render.cache_status), 35 (qry:artdir.effective) and 37 (qry:sim.state, qry:sim.events). The resolution claim that every query row carries its parameters is not true."
+
+- id: DEF-SCN-R3-905
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, environments/interaction-physics.md]
+  description: >-
+    The interactive field of the tree (step 10), the bush (step 11) and the tree transform of step 24 is given as the prose
+    "wind": "FoliageWindResponse read from qry:generator.output of the tree instance". InteractiveSpec.wind is an
+    Option<FoliageWindResponse>, a GRM value with finite fields and drag_coefficient >= 0. The row does not give the value or the field of
+    the generator output that holds it, so the object_add payload cannot be built.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Name the field of the grammar output that holds the FoliageWindResponse (or state that the step copies it), and write the literal
+    values used for the tree and bush in the payloads.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "The interactive wind of steps 10, 11 and 24 is the wind field of the physics output of the tree or bush instance (PhysicsValues.wind, Option of FoliageWindResponse, synthesis/grammars/flora-env 08 section 7.1 and 14), copied unchanged; the rows name the output key physics and the field wind."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-906
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, environments/interaction-physics.md, physics/colliders.md]
+  description: >-
+    Step 15 gives the trigger as {"volume": {"Capsule": {"a", "b", "radius", "trigger": true}}, "event": "creature.entered"}.
+    TriggerSpec.volume is a PHY Collider (id, owner, shape, local, role, material), not a ColliderShape. The Capsule variant has only a, b
+    and radius, with no trigger flag. The trigger is expressed as ColliderRole::Trigger on the Collider. The payload does not deserialize
+    into TriggerSpec.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Write the volume as a full Collider value: shape Capsule { a, b, radius } with a != b, role Trigger, and the owner and local transform
+    the Collider type requires. State the col_ id it takes.
+  raised_by: review-r3-scn-03
+  status: open
+  resolution_evidence: "Step 15 gives volume as a full PHY Collider value (physics/colliders.md): id col_01HZY3B5C2D7PK6WQ9RF3GJ8TX (added to the fixed identifiers), owner Node, shape Capsule with a, b and radius, local transform, role Trigger, material null, layer and mask. The TriggerSpec event creature.entered is unchanged."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: ""
+  confirm_note: "Reopened: the owner of the step 15 trigger collider is still prose (the root node of ast_HOUND). ColliderOwner::Node needs a literal node id, and no step states it."
+
+- id: DEF-SCN-R3-907
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, physics/sim-state.md, physics/commands.md]
+  description: >-
+    Step 37's config {"step_rate": 120, "substeps": 4, "solver_iterations": 1} omits fields that SimConfig requires: max_speed,
+    force_fields, displacement_fields and self_collide_joints (seven fields in total in physics/sim-state.md). The payload is not a
+    SimConfig value. The recovery text refers to the defaults, but the payload does not use them.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Write the complete seven-field SimConfig value, or write SimConfig::default_config() with the three changed fields named explicitly.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Step 37 sim.init config is the complete seven-field SimConfig value of physics/sim-state.md (step_rate 120, substeps 4, solver_iterations 1, max_speed 20.0, force_fields with Gravity (0, -9.81, 0), displacement_fields empty, self_collide_joints false)."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-908
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, rendering/camera.md, rendering/commands.md]
+  description: >-
+    Step 30 gives "frame_range": {"start": 0, "end": 0}. FrameRange is { first: u32, last: u32 } (camera.md section 5), so the payload
+    does not deserialize. Its camera "projection": "DEFAULT_PROJECTION" is a constant name, not a Projection value, and its
+    "output": "colour and depth channels (REN RenderOutputSpec)" is prose where RenderBindingValue.output is a RenderOutputSpec value.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Use { first, last } for frame_range, write the Projection value that DEFAULT_PROJECTION names (rendering/projection.md), and write the
+    RenderOutputSpec literally (its channels and mode).
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Step 30 uses frame_range {first, last} (rendering/camera.md 5), the Projection value of DEFAULT_PROJECTION (rendering/projection.md 3), and the RenderOutputSpec {colour Rgba, channels 3 (COLOUR and DEPTH), mode View} (rendering/pipeline.md 2). Its camera is a Camera value (camera.md 1)."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-909
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, frontend/application-shell/types.md, frontend/viewport/commands.md]
+  description: >-
+    Steps 32 and 33 pass "panel": "ui:panel.viewport". PanelId is written with the "ui:panel." prefix omitted and its name must match
+    [a-z][a-z0-9_]{0,39} (application-shell/types.md), so the payload value is "viewport". The full identifier is not a valid PanelId
+    value.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Write "panel": "viewport" in cmd:viewport.bind, cmd:viewport.set_inspect and cmd:viewport.set_pixel_probe, and keep the ui: identifier
+    in the frontend column only.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Steps 32 and 33 pass panel viewport (the PanelId name of application-shell types); ui:panel.viewport stays in the frontend column only."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-910
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, synthesis/commands.md, editor/pixel-editor/structure/sprite.md, rendering/art-direction/commands-artdir.md, physics/errors.md]
+  description: >-
+    Four failure cells name codes that the owning command does not return. Step 3 (and steps 4 to 9 by reference) gives
+    err:generator.instance_not_found for a missing library entry; cmd:generator.instance_create returns err:generator.not_found and
+    err:generator.unknown_name. Step 29 gives err:sprite.not_found, which cmd:sprite.create does not list. Step 34 gives
+    err:artdir.ramp_in_use for a palette index beyond the new length; cmd:artdir.set_palette returns err:artdir.ramp_invalid for that
+    case, and ramp_in_use belongs to cmd:artdir.ramp_remove. Step 37 gives err:sim.running for an active run; err:sim.running is returned
+    only by description and asset-defaults edits (physics/errors.md), while cmd:sim.init lists err:sim.recording_active and the job codes.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Replace each code with one the owner's command lists, and check every failure cell of steps 1 to 42 against the Errors line of its
+    command.
+  raised_by: review-r3-scn-03
+  status: open
+  resolution_evidence: "Failure codes are replaced by codes the owner's Errors line lists: generator.not_found (instance_create, steps 3 to 9), document.not_found (sprite.create, step 29), artdir.ramp_invalid (set_palette, step 34), sim.job_active (sim.step, step 37), render.cache_miss (step 36), render.sprite_not_found and render.invalid_view (binding_create, step 30), scatter.orphan_override and scene.limit_exceeded (bake_tile, step 25). Residual: err:scene.water_level_mismatch (step 12) is raised on placement by interaction-physics section 5 but is missing from the cmd:scene.object_add Errors line in environments/commands-scene.md, which ENV must add."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: ""
+  confirm_note: "Reopened: step 12 still cites err:scene.water_level_mismatch, which cmd:scene.object_add does not list in environments/commands-scene.md. The Errors line must be fixed by ENV, or this step must name that deficiency as blocking."
+
+- id: DEF-SCN-R3-911
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, environments/interaction-physics.md, environments/requirements-depth-render.md, environments/commands-scene.md, synthesis/grammars/flora-env/05-terrain-water.md, environments/_interfaces.md]
+  description: >-
+    Steps 8 and 12 and AC-SCN-303.1 compare the pond's level_m (the WaterBodyPlan field, flora-env 05 section 2.1) with
+    Terrain.water_level_m. ENV's rule (interaction-physics section 5, REQ-ENV-103) compares a declared surface_m, which environments/_interfaces.md
+    marks as Requested and GRM has not defined. The two areas disagree on the field name. Also, step 12's err:scene.water_level_mismatch is
+    not in the Errors list of cmd:scene.object_add, although interaction-physics section 5 raises it on placement. Step 1 refers to "the
+    water body of step 13", but the pond is placed in step 12.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Use the field name that the resolved contract settles (GRM level_m or ENV surface_m, as the integration review decides) in steps 8 and
+    12 and in AC-SCN-303.1. List err:scene.water_level_mismatch in cmd:scene.object_add's Errors if placement raises it. Correct the
+    reference in step 1 to step 12.
+  raised_by: review-r3-scn-03
+  status: open
+  resolution_evidence: "Steps 8, 12 and AC-SCN-303.1 use level_m, the GRM field of flora-env 05 section 2.1, which exists; ENV's surface_m is Requested and is not used. Step 1 refers to the water body of step 12. The residual error listing of object_add is recorded under DEF-SCN-R3-910."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: ""
+  confirm_note: "Reopened: the field disagreement is not settled. ENV interaction-physics section 5 still compares surface_m, while SCN chose level_m on its own rather than by the integration decision the defect asked for. The object_add Errors listing for err:scene.water_level_mismatch is also still missing (see DEF-SCN-R3-910)."
+
+- id: DEF-SCN-R3-912
+  documents: [reference-scenarios/SCN-03-environment-synthesis-2.md, environments/queries.md]
+  description: >-
+    Step 23 expects qry:scatter.override_status to report "one applied override with status Applied". OverrideStatus
+    (environments/queries.md, type:OverrideStatus) has the variants Active, Hidden and Orphan. There is no Applied. The orphan case of
+    the same step correctly uses the owner's Orphan.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Replace Applied with Active (not hidden, key in the final set and fingerprint equal) and state the variant the step expects.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Step 23 expects OverrideStatus Active (environments/queries.md: not hidden, key in the final set, fingerprint equal) in place of Applied. The orphan case keeps Orphan."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-913
+  documents: [reference-scenarios/SCN-03-environment-synthesis-3.md, physics/queries.md, physics/colliders.md, environments/interaction-physics.md]
+  description: >-
+    AC-SCN-314.1 requires that qry:sim.events contains no creature.entered event. qry:sim.events reports TriggerEntered and TriggerLeft
+    (physics/colliders.md). ENV's TriggerSpec.event is emitted as a DomainEvent (interaction-physics), not as a simulation event. The
+    criterion tests a name the query never returns, so it passes whether or not the trigger is entered. No step enters the trigger
+    (see DEF-SCN-R3-916).
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Check that qry:sim.events holds no TriggerEntered event for the hound's trigger collider after step 37, and state where the
+    creature.entered DomainEvent is observed.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "AC-SCN-314.1 tests for the absence of TriggerEntered (physics/colliders.md), not creature.entered, which is a DomainEvent emitted by ENV and never a simulation event. No collider enters the trigger in this run, and the criterion says so."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-914
+  documents: [reference-scenarios/SCN-03-environment-synthesis-3.md, reference-scenarios/SCN-03-environment-synthesis.md]
+  description: >-
+    AC-SCN-304.2 requires the tile previews to be byte-equal "again after the light of step 14 is moved". No step moves the lamp
+    (sob_01HZY3AV1FH8RY2WX5ZN1AV4PH). Step 14 creates it, and no later step changes it. The second comparison has no defined trigger.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add a step that moves the light (cmd:scene.object_update with its full value and a new translation), or remove the second comparison
+    from AC-SCN-304.2 and TEST-SCN-303.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "The second comparison (after the light of step 14 is moved) is removed from AC-SCN-304.2 and from the method of TEST-SCN-303. No step moves the light, so the criterion is unchanged otherwise."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-915
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md]
+  description: >-
+    Steps 9 and 13 each issue two commands ("then the same shape") but name one revision each (R9, R13). The notes say each command of
+    steps 3 to 35 is one undo step, and step 13 says "Emit of scene.changed for each command". Either the two commands form one
+    Command::Transaction (not stated) or the revision numbers after them are off by one. The scenario does not say which, and the
+    revision numbers of steps 10 to 13 depend on it.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    State that steps 9 and 13 are a Command::Transaction (give the command list), with the undo note adjusted, or split each into its own
+    step with its own revision and renumber the later revisions.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Steps 9 and 13 are each one Command::Transaction (contracts 4) with one revision (R9 and R13) and one undo step; the step rows and the notes say so."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-916
+  documents: [requirements/source-brief.md, reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md]
+  description: >-
+    Brief section 21 (environment synthesis) asks to generate the forest with terrain and interactive creatures. The terrain is an
+    authored flat grid (precondition 3, fixture section 3), not generated. The creature is a hand-authored asset (precondition 5, "a
+    brown quadruped, authored by hand"). The hound's trigger is set in step 15 but never entered: step 37 moves nothing, and no step
+    observes the interactive response. The brief's generated-terrain and interactive-creature clauses are therefore not exercised.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add a generated terrain source (a generated terrain instance) or state the mapping from the brief clause to the authored grid. Generate
+    a creature through the fauna grammar or state the mapping. Add a step in which a collider enters the hound's trigger and the
+    resulting creature.entered DomainEvent and TriggerEntered event are checked.
+  raised_by: review-r3-scn-03
+  status: open
+  resolution_evidence: "Rejected in part. The generated-terrain and fauna-generated-creature clauses are not added: the forest terrain is the authored grid of the canonical fixture and the creature is the authored hound asset with an interactive spec (step 15, AC-SCN-309.2), a scope choice of this scenario. The trigger-entry gap (no collider enters the hound's trigger, so no creature.entered DomainEvent is observed) is not closed here: a second moving collider and a moved body are not defined in this scenario. The coordinator must decide whether the brief requires it."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: ""
+  confirm_note: "Reopened: the rejection leaves the trigger-entry gap open and defers the decision to the coordinator, so it is not a settled rejection. SCN-03-environment-synthesis.md still says every brief clause is covered, which the unexercised interactive-creature trigger contradicts. Needs a recorded coordinator decision, or a step in which a collider enters the trigger."
+
+- id: DEF-SCN-R3-917
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, domain/examples.md, rendering/art-direction/model.md]
+  description: >-
+    The authored terrain's layer 0 names mat_0000000000000G00000000000P. That id is in no precondition, and no precondition says that the
+    material exists in the project's library. It is not in the id table of domain examples section 0.1 (fixture section 4 says DOM will
+    add it). Precondition 3 and step 1's terrain.update fail with err:material.not_found without it, and step 40's
+    err:export.material_unresolved depends on it.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add to the preconditions the existing ART material of Libraries::materials of prj_GAME with its id and a stated value, and add the row
+    to domain examples section 0.1.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Precondition 3 requires mat_0000000000000G00000000000P in Libraries::materials of prj_GAME with the value ART defines for it (canonical-fixture section 4). Its row in the id table of domain examples 0.1 is DOM's to write and is not written by this file."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-918
+  documents: [reference-scenarios/SCN-03-environment-synthesis-3.md, environments/depth-render.md, environments/requirements-depth-render.md]
+  description: >-
+    REQ-SCN-308 states that the export plan's flag reports whether the exported composition equals the flattened render. AC-SCN-308.1
+    tests only that composition_exact equals straddling.is_empty(). That checks the definition, not the statement. It also passes for the
+    scene of step 28, whose bands have parallax other than 1.0 and haze, which DEF-ENV-R3-848 identifies as reported exact although the
+    composition differs from the flattened render. The criterion does not measure the requirement.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Rewrite REQ-SCN-308 to the meaning adopted once DEF-ENV-R3-848 is resolved, and add a criterion that checks the flag for step 28's scene
+    against its stated value.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "REQ-SCN-308 is restated as the value of the straddling test (depth-render section 5.3), without a claim that the step 28 composition equals the flattened render; AC-SCN-308.1 checks the flag against that test. It is restated again when DEF-ENV-R3-848 is resolved, which is still open."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-919
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, reference-scenarios/SCN-03-environment-synthesis-3.md]
+  description: >-
+    Request hashes and tokens are given as symbols: H1 and H2 (steps 31, 33, 36 and AC-SCN-312.1), C_ENV and C_OAK (steps 40 to 42), and
+    "FileToken of the chosen folder". No row says which receipt field supplies each one (CanonicalRenderPlan.hashes for
+    cmd:render.canonical; the request_hash of the compile result for cmd:export.compile; the platform picker for the FileToken). The
+    payloads cannot be written as literals from the table.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    State the source of each symbol in the Notation paragraph (receipt or result field, command and index).
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "The Notation paragraph of SCN-03-environment-synthesis.md gives the source of H1 (hash of RenderReceipt::CanonicalPlanned, step 31), H2 (step 36), H_V (ViewportStatus, step 32), C_ENV and C_OAK (request_hash of the two cmd:export.compile results, step 40) and FileToken (platform file dialog, PLAT)."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-920
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, frontend/application-shell/panel-registry.md, frontend/workspaces/scene-composition.md]
+  description: >-
+    Several frontend actions name no ui: identifier: "new biome", "new rule", "add light", the "start" and "step" actions of the sandbox,
+    and the "render" and "render canonical" actions of steps 30 and 31. Steps 17 to 19 cite "the derived badge (scene-composition
+    section 4)", but section 4 is the task tools section and scene-composition.md defines no derived badge (section 7.2 and the status bar
+    mention derived members only).
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    Replace each prose action with its registered ui: identifier, or register the missing element, and correct the derived-badge citation
+    to the section that defines it.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "Prose actions are replaced by registered ids: new biome ui:panel.biomes, new rule ui:panel.scatter_rules, add light ui:panel.lights, sandbox start ui:panel.sim_controls, step ui:menu.physics.sim_step, render and render canonical ui:menu.scene.render. The derived badge citation now points to scene-composition section 7.2."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-921
+  documents: [reference-scenarios/SCN-03-environment-synthesis-3.md]
+  description: >-
+    AC-SCN-317.1 says each refused command "exercised by TEST-SCN-315". TEST-SCN-315 is the surface-table test. The refusal test is
+    TEST-SCN-314, which is the test that Verifies AC-SCN-317.1.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    Change the reference in AC-SCN-317.1 from TEST-SCN-315 to TEST-SCN-314.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "AC-SCN-317.1 now cites TEST-SCN-314, the refusal test (its Verifies line names AC-SCN-317.1)."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-922
+  documents: [reference-scenarios/SCN-03-environment-synthesis-3.md]
+  description: >-
+    AC-SCN-302.1 counts refusals for placements whose "fog, particle, water or formation kind" carries a non-matching instance. The
+    scenario places no formation object, so the formation term is never exercised.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    Remove the formation term from AC-SCN-302.1, or add formation placements with their kind to the 500-case set.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "The formation term is removed from AC-SCN-302.1, which places no formation object."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
+
+- id: DEF-SCN-R3-923
+  documents: [reference-scenarios/SCN-03-environment-synthesis-3.md, verification/golden-snapshot-subjective.md, verification/test-data.md]
+  description: >-
+    The goldens are named goldens/scn03-environment.<view>.256.golden, a path that is not defined. VER places scene goldens in
+    crates/eidovra-conformance/goldens/ as <scene>.<view>.<width>.golden with crates/eidovra-conformance/goldens/manifest.bin.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    Give the full path crates/eidovra-conformance/goldens/ for the three goldens and confirm that manifest.bin holds their entries.
+  raised_by: review-r3-scn-03
+  status: resolved
+  resolution_evidence: "The goldens are named under crates/eidovra-conformance/goldens/ in the criteria and tests of SCN-03-environment-synthesis-3.md, and the manifest is crates/eidovra-conformance/goldens/manifest.bin. The manifest entries are VER's to confirm; not checked here."
+  resolved_by: fix-r3-scn-03
+  reviewed_by: verify-r3-scn-03
