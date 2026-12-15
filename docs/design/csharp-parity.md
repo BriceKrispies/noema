@@ -151,6 +151,25 @@ The rules sit in one tree, not under each plugin, for three reasons. Rules are s
 `derive` loads one set and stratifies it as one program. And `common/` rules serve every language, so no plugin owns
 them. A file's header gives `% exports:`, `% languages:` (the zero-rows check is scoped by it) and `% task:`.
 
+### Framework files bind roles; shared rules do the work (NM-35)
+
+DI containers, mediators, message buses and web frameworks are all one shape: something registers a handler under
+a key, and a dispatch site finds the handlers for a key, possibly wrapped in a chain. A framework rule file therefore
+holds only **role bindings**: which members register, which members dispatch and with which key (a type argument,
+the run-time type of an argument, a string), which interfaces are handler contracts, which are wrappers and what
+their `next` is. The matching, ordering and chaining live once, in `rules/common`:
+
+| File | Derives | What it decides |
+|---|---|---|
+| `common/registry.dl` | `registered(Reg, Key, Impl, Order, Site)`, `dispatches_to(Site, Impl)` | key matching by subtype, interface and open generic closed under its constraints; run-time key types from `value-types.dl`; order and multiplicity (a duplicate registration delivers twice); fan-out to one or all; unmatched keys and never-dispatched registrations as unknowns |
+| `common/pipeline.dl` | `wraps(Site, Wrapper, Order)`, `next_of(Wrapper, Next)` | chains from a dispatch site through each applicable wrapper's `next` call to the terminal handler |
+| `common/keyed.dl` | `key_match(Provider, Consumer, Key)` | string keys: route templates, message identities, setting keys, with `route_match` and identity overrides |
+| `common/value-types.dl` | `may_be(Node, Type)` | the run-time types an expression may hold, through locals, ternary branches, assignments and parameters; `object`-typed values that cannot be narrowed are an unknown, never all types |
+
+A framework file that contains matching, ordering or chain logic is a review failure: that logic belongs in
+`common/`, where every library and language gets it. A second library of the same kind is supported by a binding
+file alone.
+
 ## The capabilities
 
 Each catalogue line gives the base relations it reads, its rule file, its derived relations and its near-miss
