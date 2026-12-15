@@ -60,6 +60,21 @@ JSON record per case without requiring expected answers. The corpus comparison
 in `scripts/check-typescript-project.py` also executes the selected emitted
 function on Node before and after the edit.
 
+The blind query fixtures live in `adversarial/query/`. Give the answering
+agent the public questions, answer schema and a database built with
+`noema-ts project ingest` on that round's `project/`. The author keeps the
+source and expected answers separate until the submission has a SHA-256
+digest. From `adversarial/query/`, the following commands independently
+check the answer key against the pinned compiler and Node, then grade a
+sealed submission.
+
+```sh
+node r1/oracle.cjs "$TSLIB" --check
+node compiler-oracle.cjs r2 "$TSLIB" --check
+node compiler-oracle.cjs r3 "$TSLIB" --check
+python score.py r2 answers.json --sha256 "$SUBMISSION_SHA256"
+```
+
 ## Oracle environment (WG-6576)
 
 Node 24.15.0 runs the agreement (`plugins/typescript/agreement/driver.mjs`) under the sandbox launcher

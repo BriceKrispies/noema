@@ -1,0 +1,152 @@
+[
+  {
+    "id": "r2-01",
+    "answer": [
+      "preview",
+      "printPacket",
+      "readGauge",
+      "tags",
+      "tools",
+      "total"
+    ]
+  },
+  {
+    "id": "r2-02",
+    "answer": {
+      "form": "namespace",
+      "usage": "type",
+      "module": "./model"
+    }
+  },
+  {
+    "id": "r2-03",
+    "answer": [
+      "baseline",
+      "peak"
+    ]
+  },
+  {
+    "id": "r2-04",
+    "answer": [
+      "held",
+      "sent"
+    ]
+  },
+  {
+    "id": "r2-05",
+    "answer": {
+      "parameters": [
+        "number"
+      ],
+      "result": "string"
+    }
+  },
+  {
+    "id": "r2-06",
+    "answer": {
+      "parameters": [
+        "string"
+      ],
+      "result": "readonly [string]"
+    }
+  },
+  {
+    "id": "r2-07",
+    "answer": {
+      "parameters": [
+        "number"
+      ],
+      "result": "number"
+    }
+  },
+  {
+    "id": "r2-08",
+    "answer": [
+      "number",
+      "Packet"
+    ]
+  },
+  {
+    "id": "r2-09",
+    "answer": [
+      "large",
+      "small"
+    ]
+  },
+  {
+    "id": "r2-10",
+    "answer": [
+      "u4",
+      [
+        "four"
+      ]
+    ]
+  },
+  {
+    "id": "r2-11",
+    "answer": [
+      3,
+      8,
+      0
+    ]
+  },
+  {
+    "id": "r2-12",
+    "answer": [
+      [
+        "A",
+        "",
+        "B"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "r2-13",
+    "answer": [
+      "collect",
+      "scaleBy",
+      "stamp"
+    ]
+  },
+  {
+    "id": "r2-14",
+    "answer": {
+      "file": "src/summary.ts",
+      "name": "total",
+      "kind": "FunctionDeclaration"
+    }
+  },
+  {
+    "id": "r2-15",
+    "answer": {
+      "file": "src/operators.ts",
+      "name": "fold",
+      "kind": "FunctionDeclaration"
+    }
+  },
+  {
+    "id": "r2-16",
+    "answer": {
+      "file": "src/review.ts",
+      "name": "combine",
+      "kind": "Parameter"
+    }
+  },
+  {
+    "id": "r2-17",
+    "answer": {
+      "counter": 18,
+      "kiosk": 27
+    }
+  },
+  {
+    "id": "r2-18",
+    "answer": [
+      6,
+      18,
+      0,
+      -4
+    ]
+  }
+]
