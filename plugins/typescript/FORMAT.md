@@ -50,6 +50,9 @@ Use `noema-query --db web.db --repo web call-sites NAME --file PATH` to list
 identifier calls bound to a particular declaration. Add `--also-prefix PREFIX`
 to see other bindings with similar spellings or unresolved matches. Each row
 includes the original callee token and its one-based UTF-16 position.
+Projects ingested before this index was introduced can populate it by writing
+their stored sources to a new directory and ingesting that directory under
+the same project name.
 
 `noema-ts project show --db web.db --repo web --file PATH` prints the current
 source of one file. `project edit --plan edits.json --out NEW_DIRECTORY`
@@ -59,6 +62,11 @@ Each step can select a unique declaration by file and symbol. A replacement
 also supplies an exact old expression within that declaration. A later step
 can address the new name assigned by an earlier step. Run `noema-ts project
 --help` for a complete plan example. A failed step leaves the revision intact.
+
+Run `python scripts/check-typescript-store-edit.py` to reproduce the frozen
+maintenance trial against the build. It checks the impact report, source bytes,
+compiler diagnostics and runtime behavior, and prints separate wall times for
+ingestion, the indexed query and the checked edit with checkout.
 
 When observation cannot call a definition because its translation was refused,
 the result includes the lowering rule's refusal name and source location.
