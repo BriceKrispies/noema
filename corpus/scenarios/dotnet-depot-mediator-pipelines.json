@@ -1,0 +1,37 @@
+{
+  "slug": "dotnet-depot-mediator-pipelines",
+  "title": "Per send site: the behaviors in order, then the handler, and what does not apply",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Mediator/MediatorRegistration.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/LoggingBehavior.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/PipelineBehaviors.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/RequestProcessors.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/GetWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/WorkOrdersController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/TechniciansController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Scheduling/ScheduleRepair.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerModule.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/expected/mediator-pipelines.txt"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Which behaviors wrap a send depends on six registration routes, on registration order (first registered is outermost), on generic constraints that silently exclude requests, on closed behaviors that match one request only, and on which container the sender lives in; expected/mediator-pipelines.txt is the run-time oracle of the resolved order.",
+  "expected": [
+    "Registration routes: LoggingBehavior<,> and ValidationBehavior<,> by cfg.AddOpenBehavior (in that order); OpenWorkOrderThrottleBehavior by cfg.AddBehavior<IPipelineBehavior<OpenWorkOrder,int>, ...>; TransactionBehavior<,> by services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>)) after AddMediatR; StampRequestPreProcessor<> by cfg.AddOpenRequestPreProcessor; CloseWorkOrderPostProcessor by cfg.AddRequestPostProcessor; CloseWorkOrderMissingHandler by the assembly scan; ConsumerTimingBehavior<,> by Autofac RegisterGeneric in WorkerModule.",
+    "AddMediatR itself adds RequestExceptionProcessorBehavior, RequestPreProcessorBehavior and RequestPostProcessorBehavior before the depot's behaviors, so they are outermost in the Web container.",
+    "WorkOrdersController.Open, Send(OpenWorkOrder): RequestExceptionProcessorBehavior -> RequestPreProcessorBehavior (StampRequestPreProcessor<OpenWorkOrder>.Process) -> RequestPostProcessorBehavior (no post-processor) -> LoggingBehavior -> ValidationBehavior -> OpenWorkOrderThrottleBehavior -> TransactionBehavior -> OpenWorkOrderHandler.Handle.",
+    "WorkOrdersController.Details, Send(GetWorkOrder): RequestExceptionProcessorBehavior -> RequestPreProcessorBehavior (StampRequestPreProcessor<GetWorkOrder>) -> RequestPostProcessorBehavior -> LoggingBehavior -> ValidationBehavior -> GetWorkOrderHandler.Handle. Not applied: TransactionBehavior (GetWorkOrder does not implement ICommand, so the constraint where TRequest : ICommand excludes it) and OpenWorkOrderThrottleBehavior (closed over OpenWorkOrder).",
+    "WorkOrdersController.Close, Send(CloseWorkOrder): RequestExceptionProcessorBehavior (CloseWorkOrderMissingHandler for InvalidOperationException) -> RequestPreProcessorBehavior (StampRequestPreProcessor<CloseWorkOrder>) -> RequestPostProcessorBehavior (CloseWorkOrderPostProcessor.Process after the inner chain returns) -> LoggingBehavior -> ValidationBehavior -> TransactionBehavior -> CloseWorkOrderHandler.Handle. Not applied: OpenWorkOrderThrottleBehavior.",
+    "TechniciansController.ArchiveOrder, Send(ArchiveWorkOrder) (response Unit): RequestExceptionProcessorBehavior -> RequestPreProcessorBehavior -> RequestPostProcessorBehavior -> LoggingBehavior -> ValidationBehavior -> TransactionBehavior -> no handler. MediatR resolves the handler in the innermost step, so every behavior runs, TransactionBehavior opens a transaction, the missing-handler InvalidOperationException is logged by LoggingBehavior and no exception handler matches (CloseWorkOrderMissingHandler is closed over CloseWorkOrder).",
+    "RepairRequestedConsumer.Consume, Send(ScheduleRepair) in the worker container: ConsumerTimingBehavior -> ScheduleRepairHandler.Handle. None of the Web behaviors or processors apply: they are registered in a different container.",
+    "Never applied anywhere: CachingBehavior<,> (implemented, never registered).",
+    "Order that matters: ValidationBehavior is outside TransactionBehavior, so an invalid command (OpenWorkOrder with AssetId < 1 or no Fault) throws before a transaction opens; LoggingBehavior is outside ValidationBehavior, so validation failures are logged; the post-processor runs after TransactionBehavior has committed; the exception processor is outermost, so CloseWorkOrderMissingHandler sees the exception only after LoggingBehavior has logged and rethrown it."
+  ]
+}

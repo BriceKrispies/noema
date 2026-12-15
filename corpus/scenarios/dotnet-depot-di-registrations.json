@@ -1,0 +1,30 @@
+{
+  "slug": "dotnet-depot-di-registrations",
+  "title": "Microsoft DI and Autofac registrations bind services to implementations",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerModule.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/App_Start/ContainerConfig.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Services/WorkerServices.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Bindings come from generic method type arguments, typeof pairs for open generics, lambdas whose return expression is the implementation, and assembly scans filtered by a name predicate; each needs a different reading to give service -> implementation.",
+  "expected": [
+    "Web (Microsoft DI): IRepository<> -> EfRepository<> scoped (open generic, typeof pair); WorkOrderQueries -> WorkOrderQueries scoped; IPartsCatalog -> PartsCatalog scoped; IClock -> SystemClock transient; AuditActionFilter and ReportPluginLoader scoped as themselves.",
+    "Web factories: IQuoteFormatter -> QuoteFormatter singleton (lambda); PartsLedger singleton (lambda); QuoteCache singleton (lambda); StockReports and ReorderPolicy singleton instances; DepotContext through AddDbContext.",
+    "Web: IQuoteFormatter is registered and never resolved.",
+    "Web: MediatorRegistration.AddDepotMediator calls AddMediatR (assembly scan for handlers and exception handlers, AddOpenBehavior x2, AddBehavior, AddOpenRequestPreProcessor, AddRequestPostProcessor) and then AddTransient(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>)); see dotnet-depot-mediator-pipelines. AddMassTransit registers IPublishEndpoint, IBus and the in-memory transport.",
+    "Worker: AddMediatR scans the worker assembly (ScheduleRepairHandler); WorkerModule adds IPipelineBehavior<,> -> ConsumerTimingBehavior<,> with Autofac RegisterGeneric.",
+    "Worker (Autofac): IRepairScheduler -> RepairScheduler (InstancePerLifetimeScope); IPartsSupplierClient -> PartsSupplierClient from the Register lambda (SingleInstance); IOutbox<> -> InMemoryOutbox<> (RegisterGeneric, SingleInstance); DepotDispatcher as itself; WorkerSettings as an instance.",
+    "Worker (Autofac assembly scan): RegisterAssemblyTypes(ThisAssembly).Where(name ends with Notifier).AsImplementedInterfaces() binds INotifier -> LogNotifier and INotifier -> PagerNotifier; IEnumerable<INotifier> in RepairEscalatedConsumer receives both.",
+    "Worker: the Microsoft DI ServiceCollection (logging, MassTransit) is moved into Autofac by ContainerBuilder.Populate.",
+    "Legacy (Autofac 4): RegisterApiControllers(executing assembly) registers LoansController and CountersController; LegacyDepotContext from a lambda; ICounterRepository -> CounterRepository; LoanSql from a lambda reading the LegacyDepot connection string; CatalogController as itself; all InstancePerRequest except LoanSql (SingleInstance).",
+    "Legacy: SummaryController is not registered; the MVC resolver lambda returns null for it and MVC constructs it with its parameterless constructor."
+  ]
+}
