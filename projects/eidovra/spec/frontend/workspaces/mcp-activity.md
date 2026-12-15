@@ -14,21 +14,21 @@ Primary panel: `ui:panel.agent_sessions`. The tab strip of the sessions group re
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(mcp_activity)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(mcp_activity)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Agent sessions and MCP operations | 40, 56, 340, 480 | 40, 56, 340, 480 | 64, 56, 200, 560 |
-| Jobs and log | 40, 541, 340, 515 | 40, 541, 340, 203 | rail: 40, 56, 24, 560 |
-| DOC group | 385, 56, 1170, 675 | 385, 56, 616, 363 | 269, 56, 526, 435 |
-| Viewport (comparison) | 385, 80, 1170, 651 | 385, 80, 616, 339 | 269, 80, 526, 411 |
-| Agent changes | 385, 736, 1170, 320 | 385, 424, 616, 320 | 269, 496, 526, 120 |
+| Agent sessions and MCP operations | 48, 56, 340, 480 | 48, 56, 340, 480 | 72, 56, 200, 560 |
+| Jobs and log | 48, 541, 340, 515 | 48, 541, 340, 203 | rail: 48, 56, 24, 560 |
+| DOC group | 393, 56, 1162, 675 | 393, 56, 608, 363 | 277, 56, 518, 435 |
+| Viewport (comparison) | 393, 80, 1162, 651 | 393, 80, 608, 339 | 277, 80, 518, 411 |
+| Agent changes | 393, 736, 1162, 320 | 393, 424, 608, 320 | 277, 496, 518, 120 |
 | Revision history and properties | 1560, 56, 360, 500 | 1006, 56, 360, 500 | 800, 56, 200, 560 |
 | Agent permissions and diagnostics | 1560, 561, 360, 495 | 1006, 561, 360, 183 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 340 − 360 = 1170`; DOC height `995 − 320 = 675`; left groups 480 and `995 − 480 = 515`; right groups 500 and `995 − 500 = 495`.
-- 1366×768: no collapse step. Centre width `1316 − 700 = 616`; DOC height `683 − 320 = 363`, so the viewport is 339 high, above the 320-point floor and no floor step applies; left groups 480 and `683 − 480 = 203`; right groups 500 and `683 − 500 = 183`. No clamp applies.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters: x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the floor.
+- 1920×1080: centre width `1862 − 340 − 360 = 1162`; DOC height `995 − 320 = 675`; left groups 480 and `995 − 480 = 515`; right groups 500 and `995 − 500 = 495`.
+- 1366×768: no collapse step. Centre width `1308 − 700 = 608`; DOC height `683 − 320 = 363`, so the viewport is 339 high, above the 320-point floor and no floor step applies; left groups 480 and `683 − 480 = 203`; right groups 500 and `683 − 500 = 183`. No clamp applies.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters: x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the floor.
 
 The tree is unchanged by WG-6849 phase B: the capability catalogue is the Capabilities view of `ui:panel.mcp_operations` (views Calls and Capabilities, one panel id), and the pending-transaction preview and the cancel control are in `ui:panel.agent_changes`; no new panel id is added.
 
@@ -214,7 +214,7 @@ The collapse rules are those of index section 10. The rectangles of section 2 ap
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("mcp_activity")].
 do := [open_workspace("ws.mcp_activity")].
-expect := [region_rect("agent_sessions_and_mcp_operations", 1920, 1080) == rect(40, 56, 340, 480), region_rect("agent_sessions_and_mcp_operations", 1366, 768) == rect(40, 56, 340, 480), region_rect("agent_sessions_and_mcp_operations", 1024, 640) == rect(64, 56, 200, 560), region_rect("jobs_and_log", 1920, 1080) == rect(40, 541, 340, 515), region_rect("jobs_and_log", 1366, 768) == rect(40, 541, 340, 203), region_rect("jobs_and_log", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(385, 56, 1170, 675), region_rect("doc_group", 1366, 768) == rect(385, 56, 616, 363), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport_comparison", 1920, 1080) == rect(385, 80, 1170, 651), region_rect("viewport_comparison", 1366, 768) == rect(385, 80, 616, 339), region_rect("viewport_comparison", 1024, 640) == rect(269, 80, 526, 411), region_rect("agent_changes", 1920, 1080) == rect(385, 736, 1170, 320), region_rect("agent_changes", 1366, 768) == rect(385, 424, 616, 320), region_rect("agent_changes", 1024, 640) == rect(269, 496, 526, 120), region_rect("revision_history_and_properties", 1920, 1080) == rect(1560, 56, 360, 500), region_rect("revision_history_and_properties", 1366, 768) == rect(1006, 56, 360, 500), region_rect("revision_history_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("agent_permissions_and_diagnostics", 1920, 1080) == rect(1560, 561, 360, 495), region_rect("agent_permissions_and_diagnostics", 1366, 768) == rect(1006, 561, 360, 183), region_rect("agent_permissions_and_diagnostics", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("agent_sessions_and_mcp_operations", 1920, 1080) == rect(48, 56, 340, 480), region_rect("agent_sessions_and_mcp_operations", 1366, 768) == rect(48, 56, 340, 480), region_rect("agent_sessions_and_mcp_operations", 1024, 640) == rect(72, 56, 200, 560), region_rect("jobs_and_log", 1920, 1080) == rect(48, 541, 340, 515), region_rect("jobs_and_log", 1366, 768) == rect(48, 541, 340, 203), region_rect("jobs_and_log", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(393, 56, 1162, 675), region_rect("doc_group", 1366, 768) == rect(393, 56, 608, 363), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport_comparison", 1920, 1080) == rect(393, 80, 1162, 651), region_rect("viewport_comparison", 1366, 768) == rect(393, 80, 608, 339), region_rect("viewport_comparison", 1024, 640) == rect(277, 80, 518, 411), region_rect("agent_changes", 1920, 1080) == rect(393, 736, 1162, 320), region_rect("agent_changes", 1366, 768) == rect(393, 424, 608, 320), region_rect("agent_changes", 1024, 640) == rect(277, 496, 518, 120), region_rect("revision_history_and_properties", 1920, 1080) == rect(1560, 56, 360, 500), region_rect("revision_history_and_properties", 1366, 768) == rect(1006, 56, 360, 500), region_rect("revision_history_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("agent_permissions_and_diagnostics", 1920, 1080) == rect(1560, 561, 360, 495), region_rect("agent_permissions_and_diagnostics", 1366, 768) == rect(1006, 561, 360, 183), region_rect("agent_permissions_and_diagnostics", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-770.2 — Golden

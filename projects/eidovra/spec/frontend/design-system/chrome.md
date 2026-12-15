@@ -558,23 +558,23 @@ evidence := concrete.
 #### AC-DS-028.1 — Exact pixels of a held tool strip button
 
 - **Criterion:** In the `pixel_edit` workspace at 1920 x 1080 and scale 1.0, dark theme, the Eraser button of the tool strip (slot 8, id 108,
-  rectangle `x = 8`, `y = 320`, 24 x 24 points, `ws.pixel_edit.tool_slot_y(1080, 8)`) is held by a pointer press at its centre that is not released.
-  In the window's capture: every pixel of the row `y = 320` for `x = 8..31` and of the column `x = 8` for `y = 320..343` is `#16181C`; every
-  pixel of the row `y = 343` for `x = 9..31` and of the column `x = 31` for `y = 321..342` is `#4B525D`; every pixel of the interior
-  `x = 9..30`, `y = 321..342` that is not covered by the button's content is `#343A43`; and the content pixels of the held capture equal the content
+  rectangle `x = 8`, `y = 384`, 32 x 32 points, `ws.pixel_edit.tool_slot_y(1080, 8)`) is held by a pointer press at its centre that is not released.
+  In the window's capture: every pixel of the row `y = 384` for `x = 8..39` and of the column `x = 8` for `y = 384..415` is `#16181C`; every
+  pixel of the row `y = 415` for `x = 9..39` and of the column `x = 39` for `y = 385..414` is `#4B525D`; every pixel of the interior
+  `x = 9..38`, `y = 385..414` that is not covered by the button's content is `#343A43`; and the content pixels of the held capture equal the content
   pixels of the rest capture moved by `(+1, +1)`. The same capture in the light theme has `#7A808B`, `#FFFFFF` and `#D6DBE3` in the same places.
-  After the release, the 24 x 24 region equals the rest (or hover) capture of the same button exactly. No pixel outside the button's rectangle
+  After the release, the 32 x 32 region equals the rest (or hover) capture of the same button exactly. No pixel outside the button's rectangle
   differs between the held and the rest capture.
 - **Verification:** golden-image
 - **Class:** exact
 
 ```test
 kind := golden_image.
-given := [fixture("pixel_edit workspace at 1920 x 1080, scale 1.0, dark theme"), fixture("tool strip slot 8 Eraser button, id 108, rectangle x = 8, y = 320, 24 x 24 points")].
-do := [pointer_press_and_hold(centre(rect(8, ws.pixel_edit.tool_slot_y(1080, 8), 24, 24))), capture_held, switch_theme(1), capture_held_light, release_pointer, capture_released].
+given := [fixture("pixel_edit workspace at 1920 x 1080, scale 1.0, dark theme"), fixture("tool strip slot 8 Eraser button, id 108, rectangle x = 8, y = 384, 32 x 32 points")].
+do := [pointer_press_and_hold(centre(rect(8, ws.pixel_edit.tool_slot_y(1080, 8), 32, 32))), capture_held, switch_theme(1), capture_held_light, release_pointer, capture_released].
 golden := rest_capture.
 tolerance := exact.
-expect := [pixels_row(320, 8, 31) == "#16181C", pixels_column(8, 320, 343) == "#16181C", pixels_row(343, 9, 31) == "#4B525D", pixels_column(31, 321, 342) == "#4B525D", interior_uncovered_pixels(9, 30, 321, 342) == "#343A43", held_content == shift(rest_content, 1, 1), light_pixels_row(320, 8, 31) == "#7A808B", light_pixels_column(8, 320, 343) == "#7A808B", light_pixels_row(343, 9, 31) == "#FFFFFF", light_pixels_column(31, 321, 342) == "#FFFFFF", light_interior_uncovered_pixels(9, 30, 321, 342) == "#D6DBE3", released_region_24x24 == rest_or_hover_region_24x24, pixels_outside_button_rect_differing_from_rest == 0].
+expect := [pixels_row(384, 8, 39) == "#16181C", pixels_column(8, 384, 415) == "#16181C", pixels_row(415, 9, 39) == "#4B525D", pixels_column(39, 385, 414) == "#4B525D", interior_uncovered_pixels(9, 38, 385, 414) == "#343A43", held_content == shift(rest_content, 1, 1), light_pixels_row(384, 8, 39) == "#7A808B", light_pixels_column(8, 384, 415) == "#7A808B", light_pixels_row(415, 9, 39) == "#FFFFFF", light_pixels_column(39, 385, 414) == "#FFFFFF", light_interior_uncovered_pixels(9, 38, 385, 414) == "#D6DBE3", released_region_32x32 == rest_or_hover_region_32x32, pixels_outside_button_rect_differing_from_rest == 0].
 ```
 
 #### AC-DS-028.2 — No shadow, every button kind

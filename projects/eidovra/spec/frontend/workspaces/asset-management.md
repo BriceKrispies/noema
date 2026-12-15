@@ -22,17 +22,17 @@ Shared panels and their opening sections (CL-W-26): `ui:panel.properties` opens 
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Asset browser | 40, 56, 380, 640 | 40, 56, 380, 563 | 64, 56, 200, 560 |
-| Catalog and external files | 40, 701, 380, 355 | 40, 624, 380, 120 | rail: 40, 56, 24, 560 |
-| DOC group | 425, 56, 1150, 695 | 425, 56, 596, 383 | 269, 56, 526, 435 |
-| Viewport | 425, 80, 1150, 671 | 425, 80, 596, 359 | 269, 80, 526, 411 |
-| Dependencies, jobs and log | 425, 756, 1150, 300 | 425, 444, 596, 300 | 269, 496, 526, 120 |
+| Asset browser | 48, 56, 380, 640 | 48, 56, 380, 563 | 72, 56, 200, 560 |
+| Catalog and external files | 48, 701, 380, 355 | 48, 624, 380, 120 | rail: 48, 56, 24, 560 |
+| DOC group | 433, 56, 1142, 695 | 433, 56, 588, 383 | 277, 56, 518, 435 |
+| Viewport | 433, 80, 1142, 671 | 433, 80, 588, 359 | 277, 80, 518, 411 |
+| Dependencies, jobs and log | 433, 756, 1142, 300 | 433, 444, 588, 300 | 277, 496, 518, 120 |
 | Properties and variations | 1580, 56, 340, 500 | 1026, 56, 340, 500 | 800, 56, 200, 560 |
 | Asset history and revision history | 1580, 561, 340, 495 | 1026, 561, 340, 183 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 380 − 340 = 1150`; DOC height `995 − 300 = 695`; left groups 640 and `995 − 640 = 355`; right groups 500 and `995 − 500 = 495`.
-- 1366×768: no collapse step. Centre width `1316 − 720 = 596`; DOC height `683 − 300 = 383`, so the viewport is 359 high, above the floor. The left first group is clamped: `min(640, 683 − 120) = 563`, the second is `683 − 563 = 120`; right groups 500 and `683 − 500 = 183`.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3: both docks are 200 wide and their second groups are 24-point rails (`RL = RR = 24`); centre `x = 245 + 24 = 269`, width `574 − 24 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. The viewport is 526 × 411, above 480×320.
+- 1920×1080: centre width `1862 − 380 − 340 = 1142`; DOC height `995 − 300 = 695`; left groups 640 and `995 − 640 = 355`; right groups 500 and `995 − 500 = 495`.
+- 1366×768: no collapse step. Centre width `1308 − 720 = 588`; DOC height `683 − 300 = 383`, so the viewport is 359 high, above the floor. The left first group is clamped: `min(640, 683 − 120) = 563`, the second is `683 − 563 = 120`; right groups 500 and `683 − 500 = 183`.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3: both docks are 200 wide and their second groups are 24-point rails (`RL = RR = 24`); centre `x = 253 + 24 = 277`, width `566 − 24 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. The viewport is 518 × 411, above 480×320.
 
 ## 3. Toolbar contents
 
@@ -145,7 +145,7 @@ Identical in structure. External-file observation: native observes through the h
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("asset_management")].
 do := [open_workspace("ws.asset_management")].
-expect := [region_rect("asset_browser", 1920, 1080) == rect(40, 56, 380, 640), region_rect("asset_browser", 1366, 768) == rect(40, 56, 380, 563), region_rect("asset_browser", 1024, 640) == rect(64, 56, 200, 560), region_rect("catalog_and_external", 1920, 1080) == rect(40, 701, 380, 355), region_rect("catalog_and_external", 1366, 768) == rect(40, 624, 380, 120), region_rect("catalog_and_external", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(425, 56, 1150, 695), region_rect("doc_group", 1366, 768) == rect(425, 56, 596, 383), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport", 1920, 1080) == rect(425, 80, 1150, 671), region_rect("viewport", 1366, 768) == rect(425, 80, 596, 359), region_rect("viewport", 1024, 640) == rect(269, 80, 526, 411), region_rect("dependencies_jobs_log", 1920, 1080) == rect(425, 756, 1150, 300), region_rect("dependencies_jobs_log", 1366, 768) == rect(425, 444, 596, 300), region_rect("dependencies_jobs_log", 1024, 640) == rect(269, 496, 526, 120), region_rect("properties_and_variations", 1920, 1080) == rect(1580, 56, 340, 500), region_rect("properties_and_variations", 1366, 768) == rect(1026, 56, 340, 500), region_rect("properties_and_variations", 1024, 640) == rect(800, 56, 200, 560), region_rect("history_and_revisions", 1920, 1080) == rect(1580, 561, 340, 495), region_rect("history_and_revisions", 1366, 768) == rect(1026, 561, 340, 183), region_rect("history_and_revisions", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("asset_browser", 1920, 1080) == rect(48, 56, 380, 640), region_rect("asset_browser", 1366, 768) == rect(48, 56, 380, 563), region_rect("asset_browser", 1024, 640) == rect(72, 56, 200, 560), region_rect("catalog_and_external", 1920, 1080) == rect(48, 701, 380, 355), region_rect("catalog_and_external", 1366, 768) == rect(48, 624, 380, 120), region_rect("catalog_and_external", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(433, 56, 1142, 695), region_rect("doc_group", 1366, 768) == rect(433, 56, 588, 383), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport", 1920, 1080) == rect(433, 80, 1142, 671), region_rect("viewport", 1366, 768) == rect(433, 80, 588, 359), region_rect("viewport", 1024, 640) == rect(277, 80, 518, 411), region_rect("dependencies_jobs_log", 1920, 1080) == rect(433, 756, 1142, 300), region_rect("dependencies_jobs_log", 1366, 768) == rect(433, 444, 588, 300), region_rect("dependencies_jobs_log", 1024, 640) == rect(277, 496, 518, 120), region_rect("properties_and_variations", 1920, 1080) == rect(1580, 56, 340, 500), region_rect("properties_and_variations", 1366, 768) == rect(1026, 56, 340, 500), region_rect("properties_and_variations", 1024, 640) == rect(800, 56, 200, 560), region_rect("history_and_revisions", 1920, 1080) == rect(1580, 561, 340, 495), region_rect("history_and_revisions", 1366, 768) == rect(1026, 561, 340, 183), region_rect("history_and_revisions", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-1478.2 — Golden and rails
@@ -279,7 +279,7 @@ expect := [pointer_events == 0, emitted_command_ids == ["cmd:project.batch_apply
 - **Priority:** must
 
 #### AC-UI-1117.1 — Floor
-- **Criterion:** At 1024×640, 1366×768 and 1920×1080 the viewport is at least 480×320 (526 × 411, 596 × 359 and 1150 × 671).
+- **Criterion:** At 1024×640, 1366×768 and 1920×1080 the viewport is at least 480×320 (518 × 411, 588 × 359 and 1142 × 671).
 - **Verification:** ui-interaction
 - **Class:** exact
 

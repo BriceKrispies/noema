@@ -9,33 +9,33 @@
 <rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
 <g fill="#2F343C" stroke="#3A404A"><rect x="84" y="30" width="140" height="20"/><rect x="250" y="30" width="200" height="20"/><rect x="1100" y="30" width="200" height="20"/></g>
 <g fill="#E6E8EB"><text x="92" y="44">Selection: vertices</text><text x="258" y="44">Gizmo: translate</text><text x="1110" y="44">Snap 0.05 m  Grid on</text></g>
-<!-- Tool strip 0 to 40, y 56 to 1056 -->
-<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
-<g fill="#2F343C"><rect x="8" y="64" width="24" height="24"/><rect x="8" y="96" width="24" height="24"/><rect x="8" y="128" width="24" height="24"/><rect x="8" y="160" width="24" height="24"/><rect x="8" y="192" width="24" height="24"/><rect x="8" y="224" width="24" height="24"/><rect x="8" y="256" width="24" height="24"/><rect x="8" y="296" width="24" height="24"/><rect x="8" y="328" width="24" height="24"/><rect x="8" y="360" width="24" height="24"/><rect x="8" y="392" width="24" height="24"/><rect x="8" y="424" width="24" height="24"/><rect x="8" y="456" width="24" height="24"/><rect x="8" y="488" width="24" height="24"/><rect x="8" y="520" width="24" height="24"/><rect x="8" y="552" width="24" height="24"/><rect x="8" y="584" width="24" height="24"/><rect x="8" y="616" width="24" height="24"/><rect x="8" y="648" width="24" height="24"/><rect x="8" y="688" width="24" height="24"/><rect x="8" y="720" width="24" height="24"/><rect x="8" y="752" width="24" height="24"/><rect x="8" y="784" width="24" height="24"/></g>
-<!-- Left group 40, 56, 280, 1000: Document hierarchy and Asset browser -->
-<rect x="40" y="56" width="280" height="1000" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="57" width="278" height="23" fill="#2A2E35"/>
-<rect x="41" y="57" width="150" height="22" fill="#22252A"/><rect x="41" y="77" width="150" height="2" fill="#3D8BD9"/>
-<text x="52" y="73" fill="#E6E8EB">Document hierarchy</text><text x="205" y="73" fill="#A3A9B3">Asset browser</text>
-<g fill="#A3A9B3"><text x="56" y="102">Body</text><text x="68" y="124">Torso mesh</text><text x="68" y="146">Head mesh</text><text x="68" y="168">Leg mesh</text></g>
-<!-- DOC group 325, 56, 1250, 775 -->
-<rect x="325" y="56" width="1250" height="775" fill="#16181C" stroke="#3A404A"/>
-<rect x="326" y="57" width="1248" height="23" fill="#2A2E35"/>
-<rect x="326" y="57" width="90" height="22" fill="#22252A"/><rect x="326" y="77" width="90" height="2" fill="#3D8BD9"/>
-<text x="338" y="73" fill="#E6E8EB">Viewport</text>
-<text x="1480" y="73" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">persp: inspect only</text>
+<!-- Tool strip 0 to 48, y 56 to 1056 -->
+<rect x="0" y="56" width="48" height="1000" fill="#16181C"/>
+<g fill="#2F343C"><rect x="8" y="64" width="32" height="32"/><rect x="8" y="104" width="32" height="32"/><rect x="8" y="144" width="32" height="32"/><rect x="8" y="184" width="32" height="32"/><rect x="8" y="224" width="32" height="32"/><rect x="8" y="264" width="32" height="32"/><rect x="8" y="304" width="32" height="32"/><rect x="8" y="344" width="32" height="32"/><rect x="8" y="384" width="32" height="32"/><rect x="8" y="424" width="32" height="32"/><rect x="8" y="464" width="32" height="32"/><rect x="8" y="504" width="32" height="32"/><rect x="8" y="544" width="32" height="32"/><rect x="8" y="584" width="32" height="32"/><rect x="8" y="624" width="32" height="32"/><rect x="8" y="664" width="32" height="32"/><rect x="8" y="704" width="32" height="32"/><rect x="8" y="744" width="32" height="32"/><rect x="8" y="784" width="32" height="32"/><rect x="8" y="864" width="32" height="32"/><rect x="8" y="864" width="32" height="32"/><rect x="8" y="944" width="32" height="32"/><rect x="8" y="944" width="32" height="32"/></g>
+<!-- Left group 48, 56, 280, 1000: Document hierarchy and Asset browser -->
+<rect x="48" y="56" width="280" height="1000" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="57" width="278" height="23" fill="#2A2E35"/>
+<rect x="49" y="57" width="150" height="22" fill="#22252A"/><rect x="49" y="77" width="150" height="2" fill="#3D8BD9"/>
+<text x="60" y="73" fill="#E6E8EB">Document hierarchy</text><text x="213" y="73" fill="#A3A9B3">Asset browser</text>
+<g fill="#A3A9B3"><text x="64" y="102">Body</text><text x="76" y="124">Torso mesh</text><text x="76" y="146">Head mesh</text><text x="76" y="168">Leg mesh</text></g>
+<!-- DOC group 333, 56, 1242, 775 -->
+<rect x="333" y="56" width="1242" height="775" fill="#16181C" stroke="#3A404A"/>
+<rect x="334" y="57" width="1240" height="23" fill="#2A2E35"/>
+<rect x="334" y="57" width="89.4" height="22" fill="#22252A"/><rect x="334" y="77" width="89.4" height="2" fill="#3D8BD9"/>
+<text x="345.9" y="73" fill="#E6E8EB">Viewport</text>
+<text x="1480.6" y="73" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">persp: inspect only</text>
 <!-- Wireframe mesh with selected vertices -->
-<g stroke="#A3A9B3" fill="none"><path d="M600 300 L760 260 L900 300 L860 440 L660 460 Z"/><path d="M600 300 L660 460 M760 260 L860 440 M900 300 L660 460"/></g>
-<g fill="#E0A23B"><rect x="756" y="256" width="8" height="8"/><rect x="896" y="296" width="8" height="8"/><rect x="856" y="436" width="8" height="8"/></g>
+<g stroke="#A3A9B3" fill="none"><path d="M 606.2 300 L 765.2 260 L 904.3 300 L 864.6 440 L 665.9 460 Z"/><path d="M 606.2 300 L 665.9 460 M 765.2 260 L 864.6 440 M 904.3 300 L 665.9 460"/></g>
+<g fill="#E0A23B"><rect x="761.2" y="256" width="7.9" height="8"/><rect x="900.3" y="296" width="7.9" height="8"/><rect x="860.6" y="436" width="7.9" height="8"/></g>
 <!-- Translate gizmo -->
-<g stroke="#3D8BD9" stroke-width="2"><path d="M1000 400 H1080"/><path d="M1000 400 V320"/></g>
-<rect x="1000" y="400" width="10" height="10" fill="#3D8BD9"/>
-<!-- Log group 325, 836, 1250, 220 -->
-<rect x="325" y="836" width="1250" height="220" fill="#22252A" stroke="#3A404A"/>
-<rect x="326" y="837" width="1248" height="23" fill="#2A2E35"/>
-<rect x="326" y="837" width="90" height="22" fill="#22252A"/><rect x="326" y="857" width="90" height="2" fill="#3D8BD9"/>
-<text x="338" y="853" fill="#E6E8EB">Log</text>
-<text x="338" y="884" fill="#F2766B">Warning: mesh has 2 non-manifold edges (Body)</text>
+<g stroke="#3D8BD9" stroke-width="2"><path d="M 1003.7 400 H 1083.2"/><path d="M 1003.7 400 V 320"/></g>
+<rect x="1003.7" y="400" width="9.9" height="10" fill="#3D8BD9"/>
+<!-- Log group 333, 836, 1242, 220 -->
+<rect x="333" y="836" width="1242" height="220" fill="#22252A" stroke="#3A404A"/>
+<rect x="334" y="837" width="1240" height="23" fill="#2A2E35"/>
+<rect x="334" y="837" width="89.4" height="22" fill="#22252A"/><rect x="334" y="857" width="89.4" height="2" fill="#3D8BD9"/>
+<text x="345.9" y="853" fill="#E6E8EB">Log</text>
+<text x="345.9" y="884" fill="#F2766B">Warning: mesh has 2 non-manifold edges (Body)</text>
 <!-- Right group 1580, 56, 340, 420: Transform and Properties -->
 <rect x="1580" y="56" width="340" height="420" fill="#22252A" stroke="#3A404A"/>
 <rect x="1581" y="57" width="338" height="23" fill="#2A2E35"/>
@@ -56,11 +56,11 @@
 <!-- Callouts -->
 <g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
 <circle cx="236" cy="44" r="10" fill="#E0A23B"/><text x="236" y="48">1</text>
-<circle cx="290" cy="140" r="10" fill="#E0A23B"/><text x="290" y="144">2</text>
+<circle cx="298" cy="140" r="10" fill="#E0A23B"/><text x="298" y="144">2</text>
 <circle cx="1400" cy="44" r="10" fill="#E0A23B"/><text x="1400" y="48">3</text>
-<circle cx="830" cy="330" r="10" fill="#E0A23B"/><text x="830" y="334">4</text>
-<circle cx="1030" cy="370" r="10" fill="#E0A23B"/><text x="1030" y="374">5</text>
-<circle cx="400" cy="848" r="10" fill="#E0A23B"/><text x="400" y="852">6</text>
+<circle cx="834.8" cy="330" r="10" fill="#E0A23B"/><text x="834.8" y="334">4</text>
+<circle cx="1033.5" cy="370" r="10" fill="#E0A23B"/><text x="1033.5" y="374">5</text>
+<circle cx="407.5" cy="848" r="10" fill="#E0A23B"/><text x="407.5" y="852">6</text>
 <circle cx="1640" cy="68" r="10" fill="#E0A23B"/><text x="1640" y="72">7</text>
 <circle cx="1700" cy="493" r="10" fill="#E0A23B"/><text x="1700" y="497">8</text>
 <circle cx="1880" cy="600" r="10" fill="#E0A23B"/><text x="1880" y="604">9</text>

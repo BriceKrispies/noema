@@ -1,0 +1,116 @@
+size 20 20            # zoom, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+pencil 12 12
+line 13 13 14 13
+line 13 14 15 14
+line 14 15 16 15
+line 15 16 17 16
+line 16 17 17 17
+swatch 2
+line 6 4 10 4
+pencil 5 5
+pencil 12 5
+pencil 4 6
+pencil 4 7
+pencil 13 7
+pencil 4 8
+pencil 13 8
+pencil 4 9
+pencil 13 9
+pencil 4 10
+pencil 13 10
+pencil 12 11
+pencil 5 12
+line 7 12 8 12
+pencil 11 12
+line 7 13 10 13
+swatch 4
+line 7 6 8 6
+line 7 7 8 7
+line 5 8 10 8
+line 5 9 10 9
+line 7 10 8 10
+line 7 11 8 11
+swatch 6
+line 6 3 10 3
+line 4 4 5 4
+line 11 4 12 4
+pencil 4 5
+pencil 11 5
+pencil 3 6
+line 12 6 13 6
+pencil 3 7
+pencil 12 7
+pencil 3 8
+pencil 12 8
+pencil 3 9
+pencil 12 9
+pencil 3 10
+pencil 12 10
+line 4 11 5 11
+pencil 11 11
+pencil 4 12
+pencil 6 12
+line 9 12 10 12
+line 13 12 14 12
+pencil 6 13
+pencil 12 13
+pencil 15 13
+pencil 12 14
+pencil 16 14
+pencil 13 15
+pencil 17 15
+pencil 14 16
+pencil 15 17
+swatch 1
+line 6 2 10 2
+line 4 3 5 3
+line 11 3 12 3
+pencil 3 4
+pencil 13 4
+pencil 3 5
+line 6 5 10 5
+pencil 13 5
+pencil 2 6
+line 5 6 6 6
+pencil 9 6
+pencil 11 6
+pencil 14 6
+pencil 2 7
+line 5 7 6 7
+line 9 7 11 7
+pencil 14 7
+pencil 2 8
+pencil 11 8
+pencil 14 8
+pencil 2 9
+pencil 11 9
+pencil 14 9
+pencil 2 10
+line 5 10 6 10
+line 9 10 11 10
+pencil 14 10
+pencil 3 11
+pencil 6 11
+line 9 11 10 11
+line 13 11 14 11
+pencil 3 12
+pencil 15 12
+line 4 13 5 13
+pencil 11 13
+pencil 16 13
+line 6 14 11 14
+pencil 17 14
+pencil 12 15
+pencil 18 15
+pencil 13 16
+pencil 18 16
+pencil 14 17
+pencil 18 17
+line 15 18 17 18

@@ -32,7 +32,7 @@ From top to bottom and left to right, the workspace is a grid of fixed and flexi
 - The dock root occupies the remaining area: `window_w × (window_h − ShellMetrics::menu_bar_h − context_bar_h − status_bar_h)` minus the tool strip width.
 
 **The regions as definitions (WG-6729).** At the reference metric set (`types-constants.md` section 9.1a) the menu bar is the rectangle `(0, 0, W, 24)`, the tool-options bar `(0, 24, W, 32)`, the tool strip
-`(0, 56, 40, H - 80)`, the status bar `(0, H - 24, W, 24)` and the dock root the work area `(40, 56, W - 40, H - 80)`. The four bars are *bands* and the groups of the dock root are *frames* of the spacing system
+`(0, 56, 48, H - 80)`, the status bar `(0, H - 24, W, 24)` and the dock root the work area `(48, 56, W - 48, H - 80)`. The four bars are *bands* and the groups of the dock root are *frames* of the spacing system
 (`design-system/tokens.md` section 4.1, ADR-1647, WG-6997): bands meet edge to edge along their own edge lines; no frame touches a band or the window's edge, the
 gutter `ds.gutter` (4) lies between them (`docking-layout.md` section 5.5 step 5), and two frames face each other across `SPLITTER_W`; the content of every band
 starts and ends on the window's content line `ds.content_inset` (8); a band's separators and edges are derived from its own rectangle, so nothing it draws reaches a
@@ -136,7 +136,7 @@ platform global menu is used, and no alternative chrome (custom decorations or a
 
 ## 7. Tool strip
 
-- Width `TOOL_STRIP_W = 40`; buttons 32 × 32 points with 4 points between buttons; one button per tool of `qry:tool.list` (PXL), in the
+- Width `TOOL_STRIP_W = 48`; buttons 32 x 32 points on the band content line (`x = 8`) with 8 points between buttons, so one 40-point tool cell per tool (ADR-1650; the buttons were 24 x 24 at a 32-point pitch in a 40-point strip); each draws its 20 x 20 icon (`design-system/icons.md` section 7.5); when the 24 buttons do not fit the strip's height they shrink in height only (`ws.pixel_edit.tool_h`); one button per tool of `qry:tool.list` (PXL), in the
   order the tool list returns. Activating a button issues `cmd:tool.select`.
 - Tool keys are the ADR-0497 keys owned by PXL; the button tooltip shows the chord.
 - The strip scrolls vertically when the tool list is longer than the height; it never wraps.

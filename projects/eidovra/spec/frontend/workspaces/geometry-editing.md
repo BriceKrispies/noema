@@ -14,20 +14,20 @@ Primary panel: `ui:panel.viewport`. The surface inspector (surface attribute and
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(geometry_editing)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(geometry_editing)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Document hierarchy and asset browser | 40, 56, 280, 1000 | 40, 56, 280, 688 | 40, 56, 200, 560 |
-| DOC group | 325, 56, 1250, 775 | 325, 56, 696, 463 | 245, 56, 550, 435 |
-| Viewport | 325, 80, 1250, 751 | 325, 80, 696, 439 | 245, 80, 550, 411 |
-| Diagnostics and log | 325, 836, 1250, 220 | 325, 524, 696, 220 | 245, 496, 550, 120 |
+| Document hierarchy and asset browser | 48, 56, 280, 1000 | 48, 56, 280, 688 | 48, 56, 200, 560 |
+| DOC group | 333, 56, 1242, 775 | 333, 56, 688, 463 | 253, 56, 542, 435 |
+| Viewport | 333, 80, 1242, 751 | 333, 80, 688, 439 | 253, 80, 542, 411 |
+| Diagnostics and log | 333, 836, 1242, 220 | 333, 524, 688, 220 | 253, 496, 542, 120 |
 | Transform inspector and properties | 1580, 56, 340, 420 | 1026, 56, 340, 420 | 800, 56, 200, 560 |
 | Geometry and surface inspectors | 1580, 481, 340, 575 | 1026, 481, 340, 263 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 280 − 340 = 1250`; DOC height `995 − 220 = 775`; right groups 420 and `995 − 420 = 575`.
-- 1366×768: no collapse step. Centre width `1316 − 620 = 696`; DOC height `683 − 220 = 463`; the right groups are 420 and `683 − 420 = 263`, so no clamp applies.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `984 − 200 − 5 − 5 − 200 − 24 = 550`; DOC height `560 − 120 − 5 = 435`. Splitters: x 240 to 245, x 795 to 800, y 491 to 496. The viewport is 550 × 411, above the floor.
+- 1920×1080: centre width `1862 − 280 − 340 = 1242`; DOC height `995 − 220 = 775`; right groups 420 and `995 − 420 = 575`.
+- 1366×768: no collapse step. Centre width `1308 − 620 = 688`; DOC height `683 − 220 = 463`; the right groups are 420 and `683 − 420 = 263`, so no clamp applies.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `976 − 200 − 5 − 5 − 200 − 24 = 542`; DOC height `560 − 120 − 5 = 435`. Splitters: x 248 to 253, x 795 to 800, y 491 to 496. The viewport is 542 × 411, above the floor.
 
 ## 3. Toolbar contents
 

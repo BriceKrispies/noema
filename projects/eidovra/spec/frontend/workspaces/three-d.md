@@ -12,21 +12,21 @@ The default tree is `preset(three_d)`; this document does not restate it. Its gr
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(three_d)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(three_d)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Scene, assets, model import | 40, 56, 300, 460 | 40, 56, 300, 460 | 64, 56, 200, 560 |
-| Materials and modifiers | 40, 521, 300, 535 | 40, 521, 300, 223 | rail: 40, 56, 24, 560 |
-| DOC group | 345, 56, 1230, 695 | 345, 56, 676, 383 | 269, 56, 526, 435 |
-| Viewport | 345, 80, 1230, 671 | 345, 80, 676, 359 | 269, 80, 526, 411 |
-| Directional sprites, timeline, log | 345, 756, 1230, 300 | 345, 444, 676, 300 | 269, 496, 526, 120 |
+| Scene, assets, model import | 48, 56, 300, 460 | 48, 56, 300, 460 | 72, 56, 200, 560 |
+| Materials and modifiers | 48, 521, 300, 535 | 48, 521, 300, 223 | rail: 48, 56, 24, 560 |
+| DOC group | 353, 56, 1222, 695 | 353, 56, 668, 383 | 277, 56, 518, 435 |
+| Viewport | 353, 80, 1222, 671 | 353, 80, 668, 359 | 277, 80, 518, 411 |
+| Directional sprites, timeline, log | 353, 756, 1222, 300 | 353, 444, 668, 300 | 277, 496, 518, 120 |
 | Properties, transform, camera presets | 1580, 56, 340, 480 | 1026, 56, 340, 480 | 800, 56, 200, 560 |
 | Render bindings, lights, preview | 1580, 541, 340, 515 | 1026, 541, 340, 203 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 300 − 340 = 1230`; DOC height `995 − 300 = 695`, so the viewport is 671 high; left groups 460 and `995 − 460 = 535`; right groups 480 and `995 − 480 = 515`. Splitter rows: y 516 to 521 on the left, y 536 to 541 on the right, y 751 to 756 in the centre.
-- 1366×768: no collapse step. Centre width `1316 − 640 = 676`; DOC height `683 − 300 = 383`, so the viewport is 359 high, above the 320-point floor; left groups 460 and `683 − 460 = 223`; right groups 480 and `683 − 480 = 203`. No clamp applies (`clamp(480, 120, 563) = 480`, `docking.md` section 5.2).
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters: x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the floor. The rails open their group as an overlay.
+- 1920×1080: centre width `1862 − 300 − 340 = 1222`; DOC height `995 − 300 = 695`, so the viewport is 671 high; left groups 460 and `995 − 460 = 535`; right groups 480 and `995 − 480 = 515`. Splitter rows: y 516 to 521 on the left, y 536 to 541 on the right, y 751 to 756 in the centre.
+- 1366×768: no collapse step. Centre width `1308 − 640 = 668`; DOC height `683 − 300 = 383`, so the viewport is 359 high, above the 320-point floor; left groups 460 and `683 − 460 = 223`; right groups 480 and `683 − 480 = 203`. No clamp applies (`clamp(480, 120, 563) = 480`, `docking.md` section 5.2).
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters: x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the floor. The rails open their group as an overlay.
 
 ### Panels used
 
@@ -135,7 +135,7 @@ The free view uses the GPU renderer; the pixel view shows the canonical CPU rend
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("three_d")].
 do := [open_workspace("ws.three_d")].
-expect := [region_rect("doc_group", 1920, 1080) == rect(345, 56, 1230, 695), region_rect("doc_group", 1366, 768) == rect(345, 56, 676, 383), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport", 1920, 1080) == rect(345, 80, 1230, 671), region_rect("viewport", 1366, 768) == rect(345, 80, 676, 359), region_rect("viewport", 1024, 640) == rect(269, 80, 526, 411), region_rect("directional_sprites_group", 1920, 1080) == rect(345, 756, 1230, 300), region_rect("directional_sprites_group", 1366, 768) == rect(345, 444, 676, 300), region_rect("directional_sprites_group", 1024, 640) == rect(269, 496, 526, 120), region_rect("camera_group", 1920, 1080) == rect(1580, 56, 340, 480), region_rect("camera_group", 1366, 768) == rect(1026, 56, 340, 480), region_rect("camera_group", 1024, 640) == rect(800, 56, 200, 560), region_rect("render_group", 1920, 1080) == rect(1580, 541, 340, 515), region_rect("render_group", 1366, 768) == rect(1026, 541, 340, 203), region_rect("scene_group", 1920, 1080) == rect(40, 56, 300, 460), region_rect("materials_group", 1920, 1080) == rect(40, 521, 300, 535), region_rect("materials_group", 1366, 768) == rect(40, 521, 300, 223), region_rect("materials_group", 1024, 640) == rect(40, 56, 24, 560)].
+expect := [region_rect("doc_group", 1920, 1080) == rect(353, 56, 1222, 695), region_rect("doc_group", 1366, 768) == rect(353, 56, 668, 383), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport", 1920, 1080) == rect(353, 80, 1222, 671), region_rect("viewport", 1366, 768) == rect(353, 80, 668, 359), region_rect("viewport", 1024, 640) == rect(277, 80, 518, 411), region_rect("directional_sprites_group", 1920, 1080) == rect(353, 756, 1222, 300), region_rect("directional_sprites_group", 1366, 768) == rect(353, 444, 668, 300), region_rect("directional_sprites_group", 1024, 640) == rect(277, 496, 518, 120), region_rect("camera_group", 1920, 1080) == rect(1580, 56, 340, 480), region_rect("camera_group", 1366, 768) == rect(1026, 56, 340, 480), region_rect("camera_group", 1024, 640) == rect(800, 56, 200, 560), region_rect("render_group", 1920, 1080) == rect(1580, 541, 340, 515), region_rect("render_group", 1366, 768) == rect(1026, 541, 340, 203), region_rect("scene_group", 1920, 1080) == rect(48, 56, 300, 460), region_rect("materials_group", 1920, 1080) == rect(48, 521, 300, 535), region_rect("materials_group", 1366, 768) == rect(48, 521, 300, 223), region_rect("materials_group", 1024, 640) == rect(48, 56, 24, 560)].
 ```
 
 ### REQ-UI-971 — Perspective is a camera choice, not a view mode

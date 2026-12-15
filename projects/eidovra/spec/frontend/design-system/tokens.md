@@ -344,7 +344,7 @@ a panel body (the `Clip` inside a frame's border, below its tab strip), a tab st
 | Band or window edge to frame | `ds.gutter` = `xs` | 4 | No frame touches a band or the window's edge: the gutter, in `app_background`, lies between them on every side. |
 | Frame to frame | `SPLITTER_W` | 5 | Two frames face each other across the splitter, the declared drag target of ADR-0992; it is the one gap that is not a spacing token, because it is a hit rectangle. |
 | A frame and its cell | `ds.gutter` | 4 | The layout of `docking-layout.md` section 5.5 allocates *cells*; a frame is its cell less `ds.gutter` on every side that faces a band or the window's edge (step 5), so every rectangle table of `frontend/workspaces/` stays a table of cells. |
-| Band content line | `ds.content_inset` = `m` | 8 | The first control or text of a band starts 8 points from the window's left edge and the last ends 8 points from its right edge; the tool strip's buttons stand on the same line (`x = (TOOL_STRIP_W - 24) / 2 = 8`). The menu bar's titles are boxes in their own row (`ds.menu_title_gap` from the edge, each padded by 8, `chrome.md` section 4.1), so the menu bar's first label is at 12, the one band whose content line is set by its title row. |
+| Band content line | `ds.content_inset` = `m` | 8 | The first control or text of a band starts 8 points from the window's left edge and the last ends 8 points from its right edge; the tool strip's buttons stand on the same line (`x = (TOOL_STRIP_W - 32) / 2 = 8`). The menu bar's titles are boxes in their own row (`ds.menu_title_gap` from the edge, each padded by 8, `chrome.md` section 4.1), so the menu bar's first label is at 12, the one band whose content line is set by its title row. |
 | Band content, across | `ds.bar_pad_y` = `xs` | 4 | A 24-point control in the 32-point tool-options bar is 4 points from its top and bottom; menu titles and status segments are the bar's full height. |
 | Groups in a band | `ds.group_gap` = 2 `m` | 16 | Two groups of controls in a band are 16 points apart, with the separator rule (`view.bar_rule`) at the centre of the gap. |
 | Label to its control | `ds.label_gap` = `xs` | 4 | A label is 4 points from the control it names. |
@@ -530,9 +530,9 @@ floor is the one dock-layout minimum that has a DS field: `ShellLimits::VIEWPORT
 Standard context bar, status bar and tab strip: `REF_MENU_BAR_H` 24 (`Metrics::menu_bar_h` at Compact),
 `REF_CONTEXT_BAR_H` 32 (`Metrics::toolbar_h` at Standard), `REF_STATUS_BAR_H` 24 (`Metrics::status_bar_h` at
 Standard) and `REF_TAB_STRIP_H` 24 (`Metrics::tab_strip_h` at both densities). The work area of a window of
-`W x H` points under this set is `(W - 40, H - 80)`, where 40 is the tool strip width `TOOL_STRIP_W` of
+`W x H` points under this set is `(W - 48, H - 80)`, where 48 is the tool strip width `TOOL_STRIP_W` of
 `application-shell/types.md` section 9.1a. The three reference windows 1920 x 1080, 1366 x 768 and 1024 x 640
-give the work areas 1880 x 1000, 1326 x 688 and 984 x 560. The golden images, the preset rectangle tests
+give the work areas 1872 x 1000, 1318 x 688 and 976 x 560. The golden images, the preset rectangle tests
 (AC-UI-050.4) and every rectangle table use this set. The running shell reads the `ThemeTokens` values of the
 active density through `ShellMetrics`; at other densities the bars differ from the reference by at most 2, 4 and
 2 points, as `application-shell/types.md` section 9.1a states. The reference values are the ones the table above

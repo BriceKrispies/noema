@@ -1,0 +1,110 @@
+size 20 20            # move, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 2
+line 9 3 10 3
+line 8 4 11 4
+pencil 10 5
+pencil 10 6
+pencil 10 7
+pencil 4 8
+pencil 10 8
+line 3 9 4 9
+line 9 9 10 9
+line 15 9 16 9
+line 3 10 17 10
+pencil 4 11
+pencil 10 11
+pencil 16 11
+pencil 10 12
+pencil 10 13
+pencil 10 14
+line 9 15 10 15
+line 9 16 11 16
+pencil 10 17
+swatch 6
+line 9 2 10 2
+pencil 8 3
+pencil 11 3
+pencil 7 4
+pencil 12 4
+pencil 9 5
+pencil 9 6
+pencil 4 7
+pencil 9 7
+pencil 15 7
+pencil 3 8
+pencil 9 8
+line 15 8 16 8
+pencil 2 9
+line 5 9 8 9
+line 11 9 14 9
+pencil 17 9
+pencil 2 10
+pencil 3 11
+pencil 9 11
+pencil 15 11
+pencil 4 12
+pencil 9 12
+pencil 15 12
+pencil 9 13
+pencil 9 14
+line 7 15 8 15
+line 11 15 12 15
+pencil 8 16
+pencil 9 17
+swatch 1
+line 9 1 10 1
+pencil 8 2
+pencil 11 2
+pencil 7 3
+pencil 12 3
+pencil 6 4
+pencil 13 4
+line 7 5 8 5
+line 11 5 12 5
+pencil 4 6
+pencil 8 6
+pencil 11 6
+pencil 15 6
+pencil 3 7
+pencil 5 7
+pencil 8 7
+pencil 11 7
+pencil 14 7
+pencil 16 7
+pencil 2 8
+line 5 8 8 8
+line 11 8 14 8
+pencil 17 8
+pencil 1 9
+pencil 18 9
+pencil 1 10
+pencil 18 10
+pencil 2 11
+line 5 11 8 11
+line 11 11 14 11
+pencil 17 11
+pencil 3 12
+pencil 5 12
+pencil 8 12
+pencil 11 12
+pencil 14 12
+pencil 16 12
+pencil 4 13
+pencil 8 13
+pencil 11 13
+pencil 15 13
+line 7 14 8 14
+line 11 14 12 14
+pencil 6 15
+pencil 13 15
+pencil 7 16
+pencil 12 16
+pencil 8 17
+pencil 11 17
+line 9 18 10 18

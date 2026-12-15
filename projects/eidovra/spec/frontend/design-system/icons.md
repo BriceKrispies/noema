@@ -2,13 +2,14 @@
 
 ## 1. Grid, stroke and rasterisation rules
 
-- Two grids: **16 px** (default: toolbars, menus, tool buttons, layer and frame rows, dialog status
-  glyphs) and **12 px** (inline indicators: disclosure arrows, close glyph, menu check, submenu
-  arrow, radio dot, and the `_12` status glyphs).
+- Three grids: **16 px** (default: toolbars, menus, layer and frame rows, dialog status
+  glyphs), **12 px** (inline indicators: disclosure arrows, close glyph, menu check, submenu
+  arrow, radio dot, and the `_12` status glyphs) and **20 px** (the tool strip's buttons only,
+  section 1.2, ADR-1650).
 - Every icon is authored on its grid in integer pixel coordinates. Pixel `(x, y)` covers
   `[x, x+1) x [y, y+1)` inside the icon cell, origin top-left (contracts.md section 7.2).
-- Live area: pixels with `1 <= x < 15` and `1 <= y < 15` for 16 px, and `1 <= x < 11` and
-  `1 <= y < 11` for 12 px. Nothing is drawn outside the live area.
+- Live area: pixels with `1 <= x < 15` and `1 <= y < 15` for 16 px, `1 <= x < 11` and
+  `1 <= y < 11` for 12 px, and `1 <= x < 19` and `1 <= y < 19` for 20 px. Nothing is drawn outside the live area.
 - Stroke width is exactly 1 px. Filled shapes are solid pixels. No anti-aliasing: each pixel is
   fully on or fully off (INV-DS-004).
 - Corners of boxes are square.
@@ -32,8 +33,20 @@ pixel is chosen by hand. Coordinates are integers. `P` is a pixel set.
 | Ellipse outline | `E(x0, y0, x1, y1)` | With `W = x1-x0+1`, `H = y1-y0+1`, `U = 2x - x0 - x1`, `V = 2y - y0 - y1`: the filled set `Q = { (x, y) : U^2 H^2 + V^2 W^2 <= W^2 H^2 }`; the outline is the pixels of `Q` with a 4-neighbour outside `Q`. |
 | Filled ellipse | `FE(x0, y0, x1, y1)` | The filled set `Q` of `E(x0, y0, x1, y1)` (same `W`, `H`, `U`, `V` and inequality), without the outline step. |
 | Filled polygon | `FP(v0, v1, ..., vn)` | Pixel `(x, y)` is set iff its centre `(x + 1/2, y + 1/2)` lies inside or on the closed polygon through the vertices (non-zero winding). |
+| Drawn glyph mask | `GM(name)` | The 20 x 20 rows named `tool20` in the inventory are not built from the primitives above: the pixel set is `{ (x, y) : cell (x, y) of ds.glyph20.<name> is not 0 }` (section 7.5), the drawing of `tools/eidovra-icon/icons-colour-20/<name>.script`. |
 
 All four outline-based primitives are exact integer tests, so the masks are reproducible bit for bit.
+
+### 1.2 The 20 px grid of the tool strip (ADR-1650)
+
+The tool strip's icons are 25 percent larger than the 16 px set (owner decision of 2026-12-15, WG-7058): each is its own drawing on a 20 x 20 grid, redrawn pixel by pixel through
+Eidovra's own interface, never the 16 px drawing scaled (no resampling and no pixel doubling: AC-DS-016.5). Every other icon of the application keeps its 16 px or 12 px grid.
+
+- Grid: 20 x 20 cells, one point per cell, so the strip draws it at 20 x 20 points (section 3.1). Live area `1 <= x < 19`, `1 <= y < 19` (the outer ring is transparent).
+- Stroke: the outline is exactly 1 px wide, square corners, no anti-aliasing, as on the 16 px grid; the workshop colour rules of `tools/eidovra-icon/style.md` (one outline slot around the object, light from the top left, flat fills, the six palette slots of
+  section 7.1) apply unchanged. Nothing in a 20 px icon is a 2 px line except a solid fill or a highlight pair that the object itself has.
+- Art box: the glyph's bounding box is at most 16 x 16 cells and its centre lies within 0.5 cell of (9.5, 9.5), so the 20 px icon keeps the 2 to 3 cell margin the 16 px icon has inside its button (a move arrow cross, a tile grid or a hand may span 1..18).
+- Atlas cell: 20 x 20 texels (section 4). Rows: the 24 named `tool20` in the inventory rows of section 5, one per tool of the strip; their mask is the set of the non-zero cells of the colour glyph `ds.glyph20.<serial name>` of section 7.5.
 
 ## 2. Types
 
@@ -49,7 +62,7 @@ pub struct IconId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum IconSize { Px12, Px16 }
+pub enum IconSize { Px12, Px16, Px20 }
 ```
 
 `IconId` values are the constant table of section 5. An icon key that is not in the table is a
@@ -63,7 +76,7 @@ glyph, and no panic occurs.
 ```rust
 pub struct IconRasterRef {
     pub atlas_rect_px: [u16; 4],   // x, y, w, h of the 1x mask in atlas texels
-    pub mask_px: u8,               // 12 or 16, the mask grid size
+    pub mask_px: u8,               // 12, 16 or 20, the mask grid size
     pub k: u8,                     // device pixels per mask pixel, section 3.1
 }
 ```
@@ -83,7 +96,8 @@ never resampled. The icon's device origin is the slot origin in device pixels ro
 (round half to even). The icon is `mask_px * k` device pixels square.
 
 The on-screen size in points is `mask_px * k / s`. For a 16 px icon this is 16.0 pt at `s` = 1.0,
-2.0, 3.0 and 4.0, 12.8 pt at 1.25 and 21.3 pt at 1.5. This is the stated size rule (ADR-0959);
+2.0, 3.0 and 4.0, 12.8 pt at 1.25 and 21.3 pt at 1.5; for a 20 px icon it is 20.0 pt at `s` = 1.0,
+2.0, 3.0 and 4.0, 16.0 pt at 1.25 and 26.7 pt at 1.5. This is the stated size rule (ADR-0959);
 AC-DS-016.3 measures it.
 
 ### 3.2 UI scale
@@ -94,7 +108,7 @@ The icon is centred in its slot, and the slot scales.
 ## 4. Atlas
 
 - One atlas texture for all icons, RGBA8 with alpha only used.
-- Cells: 16 x 16 texels for each `Px16` mask and 12 x 12 texels for each `Px12` mask. Cells are
+- Cells: 20 x 20 texels for each `Px20` mask, 16 x 16 texels for each `Px16` mask and 12 x 12 texels for each `Px12` mask. Cells are
   packed row by row in table order with no padding.
 - The atlas holds 1x masks only. It is generated by a pure function of the table in section 5 and
   the rules of section 1.1. Generation runs at build time, so the atlas is static data and has no
@@ -107,6 +121,8 @@ Each row defines one `ui:icon` identifier. Geometry is a primitive list (section
 coordinates. Mask grid: 16 or 12 pixels as in the Size column. The tool rows of this table map to the 29
 serial names of `ToolId` (`editor/pixel/tools/stroke-model.md` section 2); the key after `tool.` is not
 always the serial name, and the Maps-to column is the authority for the mapping (AC-DS-017.3).
+
+**The tool strip's 20 px rows (ADR-1650).** The 24 rows `tool20.<serial name>` after the 16 px tool rows are the icons of the tool strip's 24 buttons, one per slot of `workspaces/pixel-edit.md` section 3 in strip order, on the 20 px grid of section 1.2. Each is a 20 x 20 cell of the atlas whose mask is the drawn glyph mask `GM(<serial name>)` of section 1.1 (the colour glyph `ds.glyph20.<serial name>` of section 7.5, which the strip draws in its palette); the rows of 16 px above stay the icons of every other place (the tool-options bar's preset chip, menus, panels). The tools with no strip slot (`curve`, `filled_rectangle`, `filled_ellipse`, `contour`, `polygon`) have a 16 px row only.
 
 **Reserved slots (ADR-1181, ADR-1552).** The two rows `ui:icon.tool.brush` and `ui:icon.tool.select_by_color` are reserved in the same way as the three rows that follow. The three rows `ui:icon.tool.select_ellipse`, `ui:icon.tool.select_polygon` and `ui:icon.tool.text` are slots for tools added after the first drawing of the icons. Each is a 16 px row in table order of the atlas (section 4), so each takes one 16 x 16 cell, and each row's mask is that of `ui:icon.missing` (the square with a centre point) until its artwork is drawn through `tools/eidovra-icon/draw_icon.py` as `icons/<serial name>.script`, when the Geometry cell is replaced by the primitive list of the drawn mask. No other change follows: the key, the size and the Maps-to cell stay. A reserved row still satisfies AC-DS-017.1 (the key resolves) and AC-DS-017.3 (one row per ToolId variant).
 
@@ -141,6 +157,30 @@ always the serial name, and the Maps-to column is the authority for the mapping 
 | `ui:icon.tool.text` | 16 | reserved slot: the geometry of `ui:icon.missing` until the artwork `tools/eidovra-icon/icons/text.script` is drawn (ADR-1181) | ToolId `text` |
 | `ui:icon.tool.brush` | 16 | reserved slot: the geometry of `ui:icon.missing` (ADR-1552); the strip draws the colour glyph `ds.glyph.brush` of section 7.2 | ToolId `brush` |
 | `ui:icon.tool.select_by_color` | 16 | reserved slot: the geometry of `ui:icon.missing` (ADR-1552); the strip draws the colour glyph `ds.glyph.select_by_color` of section 7.2 | ToolId `select_by_color` |
+| `ui:icon.tool20.move` | 20 | `GM(move)` | ToolId `move` |
+| `ui:icon.tool20.rectangular_marquee` | 20 | `GM(rectangular_marquee)` | ToolId `rectangular_marquee` |
+| `ui:icon.tool20.elliptical_marquee` | 20 | `GM(elliptical_marquee)` | ToolId `elliptical_marquee` |
+| `ui:icon.tool20.lasso` | 20 | `GM(lasso)` | ToolId `lasso` |
+| `ui:icon.tool20.polygonal_lasso` | 20 | `GM(polygonal_lasso)` | ToolId `polygonal_lasso` |
+| `ui:icon.tool20.magic_wand` | 20 | `GM(magic_wand)` | ToolId `magic_wand` |
+| `ui:icon.tool20.select_by_color` | 20 | `GM(select_by_color)` | ToolId `select_by_color` |
+| `ui:icon.tool20.pencil` | 20 | `GM(pencil)` | ToolId `pencil` |
+| `ui:icon.tool20.eraser` | 20 | `GM(eraser)` | ToolId `eraser` |
+| `ui:icon.tool20.brush` | 20 | `GM(brush)` | ToolId `brush` |
+| `ui:icon.tool20.spray` | 20 | `GM(spray)` | ToolId `spray` |
+| `ui:icon.tool20.paint_bucket` | 20 | `GM(paint_bucket)` | ToolId `paint_bucket` |
+| `ui:icon.tool20.gradient` | 20 | `GM(gradient)` | ToolId `gradient` |
+| `ui:icon.tool20.line` | 20 | `GM(line)` | ToolId `line` |
+| `ui:icon.tool20.rectangle` | 20 | `GM(rectangle)` | ToolId `rectangle` |
+| `ui:icon.tool20.ellipse` | 20 | `GM(ellipse)` | ToolId `ellipse` |
+| `ui:icon.tool20.blur` | 20 | `GM(blur)` | ToolId `blur` |
+| `ui:icon.tool20.jumble` | 20 | `GM(jumble)` | ToolId `jumble` |
+| `ui:icon.tool20.eyedropper` | 20 | `GM(eyedropper)` | ToolId `eyedropper` |
+| `ui:icon.tool20.slice` | 20 | `GM(slice)` | ToolId `slice` |
+| `ui:icon.tool20.tile_draw` | 20 | `GM(tile_draw)` | ToolId `tile_draw` |
+| `ui:icon.tool20.hand` | 20 | `GM(hand)` | ToolId `hand` |
+| `ui:icon.tool20.zoom` | 20 | `GM(zoom)` | ToolId `zoom` |
+| `ui:icon.tool20.text` | 20 | `GM(text)` | ToolId `text` |
 | `ui:icon.cmd.file_new` | 16 | `R(3,1,12,14)`; fold `L(9,1,9,4) L(9,4,12,4)` | `document.create` |
 | `ui:icon.cmd.file_open` | 16 | `A*(2,4, 6,4, 7,6, 13,6, 13,13, 2,13)` | `project.open` |
 | `ui:icon.cmd.file_save` | 16 | `R(2,2,13,13)`; `R(5,2,10,6)`; `F(5,10,10,13)` | `project.save` |
@@ -742,6 +782,100 @@ ds.tab_mask.marquee := "..................................###..##..###....#.....
 
 <!-- tab-masks:end -->
 
+### 7.5 Tool-strip glyphs at 20 px (WG-7058, ADR-1650)
+
+The tool strip's 24 buttons draw 20 x 20 colour glyphs, one per slot of `workspaces/pixel-edit.md` section 3 (`ws.pixel_edit.slot_glyph20`): the glyph `ds.glyph20.<serial name>` is a 20 x 20 grid of the
+slot indices of section 7.1, written as a string of 400 characters in row-major order from the top left (`.` is cell 0, a digit is that slot); `ds.glyph.of20` turns the string into the `std.ui.Glyph` of 20 x 20 cells, which the strip's `FaceButton` draws
+at one cell per point (a 20 x 20 point icon in a 32 point wide button; the button is 32 high when the strip fits, `ws.pixel_edit.tool_h`). The 16 x 16 glyphs of section 7.2 stay for every other place. The 20 px glyphs are new drawings on the 20 px grid of section 1.2, not the
+16 px drawings scaled (AC-DS-016.5).
+
+- **Where they come from.** Each is drawn through Eidovra's own interface by `tools/eidovra-icon/draw_icon.py` from the script `tools/eidovra-icon/icons-colour-20/<serial name>.script` (first line `size 20 20`), in the six slot colours of section 7.2 and the style sheet `tools/eidovra-icon/style.md`,
+  one blind-critic round over the set (ADR-1650). `tools/eidovra-icon/glyph_table.py write --drawn20 DIR` reads the drawn `icon.png` of each tool (20 x 20, one of the six workshop colours or alpha 0) and writes the block below; `glyph_table.py check` fails when the block is not the drawings' block,
+  names a placeholder, has a glyph that is not 400 cells, or draws in the outer ring of the grid.
+- **Theme and state.** As section 7.2: a glyph holds no colour; the host draws it with the palette of the theme in the state of the button.
+
+<!-- glyph20-table:begin (generated by tools/eidovra-icon/glyph_table.py; do not edit) -->
+
+```noema ds.tool_glyphs20
+def ds.glyph.of20 :: str -> ui.glyph.
+ds.glyph.of20(S) := Glyph(20, 20, array.tabulate(400, I, ds.glyph.cell(S, I))).
+
+def ds.glyph20.move :: str.
+ds.glyph20.move := ".............................11.................1661...............162261.............16222261.............116211...........1...1621...1.......161..1621..161.....1621111621111661...162266662266662261..162222222222222221...1621111621111621.....161..1621..161.......1...1621...1...........116211.............16622661.............162221...............1621.................11.............................".
+
+def ds.glyph20.rectangular_marquee :: str.
+ds.glyph20.rectangular_marquee := "...............................................................1111..1111..11.....1666311666311631....1333311333311631.....1111..1111.1331....1631.........11.....1631.........11.....1631........1631....1331........1631.....11.........1631.....11.........1331....1631.1111..1111.....163116663116311.....1331133331133331.....11..1111..1111...............................................................".
+
+def ds.glyph20.elliptical_marquee :: str.
+ds.glyph20.elliptical_marquee := "......................................................................................11..111............1631166311..........13311331131.......11.11..1113331.....1631.......111......1331.........11......11.........1631......111.......1331.....1363111..11.11.......13116311631..........1133311331............111..11......................................................................................".
+
+def ds.glyph20.lasso :: str.
+ds.glyph20.lasso := "................................................1................1116111............166636661..........16333163361........163111.111661......16331.....16361.....1631......11631.....16361....166331......163111.163331........166661633331.........16336333331..........11161163361............1..116441................14461................161..................1............................................".
+
+def ds.glyph20.polygonal_lasso :: str.
+ds.glyph20.polygonal_lasso := "............................11.................1111...............116611..............116511...........11.1111661.11......111166111161111....1166111....116611...116511.....116511....1111.......1111......1161......161........161......161........161.....1161........1111...11161.......1166111116611.......1165166616511........11111111111..........11.....11..............................................".
+
+def ds.glyph20.magic_wand :: str.
+ds.glyph20.magic_wand := ".................................................1....1.............151..151...........1555115551...........151..151.............1....1.....................1............1.....151.........1161...15551.......161661...151.......163621.....1.......163331.............163331.............163331...............1631.................11..........................................................................".
+
+def ds.glyph20.select_by_color :: str.
+ds.glyph20.select_by_color := "..................................................................11111111..........116666666611.......16633355553661.....1633443555533361....1634444555666631...163344443336666361..163334433336666331..163333333333333331..163355533333333331...1635553333333331....1633333331116331.....16333331..1631.......11633361..11..........11111.....................................................................".
+
+def ds.glyph20.pencil :: str.
+ds.glyph20.pencil := ".......................................................1..................161................16461..............164441.............164441.............162441.............162221.............163321.............163331.............163331............1163331............1663331.............163331..............16331..............15331................111......................................................".
+
+def ds.glyph20.eraser :: str.
+ds.glyph20.eraser := "...................................................1..................161................16461..............1644461............164444461..........16644444461........16666444441........16666664441........16666666641.........1666666621...........16666621.............166621...............1621.............11..11..11.........1441....1441.........11......11...............................................".
+
+def ds.glyph20.brush :: str.
+ds.glyph20.brush := ".......................................................1..................161................16361..............163331...........1.163331.........1116163331.........1666263331.........1644422231..........164444221...........14444441............144444461............1444441............11141611111........1666565666661.......1655555555551........11111111111.............................................".
+
+def ds.glyph20.spray :: str.
+ds.glyph20.spray := "..........................1..................1411......1........162661..1.151.......162221.151.1........162221..1.1........16222261.1151.......1622222115111......162222226111151.....16222222211511......1655555551.1........1655555551..........1655555551..........1655555551..........1622222221..........1622222221..........1622222221...........11111111.................................................".
+
+def ds.glyph20.paint_bucket :: str.
+ds.glyph20.paint_bucket := "...............................................11111..............1222221............121111121..........121.....121........12111111111111.....1626666666666661....1622222222222221....165555555555551......15555555555551......16222222225551......162222222255551.....162222222255551......162222222555551.....16222222251111.......1111111151..................1..............................................".
+
+def ds.glyph20.gradient :: str.
+ds.glyph20.gradient := "...............................................................11111111111111.....1666666666666661....1655555565666661....1655556556566661....1655555565666661....1655556556566661....1655555565666661....1655556556566661....1655555565666661....1655556556566661....1655555565666661....1655556556566661....1666666666666661.....11111111111111...............................................................".
+
+def ds.glyph20.line :: str.
+ds.glyph20.line := "......................................................111................16661...............16441..............154441.............155511.............15551..............15551..............15551..............15551..............15551..............15551.............115551.............166451..............16441...............16441................111......................................................".
+
+def ds.glyph20.rectangle :: str.
+ds.glyph20.rectangle := "...............................................................11111111111111.....1666666666666661....1633333333333331....1633333333333331....1633111111116331....16331......16331....16331......16331....16331......16331....16331......16331....1633111111116331....1633666666663331....1633333333333331....1633333333333331.....11111111111111...............................................................".
+
+def ds.glyph20.ellipse :: str.
+ds.glyph20.ellipse := ".....................................................................11...............11166111..........116663366611.......16633333333661......16331111116331.....16331......16361....1631........1631....1631........1631....16361......16331.....16361111116331......16336666663331.......116333333311..........11163111...............11.....................................................................".
+
+def ds.glyph20.blur :: str.
+ds.glyph20.blur := "..............................1..................121..............1.1.1.1.1..........12121212121........1.1515151.1.1......121515151512121......15155656151.1......121555555615121....1.15165555551.1....12121555555515121....1.15165555551.1......121516555515121......1.151515151.1......1212151515121........1.1.1.1.1.1..........121212121............1.1.1.1...............................................".
+
+def ds.glyph20.jumble :: str.
+ds.glyph20.jumble := "........................1..................111......11111.....11611....1666661...1164611....165551....1164611...165551.....1164611.1655551......11646116551161.......116461651..1.........1164611...1..........1164611.111........1661646111611......16551164616411.....16551.116464411....16551...11644411...16551...116444411....161.....1111111......1.......11111...........................................".
+
+def ds.glyph20.eyedropper :: str.
+ds.glyph20.eyedropper := ".................................111................16661..............1644461.............1644441.............1644441..........1...16441..........161...111..........16661..............156621.............1555621............1555551............1655551..............16551..............15521...............1551.................11.................151..................1....................................".
+
+def ds.glyph20.slice :: str.
+ds.glyph20.slice := ".......................1..................161................162611...............1626611..............1622661.............162222611............162222661...........1622222261...........16222221.............16222361............162233361............161633361............1.1633361..............1633361..............163331...............1631.................11............................................".
+
+def ds.glyph20.tile_draw :: str.
+ds.glyph20.tile_draw := "............................1111...............166661..............163331..............163331..............163331...............1331................1331............111113311111.......16666644666661......16444444444441......16444444444441.......111111111111.......111111111111.......15555666655551......15555666655551......15555666655551.......111111111111.............................................".
+
+def ds.glyph20.hand :: str.
+ds.glyph20.hand := ".............................11.11..............1111111............116616611..........1116416411.........111164164111.......11661641641611......11641641641611.....111641641641611....1161641641641611...11646161641641611....116461611611611.....116441666466461......11646164444441.......1161644444441........116444444441........164444444441.........1111111111............................................".
+
+def ds.glyph20.zoom :: str.
+ds.glyph20.zoom := "..............................................11111.............116666611..........16622222661.........16211111621........16211551.1661.......1621155111621.......1625555551621.......1625555551621.......1621155111621........166155116211........1626226623661........1162222163361.........111111633361..............1633361..............163331...............16331................111......................".
+
+def ds.glyph20.text :: str.
+ds.glyph20.text := "............................................111111111111.......16666666666621......16666666666621......12222666622221.......111166621111...........166621..............166621..............166621..............166621..............166621..............166621..............166621.............11666211...........1666666621..........1222222221...........11111111..............................................".
+
+```
+
+<!-- glyph20-table:end -->
+
 ## 8. Requirements
 
 ### REQ-DS-016 — Pixel-aligned icon grid
@@ -776,17 +910,28 @@ expect := [device_square_px(16, 1.0) == 16.0 * f64.round_half_even(1.0) and devi
 
 #### AC-DS-016.3 — Point size rule
 
-- **Criterion:** The on-screen size in points of a 16 px icon equals `16 k / s` within 0.05 pt, at the scales of AC-DS-016.2 (16.0 at 1.0, 2.0, 3.0, 4.0; 12.8 at 1.25; 21.33 at 1.5).
+- **Criterion:** The on-screen size in points of a 16 px icon equals `16 k / s` within 0.05 pt, at the scales of AC-DS-016.2 (16.0 at 1.0, 2.0, 3.0, 4.0; 12.8 at 1.25; 21.33 at 1.5), and that of a 20 px icon equals `20 k / s` within 0.05 pt (20.0 at 1.0, 2.0, 3.0, 4.0; 16.0 at 1.25; 26.67 at 1.5).
 - **Verification:** golden-image
 - **Class:** approximate
 - **Tolerance:** 0.05 pt.
 
 ```test
 kind := golden_image.
-given := [icon(16), scale_factors(1.0, 1.25, 1.5, 2.0, 3.0, 4.0)].
+given := [icon(16), icon(20), scale_factors(1.0, 1.25, 1.5, 2.0, 3.0, 4.0)].
 golden := on_screen_point_rule_16k_over_s.
 tolerance := abs(0.05).
-expect := [f64.abs(on_screen_pt(16, 1.0) - 16.0) =< 0.05, f64.abs(on_screen_pt(16, 1.25) - 12.8) =< 0.05, f64.abs(on_screen_pt(16, 1.5) - 21.33) =< 0.05, f64.abs(on_screen_pt(16, 2.0) - 16.0) =< 0.05, f64.abs(on_screen_pt(16, 3.0) - 16.0) =< 0.05, f64.abs(on_screen_pt(16, 4.0) - 16.0) =< 0.05].
+expect := [f64.abs(on_screen_pt(16, 1.0) - 16.0) =< 0.05, f64.abs(on_screen_pt(16, 1.25) - 12.8) =< 0.05, f64.abs(on_screen_pt(16, 1.5) - 21.33) =< 0.05, f64.abs(on_screen_pt(16, 2.0) - 16.0) =< 0.05, f64.abs(on_screen_pt(16, 3.0) - 16.0) =< 0.05, f64.abs(on_screen_pt(16, 4.0) - 16.0) =< 0.05, f64.abs(on_screen_pt(20, 1.0) - 20.0) =< 0.05, f64.abs(on_screen_pt(20, 1.25) - 16.0) =< 0.05, f64.abs(on_screen_pt(20, 1.5) - 26.67) =< 0.05, f64.abs(on_screen_pt(20, 2.0) - 20.0) =< 0.05, f64.abs(on_screen_pt(20, 3.0) - 20.0) =< 0.05, f64.abs(on_screen_pt(20, 4.0) - 20.0) =< 0.05].
+```
+
+#### AC-DS-016.5 — A 20 px tool icon is drawn, not scaled (ADR-1650)
+
+- **Criterion:** For each of the 24 tools of the strip, the 20 x 20 grid of `ds.glyph20.<serial name>` has exactly 400 cells, a transparent outer ring (no non-zero cell with `x` or `y` in 0 or 19), and is not the nearest-neighbour image of the 16 x 16 grid of `ds.glyph.<serial name>` under `(x, y) -> (x * 16 / 20, y * 16 / 20)` (integer division), and its set pixels are not the 16 px mask with every row and column in 4 of 16 duplicated: 0 of the 24 glyphs are such a scaling.
+- **Verification:** unit
+- **Class:** exact
+
+```formal
+statement := all(N, ds.strip_tool_serial_name, holds(ds.glyph20_cells(N) == 400 and ds.glyph20_outer_ring_clear(N) and ds.glyph20_grid(N) \== ds.nearest_resample(ds.glyph16_grid(N), 20))).
+evidence := exhaustive.
 ```
 
 ### REQ-DS-017 — Icon inventory complete
@@ -808,7 +953,7 @@ evidence := [static("static search of eidovra-ui for icon keys"), static("icon_t
 
 #### AC-DS-017.2 — Strokes and live area
 
-- **Criterion:** For every mask of section 5, the generator of section 1.1 produces the mask; the mask has zero set pixels outside the live area of section 1; and every orthogonal stroke is 1 px wide (zero pixels violate a run length of 1 measured perpendicular to the stroke). The generator output is compared with the golden set of TEST-DS-023 with zero differing pixels.
+- **Criterion:** For every mask of section 5, the generator of section 1.1 produces the mask (for a `Px20` row, `GM(name)` of the drawn glyph); the mask has zero set pixels outside the live area of section 1; and every orthogonal stroke is 1 px wide (zero pixels violate a run length of 1 measured perpendicular to the stroke). The generator output is compared with the golden set of TEST-DS-023 with zero differing pixels.
 - **Verification:** golden-image
 - **Class:** exact
 
@@ -823,14 +968,15 @@ expect := [generated_mask == section_5_mask, pixels_outside_live_area == 0, orth
 
 #### AC-DS-017.3 — Every ToolId variant has one icon
 
-- **Criterion:** For each of the 29 serial names of `ToolId` in `editor/pixel/tools/stroke-model.md` section 2 (`pencil`, `eraser`, `spray`, `line`, `curve`, `rectangle`, `filled_rectangle`, `ellipse`, `filled_ellipse`, `contour`, `polygon`, `paint_bucket`, `gradient`, `blur`, `jumble`, `eyedropper`, `hand`, `zoom`, `move`, `rectangular_marquee`, `lasso`, `magic_wand`, `slice`, `tile_draw`, `elliptical_marquee`, `polygonal_lasso`, `text`, `brush`, `select_by_color`), exactly one non-withdrawn row of section 5 has that name in its Maps-to column. No non-withdrawn tool row maps to any other name. The name list is the one of `stroke-model.md` section 2.
+- **Criterion:** For each of the 29 serial names of `ToolId` in `editor/pixel/tools/stroke-model.md` section 2 (`pencil`, `eraser`, `spray`, `line`, `curve`, `rectangle`, `filled_rectangle`, `ellipse`, `filled_ellipse`, `contour`, `polygon`, `paint_bucket`, `gradient`, `blur`, `jumble`, `eyedropper`, `hand`, `zoom`, `move`, `rectangular_marquee`, `lasso`, `magic_wand`, `slice`, `tile_draw`, `elliptical_marquee`, `polygonal_lasso`, `text`, `brush`, `select_by_color`), exactly one non-withdrawn row of section 5 of size 16 has that name in its Maps-to column, and for each of the 24 tools of the strip (the names of the 29 but `curve`, `filled_rectangle`, `filled_ellipse`, `contour` and `polygon`, ADR-1650) exactly one non-withdrawn row of size 20 has that name. No non-withdrawn tool row maps to any other name. The name list is the one of `stroke-model.md` section 2.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(N, ds.tool_serial_name, holds(ds.non_withdrawn_rows_named(N) == 1))
+statement := all(N, ds.tool_serial_name, holds(ds.non_withdrawn_rows_named_px(N, 16) == 1))
+    & all(N, ds.strip_tool_serial_name, holds(ds.non_withdrawn_rows_named_px(N, 20) == 1))
     & all(R, ds.tool_icon_row, holds(ds.row_withdrawn(R) or ds.is_serial_tool_name(ds.maps_to(R)))).
-evidence := [exhaustive, exhaustive].
+evidence := [exhaustive, exhaustive, exhaustive].
 ```
 
 ### REQ-DS-018 — Icons carry status with text
@@ -869,7 +1015,7 @@ evidence := universal.
 
 - TEST-DS-021 verifies AC-DS-016.1, INV-DS-004 (unit over the atlas).
 - TEST-DS-022 verifies AC-DS-016.2, AC-DS-016.3 (golden-image at six scale factors).
-- TEST-DS-023 verifies AC-DS-017.2, AC-DS-018.1 (golden-image over all masks). The golden set is the generator output. Its digest file `eidovra-ui/assets/icons/golden/SHA256SUMS` is written when the set is generated, and the test fails when any file differs from its digest.
+- TEST-DS-023 verifies AC-DS-017.2, AC-DS-018.1, AC-DS-016.5 (golden-image over all masks). The golden set is the generator output. Its digest file `eidovra-ui/assets/icons/golden/SHA256SUMS` is written when the set is generated, and the test fails when any file differs from its digest.
 - TEST-DS-024 verifies AC-DS-017.1, AC-DS-017.3 (static-analysis, and unit: `icon_texture` on every key; the ToolId coverage check).
 
 ### TEST-DS-021 — Binary masks
@@ -884,8 +1030,8 @@ evidence := universal.
 
 ### TEST-DS-023 — Stroke and status golden
 
-- **Verifies:** AC-DS-017.2, AC-DS-018.1
-- **Method:** golden-image of every mask against the generator output.
+- **Verifies:** AC-DS-017.2, AC-DS-018.1, AC-DS-016.5
+- **Method:** golden-image of every mask against the generator output; for the 20 px rows, the unit check of AC-DS-016.5 on the drawn glyphs.
 
 ### TEST-DS-024 — Inventory resolves
 
@@ -901,7 +1047,7 @@ evidence := universal.
 
 ## 12. Resource constraints
 
-Atlas: 1x masks only, one 16 x 16 cell per 16 px key and one 12 x 12 cell per 12 px key, RGBA8.
+Atlas: 1x masks only, one 20 x 20 cell per 20 px key, one 16 x 16 cell per 16 px key and one 12 x 12 cell per 12 px key, RGBA8.
 At most 2048 x 2048 texels. The atlas is smaller than 1 MiB for the inventory of section 5.
 
 ## 13. Platform considerations

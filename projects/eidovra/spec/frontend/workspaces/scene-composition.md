@@ -16,21 +16,21 @@ Shared panels and their sections here (CL-W-26): `ui:panel.properties` opens on 
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(scene_composition)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(scene_composition)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Scene hierarchy, tile layers and document hierarchy | 40, 56, 300, 460 | 40, 56, 300, 460 | 64, 56, 200, 560 |
-| Asset browser, tilesets and biomes | 40, 521, 300, 535 | 40, 521, 300, 223 | rail: 40, 56, 24, 560 |
-| DOC group | 345, 56, 1230, 755 | 345, 56, 676, 443 | 269, 56, 526, 435 |
-| Viewport | 345, 80, 1230, 731 | 345, 80, 676, 419 | 269, 80, 526, 411 |
-| Timeline, tile editor, scatter rules and log | 345, 816, 1230, 240 | 345, 504, 676, 240 | 269, 496, 526, 120 |
+| Scene hierarchy, tile layers and document hierarchy | 48, 56, 300, 460 | 48, 56, 300, 460 | 72, 56, 200, 560 |
+| Asset browser, tilesets and biomes | 48, 521, 300, 535 | 48, 521, 300, 223 | rail: 48, 56, 24, 560 |
+| DOC group | 353, 56, 1222, 755 | 353, 56, 668, 443 | 277, 56, 518, 435 |
+| Viewport | 353, 80, 1222, 731 | 353, 80, 668, 419 | 277, 80, 518, 411 |
+| Timeline, tile editor, scatter rules and log | 353, 816, 1222, 240 | 353, 504, 668, 240 | 277, 496, 518, 120 |
 | Transform, properties and instance overrides | 1580, 56, 340, 420 | 1026, 56, 340, 420 | 800, 56, 200, 560 |
 | Terrain rules, collision, snap, scene settings, depth layers and lights | 1580, 481, 340, 575 | 1026, 481, 340, 263 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 300 − 340 = 1230`; DOC height `995 − 240 = 755`; left groups 460 and `995 − 460 = 535`; right groups 420 and `995 − 420 = 575`.
-- 1366×768: no collapse step. Centre width `1316 − 640 = 676`; DOC height `683 − 240 = 443` (viewport 419, above the floor); left groups 460 and `683 − 460 = 223`; right groups 420 and `683 − 420 = 263`. No clamp applies (each first group is at most `683 − 120 = 563`).
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters: x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the floor.
+- 1920×1080: centre width `1862 − 300 − 340 = 1222`; DOC height `995 − 240 = 755`; left groups 460 and `995 − 460 = 535`; right groups 420 and `995 − 420 = 575`.
+- 1366×768: no collapse step. Centre width `1308 − 640 = 668`; DOC height `683 − 240 = 443` (viewport 419, above the floor); left groups 460 and `683 − 460 = 223`; right groups 420 and `683 − 420 = 263`. No clamp applies (each first group is at most `683 − 120 = 563`).
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters: x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the floor.
 
 ## 3. Toolbar contents
 
@@ -186,7 +186,7 @@ Identical. Large scenes are bounded by ENV's chunking; the browser uses the same
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("scene_composition")].
 do := [open_workspace("ws.scene_composition")].
-expect := [region_rect("scene_hierarchy_tile_layers_document", 1920, 1080) == rect(40, 56, 300, 460), region_rect("scene_hierarchy_tile_layers_document", 1366, 768) == rect(40, 56, 300, 460), region_rect("scene_hierarchy_tile_layers_document", 1024, 640) == rect(64, 56, 200, 560), region_rect("asset_browser_tilesets_biomes", 1920, 1080) == rect(40, 521, 300, 535), region_rect("asset_browser_tilesets_biomes", 1366, 768) == rect(40, 521, 300, 223), region_rect("asset_browser_tilesets_biomes", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(345, 56, 1230, 755), region_rect("doc_group", 1366, 768) == rect(345, 56, 676, 443), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport", 1920, 1080) == rect(345, 80, 1230, 731), region_rect("viewport", 1366, 768) == rect(345, 80, 676, 419), region_rect("viewport", 1024, 640) == rect(269, 80, 526, 411), region_rect("timeline_tile_editor_scatter_log", 1920, 1080) == rect(345, 816, 1230, 240), region_rect("timeline_tile_editor_scatter_log", 1366, 768) == rect(345, 504, 676, 240), region_rect("timeline_tile_editor_scatter_log", 1024, 640) == rect(269, 496, 526, 120), region_rect("transform_properties_overrides", 1920, 1080) == rect(1580, 56, 340, 420), region_rect("transform_properties_overrides", 1366, 768) == rect(1026, 56, 340, 420), region_rect("transform_properties_overrides", 1024, 640) == rect(800, 56, 200, 560), region_rect("terrain_collision_snap_settings_depth_lights", 1920, 1080) == rect(1580, 481, 340, 575), region_rect("terrain_collision_snap_settings_depth_lights", 1366, 768) == rect(1026, 481, 340, 263), region_rect("terrain_collision_snap_settings_depth_lights", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("scene_hierarchy_tile_layers_document", 1920, 1080) == rect(48, 56, 300, 460), region_rect("scene_hierarchy_tile_layers_document", 1366, 768) == rect(48, 56, 300, 460), region_rect("scene_hierarchy_tile_layers_document", 1024, 640) == rect(72, 56, 200, 560), region_rect("asset_browser_tilesets_biomes", 1920, 1080) == rect(48, 521, 300, 535), region_rect("asset_browser_tilesets_biomes", 1366, 768) == rect(48, 521, 300, 223), region_rect("asset_browser_tilesets_biomes", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(353, 56, 1222, 755), region_rect("doc_group", 1366, 768) == rect(353, 56, 668, 443), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport", 1920, 1080) == rect(353, 80, 1222, 731), region_rect("viewport", 1366, 768) == rect(353, 80, 668, 419), region_rect("viewport", 1024, 640) == rect(277, 80, 518, 411), region_rect("timeline_tile_editor_scatter_log", 1920, 1080) == rect(353, 816, 1222, 240), region_rect("timeline_tile_editor_scatter_log", 1366, 768) == rect(353, 504, 668, 240), region_rect("timeline_tile_editor_scatter_log", 1024, 640) == rect(277, 496, 518, 120), region_rect("transform_properties_overrides", 1920, 1080) == rect(1580, 56, 340, 420), region_rect("transform_properties_overrides", 1366, 768) == rect(1026, 56, 340, 420), region_rect("transform_properties_overrides", 1024, 640) == rect(800, 56, 200, 560), region_rect("terrain_collision_snap_settings_depth_lights", 1920, 1080) == rect(1580, 481, 340, 575), region_rect("terrain_collision_snap_settings_depth_lights", 1366, 768) == rect(1026, 481, 340, 263), region_rect("terrain_collision_snap_settings_depth_lights", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-740.2 — Golden

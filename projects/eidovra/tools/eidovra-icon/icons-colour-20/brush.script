@@ -1,0 +1,81 @@
+size 20 20            # brush, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+pencil 15 4
+line 14 5 16 5
+line 13 6 15 6
+line 12 7 14 7
+line 11 8 13 8
+pencil 12 9
+swatch 2
+pencil 9 8
+line 9 9 11 9
+line 10 10 11 10
+swatch 5
+line 6 9 8 9
+line 6 10 9 10
+line 5 11 10 11
+line 5 12 10 12
+line 6 13 10 13
+pencil 7 14
+swatch 4
+pencil 7 15
+pencil 9 15
+line 5 16 14 16
+swatch 6
+pencil 15 3
+pencil 14 4
+pencil 16 4
+pencil 13 5
+pencil 12 6
+pencil 9 7
+pencil 11 7
+line 6 8 8 8
+pencil 10 8
+pencil 5 9
+pencil 5 10
+pencil 11 12
+pencil 9 14
+line 4 15 6 15
+pencil 8 15
+line 10 15 14 15
+pencil 4 16
+swatch 1
+pencil 15 2
+pencil 14 3
+pencil 16 3
+pencil 13 4
+pencil 17 4
+pencil 12 5
+pencil 17 5
+pencil 9 6
+pencil 11 6
+pencil 16 6
+line 6 7 8 7
+pencil 10 7
+pencil 15 7
+pencil 5 8
+pencil 14 8
+pencil 4 9
+pencil 13 9
+pencil 4 10
+pencil 12 10
+pencil 4 11
+pencil 11 11
+pencil 4 12
+pencil 12 12
+pencil 5 13
+pencil 11 13
+line 4 14 6 14
+pencil 8 14
+line 10 14 14 14
+pencil 3 15
+pencil 15 15
+pencil 3 16
+pencil 15 16
+line 4 17 14 17

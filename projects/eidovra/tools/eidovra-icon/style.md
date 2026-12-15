@@ -106,3 +106,14 @@ Status of the harness (round C1): `draw_icon.py` can only draw in the session de
 strip (ids 100 to 122) and the pencil option chips (200 to 203), `app.click` handles the modal forms and the layer
 button, and no event carries a colour. Colour icons cannot be drawn through Eidovra until a colour surface exists
 (a colour-bar swatch or hex field route, or a host script verb that submits the command).
+
+## The 20 x 20 tool-strip set (WG-7058, ADR-1650)
+
+The 24 icons of the tool strip are redrawn on a 20 x 20 grid (`icons-colour-20/<serial name>.script`, first line `size 20 20`), 25 percent larger than the
+16 x 16 set. They are new drawings, never the 16 px art scaled. The 16 px set above stays for every other place.
+
+- Live area x and y in 1..18 (the outer ring is transparent); art box at most 16 x 16, centred within half a pixel of (9.5, 9.5); the move cross may span 1..18.
+- The same six workshop slots, one 1 px outline colour around the whole object, light from the top left, flat fills, highlights one pixel wide on top-left
+  edges, dither only in gradient and blur. Parts of one object meet without an outline; two objects that cross keep their own outline (jumble).
+- Because the grid is larger, a tool may carry one more detail than at 16 px (a second tooth of the hand, the ferrule band of the brush), but keeps the same subject and silhouette.
+- `glyph_table.py write --drawn DIR --drawn20 DIR20` turns the drawn `icon.png` of each into `ds.glyph20.<serial name>` of `icons.md` section 7.5.

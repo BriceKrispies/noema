@@ -1,0 +1,76 @@
+size 20 20            # magic_wand, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+pencil 7 11
+line 6 12 8 12
+line 5 13 7 13
+line 4 14 6 14
+pencil 5 15
+swatch 2
+pencil 9 11
+swatch 4
+pencil 9 3
+pencil 14 3
+line 8 4 10 4
+line 13 4 15 4
+pencil 9 5
+pencil 14 5
+pencil 16 8
+line 15 9 17 9
+pencil 16 10
+swatch 6
+pencil 9 9
+pencil 7 10
+line 9 10 10 10
+pencil 6 11
+pencil 8 11
+pencil 5 12
+pencil 4 13
+pencil 3 14
+pencil 4 15
+swatch 1
+pencil 9 2
+pencil 14 2
+pencil 8 3
+pencil 10 3
+pencil 13 3
+pencil 15 3
+pencil 7 4
+line 11 4 12 4
+pencil 16 4
+pencil 8 5
+pencil 10 5
+pencil 13 5
+pencil 15 5
+pencil 9 6
+pencil 14 6
+pencil 16 7
+pencil 9 8
+pencil 15 8
+pencil 17 8
+line 7 9 8 9
+pencil 10 9
+pencil 14 9
+pencil 18 9
+pencil 6 10
+pencil 8 10
+pencil 11 10
+pencil 15 10
+pencil 17 10
+pencil 5 11
+pencil 10 11
+pencil 16 11
+pencil 4 12
+pencil 9 12
+pencil 3 13
+pencil 8 13
+pencil 2 14
+pencil 7 14
+pencil 3 15
+pencil 6 15
+line 4 16 5 16
