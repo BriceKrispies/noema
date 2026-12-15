@@ -34,12 +34,27 @@ structure LiteralForm where
   fromResolver : Bool := false
   deriving Repr, Inhabited
 
+/-- How a data grammar (JSON, XML, ...) nests keyed values: what the `data_key` built-in walks to give a node its key
+path (NM-26). Data only, in the grammar's own kind names; what a path means is rules. -/
+structure DataForm where
+  /-- branch kinds that are a keyed member: the child-index path from the member to its key node, and a prefix of the
+  key (`@` for an XML attribute). The key is the key node's literal, else the text of its tokens. -/
+  members : List (String × List Nat × String) := []
+  /-- branch kinds that are an ordered sequence, with the kinds of their children that are not items (brackets,
+  separators, comments): an item's key is its position among the items, from 0 -/
+  sequences : List (String × List String) := []
+  /-- kinds that are a scalar value (a string, a number, an attribute value, element text): with the members, the
+  nodes `data_key` answers for; a member's key node is not a value and has no key path -/
+  scalars : List String := []
+  deriving Repr, Inhabited
+
 structure SyntaxPlugin where
   name : String
   /-- Each language the grammar parses, with its file extensions (lower case, no dot). -/
   languages : List (String × List String)
   pin : String
   literals : LiteralForm := {}
+  data : DataForm := {}
   deriving Repr, Inhabited
 
 /-- The extension of a path: the text after the last `.` of its last component, lower-cased. -/

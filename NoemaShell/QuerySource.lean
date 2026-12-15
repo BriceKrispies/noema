@@ -29,6 +29,10 @@ def kindTables (es : List (ObjId × SemObject)) : Std.HashMap String (Array Stri
       | _ => m
     else m) {}
 
+/-- A grammar's data form, from its syntax plugin. -/
+def dataForm (grammar : String) : DataForm :=
+  ((SyntaxLang.plugins.find? (·.name == grammar)).map (·.data)).getD {}
+
 /-- A grammar's literal form, from its syntax plugin. -/
 def literalForm (grammar : String) : LiteralForm :=
   ((SyntaxLang.plugins.find? (·.name == grammar)).map (·.literals)).getD {}
@@ -55,7 +59,7 @@ def sourceOf (snap : Snapshot) (es : List (ObjId × SemObject)) (ix : Index) (re
        | _ => none)
     else none
   { ix, toksOf := fun p => (valueOf? snap (fileId repo p)).bind dataToTree |>.map (treeTokens #[]),
-    treesOf := treesOf snap kinds repo, literalForm, rowSets, derived, fired, langs }
+    treesOf := treesOf snap kinds repo, literalForm, dataForm, rowSets, derived, fired, langs }
 
 /-- The head snapshot, its entries and its widened index. -/
 def headOf (sv : Api.Server) (repo : String) : Option (Snapshot × List (ObjId × SemObject) × Index) := do

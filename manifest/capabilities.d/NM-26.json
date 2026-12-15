@@ -1,0 +1,40 @@
+[
+ {
+  "capability": "XML syntax plugin: tree-sitter-xml 0.7.0 (LANGUAGE_XML) claims .xml, .csproj, .vbproj, .fsproj, .props, .targets, .config, .slnx, .nuspec and .resx as lossless layer-1 trees, with attribute values cooked as literals",
+  "status": "implemented",
+  "modules": ["SyntaxLang.Xml", "SyntaxLang"],
+  "limitations": [
+   "A text .sln has no grammar and stays a syn.Config byte object",
+   "Files that were byte objects are trees now, so census and gap outputs that listed them as bytes change"
+  ]
+ },
+ {
+  "capability": "Data paths of layer-1 data files: a syntax plugin's DataForm (members, sequences, scalars; JSON and XML declare one) gives each member and scalar node its path, read by the Datalog built-in data_key(Node, Sep, Key); built-ins concat and strip_prefix added, concat and data_key refused in recursion",
+  "status": "implemented",
+  "modules": ["Noema.Layer1.Plugin", "Noema.Query.SynRel", "Noema.Query.Datalog.Eval", "Noema.Query.Datalog.Base", "NoemaShell.QuerySource"],
+  "limitations": [
+   "A JSON key or XML name that is not a plain literal (an escape the cooker leaves split) is keyed by its source text"
+  ]
+ },
+ {
+  "capability": "Configuration keys joined to their readers as rules: rules/common/setting.dl (setting, reads_setting, unread_setting and the near misses setting.key_dynamic, setting.undeclared, setting.section_nested) over roles bound for .NET by rules/csharp/config-dotnet.dl (appsettings*.json, App.config and Web.config appSettings and connectionStrings; the configuration indexer, GetValue, GetConnectionString, GetSection, ConfigurationManager.AppSettings and ConnectionStrings, EF6 name= constructors, Configure<T>, Get<T> and Bind, forwarders through a member's own key parameter). On the Depot: 21 settings, 19 reads, the three never-read keys of the scenario",
+  "status": "partial",
+  "modules": ["rules/common/setting.dl", "rules/common/xml.dl", "rules/csharp/config-dotnet.dl"],
+  "limitations": [
+   "Heads are three columns; the lowering to consumes setting:<key> waits for NM-37",
+   "GetSection, Configure<T>, Get<T> and Bind have no corpus use, so those rules have no fixture rows",
+   "Keys compare exactly, while .NET configuration keys ignore case",
+   "Roles are helpers owned by the binding file (derive.helper_shared): a second language's binding needs its own role names or declared relations",
+   "A read inside a lambda is attributed to the member that holds the lambda"
+  ]
+ },
+ {
+  "capability": "MSBuild project data as rules (rules/csharp/msbuild.dl): project_sdk, project_property, package_ref (PackageReference with Version attribute or element, packages.config), project_ref, assembly_ref (with HintPath), solution_project (.slnx), and restored_package over the exporter's restore inventory (manifest rows from obj/project.assets.json); on the Depot the restored packages and packages.config give exactly corpus/dotnet-depot/feed-packages.txt",
+  "status": "implemented",
+  "modules": ["rules/csharp/msbuild.dl", "CsharpExport.Rows", "plugins/csharp/exporter/NoemaCsExport/Loader.cs", "plugins/csharp/exporter/NoemaCsExport/Program.cs"],
+  "limitations": [
+   "Project files are read as written: no MSBuild evaluation, imports or property expansion; a conditioned property is the near miss msbuild.property_conditional",
+   "The fixtures need the Depot's C# export in the store (scripts/quarry-store.sh with cs/depot.nsem)"
+  ]
+ }
+]

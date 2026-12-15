@@ -67,6 +67,15 @@
       "sha256": "9e5ec769279cc91b561d3df0d8a5deb26b0ad40d183127f409494d6d8fc53062",
       "repository": "https://github.com/tree-sitter/tree-sitter-bash",
       "license": "MIT"
+    },
+    {
+      "plugin": "xml",
+      "crate": "tree-sitter-xml",
+      "version": "0.7.0",
+      "sha256": "e670041f591d994f54d597ddcd8f4ebc930e282c4c76a42268743b71f0c8b6b3",
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-xml",
+      "license": "MIT",
+      "note": "LANGUAGE_XML (the crate also ships LANGUAGE_DTD, unused). Verified 2026-12-15 (NM-26) with Defender MpCmdRun 4.18.26110.10, scan type 3, no threats in the .crate file or the extracted sources; tree-sitter ^0.24 is a dev-dependency only"
     }
   ],
   "compatibility": "Every grammar's normal dependency is tree-sitter-language ^0.1 (the ABI interface, compatible with tree-sitter 0.25.2). The tree-sitter requirement in each grammar is a dev-dependency, except tree-sitter-md's optional one, so no second tree-sitter version enters the build. tree-sitter-yaml 0.7.1 names tree-sitter ^0.25.4 only in its dev-dependencies; the exporter builds and runs with 0.25.2."

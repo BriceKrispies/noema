@@ -207,6 +207,11 @@ once and counted in its census as `row.<relation>`. `noema-csharp check` checks 
 `src`) as `row` lines of the fact file, for `noema-query commit-facts`; rows of SDK-generated and source-generated files
 are counted in a comment line, since those files are not in layer 1 (`--no-rows` leaves the rows out).
 
+`manifest` rows (NM-26) are the restore inventory: one per library of a project's `obj/project.assets.json`
+(`File` the project file, `Key` `restore.<type>:<name>` with type `package` or `project`, `Value` the version), keyed
+by the project file at `0 0`, after the project's `loaded` record and once per project file. `noema-csharp facts`
+writes them for the loaded project files and prefixes `File` like the row's path.
+
 Ids:
 
 * a repository symbol is `csharp.<object>:<documentation id>`, where the object is `type`, `method` (methods,
