@@ -69,7 +69,7 @@ Owner: IMPL. Continues [work-packages-2.md](work-packages-2.md) (WP-17 to WP-34)
 
 ### WP-44 — Asset compilation and raster export
 
-- **Scope:** `eidovra-export` compile pipeline (`Compile` job, `ExportManifest`, `CompiledPackage`), the PNG codec rules (owned by EXP, rulings-r1 R6.2), raster maps, and atlas packing with the classic sprite-sheet metadata of sprite sheets (rulings-r1 R6.1). Writes go through `Effect::WriteFiles` with SHA-256 per file (rulings-r1 R2.6).
+- **Scope:** `eidovra-export` compile pipeline (`Compile` job, `ExportManifest`, `CompiledPackage`), the PNG codec rules (owned by EXP, rulings-r1 R6.2), raster maps, and atlas packing with the sheet metadata of sprite sheets (rulings-r1 R6.1). Writes go through `Effect::WriteFiles` with SHA-256 per file (rulings-r1 R2.6).
 - **Requirements:** REQ-EXP-001, REQ-EXP-002, REQ-EXP-003, REQ-EXP-004, REQ-EXP-005, REQ-EXP-006, REQ-EXP-007, REQ-EXP-008, REQ-EXP-010, REQ-EXP-011, REQ-EXP-012, REQ-EXP-013, REQ-EXP-014, REQ-EXP-015, REQ-EXP-016, REQ-EXP-017, REQ-EXP-018, REQ-EXP-020, REQ-EXP-021, REQ-EXP-022, REQ-EXP-023, REQ-EXP-024, REQ-EXP-070, REQ-EXP-071
 - **Depends on:** WP-03, WP-06, WP-07, WP-08, WP-09, WP-50.
 - **Completion gate:** TEST-EXP-001, TEST-EXP-002, TEST-EXP-003, TEST-EXP-004, TEST-EXP-005, TEST-EXP-006, TEST-EXP-010, TEST-EXP-011, TEST-EXP-012, TEST-EXP-013, TEST-EXP-014, TEST-EXP-020, TEST-EXP-021, TEST-EXP-022, TEST-EXP-023, TEST-EXP-070. SCN-06 tests: TEST-SCN-605 (verifies AC-SCN-604.2, exported PNG files equal the recorded SHA-256 values). Scenario gate: SCN-04 (sprite sheet export), SCN-03 (individual asset export), SCN-06 (TEST-SCN-605 on both hosts).

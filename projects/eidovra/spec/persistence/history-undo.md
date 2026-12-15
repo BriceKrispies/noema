@@ -1954,6 +1954,4 @@ REQ-PER-040 to REQ-PER-046 (§4 to §6); INV-PER-007 and INV-PER-011 (§7). INV-
 
 ## References
 
-- PXL parity source for operation classes and limits: `editor/pixel/classic/part-d-session.md` §4 (this repository).
-- Reference editor documentation on undo history (no address kept) (behaviour cited by the parity matrix; the
-  page itself is not normative for this specification).
+- PXL classic-editing source for operation classes and limits: `editor/pixel/classic/part-d-session.md` §4 (this repository).

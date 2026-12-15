@@ -692,8 +692,7 @@
     by the read of the rules, but the external writer source cannot be checked from this review.]'
   raised_by: review-r1-exp
   status: resolved
-  resolution_evidence: 'export/atlas-sheet.md section 5.1 example JSON writes the frame tag as "repeat": "2" (quoted decimal string, rule 4 and AC-EXP-023.2). The key set is the one read from the reference editor
-    writer (decisions/ADR-0773.md item 1); the section carries no provisional marker, and the fixture of AC-EXP-023.1 is the regression check pinned to a version of the reference editor. The stale consequence text of
+  resolution_evidence: 'export/atlas-sheet.md section 5.1 example JSON writes the frame tag as "repeat": "2" (quoted decimal string, rule 4 and AC-EXP-023.2). The key set is the one recorded in decisions/ADR-0773.md item 1; the section carries no provisional marker, and the fixture of AC-EXP-023.1 is the regression check. The stale consequence text of
     ADR-0757 is superseded by ADR-0773 and listed for the decisions owner in DEF-ARCH-R5-556.'
   resolved_by: conv-r5-exp
   reviewed_by: confirm-r5-exp

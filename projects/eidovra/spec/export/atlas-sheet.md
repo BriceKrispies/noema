@@ -1,7 +1,7 @@
 # Sprite atlases and sprite sheets: packing, padding, extrusion, metadata
 
 Owner: EXP. Identifiers: REQ-EXP-020..024, INV-EXP-006, TEST-EXP-020..023.
-Decisions: ADR-0752 (MaxRects with BSSF, no rotation; partly superseded by ADR-0761), ADR-0757 (sheet metadata key set, verified from the classic sprite-sheet writer by ADR-0773),
+Decisions: ADR-0752 (MaxRects with BSSF, no rotation; partly superseded by ADR-0761), ADR-0757 (sheet metadata key set, ADR-0773),
 ADR-0760 (EXP owns every packed sheet; supersedes ADR-0495 for `Packed`), ADR-0761 (tie key, candidate window, work budget).
 Consumes: PXL (sprite frames, layers, tags, slices, `AnimationDirection`, `sheets/` filename tokens), REN (render outputs for
 binding inputs), RAS (`PixelBuffer`, `Rgba8`, `composite`), GEO (`Aabb2` bounds for trim).
@@ -274,9 +274,7 @@ Decision (ADR-0757): the sprite sheet data file of a `Sheet` target follows the 
 both `JsonHash` and `JsonArray`, so existing tools that read that layout can read it. The ERF manifest is the authoritative
 engine metadata and is not replaced by this file.
 
-Key-set status: verified against the classic sprite-sheet writer (function `createDataFile`,
-read on 2026-12-07). Every key, its order and the condition under which it is written are stated below from that code, so ADR-0757
-rests on a read format and not on a guess. The round trip of AC-EXP-023.2 is the regression check of this layout.
+Key-set status: every key, its order and the condition under which it is written are stated below (ADR-0757). The round trip of AC-EXP-023.2 is the regression check of this layout.
 
 `JsonHash` layout:
 
@@ -599,6 +597,4 @@ All ACs of this file are exact. The conformance fixtures are referenced by diges
 ## 12. References
 
 - Jukka Jylänki, "A Thousand Ways to Pack the Bin: A Practical Approach to Two-Dimensional Rectangle Bin Packing", 2010.
-- Reference editor command-line documentation, sprite sheet data options (no address kept)
-- Reference editor sprite sheet documentation (no address kept)
 - camera.md §3 and raster-maps.md §5 (export scaling), compile-pipeline.md (inputs and paths).

@@ -122,7 +122,7 @@ The reference runner and its platform facts are in [tool-pins.md](tool-pins.md) 
 
 ### 3.6 Other crates (versions only, behaviour specified in their owners' documents)
 
-- `png` 0.18.1 and `gif` 0.14.2: codecs used by the classic sprite format rules (`editor/pixel/formats/png-gif.md`). API behaviour **not verified**; the conformance suite decodes every fixture.
+- `png` 0.18.1 and `gif` 0.14.2: codecs used by the PNG and GIF format rules (`editor/pixel/formats/png-gif.md`). API behaviour **not verified**; the conformance suite decodes every fixture.
 - `miniz_oxide` 0.9.1: pure-Rust Deflate; export level 6 default strategy (`export/raster-maps.md` §2.2).
 - `rfd` 0.18.0: file dialogs on native platforms. Requires Rust 1.92, which the pinned toolchain satisfies.
 - `open` 5.4.5: opens URLs and paths with the operating system's default handler.

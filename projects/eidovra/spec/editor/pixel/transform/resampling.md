@@ -106,8 +106,4 @@ golden suite for the same source and angle; Part B adds only the region, placeme
 
 ## 7. References
 
-- RotSprite as defined by RAS (`raster/scaling-rotation.md`, section 8.3): the algorithm family is the one the reference editor
-  documents as RotSprite ("widely accepted" per its documentation; the algorithm is not described
-  there, so the RAS definition is the specification).
-- Reference editor documentation for transform options (no address kept) (Fast Rotation and RotSprite are
-  named; no parameters are given).
+- RotSprite as defined by RAS (`raster/scaling-rotation.md`, section 8.3): the RAS definition is the specification.

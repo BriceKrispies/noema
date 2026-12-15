@@ -66,7 +66,6 @@ formats other than palette files (PXL, EXP, PER).
 - RAS does not store undo history; undo of a pixel change is a PER revision (`pixel-buffer.md` §10).
 - RAS does not apply colour profiles; every value is a sRGB-encoded number (`colour-modes.md` §16).
 - RAS does not render to a screen or GPU texture; REN consumes RAS output.
-- RAS does not define the classic sprite file container (its chunks other than palette data).
 - RAS does not provide a scripting surface: the script API is a binding over the commands (ADR-1237).
 
 ## 5. Dependencies
@@ -265,9 +264,9 @@ A sprite-target palette command remaps every cel buffer and Indexed payload inli
 `PALETTE_REMAP_TILES_MAX` (`palette.md` §8.4, §15; ADR-0364). Every allocation is checked against its limit
 before it is made (`pixel-buffer.md` §8.3, §8.5; `raster-algorithms.md` §8.6; `fill-and-masks.md` §8.2 step 0, §8.5, §8.6).
 
-## Parity status
+## Classic-editing status
 
-The parity state of every format and mode is recorded in `palette-formats.md` §7 and `blend-modes.md` §1. The items
+The classic-editing state of every format and mode is recorded in `palette-formats.md` §7 and `blend-modes.md` §1. The items
 `specified, unverified` are the Addition, Subtract and Divide formulas, the opacity order (cel then
 layer), the group compositing order, the palette file formats and the
 RotSprite constants.
@@ -281,6 +280,4 @@ RotSprite constants.
 - Bayer, B. (1973), dithering matrices (cited in `dithering.md`).
 - Floyd, R. W. and Steinberg, L. (1976), error diffusion; Atkinson, B., Macintosh dithering weights.
 - Zingl, A. (2012), A Rasterizing Algorithm for Drawing Curves, https://zingl.github.io/bresenham.html.
-- Reference editor documentation (no address kept; layers and colour mode pages, read 2026-12-07).
-- Reference editor file specification (no address kept) (palette chunk).
 - Decisions: ADR-0008, ADR-0009, ADR-0010, ADR-0350..0359 in `spec/decisions/`.

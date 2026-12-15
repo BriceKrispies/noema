@@ -299,7 +299,7 @@ The classic shortcut list documents the modifiers of this table (Straight Line f
 | Zoom | `Z` | S2 |
 | Move | `V` (and `Ctrl` while held) | S2 |
 | Rectangular Marquee | `M` | S2 (fetched 2026-12-07; selection behaviour is part B) |
-| Elliptical Marquee | `Shift+M` | reference command table (no address kept), read 2026-12-12 (ADR-1181) |
+| Elliptical Marquee | `Shift+M` | ADR-1181 |
 | Lasso | `Q` | `data/gui.xml`, same reading |
 | Polygonal Lasso | `Shift+Q` | `data/gui.xml`, same reading |
 | Magic Wand | `W` | `data/gui.xml`, same reading (S2 and S8 name no key) |
