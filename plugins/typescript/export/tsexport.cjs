@@ -31,6 +31,14 @@ const crypto = require("crypto");
 // telemetry (WG-6711): `--telemetry=PATH [--telemetry-run=ID]`, see telemetry.cjs and docs/telemetry.md
 const tel = require("./telemetry.cjs");
 const T = tel.span;
+
+function u16(s) {
+  let r = "";
+  for (let i = 0; i < s.length; i++) r += s.charCodeAt(i).toString(16).padStart(4, "0");
+  return r;
+}
+
+function main() {
 const root = tel.begin("node.export");
 
 function flag(name) {
@@ -254,11 +262,6 @@ const inScope = (sf) => { const abs = path.resolve(sf.fileName); return scope ==
 tel.attr("programs", runs.length);
 tel.attr("offered_files", scope === null ? -1 : scope.size);
 
-function u16(s) {
-  let r = "";
-  for (let i = 0; i < s.length; i++) r += s.charCodeAt(i).toString(16).padStart(4, "0");
-  return r;
-}
 function relPath(abs) {
   return path.relative(baseDir, abs).split(path.sep).join("/");
 }
@@ -406,14 +409,9 @@ function emitProgram(R, shared) {
     })
     .sort((a, b) => (relPath(a.fileName) < relPath(b.fileName) ? -1 : relPath(a.fileName) > relPath(b.fileName) ? 1 : 0));
 
-  const fileIndex = new Map();
-  files.forEach((sf, i) => fileIndex.set(sf, i + 1));
-
-  const lines = [];
-  lines.push("TSX1");
-  lines.push(`TOOL typescript ${u16(ts.version)}`);
   // the declared compiler's provenance (WG-6726): where the version was declared, its integrity and its tarball. The
   // pinned compiler writes no such line, so the exports it makes stay as they were.
+  let toolchain;
   {
     const d = process.argv.indexOf("--toolchain-dir");
     const i = process.argv.indexOf("--toolchain");
@@ -421,9 +419,44 @@ function emitProgram(R, shared) {
     const tc = tcFile ? JSON.parse(fs.readFileSync(tcFile, "utf8")) : null;
     if (tc && tc.source !== "pinned") {
       if (tc.version !== ts.version) throw new Error(`toolchain: resolved ${tc.version} but loaded ${ts.version}`);
-      lines.push(`TOOLCHAIN ${u16(tc.source)} ${tc.integrity} ${u16(tc.tarball)}`);
+      toolchain = tc;
     }
   }
+  const {nodeCount, types, symbols} = writeExport({
+    ts, program, checker, options, files, relPath, prog, toolchain, out,
+    bytesOf: sf => fs.readFileSync(sf.fileName),
+    resolve: (sf, literal) => ts.resolveModuleName(literal.text, sf.fileName, options, ts.sys).resolvedModule,
+    diagnostics(fileIndex) {
+      if (savedDiags) return savedDiags;
+      // A refused file or another program's file is not exported.
+      return diags.filter(d => !d.file || fileIndex.has(d.file) || !inBase(path.resolve(d.file.fileName)))
+        .map(d => diagLine(d, d.file ? fileIndex.get(d.file) || 0 : 0));
+    },
+  });
+  process.stdout.write(`${prog ? "program " + R.idx + ": " : ""}exported ${files.length} files, ${nodeCount} nodes, ${types} types, ${symbols} symbols\n`);
+}
+}
+// the heap each unit leaves behind (after a collection when node runs with --expose-gc): a unit's program and checker are
+// out of reach once it returns, so what stays is the shared trees; heap growing unit over unit beyond them is a leak to fix
+const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
+for (const u of unitNos) {
+  unitSeq += 1;
+  T("ts.unit", () => runUnit(u));
+  if (shareWindow > 0) for (const [k, e] of parsedFiles) if (e.seq <= unitSeq - shareWindow) { parsedFiles.delete(k); releasedKeys.add(k); }
+  tel.count("heap.after-unit-" + u + " MiB", heapMb());
+  tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
+}
+tel.end(root);
+}
+
+// A checked project and a CLI unit share the complete TSX1 encoding. Only the CLI
+// reads source bytes from disk or resolves modules through the ambient filesystem.
+function writeExport({ts, program, checker, options, files, relPath, prog, toolchain, out,
+                      bytesOf, resolve, diagnostics}) {
+  const fileIndex = new Map();
+  files.forEach((sf, i) => fileIndex.set(sf, i + 1));
+  const lines = ["TSX1", `TOOL typescript ${u16(ts.version)}`];
+  if (toolchain) lines.push(`TOOLCHAIN ${u16(toolchain.source)} ${toolchain.integrity} ${u16(toolchain.tarball)}`);
   lines.push(`HOST node ${u16(process.version)}`);
   // the configuration that checked and accepted every file of this export (WG-6733); an export without a plan has none
   if (prog) lines.push(`PROGRAM ${u16(prog.unit)} ${prog.rank} ${prog.ranks}`);
@@ -432,7 +465,7 @@ function emitProgram(R, shared) {
   lines.push(`OPTIONS ${u16(JSON.stringify(optionKeys.filter((k) => k in options).map((k) => [k, options[k]])))}`);
 
   for (const sf of files) {
-    const bytes = fs.readFileSync(sf.fileName);
+    const bytes = bytesOf(sf);
     const sha = crypto.createHash("sha256").update(bytes).digest("hex");
     lines.push(`FILE ${fileIndex.get(sf)} ${u16(relPath(sf.fileName))} ${sha} ${bytes.length}`);
   }
@@ -479,7 +512,7 @@ function emitProgram(R, shared) {
       // (`lib/<name>`), a file of an external package (`pkg/<path under node_modules>`), or another file (`file/<name>`)
       if (decl && df === 0) {
         const sf = decl.getSourceFile();
-        const abs = path.resolve(sf.fileName).split(path.sep).join("/");
+        const abs = path.posix.isAbsolute(sf.fileName) ? sf.fileName : path.resolve(sf.fileName).split(path.sep).join("/");
         const nm = abs.lastIndexOf("/node_modules/");
         const origin = program.isSourceFileDefaultLibrary(sf) ? "lib/" + path.basename(sf.fileName)
           : nm >= 0 ? "pkg/" + abs.slice(nm + "/node_modules/".length)
@@ -532,14 +565,15 @@ function emitProgram(R, shared) {
       nodeLines.push(`TEXT ${id} ${u16(n.text)} ${u16(n.getText(sf))}`);
     }
     // module references: an import, an export from, a require call or a dynamic import of a literal
-    let spec = null;
+    let literal;
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
-      spec = n.moduleSpecifier.text;
+      literal = n.moduleSpecifier;
     } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments.length === 1 && ts.isStringLiteralLike(n.arguments[0])) {
-      spec = n.arguments[0].text;
+      literal = n.arguments[0];
     }
-    if (spec !== null) {
-      const r = ts.resolveModuleName(spec, sf.fileName, options, ts.sys).resolvedModule;
+    if (literal) {
+      const spec = literal.text;
+      const r = resolve(sf, literal);
       let target = "-";
       if (r && !r.isExternalLibraryImport && r.resolvedFileName) {
         const tf = program.getSourceFile(r.resolvedFileName);
@@ -567,40 +601,39 @@ function emitProgram(R, shared) {
   }, true);
 
   // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
-  const diagLines = [];
-  for (const d of shared ? [] : diags) {
-    // the diagnostics of the exported files and of the program; a refused or another program's file is not exported
-    if (d.file && !fileIndex.has(d.file) && inBase(path.resolve(d.file.fileName))) continue;
-    diagLines.push(diagLine(d, d.file ? fileIndex.get(d.file) || 0 : 0));
-  }
-  if (savedDiags) for (const l of savedDiags) diagLines.push(l);
+  const diagLines = diagnostics(fileIndex);
   for (const part of [typeLines, symLines, nodeLines, importLines, diagLines]) for (const l of part) lines.push(l);
   lines.push("END");
   // a large program's export exceeds V8's maximum string length: write it in chunks
-  const wspan = tel.begin("ts.export.write");
-  const fd = fs.openSync(out, "w");
-  let buf = [], size = 0;
-  for (const l of lines) {
-    buf.push(l); size += l.length + 1;
-    if (size > 1 << 24) { fs.writeSync(fd, buf.join("\n") + "\n"); buf = []; size = 0; }
-  }
-  if (buf.length) fs.writeSync(fd, buf.join("\n") + "\n");
-  fs.closeSync(fd);
-  tel.attr("lines", lines.length);
-  tel.attr("files", files.length);
-  tel.end(wspan);
-  process.stdout.write(`${prog ? "program " + R.idx + ": " : ""}exported ${files.length} files, ${nodeCount} nodes, ${typeLines.length} types, ${symLines.length} symbols\n`);
+  const text = T("ts.export.write", () => {
+    tel.attr("lines", lines.length);
+    tel.attr("files", files.length);
+    if (out === undefined) return lines.join("\n") + "\n";
+    const fd = fs.openSync(out, "w");
+    try {
+      let buf = [], size = 0;
+      for (const l of lines) {
+        buf.push(l); size += l.length + 1;
+        if (size > 1 << 24) { fs.writeSync(fd, buf.join("\n") + "\n"); buf = []; size = 0; }
+      }
+      if (buf.length) fs.writeSync(fd, buf.join("\n") + "\n");
+    } finally { fs.closeSync(fd); }
+  });
+  return {text, nodeCount, types:typeLines.length, symbols:symLines.length};
+}
 
+/** Export the project compiler's already checked Program. No CLI flags, staging
+ * directory or second compiler invocation participate in this path. */
+function exportProgram(tools, result, outPath) {
+  return T("ts.export.program", () => {
+    const {program, files, manifest, relPath, resolve} = result.checkedExport(tools);
+    const {text} = writeExport({
+      ts:tools.ts, program, checker:program.getTypeChecker(), options:program.getCompilerOptions(),
+      files, relPath, resolve, out:outPath, bytesOf:sf => Buffer.from(sf.text), diagnostics:() => [],
+    });
+    return {text, manifest};
+  });
 }
-}
-// the heap each unit leaves behind (after a collection when node runs with --expose-gc): a unit's program and checker are
-// out of reach once it returns, so what stays is the shared trees; heap growing unit over unit beyond them is a leak to fix
-const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
-for (const u of unitNos) {
-  unitSeq += 1;
-  T("ts.unit", () => runUnit(u));
-  if (shareWindow > 0) for (const [k, e] of parsedFiles) if (e.seq <= unitSeq - shareWindow) { parsedFiles.delete(k); releasedKeys.add(k); }
-  tel.count("heap.after-unit-" + u + " MiB", heapMb());
-  tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
-}
-tel.end(root);
+
+module.exports = {exportProgram};
+if (require.main === module) main();
