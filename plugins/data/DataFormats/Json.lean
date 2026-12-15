@@ -131,30 +131,33 @@ def strValue (raw : String) : Option String :=
   (unesc inner).map String.ofList
 
 /-- The lexer: every byte becomes a token. Fuel is one unit per token, and a token is at least one byte. -/
-def lexAt : Nat → List Char → Option (List Tok)
+private def lexWithBound (charBound : Nat) : Nat → List Char → Option (List Tok)
   | 0, [] => some []
   | 0, _ => none
   | _ + 1, [] => some []
   | n + 1, c :: rest =>
     if isWsC c then
       let (run, after) := (c :: rest).span isWsC
-      (lexAt n after).map fun ts => ⟨TokKind.ws, String.ofList run⟩ :: ts
+      (lexWithBound charBound n after).map fun ts => ⟨TokKind.ws, String.ofList run⟩ :: ts
     else if c == '"' then
-      match scanStr (rest.length + 1) rest with
+      match scanStr charBound rest with
       | none => none
       | some (body, after) =>
-        (lexAt n after).map fun ts => ⟨TokKind.str, String.ofList ('"' :: body ++ ['"'])⟩ :: ts
+        (lexWithBound charBound n after).map fun ts => ⟨TokKind.str, String.ofList ('"' :: body ++ ['"'])⟩ :: ts
     else if c == '{' || c == '}' || c == '[' || c == ']' || c == ':' || c == ',' then
-      (lexAt n rest).map fun ts => ⟨TokKind.punct, String.ofList [c]⟩ :: ts
+      (lexWithBound charBound n rest).map fun ts => ⟨TokKind.punct, String.ofList [c]⟩ :: ts
     else if c == '-' || isDigitC c then
       let (run, after) := (c :: rest).span isNumC
       if isJsonNumber run then
-        (lexAt n after).map fun ts => ⟨TokKind.num, String.ofList run⟩ :: ts
+        (lexWithBound charBound n after).map fun ts => ⟨TokKind.num, String.ofList run⟩ :: ts
       else none
     else if isLetterC c then
       let (run, after) := (c :: rest).span isLetterC
-      (lexAt n after).map fun ts => ⟨TokKind.lit, String.ofList run⟩ :: ts
+      (lexWithBound charBound n after).map fun ts => ⟨TokKind.lit, String.ofList run⟩ :: ts
     else none
+
+def lexAt (tokens : Nat) (cs : List Char) : Option (List Tok) :=
+  lexWithBound (cs.length + 1) tokens cs
 
 mutual
   /-- A value, from the first token on. Fuel is one unit per nesting level. -/

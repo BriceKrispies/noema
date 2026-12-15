@@ -66,6 +66,7 @@ lean_exe noemadist where
   root := `NoemaDist.Main
   srcDir := "dist"
   supportInterpreter := true
+  moreLinkArgs := #["-lLeanExport"]
 
 /-- Functional-core / imperative-shell and proof-integrity auditor.  Run as
 `lake exe noemaaudit` (see `NoemaShell/Audit.lean`). -/
@@ -136,11 +137,18 @@ lean_lib Samples where
   srcDir := "samples"
   globs := #[.submodules `Samples]
 
+lean_lib LeanElab where
+  srcDir := "plugins/lean"
+
+lean_lib NlSource where
+  srcDir := "plugins/noema-lang"
+
 /-- Lean frontend of semantic ingestion with a differential check (WG-6222). -/
 lean_exe noemaingest where
   exeName := "noema-ingest"
   root := `NoemaShell.IngestMain
   supportInterpreter := true
+  moreLinkArgs := #["-lLeanExport"]
 
 /-- Batch Lean checker (WG-6266): elaborates several generated obligation files from one imported
 environment, in one process (`NoemaShell/LeanBatch.lean`). -/
