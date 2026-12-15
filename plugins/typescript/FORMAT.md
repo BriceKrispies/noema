@@ -1,6 +1,6 @@
 # TypeScript and JavaScript plugin: formats and the agreement oracle
 
-## Editing a native function result (WG-7069)
+## Editing native TypeScript definitions (WG-7069, WG-7070)
 
 The project commands below accept a Noema definition as the edit. The project
 remains the single store of record. A read translates its verified writer
@@ -19,6 +19,8 @@ the host recordings and a reverse edit, is in
 
 ```sh
 noema-ts project ingest --db web.db --repo web --root corpus/web
+noema-ts project native-census --db web.db --repo web > census.json
+noema-ts project native-export --db web.db --repo web > runtime.noema
 noema-ts project native-read --db web.db --repo web --file src/widgets/load.ts --symbol resolveWidgetName > widget.json
 ```
 
@@ -61,17 +63,73 @@ Use the returned `rev` with `project write --base REV --db web.db --repo web
 --out NEW_DIRECTORY`. To reverse an edit, read the new revision and submit
 the old equation with reversed outcome pairs. Reusing a stale target fails.
 
-Only direct named exports with simple typed parameters, an explicit
-`string` return type, strict null checks and supported synchronous return
-trees are eligible. A native result path uses `T` and `F` for conditional
-arms. Each step must agree with the compiler's return tree. The plugin
-checks the resolved parameter, its flow type and its concrete identifier
-terminal. It replaces one return read and preserves the other terminals and
-their trivia. Consistent binder renaming is a no-op. Changing a guard,
-an argument, a receiver or multiple results is refused. Every construct
-must translate, and the whole retranslated runtime must equal the requested
-program. This is a structural check. Runtime agreement is bounded by the
-cases supplied.
+### Choosing an edit
+
+`native-export` prints the entire canonical Noema runtime, including the
+library and generated dispatch definitions. It parses the text back and
+checks every object before writing it. Keep the project store for exact
+checkout. The runtime alone cannot recover comments, type annotations,
+whitespace or other details erased by translation.
+
+`native-census` prints and re-elaborates each source-backed definition.
+Its summary separates readable equations from canonical object clauses.
+Use a row's `file` and `key` with `native-read --file PATH --key KEY` to
+inspect a lifted callback, method or module constant. Resolve keys again
+after re-ingestion. A candidate means that the checked source has at least
+one token the inverse can try. It carries no claim about which changes will
+pass. Unchecked and suppressed files are excluded from the candidate count.
+
+The following rules operate on one source owner per transaction.
+
+- **Parameter results.** Named synchronous exports with simple typed
+  parameters, strict null checks and an explicit string, number or boolean
+  result can redirect one or more reads. Each `T` or `F` edge must agree
+  with the compiler's return tree. The checker verifies the binding, flow
+  type and identifier terminal before and after the edit. Renaming native
+  binders consistently is a no-op. Receiver or guard rebinding is refused.
+- **Literal expressions.** Change one or more booleans, finite nonnegative
+  numeric terminals, strings or untagged template fragments inside an
+  expression. Native doubles use unsigned IEEE 754 bits and native strings
+  use hexadecimal UTF-16LE bytes. The example below changes an upper bound
+  from six to five. An edited token must be recoverable with its original
+  spelling on reversal. Other tokens retain their exact bytes.
+- **Binary operators.** Change one operator within a supported precedence
+  group, for example `>=` to `>`. The concrete compiler tree must differ
+  only at the selected terminal.
+
+The `expressions` array lists possible source tokens. Equal literals may
+share `candidatePaths`. The inverse tries up to 24 distinct proposals,
+with at most 16 different scalar substitutions and 4,096 search steps.
+Exhaustion, ambiguity and the absence of a match all refuse publication.
+A proposal must reproduce the *entire* requested native program, preserve
+compiler declaration output and pass the binding and restoration checks.
+Inspect `edits` and `diffs` for the actual changes. The `delta` field lists
+the structural changes when the native terms have compatible shapes.
+
+### Lifted and inlined callbacks
+
+Quarry's `weekendDays` filter occurs in both a lifted callback and its
+enclosing function. Find the arrow in `src/settings.ts` with two numeric
+terminals. Read that row and the `weekendDays` row, then change
+`f64(4618441417868443648)` to `f64(4617315517961601024)` in both definitions.
+Use the arrow as the primary target. Include the other definition in
+`related`, an array of objects containing `key` and `definition`. Each
+equation must preserve its signature, change its own body and match the
+same source edit. Omitting an inlined copy fails whole-program comparison.
+
+Set `witness` to true for an internal definition exercised through recorded
+project entries. Supply the regression bundle described below. Every
+changed entry needs an unchanged completed control at the same entry.
+The evidence lists those entry points separately from direct calls.
+Eligible exported equations also run directly without instrumentation for
+cases with no host input. A replay must consume every supplied answer.
+
+Run the three independent groups in
+[check-typescript-expressions.py](../../scripts/check-typescript-expressions.py)
+with the arguments `challenge`, `review` and `quarry`. They check independent
+source and outcome fixtures, review counterexamples and full reversals.
+
+### Runtime evidence
 
 Include both a changed direct call and an unchanged control. To replay a
 recorded project suite, also pass the same `--regression BUNDLE.json` to both

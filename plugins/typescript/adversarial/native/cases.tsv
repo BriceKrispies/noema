@@ -1,0 +1,29 @@
+parcel.missing	src/dispatch.ts:parcelLabel	bool:0	bool:0
+parcel.scanned	src/dispatch.ts:parcelLabel	bool:0	bool:1
+parcel.damaged	src/dispatch.ts:parcelLabel	bool:1	bool:0
+fee.extra	src/dispatch.ts:handlingFee	num:4010000000000000	bool:0
+fee.first	src/dispatch.ts:handlingFee	num:4008000000000000	bool:0
+fee.limit	src/dispatch.ts:handlingFee	num:4000000000000000	bool:0
+fee.waived	src/dispatch.ts:handlingFee	num:4010000000000000	bool:1
+review.express	src/dispatch.ts:needsReview	bool:0	bool:1
+review.ordinary	src/dispatch.ts:needsReview	bool:0	bool:0
+review.verified	src/dispatch.ts:needsReview	bool:1	bool:1
+reserve.empty	src/dispatch.ts:reserve	num:0000000000000000	bool:0
+reserve.edge	src/dispatch.ts:reserve	num:4008000000000000	bool:0
+reserve.above	src/dispatch.ts:reserve	num:4018000000000000	bool:0
+reserve.held	src/dispatch.ts:reserve	num:0000000000000000	bool:1
+zone.remote	src/dispatch.ts:chooseZone	str:0041	str:0042	bool:1
+zone.local	src/dispatch.ts:chooseZone	str:0041	str:0042	bool:0
+zone.equal	src/dispatch.ts:chooseZone	str:0041	str:0041	bool:1
+return.damaged	src/returns.ts:parcelLabel	bool:1	bool:0
+return.missing	src/returns.ts:parcelLabel	bool:0	bool:0
+return.scanned	src/returns.ts:parcelLabel	bool:0	bool:1
+rank.edge	src/returns.ts:highPriority	num:4008000000000000	bool:0
+rank.low	src/returns.ts:highPriority	num:4000000000000000	bool:0
+rank.high	src/returns.ts:highPriority	num:4010000000000000	bool:0
+rank.express	src/returns.ts:highPriority	num:4000000000000000	bool:1
+redirect.remote	src/returns.ts:redirect	str:0041	str:0042	bool:1
+redirect.empty	src/returns.ts:redirect	str:	str:0042	bool:1
+redirect.local	src/returns.ts:redirect	str:0041	str:0042	bool:0
+crate.two	src/returns.ts:crateUnits	num:4000000000000000
+crate.zero	src/returns.ts:crateUnits	num:0000000000000000

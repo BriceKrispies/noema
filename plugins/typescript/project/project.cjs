@@ -166,8 +166,8 @@ function applyEdit(ts, before, texts, step) {
 
 async function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
-    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases","old","expression","plan","receipt","regression"].map(k=>[k,{type:"string"}]))});
-  if (!["ingest","write","show","set-constant","rename","replace-expression","edit","verify","observe","census","native-read","native-preview","native-apply"].includes(cmd) || !o.db || !o.repo)
+    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases","old","expression","plan","receipt","regression","key"].map(k=>[k,{type:"string"}]))});
+  if (!["ingest","write","show","set-constant","rename","replace-expression","edit","verify","observe","census","native-census","native-export","native-read","native-preview","native-apply"].includes(cmd) || !o.db || !o.repo)
     throw Error("usage: noema-ts project COMMAND --db DB --repo NAME (see noema-ts project --help)");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
@@ -221,7 +221,7 @@ async function main(args) {
     if (cmd.startsWith("native-")) {
       const answer = await require("./native.cjs").run({cmd,o,exe,db,stored,tools,texts,result,
         staged,envelope,native,startCheckedEdit});
-      process.stdout.write(JSON.stringify(answer) + "\n");
+      process.stdout.write(cmd==="native-export" ? answer : JSON.stringify(answer) + "\n");
       return;
     }
     if (steps.length || cmd==="set-constant")
