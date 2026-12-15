@@ -79,6 +79,16 @@ def numI (n : Nat) : B := numVB (fl (Float.ofNat n).toBits)
 def sV (s : String) : B := strVB (strLit s)
 def startH : B := refB "js.heap.start"
 
+-- ToBoolean treats every modeled object as true, including empty containers,
+-- an invalid Date, a host handle and promises carrying falsy payloads.
+private def booleanText (v : B) : String := run (boolVB (call1 "js.lib.truthyVal" v))
+#guard [arrVB (arrEmptyB vTy), recVB (arrEmptyB (.adt propId [])), setVB (arrEmptyB vTy),
+  conB valueId 8 [emptyBytes, emptyBytes], conB valueId 10 [strLit "handle"],
+  conB valueId 11 [nullB], conB valueId 12 [undefB], refVB (il 0),
+  conB valueId 19 [fl 0x7ff8000000000000]].all (fun v => booleanText v == "true")
+#guard [nullB, undefB, sV "", numI 0, conB valueId 14 [il 0]].all (fun v => booleanText v == "false")
+#guard booleanText (conB valueId 9 [nullB]) == "failed:js.refused.object-truthiness"
+
 /-- A host that answers the function value `getter` with 42 and runs `setter` as `receiver.backing = argument`. -/
 def invoker : B :=
   lamN [vTy, vTy, vTy, heapTy] resTy fun a =>

@@ -161,6 +161,33 @@ The target also runs as a direct uninstrumented export selected by the
 compiler's source-to-output mapping. Unknown callers and untested inputs
 carry no behavioral guarantee.
 
+### Obtaining typed observations (WG-7073)
+
+Use `native-probe` on a checked, directly callable export. It generates up to
+40 deterministic argument lists from the exported signature, including literal
+unions, optional parameters, tuples, arrays and records. Comparisons against
+constants supply additional boundary values. Provide `--cases` to replay a
+specific batch against another stored project.
+
+```sh
+noema-ts project native-probe --db web.db --repo web --file src/router.ts --symbol matchRoute
+```
+
+The result contains the revision-bound `target`, input TSV in `cases`, pinned
+Node result TSV in `baseline`, and observation hashes. The compiler checks
+literal calls in a virtual module without running it. Each call must resolve
+to the intended declaration. The emitted JS runs inside the sandbox, and
+all results must match native execution. Unsupported signatures, invalid
+arguments, incomplete host calls and mismatches fail the batch. The samples
+do not exhaust the input domain. A probe alone earns no edit coverage.
+
+For an edit, direct observations need a changed call and a distinct unchanged
+call that type-check at both endpoints. Legacy stress cases remain part of
+agreement even when they cannot establish this pair. Host-dependent entries
+use explicit replay tapes and exact request traces. These are reported
+separately. The checker binds receipts to the definition content, source,
+symbol, compiler manifests, runtime and drivers in both directions.
+
 ### Measuring verified edits (WG-7072)
 
 The coverage checker joins a fresh census with input and result recordings
@@ -180,6 +207,11 @@ python scripts/check-typescript-expressions.py outputs
 python scripts/check-typescript-expressions.py replays
 python scripts/check-typescript-expressions.py controls
 python scripts/check-typescript-reads.py quarry
+python scripts/check-typescript-witnesses.py --fixtures
+python scripts/check-typescript-witnesses.py --out direct
+python scripts/check-typescript-witnesses.py --host dom --out dom
+python scripts/check-typescript-witnesses.py --host errors --out errors
+python scripts/check-typescript-witnesses.py --host fetch --out fetch
 ```
 
 Use a store ingested from the same Git archive as the tests. Here `web.db`
@@ -190,9 +222,23 @@ python scripts/check-typescript-coverage.py --db web.db --repo web \
   --cases plugins/typescript/agreement/web.cases.tsv --node plugins/typescript/agreement/web.node.tsv \
   --cases plugins/typescript/adversarial/native/intervals.cases.tsv \
   --node plugins/typescript/adversarial/native/intervals.node.tsv \
+  --cases direct/cases.tsv --node direct/node.tsv --evidence direct/evidence.jsonl \
+  --cases dom/cases.tsv --node dom/node.tsv --evidence dom/evidence.jsonl \
+  --cases errors/cases.tsv --node errors/node.tsv --evidence errors/evidence.jsonl \
+  --cases fetch/cases.tsv --node fetch/node.tsv --evidence fetch/evidence.jsonl \
   --evidence "$NOEMA_TS_EVIDENCE" --out coverage.json
 ```
 
+Each witness output directory must be fresh. The host cases predict the complete
+trace, including requests made before an exception. Preview and apply check each
+observation against both the sandboxed project and its native definitions in
+both directions. To test receipt integrity, capture the `quarry` invocation of
+`check-typescript-expressions.py` in a separate JSONL and run
+`python scripts/check-typescript-receipts.py --census census.json --evidence quarry.jsonl`.
+
+The `typescript` section counts every definition in TypeScript files, including
+unchecked sources and definitions without a candidate. `verifiedWithTypedWitness`
+counts those with a typed pair at a direct export, including linked equations.
 Omit `--evidence` for an inventory with zero verified edits. The report
 distinguishes direct observations, recorded replay at the target and
 linked edits observed through another entry. A `noControl` row records
@@ -431,7 +477,7 @@ the residual `import-open` name covers only an ownerless `import(...)` keyword n
 holding its time value. The oracle runs Node with `TZ=UTC`, so local time is UTC. Exact: `new Date(value)` and
 `new Date(y, m, ...)` (with the two-digit year mapping), `Date.parse` and `Date.UTC`, the getters, the setters on a
 temporary (`new Date(t).setHours(h)`), `toISOString` (a thrown `RangeError` for an invalid date), `toString` and
-`toUTCString`. Refused by name: `js.refused.date-parse-non-iso` (a text outside the ISO forms of 21.4.1.32, at run time;
+`toUTCString`. Blank input yields an invalid date. Refused by name: `js.refused.date-parse-non-iso` (a nonblank text outside the ISO forms of 21.4.1.32, at run time;
 D20), `js.refused.date-clock` (the with-argument forms, and a clock read in a position translated as a pure kernel
 function; in an effect position — a parameter default included — the clock is the recorded host request `[clock]`,
 WG-6978, below, and a closure callback that reads it is a host-relative closure, not a pure inline),
@@ -569,7 +615,9 @@ The four wrong values of round 1 and their root causes:
   case line, so the call answered a closure. The runner now completes a call the way ECMA-262 10.4.3 does, with `undefined`
   for each missing parameter; a default parameter then takes its default.
 * `js.lib.toNumber` and `js.lib.truthyVal` were raw `case`s with 5 alternatives for the 14 constructors of `js.Value`.
-  They are built with `valueAlts`, one alternative per constructor in constructor order; an object is refused by name.
+  The case tables cover every constructor. Boolean conversion treats ordinary objects, functions, promises,
+  dates and host handles as true without invoking coercion hooks. Internal completion and protocol markers
+  remain refused. The host model does not represent the browser-specific `document.all` exception.
 
 Guard: `TypeScriptPlugin.JsTranslate` has a build-time `#guard` that every library definition (`JsLib`, `JsLibStd`,
 `JsCompare`, `JsStrings`, `JsArrays`, `JsHeap`) has its declared type under the library program. The kernel checker
@@ -1243,7 +1291,7 @@ JS/BOM names and their declared signatures (nothing is keyed by a project, a fil
   through the modelled one-argument constructor (`js.date.fromValue`); for `Date.now()` through `js.date.clip` of its
   `ToNumber`. The listing carries `CLOCK` and the driver delegates every other `Date` form to the real constructor,
   so the two runs log the same request. ISO text parsing, `getTime`, `toISOString` (including its thrown RangeError
-  for an invalid date, and the NaN time of an out-of-range ISO text) are the existing exact Date model; a non-ISO
+  for an invalid date, and the NaN time of a blank or out-of-range ISO text) use the Date model. A nonblank non-ISO
   text is still `js.refused.date-parse-non-iso` (D20). Bounds: a clock read with an argument keeps
   `js.refused.date-clock` (fixture `date`, `src/clockrefused.ts`, census-verified, no agreement case); a clock read
   in a closure callback (`xs.map(() => Date.now())`) is a host-relative closure, and in a position that must stay a

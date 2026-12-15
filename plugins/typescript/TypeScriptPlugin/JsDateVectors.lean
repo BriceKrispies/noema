@@ -128,6 +128,8 @@ def nanF : Float := 0.0 / 0.0
 #guard runN (call1 "js.date.parseIso" (codesB ("2026-12-09T10:00+05:30".toList.map Char.toNat))) == "1796790600000"
 #guard runN (call1 "js.date.parseIso" (codesB ("2026-12".toList.map Char.toNat))) == "1796083200000"
 #guard runN (call1 "js.date.parseIso" (codesB ("2026".toList.map Char.toNat))) == "1767225600000"
--- out-of-range fields are an invalid date, a text of no ISO form is refused by name (D20)
+-- Blank input and out-of-range fields are invalid. Ambiguous formats stay refused (D20).
+#guard runN (call1 "js.date.parseIso" emptyBytes) == "NaN"
+#guard runN (call1 "js.date.parseIso" (codesB [9, 32, 10])) == "NaN"
 #guard runN (call1 "js.date.parseIso" (codesB ("2026-13-01".toList.map Char.toNat))) == "NaN"
 #guard runN (call1 "js.date.parseIso" (codesB ("2026/12/09".toList.map Char.toNat))) == "failed:js.refused.date-parse-non-iso"
