@@ -4,8 +4,8 @@ Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-817 to REQ-PXL-820
 Commands are in the `sprite` namespace (contracts §9.1). File bytes reach the core only as staged blobs (`ContentHash`) placed by a boundary, as for `cmd:sprite.import`
 (`formats/commands.md`).
 
-Sources, fetched 2026-12-07: the pixel editor Open page (https://www.pixel-editor.org/docs/open/) says that a numbered series (frame0.png, frame1.png and onward) loads as one animation: choose File > Open,
-select frame0.png, and answer Yes to the dialog that appears. The page gives no naming rule and does not describe the dialog text. The pixel editor CLI page (https://www.pixel-editor.org/docs/cli/)
+Sources, fetched 2026-12-07: the reference Open page (no address kept) says that a numbered series (frame0.png, frame1.png and onward) loads as one animation: choose File > Open,
+select frame0.png, and answer Yes to the dialog that appears. The page gives no naming rule and does not describe the dialog text. The reference CLI page (no address kept)
 documents `--crop x,y,width,height`, `--slice <name>` ("crops the sprite to the area of the named slice", v1.2-beta8) and `--oneframe` ("loads only the first frame of an animation or image
 sequence", v1.2-beta4). The numbering rule below is an Eidovra decision, chosen to match the sequence naming of export (`formats/png-gif.md` §6.4).
 

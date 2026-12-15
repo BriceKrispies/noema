@@ -1,13 +1,13 @@
 # Parity gaps: same ink in all tools, used and unused palette entries, other-layers opacity, layer stepping, scroll to centre and copy path
 
 Owner: PXL (area PXL, parity gap files); the rows and the view are rendered by UI. Identifiers: REQ-PXL-1076 to REQ-PXL-1079 and TEST-PXL-1076 to TEST-PXL-1079. Decision: ADR-1252.
-Found by the WG-6836 sweep of the command ids of the pixel editor's `data/gui.xml` against the spec.
+Found by the WG-6836 sweep of the command ids of the reference editor's menu definition against the spec.
 
-Sources, read 2026-12-12 from https://github.com/pixel-editor/pixel-editor: `data/gui.xml`, `data/pref.xml`, `data/strings/en.ini`, `src/app/commands/cmd_set_same_ink.cpp`, `cmd_select_palette.cpp`, `toggle_other_layers_opacity.cpp`, `cmd_goto_layer.cpp`, `cmd_scroll_center.cpp`, `copy_path.cpp`. The official pages do not describe these commands; the behaviour is read from the source and written here in other words.
+Sources, read 2026-12-12 from the reference editor's source repository (no address kept; its menu definition and command files). The official pages do not describe these commands; the behaviour is read from the source and written here in other words.
 
 ## 1. Same ink in all tools (REQ-PXL-1076)
 
-the pixel editor's ink options popup has "Same in all Tools" (the command Set Same Ink). It is a shared preference `shared.share_ink` (default off, `pref.xml`). Rules:
+The reference editor's ink options popup has "Same in all Tools" (the command Set Same Ink). It is a shared preference `shared.share_ink` (default off). Rules:
 
 - Turning it on copies the active tool's ink and opacity into the settings of every other tool; from then on the ink and the opacity are one shared value, so setting either on any tool sets it on every tool (`cmd:tool.set_settings` writes the ink and the opacity of all tools while the flag is on; the opacity is `ToolSettings.ink_opacity`, `tools/ink-modes.md` §2.6).
 - Turning it off keeps each tool's current values; they then diverge independently.
@@ -47,7 +47,7 @@ palette.cel_uses_entry(Sprite, Cel, I) :=
                                                  P => rgba.alpha(P) > 0 and P == palette.entry(Sprite, I)) ]).
 ```
 
-- **Scope:** the selected cels (the layers and frames of the timeline range) when a range is selected, otherwise every cel of the sprite. For a tilemap cel, the pixels read are those of the tiles that the cel references, found by tile content (pixel editor looks each tile up in the tileset), not the tile index image.
+- **Scope:** the selected cels (the layers and frames of the timeline range) when a range is selected, otherwise every cel of the sprite. For a tilemap cel, the pixels read are those of the tiles that the cel references, found by tile content (the reference editor looks each tile up in the tileset), not the tile index image.
 - **Used colours:** an Indexed sprite: the indices that occur (the transparent index counts when it occurs). RGBA and Grayscale: the palette entries whose colour equals, exactly, the colour of some pixel with alpha above 0 (Grayscale pixels are compared as their gray colour). **Unused colours** is the complement over `0..size`.
 - **Used tiles:** the tile indices of the active tileset referenced by a tilemap cel of the scope, over the tilemap layers that use that tileset; with no active tileset nothing happens. **Unused tiles** is the complement.
 - The four rows of the palette panel's context menu call the query below and set the panel selection to its result:
@@ -98,7 +98,7 @@ evidence := sampled(gen.UsedEntriesCase, 1000).
 
 View has "Toggle Other Layers Opacity" and, under View > Preview, "Hide Other Layers". The editor and the preview window each have a value `nonactive_layers_opacity` (0 to 255, default 255, `pref.xml`; the preview's own default is 255). While it is below 255 every layer other than the active layer (and the active layer's own group chain stays at its own opacity) is drawn with its opacity multiplied by `value / 255`; with 0 the other layers are hidden in that view. Rules:
 
-- The command with no parameter toggles the value between 0 and 255 (any value other than 0 becomes 0; the pixel editor's `option() == 0 ? 255 : 0`); with an `opacity` parameter it sets that value. The Preview form acts on the preview window's value; when the preview window is hidden, it shows the window with its value 0 (other layers hidden).
+- The command with no parameter toggles the value between 0 and 255 (any value other than 0 becomes 0; the reference rule `option() == 0 ? 255 : 0`); with an `opacity` parameter it sets that value. The Preview form acts on the preview window's value; when the preview window is hidden, it shows the window with its value 0 (other layers hidden).
 - The menu rows are checked while the corresponding value is 0.
 - The value is a view setting, stored with the other view preferences (`view.other_layers_opacity` and `view.preview_other_layers_opacity`, integers 0..=255, default 255); it never changes the document, an export or a hash, and the rendering is display-only. Default chords: `Shift+F7` for the preview form; the editor form has none.
 

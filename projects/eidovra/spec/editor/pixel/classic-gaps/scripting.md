@@ -1,13 +1,13 @@
-# Parity gaps: scripting (pixel editor Lua scripting API, Scripts menu, CLI script flags)
+# Classic gaps: scripting (reference Lua scripting API, Scripts menu, CLI script flags)
 
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-1000 to REQ-PXL-1019 and TEST-PXL-1000 to TEST-PXL-1019. Decisions: ADR-1237, ADR-1238, ADR-1244. Closes audit rows M18, F23 and F27 of `docs/pixel-editor-coverage.md`; the extension rows are in `extensions.md`.
 Commands are in the new namespace `script` (owner PXL, `architecture/contracts.md` §9.1) and in `cel` (§3.4). The owner decisions of 2026-12-12 on the engine, the permissions, what scripts may touch, the public names and the exposure by actor are the rules of §1.
 
-Sources, fetched 2026-12-12. The pixel editor API index (https://www.pixel-editor.org/api/) lists the global `app` namespace (`app.clipboard`, `app.command`, `app.fs`, `app.os`, `app.pixelColor`, `app.theme`, `json`), 18 constant sets and the classes Brush, Cel, Color,
+Sources, fetched 2026-12-12. The reference API index (no address kept) lists the global `app` namespace (`app.clipboard`, `app.command`, `app.fs`, `app.os`, `app.pixelColor`, `app.theme`, `json`), 18 constant sets and the classes Brush, Cel, Color,
 ColorSpace, Dialog, Editor, Events, Frame, GraphicsContext, Grid, Image, ImageSpec, KeyEvent, Layer, MouseEvent, Palette, Plugin, Point, Properties, Range, Rectangle, Selection, Site, Size, Slice, Sprite, Tag, Tile, Tileset, Timer, Tool, TouchEvent, Version, Uuid, WebSocket and Window.
 The member lists of §5 were read from the API repository pages (app, sprite, layer, cel, image, dialog, plugin, timer, events, websocket, palette, selection, tileset, color, range, site, editor, tag, slice, frame, properties, graphicscontext, brush, app_command, app_fs, app_os, app_clipboard, app_theme, app_preferences, json).
-The Scripting page (https://www.pixel-editor.org/docs/scripting/) says only that scripts live in a user scripts folder, opened by File > Scripts > Open Scripts Folder, and that scripting arrived in 1.2.10-beta2. The CLI page (https://www.pixel-editor.org/docs/cli/) describes `--script <filename>` ("runs the given script"), `--script-param name=value`
-(filled into the `app.params` table) and `--shell` (a REPL for the scripting API); it documents no exit codes and no error output. The release notes (https://www.pixel-editor.org/release-notes/) record: 1.3.7 asks permission for `io.popen`, `lines`, `input` and `output`, and fixed errors inside `app.transaction()`;
+The reference Scripting page (no address kept) says only that scripts live in a user scripts folder, opened by File > Scripts > Open Scripts Folder, and that scripting arrived in an early beta. The reference CLI page (no address kept) describes `--script <filename>` ("runs the given script"), `--script-param name=value`
+(filled into the `app.params` table) and `--shell` (a REPL for the scripting API); it documents no exit codes and no error output. The release notes (no address kept) record: an earlier point release asks permission for `io.popen`, `lines`, `input` and `output`, and fixed errors inside `app.transaction()`;
 1.3.16 stops property changes outside a transaction from creating undo steps; 1.3.17 fixed a script inheriting another script's access. The pages do not state how a script run is grouped for undo, what `app.apiVersion` is, how errors are shown, or what the Scripts menu contains beyond Open Scripts Folder;
 those points are Eidovra decisions here (ADR-1238). Everything that executes code, the permission model and the public names are decided in §1 (ADR-1237).
 
@@ -20,7 +20,7 @@ The owner decided the points below as recommended (ADR-1237, ADR-1238, ADR-1244)
 | §1.1 The engine | Lua 5.4 compiled to one WebAssembly module, hosted by a wasm runtime, host functions as imports | §2 to §5, §7, REQ-PXL-1001, REQ-PXL-1013, REQ-PXL-1016, REQ-PXL-1017, REQ-PXL-1019 |
 | §1.2 Permissions | Grants declared in the extension manifest and stored at install; loose scripts prompt on first use per capability class and are remembered; headless runs deny everything not granted on the command line | REQ-PXL-1003, REQ-PXL-1014, REQ-PXL-1035 |
 | §1.3 What scripts may touch | The closed list of §1.3 | §5.3, §5.10, REQ-PXL-1007, REQ-PXL-1014, REQ-PXL-1019 |
-| §1.4 The public names | pixel editor names exactly, deprecated aliases omitted, `app.apiVersion` = 41 | §5, REQ-PXL-1017 |
+| §1.4 The public names | The reference names exactly, deprecated aliases omitted, `app.apiVersion` = 41 | §5, REQ-PXL-1017 |
 | §1.5 Exposure by actor | CLI and SDK actors may run scripts; agent sessions only by explicit user grant; the two folder-reveal commands are host-only | the Surfaces lines, `mcp/tool-generation.md` §8 |
 
 ### 1.1 The engine: Lua 5.4 in WebAssembly
@@ -49,7 +49,7 @@ pub struct ScriptGrantRecord { pub script: ScriptPath, pub digest: [u8; 32], pub
 The text form of a capability is the `details.capability` of `err:script.permission_denied` and the form used in manifests and on the command line.
 
 1. **Extensions (declared, granted at install).** The manifest of an extension has the field `capabilities` (§3.2 of `extensions.md`, at most 16 entries). `cmd:extension.install` takes the user's consent as the list of capabilities in its payload; it is refused with `err:extension.consent_required` (`details.capabilities`) unless every capability of the manifest is in the consent. The consented capabilities of the manifest are stored with the extension (`extensions.md` §3.1) and are the grants of every script and handler of that extension while it is enabled; an update replaces them by the consent of the update.
-2. **Loose scripts (prompt on first use, remembered, revocable).** A script of the scripts folder, a picked file or a `Text` source holds no capability at the start of a run. The first call that needs a capability class (`files`, `network:<host>`, `clipboard`) raises the modal `ui:dialog.script_permission` (the script's name, the capability, the buttons Allow and Deny) and the activation waits. Allow stores a `ScriptGrantRecord` whose `script` is the script's path and `digest` the SHA-256 of its text, so a changed script asks again and one script never inherits another's grant (the case fixed in pixel editor 1.3.17); Deny refuses the call and is remembered for the rest of the run only. The records are the user preference `scripts.grants` (a list of `ScriptGrantRecord`, at most 1024, no default); the Scripts group of Preferences lists them with a Revoke button, which is `cmd:prefs.set` of the list without the record. `Text` sources have no path and no remembered grant: they ask on every run.
+2. **Loose scripts (prompt on first use, remembered, revocable).** A script of the scripts folder, a picked file or a `Text` source holds no capability at the start of a run. The first call that needs a capability class (`files`, `network:<host>`, `clipboard`) raises the modal `ui:dialog.script_permission` (the script's name, the capability, the buttons Allow and Deny) and the activation waits. Allow stores a `ScriptGrantRecord` whose `script` is the script's path and `digest` the SHA-256 of its text, so a changed script asks again and one script never inherits another's grant (the case fixed in a later point release); Deny refuses the call and is remembered for the rest of the run only. The records are the user preference `scripts.grants` (a list of `ScriptGrantRecord`, at most 1024, no default); the Scripts group of Preferences lists them with a Revoke button, which is `cmd:prefs.set` of the list without the record. `Text` sources have no path and no remembered grant: they ask on every run.
 3. **Headless runs (command line only).** A run with no interface never prompts and ignores stored and remembered grants: every capability is denied unless the command line names it with `--script-grant <capability>` (repeatable, text form above, §7). A denied call raises `err:script.permission_denied`.
 4. **The order of checks** is REQ-PXL-1003: the capability, then `authorize`, then the command's decision table. A refusal changes no state.
 
@@ -66,9 +66,9 @@ The text form of a capability is the `details.capability` of `err:script.permiss
 
 ### 1.4 The public names and the API version
 
-1. The names are the pixel editor's, exactly: `sprite:newLayer()`, `app.command.NewLayer`, the members of every table of §5. The deprecated aliases `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are not provided (they are `nil`).
-2. `app.apiVersion` is **41**, the API level of pixel editor 1.3.18.2 (release notes of 2026-08-11, "Update API version to 41"; the API repository's change page lists up to 39 at the time of reading, so the release notes are the source of the number). The value is a constant of the build; it changes only by an ADR, and only by adding members.
-3. Stability promise: a name of §5 present in version 1 is never removed or changed in meaning, and the numeric values of the constants of §5.2 are those of pixel editor at that API level.
+1. The names are the reference editor's, exactly: `sprite:newLayer()`, `app.command.NewLayer`, the members of every table of §5. The deprecated aliases `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are not provided (they are `nil`).
+2. `app.apiVersion` is **41**, the API level of a later point release of the baseline (release notes of 2026-08-11, "Update API version to 41"; the reference API change page lists up to 39 at the time of reading, so the release notes are the source of the number). The value is a constant of the build; it changes only by an ADR, and only by adding members.
+3. Stability promise: a name of §5 present in version 1 is never removed or changed in meaning, and the numeric values of the constants of §5.2 are those of the reference editor at that API level.
 
 ### 1.5 Exposure by actor
 
@@ -89,7 +89,7 @@ A script cannot load a font; theme fonts are decided in `extensions.md` (themes 
 | Requirement | REQ-PXL-1004 | Scripts menu, scripts folder, rescan and open folder |
 | Requirement | REQ-PXL-1005 | Script parameters (`app.params`) |
 | Requirement | REQ-PXL-1006 | The `app` object: properties and functions |
-| Requirement | REQ-PXL-1007 | `app.command`: the table of pixel editor command names |
+| Requirement | REQ-PXL-1007 | `app.command`: the table of reference command names |
 | Requirement | REQ-PXL-1008 | Document objects: Sprite, Layer, Cel, Frame, Tag, Slice, Tileset, Palette, Selection, Properties |
 | Requirement | REQ-PXL-1009 | Image, Color and value objects; `cmd:cel.write_image` |
 | Requirement | REQ-PXL-1010 | Dialog |
@@ -375,12 +375,12 @@ The codes marked "the API call" are raised as script errors inside the engine; t
 
 ## 5. The API surface
 
-The tables list what the product must provide. A row is binding code that translates one API call to one command or query and a result back; it holds no behaviour of its own (REQ-PXL-1000). The pixel editor names are the vocabulary; the product exposes exactly these names (§1.4). Indexes are 1-based as in pixel editor.
+The tables list what the product must provide. A row is binding code that translates one API call to one command or query and a result back; it holds no behaviour of its own (REQ-PXL-1000). The reference names are the vocabulary; the product exposes exactly these names (§1.4). Indexes are 1-based as in the reference editor.
 "read" means the host answers from the draft; no row reads outside the draft except where the table says so.
 
 ### 5.1 The `app` object
 
-| pixel editor member | Meaning | Eidovra binding |
+| Reference member | Meaning | Eidovra binding |
 |---|---|---|
 | `app.site`, `app.sprite`, `app.layer`, `app.frame`, `app.cel`, `app.image`, `app.tag` | The active sprite, layer, frame, cel, image and the tag at the active frame | read `SessionState.active_document`, the active sprite, layer, frame (`structure/types.md`), `qry:cel.get`, `qry:tag.list` |
 | `app.frame = f`, `app.cel = c` | Change the active frame or cel | `cmd:frame.seek`; the cel assignment sets the active layer and frame by the cel's `CellRef` |
@@ -398,7 +398,7 @@ The tables list what the product must provide. A row is binding code that transl
 | `app.preferences`, `app.preferences.tool(tool)`, `app.preferences.document(sprite)` | Read and write preferences, per tool and per document | `qry:prefs.get`, `cmd:prefs.set`; per tool `qry:tool.state` and `cmd:tool.set_settings`; per document the document's grid, onion and background keys |
 | `app.clipboard`, `app.command`, `app.fs`, `app.os`, `app.pixelColor`, `app.theme`, `json` | Sub-namespaces | §5.3, §5.10, §5.5 and §5.9 |
 
-| pixel editor function | Meaning | Eidovra binding |
+| Reference function | Meaning | Eidovra binding |
 |---|---|---|
 | `app.alert(text)`, `app.alert{title, text, buttons}` | Message box; returns the 1-based button index | modal `ui:dialog.script_alert` (§5.6); with no UI returns `nil` (REQ-PXL-1018) |
 | `app.tip(text, duration)` | Status-bar tip, 0.5 to 30 s, default 2 | status bar message, `ui:statusbar.app` text row with the script's text; an out-of-range duration is clamped |
@@ -413,14 +413,14 @@ The tables list what the product must provide. A row is binding code that transl
 
 `Align`, `AniDir`, `BlendMode`, `BrushPattern`, `BrushType`, `ColorMode`, `FilterChannels`, `FlipType`, `Ink`, `MouseButton`, `MouseCursor`, `RangeType`, `SelectionMode`, `SpriteSheetDataFormat`, `SpriteSheetType`, `TilemapMode`, `TilesetMode` and `WebSocketMessageType` are enumerations whose members map one to one to the enums of the spec they name:
 `AniDir` to `AniDir`, `BlendMode` to the 19 `BlendMode` values, `ColorMode` to `ColourMode`, `Ink` to the inks of `tools/`, `RangeType` to the timeline selection kinds, `SelectionMode` to `MaskCombine`, `SpriteSheetType` and `SpriteSheetDataFormat` to the `sheet.export` options, `TilemapMode` and `TilesetMode` to `cmd:tilemap.set_edit_mode`.
-The numeric values are a public interface and are those of pixel editor at API level 41 (§1.4); the member names are those of the pixel editor pages.
+The numeric values are a public interface and are those of the reference editor at API level 41 (§1.4); the member names are those of the reference pages.
 
-### 5.3 `app.command` — the table of pixel editor command names
+### 5.3 `app.command` — the table of reference command names
 
 `app.command.Name()` and `app.command.Name{ param = value }` run one command. The call returns `false` without raising when the command is not enabled in the current state (`app.command.Name.enabled` reports it) and raises the error of the command otherwise. Names of two words
-that pixel editor spells with a hyphen use the bracket form. The set is closed: a name not in the table is `err:script.unknown_command`. The commands a script may run are these rows, minus the commands of the namespaces `permission` and `agent` and the host-only commands (§1.3, command registry), under the actor's own grants.
+that the reference spells with a hyphen use the bracket form. The set is closed: a name not in the table is `err:script.unknown_command`. The commands a script may run are these rows, minus the commands of the namespaces `permission` and `agent` and the host-only commands (§1.3, command registry), under the actor's own grants.
 
-| pixel editor name | Parameters | Command or query | pixel editor name | Parameters | Command or query |
+| Reference name | Parameters | Command or query | Reference name | Parameters | Command or query |
 |---|---|---|---|---|---|
 | `NewFile` | `width, height, colorMode, ui` | `cmd:sprite.create` | `OpenFile` | `filename, ui` | `cmd:sprite.import` |
 | `SaveFile` | `ui` | `cmd:project.save` | `SaveFileAs` | `filename, filenameFormat, ui` | `cmd:project.save_as` |
@@ -464,13 +464,13 @@ that pixel editor spells with a hyphen use the bracket form. The set is closed: 
 | `SetInkType` | `type` | `cmd:tool.set_settings` (`ink`) | `SymmetryMode` | `orientation` | `cmd:tool.set_symmetry` |
 | `TiledMode` | `axis` | `cmd:tool.set_tiled_mode` | `Zoom` | `action, focus, percentage` | `cmd:viewport.set_zoom` |
 | `Scroll` | `x, y, direction, units` | viewport scroll state of the viewport (`frontend/viewport/`); no command | `FitScreen` | none | `cmd:viewport.fit` |
-| `SetColorSelector`, `SetPaletteEntrySize`, `Timeline`, `Options`, `KeyboardShortcuts`, `About`, `Launch`, `OpenBrowser` | per the pixel editor page | interface-only: the `ui:` row of the same menu entry; `err:script.ui_unavailable` with no UI | `RunScript` | `filename` and any parameters | `cmd:script.run` nested (§3.1); the extra parameters become `app.params` of the nested run |
+| `SetColorSelector`, `SetPaletteEntrySize`, `Timeline`, `Options`, `KeyboardShortcuts`, `About`, `Launch`, `OpenBrowser` | per the reference page | interface-only: the `ui:` row of the same menu entry; `err:script.ui_unavailable` with no UI | `RunScript` | `filename` and any parameters | `cmd:script.run` nested (§3.1); the extra parameters become `app.params` of the nested run |
 
-A row that names a command parameter list, such as the options of `cmd:sheet.export`, takes exactly the fields of that command's payload, spelled in the pixel editor camel case. `SavePalette` bytes come from `qry:palette.export` (`raster/palette.md`); the file write goes through the Files adapter like every script write (§5.10).
+A row that names a command parameter list, such as the options of `cmd:sheet.export`, takes exactly the fields of that command's payload, spelled in the reference camel case. `SavePalette` bytes come from `qry:palette.export` (`raster/palette.md`); the file write goes through the Files adapter like every script write (§5.10).
 
 ### 5.4 Document objects
 
-| Object | Members (pixel editor) | Eidovra binding |
+| Object | Members (reference) | Eidovra binding |
 |---|---|---|
 | `Sprite` | `Sprite(width, height[, colorMode])`, `Sprite(spec)`, `Sprite(otherSprite)`, `Sprite{fromFile, oneFrame}` | `cmd:sprite.create`, `cmd:sprite.duplicate`, `cmd:sprite.import` (`oneFrame` maps to the `--oneframe` option of `sprite.import`) |
 | | `width`, `height`, `bounds`, `gridBounds`, `pixelRatio`, `selection`, `filename`, `id`, `isModified`, `isValid`, `hasAssociatedFile`, `colorSpace`, `colorMode`, `spec`, `useLayerUuids`, `backgroundLayer`, `transparentColor`, `color`, `data`, `properties`, `events`, `undoHistory`, `frames`, `palettes`, `layers`, `cels`, `tags`, `slices`, `tilesets` | read `qry:sprite.info`, `qry:layer.tree`, `qry:frame.list`, `qry:tag.list`, `qry:slice.list`, `qry:tileset.list`, `qry:grid.get`, `qry:mask.get`; set `width`/`height`: `cmd:sprite.resize_canvas`; `gridBounds`: `cmd:grid.set`; `pixelRatio`, `filename`, `transparentColor`, `color`, `data`: `cmd:sprite.set_properties`; `colorSpace`: `cmd:sprite.assign_profile` |
@@ -500,10 +500,10 @@ A row that names a command parameter list, such as the options of `cmd:sheet.exp
 
 A dialog is described by the script and drawn by the application as the modal or non-modal surface `ui:dialog.script` (frontend/components); its widgets are the controls of the design system, so it follows the theme and keyboard rules of `frontend/`.
 
-| pixel editor function | Widget or action | Notes |
+| Reference function | Widget or action | Notes |
 |---|---|---|
 | `Dialog()`, `Dialog(title)`, `Dialog{title, autofit, notitlebar, resizeable, parent, onclose}` | Create a hidden dialog; `nil` when `app.isUIAvailable` is false | |
-| `:button`, `:check`, `:radio`, `:entry`, `:number`, `:label`, `:separator`, `:combobox`, `:slider`, `:color`, `:shades`, `:file`, `:tab`, `:endtabs`, `:canvas`, `:newrow` | Add a widget; the options of the pixel editor page (`id`, `label`, `text`, `selected`, `focus`, `onclick`, `onchange`, `option`, `options`, `min`, `max`, `value`, `decimals`, `mode`, `colors`, `filetypes`, `open`, `save`, `width`, `height`, `autoscaling`, `onpaint` and the mouse, key, wheel and touch handlers) | `:file` opens the platform file picker through the Files adapter; it returns a token-backed path text, so a script can read the picked file whatever the sandbox policy says (the closed list of section 1.3) |
+| `:button`, `:check`, `:radio`, `:entry`, `:number`, `:label`, `:separator`, `:combobox`, `:slider`, `:color`, `:shades`, `:file`, `:tab`, `:endtabs`, `:canvas`, `:newrow` | Add a widget; the options of the reference page (`id`, `label`, `text`, `selected`, `focus`, `onclick`, `onchange`, `option`, `options`, `min`, `max`, `value`, `decimals`, `mode`, `colors`, `filetypes`, `open`, `save`, `width`, `height`, `autoscaling`, `onpaint` and the mouse, key, wheel and touch handlers) | `:file` opens the platform file picker through the Files adapter; it returns a token-backed path text, so a script can read the picked file whatever the sandbox policy says (the closed list of section 1.3) |
 | `:show{wait, bounds, autoscrollbars, hand}`, `:close()`, `:modify{...}`, `:repaint()` | Display, close, change a widget (`visible`, `enabled`, `text`) or the title, redraw canvases | `wait = true` (default) suspends the activation until the dialog closes; the callbacks run as activations of the same session (§3.1), so each callback is one history entry per changed document |
 | `dialog.data`, `dialog.bounds`, `dialog.sizeHint`, `dialog.autofit` | The widget values keyed by `id`; the position and size | read and write the dialog state |
 
@@ -522,7 +522,7 @@ session has no running timer, dialog or registered command.
 | `app.events` | `sitechange` | the active document, layer or frame changes (`cmd:frame.seek`, a layer or document activation) | none |
 | `app.events` | `beforesitechange` | just before the same change, from the user interface only | none |
 | `app.events` | `fgcolorchange`, `bgcolorchange` | `cmd:color.set_foreground`, `cmd:color.set_background`, `cmd:color.swap` | none |
-| `app.events` | `beforecommand`, `aftercommand` | before and after every command the application or the user issues (not the commands of the script's own draft) | `ev.name` (the pixel editor name of §5.3 when the command has one), `ev.params`; `beforecommand` has `ev.stopPropagation()`, which refuses the command with `err:script.command_cancelled` |
+| `app.events` | `beforecommand`, `aftercommand` | before and after every command the application or the user issues (not the commands of the script's own draft) | `ev.name` (the reference name of §5.3 when the command has one), `ev.params`; `beforecommand` has `ev.stopPropagation()`, which refuses the command with `err:script.command_cancelled` |
 | `sprite.events` | `change` | the document of the sprite gained a history entry, or an undo or redo moved it | `ev.fromUndo` |
 | `sprite.events` | `filenamechange` | `cmd:document.rename` or a save under another name | none |
 | `sprite.events` | `layername`, `layeropacity`, `layerblendmode`, `layervisibility` | `cmd:layer.set_properties` changed that property | none |
@@ -560,7 +560,7 @@ The scripts folder is the `scripts` directory of the user content store (the sam
 | `ui:menu.file.scripts` | Scripts | submenu | none | `always` | The submenu of the File menu, after Import palette and before Save. Its rows are below |
 | `ui:menu.file.scripts_entries` | the script names | `cmd:script.run { source: File { path }, params: [], document: None }` | none | `always` | One row per script of `qry:script.list`, a submenu per folder, labels without the `.lua` suffix, in the order of the listing. Disabled while `script.busy` |
 | `ui:menu.file.scripts_run_last` | Run Last Script | `cmd:script.run` with the source and parameters of the previous run of the session | none | `last_script_exists` | |
-| `ui:menu.file.scripts_open_folder` | Open Scripts Folder | `cmd:script.open_folder` | none | `native_host` | the pixel editor's File > Scripts > Open Scripts Folder |
+| `ui:menu.file.scripts_open_folder` | Open Scripts Folder | `cmd:script.open_folder` | none | `native_host` | The reference editor's File > Scripts > Open Scripts Folder |
 | `ui:menu.file.scripts_rescan` | Rescan Scripts Folder | `cmd:script.rescan` | none | `always` | An Eidovra decision (the Scripting page does not describe it) |
 | `ui:menu.file.scripts_import` | Import Script… | picks a `.lua` file, stores it in the scripts folder, then `cmd:script.rescan` | none | `browser_host` | The browser has no folder to open (§3.3) |
 
@@ -578,7 +578,7 @@ Plugin commands (REQ-PXL-1013) appear in the menu group they name, in the order 
 
 Rows of `automation/cli.md` §5 replaced by this file (ADR-1244): `--script <file>`, `--script-param <name=value>` and `--shell` take the form `script`. The `script` subcommand is added to `cli.md` §4.5.
 
-| pixel editor option | Eidovra form | Semantics |
+| Reference option | Eidovra form | Semantics |
 |---|---|---|
 | `--script <file>` | `script --script <file>`, repeatable | Runs `cmd:script.run` with `source: File`, for each file in the order given, after the project is opened (`--project`). A path is read relative to the working directory for this subcommand only, and goes through the Files adapter's token for the run |
 | `--script-param <name>=<value>` | `script --script-param <name>=<value>`, repeatable | Sets `app.params[name] = value` for every script of the run; the text before the first `=` is the name, the rest is the value; a name without `=` has the value `"true"`; a repeated name keeps the last value |
@@ -828,13 +828,13 @@ evidence := sampled(gen.ScriptParamArgs, 500).
 
 #### AC-PXL-1006.1 — Binding table coverage
 
-- **Criterion:** An inspection compares the members of the pixel editor `app` page (properties `site`, `range`, `cel`, `frame`, `image`, `layer`, `sprite`, `tag`, `tool`, `brush`, `editor`, `window`, `pixelColor`, `version`, `apiVersion`, `fgColor`, `bgColor`, `fgTile`, `bgTile`, `isUIAvailable`, `sprites`, `params`, `clipboard`, `command`, `preferences`, `fs`, `theme`, `os`, `uiScale`, `defaultPalette`, `events`; functions `alert`, `tip`, `open`, `exit`, `transaction`, `refresh`, `undo`, `redo`, `useTool`) with the rows of §5.1: every member has a row. Zero members without a row.
+- **Criterion:** An inspection compares the members of the reference `app` page (properties `site`, `range`, `cel`, `frame`, `image`, `layer`, `sprite`, `tag`, `tool`, `brush`, `editor`, `window`, `pixelColor`, `version`, `apiVersion`, `fgColor`, `bgColor`, `fgTile`, `bgTile`, `isUIAvailable`, `sprites`, `params`, `clipboard`, `command`, `preferences`, `fs`, `theme`, `os`, `uiScale`, `defaultPalette`, `events`; functions `alert`, `tip`, `open`, `exit`, `transaction`, `refresh`, `undo`, `redo`, `useTool`) with the rows of §5.1: every member has a row. Zero members without a row.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["Reviewer lists the members of https://www.pixel-editor.org/api/app/ and of the pages app_clipboard, app_command, app_fs, app_os, app_theme, app_preferences", "Reviewer finds the row of scripting.md section 5.1 or 5.3 or 5.10 for each member"].
+procedure := ["Reviewer lists the members of the reference app page (no address kept) and of the pages app_clipboard, app_command, app_fs, app_os, app_theme, app_preferences", "Reviewer finds the row of scripting.md section 5.1 or 5.3 or 5.10 for each member"].
 expect := [members_without_row == 0].
 ```
 
@@ -850,14 +850,14 @@ statement := all(K, pxl_use_tool_case,
 evidence := sampled(gen.UseToolCall, 300).
 ```
 
-### REQ-PXL-1007 — `app.command`: the table of pixel editor command names
+### REQ-PXL-1007 — `app.command`: the table of reference command names
 
 - **Statement:** `app.command.<Name>` runs the command of §5.3 with the parameters mapped by the table, returns `false` without a change when the command is not enabled, raises the command's error otherwise, and raises `err:script.unknown_command` for a name not in the table; the set of runnable commands is §5.3 minus the namespaces `permission` and `agent` and the host-only commands (§1.3).
 - **Priority:** must
 
 #### AC-PXL-1007.1 — Every named command runs its mapped command
 
-- **Criterion:** For each row of §5.3 other than the interface-only rows and `RunScript`, a script that calls the pixel editor name with generated parameters produces the draft that the mapped command produces from the mapped payload, 20 generated parameter sets per row, zero differences; a name outside the table raises `err:script.unknown_command` with `details.name`; a command not enabled returns `false` and leaves the draft unchanged.
+- **Criterion:** For each row of §5.3 other than the interface-only rows and `RunScript`, a script that calls the reference name with generated parameters produces the draft that the mapped command produces from the mapped payload, 20 generated parameter sets per row, zero differences; a name outside the table raises `err:script.unknown_command` with `details.name`; a command not enabled returns `false` and leaves the draft unchanged.
 - **Verification:** property
 - **Class:** exact
 
@@ -1062,7 +1062,7 @@ expect := [folder_rules_hold == true, outside_path_refused_files == true, proces
 
 ### REQ-PXL-1015 — CLI `--script` and `--script-param` and their exit codes
 
-- **Statement:** `eidovra-headless script --script <file> [--script-param <name>=<value>]...` runs each script with `cmd:script.run` in the order given, prints the script's output to standard output, and exits with the code of §7 (precedence of `automation/cli.md` §3); the pixel editor spellings `--script` and `--script-param` are accepted as global options of the same subcommand; `--batch` is accepted.
+- **Statement:** `eidovra-headless script --script <file> [--script-param <name>=<value>]...` runs each script with `cmd:script.run` in the order given, prints the script's output to standard output, and exits with the code of §7 (precedence of `automation/cli.md` §3); the reference spellings `--script` and `--script-param` are accepted as global options of the same subcommand; `--batch` is accepted.
 - **Priority:** must
 
 #### AC-PXL-1015.1 — Exit codes
@@ -1098,7 +1098,7 @@ expect := [definitions_persist == true, history_entries_per_changing_chunk == 1,
 
 ### REQ-PXL-1017 — Engine availability, API version and the conformance corpus
 
-- **Statement:** Every build runs scripts in the Lua module of §1.1, whose bytes are the same on the native and the browser host and whose import list is exactly `eidovra.host_call` and `eidovra.tick`; the build passes a conformance corpus of scripts, one per row of §5, whose results are the results stated by the rows; `app.apiVersion` is 41 and the names are the pixel editor's with the deprecated aliases omitted (§1.4).
+- **Statement:** Every build runs scripts in the Lua module of §1.1, whose bytes are the same on the native and the browser host and whose import list is exactly `eidovra.host_call` and `eidovra.tick`; the build passes a conformance corpus of scripts, one per row of §5, whose results are the results stated by the rows; `app.apiVersion` is 41 and the names are the reference editor's with the deprecated aliases omitted (§1.4).
 - **Priority:** must
 
 #### AC-PXL-1017.1 — Corpus
@@ -1110,21 +1110,21 @@ expect := [definitions_persist == true, history_entries_per_changing_chunk == 1,
 ```test
 kind := conformance.
 given := [fixture("script-conformance-corpus", 1), host("native"), host("browser")].
-reference := pixel-editor("1.3.18").
+reference := reference_editor("1.3.18").
 expect := [corpus_scripts_passing_native == corpus_scripts_total, corpus_scripts_passing_browser == corpus_scripts_total, results_equal_across_hosts == true].
 ```
 
 #### AC-PXL-1017.2 — The API version and the names
 
-- **Criterion:** `app.apiVersion` equals 41 in a script run on each host; `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are `nil`; every member name of the tables of §5 is the pixel editor spelling (an inspection against the API pages). Zero differences.
+- **Criterion:** `app.apiVersion` equals 41 in a script run on each host; `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are `nil`; every member name of the tables of §5 is the reference spelling (an inspection against the reference API pages). Zero differences.
 - **Verification:** conformance
 - **Class:** exact
 
 ```test
 kind := conformance.
 given := [fixture("script-api-names", 1), host("native"), host("browser")].
-reference := pixel-editor("1.3.18").
-expect := [api_version == 41, deprecated_aliases_nil == true, member_names_equal_pixel-editor == true].
+reference := reference_editor("1.3.18").
+expect := [api_version == 41, deprecated_aliases_nil == true, member_names_equal_reference == true].
 ```
 
 #### AC-PXL-1017.3 — One artifact and a closed import list
