@@ -1,0 +1,19 @@
+[
+  {
+    "capability": "Export a verified TypeScript runtime in Noema syntax and check source-backed definitions by printing and re-elaborating them.",
+    "status": "implemented",
+    "modules": ["TypeScriptPlugin.NativeEdit", "TypeScriptPlugin.JsCensus", "TypeScriptMain"],
+    "limitations": [
+      "Requires complete translation of the project. Exact source checkout requires the stored syntax trees."
+    ]
+  },
+  {
+    "capability": "Invert native expression changes to checked TypeScript terminals, including linked equations for lifted and inlined callbacks.",
+    "status": "implemented",
+    "modules": ["TypeScriptPlugin.NativeDelta", "TypeScriptPlugin.NativeEdit", "TypeScriptPlugin.ProjectSource", "TypeScriptMain"],
+    "limitations": [
+      "Supports bounded, unambiguous literal, operator and parameter-result edits within one source owner. A candidate in the census can still fail validation.",
+      "Runtime evidence covers the supplied observations with the pinned compiler and sandboxed Node. Indirect witnesses identify tested entry points."
+    ]
+  }
+]
