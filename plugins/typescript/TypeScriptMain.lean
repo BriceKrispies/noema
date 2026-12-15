@@ -15,7 +15,7 @@ import NoemaShell.Telemetry
 
     noema-ts project-commit --db DB FILE   atomically publish project source objects and compiler query facts
     noema-ts project-verify --db DB FILE   compare the current revision with the checked project envelope
-    noema-ts project-read --db DB --repo NAME   print the stored source models, writer outputs and revision
+    noema-ts project-read --db DB --repo NAME [--file PATH]   print stored source models, writer outputs and revision
 
     noema-ts roundtrip EXPORT    decode, check the references, re-encode: the bytes must be identical
     noema-ts census EXPORT PROJECT
@@ -109,15 +109,24 @@ private def checkOrCommit (db file : String) (verify : Bool) : IO Unit := do
     IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num r),("changed",.bool true)]).render
   finally Sqlite.close handle
 
-private def readProject (db name : String) : IO Unit := do
+private def readProject (db name : String) (file? : Option String := none) : IO Unit := do
   unless validName name do throw (IO.userError "invalid TypeScript project name")
-  let (handle,sv) ← openServer db
+  -- Use the server's genesis initialization. Reopen its lazy headers so a fresh
+  -- database reads the installed revision through the same path as an existing one.
+  let (handle,_,_,_) ← openServerLazy db
   try
-    let (rev,snap) ← IO.ofExcept (head sv)
+    let store ← orFail (NoemaShell.Store.openLazy handle)
+    let some rev := store.head Noema.Store.mainBranch | throw (IO.userError "missing main branch")
     let pre := fileKey name ""
+    let entries ← match file? with
+      | none => orFail (store.withPrefix rev pre)
+      | some path => do
+        let id := fileKey name path
+        let cid? ← orFail (store.cidOf rev id)
+        pure (cid?.map (fun cid => #[(id,cid)]) |>.getD #[])
     let mut files := #[]
-    for (id,obj) in snap.entries do
-      unless id.startsWith pre do continue
+    for (id,cid) in entries do
+      let obj ← orFail (store.object rev cid (keep := false))
       let path := (id.drop pre.length).toString
       let row ← IO.ofExcept (ProjectSource.decode path obj)
       let text ← IO.ofExcept (ProjectSource.render obj)
@@ -131,7 +140,8 @@ def run (args : List String) : IO UInt32 := do
     | ["project-commit","--db",db,file] => checkOrCommit db file false
     | ["project-verify","--db",db,file] => checkOrCommit db file true
     | ["project-read","--db",db,"--repo",name] => readProject db name
-    | _ => throw (IO.userError "usage: noema-ts project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME")
+    | ["project-read","--db",db,"--repo",name,"--file",file] => readProject db name (some file)
+    | _ => throw (IO.userError "usage: noema-ts project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME [--file PATH]")
     return 0
   catch err =>
     IO.eprintln s!"TypeScript project: {err}"
