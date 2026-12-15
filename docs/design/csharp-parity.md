@@ -226,6 +226,33 @@ Peak memory is 585 MB with no syntax relation, 0.9 to 1.0 GB with one, 1.8 GB wi
 `rules/common/api-paths.dl` (42 rows) runs in 12.6 s wall: open 3 s, base 2.3 s, evaluation 3.7 s, peak 1.9 GB. Two
 runs give the same digest.
 
+### As built (NM-21)
+
+The exporter writes the rows as NSEM 3 `row` records (`plugins/csharp/FORMAT.md`, "Resolver rows"), and
+`noema-csharp facts` writes them as `row` lines. Choices taken, each open to the owner:
+
+* **Schema.** `type_param_constraint(Sym, I, Kind, Ref)` was missing from `Noema/Query/Relations.lean` and is added.
+  The exporter's `unknown guard.capped` is written as an `unknown` fact (relation `guard`), not as a row.
+* **Ids.** A repository symbol's object follows its construct type: operators, destructors and the top-level entry
+  point are `csharp.method:`, indexers `csharp.property:`; `csharp.field:`, `csharp.event:` and `csharp.namespace:`
+  have no construct yet. A local function is `csharp.method:<member doc id>#<name>@<offset>` (Roslyn gives it no
+  documentation id). Local and parameter offsets are those of the name, which is the declarator's start for a local.
+* **`tref:`.** A tuple is written as its `ValueTuple`, a nullable value type as `T?` (Roslyn's display); arrays and
+  pointers have no `type_ref`.
+* **`arg` Param** is the parameter's name, not a `local:` id: a library method's parameter has no place in the sources.
+* **Files outside layer 1.** Rows of the SDK's generated sources (`obj/`) and of source generators are exported but
+  not written as facts; the old facts of those files (`calls`, effects, refusals) are now left out the same way.
+* **Guards** keep only the conditions a site is control dependent on (post-dominators of the whole graph), so the exit
+  condition of a loop does not guard the code after it. A `??`/`?.` condition is its operand, polarity 1 for null.
+* **Retired here:** the interface-implementor guess of `CsharpExport/Query.lean` (the virtual-dispatch unknown stays,
+  with no candidates; on Quarry every old candidate is an `implements_member` row), and the dead route branch of
+  `Query.lean`. `consumes ffi:` now names the import attribute's entry point in the Lean step; `rules/csharp/ffi.dl`
+  over `attribute` rows is not written yet (it needs a derive fixture on a store with the C# rows).
+* **Not exported:** the name-reference rows of `resolves` (identifiers and member accesses that bind to a symbol
+  without a call, such as a method group); `resolves` has the call sites.
+* **Measured** on Quarry against a layer-1 store: 3,384 rows committed, none refused, 16 `site.inexact` (file-scoped
+  namespace declarations, whose Roslyn range runs to the end of the file, a few conditions, and three top-level calls).
+
 ## The capabilities
 
 Each catalogue line gives the base relations it reads, its rule file, its derived relations and its near-miss
