@@ -3,7 +3,7 @@ import Noema.Api.Json
 
 /-! The declaration and identifier-call projection published by the checked TypeScript frontend.
 Positions are one-based TypeScript (UTF-16) coordinates of the written callee token. -/
-namespace NoemaShell.CallSites
+namespace Noema.Query.CallSites
 open Noema Noema.Layer1
 
 def rowTy := "q.IdentifierCallRow.v1"
@@ -52,4 +52,4 @@ def answer (obj : SemObject) (repo file name : String) (alsoPrefix : Option Stri
   return .obj [("repo",.str repo),("file",.str file),("symbol",.str name),("declaration",.str decl),
     ("binding",.str target),("calls",.arr calls.toList)]
 
-end NoemaShell.CallSites
+end Noema.Query.CallSites

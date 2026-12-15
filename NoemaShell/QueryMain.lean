@@ -1,5 +1,5 @@
 import NoemaShell.FactStore
-import NoemaShell.CallSites
+import Noema.Query.CallSites
 import Noema.Layer1.Query
 import Noema.Query.Census
 import Noema.Query.Report
