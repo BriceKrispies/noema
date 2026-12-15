@@ -11,6 +11,7 @@ namespace SyntaxLang.Rust
 open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
-  { name := "rust", languages := [("rust", ["rs"])], pin := "tree-sitter-rust 0.24.2" }
+  { name := "rust", languages := [("rust", ["rs"])], pin := "tree-sitter-rust 0.24.2",
+    literals := { strings := ["string_literal", "raw_string_literal"], content := ["string_content"], escapes := ["escape_sequence"] } }
 
 end SyntaxLang.Rust

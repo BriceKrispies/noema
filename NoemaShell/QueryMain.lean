@@ -1,4 +1,5 @@
 import NoemaShell.FactStore
+import NoemaShell.QuerySource
 import Noema.Layer1.Query
 import Noema.Query.Census
 import Noema.Query.Report
@@ -14,12 +15,15 @@ noema-query --db DB effects NAME               what NAME does, itself and throug
 noema-query --db DB unknowns                   every relation no link step could resolve, with its reason
 noema-query --db DB stats                      the constructs and facts a query reads
 noema-query --db DB check                      relations that name a construct the store does not have
-noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Query.Facts`): sites are checked against layer 1
+noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Query.Facts`, resolver `row` lines `Noema.Query.Relations`): sites are checked against layer 1
+noema-query --db DB derive --repo R [--rules DIR] [--check | --write-expected] [--stats]
+                                               evaluate every rule file (`rules/`) and commit the derived rows (`Noema.Query.Derive`);
+                                               `--check` compares each file's rows with its `.expected` fixture instead
 noema-query --db DB file-census [--repo R]     per file of layer 1: its form, its constructs, the facts and unknowns sited in it (WG-6553)
 noema-query --db DB constructs                 every construct: name, kind, file, extent (widened to the layer-1 item), the reason it has no node
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
 noema-query --db DB batch FILE                 many questions, one per line, answered in one run
-noema-query --db DB datalog FILE... | -e TEXT  Datalog over the constructs and facts (docs/design/query-datalog.md)
+noema-query --db DB [--repo R] datalog FILE... | -e TEXT [--stats]   Datalog over the base relations (docs/design/query-datalog.md)
 noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
 noema-query --db DB report NAME [SECTION]      print a stored report
 ```
@@ -33,11 +37,19 @@ structure Cfg where
   db : String := ""
   repo : String := ""
   depth : Nat := 1
+  rules : String := "rules"
+  check : Bool := false
+  write : Bool := false
+  stats : Bool := false
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
   | "--db" :: v :: r, c => parseArgs r { c with db := v }
   | "--repo" :: v :: r, c => parseArgs r { c with repo := v }
+  | "--rules" :: v :: r, c => parseArgs r { c with rules := v }
+  | "--check" :: r, c => parseArgs r { c with check := true }
+  | "--write-expected" :: r, c => parseArgs r { c with write := true }
+  | "--stats" :: r, c => parseArgs r { c with stats := true }
   | "--depth" :: v :: r, c => parseArgs r { c with depth := v.toNat?.getD c.depth }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
@@ -62,20 +74,31 @@ def commitFacts (c : Cfg) : IO UInt32 := do
     (valueOf? snap (fileId c.repo p)).bind dataToTree
   let mut facts : Array Fact := #[]
   let mut bad : Array String := #[]
+  let mut rawRows : Array (String × Relations.RawRow) := #[]
   for f in c.rest.drop 1 do
-    match parseFile (← IO.FS.readFile f) with
+    let text ← IO.FS.readFile f
+    match parseFile text with
     | .error e => bad := bad.push s!"{f}: {e}"
     | .ok raws =>
       for r in raws do
         match resolve ix (fileId c.repo) (fileBytes snap c.repo) r with
         | .ok fact => facts := facts.push fact
         | .error e => bad := bad.push s!"{f}: {e}"
+    let (rs, badRows) := Relations.parseRows text
+    rawRows := rawRows ++ (rs.map (f, ·)).toArray
+    bad := bad ++ (badRows.map (s!"{f}: " ++ ·)).toArray
+  let (rowSets, inexact, badRows) ← QuerySource.resolveRows snap snap.entries ix c.repo (fileBytes snap c.repo) rawRows.toList
+  facts := facts ++ inexact
+  bad := bad ++ badRows
   for b in bad do IO.eprintln s!"REFUSED {b}"
-  let objs := Layer2.typeObjects ++ Query.typeObjects ++ facts.toList.map Fact.object
-  match ← commitObjects hooks sv objs s!"WG-6596: {facts.size} cross-language facts" with
+  let objs := Layer2.typeObjects ++ Query.typeObjects ++ Relations.typeObjects ++ facts.toList.map Fact.object ++
+    rowSets.map Relations.RowSet.object
+  -- a file's rows of a relation are one object, replaced whole when the file is committed again
+  let auth : Std.HashSet ObjId := rowSets.foldl (fun s r => s.insert r.id) {}
+  match ← commitOps hooks sv objs [] s!"WG-6596: {facts.size} cross-language facts" auth with
   | .error e => do IO.eprintln e; Sqlite.close db; return 1
   | .ok _ => pure ()
-  IO.println s!"committed {facts.size} facts, refused {bad.size}"
+  IO.println s!"committed {facts.size} facts, {rowSets.length} row sets ({(rowSets.map (·.rows.length)).foldl (· + ·) 0} rows), refused {bad.size}"
   Sqlite.close db
   return if bad.isEmpty then 0 else 1
 
@@ -169,19 +192,37 @@ def main (args : List String) : IO UInt32 := do
       for k in ix.constructs do
         IO.println s!"{k.name}\t{k.kind}\t{k.file}\t{k.sl}:{k.sc}-{k.el}:{k.ec}\t{k.reason}"
       return 0
+  | "derive" :: _ =>
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    QuerySource.derive { db := c.db, repo, rules := c.rules, check := c.check, write := c.write, stats := c.stats }
   | "datalog" :: srcs =>
     let text ← match srcs with
       | ["-e", t] => pure t
       | [] => do IO.eprintln "usage: datalog FILE... | -e TEXT"; return 2
       | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
-    match ← withSnap c with
-    | none => do IO.eprintln "no head revision"; return 1
-    | some (snap, ix) =>
-      let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let toks (p : String) : Option (Array Tok) := (treeOf snap repo p).map (treeTokens #[])
-      match Datalog.run (Datalog.baseRelations ix toks) text with
+    let t0 ← IO.monoMsNow
+    let (db, sv) ← openServer c.db
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+    Sqlite.close db
+    let t1 ← IO.monoMsNow
+    let src := QuerySource.sourceOf snap es ix repo
+    let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
+      | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
+      | .error e => do IO.eprintln e; return 1
+    let (base, badTrees) := Datalog.baseFor src rules
+    for b in badTrees do IO.eprintln s!"TREE {b}"
+    if c.stats then
+      IO.eprintln s!"store opened in {t1 - t0} ms"
+      for (n, r) in base do
+        let (k, b) := QuerySource.relSize r
+        if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
+      IO.eprintln s!"base built in {(← IO.monoMsNow) - t1} ms"
+    let t2 ← IO.monoMsNow
+    match Datalog.run base text with
       | .error e => do IO.eprintln e; return 1
       | .ok answers =>
+        if c.stats then IO.eprintln s!"answered in {(← IO.monoMsNow) - t2} ms"
         for (q, rows) in answers do
           IO.println s!"### line {q.line}: {q.atom.pred}"
           for r in rows do IO.println (Datalog.Tuple.line r)
