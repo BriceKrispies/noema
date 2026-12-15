@@ -69,7 +69,7 @@ noema-ingest-test A
 build_start=$(date +%s%N)
 # the lake target of an exe is its name without the hyphens (noema-gate-test -> noemagatetest), except where the
 # lakefile names the target differently: noema-rust-target-test is the lean_exe noemaruststarget
-# noemadist is the executable the ingest test runs on its fixture (WG-7042)
+# noemacli (noema.exe) is the executable the ingest test runs on its fixture (WG-7042)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
 targets=$(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')

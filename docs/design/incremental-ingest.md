@@ -176,8 +176,8 @@ The keys each step must have, and the reads its tool must report through the tra
 | `noema-python` (layer 2 and facts) | file, with the corpus module set | interpreter digest (pinned SHA-256), exporter format version, path, blob | every module the interpreter resolved or failed to resolve (the `sys.path` probes, each as `blob` or `entries`), the `walk` of the corpus, the interpreter's standard library and any site packages as `ext` inputs by digest |
 | `noema-csharp` (Roslyn, layer 2 and facts) | project (`.csproj`) | Roslyn identity (4.11.0 package digest), dotnet SDK digest, project path and blob | the project file chain (`Directory.Build.props`, imports), every source the compile included (`walk` of the default globs), every NuGet package read (`ext`, by digest from the project's lock file or a declared feed snapshot) |
 | `noema-rust-store`, `noema-rust-mir`, `noema-rust-graph` | crate | rustc driver identity (the nightly pin and its binary digest), MIR format version, crate root | `Cargo.toml`, `Cargo.lock`, `build.rs` outputs, every source file rustc read (its dep-info), every dependency crate read |
-| `noema-dist` Lean index (`lean.ingestModule`) | module | Lean version and toolchain digest, module name, path, blob | the `.olean`/source of every import, the `lean-toolchain` and `lake-manifest.json` blobs |
-| `plugins/lean/ingest_project.py` (Lean project index, driven by Lake and `git ls-tree` today) | module | as the row above | the same reads; it is replaced by the `noema-dist` Lean index step and the script is removed, not kept beside it |
+| `noema` Lean index (`lean.ingestModule`) | module | Lean version and toolchain digest, module name, path, blob | the `.olean`/source of every import, the `lean-toolchain` and `lake-manifest.json` blobs |
+| `plugins/lean/ingest_project.py` (Lean project index, driven by Lake and `git ls-tree` today) | module | as the row above | the same reads; it is replaced by the `noema` Lean index step and the script is removed, not kept beside it |
 | `noema-nyn-syntax` | root directory | nyn syntax tool identity, root | the `walk` of the root, each file read |
 | SQL and settings facts (`facts.sh`) | fact file | SQLite identity (binary digest), script digests | `corpus/db/schema.sql`, the `walk` of the files `links.sh` searches, each file read |
 | Ghidra | binary | Ghidra and JDK digests (`plugins/ghidra/pins.json`) | the PE and map files. These are not repository files; the step reads them as declared external inputs by digest |
@@ -333,7 +333,7 @@ Specified here and not yet built, each with its first user: the `entries`, `outp
 filters other than `**` (the TypeScript and other pipelines below); `--replay-check`; recording host settings in the tool
 object (it holds the executable digest and the Lean version); uncacheable steps in `--plan`.
 
-Known gaps in the elaborators of `noema-dist`, recorded rather than hidden:
+Known gaps in the elaborators of `noema`, recorded rather than hidden:
 - The Lean checked-contract and audit-fixture elaborators run a worker process (the same executable) that loads compiled
   modules from the build's `lib/lean`. Those files are not traced reads; the cache relies on their being the build the
   executable came from (the elaborator also refuses unless the git sources equal the linked sources). Making them `ext`
