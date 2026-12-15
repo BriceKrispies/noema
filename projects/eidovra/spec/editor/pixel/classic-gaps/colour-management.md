@@ -235,16 +235,16 @@ The two commands of `classic-gaps/transfer-profile.md` section 4 take any `Colou
 
 The group `color` of `classic/part-d-preferences.md` section 1.4 gains these keys and its key `color.colour_management` changes its default (the classic defaults).
 
-| Key | Type | Range | Default | Basis |
-|---|---|---|---|---|
-| `color.colour_management` | bool | label "Color Management" | on | S-PREFS (the `color.manage` option of `pref.xml`, true); was off |
-| `color.working_rgb_space` | text | `sRGB` or the name of a profile of section 6 | `sRGB` | S-PREFS (`working_rgb_space`) |
-| `color.files_with_profile` | enum | `disable`, `embedded`, `convert`, `assign`, `ask` | `embedded` | S-PREFS ("Files with profile:" with "Don't handle color", "Use embedded profile", "Convert to working RGB space", "Assign working RGB space", "Ask") |
-| `color.missing_profile` | enum | `disable`, `assign`, `ask` | `assign` | S-PREFS ("Missing profile:") |
-| `color.window_profile` | enum | `monitor`, `srgb`, `specific` | `monitor` | S-PREFS ("Window Color Profile": "Use Current Monitor Color Profile", "Use sRGB Color Profile", "Use {name}") |
-| `color.window_profile_name` | text | a profile name of section 6, used when `window_profile` is `specific` | empty | S-PREFS |
+| Key | Type | Range | Default |
+|---|---|---|---|
+| `color.colour_management` | bool | label "Color Management" | on |
+| `color.working_rgb_space` | text | `sRGB` or the name of a profile of section 6 | `sRGB` |
+| `color.files_with_profile` | enum | `disable`, `embedded`, `convert`, `assign`, `ask` | `embedded` |
+| `color.missing_profile` | enum | `disable`, `assign`, `ask` | `assign` |
+| `color.window_profile` | enum | `monitor`, `srgb`, `specific` | `monitor` |
+| `color.window_profile_name` | text | a profile name of section 6, used when `window_profile` is `specific` | empty |
 
-When `color.colour_management` is off: no profile is read from a file, every opened sprite has profile None, the working RGB space is None, PNG files are written without profile chunks, and the display transform is the identity (the reference flag `preserveColorProfile` is false and `get_working_rgb_space_from_preferences` returns none). The preferences are UI-stored, as the rest of the group; a change applies to files opened after it and to the display at once.
+When `color.colour_management` is off: no profile is read from a file, every opened sprite has profile None, the working RGB space is None, PNG files are written without profile chunks, and the display transform is the identity. The preferences are UI-stored, as the rest of the group; a change applies to files opened after it and to the display at once.
 
 ## 6. The host's profiles (REQ-PXL-1053, REQ-PXL-1055)
 

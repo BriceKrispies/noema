@@ -148,7 +148,7 @@ The drag is stored as a vector (`4.0,0.0` for Brush Size) whose sign and compone
 
 ### 6.3 Numeric fields
 
-The documentation describes no drag on a numeric field. Every numeric drag field and slider of Eidovra follows one gesture, defined by REQ-UI-207 and REQ-UI-208 (`frontend/components/numeric-and-curves.md` §1 and §2); this file adds nothing to it and records it so that the audit row has one place:
+There is no drag on a numeric field of its own. Every numeric drag field and slider of Eidovra follows one gesture, defined by REQ-UI-207 and REQ-UI-208 (`frontend/components/numeric-and-curves.md` §1 and §2); this file adds nothing to it and records it so that the audit row has one place:
 
 | Aspect | Rule |
 |---|---|

@@ -20,7 +20,7 @@ The baseline, the stroke model and the classic-editing matrix are shared by all 
 
 | File | Content |
 |---|---|
-| `baseline.md` | Version, sources, scope, method, re-audit, licence |
+| `baseline.md` | What the classic-editing area covers, decisions, scope, method, numbering, algorithm references |
 | `tools/stroke-model.md` | The stroke command, its payload and pipeline |
 | `tools/ink-modes.md` | The five inks, their formulas and the Shading ramp |
 | `tools/pencil-eraser-spray.md` | Pencil, Eraser, Spray and pixel-perfect |
@@ -37,11 +37,10 @@ The baseline, the stroke model and the classic-editing matrix are shared by all 
 
 ## Classic-editing matrix format
 
-Every row of `classic/part-a.md` is one feature with these columns: Feature, Source (an id of
-`baseline.md` §2, or `silent`), REQ (the Eidovra requirement ids), cmd or qry (the command or query ids, or `none`
+Every row of `classic/part-a.md` is one feature with these columns: Feature, REQ (the Eidovra requirement ids), cmd or qry (the command or query ids, or `none`
 with its reason in the Status cell), and Status. Status is `specified`, or `deliberate-difference` followed by the
-ADR that records the difference, and nothing else. A row whose source is `silent` has its decision in the
-cited file, with its rationale, and is `specified` unless Eidovra departs from a documented behaviour.
+ADR that records the difference, and nothing else. A row whose decision is a choice has its rationale in the
+cited file, and is `specified` unless Eidovra chooses a behaviour that differs from the usual one.
 
 ## Template coverage
 
@@ -49,7 +48,7 @@ The twenty sections of the subsystem template (`spec/README.md`) are covered as 
 item holds the detail. Sections that apply to the whole subsystem are answered here.
 
 1. **Purpose.** Make every part-A tool, brush, ink and colour behaviour reproducible in Eidovra
-   by one command set, with the baseline (`baseline.md`).
+   by one command set (`baseline.md`).
 2. **Scope.** The tools and interactions of the table in `classic/part-a.md` §2. Out of scope: selection, layers,
    cels, files and preferences (parts B to D), and the viewport's own zoom levels (UI). The stabiliser is specified in `classic-gaps/stabilizer.md` (ADR-1260); it runs in the UI boundary that builds the stroke samples.
 3. **Responsibilities.** Define the drawing command set (`draw.*`), the brush library (`brush.*`), the tool
@@ -77,7 +76,7 @@ item holds the detail. Sections that apply to the whole subsystem are answered h
    MCP tools and the CLI (ADR-0010).
 8. **Functional transformations.** The stroke pipeline (`stroke-model.md` §4), the fill and gradient (`fill-gradient-effects.md`),
    the ink application (`ink-modes.md` §2), the mapping of dynamics and symmetry (`symmetry-dynamics.md`).
-9. **Algorithms.** line cells by RAS `line_pixels` (`raster/raster-algorithms.md` §8.1; S13 is the background) in the canonical direction of `tools/stroke-model.md` §4 step 6; Bézier sampling of `shapes.md` §3.2 (a construction of this specification; S12 is cited for the curve family only); the circle, square and line
+9. **Algorithms.** line cells by RAS `line_pixels` (`raster/raster-algorithms.md` §8.1) in the canonical direction of `tools/stroke-model.md` §4 step 6; Bézier sampling of `shapes.md` §3.2 (a construction of this specification); the circle, square and line
    masks (`brushes.md` §3); spray dots (`pencil-eraser-spray.md` §4); pixel-perfect L-corner removal
    (RAS `pixel_perfect`, called by `pencil-eraser-spray.md` §2.2); flood fill, gradient and blur and jumble formulas (`fill-gradient-effects.md`).
 10. **State transitions.** Stroke and fill are atomic: one command, one history entry, no partial state

@@ -33,7 +33,7 @@ These are the default bindings. Bindings are data and can be changed through the
 | F3 | Toggle onion skinning | |
 | Shift+X | Toggle layer visibility | |
 | Shift+P | Layer properties | |
-| Ctrl+G | Group selected layers (decision: the documentation does not state this key) | ADR-0462 item 4 |
+| Ctrl+G | Group selected layers (decision) | ADR-0462 item 4 |
 | F2 with a range | Create a tag named by `behaviour.md` §4.1 | `behaviour.md` §4.1 |
 
 The lane list of the timeline names the dope-sheet lanes of the unified timeline (cel tracks, clip instances, markers, audio) as a read of `qry:anim.timeline` (`animation/unified-timeline.md`); both views show one clock, and a change in one is the same command in the other (animation request A-2, applied 2026-12-12).

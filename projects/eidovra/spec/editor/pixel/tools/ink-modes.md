@@ -1,9 +1,9 @@
 # Ink modes: how a painting tool writes a pixel
 
 Owner: PXL (Part A). Ink is the rule that combines the stroke colour with the destination pixel.
-Five inks are documented (S3, S4): Simple, Alpha Compositing, Copy Alpha+Color, Lock Alpha and
-Shading. Blur and Jumble are not inks in the documentation; they are stroke tools (ADR-0451). The
-ink set below is the documented five, with the formulas Eidovra defines for them (ADR-0456).
+Five inks are specified: Simple, Alpha Compositing, Copy Alpha+Color, Lock Alpha and
+Shading. Blur and Jumble are not inks; they are stroke tools (ADR-0451). The
+ink set below is the five, with the formulas Eidovra defines for them (ADR-0456).
 
 ## 1. Identifiers defined here
 
@@ -25,7 +25,7 @@ integers `num` and `den > 0`: `q = num / den`, `r = num % den`; the result is `q
 
 ```rust
 pub enum InkMode {
-    Simple,            // default (S3)
+    Simple,            // default
     AlphaCompositing,
     CopyAlphaColor,
     LockAlpha,
@@ -207,9 +207,8 @@ ink.over_c(Sc, Dc, As, Da, OutA) :=
 
 ### 2.6 Ink opacity (REQ-PXL-1100)
 
-The Opacity field of the Context Bar (S1, the context bar page) is a percentage from 0 to 100 percent that makes the paint of
-a tool more or less transparent. The page says it is shown for most painting tools and only with some inks, and does not
-list them; the table below is the Eidovra rule, recorded here and in `colour.md` §3.
+The Opacity field of the Context Bar is a percentage from 0 to 100 percent that makes the paint of
+a tool more or less transparent. It is shown for most painting tools and only with some inks; the table below is the Eidovra rule, recorded here and in `colour.md` §3.
 
 **Setting.** `ToolSettings.ink_opacity` (`colour.md` §3), a `u8` in `0..=255`, default 255, one value per tool (every `ToolId` has its own). The control
 shows percent: the shown value of `v` is `rhe(v · 100, 255)` and a value `p` typed or dragged (an integer in `0..=100`) stores `rhe(p · 255, 100)`, so that
@@ -257,7 +256,7 @@ ink.effective_a8(A8Dyn, Opacity) := math.round_half_even_div(A8Dyn * Opacity, 25
 
 ## 4. Shading ink
 
-Documentation (S4): Shading moves existing pixels along a gradient built from colours selected in the colour
+Shading moves existing pixels along a gradient built from colours selected in the colour
 bar; a left click moves pixels toward the left end, a right click toward the right end.
 
 - **Ramp.** `ToolSettings.shade_ramp` is an ordered list of 2 to 256 `PixelValue`s of one variant, no
@@ -691,7 +690,6 @@ evidence := universal.
 
 ## 8. References
 
-- S3 (Ink), S4 (Shading) in `../baseline.md`.
 - contracts.md §10.7 (rounding), §11 (colour).
 - RAS `raster/colour-modes.md` (canonical form, `PixelValue`).
 

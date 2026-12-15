@@ -351,8 +351,7 @@ expect := [session_open_after_closing_other_document == true, session_open_after
 
 ## 4. Paste as a reference layer and new reference layer from an image
 
-Both commands create an image layer with the `reference` flag (`structure/types.md` §5, ADR-0461) and one cel that shows the image. The reference layer page says that the image may be larger than the canvas and cannot be edited; it does not say
-in which frames the image shows. **Eidovra decision (ADR-1206):** the layer shows the image in every frame. The layer is created with `prefer_linked_cels` true, and its cels are one image cel at the first frame and, at every other frame
+Both commands create an image layer with the `reference` flag (`structure/types.md` §5, ADR-0461) and one cel that shows the image. The image may be larger than the canvas and cannot be edited. **Eidovra decision (ADR-1206):** the layer shows the image in every frame. The layer is created with `prefer_linked_cels` true, and its cels are one image cel at the first frame and, at every other frame
 of the sprite, a cel linked to it (`structure/cels.md` §5), so the pixels are stored once and a later `cmd:frame.create` extends the reference by `cels.md` §4.1. The cel keeps `position` as given, opacity 255 and z-index 0. The image is stored at its
 own pixel size, which may exceed the canvas (the cel-size limit of `structure/cels.md` §11 applies, not the canvas); nothing of it is clipped to the canvas (a reference is not paintable, so INV-PXL-202 does not apply to it).
 

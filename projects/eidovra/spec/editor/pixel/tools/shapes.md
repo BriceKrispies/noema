@@ -67,7 +67,7 @@ pub enum ShapeConstraint { None, Square, Centred, SquareCentred }
 - `Square` (Shift on Rectangle, FilledRectangle): the second corner moves so that
   `|dx| = |dy| = min(|dx|, |dy|)` on the integer cell offsets, keeping the sign of each component (ADR-1246; classic editing takes the smaller extent, and the rule before ADR-1246 took the larger).
 - `Square` on Ellipse and FilledEllipse makes a circle with the same rule.
-- Shift on Line (and on Gradient): the second point is snapped to one of five directions per quadrant by the classic thresholds (`classic-gaps/action-modifiers.md` §6, `gesture.snap_point`, ADR-1245); the rule before ADR-1245 was the nearest multiple of 45°. The snapped point is a cell, and the payload carries its centre.
+- Shift on Line (and on Gradient): the second point is snapped to one of five directions per quadrant by the thresholds of `classic-gaps/action-modifiers.md` §6 (, `gesture.snap_point`, ADR-1245); the rule before ADR-1245 was the nearest multiple of 45°. The snapped point is a cell, and the payload carries its centre.
 - `Centred` (Ctrl on Rectangle and Ellipse): the first point is the centre and the second point is a
   corner relative to it; the boundary sends the corners `c − (p2 − c)` and `p2`, where `c = p1`.
 - `SquareCentred` is the combination.

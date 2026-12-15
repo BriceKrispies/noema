@@ -101,9 +101,9 @@ Defaults: `transform` is the identity (`false, false, false`) and `slots` is emp
 
 Decided by the owner 2026-12-12 as recommended: the slots follow the user across projects, so they persist in the user preferences, not in a project.
 
-| Key | Type | Range | Default | Basis |
-|---|---|---|---|---|
-| `brush.slots` | object | at most `limit.brush_slot_max` entries, keys the decimal text of 0 to 63 | `{}` (empty) | decision |
+| Key | Type | Range | Default |
+|---|---|---|---|
+| `brush.slots` | object | at most `limit.brush_slot_max` entries, keys the decimal text of 0 to 63 | `{}` (empty) |
 
 The row is the group `brush` of `classic/part-d-preferences.md` §1 (added there as §1.15). The stored value is one JSON object in the user preference file (`platforms/native-host.md` §10; browser: OPFS) under `prefs.brush.slots`. Its members are the slots in ascending key order, each member the JSON of `BrushSlot` in the serialisation that the preference file uses for every structured value: field names as declared, a unit variant as its name text, any other enum variant as an object with the variant name as its single key, `None` as `null`, `Some(x)` as the JSON of `x`, a `u8`, `u16` or `u32` as a JSON integer, and a colour as the object of its channels. Unknown members of a slot are ignored on load and dropped on the next write; a member whose key is not a decimal 0 to 63, a slot that does not parse, or more than `limit.brush_slot_max` members is dropped, with the warning of the preference store, without refusing the file. The write is the coalesced write of the preference store (at most one file write per 500 ms). A library brush that a slot names is an `Id<Brush>` of the project that was open when the slot was saved: in another project that id does not resolve, so applying that parameter is refused by rule 4 of §3 with `err:brush.not_found`, which is the existing behaviour for a deleted brush.
 
@@ -306,7 +306,7 @@ brush.transform_apply(Op, T) :=
            Reset() => brush.transform_identity ]).
 ```
 
-The three flag bits of `BrushTransform` are composed after the previous transform: a flip toggles the flag of its axis (the flags act after the diagonal, `tilemaps/tilesets.md` §3.1), `FlipDiagonal` is the transpose (it toggles `diagonal` and exchanges the two flip flags), and `Rotate90Cw` is the transpose followed by `FlipX`, a quarter turn clockwise as the reference menu definition names it.
+The three flag bits of `BrushTransform` are composed after the previous transform: a flip toggles the flag of its axis (the flags act after the diagonal, `tilemaps/tilesets.md` §3.1), `FlipDiagonal` is the transpose (it toggles `diagonal` and exchanges the two flip flags), and `Rotate90Cw` is the transpose followed by `FlipX`, a quarter turn clockwise.
 
 Rules:
 

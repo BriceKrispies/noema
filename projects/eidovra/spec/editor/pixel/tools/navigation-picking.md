@@ -26,7 +26,7 @@ This part defines neither; it consumes them and produces `StrokeSample` (`stroke
 
 ## 2. Eyedropper (REQ-PXL-020)
 
-- **Activation:** tool Eyedropper (key `I`, or `Alt` held as a temporary tool, §5.2; S2, S8).
+- **Activation:** tool Eyedropper (key `I`, or `Alt` held as a temporary tool, §5.2).
 - **Source and pick mode:** the tool reads `pick_source` and `pick_mode` of its settings entry (`colour.md` §3): All Layers (the
   visible composite at the active frame, the default; `qry:color.sample` with `source = SampleSource::VisibleComposite`,
   colour.md §6), Current Layer (the raw cel of the active layer) or First Reference Layer, and the colour model RGB (the default), HSV or HSL in which the
@@ -50,10 +50,10 @@ This part defines neither; it consumes them and produces `StrokeSample` (`stroke
 
 ## 3. Hand and Zoom (REQ-PXL-021)
 
-- **Hand** (key `H`; `Space` held as a temporary tool, S8). A drag pans the viewport. The pan is a UI viewport
+- **Hand** (key `H`; `Space` held as a temporary tool). A drag pans the viewport. The pan is a UI viewport
   change (`ui:viewport` owner UI; Part A consumes it through `_interfaces.md`). The Hand issues no `draw.*`,
   `layer.*` or `cel.*` command.
-- **Zoom** (key `Z`, S2). A left click zooms in one level and a right click zooms out one level, about the
+- **Zoom** (key `Z`). A left click zooms in one level and a right click zooms out one level, about the
   pointer position. A drag defines a zoom rectangle, in canvas pixels, that the viewport fits by the rule of `frontend/viewport/state.md` §3.5.1: the largest level of `DISPLAY_ZOOM_STEPS` at which the rectangle fits the view, centred on the rectangle (the zoom-rectangle behaviour of classic editing; ADR-1643 item 8). The levels are UI-owned. [checks: AC-PXL-021.7]
   The Zoom issues no document command.
 - **Requirement:** For every tool of §2 and §3, the document state before and after the tool's interaction is
@@ -207,9 +207,9 @@ modifier has one meaning per phase, and each phase is listed once.
 
 | Modifier at press | Tools it applies to | Effect | Restore | Source |
 |---|---|---|---|---|
-| `Alt` | every tool | Temporary Eyedropper | release restores the previous tool | S8; ADR-0472 |
-| `Space` | every tool | Temporary Hand | release restores the previous tool | S8; ADR-0472 |
-| `Ctrl` (`⌘` on macOS) | every tool **except** Rectangle, FilledRectangle, Ellipse and FilledEllipse | Temporary Move, which moves the cel under the pointer | release restores the previous tool | S2 (Move Cel: Ctrl) |
+| `Alt` | every tool | Temporary Eyedropper | release restores the previous tool | ADR-0472 |
+| `Space` | every tool | Temporary Hand | release restores the previous tool | ADR-0472 |
+| `Ctrl` (`⌘` on macOS) | every tool **except** Rectangle, FilledRectangle, Ellipse and FilledEllipse | Temporary Move, which moves the cel under the pointer | release restores the previous tool | |
 | `Shift` | none | never a switch | — | — |
 [checks: AC-PXL-032.7, AC-PXL-032.1]
 
@@ -270,7 +270,7 @@ The full decision tables, for the press phase and the drag phase of every tool c
 
 **The corner-radius key (ADR-1183).** While `C` is held during the drag of Rectangle, FilledRectangle or RectangularMarquee, the corner radius follows the pointer: with `x_c` the canvas x of the pointer at the
 moment `C` went down, `r_c` the radius at that moment and `x` the canvas x of the pointer now, the live radius is `max(0, r_c + floor(x - x_c))` (one pixel of radius per canvas pixel of horizontal
-movement, Eidovra decision: the documentation names the key and not the rate). The shape follows the live radius in the preview. At the release the boundary sends `cmd:tool.set_settings` with the live radius
+movement, Eidovra decision). The shape follows the live radius in the preview. At the release the boundary sends `cmd:tool.set_settings` with the live radius
 in `corner_radius` (so the field shows it), then the shape command with that radius in its settings snapshot. A cancelled drag restores the radius that the field held at the press.
 `C` is a drag-phase modifier like Shift and Ctrl and not a binding row of `shortcuts/index.md` section 5. It has no meaning on any other tool, and the core never reads it. [checks: PC-C2-22, AC-PXL-837.4, AC-PXL-837.5, AC-PXL-837.3, AC-PXL-837.3]
 
@@ -282,40 +282,37 @@ The classic shortcut list documents the modifiers of this table (Straight Line f
 
 ## 6. Default tool keys (REQ-PXL-034)
 
-| Tool | Key | Source |
-|---|---|---|
-| Pencil | `B` | S2 (S8 lists `P`; decision in ADR-0455) |
-| Eraser | `E` | S2 |
-| Line | `L` | S2 |
-| Curve | `Shift+L` | S2 |
-| Rectangle | `U` (a second press selects Filled Rectangle) | S2, S8 |
-| Filled Rectangle | `U`, second press (no separate key) | S2; `FilledRectangle` is the second state of the Rectangle key |
-| Ellipse | `Shift+U` (a second press selects Filled Ellipse) | Eidovra decision, same rule as Rectangle |
-| Filled Ellipse | `Shift+U`, second press (no separate key) | Eidovra decision; `FilledEllipse` is the second state of the Ellipse key |
-| Contour | `D` | S2 (spelled "Countour" on the page) |
-| Polygon | `Shift+D` | S2 |
-| Eyedropper | `I` (and `Alt` while held) | S2, S8 |
-| Hand | `H` (and `Space` while held) | S8 |
-| Zoom | `Z` | S2 |
-| Move | `V` (and `Ctrl` while held) | S2 |
-| Rectangular Marquee | `M` | S2 (fetched 2026-12-07; selection behaviour is part B) |
-| Elliptical Marquee | `Shift+M` | ADR-1181 |
-| Lasso | `Q` | `data/gui.xml`, same reading |
-| Polygonal Lasso | `Shift+Q` | `data/gui.xml`, same reading |
-| Magic Wand | `W` | `data/gui.xml`, same reading (S2 and S8 name no key) |
-| Text | `T` | S2 text-tool page and `data/gui.xml` (ADR-1181) |
-| Slice | `Shift+C` | S2 (fetched 2026-12-07; behaviour is part C) |
-| Tile draw | none | no default is documented; part C |
-| Spray | `Shift+B` | `data/gui.xml`, same reading (S2 and S8 name no key) |
-| Paint Bucket | `G` | `data/gui.xml`, same reading |
-| Gradient | `Shift+G` | `data/gui.xml`, same reading |
-| Blur | `R` (a second press selects Jumble) | `data/gui.xml`, same reading; the second press follows the rule of Rectangle |
-| Jumble | `R`, second press (no separate key) | `data/gui.xml` binds `R` to both tools; `Jumble` is the second state of the Blur key |
-| Brush | none | no default key: `B` is the Pencil's; the strip button and the Tools menu select it (ADR-1552) |
-| Select by Colour | none | no default key; the strip button and the Tools menu select it (ADR-1552) |
-
-Before WG-6836 this table said that S2 and S8 document no key for Lasso, Magic Wand, Spray, Paint Bucket, Gradient, Blur and Jumble. The reference
-menu data (read 2026-12-12) binds `Q`, `W`, `Shift+B`, `G`, `Shift+G` and `R` (Blur and Jumble) to them, and the rows above adopt those keys.
+| Tool | Key |
+|---|---|
+| Pencil | `B` |
+| Eraser | `E` |
+| Line | `L` |
+| Curve | `Shift+L` |
+| Rectangle | `U` (a second press selects Filled Rectangle) |
+| Filled Rectangle | `U`, second press (no separate key) |
+| Ellipse | `Shift+U` (a second press selects Filled Ellipse) |
+| Filled Ellipse | `Shift+U`, second press (no separate key) |
+| Contour | `D` |
+| Polygon | `Shift+D` |
+| Eyedropper | `I` (and `Alt` while held) |
+| Hand | `H` (and `Space` while held) |
+| Zoom | `Z` |
+| Move | `V` (and `Ctrl` while held) |
+| Rectangular Marquee | `M` |
+| Elliptical Marquee | `Shift+M` |
+| Lasso | `Q` |
+| Polygonal Lasso | `Shift+Q` |
+| Magic Wand | `W` |
+| Text | `T` |
+| Slice | `Shift+C` |
+| Tile draw | none |
+| Spray | `Shift+B` |
+| Paint Bucket | `G` |
+| Gradient | `Shift+G` |
+| Blur | `R` (a second press selects Jumble) |
+| Jumble | `R`, second press (no separate key) |
+| Brush | none |
+| Select by Colour | none |
 
 Every `ToolId` variant of `stroke-model.md` §2 appears in this table, with a key or the explicit `none`. Its
 toolbar surface is the tool button of the UI (`frontend/`), which lists every variant. Shortcut bindings can be
@@ -1295,7 +1292,7 @@ evidence := [static("the section 6 table against stroke-model.md section 2 ToolI
 
 ### REQ-PXL-837 — Tool registry rows of the added tools, the keys of the keymap file, and the corner-radius key
 
-- **Statement:** `ToolId` has the variants `EllipticalMarquee`, `PolygonalLasso` and `Text` at the declaration indices 24, 25 and 26 with the serial names `elliptical_marquee`, `polygonal_lasso` and `text`; the default keys of §6 for them and for the tools whose keys `data/gui.xml` names are bound; and `C` held during a drag of Rectangle, FilledRectangle or RectangularMarquee sets the corner radius by the rule of §5.3.
+- **Statement:** `ToolId` has the variants `EllipticalMarquee`, `PolygonalLasso` and `Text` at the declaration indices 24, 25 and 26 with the serial names `elliptical_marquee`, `polygonal_lasso` and `text`; the default keys of §6 for them and for the tools whose keys §6 names are bound; and `C` held during a drag of Rectangle, FilledRectangle or RectangularMarquee sets the corner radius by the rule of §5.3.
 - **Priority:** must
 
 #### AC-PXL-837.1 — Indices and serial names

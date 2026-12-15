@@ -4,10 +4,7 @@ Owner: PXL (part C). Defines `cmd:cel.*` and `qry:cel.*`, the cel properties and
 rule, linked cels, and the rules that create cels from frame and layer commands. The types `Cel`,
 `CelContent`, `Position` and the derived `CelIndex` are in `types.md` §6 and §7.
 
-Sources: the reference editor's z-index rule ("render order sorts by layer index plus z-index, then by z-index on ties"). The reference editor's Layers page for the
-linked-cel "Prefer linked cels" and "Continuous" options (reference editor documentation, no address kept). The Move and
-Copy cel pages were linked from the timeline documentation and were not readable on 2026-12-07; decisions that
-depend on them are marked **decision**.
+Render order sorts by layer index plus z-index, then by z-index on ties. The linked-cel options "Prefer linked cels" and "Continuous" are specified in this file; decisions that depend on the move and copy of cels are marked **decision**.
 
 **Limits table.**
 

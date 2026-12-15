@@ -172,9 +172,8 @@ Validation (`err:tool.setting_out_of_range`, `err:tool.invalid_combination`), ap
 | `ToolState.show` | `ShowOptions` of `classic-gaps/view.md` §3.3: extras on, layer edges off, selection edges on, auto guides on, brush preview on, brush preview in the Preview window off |
 
 Every `ToolId` variant has its own `ToolSettings` with the values of the table above. The defaults for the
-The default ink is Simple ink (`baseline.md`). The other defaults are
-Eidovra decisions, recorded in the classic-editing matrix. The default active tool `Pencil` is an Eidovra decision: the
-baseline documents no default tool (`baseline.md` §2.2).
+The default ink is Simple ink. The other defaults are
+Eidovra decisions, recorded in the classic-editing matrix. The default active tool `Pencil` is an Eidovra decision.
 
 The defaults of the table, restated (`ToolState.active` `Pencil`, `previous` `None`, `symmetry` all toggles off, `drop` `SelectionDrop(Transparent, None, true)`, `show` the defaults of `classic-gaps/view.md` §3.3: `tool_state.default`, the initial value of `SessionState.tool`). A `ToolSettings` of tool `T` holds the defaults of every row; `tool_settings.initial` has one entry for every one of the 29 `ToolId` variants (`stroke-model.md` section 2), as section 3 states.
 The `Dynamic` rows are those of `tools/symmetry-dynamics.md` section 3.4 and the brush is the built-in round brush of diameter 1 (`brushes.md` section 2).
@@ -532,7 +531,7 @@ gen.ToolSelect(Seed, Case) :=
 - **Result:** `ToolState` after the change.
 - **Errors:** err:tool.setting_out_of_range (an axis outside `−131,072..=131,072`)
 - **Undo:** Not undoable (session state, ADR-0472).
-- **Surfaces:** View > Symmetry Options (S7), its horizontal, vertical, right-diagonal and left-diagonal toggles (the diagonals are REQ-PXL-870), the axis handle, and Reset Symmetry to Center (the `None` value of both axes, the four toggles unchanged); MCP tool `tool.set_symmetry`; CLI `eidovra tool set-symmetry --input <file.json>`.
+- **Surfaces:** View > Symmetry Options its horizontal, vertical, right-diagonal and left-diagonal toggles (the diagonals are REQ-PXL-870), the axis handle, and Reset Symmetry to Center (the `None` value of both axes, the four toggles unchanged); MCP tool `tool.set_symmetry`; CLI `eidovra tool set-symmetry --input <file.json>`.
 
 **Decision table.**
 
@@ -1326,7 +1325,6 @@ None beyond the sRGB encoding rule of contracts.md §11, which is platform-indep
 ## 13. References
 
 - contracts.md §3, §11; RAS (`raster/pixel-buffer.md`, `raster/colour-modes.md`: `PixelValue`, `Rgba8`, `Gray8`, `PaletteIndex`, `nearest_index`).
-- S3 (reference editor ink documentation) for the default ink.
 
 ## Generated cases of the criteria
 

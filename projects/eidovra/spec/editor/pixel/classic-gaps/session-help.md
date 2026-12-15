@@ -129,7 +129,7 @@ document limit of 64 is reached (`err:document.too_many_open`).
 
 ### 2.3 Retention and the time limit
 
-The limit is the preference `files.closed_retention_min`, in minutes, default 15 (the documented reference default), range 0 to 1440; 0 disables retention
+The limit is the preference `files.closed_retention_min`, in minutes, default 15, range 0 to 1440; 0 disables retention
 and no record is appended. The preference is stored in `SessionState.closed_retention_min` (`u32`, range 0..=1440, default 15; `architecture/state-model.md` §2, rule S17) by its preference command, and records expire in step 4a of `cmd:app.tick` (`architecture/commands.md` §5). The key is registered by this requirement in group `files` (`classic/part-d-preferences.md` lists the group; its table is not
 edited by this file).
 
@@ -300,13 +300,13 @@ evidence := sampled(gen.RecoveryStore, 200).
 
 #### AC-PXL-805.1 — Complete Help table
 
-- **Criterion:** The ten reference entries of §4 (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences) each have exactly one row in §4 with a status of mapped or refused, and each mapped row names a `ui:menu.` identifier that exists in `frontend/application-shell/menus-tools-window-settings-help.md`. Zero rows without a status, zero unknown identifiers.
+- **Criterion:** The ten Help entries of §4 (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences) each have exactly one row in §4 with a status of mapped or refused, and each mapped row names a `ui:menu.` identifier that exists in `frontend/application-shell/menus-tools-window-settings-help.md`. Zero rows without a status, zero unknown identifiers.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["take the ten reference entries of section 4 of this file (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences)", "for each entry, check that exactly one row of section 4 has status mapped or refused", "for each mapped row, check that its menu identifier is defined in frontend/application-shell/menus-tools-window-settings-help.md"].
+procedure := ["take the ten Help entries of section 4 of this file (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences)", "for each entry, check that exactly one row of section 4 has status mapped or refused", "for each mapped row, check that its menu identifier is defined in frontend/application-shell/menus-tools-window-settings-help.md"].
 expect := [rows_without_status == 0, unknown_menu_identifiers == 0].
 ```
 

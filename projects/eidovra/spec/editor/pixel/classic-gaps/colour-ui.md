@@ -493,7 +493,7 @@ expect := [clipboard_line_count == 4, envelopes_sent == 0].
 
 ## 8. Palette view options (REQ-PXL-965)
 
-The option "Draw palette separation" (S-PREFS) is set in the preferences page; the swatch size and the separation width are decisions. The panel header of
+The option "Draw palette separation" is set in the preferences page; the swatch size and the separation width are decisions. The panel header of
 `ui:panel.palettes` has `ui:control.palettes.view_options`, a popup with two fields that write the user preferences of `part-d-preferences.md` §1.1:
 
 | Preference | Range | Default | Meaning |

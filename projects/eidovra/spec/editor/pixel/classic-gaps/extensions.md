@@ -332,7 +332,7 @@ pub struct GlyphReplacement { pub icon: SmolStr, pub glyph: Glyph }             
 
 Theme validity (`extension.theme_error(Theme)` is `None()` when all hold): every name is a field of its struct; no name repeats; values are in range; each `GlyphReplacement` names an existing icon, has that icon's size, and has cells in `0..=6`; and the resolved tokens (§4.2) satisfy the structural invariants `ds.structure_invariants_hold`
 (hit rectangles of `design-system/tokens.md` §5.2, positive metrics, icon grids). Contrast is not a validity rule: a resolved theme whose text colours fall below INV-DS-001 (4.5:1 for normal text, `color.md` §4.1) on a placement surface installs with the warning `LowContrast`, which the Extensions group and the theme selector show; the selector marks the theme.
-A theme carries no font file and no image sheet: fonts are the four bundled files of REQ-DS-002 (the preferences `theme.font` and `theme.mini_font` choose among them), and the `sheet.png` parts of the reference theme correspond here to the colours, the icon palette, the stroke and radius tokens and the glyph replacements, which are what the egui-drawn chrome of `design-system/chrome.md` reads (ADR-1240).
+A theme carries no font file and no image sheet: fonts are the four bundled files of REQ-DS-002 (the preferences `theme.font` and `theme.mini_font` choose among them), and a theme is made of the colours, the icon palette, the stroke and radius tokens and the glyph replacements, which are what the egui-drawn chrome of `design-system/chrome.md` reads (ADR-1240).
 
 ### 4.2 Theme resolution
 
@@ -409,11 +409,11 @@ The selected key set is a layer of the effective keymap between the default tabl
 
 ## 6. Selection, fallback and preferences
 
-| Preference | Type | Range | Default | Effect | Basis |
-|---|---|---|---|---|---|
-| `theme.custom` | `Option<ContentRef>` | an enabled theme contribution, or none | none | the active theme is `theme.resolve` of that contribution; with none, `general.theme_mode` chooses the built-in theme | decision |
-| `general.language` | enum | `en`, and the `id` of every enabled language contribution (as `ContentRef`) | `en` | the language of every label and text table row | S-PREFS, decision |
-| `keymap.key_set` | `Option<ContentRef>` | an enabled key set, or none | none | §5.2 | decision |
+| Preference | Type | Range | Default | Effect |
+|---|---|---|---|---|
+| `theme.custom` | `Option<ContentRef>` | an enabled theme contribution, or none | none | the active theme is `theme.resolve` of that contribution; with none, `general.theme_mode` chooses the built-in theme |
+| `general.language` | enum | `en`, and the `id` of every enabled language contribution (as `ContentRef`) | `en` | the language of every label and text table row |
+| `keymap.key_set` | `Option<ContentRef>` | an enabled key set, or none | none | §5.2 |
 
 The three rows are added to `classic/part-d-preferences.md` (§1.1, §1.12 and the keymap group). A selection that names content that is not installed or not enabled falls back at once to its default and is reported in `selection_reset` of the command that removed it (REQ-PXL-1037). The Extensions group (`extensions`) holds no preference keys: its state is the extension store (`ui:panel.preferences.extensions`, REQ-PXL-1023).
 **Language fallback.** A label or text row is looked up in the selected language by its `StringKey`; a missing key uses the English text of this specification. The look-up is a pure function `lang.text(Language, Key, Bindings)`.
@@ -430,7 +430,7 @@ pub struct FormatContribution {
     pub load: Option<ScriptName>,          // the function in the extension's scripts that decodes a file; code
     pub save: Option<ScriptName>,          // the function that encodes a sprite; code
 }
-pub struct FormatSupports { pub load: bool, pub save: bool, pub animation: bool }   // `load` is true only with a `load` function, `save` only with a `save` function (decision: the Plugin page lists `supports` without its values)
+pub struct FormatSupports { pub load: bool, pub save: bool, pub animation: bool }   // `load` is true only with a `load` function, `save` only with a `save` function
 pub struct FileExt(pub SmolStr);
 ```
 
@@ -441,7 +441,7 @@ A conflict is `err:extension.format_extension_taken` at runtime registration and
 The magic-byte probe of `qry:sprite.probe` runs first and only for built-in formats; a custom format is chosen by extension alone, and the user can override it in the open dialog.
 
 **The handler contract** (the Lua module of `scripting.md` §1.1 with the grants of §1.2 and §1.3): a load handler receives the file's bytes and name and must build the sprite by the object API of `scripting.md` §5.4 in one activation on a fresh draft; the commit creates one new document whose first state is that draft and whose history is empty (the open is not undoable). A save handler receives a read-only view of the sprite and the target name and returns the bytes to write;
-the host writes them through the Files adapter as `cmd:sprite.export_file` does, atomically (`formats/commands.md`). A handler gets no file access beyond its input bytes and its output bytes; the `onload(filename)` of the reference that reads the file itself is served by an `io.open` limited to that file (the picked-file rule of `scripting.md` §1.3). A handler error is `err:extension.format_handler_failed` (`details.stage` is `load` or `save`, `details.message`) and creates no document and writes no file.
+the host writes them through the Files adapter as `cmd:sprite.export_file` does, atomically (`formats/commands.md`). A handler gets no file access beyond its input bytes and its output bytes; a handler that reads the file itself by name is served by an `io.open` limited to that file (the picked-file rule of `scripting.md` §1.3). A handler error is `err:extension.format_handler_failed` (`details.stage` is `load` or `save`, `details.message`) and creates no document and writes no file.
 Limits of the loaded sprite are those of `cmd:sprite.create` (`err:sprite.invalid_size`, `err:sprite.pixel_budget_exceeded`).
 
 ## 8. Requirements
@@ -844,13 +844,13 @@ expect := [restored_equals_original == true, reencoded_bytes_identical == true, 
 
 #### AC-PXL-1039.1 — Coverage inspection
 
-- **Criterion:** An inspection of the reference Extensions page and its subpages and of the Plugin page lists the extension kinds and the Plugin members, and finds for each a type of §3.2 to §7 and a requirement of this file or of `scripting.md`. Zero kinds without a requirement.
+- **Criterion:** An inspection of the extension kinds and the Plugin members written in this file finds for each a type of §3.2 to §7 and a requirement of this file or of `scripting.md`. Zero kinds without a requirement.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["Reviewer lists the kinds of the reference Extensions page and the members of the reference Plugin page", "Reviewer finds the contribution type and the requirement for each kind"].
+procedure := ["Reviewer lists the extension kinds and the Plugin members written in this file", "Reviewer finds the contribution type and the requirement for each kind"].
 expect := [kinds_without_requirement == 0].
 ```
 

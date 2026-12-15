@@ -1,4 +1,4 @@
-# Classic gaps: scripting (reference Lua scripting API, Scripts menu, CLI script flags)
+# Classic gaps: scripting (Lua scripting API, Scripts menu, CLI script flags)
 
 Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-1000 to REQ-PXL-1019 and TEST-PXL-1000 to TEST-PXL-1019. Decisions: ADR-1237, ADR-1238, ADR-1244. Closes audit rows M18, F23 and F27 of `docs/pixel-editor-coverage.md`; the extension rows are in `extensions.md`.
 Commands are in the new namespace `script` (owner PXL, `architecture/contracts.md` §9.1) and in `cel` (§3.4). The owner decisions of 2026-12-12 on the engine, the permissions, what scripts may touch, the public names and the exposure by actor are the rules of §1.
@@ -14,7 +14,7 @@ The owner decided the points below as recommended (ADR-1237, ADR-1238, ADR-1244)
 | §1.1 The engine | Lua 5.4 compiled to one WebAssembly module, hosted by a wasm runtime, host functions as imports | §2 to §5, §7, REQ-PXL-1001, REQ-PXL-1013, REQ-PXL-1016, REQ-PXL-1017, REQ-PXL-1019 |
 | §1.2 Permissions | Grants declared in the extension manifest and stored at install; loose scripts prompt on first use per capability class and are remembered; headless runs deny everything not granted on the command line | REQ-PXL-1003, REQ-PXL-1014, REQ-PXL-1035 |
 | §1.3 What scripts may touch | The closed list of §1.3 | §5.3, §5.10, REQ-PXL-1007, REQ-PXL-1014, REQ-PXL-1019 |
-| §1.4 The public names | The reference names exactly, deprecated aliases omitted, `app.apiVersion` = 41 | §5, REQ-PXL-1017 |
+| §1.4 The public names | The names of §5, deprecated aliases omitted, `app.apiVersion` = 41 | §5, REQ-PXL-1017 |
 | §1.5 Exposure by actor | CLI and SDK actors may run scripts; agent sessions only by explicit user grant; the two folder-reveal commands are host-only | the Surfaces lines, `mcp/tool-generation.md` §8 |
 
 ### 1.1 The engine: Lua 5.4 in WebAssembly
@@ -61,7 +61,7 @@ The text form of a capability is the `details.capability` of `err:script.permiss
 ### 1.4 The public names and the API version
 
 1. The names are exactly these: `sprite:newLayer()`, `app.command.NewLayer`, the members of every table of §5. The deprecated aliases `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are not provided (they are `nil`).
-2. `app.apiVersion` is **41**, the API level of a later point release of the baseline (release notes of 2026-08-11, "Update API version to 41"; the reference API change page lists up to 39 at the time of reading, so the release notes are the source of the number). The value is a constant of the build; it changes only by an ADR, and only by adding members.
+2. `app.apiVersion` is **41**, the API level of this specification. The value is a constant of the build; it changes only by an ADR, and only by adding members.
 3. Stability promise: a name of §5 present in version 1 is never removed or changed in meaning, and the numeric values of the constants of §5.2 are fixed at that API level.
 
 ### 1.5 Exposure by actor
@@ -83,7 +83,7 @@ A script cannot load a font; theme fonts are decided in `extensions.md` (themes 
 | Requirement | REQ-PXL-1004 | Scripts menu, scripts folder, rescan and open folder |
 | Requirement | REQ-PXL-1005 | Script parameters (`app.params`) |
 | Requirement | REQ-PXL-1006 | The `app` object: properties and functions |
-| Requirement | REQ-PXL-1007 | `app.command`: the table of reference command names |
+| Requirement | REQ-PXL-1007 | `app.command`: the table of command names |
 | Requirement | REQ-PXL-1008 | Document objects: Sprite, Layer, Cel, Frame, Tag, Slice, Tileset, Palette, Selection, Properties |
 | Requirement | REQ-PXL-1009 | Image, Color and value objects; `cmd:cel.write_image` |
 | Requirement | REQ-PXL-1010 | Dialog |
@@ -374,7 +374,7 @@ The tables list what the product must provide. A row is binding code that transl
 
 ### 5.1 The `app` object
 
-| Reference member | Meaning | Eidovra binding |
+| Member | Meaning | Eidovra binding |
 |---|---|---|
 | `app.site`, `app.sprite`, `app.layer`, `app.frame`, `app.cel`, `app.image`, `app.tag` | The active sprite, layer, frame, cel, image and the tag at the active frame | read `SessionState.active_document`, the active sprite, layer, frame (`structure/types.md`), `qry:cel.get`, `qry:tag.list` |
 | `app.frame = f`, `app.cel = c` | Change the active frame or cel | `cmd:frame.seek`; the cel assignment sets the active layer and frame by the cel's `CellRef` |
@@ -392,7 +392,7 @@ The tables list what the product must provide. A row is binding code that transl
 | `app.preferences`, `app.preferences.tool(tool)`, `app.preferences.document(sprite)` | Read and write preferences, per tool and per document | `qry:prefs.get`, `cmd:prefs.set`; per tool `qry:tool.state` and `cmd:tool.set_settings`; per document the document's grid, onion and background keys |
 | `app.clipboard`, `app.command`, `app.fs`, `app.os`, `app.pixelColor`, `app.theme`, `json` | Sub-namespaces | §5.3, §5.10, §5.5 and §5.9 |
 
-| Reference function | Meaning | Eidovra binding |
+| Function | Meaning | Eidovra binding |
 |---|---|---|
 | `app.alert(text)`, `app.alert{title, text, buttons}` | Message box; returns the 1-based button index | modal `ui:dialog.script_alert` (§5.6); with no UI returns `nil` (REQ-PXL-1018) |
 | `app.tip(text, duration)` | Status-bar tip, 0.5 to 30 s, default 2 | status bar message, `ui:statusbar.app` text row with the script's text; an out-of-range duration is clamped |
@@ -409,12 +409,12 @@ The tables list what the product must provide. A row is binding code that transl
 `AniDir` to `AniDir`, `BlendMode` to the 19 `BlendMode` values, `ColorMode` to `ColourMode`, `Ink` to the inks of `tools/`, `RangeType` to the timeline selection kinds, `SelectionMode` to `MaskCombine`, `SpriteSheetType` and `SpriteSheetDataFormat` to the `sheet.export` options, `TilemapMode` and `TilesetMode` to `cmd:tilemap.set_edit_mode`.
 The numeric values are a public interface fixed at API level 41 (§1.4); the member names are those of the tables of §5.
 
-### 5.3 `app.command` — the table of reference command names
+### 5.3 `app.command` — the table of command names
 
 `app.command.Name()` and `app.command.Name{ param = value }` run one command. The call returns `false` without raising when the command is not enabled in the current state (`app.command.Name.enabled` reports it) and raises the error of the command otherwise. Names of two words
-that the reference spells with a hyphen use the bracket form. The set is closed: a name not in the table is `err:script.unknown_command`. The commands a script may run are these rows, minus the commands of the namespaces `permission` and `agent` and the host-only commands (§1.3, command registry), under the actor's own grants.
+that contain a hyphen use the bracket form. The set is closed: a name not in the table is `err:script.unknown_command`. The commands a script may run are these rows, minus the commands of the namespaces `permission` and `agent` and the host-only commands (§1.3, command registry), under the actor's own grants.
 
-| Reference name | Parameters | Command or query | Reference name | Parameters | Command or query |
+| Name | Parameters | Command or query | Name | Parameters | Command or query |
 |---|---|---|---|---|---|
 | `NewFile` | `width, height, colorMode, ui` | `cmd:sprite.create` | `OpenFile` | `filename, ui` | `cmd:sprite.import` |
 | `SaveFile` | `ui` | `cmd:project.save` | `SaveFileAs` | `filename, filenameFormat, ui` | `cmd:project.save_as` |
@@ -460,11 +460,11 @@ that the reference spells with a hyphen use the bracket form. The set is closed:
 | `Scroll` | `x, y, direction, units` | viewport scroll state of the viewport (`frontend/viewport/`); no command | `FitScreen` | none | `cmd:viewport.fit` |
 | `SetColorSelector`, `SetPaletteEntrySize`, `Timeline`, `Options`, `KeyboardShortcuts`, `About`, `Launch`, `OpenBrowser` | | interface-only: the `ui:` row of the same menu entry; `err:script.ui_unavailable` with no UI | `RunScript` | `filename` and any parameters | `cmd:script.run` nested (§3.1); the extra parameters become `app.params` of the nested run |
 
-A row that names a command parameter list, such as the options of `cmd:sheet.export`, takes exactly the fields of that command's payload, spelled in the reference camel case. `SavePalette` bytes come from `qry:palette.export` (`raster/palette.md`); the file write goes through the Files adapter like every script write (§5.10).
+A row that names a command parameter list, such as the options of `cmd:sheet.export`, takes exactly the fields of that command's payload, spelled in camel case. `SavePalette` bytes come from `qry:palette.export` (`raster/palette.md`); the file write goes through the Files adapter like every script write (§5.10).
 
 ### 5.4 Document objects
 
-| Object | Members (reference) | Eidovra binding |
+| Object | Members | Eidovra binding |
 |---|---|---|
 | `Sprite` | `Sprite(width, height[, colorMode])`, `Sprite(spec)`, `Sprite(otherSprite)`, `Sprite{fromFile, oneFrame}` | `cmd:sprite.create`, `cmd:sprite.duplicate`, `cmd:sprite.import` (`oneFrame` maps to the `--oneframe` option of `sprite.import`) |
 | | `width`, `height`, `bounds`, `gridBounds`, `pixelRatio`, `selection`, `filename`, `id`, `isModified`, `isValid`, `hasAssociatedFile`, `colorSpace`, `colorMode`, `spec`, `useLayerUuids`, `backgroundLayer`, `transparentColor`, `color`, `data`, `properties`, `events`, `undoHistory`, `frames`, `palettes`, `layers`, `cels`, `tags`, `slices`, `tilesets` | read `qry:sprite.info`, `qry:layer.tree`, `qry:frame.list`, `qry:tag.list`, `qry:slice.list`, `qry:tileset.list`, `qry:grid.get`, `qry:mask.get`; set `width`/`height`: `cmd:sprite.resize_canvas`; `gridBounds`: `cmd:grid.set`; `pixelRatio`, `filename`, `transparentColor`, `color`, `data`: `cmd:sprite.set_properties`; `colorSpace`: `cmd:sprite.assign_profile` |
@@ -494,7 +494,7 @@ A row that names a command parameter list, such as the options of `cmd:sheet.exp
 
 A dialog is described by the script and drawn by the application as the modal or non-modal surface `ui:dialog.script` (frontend/components); its widgets are the controls of the design system, so it follows the theme and keyboard rules of `frontend/`.
 
-| Reference function | Widget or action | Notes |
+| Function | Widget or action | Notes |
 |---|---|---|
 | `Dialog()`, `Dialog(title)`, `Dialog{title, autofit, notitlebar, resizeable, parent, onclose}` | Create a hidden dialog; `nil` when `app.isUIAvailable` is false | |
 | `:button`, `:check`, `:radio`, `:entry`, `:number`, `:label`, `:separator`, `:combobox`, `:slider`, `:color`, `:shades`, `:file`, `:tab`, `:endtabs`, `:canvas`, `:newrow` | Add a widget; the options (`id`, `label`, `text`, `selected`, `focus`, `onclick`, `onchange`, `option`, `options`, `min`, `max`, `value`, `decimals`, `mode`, `colors`, `filetypes`, `open`, `save`, `width`, `height`, `autoscaling`, `onpaint` and the mouse, key, wheel and touch handlers) | `:file` opens the platform file picker through the Files adapter; it returns a token-backed path text, so a script can read the picked file whatever the sandbox policy says (the closed list of section 1.3) |
@@ -516,7 +516,7 @@ session has no running timer, dialog or registered command.
 | `app.events` | `sitechange` | the active document, layer or frame changes (`cmd:frame.seek`, a layer or document activation) | none |
 | `app.events` | `beforesitechange` | just before the same change, from the user interface only | none |
 | `app.events` | `fgcolorchange`, `bgcolorchange` | `cmd:color.set_foreground`, `cmd:color.set_background`, `cmd:color.swap` | none |
-| `app.events` | `beforecommand`, `aftercommand` | before and after every command the application or the user issues (not the commands of the script's own draft) | `ev.name` (the reference name of §5.3 when the command has one), `ev.params`; `beforecommand` has `ev.stopPropagation()`, which refuses the command with `err:script.command_cancelled` |
+| `app.events` | `beforecommand`, `aftercommand` | before and after every command the application or the user issues (not the commands of the script's own draft) | `ev.name` (the name of §5.3 when the command has one), `ev.params`; `beforecommand` has `ev.stopPropagation()`, which refuses the command with `err:script.command_cancelled` |
 | `sprite.events` | `change` | the document of the sprite gained a history entry, or an undo or redo moved it | `ev.fromUndo` |
 | `sprite.events` | `filenamechange` | `cmd:document.rename` or a save under another name | none |
 | `sprite.events` | `layername`, `layeropacity`, `layerblendmode`, `layervisibility` | `cmd:layer.set_properties` changed that property | none |
@@ -572,7 +572,7 @@ Plugin commands (REQ-PXL-1013) appear in the menu group they name, in the order 
 
 Rows of `automation/cli.md` §5 replaced by this file (ADR-1244): `--script <file>`, `--script-param <name=value>` and `--shell` take the form `script`. The `script` subcommand is added to `cli.md` §4.5.
 
-| Reference option | Eidovra form | Semantics |
+| Option | Eidovra form | Semantics |
 |---|---|---|
 | `--script <file>` | `script --script <file>`, repeatable | Runs `cmd:script.run` with `source: File`, for each file in the order given, after the project is opened (`--project`). A path is read relative to the working directory for this subcommand only, and goes through the Files adapter's token for the run |
 | `--script-param <name>=<value>` | `script --script-param <name>=<value>`, repeatable | Sets `app.params[name] = value` for every script of the run; the text before the first `=` is the name, the rest is the value; a name without `=` has the value `"true"`; a repeated name keeps the last value |
@@ -822,13 +822,13 @@ evidence := sampled(gen.ScriptParamArgs, 500).
 
 #### AC-PXL-1006.1 — Binding table coverage
 
-- **Criterion:** An inspection compares the members of the reference `app` page (properties `site`, `range`, `cel`, `frame`, `image`, `layer`, `sprite`, `tag`, `tool`, `brush`, `editor`, `window`, `pixelColor`, `version`, `apiVersion`, `fgColor`, `bgColor`, `fgTile`, `bgTile`, `isUIAvailable`, `sprites`, `params`, `clipboard`, `command`, `preferences`, `fs`, `theme`, `os`, `uiScale`, `defaultPalette`, `events`; functions `alert`, `tip`, `open`, `exit`, `transaction`, `refresh`, `undo`, `redo`, `useTool`) with the rows of §5.1: every member has a row. Zero members without a row.
+- **Criterion:** An inspection compares the members of the `app` object written here (properties `site`, `range`, `cel`, `frame`, `image`, `layer`, `sprite`, `tag`, `tool`, `brush`, `editor`, `window`, `pixelColor`, `version`, `apiVersion`, `fgColor`, `bgColor`, `fgTile`, `bgTile`, `isUIAvailable`, `sprites`, `params`, `clipboard`, `command`, `preferences`, `fs`, `theme`, `os`, `uiScale`, `defaultPalette`, `events`; functions `alert`, `tip`, `open`, `exit`, `transaction`, `refresh`, `undo`, `redo`, `useTool`) with the rows of §5.1: every member has a row. Zero members without a row.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["Reviewer lists the members of the reference app page (no address kept) and of the pages app_clipboard, app_command, app_fs, app_os, app_theme, app_preferences", "Reviewer finds the row of scripting.md section 5.1 or 5.3 or 5.10 for each member"].
+procedure := ["Reviewer lists the members of `app` written in the criterion and the members of app.clipboard, app.command, app.fs, app.os, app.theme and app.preferences", "Reviewer finds the row of scripting.md section 5.1 or 5.3 or 5.10 for each member"].
 expect := [members_without_row == 0].
 ```
 
@@ -844,14 +844,14 @@ statement := all(K, pxl_use_tool_case,
 evidence := sampled(gen.UseToolCall, 300).
 ```
 
-### REQ-PXL-1007 — `app.command`: the table of reference command names
+### REQ-PXL-1007 — `app.command`: the table of command names
 
 - **Statement:** `app.command.<Name>` runs the command of §5.3 with the parameters mapped by the table, returns `false` without a change when the command is not enabled, raises the command's error otherwise, and raises `err:script.unknown_command` for a name not in the table; the set of runnable commands is §5.3 minus the namespaces `permission` and `agent` and the host-only commands (§1.3).
 - **Priority:** must
 
 #### AC-PXL-1007.1 — Every named command runs its mapped command
 
-- **Criterion:** For each row of §5.3 other than the interface-only rows and `RunScript`, a script that calls the reference name with generated parameters produces the draft that the mapped command produces from the mapped payload, 20 generated parameter sets per row, zero differences; a name outside the table raises `err:script.unknown_command` with `details.name`; a command not enabled returns `false` and leaves the draft unchanged.
+- **Criterion:** For each row of §5.3 other than the interface-only rows and `RunScript`, a script that calls the name with generated parameters produces the draft that the mapped command produces from the mapped payload, 20 generated parameter sets per row, zero differences; a name outside the table raises `err:script.unknown_command` with `details.name`; a command not enabled returns `false` and leaves the draft unchanged.
 - **Verification:** property
 - **Class:** exact
 
@@ -1056,7 +1056,7 @@ expect := [folder_rules_hold == true, outside_path_refused_files == true, proces
 
 ### REQ-PXL-1015 — CLI `--script` and `--script-param` and their exit codes
 
-- **Statement:** `eidovra-headless script --script <file> [--script-param <name>=<value>]...` runs each script with `cmd:script.run` in the order given, prints the script's output to standard output, and exits with the code of §7 (precedence of `automation/cli.md` §3); the reference spellings `--script` and `--script-param` are accepted as global options of the same subcommand; `--batch` is accepted.
+- **Statement:** `eidovra-headless script --script <file> [--script-param <name>=<value>]...` runs each script with `cmd:script.run` in the order given, prints the script's output to standard output, and exits with the code of §7 (precedence of `automation/cli.md` §3); `--script` and `--script-param` are accepted as global options of the same subcommand; `--batch` is accepted.
 - **Priority:** must
 
 #### AC-PXL-1015.1 — Exit codes
@@ -1098,27 +1098,27 @@ expect := [definitions_persist == true, history_entries_per_changing_chunk == 1,
 #### AC-PXL-1017.1 — Corpus
 
 - **Criterion:** A corpus holds at least one script per row of §5.1, §5.3, §5.4, §5.5, §5.6, §5.7, §5.8 and §5.9 (about 230 scripts), each with the expected document hash or output; on the native host and on the browser host every script passes with the same document hash or output. 100% of the corpus on each host.
-- **Verification:** conformance
+- **Verification:** integration
 - **Class:** exact
 
 ```test
-kind := conformance.
+kind := integration.
 given := [fixture("script-conformance-corpus", 1), host("native"), host("browser")].
-reference := reference_editor("1.3.18").
+do := [run_corpus_on_each_host()].
 expect := [corpus_scripts_passing_native == corpus_scripts_total, corpus_scripts_passing_browser == corpus_scripts_total, results_equal_across_hosts == true].
 ```
 
 #### AC-PXL-1017.2 — The API version and the names
 
-- **Criterion:** `app.apiVersion` equals 41 in a script run on each host; `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are `nil`; every member name of the tables of §5 is the reference spelling (an inspection against the reference API pages). Zero differences.
-- **Verification:** conformance
+- **Criterion:** `app.apiVersion` equals 41 in a script run on each host; `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are `nil`; a script that reads each member name of the tables of §5 finds it present. Zero names absent.
+- **Verification:** integration
 - **Class:** exact
 
 ```test
-kind := conformance.
+kind := integration.
 given := [fixture("script-api-names", 1), host("native"), host("browser")].
-reference := reference_editor("1.3.18").
-expect := [api_version == 41, deprecated_aliases_nil == true, member_names_equal_reference == true].
+do := [run_name_script_on_each_host()].
+expect := [api_version == 41, deprecated_aliases_nil == true, member_names_absent == 0].
 ```
 
 #### AC-PXL-1017.3 — One artifact and a closed import list

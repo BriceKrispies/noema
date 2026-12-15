@@ -4,9 +4,7 @@ Owner: PXL (part C). Defines `cmd:grid.*`, `cmd:guide.*`, `qry:grid.*`, `qry:gui
 query. The types `Grid`, `GridCell` and `Guide` are in `types.md` §9. Drawing the grid and the pointer behaviour are UI
 (`ui:panel.viewport`, `ui:tool.*`); this file fixes the data and the arithmetic they use.
 
-Sources: the reference editor's documentation pages for the grid and the guides were not readable on 2026-12-07; the
-grid settings and snap behaviour below are decisions (ADR-0465 for names and tolerance; the arithmetic is fully stated here).
-The reference editor's Timeline documentation mentions the Configure Timeline button only.
+The grid settings and snap behaviour below are decisions (ADR-0465 for names and tolerance; the arithmetic is fully stated here).
 
 **Limits table.**
 

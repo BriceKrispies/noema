@@ -16,8 +16,8 @@ Shared identifiers are not redefined here; see §5 and `_interfaces.md`.
 ## 1. Purpose
 
 Make every part-B selection, mask, clipboard, transform, colour-replacement, colour-mode, adjustment, filter and image-size
-operation reproducible in Eidovra by one command set, with the baseline
- (`classic/part-b.md`). Where the baseline is silent, the behaviour is decided in the owning file and
+operation available through one command set
+ (`classic/part-b.md`). Where a behaviour is a choice, it is decided in the owning file and
 recorded as an ADR (ADR-0473 to ADR-0480, ADR-0486 and ADR-0487, and ADR-0467 to ADR-0470; the allocation is in `_interfaces.md` §4).
 
 ## 2. Scope

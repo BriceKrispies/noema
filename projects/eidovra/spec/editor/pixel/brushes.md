@@ -5,9 +5,8 @@ Owner: PXL (Part A). Namespace `brush`. Brush definitions are project libraries 
 `ProjectState` and is changed by undoable commands. The active brush is session state.
 
 The brush types of the classic baseline are Round (the default), Square and Line (each with an angle in
-degrees) and Custom (saved from a selection); pattern brushes have a pattern alignment option (S5 in `baseline.md`).
-The documentation does not give a default diameter, a default angle or an image brush type. The
-Eidovra defaults are in `colour.md` §4; no image brush type exists in this specification.
+degrees) and Custom (saved from a selection); pattern brushes have a pattern alignment option.
+The default diameter and angle are Eidovra decisions, in `colour.md` §4; no image brush type exists in this specification.
 
 ## 1. Identifiers defined here
 
@@ -71,8 +70,8 @@ pub enum BrushSource {
 
 - **Owner:** PXL
 
-Used only by `Pattern` brushes (§2, type:BrushBody). Documented options: "Pattern aligned to source",
-"Pattern aligned to destination", "Paint brush" (S5).
+Used only by `Pattern` brushes (§2, type:BrushBody). Options: "Pattern aligned to source",
+"Pattern aligned to destination", "Paint brush".
 
 ```rust
 pub enum PatternAlignment {
@@ -322,7 +321,7 @@ pub enum BrushCommand {
 - **Result:** `Id<Brush>` of the new brush.
 - **Errors:** err:brush.source_empty, err:brush.too_large, err:brush.name_conflict, err:brush.invalid_name, err:brush.library_full, err:draw.target_not_found, err:draw.layer_not_paintable, err:draw.layer_locked (only when `cut` is true)
 - **Undo:** Undoable. One history entry. Undo removes the brush from the library and, if `cut` was true, restores the cut pixels. Redo restores both.
-- **Surfaces:** Edit menu, "New Brush" (Ctrl+B in the default keymap, S5); Brush panel button; MCP tool `brush.create_custom`; CLI `eidovra brush create-custom`.
+- **Surfaces:** Edit menu, "New Brush" (Ctrl+B in the default keymap; Brush panel button; MCP tool `brush.create_custom`; CLI `eidovra brush create-custom`.
 
 Creation rules:
 
@@ -372,7 +371,7 @@ The rows are the checks of the Errors field in the order they are stated: the ta
 - **Result:** the updated `Brush`.
 - **Errors:** err:brush.not_found, err:brush.not_silhouette
 - **Undo:** Undoable. One history entry restoring the previous tint.
-- **Surfaces:** Brush panel colour control (the documented behaviour that selecting a colour turns a brush shape into that colour, S5); MCP tool `brush.recolour`; CLI `eidovra brush recolour`.
+- **Surfaces:** Brush panel colour control (selecting a colour turns a brush shape into that colour); MCP tool `brush.recolour`; CLI `eidovra brush recolour`.
 
 **Decision table.**
 

@@ -8,8 +8,8 @@
 # text) or text_re, icon or icon_re (`-` for none), group (the enclosing Group labels joined by `/`, `-` for none), enabled
 # ("false" when the control is drawn disabled in this version), when (wide = window of 1366 points or more; sprite = a sprite is
 # active; pencil = the Pencil is the active tool; absent = always).
-# Tool strip order is the order of the 23 slots (workspaces/pixel-edit.md section 3), not the reference's ten-tool order; the
-# reference's Text tool has no slot (ADR-1181 reserves it).
+# Tool strip order is the order of the 23 slots (workspaces/pixel-edit.md section 3), not a ten-tool order; the
+# Text tool has no slot (ADR-1181 reserves it).
 - id: app_mark
   role: glyph_icon
   section: 1 title bar

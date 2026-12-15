@@ -52,7 +52,7 @@ here. The setup is stored with the user keymap entry of the chord, so a Hold cho
 The mapping is therefore: the Drag Value key is the Hold chord, the direction of increase is `direction`, the pixel distance per unit is `points_per_unit`, and the dragged
 zoom value is the ladder position of the display zoom, one ladder entry per unit.
 
-A user binds a hold chord in the Canvas context to the hold-zoom gesture; no chord is bound by default, because the Zoom page names none. While the chord is held and a pointer is over the canvas,
+A user binds a hold chord in the Canvas context to the hold-zoom gesture; no chord is bound by default. While the chord is held and a pointer is over the canvas,
 the gesture is interpreted as follows (decision, ADR-1151 and ADR-1155):
 
 - `p0` is the pointer position (logical points) when the chord is pressed, and the zoom anchor is `ZoomAnchor::Screen` at `p0`.

@@ -5,29 +5,28 @@ Companion to `pixel-editor.md`, which holds the method, the status vocabulary, t
 
 ## 1. Tools
 
-Tool keys are from the Drawing page and the Keyboard Shortcuts page. Where those pages disagree, the decision is in
-ADR-0455 (Pencil is B).
+Tool keys are those of `editor/pixel/tools/navigation-picking.md` §6. The Pencil key decision is in ADR-0455 (Pencil is B).
 
 | Feature | REQ-PXL | cmd: | Status |
 |---|---|---|---|
-| Pencil, B (Drawing; the Shortcuts page lists P) | REQ-PXL-005 | cmd:draw.stroke | specified (key B, ADR-0455) |
+| Pencil, B | REQ-PXL-005 | cmd:draw.stroke | specified (key B, ADR-0455) |
 | Straight line from the last point, angle snap and its preview (Freehand Tool Action Modifiers; preference "Preview straight line immediately on Pencil tool") | REQ-PXL-1040, REQ-PXL-1041, REQ-PXL-1042, REQ-PXL-1043, REQ-PXL-042 | cmd:draw.stroke, qry:draw.preview | specified (`classic-gaps/action-modifiers.md`; preview option on by default, `part-d-preferences.md` §1.6, ADR-1245) |
 | Shape Action Modifiers: Square Aspect, Draw From Center, Rotate Shape, Move Origin, on the shape tools and the marquees | REQ-PXL-1044, REQ-PXL-1045, REQ-PXL-1046, REQ-PXL-1047, REQ-PXL-1048 | cmd:draw.stroke, cmd:mask.select_polygon | specified (`classic-gaps/action-modifiers.md`, ADR-1246, ADR-1247) |
-| Pixel-perfect pencil (silent in the pages) | REQ-PXL-027 | cmd:draw.stroke | specified (active only for a one-pixel Round or Square brush without a size dynamic, `tools/pencil-eraser-spray.md` §2.2) |
+| Pixel-perfect pencil | REQ-PXL-027 | cmd:draw.stroke | specified (active only for a one-pixel Round or Square brush without a size dynamic, `tools/pencil-eraser-spray.md` §2.2) |
 | Eraser, E (Drawing) | REQ-PXL-006 | cmd:draw.stroke | specified (`tools/pencil-eraser-spray.md` §3) |
-| Spray (listed in Drawing, behaviour silent) | REQ-PXL-007 | cmd:draw.stroke | specified (tick model and radius rule, `tools/pencil-eraser-spray.md` §4); no default key is listed by the pages |
+| Spray | REQ-PXL-007 | cmd:draw.stroke | specified (tick model and radius rule, `tools/pencil-eraser-spray.md` §4); no default key |
 | Line, L (Drawing) | REQ-PXL-008 | cmd:draw.stroke | specified (`tools/shapes.md` §3.1, Bresenham) |
 | Curve, Shift+L (Drawing; control points silent) | REQ-PXL-009 | cmd:draw.stroke | specified (0 to 2 control points, `tools/navigation-picking.md` §4A.2) |
 | Rectangle, U (Drawing) | REQ-PXL-010 | cmd:draw.stroke | specified |
 | Filled rectangle, second press of U (silent) | REQ-PXL-010 | cmd:draw.stroke | specified (`tools/navigation-picking.md` §6) |
 | Ellipse, Shift+U (Drawing) | REQ-PXL-011 | cmd:draw.stroke | specified |
 | Filled ellipse (silent) | REQ-PXL-011 | cmd:draw.stroke | specified (degenerate axis rule, `tools/shapes.md` §4) |
-| Contour, D (Drawing; the page spells it "Countour") | REQ-PXL-012, REQ-PXL-831 | cmd:draw.stroke | specified (closing rule, `tools/shapes.md` §3.5) |
+| Contour, D | REQ-PXL-012, REQ-PXL-831 | cmd:draw.stroke | specified (closing rule, `tools/shapes.md` §3.5) |
 | Polygon, Shift+D (Drawing) | REQ-PXL-013, REQ-PXL-041 | cmd:draw.stroke | specified (vertex gesture, `tools/navigation-picking.md` §4A.3) |
-| Paint Bucket: left foreground, right background (Drawing; no page of its own) | REQ-PXL-014, REQ-PXL-040, REQ-PXL-052, REQ-PXL-854, REQ-PXL-855 | cmd:draw.fill | specified (tolerance metric and region rule, `tools/fill-gradient-effects.md` §1.3; connectivity, stop at grid and visible layers, `classic-gaps/tool-options.md` §6) |
-| Gradient, linear and radial (no page of its own) | REQ-PXL-015, REQ-PXL-041, REQ-PXL-856 | cmd:draw.gradient | specified (`tools/fill-gradient-effects.md` §3); dithering None, Bayer 2x2, 4x4, 8x8 (`classic-gaps/tool-options.md` §7, ADR-1190) |
-| Blur tool (scripting API tool `blur`; not an ink) | REQ-PXL-016 | cmd:draw.stroke | specified-with-difference: a stroke tool, not an ink (ADR-0451); no official key (`pixel-editor.md` §1) |
-| Jumble tool (scripting API tool `jumble`; not an ink) | REQ-PXL-017 | cmd:draw.stroke | specified-with-difference: a stroke tool, not an ink (ADR-0451); no official key |
+| Paint Bucket: left foreground, right background  | REQ-PXL-014, REQ-PXL-040, REQ-PXL-052, REQ-PXL-854, REQ-PXL-855 | cmd:draw.fill | specified (tolerance metric and region rule, `tools/fill-gradient-effects.md` §1.3; connectivity, stop at grid and visible layers, `classic-gaps/tool-options.md` §6) |
+| Gradient, linear and radial  | REQ-PXL-015, REQ-PXL-041, REQ-PXL-856 | cmd:draw.gradient | specified (`tools/fill-gradient-effects.md` §3); dithering None, Bayer 2x2, 4x4, 8x8 (`classic-gaps/tool-options.md` §7, ADR-1190) |
+| Blur tool (scripting API tool `blur`; not an ink) | REQ-PXL-016 | cmd:draw.stroke | specified-with-difference: a stroke tool, not an ink (ADR-0451); no default key (`pixel-editor.md` §1) |
+| Jumble tool (scripting API tool `jumble`; not an ink) | REQ-PXL-017 | cmd:draw.stroke | specified-with-difference: a stroke tool, not an ink (ADR-0451); no default key |
 | Eyedropper, Alt or I (Drawing, Shortcuts) | REQ-PXL-020, REQ-PXL-032, REQ-PXL-850, REQ-PXL-851 | qry:color.sample, cmd:color.pick, cmd:color.set_foreground, cmd:color.set_background, cmd:tool.select | specified (pick mode and sample choice: `classic-gaps/tool-options.md`) |
 | Hand, H and Space (Shortcuts) | REQ-PXL-021, REQ-PXL-032 | cmd:tool.select (temporary), cmd:tool.restore | specified |
 | Zoom, Z (Drawing) | REQ-PXL-021 | none (viewport state) | specified (display range from 6.25 to 6400 percent, ruling R5.3) |
@@ -36,7 +35,7 @@ ADR-0455 (Pencil is B).
 | Slice tool, Shift+C (Slices) | REQ-PXL-500 | cmd:slice.create | specified |
 | Tool keys table | REQ-PXL-034 | cmd:tool.select | specified (`tools/navigation-picking.md` §6) |
 | Shift and Ctrl constraints on shapes (silent) | REQ-PXL-033 | cmd:draw.stroke | specified (constraint table, ADR-0454) |
-| Stabilizer (Dynamics page: the toggle only; factor from the source) | REQ-PXL-1101, REQ-PXL-1102 | none (the UI boundary smooths the samples) | specified (`editor/pixel/classic-gaps/stabilizer.md`, ADR-1260; AC-PXL-030.3 covers the off state) |
+| Stabilizer | REQ-PXL-1101, REQ-PXL-1102 | none (the UI boundary smooths the samples) | specified (`editor/pixel/classic-gaps/stabilizer.md`, ADR-1260; AC-PXL-030.3 covers the off state) |
 | Stylus pressure, tilt and eraser end | REQ-PXL-029, REQ-PXL-030 | cmd:draw.stroke | specified (ruling R5.4; `tools/navigation-picking.md` §4) |
 | Tiled Mode, a Drawing helper beside Preview Window and Symmetry (View > Tiled Mode) | REQ-PXL-809, REQ-PXL-810 | cmd:tool.set_tiled_mode, qry:tool.tiled_mode | specified: per-sprite session setting with four modes, never reaching an export or the canonical renderer, and drawing, selection, move and paste wrap across the edges by one rule (`classic-gaps/view.md` §3, `classic-gaps/tiled-drawing.md`; REQ-PXL-874 to REQ-PXL-876; ADR-1201 supersedes ADR-0489, ADR-1152 and ADR-1158 where they excluded it) |
 
@@ -53,7 +52,7 @@ mapping is raised as a new gap only if the feature is wanted.
 | Brush Square with angle (Brushes) | REQ-PXL-023, REQ-PXL-024 | cmd:tool.set_settings | specified (rotation within the diameter window) |
 | Brush Line with angle (Brushes) | REQ-PXL-023, REQ-PXL-024 | cmd:tool.set_settings | specified (size dynamic changes length) |
 | Brush default size and angle (silent) | REQ-PXL-024 | cmd:tool.set_settings | specified (defaults in `colour.md` §4) |
-| Image brush type (Brushes lists no image type; the scripting API is not fetched) | REQ-PXL-023 | cmd:brush.set_active | specified: no image brush type; provisional until the API page is read (`baseline.md` §2.2) |
+| Image brush type | REQ-PXL-023 | cmd:brush.set_active | specified: no image brush type (`baseline.md` §2) |
 | Custom brush from the selection, New Brush (Brushes, Ctrl+B) | REQ-PXL-025 | cmd:brush.create_custom | specified (`brushes.md` §2 BrushArea) |
 | Custom brush colour: foreground, background, image colour (Brushes) | REQ-PXL-025, REQ-PXL-026, REQ-PXL-045 | cmd:brush.recolour | specified (tint model, ADR-0452) |
 | Brush pattern alignment: source, destination, paint brush (Brushes) | REQ-PXL-026 | cmd:brush.set_active | specified (`brushes.md` §3.7) |
@@ -66,9 +65,9 @@ mapping is raised as a new gap only if the feature is wanted.
 | Indexed colour in drawing (silent) | REQ-PXL-018 | cmd:draw.stroke | specified (`tools/ink-modes.md` §2.3) |
 | Pressure drives size, shape and ink alpha (Dynamics; pen only) | REQ-PXL-029 | cmd:draw.stroke | specified (`tools/symmetry-dynamics.md` §3) |
 | Velocity dynamics (Dynamics; pen or mouse) | REQ-PXL-029 | cmd:draw.stroke | specified (sensor thresholds and min and max, `symmetry-dynamics.md` §3) |
-| Dynamics rows for angle and opacity (not documented) | REQ-PXL-029 | cmd:draw.stroke | excluded: the pages name size, shape and gradient only; no angle or opacity dynamic is specified (`baseline.md` §2.1) |
+| Dynamics rows for angle and opacity | REQ-PXL-029 | cmd:draw.stroke | excluded: the dynamics are size, shape and gradient only; no angle or opacity dynamic is specified (`baseline.md` §2) |
 | Symmetry horizontal and vertical, axis handle, reset (Symmetry) | REQ-PXL-028 | cmd:tool.set_symmetry, cmd:draw.stroke | specified (half-pixel axis, `symmetry-dynamics.md` §2.1) |
-| Symmetry diagonal mode (not documented) | REQ-PXL-028 | cmd:tool.set_symmetry | excluded: no diagonal mode exists in the pages; the four settings are the copy set (AC-PXL-028.1) |
+| Symmetry diagonal mode | REQ-PXL-028 | cmd:tool.set_symmetry | excluded: no diagonal mode exists; the four settings are the copy set (AC-PXL-028.1) |
 | Symmetry per sprite or per session (silent) | REQ-PXL-028, REQ-PXL-037 | cmd:tool.set_symmetry, qry:tool.state | specified-with-difference: one session value (ADR-0472) |
 | Foreground and background colour, left and right click (Drawing, Color) | REQ-PXL-031, REQ-PXL-035 | cmd:color.set_foreground, cmd:color.set_background, cmd:color.swap, cmd:color.reset | specified |
 | Colour mode conversion of session colours (silent) | REQ-PXL-051 | cmd:color.set_foreground, cmd:color.set_background | specified (boundary conversion, ADR-0453) |
@@ -99,7 +98,7 @@ Frame, layer and cel rows are in `pixel-editor.md` §4.4 and §4.5. The timeline
 | Palette edit of colour and name only (Color Mode) | REQ-PXL-243 | RAS palette commands | specified (`raster/palette-criteria.md`, edit changes colour and name only) |
 | Palette loaded from a file (CLI `--palette` and the interactive load) | REQ-PXL-684 | cmd:palette.import (RAS) | specified (`part-d.md` §3.2; formats in `raster/palette-formats.md`) |
 | Transparent index of an Indexed sprite (Color Mode) | REQ-PXL-244 | cmd:sprite.set_properties | specified (`color-image/convert-replace.md` §7) |
-| Colour quantisation to a palette (silent in the pages) | REQ-PXL-242, REQ-PXL-909 | cmd:image.quantize | specified-with-difference: the default algorithm is octree (ADR-0478); useRange is the field `replace` (ADR-1210) |
+| Colour quantisation to a palette | REQ-PXL-242, REQ-PXL-909 | cmd:image.quantize | specified-with-difference: the default algorithm is octree (ADR-0478); useRange is the field `replace` (ADR-1210) |
 | Colour picker and foreground and background palette swatches (Color) | REQ-PXL-031, REQ-PXL-035 | cmd:color.set_foreground, cmd:color.set_background | specified (`colour.md`) |
 | Palette file export | REQ-PXL-683 | cmd:sprite.export_file | specified (palette formats; no separate palette export requirement) |
 
@@ -107,9 +106,9 @@ Frame, layer and cel rows are in `pixel-editor.md` §4.4 and §4.5. The timeline
 
 Brushes are in section 2. Tilemaps follow.
 
-| Feature (Tilemap page) | REQ-PXL | cmd: | Status |
+| Feature (Tilemap) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
-| Tilemap layer, a grid of tile references (Tilemap, since v1.3) | REQ-PXL-571, REQ-PXL-570 | cmd:tilemap.create | specified |
+| Tilemap layer, a grid of tile references (Tilemap) | REQ-PXL-571, REQ-PXL-570 | cmd:tilemap.create | specified |
 | Tileset with tile 0 as the empty tile (Tilemap) | REQ-PXL-560, REQ-PXL-565 | cmd:tileset.create | specified |
 | Draw Pixels and Draw Tiles, Space+Tab (Tilemap) | REQ-PXL-575 | cmd:tilemap.set_edit_mode, cmd:tilemap.set_cells | specified |
 | Tileset Manual, Space+1 (Tilemap) | REQ-PXL-564 | cmd:tileset.write_tile | specified (`tilemaps/tilesets.md` §4.2) |
@@ -124,7 +123,7 @@ Brushes are in section 2. Tilemaps follow.
 
 ## 6. Slices
 
-| Feature (Slices page) | REQ-PXL | cmd: | Status |
+| Feature (Slices) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | Slice tool, Shift+C, press, drag and release (Slices) | REQ-PXL-500 | cmd:slice.create | specified |
 | Slice bounds and touching an existing slice selects it (Slices) | REQ-PXL-501 | cmd:slice.set_key | specified |
@@ -138,7 +137,7 @@ Brushes are in section 2. Tilemaps follow.
 
 ## 7. Scripting and CLI
 
-The per-option rows of the CLI page are in `pixel-editor-cli.md`; the grouped rows below remain for the scripting and extension features.
+The per-option rows of the CLI are in `pixel-editor-cli.md`; the grouped rows below remain for the scripting and extension features.
 
 | Feature (CLI, Scripting, Extensions pages) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
@@ -153,18 +152,18 @@ The per-option rows of the CLI page are in `pixel-editor-cli.md`; the grouped ro
 | Scripting: `--script`, `--script-param`, `--shell`, the scripting API, script folders, `app.useTool` | REQ-PXL-1000 to REQ-PXL-1019 | `cmd:script.run` | specified (`classic-gaps/scripting.md`; ADR-1237) |
 | Extensions: add, disable, uninstall, open folder (Extensions, Preferences) | REQ-PXL-724, REQ-PXL-1020 to REQ-PXL-1039 | `cmd:extension.*` | specified (`classic-gaps/extensions.md`; ADR-1239, ADR-1244) |
 | Steam in-game flag, `--noinapp` (CLI) | REQ-PXL-988 | none | specified-with-difference: accepted with no effect (ADR-1231) |
-| Eidovra additions `--json`, `--continue`, `--dry-run` (not on the pages) | REQ-PXL-687, REQ-PXL-692 | CLI | specified (`part-d.md` §3.4) |
+| Eidovra additions `--json`, `--continue`, `--dry-run` | REQ-PXL-687, REQ-PXL-692 | CLI | specified (`part-d.md` §3.4) |
 
 ## 8. Preferences
 
-The 17 categories of the reference preferences page map one to one onto the Eidovra preference groups (REQ-PXL-720).
+The preference categories map one to one onto the Eidovra preference groups (REQ-PXL-720).
 Keys, types, ranges and defaults are in `editor/pixel/classic/part-d-preferences.md`.
 
-| Reference category | REQ-PXL | cmd: | Status |
+| Category | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | General (UI mode, theme, screen and UI scaling, language, crash data) | REQ-PXL-720, REQ-PXL-721 | none (UI prefs) | specified (the macOS-only menu bar option is inert elsewhere) |
-| Tablet (no named options on the page) | REQ-PXL-720 | none | specified (pressure and pen buttons are PLAT input) |
-| Files (default extensions, recent items, recover files) | REQ-PXL-720, REQ-PXL-721, REQ-PXL-802, REQ-PXL-801 | none | specified; the recover interval default is 60 s and equals the PER default (the documented default is 2 minutes); closed-document retention is `files.closed_retention_min` (REQ-PXL-801) |
+| Tablet (no named options) | REQ-PXL-720 | none | specified (pressure and pen buttons are PLAT input) |
+| Files (default extensions, recent items, recover files) | REQ-PXL-720, REQ-PXL-721, REQ-PXL-802, REQ-PXL-801 | none | specified; the recover interval default is 60 s and equals the PER default ; closed-document retention is `files.closed_retention_min` (REQ-PXL-801) |
 | Color (alpha and opacity ranges, colour management) | REQ-PXL-720 | none | specified (colour management is PLAT) |
 | Alerts (don't show again, per alert id) | REQ-PXL-720 | none | specified |
 | Editor (zoom and pan options, downsampling, right click) | REQ-PXL-720, REQ-PXL-721 | none | specified; zoom and pan are viewport state |
@@ -179,4 +178,4 @@ Keys, types, ranges and defaults are in `editor/pixel/classic/part-d-preferences
 | Extensions | REQ-PXL-724, REQ-PXL-1023 | none | specified (the group runs `cmd:extension.*`, ADR-1244) |
 | Experimental (no named options) | REQ-PXL-720 | none | specified as an empty group; feature flags belong to UI |
 | Reset of one group to its defaults (Preferences, reset) | REQ-PXL-722 | cmd:prefs.reset (one scope) | specified. The full reset, `ui:menu.settings.reset_preferences` (cmd:prefs.reset, scope All), is REQ-PXL-806: it rewrites the preferences file with defaults and does not delete it (ADR-1150) |
-| Keymap customisation (Keyboard Shortcuts page, Action Modifiers) | REQ-PXL-702, REQ-PXL-703, REQ-PXL-704, REQ-PXL-707, REQ-PXL-708 | UI prefs | specified (`shortcuts/index.md`; ADR-0497) |
+| Keymap customisation (Keyboard Shortcuts, Action Modifiers) | REQ-PXL-702, REQ-PXL-703, REQ-PXL-704, REQ-PXL-707, REQ-PXL-708 | UI prefs | specified (`shortcuts/index.md`; ADR-0497) |

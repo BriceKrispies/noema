@@ -4,18 +4,18 @@ Owner: PXL (part D). Identifiers: REQ-PXL-980..986, 989, 990, AC-PXL-980.1 onwar
 
 This file closes the audit rows F05 to F09 and F14 of `docs/pixel-editor-coverage.md` (WG-6836). It adds to `other-formats.md`; the rules of `other-formats.md` §2 (common rules), §4.2 (flattening) and §7 (errors) apply here unchanged.
 
-## 1. Verification against the reference editor
+## 1. Scope of the format set
 
-Every rule below was checked against the reference editor's own source and release notes on 2026-12-12. Where a page or the source is silent the rule is an Eidovra decision and says so.
+The rules below are Eidovra's own. Where a rule is a choice it is an Eidovra decision and says so.
 
-| Item | Behaviour found in the reference editor | Source |
-|---|---|---|
-| QOI | Load and save. RGB and RGBA only. Added in v1.3-rc1. | release notes 1.3-rc1; `src/app/file/qoi_format.cpp` |
-| WebP | Load and save, animated, lossless or lossy options, loop flag. Save refuses sides above 16,383. | release notes 1.3-rc3, 1.3-rc5, 1.3.9; `src/app/file/webp_format.cpp`, `webp_options.h` |
-| CSS | Save only (`onLoad` returns false). One `box-shadow` rule, one shadow per pixel. Options: pixel scale, variables, HTML file. Not in the release notes. | `src/app/file/css_format.cpp` |
-| SVG | Save only (`onLoad` returns false), so the reference editor has no SVG import. Option: pixel scale. Merges equal-colour pixels into rectangles (release notes). | reference editor source, SVG export |
-| FLI, FLC | Load and save, Indexed only, always writes an FLC header. | reference editor source, FLI format, and its FLIC encoder |
-| Export for Twitter | A check box in File > Export As that changes GIF delays and the last PNG pixel; an "adjust size" button. | docs page `exporting`; `src/app/ui/export_file_window.cpp`, `file/gif_format.cpp`, `file/png_format.cpp` |
+| Item | Behaviour |
+|---|---|
+| QOI | Import and export. RGB and RGBA only. |
+| WebP | Import and export, animated, lossless or lossy options, loop flag. Save refuses sides above 16,383. |
+| CSS | Export only. One `box-shadow` rule, one shadow per pixel. Options: pixel scale, variables, HTML file. |
+| SVG | Export only, so there is no SVG import. Option: pixel scale. Merges equal-colour pixels into rectangles. |
+| FLI, FLC | Indexed only, always writes an FLC header. |
+| Export for Twitter | A check box in File > Export As that changes GIF delays and the last PNG pixel; an "adjust size" button. |
 
 SVG import is not offered. The format table keeps SVG import as `err:sprite.format_unsupported` (ADR-1229).
 
@@ -136,13 +136,13 @@ A multi-frame selection uses the sequence rule of `png-gif.md` §6.4 (one CSS fi
 
 ## 5. FLI and FLC export
 
-Export of FLI and FLC (import is `other-formats.md` §5). Both format ids write the same bytes, an FLC file (magic `0xAF12`), as the reference encoder always writes it; the file extension `.fli` or `.flc` is the caller's choice.
+Export of FLI and FLC (import is `other-formats.md` §5). Both format ids write the same bytes, an FLC file (magic `0xAF12`), always; the file extension `.fli` or `.flc` is the caller's choice.
 
 Requirements: the sprite must be Indexed, else `err:sprite.export_colour_mode_unsupported` (no quantisation, ADR-0492, the rule of GIF and PCX). The palette has 1 to 256 entries, else `err:sprite.export_palette_size`. Width and height are 1 to 65,535, else `err:sprite.export_size_limit`. Frames are the selected frames in the order of direction (`png-gif.md` §6.1), each the Indexed composite of the frame. Indices are written as they are; FLI has no transparency, so a pixel of the transparent index shows the palette colour of that index.
 
 Header (128 bytes, little-endian): file size (u32), magic `0xAF12`, frame count (u16), width, height, depth 8, flags 0, speed (u32, milliseconds), then zero bytes except the offsets of the first and second frame at byte 80 and 84 (u32 each; the second is 0 for a one-frame file).
 
-Speed `P` (the rule of the reference encoder): when every selected frame has the same duration, `P` is that duration; otherwise `P` is the greatest of 1000, 100, 10 and 1 that is at most the shortest duration. A frame of duration `d` is written `max(1, d div P)` times in a row. A frame whose `d` is not a multiple of `P` records `FlcDurationQuantised(frame)`, because its written duration `copies * P` differs. The header frame count is the sum of the copies and must be at most 65,535, else `err:sprite.export_size_limit`.
+Speed `P`: when every selected frame has the same duration, `P` is that duration; otherwise `P` is the greatest of 1000, 100, 10 and 1 that is at most the shortest duration. A frame of duration `d` is written `max(1, d div P)` times in a row. A frame whose `d` is not a multiple of `P` records `FlcDurationQuantised(frame)`, because its written duration `copies * P` differs. The header frame count is the sum of the copies and must be at most 65,535, else `err:sprite.export_size_limit`.
 
 Frame records (type `0xF1FA`): the first frame carries one colour chunk (type 4, `COLOR_256`, 256 entries, the palette padded with `(0, 0, 0)`, one packet of 256 colours, 8-bit values) and one byte-run chunk (type 15). Every later frame carries one delta chunk (type 7, `DELTA_FLC`) that turns the previous displayed frame into the frame, or a byte-run chunk when that is shorter (ties: delta); a frame equal to the previous one has a delta chunk with zero lines. After the last frame one more frame record, the ring frame, is written; it is the delta back to the first frame and is not counted in the header. Byte-run lines use packets of at most 127 with a repeat packet for any run of 3 or more equal bytes. Delta lines use, per changed line, packets of a skip count and a signed pixel count, with an unchanged gap of 3 pixels or fewer joined into the packet. The choice of packets is an Eidovra decision; the criterion is the decoded frames (AC-PXL-984.1).
 
@@ -369,7 +369,7 @@ evidence := sampled(gen.WebpExport, 200).
 
 #### AC-PXL-983.1 — Text
 
-- **Criterion:** For 200 generated sprites over the three colour modes with pixel alpha 0 or 255 only, at `pixel_scale` 1, 2 and 10, with and without variables, the export bytes equal the text of §4 and equal the CSS written by the reference editor for the same sprite and options. Zero differing bytes.
+- **Criterion:** For 200 generated sprites over the three colour modes with pixel alpha 0 or 255 only, at `pixel_scale` 1, 2 and 10, with and without variables, the export bytes equal the text of §4. Zero differing bytes.
 - **Verification:** golden-image
 - **Class:** exact
 
@@ -618,7 +618,7 @@ The values chosen are kept for the session per format (the remembered export opt
 ### TEST-PXL-983 — Verification of the CSS criteria
 
 - **Verifies:** AC-PXL-983.1, AC-PXL-983.2, AC-PXL-983.3
-- **Method:** byte comparison with the reference product and the in-repo reference text; exhaustive alpha loop; name unit test.
+- **Method:** byte comparison with the in-repo reference text; exhaustive alpha loop; name unit test.
 
 ### TEST-PXL-984 — Verification of the FLI and FLC export criteria
 
@@ -647,10 +647,6 @@ The values chosen are kept for the session per format (the remembered export opt
 
 ## 12. References
 
-- S-REL: reference editor release notes (fetched 2026-12-12; the QOI, WebP, SVG, `-noinapp` and power-of-two entries)
-- S-EXP: reference editor exporting documentation (fetched 2026-12-12; Export for Twitter is named, its effect is not described)
-- Reference editor source code, file format modules (read 2026-12-12; descriptions in this file are in the spec's own words)
-- Reference editor FLIC encoder
 - QOI specification 1.0, https://qoiformat.org/qoi-specification.pdf
 - WebP container and bitstreams, RFC 9649
 - FLIC format description, https://www.compuphase.com/flic.htm

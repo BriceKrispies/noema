@@ -1,7 +1,7 @@
 # Classic-editing matrix (aggregate, round 4)
 
 Owner of this matrix: the round-4 classic-editing convergence author (conv-r4-classic), after the round-3 classic-editing writer. It names identifiers and defines none, so it
-owns no `REQ-`, `AC-`, `TEST-`, `INV-` or `ADR-` number. Baseline: the classic-editing behaviour recorded in
+owns no `REQ-`, `AC-`, `TEST-`, `INV-` or `ADR-` number. The classic-editing area is described in
 `editor/pixel/baseline.md`.
 
 This matrix is split over three files, because the whole matrix is over the 30 KB limit:
@@ -10,7 +10,7 @@ This matrix is split over three files, because the whole matrix is over the 30 K
   Frame, Select, View, Help) and the Gaps section.
 - `pixel-editor-tools.md`: every tool, brushes and inks, timeline, palette, tilemaps, slices, scripting and
   CLI, and preferences.
-- `pixel-editor-cli.md`: one row per option of the reference command-line page.
+- `pixel-editor-cli.md`: one row per option of the CLI.
 
 The row sources are the part files `editor/pixel/classic/part-a.md`, `part-b.md`, `part-c.md`, `part-d.md`,
 `part-d-session.md` and `part-d-preferences.md`. Each feature row cites the owning file or the row of the part file where the
@@ -23,14 +23,13 @@ status was decided, and the part file it came from is named when the cell alone 
    Identifiers are copied from the part files and were checked by `tools/specval.py --check`.
 3. A feature with no Eidovra requirement is a gap (section 5). Each gap has a deficiency with subsystem PXL and
    severity high. In round 4 every gap of round 3 was closed by a requirement in `editor/pixel/classic-gaps/`.
-4. Facts used beyond the part files: the Blur and Jumble tools exist in the scripting tool identifiers (`blur`, `jumble`). Eidovra binds no key to them (part A, the S2 and S8
-   rows, `part-a.md`).
+4. Facts used beyond the part files: the Blur and Jumble tools exist in the scripting tool identifiers (`blur`, `jumble`). Both tools share the key `R` (`editor/pixel/tools/navigation-picking.md` §6).
 
 ## 2. Status vocabulary
 
 | Status | Meaning |
 |---|---|
-| `specified` | Eidovra specifies the feature, with the classic-editing behaviour as stated by its page, or with an Eidovra decision where the page is silent and the part file records the decision. |
+| `specified` | Eidovra specifies the feature, with the behaviour its part file states, or with an Eidovra decision that the part file records. |
 | `specified-with-difference: <difference>` | Eidovra specifies the feature and differs from the classic-editing behaviour in the stated way. The deciding ADR, when one exists, follows the difference. |
 | `excluded: <reason>; <ADR or rationale>` | Eidovra does not provide the feature. The reason is stated and the deciding ADR is cited, or, where no ADR exists, the part-file rationale is named. |
 | `gap G<n>` | No Eidovra requirement covers the feature. It is listed in section 5 and has a deficiency. Round 7 has one such row (G10). |
@@ -58,7 +57,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 |---|---|---|---|
 | New sprite, Ctrl+N (New Sprite) | REQ-PXL-497, REQ-PXL-498 | cmd:sprite.create | specified: `Mod+N` runs cmd:sprite.create in the Global context on the native profiles, the same chord as classic editing's File > New (`editor/pixel/shortcuts/index.md` §5, ADR-1156); the menu row `ui:menu.file.new_sprite` binds the same chord; cmd:document.create and cmd:project.new have no default chord; the browser reserves `Mod+N`, so the browser profile binds `Mod+Alt+N` to the same command (ADR-0024 item 2, `frontend/application-shell/menus-predicates.md` §4.2, `platforms/browser-host.md`), a platform rule applying to every reserved chord and not a behaviour difference of the command |
 | Open a sprite file (Open an existing one; PNG, GIF and other formats) | REQ-PXL-620, REQ-PXL-640 | cmd:sprite.import | specified (`part-d.md` PD-FMT-01 and PD-FMT-03; ADR-0492) |
-| Open a numbered image series as one animation (frame0.png to frameN.png; File > Open and the load-sequence confirmation) | REQ-PXL-817, REQ-PXL-818, REQ-PXL-819 | cmd:sprite.import_sequence, qry:sprite.sequence | specified-with-difference: the page states no naming rule, so the rule is an Eidovra decision (series from the picked file, no gap bridged; `classic-gaps/sequence-cli.md` §2, ADR-1154) |
+| Open a numbered image series as one animation (frame0.png to frameN.png; File > Open and the load-sequence confirmation) | REQ-PXL-817, REQ-PXL-818, REQ-PXL-819 | cmd:sprite.import_sequence, qry:sprite.sequence | specified-with-difference: the naming rule is an Eidovra decision (series from the picked file, no gap bridged; `classic-gaps/sequence-cli.md` §2, ADR-1154) |
 | Open Recent submenu, most recent first, one entry per path (File menu) | REQ-PXL-802 | cmd:prefs.recent_add, cmd:prefs.recent_clear (`ui:menu.file.open_recent`) | specified (limit `min(files.recent_limit, ShellLimits::RECENT_MAX)`, 16 by default; `classic-gaps/session-help.md` §3; ADR-1150) |
 | Reopen Closed File, Ctrl+Shift+T, with the closed document kept 15 minutes by default (Data Recovery) | REQ-PXL-800, REQ-PXL-801 | cmd:sprite.reopen_closed, qry:sprite.closed_documents | specified-with-difference: the chord is dropped on the web, where the platform reserves it (`shortcuts/index.md` §4.3), and at most 16 records are kept, and a dirty document closed with `confirmed` loses its unsaved edits, so a reopen always restores a saved head (`classic-gaps/session-help.md` §2.1; ADR-1150, ADR-1155) |
 | Save, Ctrl+S (Save) | REQ-PXL-765 | document save (PER lifecycle) | specified (`part-d-session.md` §4.1, NoEntry class) |
@@ -72,7 +71,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Export Sprite Sheet (Sprite Sheet) | REQ-PXL-650, REQ-PXL-667 | cmd:sheet.export | specified (sheet export and packing: ADR-0484, ADR-0760 and ADR-0496; ADR-0495, now superseded for the packed layout by ADR-0760, still decides the horizontal, vertical, rows, columns and extrude placement) |
 | Import Sprite Sheet: offsets, size, padding, sheet type (Sprite Sheet) | REQ-PXL-663, REQ-PXL-673 | cmd:sheet.import | specified (ADR-0496, import orders frames by trailing number) |
 | Recover Files tab and Recover Sprite after a crash (Data Recovery) | REQ-PXL-803, REQ-PXL-804 (with REQ-PER-072 and REQ-PER-073) | qry:autosave.recoverable (list), cmd:autosave.recover (Keep, one project), cmd:project.discard_recovery (discard) | specified-with-difference: sessions are projects with `recovery_pending`, recovered to the last committed batch, with no one-week expiry (`classic-gaps/session-help.md` §3; ADR-1150) |
-| Autosave backup interval, edited-data retention, closed-in-memory retention (Data Recovery) | REQ-PXL-721, REQ-PXL-722, REQ-PXL-801 | none | specified-with-difference: the preference default `files.recover_interval_s` is 60 s and equals the PER default, and the documented default is 2 minutes; closed-in-memory retention is `files.closed_retention_min`, 15 minutes as documented |
+| Autosave backup interval, edited-data retention, closed-in-memory retention (Data Recovery) | REQ-PXL-721, REQ-PXL-722, REQ-PXL-801 | none | specified-with-difference: the preference default `files.recover_interval_s` is 60 s and equals the PER default; closed-in-memory retention is `files.closed_retention_min`, 15 minutes |
 | Scripts submenu and Open Scripts Folder (Scripting) | REQ-PXL-1004 | `cmd:script.run`, `cmd:script.open_folder`, `cmd:script.rescan`, `qry:script.list` | specified (`classic-gaps/scripting.md` §6, ADR-1237) |
 | Close document with unsaved changes (confirm) | REQ-PXL-745 | none | specified (`err:document.unsaved_changes`, `part-d-session.md` §3.2) |
 | Exit | none | none | excluded: the application shell, not a document feature; the process lifecycle is PLAT |
@@ -90,7 +89,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Paste Special: as new layer, as new sprite (Edit menu) | REQ-PXL-223 | cmd:clipboard.paste_as_new_layer, cmd:clipboard.paste_as_new_sprite | specified |
 | Paste as reference layer (Paste Special) | REQ-PXL-902 | cmd:clipboard.paste_as_reference_layer | specified (`classic-gaps/paste-reference.md` §4; ADR-1206) |
 | New Reference Layer from File (Layer > New) | REQ-PXL-903 | cmd:layer.create_reference | specified (`classic-gaps/paste-reference.md` §4.2; ADR-1206) |
-| Delete and Clear, Del (Edit menu, Layers page) | REQ-PXL-226 | cmd:image.clear | specified (`selection/commands.md` §5a) |
+| Delete and Clear, Del (Edit menu) | REQ-PXL-226 | cmd:image.clear | specified (`selection/commands.md` §5a) |
 | Transform, Ctrl+T (Transformations; Selecting) | REQ-PXL-231, REQ-PXL-232 | cmd:transform.apply | specified (`transform/transform.md` §3; pivot at centre) |
 | Flip Horizontal and Vertical, Shift+H and Shift+V (Flip) | REQ-PXL-233 | cmd:transform.flip | specified (Shift+H is axis Horizontal and Shift+V axis Vertical, target Mask, `shortcuts/index.md` §5) |
 | Rotate 90 and 180 (Rotate, Edit > Rotate) | REQ-PXL-234 | cmd:transform.rotate_quarter | specified (exact integer map, ADR-0469) |
@@ -129,9 +128,9 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Flip canvas horizontal and vertical (Flip) | REQ-PXL-233 | cmd:transform.flip (target sprite) | specified (`transform.md` §5) |
 | Rotate canvas 90, 180 and 270 (Rotate) | REQ-PXL-234 | cmd:transform.rotate_quarter (target sprite) | specified (canvas dimensions swap, `transform.md` §5) |
 | Duplicate sprite | REQ-PXL-497 | cmd:sprite.duplicate | specified |
-| Background of a new sprite (New Sprite, Layers page) | REQ-PXL-497 | cmd:sprite.create | specified (`structure/sprite.md` §1) |
-| Sprite size input expressions (New Sprite) | REQ-PXL-497 | cmd:sprite.create | specified (dimensions are integers; the math input of the reference field is not specified) |
-| New Sprite from Selection, Ctrl+Alt+N (Selecting page: not described) | REQ-PXL-814 | cmd:clipboard.new_sprite_from_selection | specified (merged composite of the mask bounds through the paste-as-new-sprite constructor; chord `Mod+Alt+N` on the native profiles and menu only on the web, where `Mod+Alt+N` is the browser alternative of New sprite (`cmd:sprite.create`, `shortcuts/index.md` §4.3); ADR-1153, ADR-1155, ADR-1156) |
+| Background of a new sprite (New Sprite) | REQ-PXL-497 | cmd:sprite.create | specified (`structure/sprite.md` §1) |
+| Sprite size input expressions (New Sprite) | REQ-PXL-497 | cmd:sprite.create | specified (dimensions are integers; a math input is not specified) |
+| New Sprite from Selection, Ctrl+Alt+N (Select) | REQ-PXL-814 | cmd:clipboard.new_sprite_from_selection | specified (merged composite of the mask bounds through the paste-as-new-sprite constructor; chord `Mod+Alt+N` on the native profiles and menu only on the web, where `Mod+Alt+N` is the browser alternative of New sprite (`cmd:sprite.create`, `shortcuts/index.md` §4.3); ADR-1153, ADR-1155, ADR-1156) |
 
 ### 4.4 Layer
 
@@ -236,7 +235,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ## 5. Gaps
 
-Round 7 found one feature without an Eidovra requirement: Merge Down (G10, section 4.4). Round 8 fetched the Layers page (`baseline.md` S17, 2026-12-08); every entry it names has a row in section 4.4, and Merge Down, which the page does not describe, is specified by REQ-PXL-821 to REQ-PXL-823. The nine gaps of round 3 are closed by the requirements below, which are defined in
+Round 7 found one feature without an Eidovra requirement: Merge Down (G10, section 4.4). Every other Layer menu entry has a row in section 4.4, and Merge Down is specified by REQ-PXL-821 to REQ-PXL-823. The nine gaps of round 3 are closed by the requirements below, which are defined in
 `editor/pixel/classic-gaps/` (index in `index.md` of that directory). Their deficiencies are resolved in `reviews/resolutions/r4-classic.yaml`.
 
 | Gap | Feature | Closed by | Rows |

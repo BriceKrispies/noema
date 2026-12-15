@@ -168,7 +168,7 @@ that it keeps every key, not only the key resolved at one frame, and does not us
 
 ## 5. Move, with or without content
 
-The slice tool drag of a selected set (the Slices page: "drag to move") sends `cmd:slice.move`; a drag of a corner or an edge changes one key and keeps sending `cmd:slice.set_key`.
+The slice tool drag of a selected set ("drag to move") sends `cmd:slice.move`; a drag of a corner or an edge changes one key and keeps sending `cmd:slice.set_key`.
 
 ### cmd:slice.move — Move slices and optionally the content under them
 

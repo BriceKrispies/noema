@@ -2,7 +2,7 @@
 
 Owner: PXL (part D). Identifiers: REQ-PXL-720..727 and TEST-PXL-720..727 for preferences (§2; the per-option table is in `classic/part-d-preferences.md`), REQ-PXL-740..773 and TEST-PXL-740..773 for documents and undo (§3, §4). Decisions: ADR-0498 (preference mapping and defaults), ADR-0499 (document set and undo policy). The parts of this file that mirror the command set of other owners are in their owners' files; this file states what part D requires of them.
 
-Sources: the reference editor's preferences documentation (S-PREFS, fetched 2026-12-07) gives the category and option names used in §2. The reference editor's documentation index lists the workspace and basics pages (S-BASICS, S-WORKFLOW), which were not fetched for this part. Document and undo behaviour in §3 and §4 is therefore an Eidovra definition, not a statement of the reference editor's behaviour, and it is marked so in each row.
+Document and undo behaviour in §3 and §4 is an Eidovra definition, marked so in each row.
 
 ## 1. Owners of the state
 
@@ -20,13 +20,13 @@ Sources: the reference editor's preferences documentation (S-PREFS, fetched 2026
 
 ### 2.1 Category mapping
 
-Each row is one category from S-PREFS, the Eidovra group that holds it, its owner, and the
+Each row is one preference category, the Eidovra group that holds it, its owner, and the
 status. The preference key is `prefs.<group>.<key>` in the UI preferences file.
 
 | Category | Eidovra group | Owner | Options | Status |
 |---|---|---|---|---|
 | General | `general` | UI | user interface mode (one window, multi-window); light or dark; screen scaling (default 200 %); UI element scaling (default 100 %); language (default English); show menu bar (macOS only); show file dialog; show home tab at start; expand menu items on mouseover (default off); draw separation between palette entries; share crash data (default off) | specified; the macOS-only option exists only on macOS and is stored but inert elsewhere |
-| Tablet | `tablet` | UI, PLAT | the tablet section (no named options on the page) | specified; pressure and pen-button settings are PLAT input (`navigation-picking.md` §4) |
+| Tablet | `tablet` | UI, PLAT | the tablet section (no named options) | specified; pressure and pen-button settings are PLAT input (`navigation-picking.md` §4) |
 | Files | `files` | PER, UI | default extensions; recent items; recover files options | specified; recent items limit 16 (decision, ADR-1150) |
 | Color | `color` | RAS, PLAT | alpha and opacity ranges; colour management | specified (`classic-gaps/colour-management.md`; ICC handling in the core, the host supplies the monitor profile) |
 | Alerts | `alerts` | UI | "don't show again" per alert | specified; stored per alert id |
@@ -46,42 +46,42 @@ status. The preference key is `prefs.<group>.<key>` in the UI preferences file.
 
 Each default is marked as an Eidovra decision where it is one.
 
-| Key | Default | Basis |
-|---|---|---|
-| `general.screen_scaling` | 200 % | S-PREFS |
-| `general.ui_scaling` | 100 % | S-PREFS |
-| `general.language` | English | S-PREFS |
-| `general.expand_menu_on_hover` | off | S-PREFS |
-| `general.share_crash_data` | off | S-PREFS |
-| `editor.zoom_with_wheel` | on | S-PREFS |
-| `editor.auto_fit_on_open` | off | S-PREFS |
-| `editor.downsampling` | bilinear mipmapping | S-PREFS |
-| `editor.preview_straight_line` | on | S-PREFS (ADR-1245) |
-| `undo.limit` | 100 | decision (not on the page) |
-| `undo.go_to_modified` | off | decision |
-| `undo.non_linear` | off | decision (linear is the common model) |
-| `undo.show_tooltip` | on | decision |
-| `files.recent_limit` | 16 | decision (ADR-1150) |
-| `files.closed_retention_min` | 15 | decision (ADR-1150; equals the documented Data Recovery default) |
-| `files.recover_interval_s` | 60 | decision (`part-d-preferences.md` §1.3) |
+| Key | Default |
+|---|---|
+| `general.screen_scaling` | 200 % |
+| `general.ui_scaling` | 100 % |
+| `general.language` | English |
+| `general.expand_menu_on_hover` | off |
+| `general.share_crash_data` | off |
+| `editor.zoom_with_wheel` | on |
+| `editor.auto_fit_on_open` | off |
+| `editor.downsampling` | bilinear mipmapping |
+| `editor.preview_straight_line` | on |
+| `undo.limit` | 100 |
+| `undo.go_to_modified` | off |
+| `undo.non_linear` | off |
+| `undo.show_tooltip` | on |
+| `files.recent_limit` | 16 |
+| `files.closed_retention_min` | 15 |
+| `files.recover_interval_s` | 60 |
 
 ### 2.4 Requirements
 
 ### REQ-PXL-720 — Category coverage
 
-- **Statement:** Every category of the reference editor's preferences page has a row in §2.1, and every row has an owner and a status. Reset is an operation on the groups of §2.1 and is specified by REQ-PXL-722.
+- **Statement:** Every preference category has exactly one row in §2.1, and every row has an owner and a status. Reset is an operation on the groups of §2.1 and is specified by REQ-PXL-722.
 - **Priority:** must
 
 #### AC-PXL-720.1 — Complete mapping
 
-- **Criterion:** The set of 17 categories named on the fetched page equals the set of Eidovra groups in §2.1 with the reference editor's name (set equality), with zero rows lacking owner or status. Reset is not a category: it is an operation on each group (REQ-PXL-722), so it has no row.
+- **Criterion:** The §2.1 table has exactly 16 rows, one per category (General, Tablet, Files, Color, Alerts, Editor, Selection, Timeline, Cursors, Background, Grid, Guides & Slices, Undo, Theme, Extensions, Experimental), each with an Eidovra group, an owner and a status; zero rows lack owner or status. Reset is not a category: it is an operation on each group (REQ-PXL-722), so it has no row.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["take the 17 categories named on the fetched page", "compare the set of categories with the set of Eidovra groups of section 2.1 by the reference editor's name", "check that every row has an owner and a status"].
-expect := [categories_on_page == groups_of_section_2_1, rows_lacking_owner_or_status == 0].
+procedure := ["take the 16 categories named in this criterion", "compare the set of categories with the rows of section 2.1 by category name", "check that every row has an Eidovra group, an owner and a status"].
+expect := [categories_without_exactly_one_row == 0, rows_lacking_owner_or_status == 0].
 ```
 
 ### REQ-PXL-721 — Defaults
@@ -738,7 +738,7 @@ expect := [tooltip_text == entry_label_of_4_1_at_cursor, mismatches == 0].
 
 ### TEST-PXL-720 — Verification of AC-PXL-720.1
 - **Verifies:** AC-PXL-720.1
-- **Method:** inspection against the fetched page.
+- **Method:** inspection of the rows of §2.1.
 
 ### TEST-PXL-721 — Verification of AC-PXL-721.1
 - **Verifies:** AC-PXL-721.1
@@ -873,8 +873,6 @@ no secrets; the keymap cannot name a path. Interaction: panels in §2 and §4.3.
 
 ## 8. References
 
-- S-PREFS: reference editor documentation, preferences page (fetched 2026-12-07; categories and option names)
-- S-DRAW: reference editor documentation, drawing page (fetched 2026-12-07; tool actions that create history entries)
 - `formats/_interfaces.md` (what part D consumes from PER, UI and ARCH)
 - `contracts.md` §3, §4, §15 (session layers, transaction, persistence)
 

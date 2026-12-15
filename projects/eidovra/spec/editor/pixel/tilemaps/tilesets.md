@@ -7,8 +7,8 @@ flip and rotation rules of a tile reference. The types `Tileset`, `Tilemap` and 
 A tilemap layer where each cell
 references a tile of its tileset; tile index 0 is the empty tile; each tilemap has one tileset; Draw Pixels and Draw Tiles
 modes (Space+Tab); tileset modes Manual (Space+1), Auto (Space+2, default; removes tiles no tilemap references) and Stack
-(Space+3, each edit creates a new tile). The Space chords of the documentation are not bound (§4.3); the modes are pointer controls. The documentation does not describe tileset
-creation steps, flip or rotate in the UI, or the base index; those are decisions (ADR-0464).
+(Space+3, each edit creates a new tile). The Space chords are not bound (§4.3); the modes are pointer controls. Tileset
+creation steps, flip or rotate in the UI, and the base index are decisions (ADR-0464).
 
 ## 1. Model
 

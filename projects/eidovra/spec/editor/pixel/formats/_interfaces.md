@@ -99,11 +99,8 @@ Each item is the outcome of a principal ruling (`architecture/rulings-r1.md`) or
    The sheet export path is ADR-0760 and the sheet metadata key set is ADR-0757, owned by EXP.
 5. **Brush library file format.** Brush libraries are stored in the native project format (PER); part D provides no
    separate brush-library file format. Requested: part A removes the consume of a brush-library file format.
-6. **Official default-key table.** `shortcuts/index.md` §5 holds the table; rows from verified sources
-   (S-KEYS, S-DRAW) and owner-stated chords are marked as such, and the rest are Eidovra decisions. Requested: VER
-   verifies the decision rows.
-7. **Format list not confirmed.** `formats/other-formats.md` §1 lists the formats whose support comes only
-   from third-party sources, as provisional (QOI, WebP and CSS are no longer in this list: ADR-1229 specifies them, `modern-formats.md`). Requested: VER confirms or removes each row (PD-FMT-02).
+6. **Default-key table.** `shortcuts/index.md` §5 holds the table; owner-stated chords are marked as such, and the rest are Eidovra decisions.
+7. **Format list.** `formats/other-formats.md` §1 lists the formats of the format set (QOI, WebP and CSS are specified by ADR-1229, `modern-formats.md`).
 8. **Frame duration (ruling R6.4).** `Frame.duration_ms` is `u32` with range `1..=65535` ms in part C's model
    (`structure/types.md` §4, `structure/frames.md` §2). Import of a zero duration, from a frame, a GIF delay or a sheet
    data entry, stores 1 ms and adds a diagnostic (`formats/types.md` §5, `png-gif.md`

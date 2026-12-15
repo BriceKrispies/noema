@@ -879,7 +879,7 @@ The source value `src` of each stamp visit is fixed by the body, and this is the
 [checks: AC-PXL-1469.1, AC-PXL-1469.2, AC-PXL-1469.3]
 
 Silhouette strokes paint the stored tint, not the foreground colour: the colour of a Silhouette brush is saved with
-the brush (`brushes.md` §3.6, S5), and recolouring it is the only way to change it. The `a8` of the ink is the
+the brush (`brushes.md` §3.6), and recolouring it is the only way to change it. The `a8` of the ink is the
 dynamics alpha scaled by the ink opacity (`ink-modes.md` §2.6) in every case. The Shading ink uses `button` for its direction and never reads any source value
 (`ink-modes.md` §4). Eraser reads neither `colour` nor `ink` (`pencil-eraser-spray.md` §3). Spray places single
 dots and uses no body (`pencil-eraser-spray.md` §4). [checks: AC-PXL-1469.4, AC-PXL-1469.5, AC-PXL-1469.6, AC-PXL-1469.7]
@@ -3104,7 +3104,7 @@ step 1). Allocation is bounded by §6, and the peak memory of the largest admitt
 
 ## 13. References
 
-- Bresenham (1965), S13 in `baseline.md`.
+- Bresenham (1965), `baseline.md` §7.
 - ADR-0008 (numerics), ADR-0009 (tiled storage), ADR-0010 (generated MCP tools), ADR-0450 (stroke as one command), ADR-0452 (resolved brush body in the payload).
 - RAS: `raster/pixel-buffer.md` (`PixelValue`, `RasterRect`), `raster/colour-modes.md`.
 

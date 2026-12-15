@@ -3,8 +3,7 @@
 Owner: PXL (part C). Defines `cmd:frame.*` and `qry:frame.*`, the frame duration rules, and how frames
 interact with cels and tags. The type `Frame` is in `types.md` §4.
 
-Sources: the reference editor's Timeline and Animation documentation pages,
-New Frame is Alt+N; the frame move and copy pages are linked from it and were not readable on 2026-12-07).
+New Frame is Alt+N.
 Duration is in milliseconds, in the range 1..=65535 (ADR-0483).
 
 **Limits table.**

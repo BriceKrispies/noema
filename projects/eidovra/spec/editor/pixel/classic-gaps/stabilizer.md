@@ -18,7 +18,7 @@ The filter is a deterministic function of the sample list, in fixed point, and r
 | `editor.stabilizer` | bool | | off | The Stabilizer checkbox of the Dynamics popup |
 | `editor.stabilizer_factor` | integer | `0..=64` | 16 | The slider of the popup; 0 is "no smoothing" even when the checkbox is on, 1 follows the pointer exactly |
 
-They are user preferences of the group `editor` (`classic/part-d-preferences.md` §1.6), one pair for all tools (one pair for all tools; the one global pair was decided by the owner 2026-12-12 as recommended, ADR-1260), read at the press of each gesture and then fixed for that gesture, written with `cmd:prefs.set` (`cmd:prefs.set` is the preference command of `classic/part-d-session.md`; it is not undoable and is not part of any document). The Dynamics popup shows the checkbox and the slider; the slider is disabled while the checkbox is off.
+They are user preferences of the group `editor` (`classic/part-d-preferences.md` §1.6), one pair for all tools (the one global pair was decided by the owner 2026-12-12 as recommended, ADR-1260), read at the press of each gesture and then fixed for that gesture, written with `cmd:prefs.set` (`cmd:prefs.set` is the preference command of `classic/part-d-session.md`; it is not undoable and is not part of any document). The Dynamics popup shows the checkbox and the slider; the slider is disabled while the checkbox is off.
 
 ### 2.2 The filter
 

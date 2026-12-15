@@ -96,9 +96,9 @@ evidence := sampled(gen.UsedEntriesCase, 1000).
 
 ## 3. Other layers' opacity (REQ-PXL-1078)
 
-View has "Toggle Other Layers Opacity" and, under View > Preview, "Hide Other Layers". The editor and the preview window each have a value `nonactive_layers_opacity` (0 to 255, default 255, `pref.xml`; the preview's own default is 255). While it is below 255 every layer other than the active layer (and the active layer's own group chain stays at its own opacity) is drawn with its opacity multiplied by `value / 255`; with 0 the other layers are hidden in that view. Rules:
+View has "Toggle Other Layers Opacity" and, under View > Preview, "Hide Other Layers". The editor and the preview window each have a value `nonactive_layers_opacity` (0 to 255, default 255; the preview's own default is 255). While it is below 255 every layer other than the active layer (and the active layer's own group chain stays at its own opacity) is drawn with its opacity multiplied by `value / 255`; with 0 the other layers are hidden in that view. Rules:
 
-- The command with no parameter toggles the value between 0 and 255 (any value other than 0 becomes 0; the reference rule `option() == 0 ? 255 : 0`); with an `opacity` parameter it sets that value. The Preview form acts on the preview window's value; when the preview window is hidden, it shows the window with its value 0 (other layers hidden).
+- The command with no parameter toggles the value between 0 and 255 (any value other than 0 becomes 0); with an `opacity` parameter it sets that value. The Preview form acts on the preview window's value; when the preview window is hidden, it shows the window with its value 0 (other layers hidden).
 - The menu rows are checked while the corresponding value is 0.
 - The value is a view setting, stored with the other view preferences (`view.other_layers_opacity` and `view.preview_other_layers_opacity`, integers 0..=255, default 255); it never changes the document, an export or a hash, and the rendering is display-only. Default chords: `Shift+F7` for the preview form; the editor form has none.
 

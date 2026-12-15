@@ -141,9 +141,9 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
   a combine modifier of §3.5). A row that would give such a modifier another meaning during a gesture is
   unbound.
 
-| Command | Arguments | Context | Chord | Source or reason |
+| Command | Arguments | Context | Chord | Reason |
 |---|---|---|---|---|
-| `cmd:brush.create_custom` | - | Global | `Mod+B` | brushes.md (owner-stated, S5) |
+| `cmd:brush.create_custom` | - | Global | `Mod+B` | brushes.md (owner-stated) |
 | `cmd:brush.delete` | - | Global | unbound | Delete in the brush panel context menu only |
 | `cmd:brush.recolour` | - | Global | unbound | no default chord; reached by panel, tool, MCP, CLI |
 | `cmd:brush.set_active` | - | Global | unbound | no default chord; reached by panel, tool, MCP, CLI |
@@ -153,13 +153,13 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:cel.move` | - | Global | unbound | Ctrl-drag is a pointer gesture, not a key chord (ADR-0462); it is the temporary Move of §3.1 |
 | `cmd:cel.set_properties` | - | Global | unbound | no default chord; reached by menu, panel, MCP, CLI |
 | `cmd:cel.unlink` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
-| `cmd:clipboard.copy` | - | Global | `Mod+C` | S-KEYS |
+| `cmd:clipboard.copy` | - | Global | `Mod+C` | |
 | `cmd:clipboard.copy_merged` | - | Global | `Mod+Shift+C` | selection/clipboard.md (owner-stated) |
-| `cmd:clipboard.cut` | - | Global | `Mod+X` | S-KEYS |
+| `cmd:clipboard.cut` | - | Global | `Mod+X` | |
 | `cmd:clipboard.import_system` | - | Global | unbound | no default chord; reached by gesture or dialog, MCP, CLI |
 | `cmd:clipboard.layer_from_selection` | - | Global | `Mod+J` | selection/clipboard.md (owner-stated; reserved on web, §4.2) |
 | `cmd:clipboard.layer_from_selection` | cut = true | Global | `Mod+Shift+J` | selection/clipboard.md (owner-stated) |
-| `cmd:clipboard.paste` | - | Global | `Mod+V` | S-KEYS |
+| `cmd:clipboard.paste` | - | Global | `Mod+V` | |
 | `cmd:clipboard.new_sprite_from_selection` | - | Global | `Mod+Alt+N` | classic-gaps/transfer-profile.md (owner-stated, ADR-1153); dropped on the web, where `Mod+Alt+N` is the browser alternative of `Mod+N`, New sprite (`cmd:sprite.create`, §4.3), and the menu entry is the surface |
 | `cmd:clipboard.paste_as_new_layer` | - | Global | `Mod+Shift+V` | selection/clipboard.md (owner-stated) |
 | `cmd:clipboard.paste_as_new_sprite` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
@@ -173,7 +173,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:draw.gradient` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:draw.stroke` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
 | `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it; MCP, CLI |
-| `cmd:frame.create` | - | Global | `Mod+Shift+F` | Verified S-KEYS |
+| `cmd:frame.create` | - | Global | `Mod+Shift+F` | |
 | `cmd:frame.create` | - | Global | `Alt+N` | cmd surfaces (timeline/menu) |
 | `cmd:frame.create_empty` | - | Global | `Alt+B` | classic-gaps/frame-layer-tag-commands.md §3 (New Empty Frame, Alt+B) |
 | `cmd:frame.delete` | - | Global | `Mod+Delete` | Eidovra decision (§5.3) |
@@ -182,10 +182,10 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:frame.move` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
 | `cmd:frame.play` | - | Timeline | `Space` | timeline/behaviour.md (Space plays; a hold of Space is the Hand, shortcuts §3) |
 | `cmd:frame.reverse` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
-| `cmd:frame.seek` | first | Global | `Home` | Verified S-KEYS |
-| `cmd:frame.seek` | last | Global | `End` | Verified S-KEYS |
-| `cmd:frame.seek` | next | Global | `Period` | Verified S-KEYS |
-| `cmd:frame.seek` | previous | Global | `Comma` | Verified S-KEYS |
+| `cmd:frame.seek` | first | Global | `Home` | |
+| `cmd:frame.seek` | last | Global | `End` | |
+| `cmd:frame.seek` | next | Global | `Period` | |
+| `cmd:frame.seek` | previous | Global | `Comma` | |
 | `cmd:frame.set_duration` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
 | `cmd:frame.set_user_data` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
 | `cmd:frame.stop` | - | Timeline | `Escape` | timeline/behaviour.md §2 (Escape stops playback), timeline/playback.md |
@@ -195,8 +195,8 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:guide.create` | - | Global | unbound | no default chord; reached by menu, panel, MCP, CLI |
 | `cmd:guide.delete` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:guide.move` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
-| `cmd:history.redo` | - | Global | `Mod+Shift+Z` | S-KEYS; ui:menu.edit.redo |
-| `cmd:history.undo` | - | Global | `Mod+Z` | S-KEYS; ui:menu.edit.undo |
+| `cmd:history.redo` | - | Global | `Mod+Shift+Z` | ui:menu.edit.redo |
+| `cmd:history.undo` | - | Global | `Mod+Z` | ui:menu.edit.undo |
 | `cmd:image.brightness_contrast` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:image.canvas_size` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:image.clear` | - | Canvas | `Delete` | selection/commands.md §5a; Edit > Delete (Del); clears the masked pixels of the active cel (`OpScope::Cels`) |
@@ -225,7 +225,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:layer.solo` | - | Global | unbound | no default chord (classic-gaps/frame-layer-tag-commands.md §2); reached by menu, the Alt-click on the eye icon, MCP, CLI |
 | `cmd:layer.ungroup` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:mask.delete_saved` | - | Global | unbound | menu only; Delete on the canvas is `cmd:image.clear` (its own row), which clears the pixels and keeps the selection |
-| `cmd:mask.deselect` | - | Global | `Mod+D` | S-KEYS |
+| `cmd:mask.deselect` | - | Global | `Mod+D` | |
 | `cmd:mask.invert` | - | Global | `Mod+Shift+I` | selection/commands.md (owner-stated; reserved on web, §4.2) |
 | `cmd:mask.load` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
 | `cmd:mask.magic_wand` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
@@ -233,7 +233,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:mask.move` | - | Global | unbound | no default chord; reached by gesture or dialog, MCP, CLI |
 | `cmd:mask.reselect` | - | Global | `Mod+Shift+D` | selection/commands.md (owner-stated) |
 | `cmd:mask.save` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
-| `cmd:mask.select_all` | - | Global | `Mod+A` | S-KEYS |
+| `cmd:mask.select_all` | - | Global | `Mod+A` | |
 | `cmd:mask.select_by_color` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
 | `cmd:mask.select_rounded_rect` | - | Global | unbound | no default chord; reached by the Rectangular Marquee tool with a corner radius, MCP, CLI |
 | `cmd:mask.select_ellipse` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
@@ -244,9 +244,9 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:onion.set` | toggle | Global | `F3` | timeline (owner-stated) |
 | `cmd:project.new` | - | Global | unbound | no default chord on either profile (ADR-0024 item 2): `Mod+N` is New sprite and `Mod+Alt+N` is its browser alternative; New project is reached by `ui:menu.file.new_project`, MCP and CLI, and a user binds a chord with `cmd:prefs.keymap_bind` |
 | `cmd:project.close` | - | Global | `Mod+W` | Eidovra decision (§5.3) |
-| `cmd:project.open` | - | Global | `Mod+O` | S-KEYS; ui:menu.file.open |
-| `cmd:project.save` | - | Global | `Mod+S` | S-KEYS; ui:menu.file.save |
-| `cmd:project.save_as` | - | Global | `Mod+Shift+S` | S-KEYS; ui:menu.file.save_as |
+| `cmd:project.open` | - | Global | `Mod+O` | ui:menu.file.open |
+| `cmd:project.save` | - | Global | `Mod+S` | ui:menu.file.save |
+| `cmd:project.save_as` | - | Global | `Mod+Shift+S` | ui:menu.file.save_as |
 | `cmd:sheet.export` | - | Global | `Mod+Shift+E` | Eidovra decision (§5.3) |
 | `cmd:sheet.import` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
 | `cmd:slice.copy` | - | Timeline:slice | `Mod+C` | classic-gaps/slice-ops.md (a slice selection; `Global` `Mod+C` stays `cmd:clipboard.copy`) |
@@ -290,32 +290,32 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:tool.select` | temporary, Eyedropper | Hold | `Hold:Alt` | navigation-picking.md §5.2 |
 | `cmd:tool.select` | temporary, Hand | Hold | `Hold:Space` | navigation-picking.md §5.2 |
 | `cmd:tool.select` | temporary, Move | Hold | `Hold:Mod` | navigation-picking.md §5.2 (not on rectangle or ellipse tools) |
-| `cmd:tool.select` | tool = contour | Global | `D` | navigation-picking.md §6 (S2) |
-| `cmd:tool.select` | tool = curve | Global | `Shift+L` | navigation-picking.md §6 (S2) |
+| `cmd:tool.select` | tool = contour | Global | `D` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = curve | Global | `Shift+L` | navigation-picking.md §6 |
 | `cmd:tool.select` | tool = ellipse (second press: filled_ellipse) | Global | `Shift+U` | navigation-picking.md §6 (Eidovra decision) |
-| `cmd:tool.select` | tool = eraser | Global | `E` | navigation-picking.md §6 (S2) |
-| `cmd:tool.select` | tool = eyedropper | Global | `I` | navigation-picking.md §6 (S2, S8) |
-| `cmd:tool.select` | tool = hand | Global | `H` | navigation-picking.md §6 (S8) |
-| `cmd:tool.select` | tool = line | Global | `L` | navigation-picking.md §6 (S2) |
-| `cmd:tool.select` | tool = move | Global | `V` | navigation-picking.md §6 (S2) |
-| `cmd:tool.select` | tool = pencil | Global | `B` | navigation-picking.md §6 (S2; ADR-0455) |
-| `cmd:tool.select` | tool = polygon | Global | `Shift+D` | navigation-picking.md §6 (S2) |
-| `cmd:tool.select` | tool = rectangle (second press: filled_rectangle) | Global | `U` | navigation-picking.md §6 (S2, S8) |
-| `cmd:tool.select` | tool = rectangular_marquee | Global | `M` | navigation-picking.md §6 (S2) |
-| `cmd:tool.select` | tool = slice | Global | `Shift+C` | navigation-picking.md §6 (S2); slices.md |
-| `cmd:tool.select` | tool = spray | Global | `Shift+B` | navigation-picking.md §6 (data/gui.xml) |
-| `cmd:tool.select` | tool = paint_bucket | Global | `G` | navigation-picking.md §6 (data/gui.xml) |
-| `cmd:tool.select` | tool = gradient | Global | `Shift+G` | navigation-picking.md §6 (data/gui.xml) |
-| `cmd:tool.select` | tool = blur (second press: jumble) | Global | `R` | navigation-picking.md §6 (data/gui.xml) |
-| `cmd:tool.select` | tool = lasso | Global | `Q` | navigation-picking.md §6 (data/gui.xml) |
-| `cmd:tool.select` | tool = elliptical_marquee | Global | `Shift+M` | navigation-picking.md §6 (data/gui.xml, ADR-1181) |
-| `cmd:tool.select` | tool = polygonal_lasso | Global | `Shift+Q` | navigation-picking.md §6 (data/gui.xml, ADR-1181) |
-| `cmd:tool.select` | tool = magic_wand | Global | `W` | navigation-picking.md §6 (data/gui.xml) |
-| `cmd:tool.select` | tool = text | Global | `T` | navigation-picking.md §6 (Text Tool page, data/gui.xml, ADR-1181) |
-| `cmd:tool.select` | tool = tile_draw | Global | unbound | navigation-picking.md §6: no default key documented |
+| `cmd:tool.select` | tool = eraser | Global | `E` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = eyedropper | Global | `I` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = hand | Global | `H` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = line | Global | `L` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = move | Global | `V` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = pencil | Global | `B` | navigation-picking.md §6 (ADR-0455) |
+| `cmd:tool.select` | tool = polygon | Global | `Shift+D` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = rectangle (second press: filled_rectangle) | Global | `U` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = rectangular_marquee | Global | `M` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = slice | Global | `Shift+C` | navigation-picking.md §6; slices.md |
+| `cmd:tool.select` | tool = spray | Global | `Shift+B` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = paint_bucket | Global | `G` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = gradient | Global | `Shift+G` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = blur (second press: jumble) | Global | `R` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = lasso | Global | `Q` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = elliptical_marquee | Global | `Shift+M` | navigation-picking.md §6 (ADR-1181) |
+| `cmd:tool.select` | tool = polygonal_lasso | Global | `Shift+Q` | navigation-picking.md §6 (ADR-1181) |
+| `cmd:tool.select` | tool = magic_wand | Global | `W` | navigation-picking.md §6 |
+| `cmd:tool.select` | tool = text | Global | `T` | navigation-picking.md §6 (ADR-1181) |
+| `cmd:tool.select` | tool = tile_draw | Global | unbound | navigation-picking.md §6: no default key |
 | `cmd:tool.select` | tool = brush | Global | unbound | navigation-picking.md §6: no default key (ADR-1552) |
 | `cmd:tool.select` | tool = select_by_color | Global | unbound | navigation-picking.md §6: no default key (ADR-1552) |
-| `cmd:tool.select` | tool = zoom | Global | `Z` | navigation-picking.md §6 (S2) |
+| `cmd:tool.select` | tool = zoom | Global | `Z` | navigation-picking.md §6 |
 | `cmd:tool.simulate_button` | button = primary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): "Trigger Left Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
 | `cmd:tool.simulate_button` | button = secondary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): "Trigger Right Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
 | `cmd:tool.set_settings` | - | Global | unbound | no default chord; reached by panel, tool, MCP, CLI |
@@ -340,9 +340,9 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:viewport.set_zoom` | step Level(8) | Canvas | `4` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
 | `cmd:viewport.set_zoom` | step Level(16) | Canvas | `5` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
 | `cmd:viewport.set_zoom` | step Level(32) | Canvas | `6` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
-| `cmd:viewport.set_zoom` | hold-zoom gesture | Hold | unbound | classic-gaps/view.md §2.2 (REQ-PXL-808): the Zoom page names no chord, so a user binds a `Hold:<chord>` in the Canvas context |
-| `cmd:viewport.set_zoom` | step In | Global | `Mod+Equal` | S-KEYS; frontend/viewport/commands.md |
-| `cmd:viewport.set_zoom` | step Out | Global | `Mod+Minus` | S-KEYS; frontend/viewport/commands.md |
+| `cmd:viewport.set_zoom` | hold-zoom gesture | Hold | unbound | classic-gaps/view.md §2.2 (REQ-PXL-808): no chord is bound by default, so a user binds a `Hold:<chord>` in the Canvas context |
+| `cmd:viewport.set_zoom` | step In | Global | `Mod+Equal` | frontend/viewport/commands.md |
+| `cmd:viewport.set_zoom` | step Out | Global | `Mod+Minus` | frontend/viewport/commands.md |
 | `cmd:model.import` | - | Global | `Mod+Shift+M` | I13, owner-decided 2026-12-12 (Mod+Shift for the import-class commands, as `Mod+Shift+O` is not free on the web; no shadowing: `Mod+M` is `cmd:mask.*`, `Shift+M` is a tool) |
 | `cmd:render.canonical` | - | Global | `F4` | I13: render the pixel preview; a bare function key like `F2` (tag) and `F3`; `F5` to `F7` and `F12` are browser keys, `F8` the canvas cursor, `F10` the menu bar, `F11` fullscreen |
 | `cmd:render.directional_render` | - | Global | `Shift+F4` | I13: the all-directions variant of `F4` |
