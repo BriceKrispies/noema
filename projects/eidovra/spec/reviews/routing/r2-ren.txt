@@ -56,7 +56,7 @@ Round-2 integration work list for area 'ren' (codes REN; dirs rendering/).
 | R4.5 | **Render bindings** (REN item 1). `Document` gains `render_bindings: OrdMap<Id<RenderBinding>, RenderBinding>`. REN owns `RenderBinding` and `FrameRange`. Contracts §3.1 is amended. | DATA, REN |
 | R5.1 | **Integer canonical pixel pipeline** (DEF-REN-R0-001, ADR-0016). Accepted, see ADR-0016. | REN, ART, RAS, PERF, VER |
 | R5.2 | **Presentation needs a GPU adapter** (C-PLAT-07). Accepted: the interface is drawn through wgpu. The CPU fallback of contracts §13 covers feature paths, not interface presentation. A software adapter (WARP or llvmpipe) is an acceptable adapter. Contracts §13 is amended. | PLAT, REN |
-| R5.3 | **Display zoom** (CI-UI-01). pixel editor parity requires zoom from 6.25% to 6400%. Display zoom is `[0.0625, 64.0]`, and the pixel-perfect integer levels are `1..=64`. The export zoom stays REN's `ZoomLevel`. | REN, UI viewport |
+| R5.3 | **Display zoom** (CI-UI-01). Classic editing requires zoom from 6.25% to 6400%. Display zoom is `[0.0625, 64.0]`, and the pixel-perfect integer levels are `1..=64`. The export zoom stays REN's `ZoomLevel`. | REN, UI viewport |
 | R5.6 | **Normals are world space** (EXP item 6), stated by REN. | REN |
 | R5.7 | **Part surface textures** (EXP item 7). REN provides a canonical part surface texture render mode, producing texels in the part's surface uv, for engine export. | REN, EXP |
 | R5.8 | **Tile atlas** (CI-PERF-06). REN adopts PERF's tile atlas for interactive display (ADR-1061). | REN |
