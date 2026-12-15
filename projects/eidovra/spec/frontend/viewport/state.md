@@ -313,7 +313,7 @@ pub const DISPLAY_ZOOM_STEPS: [f64; 68] = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, /
   produces during a gesture are transient preview values and are never committed (`interactions/input-mapping.md` §4.1).
 
 The fit rule of §3.5 and this table amend ADR-0974 (which states `[0.25, 16.0]`, a 14-entry table and an integer-only fit);
-the amendment is recorded in ADR-0146 items 1 and 7, and restated in `viewport/index.md`, section "Amendment to ADR-0974". The display range `[0.0625, 64.0]` is the pixel editor parity range of 6.25 percent to 6400 percent
+the amendment is recorded in ADR-0146 items 1 and 7, and restated in `viewport/index.md`, section "Amendment to ADR-0974". The display range `[0.0625, 64.0]` is the classic-editing range of 6.25 percent to 6400 percent
 (rulings-r1 R5.3). It supersedes the 16x bound of ADR-0974 and ADR-0988 and the REN bound of `camera.md` §1
 check 5, which REN must align (a deficiency raised for REN). The export zoom `ZoomLevel` stays `1..=8`
 (ADR-0414). The bound is not a source figure taken from the brief.
@@ -405,7 +405,7 @@ For `fit >= 1.0` it is the largest integer level not above `fit`, capped at 64. 
 
 #### 3.5.1 Zoom rectangle
 
-The Zoom tool's drag (`editor/pixel/tools/navigation-picking.md` §3) defines a rectangle in canvas (canonical raster) pixels. The viewport fits it as a fit target with `box_px = (w, h)`, the rectangle's width and height in canonical pixels rounded up: `z` is `fit_display_zoom(box_px, view_px, s)` of this section, the largest entry of `DISPLAY_ZOOM_STEPS` not above `min(W / w, H / h)`, and the target becomes the centre of the rectangle. This is the pixel editor's rule (the largest zoom level at which the rectangle fits, centred); a rectangle of 100 x 50 pixels in a view of 1000 x 600 points (view_px 968 x 568) gives `fit = 9.68` and `z = 9.0`. A rectangle larger than the view at the smallest level leaves `z = 0.0625`. [checks: AC-PXL-021.7]
+The Zoom tool's drag (`editor/pixel/tools/navigation-picking.md` §3) defines a rectangle in canvas (canonical raster) pixels. The viewport fits it as a fit target with `box_px = (w, h)`, the rectangle's width and height in canonical pixels rounded up: `z` is `fit_display_zoom(box_px, view_px, s)` of this section, the largest entry of `DISPLAY_ZOOM_STEPS` not above `min(W / w, H / h)`, and the target becomes the centre of the rectangle. This is the classic-editing rule (the largest zoom level at which the rectangle fits, centred); a rectangle of 100 x 50 pixels in a view of 1000 x 600 points (view_px 968 x 568) gives `fit = 9.68` and `z = 9.0`. A rectangle larger than the view at the smallest level leaves `z = 0.0625`. [checks: AC-PXL-021.7]
 
 For a sprite document in the application window, which shows the active sprite without a stored binding (section 10), `Content` is the canvas of the active
 sprite, `(width, height)` of its size, also when the sprite is blank: a blank sprite has a box to fit, and the fit leaves the target at the canvas centre.

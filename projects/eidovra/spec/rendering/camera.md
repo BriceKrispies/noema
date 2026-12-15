@@ -21,7 +21,7 @@ pub struct ZoomLevel(pub u8);
 
 ```rust
 /// Display scale for the interactive viewport only. Never reaches RenderRequest or a file. Range `[0.0625, 64.0]` (rulings R5.3):
-/// 6.25% to 6400%, the zoom range of pixel editor parity. The pixel-perfect levels are the integers `1..=64`.
+/// 6.25% to 6400%, the zoom range of classic editing. The pixel-perfect levels are the integers `1..=64`.
 pub struct DisplayZoom(pub f64);
 ```
 
@@ -94,7 +94,7 @@ pub enum CameraError {
   `err:camera.export_too_large` when `z * view_width > 16384`, or `z * view_height > 16384`, or `z^2 * view_width * view_height > 2^28`
   (268 435 456 output pixels). The limits are checked before the export stage allocates. The check belongs to the EXP export command, which
   calls it; no command of `commands.md` returns this error.
-- **Display zoom** is a factor in `[0.0625, 64.0]` (rulings R5.3, pixel editor parity from 6.25% to 6400%) used by the viewport to place canonical
+- **Display zoom** is a factor in `[0.0625, 64.0]` (rulings R5.3, classic-editing range from 6.25% to 6400%) used by the viewport to place canonical
   pixels on the screen. The integer levels `1..=64` are the pixel-perfect levels: each canonical pixel is an exact block of screen pixels.
   Fractional levels are allowed (ADR-0422, which amends ADR-0414 for the viewport); the viewport then shows nearest-neighbour scaled pixels
   whose edges fall on screen points, so pixels may differ in screen size by one device pixel. Display zoom never changes a buffer or a file.

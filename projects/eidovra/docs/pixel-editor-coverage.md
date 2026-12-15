@@ -1,8 +1,8 @@
-# pixel editor coverage of the Eidovra spec
+# Classic editing coverage of the Eidovra spec
 
 Task: WG-6784 (audit), re-run by WG-6836 after the spec was edited to close every gap. Date of the audit: 2026-12-12.
 
-Method. The pixel editor feature list was built from the official documentation pages and the official release notes
+Method. The classic-editing feature list was built from the official documentation pages and the official release notes
 (URLs under "Sources"). Each item was then searched in `spec/editor/pixel/` (written `E/`), in
 `spec/frontend/` (written `F/`), in the 24 `ToolId` variants of `E/tools/stroke-model.md` section 2, in the icon table of
 `F/design-system/icons.md`, and in `tools/eidovra-icon/icons-colour/` (24 scripts). The spec's own parity matrices
@@ -12,7 +12,7 @@ Status words. There are three outcomes only, by owner decision: **Covered**, **P
 and **Missing**. The spec used "deliberate-difference" and "not offered" for some features; per the owner decision none of those is an exclusion, and WG-6836 closed every one. Each such item is reported as Missing (or Partly where only a variant is
 dropped) and the row names the spec file and the reason it gives, so the decision can be reversed.
 
-Limits of this audit. The pixel editor documentation is thin: many pages (Brushes menu, Palette, Layer and Frame menus,
+Limits of this audit. The classic editing documentation is thin: many pages (Brushes menu, Palette, Layer and Frame menus,
 Dynamics rows) describe little. Where a docs page was silent, the item comes from the release notes or is marked
 "(not on the docs page)". The spec's parity matrices already cite the same pages, so a feature absent from both the
 docs and the spec is not detectable here. Items marked (v) are ones I could not verify on a fetched page.
@@ -21,38 +21,38 @@ docs and the spec is not detectable here. Items marked (v) are ones I could not 
 
 | Id | URL | Used for |
 |---|---|---|
-| D1 | https://www.pixel-editor.org/docs/ | page index |
-| D2 | https://www.pixel-editor.org/docs/drawing/ | tool list, keys, helpers |
-| D3 | https://www.pixel-editor.org/docs/context-bar/ | context-bar options per tool |
-| D4 | https://www.pixel-editor.org/docs/ink/ | inks |
-| D5 | https://www.pixel-editor.org/docs/brushes/ | brush types, saved parameters |
-| D6 | https://www.pixel-editor.org/docs/symmetry/ | symmetry |
-| D7 | https://www.pixel-editor.org/docs/dynamics/ | dynamics, stabilizer |
-| D8 | https://www.pixel-editor.org/docs/eraser/ | eraser |
-| D9 | https://www.pixel-editor.org/docs/eyedropper/ | eyedropper |
-| D10 | https://www.pixel-editor.org/docs/move-tool/ | move tool |
-| D11 | https://www.pixel-editor.org/docs/selecting/ | selection |
-| D12 | https://www.pixel-editor.org/docs/transformations/ | transforms |
-| D13 | https://www.pixel-editor.org/docs/layers/ | layers |
-| D14 | https://www.pixel-editor.org/docs/animation/ | frames, tags, playback |
-| D15 | https://www.pixel-editor.org/docs/timeline/ | timeline |
-| D16 | https://www.pixel-editor.org/docs/onion-skinning/ | onion skin |
-| D17 | https://www.pixel-editor.org/docs/tilemap/ | tilemaps |
-| D18 | https://www.pixel-editor.org/docs/slices/ | slices |
-| D19 | https://www.pixel-editor.org/docs/color/ and https://www.pixel-editor.org/docs/color-bar/ | colour, palette, colour bar |
-| D20 | https://www.pixel-editor.org/docs/sprite-sheet/ | sheet import and export |
-| D21 | https://www.pixel-editor.org/docs/exporting/ | export as, GIF, sequences |
-| D22 | https://www.pixel-editor.org/docs/files/ | file formats |
-| D23 | https://www.pixel-editor.org/docs/cli/ | command line |
-| D24 | https://www.pixel-editor.org/docs/preferences/ | preferences |
-| D25 | https://www.pixel-editor.org/docs/keyboard-shortcuts/ | shortcuts, modifiers |
-| D26 | https://www.pixel-editor.org/docs/scripting/ and https://www.pixel-editor.org/docs/extensions/ | Lua, extensions |
-| D27 | https://www.pixel-editor.org/docs/workspace/ and https://www.pixel-editor.org/docs/workspace-layout/ | panels, docking |
-| D28 | https://www.pixel-editor.org/docs/text-tool/ | Text tool and Insert Text |
-| D29 | https://www.pixel-editor.org/docs/zoom/ , https://www.pixel-editor.org/docs/preview-window/ , https://www.pixel-editor.org/docs/tiled-mode/ | view helpers |
-| D30 | https://www.pixel-editor.org/docs/sprite/ , https://www.pixel-editor.org/docs/save/ | sprite properties, save |
-| R1 | https://www.pixel-editor.org/release-notes/ | release notes 1.3-beta1 to 1.3.18.6 |
-| R2 | https://github.com/pixel-editor/pixel-editor/releases | latest releases (1.3.18.2 to 1.3.18.6) |
+| D1 | reference editor documentation (no address kept) | page index |
+| D2 | reference editor documentation (no address kept) | tool list, keys, helpers |
+| D3 | reference editor documentation (no address kept) | context-bar options per tool |
+| D4 | reference editor documentation (no address kept) | inks |
+| D5 | reference editor documentation (no address kept) | brush types, saved parameters |
+| D6 | reference editor documentation (no address kept) | symmetry |
+| D7 | reference editor documentation (no address kept) | dynamics, stabilizer |
+| D8 | reference editor documentation (no address kept) | eraser |
+| D9 | reference editor documentation (no address kept) | eyedropper |
+| D10 | reference editor documentation (no address kept) | move tool |
+| D11 | reference editor documentation (no address kept) | selection |
+| D12 | reference editor documentation (no address kept) | transforms |
+| D13 | reference editor documentation (no address kept) | layers |
+| D14 | reference editor documentation (no address kept) | frames, tags, playback |
+| D15 | reference editor documentation (no address kept) | timeline |
+| D16 | reference editor documentation (no address kept) | onion skin |
+| D17 | reference editor documentation (no address kept) | tilemaps |
+| D18 | reference editor documentation (no address kept) | slices |
+| D19 | reference editor documentation (no address kept) and reference editor documentation (no address kept) | colour, palette, colour bar |
+| D20 | reference editor documentation (no address kept) | sheet import and export |
+| D21 | reference editor documentation (no address kept) | export as, GIF, sequences |
+| D22 | reference editor documentation (no address kept) | file formats |
+| D23 | reference editor documentation (no address kept) | command line |
+| D24 | reference editor documentation (no address kept) | preferences |
+| D25 | reference editor documentation (no address kept) | shortcuts, modifiers |
+| D26 | reference editor documentation (no address kept) and reference editor documentation (no address kept) | Lua, extensions |
+| D27 | reference editor documentation (no address kept) and reference editor documentation (no address kept) | panels, docking |
+| D28 | reference editor documentation (no address kept) | Text tool and Insert Text |
+| D29 | reference editor documentation (no address kept) , reference editor documentation (no address kept) , reference editor documentation (no address kept) | view helpers |
+| D30 | reference editor documentation (no address kept) , reference editor documentation (no address kept) | sprite properties, save |
+| R1 | reference editor documentation (no address kept) | release notes |
+| R2 | reference editor source (no address kept) | latest releases |
 
 Doc pages that returned 404 (not used): /docs/tool-bar/ gave only five groups, /docs/menu/, /docs/color-bar/ partly, /docs/cel-properties/.
 Menu commands below come from the in-app menus as the spec itself records them in `F/application-shell/menus-*.md`
@@ -60,9 +60,9 @@ and from D13, D14, D15, D21, D22; where the docs do not name a command it is mar
 
 ## 1. Summary
 
-Re-run for WG-6836 (2026-12-12): the comparison was repeated row by row against the spec after the gaps were closed. The audit of WG-6784 had 232 rows (160 covered, 30 partly, 42 missing); the re-run added the rows X61 to X75 found by a sweep of the pixel editor's command and menu lists and corrected C30, C39 and M49, which the first audit had marked covered although the spec excluded them. Every row now cites where it is covered. Every owner question is decided (`tools/eidovra-spec/ledger-WG-6836.md`).
+Re-run for WG-6836 (2026-12-12): the comparison was repeated row by row against the spec after the gaps were closed. The audit of WG-6784 had 232 rows (160 covered, 30 partly, 42 missing); the re-run added the rows X61 to X75 found by a sweep of classic editing's command and menu lists and corrected C30, C39 and M49, which the first audit had marked covered although the spec excluded them. Every row now cites where it is covered. Every owner question is decided (`tools/eidovra-spec/ledger-WG-6836.md`).
 
-| Area | Covered | Covered (was wrongly covered or excluded) | Not an pixel editor feature | Partly | Missing | Total |
+| Area | Covered | Covered (was wrongly covered or excluded) | Not an classic-editing feature | Partly | Missing | Total |
 |---|---|---|---|---|---|---|
 | Toolbar tools | 29 | 0 | 0 | 0 | 0 | 29 |
 | Context bar and options | 37 | 2 | 0 | 0 | 0 | 39 |
@@ -83,7 +83,7 @@ menu commands (Close All, Save Copy As, Repeat Last Export).
 
 Icon column: a tool icon exists in `tools/eidovra-icon/icons-colour/` and `F/design-system/icons.md` (`ui:icon.tool.*`).
 
-| # | pixel editor tool (key) | Status | Spec cite or gap | Icon |
+| # | Classic editing tool (key) | Status | Spec cite or gap | Icon |
 |---|---|---|---|---|
 | T01 | Pencil (B) | Covered | ToolId `pencil`; E/tools/pencil-eraser-spray.md; REQ-PXL-005 | yes |
 | T02 | Eraser (E) | Covered | ToolId `eraser`; REQ-PXL-006 | yes |
@@ -111,9 +111,9 @@ Icon column: a tool icon exists in `tools/eidovra-icon/icons-colour/` and `F/des
 | T24 | Blur | Covered | ToolId `blur`; REQ-PXL-016; ADR-0451 (stroke tool, not an ink) | yes |
 | T25 | Jumble | Covered | ToolId `jumble`; REQ-PXL-017 | yes |
 | T26 | Text (T) | Covered | E/tools/text-tool.md: ToolId `text`, key `T`, cmd:draw.text, qry:draw.text_preview, edit session, REQ-PXL-834 to 838 (AC-PXL-834.1, 835.1 to 835.6, 836.1 to 836.3, 837.1 to 837.3, 838.1, 838.2); bundled plus project-embedded fonts, the vendored fixed-point engine and pixels-only storage are decided (ADR-1184); icon slot `ui:icon.tool.text`, artwork pending | no
-| T27 | Draw Tiles (Space+Tab mode) | Covered | ToolId `tile_draw`; E/tilemaps/tilemap-edit.md; REQ-PXL-575 (pixel editor has a mode, Eidovra has a tool) | yes |
+| T27 | Draw Tiles (Space+Tab mode) | Covered | ToolId `tile_draw`; E/tilemaps/tilemap-edit.md; REQ-PXL-575 (Classic editing has a mode, Eidovra has a tool) | yes |
 | T28 | Rounded rectangle (corner radius on Rectangle and Rectangular Marquee) | Covered | ToolSettings.corner_radius for Rectangle and FilledRectangle (E/tools/shapes.md section 4.3, REQ-PXL-832, AC-PXL-832.1 to 832.5, TEST-PXL-832) and for the Rectangular Marquee (cmd:mask.select_rounded_rect, E/selection/shapes-and-wand.md section 2.4, REQ-PXL-833, AC-PXL-833.1, AC-PXL-833.2); key `C` during a drag (E/tools/navigation-picking.md section 5.3); ADR-1183 | n/a |
-| T29 | Filled Contour / Filled Polygon (v) | Covered | Not a separate tool in pixel editor (verified: https://github.com/pixel-editor/pixel-editor/blob/main/data/gui.xml, contour and polygon are tools with fill="always"); the tools themselves fill, see T22 and T23 (REQ-PXL-831; ADR-1182) | no |
+| T29 | Filled Contour / Filled Polygon (v) | Covered | Not a separate tool in classic editing (verified: reference editor source (no address kept), contour and polygon are tools with fill="always"); the tools themselves fill, see T22 and T23 (REQ-PXL-831; ADR-1182) | no |
 
 ## 3. Context bar and tool options
 
@@ -136,7 +136,7 @@ Icon column: a tool icon exists in `tools/eidovra-icon/icons-colour/` and `F/des
 | C15 | Ink opacity field | Covered | `E/tools/ink-modes.md` §2.6, `ToolSettings.ink_opacity`, REQ-PXL-1100, AC-PXL-1100.1 to 1100.3, TEST-PXL-1100; ADR-1263; waits on owner question WG-6836-g-1 for the stored shape of the field |
 | C16 | Pixel-perfect | Covered | REQ-PXL-027 |
 | C17 | Dynamics: pressure and velocity sensors with min, max and thresholds | Covered | E/tools/symmetry-dynamics.md section 3; REQ-PXL-029 |
-| C18 | Dynamics: gradient target (dynamic changes the gradient) | Covered | `E/tools/symmetry-dynamics.md` §3.7, REQ-PXL-871, AC-PXL-871.1 to 871.3, TEST-PXL-871; ADR-1198 (pixel editor does not document the gradient behaviour; recorded Eidovra decision) |
+| C18 | Dynamics: gradient target (dynamic changes the gradient) | Covered | `E/tools/symmetry-dynamics.md` §3.7, REQ-PXL-871, AC-PXL-871.1 to 871.3, TEST-PXL-871; ADR-1198 (Classic editing does not document the gradient behaviour; recorded Eidovra decision) |
 | C19 | Stabilizer | Covered | `E/classic-gaps/stabilizer.md`, REQ-PXL-1101, REQ-PXL-1102, TEST-PXL-1101, TEST-PXL-1102; preferences `editor.stabilizer`, `editor.stabilizer_factor`; ADR-1260 reverses the former exclusion (AC-PXL-030.3 now allows smoothing when it is on) |
 | C20 | Paint bucket: tolerance | Covered | `fill_tolerance`; REQ-PXL-014 |
 | C21 | Paint bucket: contiguous toggle | Covered | `fill_contiguous` |
@@ -154,14 +154,14 @@ Icon column: a tool icon exists in `tools/eidovra-icon/icons-colour/` and `F/des
 | C33 | Move tool Auto Select Layer | Covered | E/classic-gaps/tool-options.md section 5, REQ-PXL-852, REQ-PXL-853, AC-PXL-852.1, AC-PXL-852.2, ADR-1192 |
 | C34 | Brush preview at the cursor, snap brush to grid | Covered | `E/classic-gaps/brush-cursor.md`, REQ-PXL-1103 (preview at the cursor), REQ-PXL-1104 (snap brush to grid), TEST-PXL-1103, TEST-PXL-1104; ADR-1261; preferences `cursors.brush_preview_style`, `cursors.tile_preview_style` |
 | C35 | Symmetry: horizontal and vertical, drag handle, reset to centre | Covered | E/tools/symmetry-dynamics.md section 2.5 (toggles, reset to centre) and section 2.7 (axis drag handle), REQ-PXL-028, REQ-PXL-1105, TEST-PXL-1105; ADR-1262 |
-| C36 | Symmetry: diagonal (and combined) | Covered | `E/tools/symmetry-dynamics.md` §2.2.1, REQ-PXL-870, AC-PXL-870.1 to 870.7, TEST-PXL-870; ADR-1197 (diagonal modes from the v1.3.11-beta1 release notes; geometry is an Eidovra decision) |
+| C36 | Symmetry: diagonal (and combined) | Covered | `E/tools/symmetry-dynamics.md` §2.2.1, REQ-PXL-870, AC-PXL-870.1 to 870.7, TEST-PXL-870; ADR-1197 (diagonal modes from the release notes; geometry is an Eidovra decision) |
 | C37 | Symmetry: axis in the middle of a pixel | Covered | half-pixel storage, symmetry-dynamics.md section 2.1 |
 | C38 | Tiled Mode, with drawing that wraps into the repeated copies | Covered | `E/classic-gaps/tiled-drawing.md`, REQ-PXL-874 to REQ-PXL-876, AC-PXL-874.1 to 876.3, TEST-PXL-874 to TEST-PXL-876; ADR-1201 supersedes ADR-0489, ADR-1152, ADR-1158; one fold rule for stroke, shapes, symmetry, bucket, gradient, wand, selections, move and paste; the `tiled` payload field defaults to Off for MCP/CLI callers that omit it |
 | C39 | Preview straight line from the last point (Shift) | Covered (was wrongly Covered: the spec said Shift does not draw a straight line) | E/classic-gaps/action-modifiers.md sections 3, 5.1, 7, 8, REQ-PXL-1040 to 1043, AC-PXL-1040.1 to 1043.1, ADR-1245; pref `editor.preview_straight_line` now on by default |
 
 ## 4. Menu commands
 
-pixel editor menu names are used; Eidovra names are those of `F/application-shell/menus-*.md`.
+Classic editing menu names are used; Eidovra names are those of `F/application-shell/menus-*.md`.
 
 ### 4.1 File
 
@@ -175,11 +175,11 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | M06 | Recover Files | Covered | session-help.md; F/panels/recovery.md |
 | M07 | Save | Covered | `ui:menu.file.save` |
 | M08 | Save As | Covered | `ui:menu.file.save_as` |
-| M09 | Save Copy As | Covered | Save Copy As is the internal command id of Export As, not a separate feature (verified: https://www.pixel-editor.org/docs/exporting/ and the `SaveFileCopyAs` entry of https://github.com/pixel-editor/pixel-editor/blob/main/data/gui.xml); `cmd:sprite.export_file` is that command, with the unchanged-document rule: E/classic-gaps/file-commands.md, REQ-PXL-930, AC-PXL-930.1 to AC-PXL-930.2, TEST-PXL-930 |
+| M09 | Save Copy As | Covered | Save Copy As is the internal command id of Export As, not a separate feature (verified: reference editor documentation (no address kept) and the `SaveFileCopyAs` entry of reference editor source (no address kept)); `cmd:sprite.export_file` is that command, with the unchanged-document rule: E/classic-gaps/file-commands.md, REQ-PXL-930, AC-PXL-930.1 to AC-PXL-930.2, TEST-PXL-930 |
 | M10 | Export As (GIF, PNG sequence, resize, direction, pixel ratio) | Covered | `ui:menu.file.export_as`; E/formats/png-gif.md; PD-FMT-03 to 07 |
 | M11 | Export Sprite Sheet | Covered | `ui:menu.file.export_sheet`; cmd:sheet.export |
 | M12 | Export Tileset | Covered | E/sheets/index.md section on tilesets (one sheet per tileset) |
-| M13 | Export Area | Covered | pixel editor has no separate File > Export Area item: the area is the Area field of Export As (selection or rectangle). Specified as `cmd:sprite.export_area` and `ui:menu.file.export_area` in E/classic-gaps/file-commands.md §9, REQ-PXL-1120, AC-PXL-1120.1 to 1120.4, TEST-PXL-1120; ADR-1270; F/application-shell/menus-file-edit-view-image-layer-select.md |
+| M13 | Export Area | Covered | Classic editing has no separate File > Export Area item: the area is the Area field of Export As (selection or rectangle). Specified as `cmd:sprite.export_area` and `ui:menu.file.export_area` in E/classic-gaps/file-commands.md §9, REQ-PXL-1120, AC-PXL-1120.1 to 1120.4, TEST-PXL-1120; ADR-1270; F/application-shell/menus-file-edit-view-image-layer-select.md |
 | M14 | Repeat Last Export | Covered | E/classic-gaps/file-commands.md: `cmd:sprite.repeat_last_export`, `qry:sprite.last_export`, REQ-PXL-931, AC-PXL-931.1 to AC-PXL-931.3, TEST-PXL-931; chord `Mod+Shift+X`; the destination token is retained where the host allows, else the dialog opens with the remembered name and options (AC-PXL-931.4) |
 | M15 | Import Sprite Sheet | Covered | `ui:menu.sprite.import_sheet`; cmd:sheet.import |
 | M16 | Close | Covered | `ui:menu.file.close_document` |
@@ -241,7 +241,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | M67 | Convert to Background, Layer, Tilemap | Covered | cmd:layer.convert_background (ADR-0460), convert_to_tilemap |
 | M68 | Flatten Layers | Covered | cmd:image.flatten |
 | M69 | Merge Down | Covered | cmd:layer.merge_down; REQ-PXL-821 |
-| M70 | Solo layer command | Covered | E/classic-gaps/frame-layer-tag-commands.md §2: `cmd:layer.solo`, REQ-PXL-933, AC-PXL-933.1 to AC-PXL-933.3, TEST-PXL-933 (verified: https://github.com/pixel-editor/pixel-editor/issues/5291) |
+| M70 | Solo layer command | Covered | E/classic-gaps/frame-layer-tag-commands.md §2: `cmd:layer.solo`, REQ-PXL-933, AC-PXL-933.1 to AC-PXL-933.3, TEST-PXL-933 (verified: reference editor source (no address kept)) |
 | M71 | Layer UUID, user data | Covered | REQ-PXL-403 |
 
 ### 4.5 Frame and cel
@@ -249,7 +249,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | # | Command | Status | Spec cite or gap |
 |---|---|---|---|
 | M80 | New Frame (copy) | Covered | cmd:frame.create / duplicate; REQ-PXL-440 to 443 |
-| M81 | New Empty Frame | Covered | E/classic-gaps/frame-layer-tag-commands.md §3: `cmd:frame.create_empty`, REQ-PXL-934, AC-PXL-934.1 to AC-PXL-934.2, TEST-PXL-934; the pixel editor's empty frame holds no cel, so no background fill exists to specify (verified in `doc_api.cpp` and https://www.pixel-editor.org/docs/layers/) |
+| M81 | New Empty Frame | Covered | E/classic-gaps/frame-layer-tag-commands.md §3: `cmd:frame.create_empty`, REQ-PXL-934, AC-PXL-934.1 to AC-PXL-934.2, TEST-PXL-934; classic editing's empty frame holds no cel, so no background fill exists to specify (verified in the reference editor's source and reference editor documentation (no address kept)) |
 | M82 | Delete Frame | Covered | cmd:frame.delete |
 | M83 | Frame Properties (duration) | Covered | cmd:frame.set_duration |
 | M84 | Cel Properties (opacity, z-index) | Covered | cmd:cel.set_properties; ADR-0458 |
@@ -260,7 +260,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | M89 | Playback: play all, play tag, play once, subtags | Covered | cmd:frame.play; REQ-PXL-530 to 532 (ADR-0466) |
 | M90 | New Tag, Tag Properties (name, colour, direction, repeat) | Covered | cmd:tag.*; ADR-0463, 0488 |
 | M91 | Tag groups (separate tags into groups) | Covered | E/classic-gaps/frame-layer-tag-commands.md §5, REQ-PXL-936, AC-PXL-936.1 to AC-PXL-936.2, TEST-PXL-936: groups are derived from the tag ranges and nothing is stored |
-| M92 | Constant frame rate command (v) | Covered | The command exists in pixel editor (verified: Frame > Constant Frame Rate in https://github.com/pixel-editor/pixel-editor/blob/main/data/gui.xml); E/classic-gaps/frame-layer-tag-commands.md §4: `cmd:frame.set_duration` over every frame, row `ui:menu.sprite.constant_frame_rate`, REQ-PXL-935, AC-PXL-935.1, TEST-PXL-935 |
+| M92 | Constant frame rate command (v) | Covered | The command exists in classic editing (verified: Frame > Constant Frame Rate in reference editor source (no address kept)); E/classic-gaps/frame-layer-tag-commands.md §4: `cmd:frame.set_duration` over every frame, row `ui:menu.sprite.constant_frame_rate`, REQ-PXL-935, AC-PXL-935.1, TEST-PXL-935 |
 | M93 | Drop files onto the timeline | Covered | E/classic-gaps/frame-layer-tag-commands.md §6, `cmd:sprite.import_drop`, REQ-PXL-937, AC-PXL-937.1 to AC-PXL-937.3, TEST-PXL-937: a drop is a user pick, the host stages the bytes (`FileDropEvent`) |
 
 ### 4.6 Select
@@ -270,7 +270,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | M100 | All, Deselect, Reselect, Inverse | Covered | `ui:menu.select.*`; REQ-PXL-207 |
 | M101 | Color Range | Covered | cmd:mask.select_by_color (tolerance) |
 | M102 | Modify: Border, Expand, Contract | Covered | cmd:mask.modify |
-| M103 | Feather (v) | Not an pixel editor feature | Not an pixel editor feature verified: https://www.pixel-editor.org/api/command/ModifySelection (border, expand, contract only); E/classic-gaps/paste-reference.md section 6 |
+| M103 | Feather (v) | Not an classic-editing feature | Not an classic-editing feature verified: reference editor documentation (no address kept) (border, expand, contract only); E/classic-gaps/paste-reference.md section 6 |
 | M104 | Load and Save selection (mask channel) | Covered | cmd:mask.save, load; ADR-0474 (16 slots) |
 | M105 | Select layer content (Ctrl+click) | Covered | cmd:mask.select_layer_content |
 | M106 | Select a grid tile with double-click | Covered | pref in part-d-session.md; E/selection/commands.md |
@@ -309,7 +309,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | P09 | First frame number setting | Covered | Configure Timeline field |
 | P10 | Frame duration column, per-cel selection modes (select on click, shift-click, drag) | Covered | F/panels/animation-timeline.md "Controls" (Duration field, `cmd:frame.set_duration`) and "Selection" (click `Replace`, Ctrl-click `Toggle`, Shift-click and Shift+Arrow `Range`); pref `timeline` |
 | P11 | Foreground and background swatches, swap | Covered | F/panels/colour.md |
-| P12 | Colour selector popup with RGB and HSB sliders, colour wheel, HSL (R1 1.3-beta1) | Covered | E/classic-gaps/colour-ui.md section 3, REQ-PXL-960, AC-PXL-960.1 to 960.3, TEST-PXL-960; F/panels/colour.md section 8; ADR-1223 |
+| P12 | Colour selector popup with RGB and HSB sliders, colour wheel, HSL (R1) | Covered | E/classic-gaps/colour-ui.md section 3, REQ-PXL-960, AC-PXL-960.1 to 960.3, TEST-PXL-960; F/panels/colour.md section 8; ADR-1223 |
 | P13 | Warning icon "colour not in palette", click to add | Covered | E/classic-gaps/colour-ui.md section 4, REQ-PXL-961, AC-PXL-961.1, 961.2, TEST-PXL-961; F/panels/colour.md section 8 |
 | P14 | Edit Palette (F4) | Covered | F/panels/palettes.md (editor fields) |
 | P15 | Palette: drag to reorder, resize, sort | Covered | cmd:palette.move, resize, sort |
@@ -321,7 +321,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | P21 | Indexed transparent colour | Covered | transparent index 0 marked in palette panel |
 | P22 | Colour bar palette view options (swatch size, separation) | Covered | E/classic-gaps/colour-ui.md section 8, REQ-PXL-965, AC-PXL-965.1, 965.2, TEST-PXL-965; E/classic/part-d-preferences.md section 1.1; F/panels/palettes.md section 8 |
 | P23 | Colour picking from outside the window | Covered | E/classic-gaps/colour-ui.md section 9, `cmd:color.pick_screen`, REQ-PXL-966, AC-PXL-966.1 to 966.4, TEST-PXL-966; the in-app window pick and, on native hosts behind the preference `color.pick_desktop` (default off), the desktop pick |
-| P24 | Tilesets panel (list, switch tileset for a tilemap) | Covered | F/panels/tilesets.md; REQ-PXL-562 to 566 (R1 1.3-rc5) |
+| P24 | Tilesets panel (list, switch tileset for a tilemap) | Covered | F/panels/tilesets.md; REQ-PXL-562 to 566 (R1) |
 | P25 | Tilemap draw modes Manual, Auto, Stack | Covered | cmd:tileset.write_tile |
 | P26 | Slice properties dialog: name, colour, 9-slice centre, pivot, user data | Covered | E/structure/slices.md; REQ-PXL-500 to 503 |
 | P27 | Slice copy, paste, duplicate | Covered | E/classic-gaps/slice-ops.md, `cmd:slice.copy`, `cmd:slice.paste`, `cmd:slice.duplicate`, REQ-PXL-970, REQ-PXL-971, AC-PXL-970.1 to 971.2, TEST-PXL-970, TEST-PXL-971; ADR-1224 |
@@ -335,10 +335,10 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | F03 | GIF animated, disposal, loop | Covered | PD-FMT-04 |
 | F04 | BMP, JPEG, TGA, PCX, ICO import and export | Covered | E/formats/other-formats.md; verification pending |
 | F05 | FLI / FLC | Covered | import: E/formats/other-formats.md §5; export now specified: E/formats/modern-formats.md §5, REQ-PXL-984 (AC-PXL-984.1 to .3), ADR-1229 |
-| F06 | SVG | Covered | export: E/formats/other-formats.md §6, E/formats/modern-formats.md §6, REQ-PXL-646, REQ-PXL-985, ADR-1233. SVG import: Not an pixel editor feature (verified: https://github.com/pixel-editor/pixel-editor/blob/main/src/app/file/svg_format.cpp, `onLoad` returns false) |
+| F06 | SVG | Covered | export: E/formats/other-formats.md §6, E/formats/modern-formats.md §6, REQ-PXL-646, REQ-PXL-985, ADR-1233. SVG import: Not an classic-editing feature (verified: reference editor source (no address kept), `onLoad` returns false) |
 | F07 | QOI | Covered | E/formats/modern-formats.md §2, REQ-PXL-980 (AC-PXL-980.1 to .4), TEST-PXL-980, ADR-1229 |
 | F08 | WebP | Covered | E/formats/modern-formats.md §3 (lossless and the deterministic lossy VP8 encoder of §3.3), REQ-PXL-981, REQ-PXL-982, AC-PXL-982.2, AC-PXL-982.5, ADR-1229 |
-| F09 | CSS export | Covered | E/formats/modern-formats.md §4, REQ-PXL-983 (AC-PXL-983.1 to .3), ADR-1229. CSS import: Not an pixel editor feature (verified: https://github.com/pixel-editor/pixel-editor/blob/main/src/app/file/css_format.cpp) |
+| F09 | CSS export | Covered | E/formats/modern-formats.md §4, REQ-PXL-983 (AC-PXL-983.1 to .3), ADR-1229. CSS import: Not an classic-editing feature (verified: reference editor source (no address kept)) |
 | F10 | Custom file formats registered by extensions (e.g. PSD) | Covered | `classic-gaps/extensions.md` §7: REQ-PXL-1032, REQ-PXL-1033, AC-PXL-1032.1, AC-PXL-1033.1; handler code runs in the WebAssembly Lua host under the extension's grants; ADR-1242 |
 | F12 | Export as sequence with zero-padded numbers | Covered | PD-FMT-05; REQ-PXL-817 |
 | F13 | Export resize, direction (forward, reverse, ping-pong), pixel ratio | Covered | PD-FMT-05 to 07 |
@@ -355,21 +355,21 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | F24 | CLI: `--noinapp` | Covered | classic/part-d.md PD-CLI-03, REQ-PXL-988 (AC-PXL-988.1), ADR-1231; accepted, no effect |
 | F25 | CLI: save-as, palette, scale, color-mode, dithering options | Covered | part-d.md section 3.2 |
 | F26 | CLI: sheet, split, trim, crop, slice, filename formats, list options | Covered | part-d.md section 3.2; REQ-PXL-817 to 820 |
-| F27 | Lua scripting API, Dialog, Timer, app.* | Covered | `classic-gaps/scripting.md` §1 and §3 to §5: REQ-PXL-1000 to REQ-PXL-1014, REQ-PXL-1017 to REQ-PXL-1019, `app.command` table in §5.3, pixel editor names with `app.apiVersion` 41; ADR-1237, ADR-1238 |
-| F28 | Extensions: scripts, themes, languages, palettes, dithering matrices, key sets | Covered | `classic-gaps/extensions.md`: REQ-PXL-1020 to REQ-PXL-1031, REQ-PXL-1034 to REQ-PXL-1039; `cmd:extension.*`; pixel editor ZIP import and a native stored form, local install only; ADR-1239, ADR-1241, ADR-1244 supersede PD-PRF-02 |
+| F27 | Lua scripting API, Dialog, Timer, app.* | Covered | `classic-gaps/scripting.md` §1 and §3 to §5: REQ-PXL-1000 to REQ-PXL-1014, REQ-PXL-1017 to REQ-PXL-1019, `app.command` table in §5.3, classic editing names with `app.apiVersion` 41; ADR-1237, ADR-1238 |
+| F28 | Extensions: scripts, themes, languages, palettes, dithering matrices, key sets | Covered | `classic-gaps/extensions.md`: REQ-PXL-1020 to REQ-PXL-1031, REQ-PXL-1034 to REQ-PXL-1039; `cmd:extension.*`; classic editing ZIP import and a native stored form, local install only; ADR-1239, ADR-1241, ADR-1244 supersede PD-PRF-02 |
 | F29 | Themes (light, dark, custom) | Covered | `classic-gaps/extensions.md` §4.1, §4.2: REQ-PXL-1025, REQ-PXL-1026, AC-PXL-1025.1, AC-PXL-1026.1, preference `theme.custom`; themes choose among the four bundled fonts, packages carry no font files; ADR-1240 |
 | F30 | Language packs | Covered | `classic-gaps/extensions.md` §4.3, §6: REQ-PXL-1027, REQ-PXL-1028, AC-PXL-1027.1, AC-PXL-1028.1, `general.language`; ADR-1243 |
 | F31 | Keyboard shortcuts: custom keymap, import, export, per-context | Covered | PD-KEY-04; E/shortcuts/ |
 | F32 | Action modifiers (selection add, subtract, translate and scale keys) | Covered | E/selection/drop-and-modifiers.md, REQ-PXL-860 to REQ-PXL-863, AC-PXL-861.4, ADR-1194, which supersedes ADR-0018; every selection Action Modifier has its default key and rebinding is the `modifiers` overrides of the keymap record (`cmd:prefs.modifier_bind`) |
 | F33 | Mouse wheel actions and drag-value shortcuts | Covered | E/classic-gaps/wheel-actions.md, REQ-PXL-1121 to REQ-PXL-1123, TEST-PXL-1121 to TEST-PXL-1123, ADR-1271 (the 24 wheel and Drag Value actions with their default chords, effects and bounds); `E/classic-gaps/view.md` §2.2 for hold-zoom; rebinding is the `wheel` list of the keymap record and `DragValueSetup.action` (section 7), the background tile the session `bg_tile` (decided by the owner 2026-12-12) |
 | F34 | Mouse X1 and X2 buttons as bindings | Covered | E/classic-gaps/input-run-command.md §5, REQ-PXL-940, AC-PXL-940.1 to AC-PXL-940.2, TEST-PXL-940; `PointerAuxEvent` in spec/platforms/types.md and `CAP-PLAT-POINTER-AUX`; stored as `MouseBack` and `MouseForward` |
-| F35 | Simulate mouse button with a key | Covered | The Keyboard Shortcuts page names the action modifiers Trigger Left and Right Mouse Button (verified: https://www.pixel-editor.org/docs/keyboard-shortcuts/); E/classic-gaps/input-run-command.md §6: `cmd:tool.simulate_button`, REQ-PXL-941, AC-PXL-941.1 to AC-PXL-941.2, TEST-PXL-941 |
+| F35 | Simulate mouse button with a key | Covered | The Keyboard Shortcuts page names the action modifiers Trigger Left and Right Mouse Button (verified: reference editor documentation (no address kept)); E/classic-gaps/input-run-command.md §6: `cmd:tool.simulate_button`, REQ-PXL-941, AC-PXL-941.1 to AC-PXL-941.2, TEST-PXL-941 |
 | F36 | Preferences: 17 categories | Covered | PD-PRF-01; REQ-PXL-720 (Extensions row see F28) |
 | F37 | Data recovery, session backups | Covered | session-help.md; F/panels/recovery.md |
 | F38 | Undo limit, non-linear history, tooltip | Covered | PD-UND-01 to 04 |
 | F39 | Tablet and pen pressure | Covered | REQ-PXL-030, 031 |
 | F40 | Pixel ratio, grid, colour profile properties | Covered | Pixel ratio: E/structure/sprite.md (`pixel_ratio`, `cmd:sprite.set_properties`, REQ-PXL-404) and its use on export PD-FMT-07, REQ-PXL-630 (`apply_pixel_ratio`, `E/formats/png-gif.md` section 6.2, default off); grid: E/structure/grid-guides.md REQ-PXL-510, `cmd:grid.set`; colour profile: colour-management.md REQ-PXL-1050 to 1056 (ICC, preferences, PNG chunks) |
-| X61 | APNG import and export | Not an pixel editor feature | Not an pixel editor feature (verified: https://github.com/pixel-editor/pixel-editor/tree/main/src/app/file lists no APNG format; https://www.pixel-editor.org/docs/files/ and https://www.pixel-editor.org/docs/exporting/ name none; feature requests https://github.com/pixel-editor/pixel-editor/issues/246 and /5472 are open) E/formats/png-gif.md §1 (import decodes the default image as pixel editor does); Eidovra's APNG export (ADR-0754) is an extra |
+| X61 | APNG import and export | Not an classic-editing feature | Not a classic-editing feature (verified: the reference editor's source lists no APNG format; its documentation on files and exporting names none; two feature requests on its issue tracker are open, no address kept) E/formats/png-gif.md §1 (import decodes the default image as classic editing does); Eidovra's APNG export (ADR-0754) is an extra |
 | X62 | Menu and dialog mnemonics (`&File`, `&Open...`, plain letters in alerts) | Covered (was Excluded by the version 1 decision) | E/classic-gaps/menu-mnemonics.md REQ-PXL-1060; ADR-1249; F/application-shell/window-and-chrome.md §5 |
 | X63 | PNG colour chunks (iCCP, sRGB, cHRM, gAMA) and the open-time colour policy | Covered | E/classic-gaps/colour-management.md §7, REQ-PXL-1054; formats/png-gif.md §2.3 |
 | X64 | Colour preferences (Color Management, Working RGB space, Files with profile, Missing profile, Window Color Profile) | Covered | E/classic-gaps/colour-management.md §5, REQ-PXL-1053 |
@@ -377,7 +377,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | X66 | Frame > Jump to first/last frame in tag, next/previous frame with same tag (`.` `,`), Go to Frame (Alt+G) | Covered | E/classic-gaps/view-frame-mask-gaps.md §2, REQ-PXL-1071; ADR-1251 |
 | X67 | View > Duplicate View (and the tab menu entry) | Covered | E/classic-gaps/view-frame-mask-gaps.md §3, REQ-PXL-1072 |
 | X68 | View > Full Screen Preview (F8) | Covered | E/classic-gaps/view-frame-mask-gaps.md §4, REQ-PXL-1073 |
-| X69 | Select > Load from MSK file, Save to MSK file | Covered | E/classic-gaps/view-frame-mask-gaps.md §5, REQ-PXL-1074, AC-PXL-1074.2; the pixel editor's `.msk` layout exactly |
+| X69 | Select > Load from MSK file, Save to MSK file | Covered | E/classic-gaps/view-frame-mask-gaps.md §5, REQ-PXL-1074, AC-PXL-1074.2; classic editing's `.msk` layout exactly |
 | X70 | File > Debugger (scripting) | Covered | E/classic-gaps/view-frame-mask-gaps.md §6, REQ-PXL-1075; over the scripting engine of ADR-1237 |
 | X71 | Same ink in all tools (Set Same Ink) | Covered | E/classic-gaps/editor-options-gaps.md §1, REQ-PXL-1076; ADR-1252 |
 | X72 | Palette menu: select used and unused colours and tiles | Covered | E/classic-gaps/editor-options-gaps.md §2, REQ-PXL-1077 |
@@ -387,36 +387,36 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 
 ## 7. Tool icons
 
-Eidovra has 27 `ToolId` variants (E/tools/stroke-model.md section 2). The three added by WG-6836 are `elliptical_marquee`, `polygonal_lasso` and `text` (ADR-1181). Each has a reserved icon slot in `F/design-system/icons.md` (16 px, showing the `ui:icon.missing` mask until its script `tools/eidovra-icon/icons/<name>.script` is drawn) and a note in `tools/eidovra-icon/style.md`. Filled Contour and Filled Polygon are not separate tools in pixel editor (its Contour and Polygon tools fill by default, verified in `data/gui.xml`; ADR-1182), and Rounded Rectangle is an option of Rectangle (ADR-1183), so neither needs an icon.
+Eidovra has 27 `ToolId` variants (E/tools/stroke-model.md section 2). The three added by WG-6836 are `elliptical_marquee`, `polygonal_lasso` and `text` (ADR-1181). Each has a reserved icon slot in `F/design-system/icons.md` (16 px, showing the `ui:icon.missing` mask until its script `tools/eidovra-icon/icons/<name>.script` is drawn) and a note in `tools/eidovra-icon/style.md`. Filled Contour and Filled Polygon are not separate tools in classic editing (its Contour and Polygon tools fill by default, verified in `data/gui.xml`; ADR-1182), and Rounded Rectangle is an option of Rectangle (ADR-1183), so neither needs an icon.
 
 ## 8. Features that were missing in the first audit, ranked by how often a pixel artist would use them (all closed by WG-6836; kept for history)
 
-Ranking is a judgement about typical use, not a measurement. URLs are the evidence that pixel editor has the feature.
+Ranking is a judgement about typical use, not a measurement. URLs are the evidence that classic editing has the feature.
 
-| Rank | Missing feature | Why it ranks here | pixel editor evidence |
+| Rank | Missing feature | Why it ranks here | Classic editing evidence |
 |---|---|---|---|
-| 1 | Text tool and Insert Text (fonts, size, bold, italic, antialias, stroke, fill) | labels, UI mockups, game text; whole tool absent | https://www.pixel-editor.org/docs/text-tool/ ; https://www.pixel-editor.org/release-notes/ (1.3.11-beta1, 1.3.15) |
-| 2 | Dithering in Gradient (Bayer 2x2, 4x4, 8x8) | the standard pixel-art shading method | https://www.pixel-editor.org/docs/context-bar/ |
-| 3 | Paint bucket connectivity (4 or 8), stop at grid | common for line art and tilesets | https://www.pixel-editor.org/docs/context-bar/ |
-| 4 | Tiled Mode that draws into the repeated copies | seamless textures and tiles; spec draws once (ADR-0489) | https://www.pixel-editor.org/docs/tiled-mode/ (page lists the menu only; the wrap-around drawing behaviour is not on the page (v)) |
-| 5 | Palette tools: gradient between colours, presets, HSV and HSL sliders, "colour not in palette" warning | palette work is daily work | https://www.pixel-editor.org/docs/color-bar/ ; https://www.pixel-editor.org/release-notes/ (1.3-beta1, 1.3.3, 1.3.14) |
-| 6 | Diagonal symmetry | mirrored art and tiles | https://www.pixel-editor.org/release-notes/ (1.3.11-beta1) ; https://www.pixel-editor.org/docs/symmetry/ |
-| 7 | Eyedropper pick mode and sample source (current layer, reference layer) | frequent when working on layers | https://www.pixel-editor.org/docs/eyedropper/ |
-| 8 | Move tool Auto Select Layer | fast layer picking | https://www.pixel-editor.org/docs/move-tool/ |
-| 9 | Selection Opaque or Transparent mode and transparent colour | moving selections over art | https://www.pixel-editor.org/docs/context-bar/ |
-| 10 | Rounded rectangle (corner radius) on Rectangle and Marquee | UI art, buttons | https://www.pixel-editor.org/release-notes/ (1.3.17-beta1) ; https://www.pixel-editor.org/docs/context-bar/ |
-| 11 | Brush parameter locks and "Save Brush Here" overwrite | brush libraries | https://www.pixel-editor.org/docs/brushes/ |
-| 12 | Paste with a live floating preview, and Paste as reference layer | placing references | https://www.pixel-editor.org/docs/transformations/ ; spec: ADR-0477, part-b.md |
-| 13 | Close All, Save Copy As, Repeat Last Export | file handling | https://www.pixel-editor.org/docs/save/ ; https://www.pixel-editor.org/docs/exporting/ (menu names (v)) |
-| 14 | Tag groups; subtag display; slice copy and paste | animation and slicing workflow | https://www.pixel-editor.org/release-notes/ (1.3.18, 1.3.15.1) |
-| 15 | Resize methods bilinear and RotSprite in Sprite Size; RotSprite on selections | scaling art without breaking pixels | https://www.pixel-editor.org/docs/transformations/ ; https://www.pixel-editor.org/docs/sprite-size/ (spec: ADR-0479, ADR-0469) |
-| 16 | Export for Twitter | niche | https://www.pixel-editor.org/docs/exporting/ |
-| 17 | Filled Contour and Filled Polygon variants | moderate; (v) | https://www.pixel-editor.org/docs/drawing/ |
-| 18 | QOI, WebP, CSS export formats | niche | https://www.pixel-editor.org/release-notes/ (1.3-rc1, QOI); https://www.pixel-editor.org/docs/files/ |
-| 19 | Lua scripting and extensions (themes, languages, dithering matrices, key sets, custom formats) | large ecosystem; spec replaces it with SDK and MCP | https://www.pixel-editor.org/docs/scripting/ ; https://www.pixel-editor.org/docs/extensions/ |
-| 20 | Mouse X1 and X2 bindings, mouse-button-simulation key, solo-layer command, drop files on timeline | power-user input | https://www.pixel-editor.org/release-notes/ (1.3.17-beta1, 1.3.16, 1.3.11-beta1) ; https://www.pixel-editor.org/docs/keyboard-shortcuts/ |
+| 1 | Text tool and Insert Text (fonts, size, bold, italic, antialias, stroke, fill) | labels, UI mockups, game text; whole tool absent | reference editor documentation (no address kept) ; reference editor documentation (no address kept) |
+| 2 | Dithering in Gradient (Bayer 2x2, 4x4, 8x8) | the standard pixel-art shading method | reference editor documentation (no address kept) |
+| 3 | Paint bucket connectivity (4 or 8), stop at grid | common for line art and tilesets | reference editor documentation (no address kept) |
+| 4 | Tiled Mode that draws into the repeated copies | seamless textures and tiles; spec draws once (ADR-0489) | reference editor documentation (no address kept) (page lists the menu only; the wrap-around drawing behaviour is not on the page (v)) |
+| 5 | Palette tools: gradient between colours, presets, HSV and HSL sliders, "colour not in palette" warning | palette work is daily work | reference editor documentation (no address kept) ; reference editor documentation (no address kept) |
+| 6 | Diagonal symmetry | mirrored art and tiles | reference editor documentation (no address kept) ; reference editor documentation (no address kept) |
+| 7 | Eyedropper pick mode and sample source (current layer, reference layer) | frequent when working on layers | reference editor documentation (no address kept) |
+| 8 | Move tool Auto Select Layer | fast layer picking | reference editor documentation (no address kept) |
+| 9 | Selection Opaque or Transparent mode and transparent colour | moving selections over art | reference editor documentation (no address kept) |
+| 10 | Rounded rectangle (corner radius) on Rectangle and Marquee | UI art, buttons | reference editor documentation (no address kept) ; reference editor documentation (no address kept) |
+| 11 | Brush parameter locks and "Save Brush Here" overwrite | brush libraries | reference editor documentation (no address kept) |
+| 12 | Paste with a live floating preview, and Paste as reference layer | placing references | reference editor documentation (no address kept) ; spec: ADR-0477, part-b.md |
+| 13 | Close All, Save Copy As, Repeat Last Export | file handling | reference editor documentation (no address kept) ; reference editor documentation (no address kept) (menu names (v)) |
+| 14 | Tag groups; subtag display; slice copy and paste | animation and slicing workflow | reference editor documentation (no address kept) |
+| 15 | Resize methods bilinear and RotSprite in Sprite Size; RotSprite on selections | scaling art without breaking pixels | reference editor documentation (no address kept) ; reference editor documentation (no address kept) (spec: ADR-0479, ADR-0469) |
+| 16 | Export for Twitter | niche | reference editor documentation (no address kept) |
+| 17 | Filled Contour and Filled Polygon variants | moderate; (v) | reference editor documentation (no address kept) |
+| 18 | QOI, WebP, CSS export formats | niche | reference editor documentation (no address kept); reference editor documentation (no address kept) |
+| 19 | Lua scripting and extensions (themes, languages, dithering matrices, key sets, custom formats) | large ecosystem; spec replaces it with SDK and MCP | reference editor documentation (no address kept) ; reference editor documentation (no address kept) |
+| 20 | Mouse X1 and X2 bindings, mouse-button-simulation key, solo-layer command, drop files on timeline | power-user input | reference editor documentation (no address kept) ; reference editor documentation (no address kept) |
 
-## 9. Former spec decisions that removed an pixel editor feature, and what closed each
+## 9. Former spec decisions that removed an classic-editing feature, and what closed each
 
 | Feature | Closed by | Where |
 |---|---|---|
@@ -425,7 +425,7 @@ Ranking is a judgement about typical use, not a measurement. URLs are the eviden
 | Export for Twitter | ADR-1230 | E/formats/modern-formats.md section 7 |
 | QOI, WebP, CSS | ADR-1229 (supersedes ADR-0493) | E/formats/modern-formats.md |
 | FLI/FLC export | ADR-1229 | modern-formats.md section 5 |
-| SVG import | Not an pixel editor feature (its source has none); SVG export options ADR-1233 | modern-formats.md sections 1 and 6 |
+| SVG import | Not an classic-editing feature (its source has none); SVG export options ADR-1233 | modern-formats.md sections 1 and 6 |
 | Gradient dithering | ADR-1190 | E/classic-gaps/tool-options.md |
 | Diagonal symmetry | ADR-1197 | E/tools/symmetry-dynamics.md section 2.2.1 |
 | Tiled drawing across copies | ADR-1201 (supersedes ADR-0489, ADR-1152, ADR-1158) | E/classic-gaps/tiled-drawing.md |

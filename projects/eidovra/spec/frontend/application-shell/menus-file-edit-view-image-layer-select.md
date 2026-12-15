@@ -107,7 +107,7 @@ menu.items(State, I) :=
 | `ui:menu.file.export_as` | Export as… | `cmd:export.write` (file pick) | `Mod+Shift+E` | `project_open` | — | Writes the compiled package to a destination chosen in the picker (`cmd:ui.export_pick_destination`, section 5a of commands-queries.md). |
 | `ui:menu.file.export_profile_new` | New export profile… | `cmd:export.profile_create` (form) | — | `project_open` | — | Creates an export profile. |
 | `ui:menu.file.export_project` | Export project… | `cmd:project.export { project, location }` (target choice of section 8, save pick of `FilePurpose::ProjectFile`) | — | `project_open` | — | Copies the whole project store to the chosen target without rebinding it. SCN-06 step 19. |
-| `ui:menu.file.export_area` | Export area… | `cmd:sprite.export_area { document: <active document>, sprite: <active sprite>, area: Selection }` (options form and file pick) | — (pixel editor names no chord) | `mask_active` | — | Exports the bounds of the selection of the active sprite as an image, with the options of Export as for a sprite (REQ-PXL-1120). Disabled while the sprite has no selection. |
+| `ui:menu.file.export_area` | Export area… | `cmd:sprite.export_area { document: <active document>, sprite: <active sprite>, area: Selection }` (options form and file pick) | — (no chord) | `mask_active` | — | Exports the bounds of the selection of the active sprite as an image, with the options of Export as for a sprite (REQ-PXL-1120). Disabled while the sprite has no selection. |
 | `ui:menu.file.sep_4` | — | — | — | — | — | Separator. |
 | `ui:menu.file.quit` | Quit | `cmd:app.quit` | `Mod+Q` (browser `Mod+Alt+Q`) | `always` | — | Quits after the unsaved-changes check. |
 

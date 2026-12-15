@@ -31,7 +31,7 @@ missing or have to be rewritten; **new Noema** `std.ui` has no node for it (name
 
 | Inventory | Eidovra today | Noema today | Needed |
 |---|---|---|---|
-| plain text menus, evenly spaced, no boxes | `view.menus`: 18 menus, `MenuBar` node (pixel editor parity set) | `MenuBar` | restyle only (style tokens: menu padding, no frame); the reference omits menus, the spec keeps all of them |
+| plain text menus, evenly spaced, no boxes | `view.menus`: 18 menus, `MenuBar` node (Classic-editing parity set) | `MenuBar` | restyle only (style tokens: menu padding, no frame); the reference omits menus, the spec keeps all of them |
 
 ### 2.3 Context bar (tool options)
 

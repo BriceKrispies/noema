@@ -12,7 +12,7 @@ Design and produce a complete, exhaustive, internally consistent technical, func
 
 The application shall combine:
 
-- Full pixel editor functional feature parity.
+- Full classic-editing functional feature parity.
 - Procedural pixel art asset synthesis.
 - Semantic and anatomical asset generation.
 - Skeletal rigging and inverse kinematics.
@@ -124,7 +124,7 @@ Spawn parallel specialist subagents responsible for:
 3. Procedural synthesis language and execution model.
 4. Geometry and spatial representation.
 5. Pixel rendering and art direction.
-6. pixel editor feature parity.
+6. Classic-editing feature parity.
 7. Skeletal articulation and inverse kinematics.
 8. Physics and deformation.
 9. Animation systems.
@@ -315,9 +315,9 @@ Specify objective visual constraints, validation metrics, reference scenes, and 
 
 Distinguish measurable artistic constraints from subjective visual judgment.
 
-8. Complete pixel editor feature parity
+8. Complete classic-editing feature parity
 
-Research and establish a versioned feature-parity baseline from official pixel editor documentation, format specifications, and publicly available feature descriptions.
+Research and establish a versioned feature-parity baseline from official reference-editor documentation, format specifications, and publicly available feature descriptions.
 
 Create an exhaustive feature traceability matrix.
 
@@ -1073,7 +1073,7 @@ Completion requires:
 - Every MCP operation maps to the canonical application interfaces.
 - Every major frontend workflow is exhaustively specified.
 - Every major workspace has an annotated visual specification.
-- Every pixel editor parity requirement is accounted for.
+- Every classic-editing parity requirement is accounted for.
 - Every platform limitation has defined handling.
 - Every export format has a precise interoperability contract.
 - Every reference scenario is fully traceable.

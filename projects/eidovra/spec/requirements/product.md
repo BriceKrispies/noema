@@ -30,7 +30,7 @@ Every numbered brief section maps to at least one REQ-PRD below. Brief subsectio
 | 5 Canonical asset representation | REQ-PRD-009, REQ-PRD-013, REQ-PRD-014, REQ-PRD-015 |
 | 6 Procedural synthesis system | REQ-PRD-016, REQ-PRD-017, REQ-PRD-018, REQ-PRD-019, REQ-PRD-020, REQ-PRD-021, REQ-PRD-022 |
 | 7 Pixel art rendering and art direction | REQ-PRD-023, REQ-PRD-024, REQ-PRD-025, REQ-PRD-026, REQ-PRD-027, REQ-PRD-028, REQ-PRD-029, REQ-PRD-030 |
-| 8 Complete pixel editor feature parity | REQ-PRD-031, REQ-PRD-032, REQ-PRD-033, REQ-PRD-034, REQ-PRD-035, REQ-PRD-036, REQ-PRD-037, REQ-PRD-038, REQ-PRD-039, REQ-PRD-040 |
+| 8 Complete classic-editing feature parity | REQ-PRD-031, REQ-PRD-032, REQ-PRD-033, REQ-PRD-034, REQ-PRD-035, REQ-PRD-036, REQ-PRD-037, REQ-PRD-038, REQ-PRD-039, REQ-PRD-040 |
 | 9 Non-destructive editing | REQ-PRD-041, REQ-PRD-042, REQ-PRD-043, REQ-PRD-044, REQ-PRD-045, REQ-PRD-046 |
 | 10 Articulation and inverse kinematics | REQ-PRD-027, REQ-PRD-047, REQ-PRD-048, REQ-PRD-049, REQ-PRD-050 |
 | 11 Physics and deformation | REQ-PRD-051, REQ-PRD-052, REQ-PRD-053, REQ-PRD-054, REQ-PRD-055 |

@@ -4,7 +4,7 @@ Owner: PRD. Source: `requirements/source-brief.md` sections 1, 2, 3 and 5 (see `
 
 ### REQ-PRD-001 — Product scope
 
-- **Statement:** The product combines full pixel editor functional parity, procedural pixel-art synthesis, semantic and anatomical generation, skeletal rigging and inverse kinematics, physically responsive assets, frame-based, skeletal and procedural animation, layered 2.5D environment synthesis, interactive physics experimentation, manual asset editing, engine-independent export, comprehensive MCP integration, and native and browser execution. It is a structured asset synthesis, manipulation, simulation, rendering and compilation environment, and it is not an image generation application.
+- **Statement:** The product combines full classic-editing functional parity, procedural pixel-art synthesis, semantic and anatomical generation, skeletal rigging and inverse kinematics, physically responsive assets, frame-based, skeletal and procedural animation, layered 2.5D environment synthesis, interactive physics experimentation, manual asset editing, engine-independent export, comprehensive MCP integration, and native and browser execution. It is a structured asset synthesis, manipulation, simulation, rendering and compilation environment, and it is not an image generation application.
 - **Priority:** must
 - **Realised by:** REQ-ARCH-001, REQ-PXL-720, REQ-GEO-001, REQ-RIG-001, REQ-PHY-001, REQ-ANI-001, REQ-ENV-001, REQ-EXP-001, REQ-MCP-001, REQ-PLAT-001, REQ-UI-010
 

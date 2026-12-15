@@ -56,7 +56,7 @@ Menu rows: Geometry menu (Import model, Add primitive, Modifiers), Scene menu (C
 
 - Gizmo Move, Rotate, Scale (W, E, R) as `shared-rules.md`.
 - Pose and skeleton edits use the rigging commands of `ui:ws.skeletal_rigging` (`cmd:anim.key_pose`, IK targets); this workspace shows them but defines none.
-- Pixel correction: the sprite tab of the document group uses the pixel editor-parity tools on the derived layer; each stroke is a tier-4 overlay (`editor/non-destructive/overrides-commands.md`).
+- Pixel correction: the sprite tab of the document group uses the classic-editing tools on the derived layer; each stroke is a tier-4 overlay (`editor/non-destructive/overrides-commands.md`).
 - Reference: Show as reference adds a `RenderReference`; Trace by painting on a normal layer.
 
 ## 5. Components

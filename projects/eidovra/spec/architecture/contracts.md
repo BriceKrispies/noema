@@ -100,7 +100,7 @@ pub struct Document {
     pub id: Id<Document>,
     pub kind: DocumentKind,                       // hint for the default workspace only
     pub assets: OrdMap<Id<Asset>, Asset>,         // semantic assets: node trees with components
-    pub sprites: OrdMap<Id<Sprite>, Sprite>,      // pixel editor-compatible frame/layer/cel stacks
+    pub sprites: OrdMap<Id<Sprite>, Sprite>,      // classic frame/layer/cel stacks
     pub generators: OrdMap<Id<GeneratorInstance>, GeneratorInstance>,
     pub scenes: OrdMap<Id<Scene>, Scene>,
     pub clips: OrdMap<Id<Clip>, Clip>,
@@ -119,7 +119,7 @@ DATA owns the exact field list; the composition rules are fixed here:
   (geometry, surface, material, skeleton, skin, sockets, colliders, physics bodies, constraints,
   animation bindings, render layer, export metadata). Assets can be authored by hand, produced by
   a generator instance, or both.
-- A **sprite** is the pixel editor-compatible raster model (frames, layers, cels, tags, slices,
+- A **sprite** is the classic raster model (frames, layers, cels, tags, slices,
   tilesets, palette). A traditional pixel art document is a document with sprites and no assets.
 - A **render binding** connects an asset view (asset, camera/projection, animation, frame range)
   to a sprite: the bound sprite's *derived layers* are rendered by the canonical renderer and are
@@ -293,11 +293,11 @@ never undefined behaviour.
 | Mass | kilogram | `f64` |
 | Simulation time | second, as `step_index / step_rate` | `u64` step, `u32` steps per second |
 | Timeline time | microsecond | `TimeUs(i64)` |
-| Sprite frame duration | millisecond (pixel editor-compatible) | `u32` |
+| Sprite frame duration | millisecond (classic) | `u32` |
 | Force | newton | `f64` |
 | Colour channel | 8-bit encoded value, or linear `f32` where stated | `u8` / `f32` |
 
-**Angles in the interface.** Every stored angle and every angle in a command, a query or a formula is in radians (`Angle` of `rendering/material-lighting.md`). The editor shows and edits degrees and converts at the widget edge: a degree field multiplies by `pi / 180` when it builds the command value and a display multiplies by `180 / pi`. The conversion is in the boundary and in no core crate (owner decision 2026-12-13, WG-6860). Hue (HSL and HSV hue, palette-tools `hue_shift_*`, pixel editor hue fields) is a colour-space coordinate, not a geometric angle, and stays in degrees.
+**Angles in the interface.** Every stored angle and every angle in a command, a query or a formula is in radians (`Angle` of `rendering/material-lighting.md`). The editor shows and edits degrees and converts at the widget edge: a degree field multiplies by `pi / 180` when it builds the command value and a display multiplies by `180 / pi`. The conversion is in the boundary and in no core crate (owner decision 2026-12-13, WG-6860). Hue (HSL and HSV hue, palette-tools `hue_shift_*`, the hue fields of classic editing) is a colour-space coordinate, not a geometric angle, and stays in degrees.
 
 The project's art direction defines `pixels_per_metre` (`f64`, `> 0`, default `16.0`): the number
 of output pixels that one world metre spans along the projection's horizontal axis at zoom 1.
@@ -384,7 +384,7 @@ Panels never get private command namespaces: a panel that edits layers issues `l
 
 `selection.*` is the object selection (which nodes, layers, bones, scene objects are selected;
 session state, not undoable). `mask.*` is the pixel selection of a sprite (document state,
-undoable, pixel editor-compatible).
+undoable, following classic pixel-editor practice).
 
 ### 9.2 Type ownership
 
@@ -441,11 +441,11 @@ native aarch64, wasm32). To make that true:
 
 ## 11. Colour
 
-- Pixel data uses the three pixel editor colour modes, owned by RAS: **RGBA** (8-bit sRGB-encoded,
+- Pixel data uses the three classic colour modes, owned by RAS: **RGBA** (8-bit sRGB-encoded,
   straight alpha), **Grayscale** (8-bit value + 8-bit alpha), **Indexed** (8-bit index into the
   sprite palette, with a designated transparent index).
 - Layer compositing of pixel data is defined on 8-bit encoded values with exact integer formulas
-  (RAS), so manual pixel art composites identically to pixel editor where the pixel editor's behaviour is the
+  (RAS), so manual pixel art composites identically to classic editing wherever classic editing's behaviour is the
   parity baseline.
 - Shading and lighting in the synthesis renderer compute in linear-light `f64`, then convert to
   sRGB and quantize to the art direction's palette.

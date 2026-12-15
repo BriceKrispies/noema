@@ -43,7 +43,7 @@ Method names are the verification methods of identifiers.md §5.
 - **Verifies:** AC-AUTO-005.1
 - **Method:** integration
 
-### TEST-AUTO-006 — pixel editor option table: implemented or refused, never ignored
+### TEST-AUTO-006 — Classic option table: implemented or refused, never ignored
 - **Verifies:** AC-AUTO-006.1
 - **Method:** integration
 

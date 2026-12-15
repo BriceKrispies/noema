@@ -217,7 +217,7 @@ is resolved by its owner.
 ## References
 
 - WAI-ARIA Authoring Practices, tree view pattern: https://www.w3.org/WAI/ARIA/apg/patterns/treeview/
-- pixel editor timeline documentation: https://www.pixel-editor.org/docs/timeline/
+- Reference editor timeline documentation (no address kept)
 - egui_dock 0.23.0 documentation: https://docs.rs/egui_dock/0.23.0/egui_dock/
 - Decisions: ADR-0960 to ADR-0967 and ADR-0026 (`spec/decisions/`), ADR-0901 (docking), ADR-1640 (browser GPU) and ADR-0903 (browser keys),
   ADR-0904 (browser storage), ADR-0905 (pen), ADR-0964 and ADR-0965 (virtualization and timeline metrics).

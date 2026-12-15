@@ -99,7 +99,7 @@ expect := [stdout_lines_parse_as_json_rpc_message == true, non_message_lines == 
 | H-1 | The binary links `eidovra-runtime`, `eidovra-jobs`, `eidovra-store-fs`, `eidovra-mcp-host` and the core crates. It does not link `eidovra-ui`, `eidovra-gpu`, `eidovra-platform-native` windowing code (crate graph §2.2). |
 | H-2 | A headless render uses the canonical CPU renderer (`eidovra-render-core`); no GPU is needed (ADR-0004). |
 | H-3 | Every command of the native app is available with the same arguments (cli.md §2). Commands that exist only for UI interaction are absent. |
-| H-4 | `--batch` (and `-b`) is accepted and is the default mode; it is a compatibility spelling of the pixel editor's batch flag (cli.md §4). |
+| H-4 | `--batch` (and `-b`) is accepted and is the default mode; it is a compatibility spelling of the classic batch flag (cli.md §4). |
 | H-5 | Exit codes follow cli.md §3. |
 
 ### REQ-MCP-034 — Headless mode never needs a display

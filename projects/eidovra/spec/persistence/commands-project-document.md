@@ -2752,5 +2752,5 @@ REQ-PER-050 to REQ-PER-060 (§4), and REQ-PER-121 (`closed-documents.md`).
 ## References
 
 - ARCH `architecture/commands.md` for the command envelope and error model (this repository).
-- pixel editor document commands and dirty behaviour, https://www.pixel-editor.org/docs/ (user behaviour; the parity matrix in
+- Reference editor document commands and dirty behaviour (no address kept) (user behaviour; the parity matrix in
   `editor/pixel/classic/part-d-session.md` §3 is normative for this specification).

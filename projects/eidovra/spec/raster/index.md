@@ -26,7 +26,7 @@ Each section links to the focused file that holds its detail.
 
 RAS defines the pixel data that every raster document holds and the pure functions that transform
 it: storage of 2D pixel grids in three colour modes, exact conversions between modes, palettes and
-palette files, the integer compositing of layers with pixel editor-compatible blend modes, and the
+palette files, the integer compositing of layers with classic blend modes, and the
 raster algorithms that drawing, selection and transform tools call. RAS is the single place where
 pixel arithmetic is defined. PXL (tools, cels, layers), EDIT (overrides), REN (canonical renderer)
 and EXP (export) call RAS; none of them re-implement a blend formula, a conversion or a line.
@@ -66,7 +66,7 @@ formats other than palette files (PXL, EXP, PER).
 - RAS does not store undo history; undo of a pixel change is a PER revision (`pixel-buffer.md` §10).
 - RAS does not apply colour profiles; every value is a sRGB-encoded number (`colour-modes.md` §16).
 - RAS does not render to a screen or GPU texture; REN consumes RAS output.
-- RAS does not define the pixel editor file container (`.pixel-editor` chunks other than palette data).
+- RAS does not define the classic sprite file container (its chunks other than palette data).
 - RAS does not provide a scripting surface: the script API is a binding over the commands (ADR-1237).
 
 ## 5. Dependencies
@@ -281,6 +281,6 @@ RotSprite constants.
 - Bayer, B. (1973), dithering matrices (cited in `dithering.md`).
 - Floyd, R. W. and Steinberg, L. (1976), error diffusion; Atkinson, B., Macintosh dithering weights.
 - Zingl, A. (2012), A Rasterizing Algorithm for Drawing Curves, https://zingl.github.io/bresenham.html.
-- pixel editor documentation, https://www.pixel-editor.org/docs/ (layers and color mode pages, read 2026-12-07).
-- pixel editor file specification, https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (palette chunk).
+- Reference editor documentation (no address kept; layers and colour mode pages, read 2026-12-07).
+- Reference editor file specification (no address kept) (palette chunk).
 - Decisions: ADR-0008, ADR-0009, ADR-0010, ADR-0350..0359 in `spec/decisions/`.

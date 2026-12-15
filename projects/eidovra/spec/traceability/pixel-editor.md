@@ -1,7 +1,7 @@
-# pixel editor parity matrix (aggregate, round 4)
+# Classic-editing parity matrix (aggregate, round 4)
 
 Owner of this matrix: the round-4 parity convergence author (conv-r4-classic), after the round-3 parity writer. It names identifiers and defines none, so it
-owns no `REQ-`, `AC-`, `TEST-`, `INV-` or `ADR-` number. Baseline: pixel editor v1.3.18 as recorded in
+owns no `REQ-`, `AC-`, `TEST-`, `INV-` or `ADR-` number. Baseline: the reference editor as recorded in
 `editor/pixel/baseline.md` (capture date 2026-12-07; the year of the release date is unconfirmed there).
 
 This matrix is split over three files, because the whole matrix is over the 30 KB limit:
@@ -10,7 +10,7 @@ This matrix is split over three files, because the whole matrix is over the 30 K
   Frame, Select, View, Help) and the Gaps section.
 - `pixel-editor-tools.md`: every tool, brushes and inks, timeline, palette, tilemaps, slices, scripting and
   CLI, and preferences.
-- `pixel-editor-cli.md`: one row per option of the pixel editor CLI page.
+- `pixel-editor-cli.md`: one row per option of the reference command-line page.
 
 The row sources are the part files `editor/pixel/classic/part-a.md`, `part-b.md`, `part-c.md`, `part-d.md`,
 `part-d-session.md` and `part-d-preferences.md`. Each feature row cites the owning file or the row of the part file where the
@@ -18,7 +18,7 @@ status was decided, and the parity file it came from is named when the cell alon
 
 ## 1. Method and sources
 
-1. The feature list comes from the pixel editor documentation index (https://www.pixel-editor.org/docs/, fetched 2026-12-07)
+1. The feature list comes from the reference editor documentation index (no address kept, fetched 2026-12-07)
    and from the page set it names: Workspace, Image and Sprite, Color, Drawing, Selecting, Transformations, Sprite,
    Layers, Animation, Tilemap, Slices, Files, Save, Exporting, Sprite Sheet, CLI, Customization, Preferences,
    Keyboard Shortcuts, Workspace Layout, Extensions, Scripting, Canvas, Flip, Rotate, Resize, Color Mode, Color
@@ -30,8 +30,8 @@ status was decided, and the parity file it came from is named when the cell alon
    Identifiers are copied from the part files and were checked by `tools/specval.py --check`.
 3. A feature with no Eidovra requirement is a gap (section 5). Each gap has a deficiency with subsystem PXL and
    severity high. In round 4 every gap of round 3 was closed by a requirement in `editor/pixel/classic-gaps/`.
-4. The external facts used beyond the part files: the Blur and Jumble tools exist in the pixel editor scripting API
-   tool identifiers (`blur`, `jumble`, https://pixel-editor.org/api/app); their keys (R, and R pressed twice for Jumble)
+4. The external facts used beyond the part files: the Blur and Jumble tools exist in the reference scripting API
+   tool identifiers (`blur`, `jumble`, reference scripting documentation, no address kept); their keys (R, and R pressed twice for Jumble)
    appear only in third-party cheat sheets and are not official. Eidovra binds no key to them (part A, the S2 and S8
    rows, `part-a.md`).
 
@@ -39,8 +39,8 @@ status was decided, and the parity file it came from is named when the cell alon
 
 | Status | Meaning |
 |---|---|
-| `specified` | Eidovra specifies the feature, with the pixel editor behaviour as stated by its page, or with an Eidovra decision where the page is silent and the part file records the decision. |
-| `specified-with-difference: <difference>` | Eidovra specifies the feature and differs from the pixel editor behaviour in the stated way. The deciding ADR, when one exists, follows the difference. |
+| `specified` | Eidovra specifies the feature, with the classic-editing behaviour as stated by its page, or with an Eidovra decision where the page is silent and the part file records the decision. |
+| `specified-with-difference: <difference>` | Eidovra specifies the feature and differs from the classic-editing behaviour in the stated way. The deciding ADR, when one exists, follows the difference. |
 | `excluded: <reason>; <ADR or rationale>` | Eidovra does not provide the feature. The reason is stated and the deciding ADR is cited, or, where no ADR exists, the part-file rationale is named. |
 | `gap G<n>` | No Eidovra requirement covers the feature. It is listed in section 5 and has a deficiency. Round 7 has one such row (G10). |
 
@@ -63,9 +63,9 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ### 4.1 File
 
-| Feature (pixel editor page) | REQ-PXL | cmd: | Status |
+| Feature (reference page) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
-| New sprite, Ctrl+N (New Sprite) | REQ-PXL-497, REQ-PXL-498 | cmd:sprite.create | specified: `Mod+N` runs cmd:sprite.create in the Global context on the native profiles, the same chord as the pixel editor's File > New (`editor/pixel/shortcuts/index.md` §5, ADR-1156); the menu row `ui:menu.file.new_sprite` binds the same chord; cmd:document.create and cmd:project.new have no default chord; the browser reserves `Mod+N`, so the browser profile binds `Mod+Alt+N` to the same command (ADR-0024 item 2, `frontend/application-shell/menus-predicates.md` §4.2, `platforms/browser-host.md`), a platform rule applying to every reserved chord and not a behaviour difference of the command |
+| New sprite, Ctrl+N (New Sprite) | REQ-PXL-497, REQ-PXL-498 | cmd:sprite.create | specified: `Mod+N` runs cmd:sprite.create in the Global context on the native profiles, the same chord as classic editing's File > New (`editor/pixel/shortcuts/index.md` §5, ADR-1156); the menu row `ui:menu.file.new_sprite` binds the same chord; cmd:document.create and cmd:project.new have no default chord; the browser reserves `Mod+N`, so the browser profile binds `Mod+Alt+N` to the same command (ADR-0024 item 2, `frontend/application-shell/menus-predicates.md` §4.2, `platforms/browser-host.md`), a platform rule applying to every reserved chord and not a behaviour difference of the command |
 | Open a sprite file (Open an existing one; PNG, GIF and other formats) | REQ-PXL-620, REQ-PXL-640 | cmd:sprite.import | specified (`part-d.md` PD-FMT-01 and PD-FMT-03; ADR-0492) |
 | Open a numbered image series as one animation (frame0.png to frameN.png; File > Open and the load-sequence confirmation) | REQ-PXL-817, REQ-PXL-818, REQ-PXL-819 | cmd:sprite.import_sequence, qry:sprite.sequence | specified-with-difference: the page states no naming rule, so the rule is an Eidovra decision (series from the picked file, no gap bridged; `classic-gaps/sequence-cli.md` §2, ADR-1154) |
 | Open Recent submenu, most recent first, one entry per path (File menu) | REQ-PXL-802 | cmd:prefs.recent_add, cmd:prefs.recent_clear (`ui:menu.file.open_recent`) | specified (limit `min(files.recent_limit, ShellLimits::RECENT_MAX)`, 16 by default; `classic-gaps/session-help.md` §3; ADR-1150) |
@@ -88,7 +88,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ### 4.2 Edit
 
-| Feature (pixel editor page) | REQ-PXL | cmd: | Status |
+| Feature (reference page) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | Undo and redo, Ctrl+Z and Ctrl+Y (Drawing, Workflow) | REQ-PXL-762, REQ-PXL-768 | history.undo, history.redo (PER) | specified (`part-d-session.md` §4.2) |
 | Cut, Ctrl+X (Edit menu) | REQ-PXL-220 | cmd:clipboard.cut | specified (`selection/clipboard.md` §3.2) |
@@ -105,7 +105,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Rotate 90 and 180 (Rotate, Edit > Rotate) | REQ-PXL-234 | cmd:transform.rotate_quarter | specified (exact integer map, ADR-0469) |
 | Rotate arbitrary angle with Shift snapping (Rotate) | REQ-PXL-231, REQ-PXL-232 | cmd:transform.apply | specified (ADR-1208) |
 | Fast Rotation and RotSprite (Rotate) | REQ-PXL-235, REQ-PXL-906 | cmd:transform.apply | specified (RotSprite for every operation list and for the mask; `classic-gaps/resize-rotate.md` §3, ADR-1208) |
-| Resize selection with handles, skew (Transformations) | REQ-PXL-231 | cmd:transform.apply | specified (skew not on the pixel editor page; tangent limit 16, ADR-1208) |
+| Resize selection with handles, skew (Transformations) | REQ-PXL-231 | cmd:transform.apply | specified (skew not on the reference page; tangent limit 16, ADR-1208) |
 | Adjustments: Brightness and Contrast | REQ-PXL-245 | cmd:image.brightness_contrast | specified (`color-image/adjustments.md` §4) |
 | Adjustments: Hue and Saturation, Ctrl+U (Adjustments) | REQ-PXL-246 | cmd:image.hue_saturation | specified (`adjustments.md` §5) |
 | Adjustments: Color Curve, Ctrl+M (Adjustments) | REQ-PXL-247 | cmd:image.color_curve | specified (monotone cubic, `adjustments.md` §6) |
@@ -121,13 +121,13 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ### 4.3 Sprite
 
-| Feature (pixel editor page) | REQ-PXL | cmd: | Status |
+| Feature (reference page) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | Sprite properties: pixel ratio, transparent index (Color Mode, Sprite > Properties) | REQ-PXL-404, REQ-PXL-403 | cmd:sprite.set_properties | specified (transparent index in `color-image/convert-replace.md`) |
 | Color mode RGB, Indexed, Grayscale (Color Mode) | REQ-PXL-241, REQ-PXL-244 | cmd:image.convert_mode | specified (`convert-replace.md` §3) |
 | Colour mode conversion dithering (Color Mode) | REQ-PXL-241 | cmd:image.convert_mode | specified (ADR-0478) |
 | Colour quantisation: octree, rgb5a3, default, useRange (Color Mode) | REQ-PXL-242, REQ-PXL-909 | cmd:image.quantize | specified-with-difference: the default is octree (ADR-0478); a palette range is replaced by `replace` (ADR-1210) |
-| Color profile assign and convert (Color Profile) | REQ-PXL-815, REQ-PXL-816 | cmd:sprite.assign_profile, cmd:sprite.convert_profile | specified: conversion by the exact matrix and curve pipeline for sRGB, gamma and ICC profiles, assign and convert as in pixel editor, the six colour preferences, the file policy and the display transform (`classic-gaps/colour-management.md`, REQ-PXL-1050 to 1056; ADR-1248) |
+| Color profile assign and convert (Color Profile) | REQ-PXL-815, REQ-PXL-816 | cmd:sprite.assign_profile, cmd:sprite.convert_profile | specified: conversion by the exact matrix and curve pipeline for sRGB, gamma and ICC profiles, assign and convert as in classic editing, the six colour preferences, the file policy and the display transform (`classic-gaps/colour-management.md`, REQ-PXL-1050 to 1056; ADR-1248) |
 | Canvas size with anchor and insets (Canvas) | REQ-PXL-252 | cmd:image.canvas_size, delegating to cmd:sprite.resize_canvas (REQ-PXL-496) | specified (`canvas-and-size.md` §2; the delegated step is in `structure/sprite.md` §1); Undo class Edit named Canvas Size |
 | Crop to selection (Canvas) | REQ-PXL-254 | cmd:image.crop | specified (`canvas-and-size.md` §4) |
 | Trim transparent borders (Canvas, Sprite > Trim) | REQ-PXL-255 | cmd:image.trim | specified (`canvas-and-size.md` §5) |
@@ -139,12 +139,12 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Rotate canvas 90, 180 and 270 (Rotate) | REQ-PXL-234 | cmd:transform.rotate_quarter (target sprite) | specified (canvas dimensions swap, `transform.md` §5) |
 | Duplicate sprite | REQ-PXL-497 | cmd:sprite.duplicate | specified |
 | Background of a new sprite (New Sprite, Layers page) | REQ-PXL-497 | cmd:sprite.create | specified (`structure/sprite.md` §1) |
-| Sprite size input expressions (New Sprite) | REQ-PXL-497 | cmd:sprite.create | specified (dimensions are integers; the math input of the pixel editor field is not specified) |
+| Sprite size input expressions (New Sprite) | REQ-PXL-497 | cmd:sprite.create | specified (dimensions are integers; the math input of the reference field is not specified) |
 | New Sprite from Selection, Ctrl+Alt+N (Selecting page: not described) | REQ-PXL-814 | cmd:clipboard.new_sprite_from_selection | specified (merged composite of the mask bounds through the paste-as-new-sprite constructor; chord `Mod+Alt+N` on the native profiles and menu only on the web, where `Mod+Alt+N` is the browser alternative of New sprite (`cmd:sprite.create`, `shortcuts/index.md` §4.3); ADR-1153, ADR-1155, ADR-1156) |
 
 ### 4.4 Layer
 
-| Feature (pixel editor page) | REQ-PXL | cmd: | Status |
+| Feature (reference page) | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | New Layer, Shift+N (Layers) | REQ-PXL-410 | cmd:layer.create | specified |
 | New Group (Layers) | REQ-PXL-421 | cmd:layer.group | specified |
@@ -152,7 +152,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | New layer from selection, cut Ctrl+Shift+J and copy Ctrl+J (Layers) | REQ-PXL-223 | cmd:clipboard.layer_from_selection | specified (`clipboard.md` §4.4) |
 | Duplicate layer (Layers, Edit) | REQ-PXL-414 | cmd:layer.duplicate | specified |
 | Delete layer | REQ-PXL-413 | cmd:layer.delete | specified (undo of structure commands) |
-| Merge Down, Layer menu (not on the Layers page, `baseline.md` S17; the menu-reference page answers 404) | REQ-PXL-821, REQ-PXL-822, REQ-PXL-823 | cmd:layer.merge_down | specified-with-difference: the pixel editor's rule is undocumented, so the source's opacity and blend are applied at merge, groups and tilemap layers are refused, and the chord is unbound because `Mod+E` is export (`classic-gaps/layer-merge.md`; ADR-1157); the flatten-preservation claim of AC-PXL-821.2 does not hold for a non-Normal source over a transparent target pixel (DEF-PXL-R11-660, open; owner fix DEF-PXL-R11-980) |
+| Merge Down, Layer menu (not on the Layers page, `baseline.md` S17; the menu-reference page answers 404) | REQ-PXL-821, REQ-PXL-822, REQ-PXL-823 | cmd:layer.merge_down | specified-with-difference: the classic merge rule is undocumented, so the source's opacity and blend are applied at merge, groups and tilemap layers are refused, and the chord is unbound because `Mod+E` is export (`classic-gaps/layer-merge.md`; ADR-1157); the flatten-preservation claim of AC-PXL-821.2 does not hold for a non-Normal source over a transparent target pixel (DEF-PXL-R11-660, open; owner fix DEF-PXL-R11-980) |
 | Layer properties, Shift+P: name, opacity, blend mode (Layers) | REQ-PXL-415, REQ-PXL-417 | cmd:layer.set_properties | specified (19 blend modes, RAS formulas) |
 | Visible, Shift+X (Layers) | REQ-PXL-416 | cmd:layer.set_properties | specified |
 | Locked, editable (Layers) | REQ-PXL-416 | cmd:layer.set_properties | specified (`structure/layers.md` §4.1) |
@@ -207,7 +207,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Invert, Ctrl+Shift+I (Selecting) | REQ-PXL-207 | cmd:mask.invert | specified (ADR-0473) |
 | Select the content of a layer, Ctrl+click (Selecting) | REQ-PXL-209 | cmd:mask.select_layer_content | specified (non-transparent pixels of the active frame) |
 | Modify selection: border, expand, contract (Selecting) | REQ-PXL-208 | cmd:mask.modify | specified (ADR-0475; square radius) |
-| Save and load a selection as a channel (not on the pixel editor pages) | REQ-PXL-210 | cmd:mask.save, cmd:mask.load, cmd:mask.delete_saved | specified-with-difference: 16 named slots per sprite (ADR-0474) |
+| Save and load a selection as a channel (not on the reference pages) | REQ-PXL-210 | cmd:mask.save, cmd:mask.load, cmd:mask.delete_saved | specified-with-difference: 16 named slots per sprite (ADR-0474) |
 | Magic wand: tolerance, contiguous, layer or visible sample | REQ-PXL-205 | cmd:mask.magic_wand | specified (ADR-0476) |
 | Select by colour | REQ-PXL-206 | cmd:mask.select_by_color | specified (`shapes-and-wand.md` §5) |
 

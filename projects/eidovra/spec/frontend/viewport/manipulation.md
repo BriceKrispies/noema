@@ -342,7 +342,7 @@ pub enum GizmoHandle {
 - Scale snapping (DEF-UI-R1-530): `k = round_half_even((f - 1) / 0.125)` and the snapped factor is
   `1 + k * 0.125`, so the factors are 0.875, 1.0, 1.125, 1.25, and each further step. A factor below `0.125` is clamped to `0.125`.
 - `Ctrl` held at the move disables snapping for that move (fine movement, consistent with the
-  pixel editor Move rule of `editor/pixel/shortcuts/index.md` §5.2).
+  classic-editing Move rule of `editor/pixel/shortcuts/index.md` §5.2).
 - `Shift` held at the move constrains a Translate drag to the axis or plane of the grabbed handle.
   Shift during a Rotate drag does nothing.
 - The snapped value is the value committed. The preview shows the snapped value and the numeric

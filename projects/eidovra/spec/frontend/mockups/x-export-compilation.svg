@@ -116,7 +116,7 @@
 <text x="880" y="871" fill="#E0A23B">not representable; dropped</text>
 <text x="1160" y="871" fill="#A3A9B3">1 asset</text>
 <text x="360" y="897" fill="#A3A9B3">Skeletal rig and mesh</text>
-<text x="660" y="897" fill="#A3A9B3">pixel editor file</text>
+<text x="660" y="897" fill="#A3A9B3">Classic sprite file</text>
 <text x="880" y="897" fill="#A3A9B3">baked to frames</text>
 <text x="1160" y="897" fill="#A3A9B3">3 animations</text>
 <text x="360" y="931" fill="#A3A9B3" font-size="11">Every loss is listed before the export runs and stored with the export result. Export is not silent.</text>

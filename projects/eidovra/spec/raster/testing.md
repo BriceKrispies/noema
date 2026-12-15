@@ -142,7 +142,7 @@ Eidovra test plan (VER).
 - **Verifies:** AC-RAS-034.1, AC-RAS-034.2, AC-RAS-034.3
 - **Method:** property
 
-### TEST-RAS-035 — pixel editor-named modes and range
+### TEST-RAS-035 — Classic-named modes and range
 
 - **Verifies:** AC-RAS-035.1
 - **Method:** fuzz

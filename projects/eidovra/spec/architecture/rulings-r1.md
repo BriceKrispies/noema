@@ -63,7 +63,7 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 |---|---|---|
 | R5.1 | **Integer canonical pixel pipeline** (DEF-REN-R0-001, ADR-0016). Accepted, see ADR-0016. | REN, ART, RAS, PERF, VER |
 | R5.2 | **Presentation needs a GPU adapter** (C-PLAT-07). Accepted: the interface is drawn through wgpu. The CPU fallback of contracts §13 covers feature paths, not interface presentation. A software adapter (WARP or llvmpipe) is an acceptable adapter. Contracts §13 is amended. | PLAT, REN |
-| R5.3 | **Display zoom** (CI-UI-01). pixel editor parity requires zoom from 6.25% to 6400%. Display zoom is `[0.0625, 64.0]`, and the pixel-perfect integer levels are `1..=64`. The export zoom stays REN's `ZoomLevel`. | REN, UI viewport |
+| R5.3 | **Display zoom** (CI-UI-01). Classic editing requires zoom from 6.25% to 6400%. Display zoom is `[0.0625, 64.0]`, and the pixel-perfect integer levels are `1..=64`. The export zoom stays REN's `ZoomLevel`. | REN, UI viewport |
 | R5.4 | **Pen input is required, not optional.** The brief requires pressure-sensitive input. Native hosts on Windows, macOS and Linux and the browser (PointerEvent `pressure`, `tiltX`/`tiltY`, eraser via `button == 5` or `pointerType`) must deliver pressure, tilt and the eraser end. ADR-0910 is superseded in this respect. PLAT specifies the binding mechanism per OS, and a host without it reports `Degraded` with a defined fallback (pressure 1.0). | PLAT, PXL, UI |
 | R5.5 | **One input sample type.** PLAT's `PointerSample` (now with `eraser: bool` and a `PointerPhase`) and `PointerKind` are the only input types. PXL renames its stroke point to `StrokeSample` and uses `PointerKind`. | PLAT, PXL, UI |
 | R5.6 | **Normals are world space** (EXP item 6), stated by REN. | REN |
@@ -76,10 +76,10 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 
 | # | Ruling | Areas to update |
 |---|---|---|
-| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the pixel editor-compatible metadata. PXL's `sheet.*` commands build an `ExportTarget::Atlas`. | PXL, EXP |
+| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the classic sprite-sheet metadata. PXL's `sheet.*` commands build an `ExportTarget::Atlas`. | PXL, EXP |
 | R6.2 | **PNG and GIF codecs** (EXP item 2). EXP owns the PNG codec rules. PXL part D references them, and keeps GIF and the other formats. | PXL, EXP |
 | R6.3 | **PXL numbering.** Part A uses ids 001–199, part B 200–399, part C 400–599 and part D 600–799, for REQ, AC, INV and TEST alike. Part A's stale partition text is corrected. PXL ADRs use free numbers in 0450–0499 as listed in `decisions/README.md`. | PXL |
-| R6.4 | **Frame duration** is `u32` with range `1..=65535` ms. Importing a 0 ms frame stores 1 ms and emits a diagnostic, because a 0 ms frame is not representable in the pixel editor's interface. | PXL |
+| R6.4 | **Frame duration** is `u32` with range `1..=65535` ms. Importing a 0 ms frame stores 1 ms and emits a diagnostic, because a 0 ms frame is not representable in classic editing's interface. | PXL |
 | R6.5 | Accepted: part D's model requests (b), (c) and (d), part D's `keymap` namespace, and the split of `sprite` error codes by prefix. | PXL, DATA |
 | R6.6 | **Name collisions.** PXL renames its brush buffer type to `BrushImage`, leaving `Pattern` to ART. PHY keeps `ColliderShape`, separate from GEO's `Shape`, and GEO stops listing `Shape` as a PHY input. | PXL, GEO |
 | R6.7 | **Grammar common model** (critical, both GRM `_interfaces.md`). One shared document, `synthesis/grammars/common.md`, defines `GrmPlanHeader`, `GrmStage`, `GrmDiagnostic` and the `err:grm.*` code table. Fauna and flora adopt it and delete their own stage, diagnostic and header types. `REQ-GRM-501` is flora's. | GRM |

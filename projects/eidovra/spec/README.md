@@ -21,7 +21,7 @@ architectural, behavioural, visual or product decisions.
    settled; changing it needs a new ADR that supersedes it.
 4. Each subsystem directory follows the subsystem template below.
 5. `traceability/` holds the machine-generated registry of every identifier and its relationships,
-   the pixel editor parity matrix, and the requirement → acceptance → test map.
+   the classic-editing parity matrix, and the requirement → acceptance → test map.
 6. `reviews/` holds the deficiency registry and the review records.
 7. `implementation/` holds the dependency graph and the work packages.
 
@@ -41,7 +41,7 @@ architectural, behavioural, visual or product decisions.
 | `physics/` | Physical representation, solvers, sandbox, recording |
 | `animation/` | Unified animation model, timelines, blending, state machines |
 | `environments/` | Scenes, terrain, biomes, scattering, spatial indexing, LOD |
-| `editor/` | Editing operations: pixel editor-parity tools, non-destructive editing, conflicts |
+| `editor/` | Editing operations: classic-editing tools, non-destructive editing, conflicts |
 | `frontend/` | Application shell, design system, components, panels, viewport, interactions, accessibility, workspaces, mockups |
 | `mcp/` | MCP server, tools, resources, sessions, permissions |
 | `automation/` | CLI, SDK, headless operation, batch processing |
