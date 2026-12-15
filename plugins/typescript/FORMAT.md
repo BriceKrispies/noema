@@ -46,13 +46,34 @@ identifies a unique-symbol key by its declaration, with an explicit unknown
 if the checker supplies no declaration. `checker-property-count` counts both
 kinds of property. Follow `index-signature` to read the paired `index-key-type`
 and `index-value-type` of each open index signature on the instantiated type.
+
+For identifier variables, follow `value-field` to the fields of their instantiated
+record type. For named functions with bodies, use `return-field`. Each target is
+a `CheckerField` with a JSON array of property names in `field-path` and the
+instantiated type spelling in `field-type`. The array distinguishes a dotted
+property name from nested keys. Arrays, tuples, callable types and external
+objects stay leaves. Recursive paths, symbol keys and expansion limits (16
+levels or 512 properties per root) produce explicit unknowns. Check those
+before treating the list as complete.
+
+Join `binary-operator` with `left-binding` or `right-binding` on the owner and
+operator span using `fact_span`. The operand facts identify a direct identifier
+or property binding. Compound operands have no single binding.
+
 Use `noema-query --db web.db --repo web call-sites NAME --file PATH` to list
 identifier calls bound to a particular declaration. Add `--also-prefix PREFIX`
 to see other bindings with similar spellings or unresolved matches. Each row
 includes the original callee token and its one-based UTF-16 position.
-Projects ingested before this index was introduced can populate it by writing
+Projects ingested before these indexes were introduced can populate them by writing
 their stored sources to a new directory and ingesting that directory under
 the same project name.
+
+The extended checks require `noemalang`. Run `python scripts/check-typescript-project.py`
+for Quarry and `python scripts/check-typescript-semantic.py` for the cumulative
+query and edit cases. Both reimport canonical Noema clauses into a fresh database,
+omitting only identical built-in declarations. This checks the stored syntax, query
+facts and literal definitions. Function execution via `observe` still lowers the
+reconstructed TypeScript project.
 
 `noema-ts project show --db web.db --repo web --file PATH` prints the current
 source of one file. `project edit --plan edits.json --out NEW_DIRECTORY`
