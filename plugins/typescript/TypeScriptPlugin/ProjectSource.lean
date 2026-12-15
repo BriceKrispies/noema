@@ -103,9 +103,9 @@ private def parts (o : SemObject) (withRows withTokens : Bool) : Except String P
 
 def decode (path : String) (o : SemObject) (withRows : Bool) : Except String J := do
   let printed ← parts o withRows false
-  let row := Lean.Json.mkObj [("path",.str path),("rendered",.str printed.text)]
-  if !withRows then return row
-  return (row.setObjVal! "scriptKind" (.str printed.scriptKind)).setObjVal! "nodes" (.arr printed.rows)
+  let source : List (String × J) := [("path",.str path),("rendered",.str printed.text)]
+  let model : List (String × J) := if withRows then [("scriptKind",.str printed.scriptKind),("nodes",.arr printed.rows)] else []
+  return Lean.Json.mkObj (source ++ model)
 
 structure Encoded where
   objects : List (ObjId × SemObject)
