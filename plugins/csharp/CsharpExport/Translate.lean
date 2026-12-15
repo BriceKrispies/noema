@@ -237,6 +237,7 @@ def effectOf (doc : String) : Option (String × Bool) :=
   else if doc.startsWith "M:Dapper.SqlMapper.Query``1(" then some ("sql.query", false)
   else if doc == "M:System.Data.Common.DbConnection.OpenAsync" then some ("db.open", true)
   else if doc == "M:System.Data.Common.DbConnection.Open" then some ("db.open", false)
+  else if doc == "M:System.Console.WriteLine(System.String)" then some ("stdout.writeLine", false)
   else if doc == "M:System.Environment.GetEnvironmentVariable(System.String)" then some ("host.env", false)
   else if doc == "M:System.Type.GetType(System.String)" then some ("reflect.Type.GetType", false)
   else if doc == "M:System.Activator.CreateInstance(System.Type)" then some ("reflect.Activator.CreateInstance", false)

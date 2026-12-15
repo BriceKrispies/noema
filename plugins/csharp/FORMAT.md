@@ -25,6 +25,46 @@ The export runs as two tool runs of one staged .NET SDK tree (`scripts/export-qu
 The shared ASP.NET Core runtime is staged because the program's runtime configuration requires it (the Quarry service
 is a web project). `execWork` is true: the tool loads what it builds.
 
+The build embeds each project's evaluated preprocessor symbols and the SDK's generated interop source.
+The exporter parses the active branches with those symbols, binds partial implementations and checks
+compiler and generator errors before it emits records. SDK implementations supply binding information.
+The authored native declaration remains the boundary for effects. A generated schema tree uses its
+`generated/<hint>` path consistently in declaration and operation spans.
+
+## Checked project edits (WG-7077)
+
+Run from the repository root on Windows with the staged toolchain from `plugins/csharp/scripts/export-quarry.sh`,
+the release `nsyn-export` binary and the `noemacli`, `noemasandboxdemo`, `noemasyntax`, `noemaquery`
+and `noemacsharp` Lake targets built. Use a fresh output directory for each command.
+
+```sh
+python -I scripts/check-csharp-witnesses.py --baseline out/cs-base
+python -I scripts/check-csharp-witnesses.py --baseline out/cs-base --edit ClrType --out out/cs-type
+python -I scripts/check-csharp-witnesses.py --baseline out/cs-base --edit Shape --out out/cs-shape
+python -I scripts/check-csharp-witnesses.py --baseline out/cs-base --edit TryFeeInputs --out out/cs-fees
+```
+
+The baseline enumerates tracked C# sources, stores their syntax, rejects any raw fallback,
+and builds the printed files in the sandbox. It commits constructs and facts and checks every
+member suite in the agreement inventory against a fresh .NET execution. The separate library
+model and regex suites have no Quarry member id. The inventory lists refusals and observations
+by documentation id. An observed body passed its supplied cases only.
+
+`noema-csharp observe-exact FILE DOC CASES ADAPTER` executes one exact documentation id.
+Use `-` for a generic target, or a named input adapter for a legacy suite. The optional
+`--check ANSWERS` compares ordered ids, results, exceptions and supported effects.
+`--string-in OWNER INDEX OLDHEX NEWHEX` edits a literal in the operation tree before translation.
+`--string INDEX OLDHEX NEWHEX` uses DOC as OWNER. Console writes add the UTF-8 hex of
+`stdout ` followed by the text and actual line ending to the ordered trace.
+
+Each edit reopens the committed syntax and verifies its file hashes against the export.
+The checker predicts the new behavior, lowers the identified token, and stores a fresh tree.
+It compares all semantic records, all recorded member observations and the independently
+specified source and answer changes. Each build has its own root for CallerFilePath.
+The checker replays callers with that root and keeps their actual traces intact.
+The reverse edit must restore the sources, semantic records apart from the build root,
+query facts and target results. Only a completed pair writes `verified.json`.
+
 ## Records beyond the declarations
 
 * `const` (WG-6542, schema in `Model.lean`): a constant field, or a `static readonly` field with a constant initialiser.

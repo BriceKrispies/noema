@@ -3,6 +3,12 @@
     "key": "M:Quarry.SchemaGen.SchemaGenerator.ClrType(Quarry.SchemaGen.SqlColumn)",
     "file": "Quarry.SchemaGen/SchemaGenerator.cs",
     "suite": "ClrType",
+    "caller": {
+      "suite": "Render",
+      "case": "3",
+      "before": "double? Ratio",
+      "after": "decimal? Ratio"
+    },
     "before": "\"double?\"",
     "after": "\"decimal?\"",
     "intent": "Generate decimal? for nullable REAL columns. Keep double for required REAL columns and preserve the mappings for other SQL types.",

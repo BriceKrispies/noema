@@ -82,6 +82,39 @@ end CsharpQueryCmd
 namespace CsharpMain
 open CsharpExport
 
+/-- A requested semantic operation, before any edit to the source. Both the
+owner and the zero-based Roslyn operation index are required. -/
+def changeLiteral (recs : List Rec) (doc index old next : String) : Except String (List Rec) := do
+  let selected := fun (r : Rec) => r.tag == "body" && unhex (r.toks.getD 0 "") == doc &&
+    r.toks.getD 1 "" == index
+  let [r] := recs.filter selected | throw "missing or ambiguous operation"
+  unless r.toks.getD 3 "" == "Literal" && unhex (r.toks.getD 4 "") == "string" &&
+      r.toks.getD 5 "" == "supported" && r.toks.getD 11 "" == old && old != next &&
+      Kernel.hexOf (unhex next) == next do throw "expected a changed string literal at the requested operation"
+  let updated := { r with toks := r.toks.set 11 next }
+  let _ ← decodeLine (encodeRec updated)
+  return recs.map fun row => if selected row then updated else row
+
+def exactRun (path doc casesPath adapter : String) (change : List String) : IO UInt32 := do
+  let recs ← CsharpQueryCmd.load path
+  unless (censusProblems recs).isEmpty do throw (IO.userError "inconsistent export census")
+  let cases ← IO.FS.readFile casesPath
+  let mode := if adapter == "-" then "" else adapter
+  match change with
+  | ["--check", answers] =>
+    let expected ← IO.FS.readFile answers
+    let n ← IO.ofExcept (Layer3.checkExact recs doc cases expected mode)
+    IO.println s!"{n} checked observations"
+  | _ =>
+    let edited ← match change with
+      | [] => pure recs
+      | ["--string", i, old, next] => IO.ofExcept (changeLiteral recs doc i old next)
+      | ["--string-in", owner, i, old, next] => IO.ofExcept (changeLiteral recs owner i old next)
+      | _ => throw (IO.userError "expected --check ANSWERS or --string INDEX OLDHEX NEWHEX")
+    let rows ← IO.ofExcept (Layer3.observeExact edited doc cases mode)
+    for (id, answer) in rows do IO.println (id ++ "\t" ++ answer)
+  return 0
+
 def loc (r : Rec) (fileIdx spanIdx : Nat) : String :=
   let f := unhex (r.toks.getD fileIdx "")
   let (sl, sc, _, _) := spanAt r spanIdx
@@ -186,6 +219,8 @@ def run : List String → IO UInt32
   | ["effects", path] => do
     for l in CsharpExport.Effects.report (← CsharpQueryCmd.load path) do IO.println l
     return 0
+  | "observe-exact" :: path :: doc :: casesPath :: adapter :: change =>
+    exactRun path doc casesPath adapter change
   | ["agree", path, casesPath, outPath] => agreeRun path casesPath outPath false
   | ["agree", path, casesPath, outPath, "--mutate"] => agreeRun path casesPath outPath true
   | "coverage" :: path :: rest => do
@@ -216,6 +251,7 @@ def run : List String → IO UInt32
       ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet")
   | _ => do
     IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE | sql FILE SCHEMA-DUMP"
+    IO.eprintln "  observe-exact FILE DOC CASES ADAPTER|- [--check ANSWERS | --string INDEX OLDHEX NEWHEX | --string-in OWNER INDEX OLDHEX NEWHEX]"
     return 2
 
 end CsharpMain

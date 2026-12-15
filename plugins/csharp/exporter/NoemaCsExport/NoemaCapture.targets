@@ -1,0 +1,13 @@
+<Project>
+  <!-- Imported into each referenced build, after the SDK has set up its
+       targets. CoreCompile passes this property to Csc after evaluating
+       configuration, framework symbols and any project-specific additions. -->
+  <Target Name="NoemaCaptureDefines" AfterTargets="CoreCompile">
+    <PropertyGroup>
+      <_NoemaCaptureDir>$(MSBuildThisFileDirectory)obj\defines</_NoemaCaptureDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(_NoemaCaptureDir)" />
+    <WriteLinesToFile File="$(_NoemaCaptureDir)\$(MSBuildProjectName).txt"
+                      Lines="$(DefineConstants)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

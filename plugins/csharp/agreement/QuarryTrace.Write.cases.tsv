@@ -1,0 +1,5 @@
+#target Quarry.Service Quarry.Service.Diagnostics.QuarryTrace Write
+1	s:	h:F.newline=s:0d0a
+2	s:68656c6c6f	h:F.newline=s:0d0a
+3	s:410a42e29c93	h:F.newline=s:0d0a
+4	n:	h:F.newline=s:0d0a

@@ -89,8 +89,9 @@ def isOutParam (p : String × String × String) : Bool := p.2.1 == "Out" || p.2.
 
 /-- The statements the body sent, as the oracle records them: hex of the expanded text, separated by `~`. -/
 def traceSuffix (trace : List String) : String :=
-  let sqls := trace.filterMap fun e => if e.startsWith "sql " || e.startsWith "store " then some (hexOf e) else none
-  if sqls.isEmpty then "" else " @" ++ "~".intercalate sqls
+  let events := trace.filterMap fun e =>
+    if e.startsWith "sql " || e.startsWith "store " || e.startsWith "stdout " then some (hexOf e) else none
+  if events.isEmpty then "" else " @" ++ "~".intercalate events
 
 /-- The encoded result of running a function on an environment and host input, as the oracle encodes its result. A
 constructor's result is its object (`this`, after the body); a function with `out` parameters answers a multi-result; an
@@ -175,6 +176,10 @@ private def exactScalar (tok : String) : Bool :=
   | _ => false
 
 private def exactHost (tok : String) : Except String V := do
+  -- Store responses and row identifiers are Int64. The ordinary reflection
+  -- argument decoder instead constructs an Int32 for the same i: spelling.
+  let longAnswer := fun (s : String) =>
+    s.startsWith "i:" && exactInt (s.drop 2).toString (-9223372036854775808) 9223372036854775807
   if tok.startsWith "R:" then
     let rows := (tok.drop 2).toString
     if !rows.isEmpty then
@@ -182,10 +187,11 @@ private def exactHost (tok : String) : Except String V := do
         let mut seen : List String := []
         for field in row.splitOn "|" do
           let [name, value] := field.splitOn "=" | throw "bad host row"
-          unless !name.isEmpty && !seen.contains name && exactScalar value do throw "bad host field"
+          unless !name.isEmpty && !seen.contains name &&
+              (exactScalar value || (name == "Id" && longAnswer value)) do throw "bad host field"
           seen := name :: seen
   else
-    unless exactScalar tok do throw "bad host token"
+    unless exactScalar tok || longAnswer tok do throw "bad host token"
   decodeHost tok
 
 private def exactMember (recs : List Rec) (doc adapter : String) : Except String (String × Bool) := do
@@ -310,13 +316,14 @@ def observeExact (recs : List Rec) (doc cases : String) (adapter : String := "")
   let mut seen : List String := []
   let mut results : Array (String × String) := #[]
   for row in rows do
-    let id :: toks := row.splitOn "\t" | throw "missing case id"
-    if id.isEmpty || id.startsWith "#" || seen.contains id ||
-        !id.all (fun c => decide (33 ≤ c.toNat ∧ c.toNat ≤ 126)) then throw s!"bad or duplicate case id {id}"
-    seen := id :: seen
+    let caseId :: toks := row.splitOn "\t" | throw "missing case id"
+    let printable := caseId.toList.all fun (c : Char) => 33 ≤ c.toNat && c.toNat ≤ 126
+    if caseId.isEmpty || caseId.startsWith "#" || seen.contains caseId || !printable then
+      throw s!"bad or duplicate case id {caseId}"
+    seen := caseId :: seen
     let answer ← (exactCase { recs, owner := doc } fn defs ctor captured startup adapter toks).mapError
-      (fun e => s!"{doc} case {id}: {e}")
-    results := results.push (id, answer)
+      (fun e => s!"{doc} case {caseId}: {e}")
+    results := results.push (caseId, answer)
   return results.toList
 
 /-- Compare every case against the corresponding complete oracle row, including the effect trace. -/

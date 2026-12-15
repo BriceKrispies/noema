@@ -26,6 +26,8 @@ TREES = ["plugins/csharp/exporter/NoemaCsExport", "plugins/csharp/fixture", "cor
 CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv", "regex.cases.tsv",
                                                       "TryFeeInputs.cases.tsv", "Shape.cases.tsv", "ReservedMinutes.cases.tsv", "OpenReservations.cases.tsv",
                                                       "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv",
+                                                      "QuarryTrace.Write.cases.tsv", "QuarryTrace.Emit.cases.tsv",
+                                                      "Parse.cases.tsv", "ParseColumns.cases.tsv",
                                                       "Tools.cases.tsv", "Render.cases.tsv", "SplitTopLevel.cases.tsv", "RetiredToolRule.Apply.cases.tsv", "LaserHoursRule.Apply.cases.tsv")]
 SCHEMA = "corpus/db/schema.sql"
 DLL = "out/exporter/NoemaCsExport.dll"
@@ -101,7 +103,7 @@ class Runner:
             "tool": tool, "rev": REV, "values": values, "inputs": inputs, "grants": grant}}
         payload = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in (commit, request))
         p = subprocess.run([self.exe, "--permit", json.dumps(grant), "rpc"], cwd=self.work,
-                           input=payload.encode(), capture_output=True, timeout=900)
+                           input=payload.encode(), capture_output=True, timeout=530)
         lines = p.stdout.splitlines()
         require(p.returncode == 0 and len(lines) == 2,
                 f"{tool}: RPC exit {p.returncode}, stdout {p.stdout[-1500:]!r}, stderr {p.stderr[-3000:]!r}")
@@ -195,8 +197,11 @@ def case_ids(cases):
 
 
 def run_project(sources: dict[str, bytes], cases: dict[str, bytes]) -> tuple[bytes, dict[str, bytes]]:
-    """Build existing corpus/dotnet sources with exact .cs replacements and run the named TSV suites."""
+    """Build the complete corpus/dotnet source inventory and run the named TSV suites."""
     files = snapshot(sources)
+    require({p.removeprefix("corpus/dotnet/"): b for p, b in files.items()
+             if p.startswith("corpus/dotnet/") and p.lower().endswith(".cs")} == sources,
+            "staged project contains sources outside the stored inventory")
     cases = dict(cases)
     for name, batch in cases.items():
         if (not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name) or name.endswith(".cases.tsv")
