@@ -65,6 +65,19 @@ The checker replays callers with that root and keeps their actual traces intact.
 The reverse edit must restore the sources, semantic records apart from the build root,
 query facts and target results. Only a completed pair writes `verified.json`.
 
+### Incremental source generators (WG-7078)
+
+The generic agreement protocol passes a fresh initialization context as `G:PATH=TEXT|...`.
+Paths and texts use UTF-8 hex. A dash for a text means unavailable, an empty text means present
+with zero bytes, and an empty payload supplies no files. The driver preserves input order.
+For direct production callbacks, `g:` supplies a live production context and `V:HEX,HEX,...` an
+immutable string array. A single dash denotes a zero-length array.
+
+The checker runs each generator in a fresh Roslyn driver. It compares the ordered source events
+including the full hint and contents, checks the generated compilation, and compares the real
+schema's emissions to the project export. A generator exception needs matching driver diagnostics
+and target provenance. The input protocol has no filesystem lookup, cancellation or cache reuse.
+
 ## Records beyond the declarations
 
 * `const` (WG-6542, schema in `Model.lean`): a constant field, or a `static readonly` field with a constant initialiser.

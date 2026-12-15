@@ -159,6 +159,8 @@ structure St where
   facts : List (String × V) := []
   /-- The heap: variable cells and objects (`lobj`, `dobj`). -/
   heap : Array V := #[]
+  /-- Deferred generator providers and their registered output actions for one fresh driver run. -/
+  sourceOutputs : List (V × V) := []
 
 abbrev M := ExceptT Fail (StateM St)
 
@@ -938,9 +940,57 @@ def rxAccess (name : String) (args : List V) : Option (Except Fail V) :=
   | "F:System.Reflection.BindingFlags.FlattenHierarchy", [] => optConst 64
   | _, _ => none
 
+/-- A fresh Roslyn driver receives the ordered additional files as data. Provider construction
+retains the actual delegates. The driver invokes them only after initialization succeeds. -/
+def generatorModel (name : String) (args : List V) : Except Fail V :=
+  match name, args with
+  | "P:Microsoft.CodeAnalysis.IncrementalGeneratorInitializationContext.AdditionalTextsProvider", [ctx] =>
+      match ctx with
+      | .obj [("AdditionalTextsProvider", .arr files)] => pure (.arr files)
+      | _ => .error (.stuck "missing additional texts")
+  | "P:Microsoft.CodeAnalysis.AdditionalText.Path", [file] =>
+      match file with
+      | .obj fs =>
+        match fs.lookup "Path" with
+        | some (.str path) => pure (.str path)
+        | _ => .error (.stuck "missing additional text path")
+      | _ => .error (.stuck "additional text expected")
+  | "M:Microsoft.CodeAnalysis.AdditionalText.GetText(System.Threading.CancellationToken)", [file, token] =>
+      match file, token with
+      | .obj fs, .obj [("IsCancellationRequested", .bool false)] =>
+        match fs.lookup "Text" with
+        | some (.str s) => pure (.obj [("Text", .str s)])
+        | some .null => pure .null
+        | _ => .error (.stuck "missing additional text content")
+      | _, _ => .error (.stuck "GetText requires an additional file and an uncancelled token")
+  | "M:Microsoft.CodeAnalysis.Text.SourceText.ToString", [source] =>
+      match source with
+      | .obj fs =>
+        match fs.lookup "Text" with
+        | some (.str s) => pure (.str s)
+        | _ => .error (.stuck "missing source text")
+      | .null => .error (.thrown "NullReferenceException")
+      | _ => .error (.stuck "SourceText expected")
+  | "M:Microsoft.CodeAnalysis.Text.SourceText.From(System.String,System.Text.Encoding,Microsoft.CodeAnalysis.Text.SourceHashAlgorithm)",
+      [text, encoding, algorithm] =>
+      match text, encoding, algorithm with
+      | .str s, .obj [("WebName", .str "utf-8")], .int 1 =>
+        pure (.obj [("Text", .str s), ("Encoding", encoding), ("ChecksumAlgorithm", algorithm)])
+      | _, _, _ => .error (.stuck "SourceText.From requires a string, UTF8 and SourceHashAlgorithm.Sha1")
+  | "M:Microsoft.CodeAnalysis.IncrementalValueProviderExtensions.Where``1(Microsoft.CodeAnalysis.IncrementalValuesProvider{Microsoft.CodeAnalysis.AdditionalText},System.Func{Microsoft.CodeAnalysis.AdditionalText,System.Boolean})",
+      [src, pred] => pure (.lazy "generator.where" src [pred] [])
+  | "M:Microsoft.CodeAnalysis.IncrementalValueProviderExtensions.Select``2(Microsoft.CodeAnalysis.IncrementalValuesProvider{Microsoft.CodeAnalysis.AdditionalText},System.Func{Microsoft.CodeAnalysis.AdditionalText,System.Threading.CancellationToken,System.String})",
+      [src, sel] => pure (.lazy "generator.select" src [sel] [])
+  | "M:Microsoft.CodeAnalysis.IncrementalValueProviderExtensions.Collect``1(Microsoft.CodeAnalysis.IncrementalValuesProvider{System.String})",
+      [src] => pure (.lazy "generator.collect" src [] [])
+  | _, _ => .error (.stuck s!"no model for {name}/{args.length}")
+
 /-- The library models. The name is the .NET member's documentation id (or `OP:` for an operator). A member with `out`
 parameters answers a `tup` of its value and its `out` values. -/
 def model (name : String) (args : List V) : Except Fail V :=
+  if name.startsWith "M:Microsoft.CodeAnalysis." || name.startsWith "P:Microsoft.CodeAnalysis." then
+    generatorModel name args
+  else
   match rxAccess name args with
   | some r => r
   | none =>
@@ -948,6 +998,7 @@ def model (name : String) (args : List V) : Except Fail V :=
   | some r => r
   | none =>
   match name, args with
+  | "P:System.Text.Encoding.UTF8", [] => pure (.obj [("WebName", .str "utf-8")])
   | "P:System.String.Length", [s] => do pure (.int (← asStr s).length)
   | "P:System.String.Chars(System.Int32)", [.null, _] => .error (.thrown "NullReferenceException")
   | "M:System.Int32.ToString", [n] => do pure (.str (toString (← asInt n)))
@@ -1308,6 +1359,24 @@ def doEffect (kind : String) (async : Bool) (args : List V) : M V := do
         hostAnswer
     | "db.open", [_] => do logEffect "db.open"; pure .unit
     | "db.close", [_] => do logEffect "db.close"; pure .unit
+    | "generator.register", [.obj [("AdditionalTextsProvider", .arr _)], provider, action] => do
+        match provider, action with
+        | .lazy "generator.collect" _ [] [], .clo _ [] =>
+          modify fun s => { s with sourceOutputs := s.sourceOutputs ++ [(provider, action)] }
+          pure .unit
+        | _, _ => stuck "unsupported source output provider or action"
+    | "generator.addSource", [.obj [], .str hint,
+        .obj [("Text", .str content), ("Encoding", .obj [("WebName", .str "utf-8")]), ("ChecksumAlgorithm", .int 1)]] => do
+        -- Restrict hints to simple C# filenames that Roslyn accepts unchanged.
+        if !hint.endsWith ".cs" || hint.startsWith "." ||
+            !hint.all (fun c => c.isAlphanum || c == '_' || c == '-' || c == '.') then
+          stuck "unsupported generated source hint"
+        if (← get).trace.any (fun e => match e.splitOn " " with
+            | ["source", h, _] => lowerAscii (unhex h) == lowerAscii hint
+            | _ => false) then
+          stuck "duplicate generated source hint"
+        logEffect ("source " ++ hexOf hint ++ " " ++ hexOf content)
+        pure .unit
     | "stdout.writeLine", [value] => do
         -- The captured writer uses the host newline. Keep each write as a single
         -- ordered event, including embedded line breaks and the final terminator.
@@ -2327,6 +2396,45 @@ def execLoop : Nat → E → S → S → M Flow
         | other => pure other
       | v => stuck s!"loop condition {vTag v}"
 end
+
+/-- Evaluate each provider stage once in source order, without cancellation or a previous
+incremental cache. A selector receives the same unrequested cancellation state for each file. -/
+def providerValues : Nat → V → M (List V)
+  | 0, _ => stuck "generator provider depth"
+  | _ + 1, .arr files => do
+      for file in files do
+        match file with
+        | .obj fs =>
+          match fs.lookup "Path", fs.lookup "Text" with
+          | some (.str _), some (.str _) | some (.str _), some .null => pure ()
+          | _, _ => stuck "unsupported additional text fields"
+        | _ => stuck "additional text expected"
+      pure files
+  | f + 1, .lazy "generator.where" src [pred] [] => do
+      unless (pred matches .clo _ []) do stuck "unsupported generator predicate"
+      let files ← providerValues f src
+      files.filterM fun file => do liftE (asBool (← callClo fuelFor pred [file]))
+  | f + 1, .lazy "generator.select" src [sel] [] => do
+      unless (sel matches .clo _ []) do stuck "unsupported generator selector"
+      let files ← providerValues f src
+      let token := V.obj [("IsCancellationRequested", .bool false)]
+      files.mapM fun file => do
+        let value ← callClo fuelFor sel [file, token]
+        pure (V.str (← liftE (asStr value)))
+  | _, _ => stuck "unsupported generator provider"
+
+/-- Run the registered output actions only after successful initialization. Calls without
+registrations leave the state unchanged. Shared incremental caches are outside this model. -/
+def runSourceOutputs : M Unit := do
+  let outputs := (← get).sourceOutputs
+  if outputs.isEmpty then return ()
+  modify fun s => { s with sourceOutputs := [] }
+  for (provider, action) in outputs do
+    let .lazy "generator.collect" src [] [] := provider | stuck "expected a collected provider"
+    let values ← providerValues fuelFor src
+    let .unit ← callClo fuelFor action [.obj [], .arr values] | stuck "source output action must return void"
+    pure ()
+  unless (← get).sourceOutputs.isEmpty do stuck "nested generator registration"
 
 /-- The values a case gives the member are objects on the heap: a list is a `List<T>` with an identity. -/
 def internV : Nat → V → M V

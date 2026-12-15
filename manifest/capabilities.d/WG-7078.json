@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Translate and observe the incremental generator pipeline over ordered additional files with deferred registration, filtering, selection, collection and source production. Compare all emitted text with a fresh Roslyn driver and the project export.",
+    "status": "partial",
+    "modules": ["CsharpExport.Kernel", "CsharpExport.Translate", "CsharpExport.Layer3"],
+    "limitations": [
+      "The driver models a fresh, uncancelled invocation. Incremental cache reuse and invalidation are outside the model.",
+      "Provider overloads are limited to the supported AdditionalText and immutable string array forms. The writer accepts simple C# hints, UTF-8 text and the supported source checksum algorithm.",
+      "The checks compare source emissions and named exceptions on the recorded inputs. They do not prove equivalence for arbitrary generators."
+    ]
+  }
+]

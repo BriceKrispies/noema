@@ -73,6 +73,33 @@ def bindInputs : String → List String → Except String Env
   | "SqlTable.ctor", [n, c] => do pure [("name", ← decodeTok n), ("columns", ← decodeTok c)]
   | f, toks => .error s!"no input binding for {f} with {toks.length} arguments"
 
+private def exactHex (s : String) : Bool := isHex s && hexOf (unhex s) == s
+
+/-- One fresh generator run. Absence of a text is distinct from a present empty file.
+Keep the order of additional inputs and require canonical UTF-8 on both sides. -/
+private def generatorInput (tok : String) : Except String V := do
+  let payload := (tok.drop 2).toString
+  match (tok.take 2).toString with
+  | "g:" =>
+    unless payload.isEmpty do throw "invalid production context"
+    return .obj []
+  | "V:" =>
+    if payload == "-" then return .arr []
+    let items := payload.splitOn ","
+    unless items.all exactHex do throw "invalid immutable string array"
+    return .arr (items.map fun h => .str (unhex h))
+  | "G:" =>
+    let mut texts : Array V := #[]
+    if !payload.isEmpty then
+      for pair in payload.splitOn "|" do
+        let [path, content] := pair.splitOn "=" | throw "invalid additional file"
+        unless !path.isEmpty && exactHex path && (content == "-" || exactHex content) do
+          throw "invalid additional file bytes"
+        let body := if content == "-" then V.null else V.str (unhex content)
+        texts := texts.push (.obj [("Path", .str (unhex path)), ("Text", body)])
+    return .obj [("AdditionalTextsProvider", .arr texts.toList)]
+  | _ => throw "invalid generator input"
+
 /-- The parameters passed in, in order, from the tokens: a `D:` token is the captured connection; an `out` parameter
 takes no token. -/
 def bindGeneric (params : List (String × String × String)) (toks : List String) : Except String Env := do
@@ -82,7 +109,8 @@ def bindGeneric (params : List (String × String × String)) (toks : List String
   if ins.length != args.length then throw s!"{ins.length} parameters, {args.length} tokens"
   let mut env : Env := conn.map fun _ => ("connection", V.obj [("db", .str "sqlite")])
   for (p, t) in ins.zip args do
-    env := env ++ [(p.1, ← decodeTok t)]
+    let v ← if ["G:", "g:", "V:"].contains (t.take 2).toString then generatorInput t else decodeTok t
+    env := env ++ [(p.1, v)]
   pure env
 
 def isOutParam (p : String × String × String) : Bool := p.2.1 == "Out" || p.2.1 == "Ref"
@@ -90,7 +118,8 @@ def isOutParam (p : String × String × String) : Bool := p.2.1 == "Out" || p.2.
 /-- The statements the body sent, as the oracle records them: hex of the expanded text, separated by `~`. -/
 def traceSuffix (trace : List String) : String :=
   let events := trace.filterMap fun e =>
-    if e.startsWith "sql " || e.startsWith "store " || e.startsWith "stdout " then some (hexOf e) else none
+    if e.startsWith "sql " || e.startsWith "store " || e.startsWith "stdout " || e.startsWith "source " then
+      some (hexOf e) else none
   if events.isEmpty then "" else " @" ++ "~".intercalate events
 
 /-- The encoded result of running a function on an environment and host input, as the oracle encodes its result. A
@@ -115,6 +144,7 @@ private def runObserved (fn : Fn) (defs : List (String × FnDef)) (env : Env) (h
           | none => stuck "no object")
         else pure (pack .unit)
       | _ => stuck "flow"
+    runSourceOutputs
     resolveV 16 v
   let (res, st') := Id.run (prog.run.run st)
   let shown :=
@@ -138,8 +168,6 @@ private def exactLines (text : String) : Except String (List String) := do
   if rows.isEmpty || rows.any (fun l => l.isEmpty || l.contains '\r' || l.contains (Char.ofNat 0)) then
     throw "empty or malformed agreement records"
   return rows
-
-private def exactHex (s : String) : Bool := isHex s && hexOf (unhex s) == s
 
 private def exactInt (s : String) (lo hi : Int) : Bool :=
   match s.toInt? with
@@ -237,7 +265,9 @@ private def fitsParameter (ty tok : String) : Bool :=
   | "char[]" => tag == "a:" || tag == "n:"
   | "System.Collections.Generic.List<int>" => tag == "I:" || tag == "n:"
   | "System.Collections.Generic.List<string>" => tag == "Z:" || tag == "n:"
-  | "System.Collections.Immutable.ImmutableArray<string>" => tag == "d:"
+  | "System.Collections.Immutable.ImmutableArray<string>" => tag == "d:" || tag == "V:"
+  | "Microsoft.CodeAnalysis.IncrementalGeneratorInitializationContext" => tag == "G:"
+  | "Microsoft.CodeAnalysis.SourceProductionContext" => tag == "g:"
   | "Microsoft.AspNetCore.Http.IQueryCollection" => tag == "q:"
   | "Quarry.Abstractions.IMaintenanceStore" => tag == "S:"
   | "System.Collections.Generic.IReadOnlyList<Quarry.SchemaGen.SqlColumn>" => tag == "L:"
@@ -261,7 +291,7 @@ private def exactCase (ctx : Ctx) (fn : Fn) (defs : List (String × FnDef)) (cto
     else if tok.startsWith "h:" then
       host := host.push (← exactHost (tok.drop 2).toString)
     else
-      unless exactScalar tok do throw s!"malformed argument {tok}"
+      unless exactScalar tok || (generatorInput tok).toOption.isSome do throw s!"malformed argument {tok}"
       args := args.push tok
   let inputs := args.toList
   let conns := inputs.filter (·.startsWith "D:")
