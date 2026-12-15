@@ -102,7 +102,7 @@ records no previous tool, and its release issues no `cmd:tool.restore` (`tools/n
 by Ctrl-click on a timeline layer, a pointer gesture and not a chord (§5).
 
 3.4 Shift is never a tool switch (`tools/navigation-picking.md` §5.2); it is a constraint of the shape
-tools (§5.3 of that file) and, on the freehand paint tools, Straight Line from the last point (`classic-gaps/action-modifiers.md` §3, ADR-1245). Alt pressed after the press rotates a shape and Space moves its origin (ADR-1246); the Action Modifiers of the reference editor (Straight Line from Last Point `Shift`, Angle Snap from Last Point `Ctrl`, Square Aspect `Shift`, Draw From Center `Ctrl`, Rotate Shape `Alt`, Move Origin `Space`) are pointer modifiers with no row in §5, and their rebinding is the `modifiers` field of the keymap record (`selection/drop-and-modifiers.md` §4A, ADR-1194), applied to these rows as well. `C` held during a drag of Rectangle, FilledRectangle or RectangularMarquee sets the corner radius (§5.3 of that file, ADR-1183); like Shift it is a drag-phase modifier and not a row of §5.
+tools (§5.3 of that file) and, on the freehand paint tools, Straight Line from the last point (`classic-gaps/action-modifiers.md` §3, ADR-1245). Alt pressed after the press rotates a shape and Space moves its origin (ADR-1246); the Action Modifiers (Straight Line from Last Point `Shift`, Angle Snap from Last Point `Ctrl`, Square Aspect `Shift`, Draw From Center `Ctrl`, Rotate Shape `Alt`, Move Origin `Space`) are pointer modifiers with no row in §5, and their rebinding is the `modifiers` field of the keymap record (`selection/drop-and-modifiers.md` §4A, ADR-1194), applied to these rows as well. `C` held during a drag of Rectangle, FilledRectangle or RectangularMarquee sets the corner radius (§5.3 of that file, ADR-1183); like Shift it is a drag-phase modifier and not a row of §5.
 
 3.5 Selection combine modifiers are pointer modifiers of `selection/state.md` (`MaskCombine`: Shift Add, Alt with Shift or a secondary-button drag Subtract, Ctrl with Shift Intersect, and Shift with the secondary button Intersect). They have no row in §5. Alt and Ctrl at a canvas press of a selection tool are the temporary switches of §3.1 only when held alone; with Shift they are combine chords (`selection/drop-and-modifiers.md` §5, ADR-1194). The other action modifiers (translate, scale, rotate, Auto Select Layer) are listed in `selection/drop-and-modifiers.md` §4.
 
@@ -131,13 +131,12 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 - `Delete` has one row per context: `Timeline:cel` removes the selected cels (`cmd:cel.delete`), `Timeline:frame`
   the selected frames (`cmd:frame.delete`), `Timeline:layer` the selected layers (`cmd:layer.delete`), `Timeline:slice`
   the selected slice (`cmd:slice.delete`, `timeline/behaviour.md` §2), and `Canvas` clears the masked pixels of the active
-  cel (`cmd:image.clear`, `selection/commands.md` §5a, the reference editor's Edit > Delete, Del). The Canvas row clears pixels and
+  cel (`cmd:image.clear`, `selection/commands.md` §5a, Edit > Delete, Del). The Canvas row clears pixels and
   keeps the selection; it never deselects (`Mod+D` is `cmd:mask.deselect`).
 - `Space+Tab`, `Space+1..3` and `Space+N` are not chords of §1 and are unbound here (the tileset and tilemap modes are
   pointer controls, `tilemaps/tilesets.md` §4.3).
 - `Mod+Delete` removes a frame (`cmd:frame.delete`) in the Global context. `Shift+H` and `Shift+V` flip the content
-  horizontally and vertically (`cmd:transform.flip`, the reference editor's Edit > Flip Horizontal and Flip Vertical;
-  verified 2026-12-07). Their Shift is a chord modifier outside a canvas gesture, so §3.4 is not affected.
+  horizontally and vertically (`cmd:transform.flip`, Edit > Flip Horizontal and Flip Vertical). Their Shift is a chord modifier outside a canvas gesture, so §3.4 is not affected.
 - A modifier at a canvas press keeps the meaning of §3 (Alt, Space, Mod as holds; Shift as a constraint or
   a combine modifier of §3.5). A row that would give such a modifier another meaning during a gesture is
   unbound.
@@ -173,10 +172,10 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:draw.fill` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
 | `cmd:draw.gradient` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:draw.stroke` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
-| `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it (the reference editor's documentation names no chord for Insert Text); MCP, CLI |
+| `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it; MCP, CLI |
 | `cmd:frame.create` | - | Global | `Mod+Shift+F` | Verified S-KEYS |
 | `cmd:frame.create` | - | Global | `Alt+N` | cmd surfaces (timeline/menu) |
-| `cmd:frame.create_empty` | - | Global | `Alt+B` | classic-gaps/frame-layer-tag-commands.md §3 (the reference editor's New Empty Frame, Alt+B) |
+| `cmd:frame.create_empty` | - | Global | `Alt+B` | classic-gaps/frame-layer-tag-commands.md §3 (New Empty Frame, Alt+B) |
 | `cmd:frame.delete` | - | Global | `Mod+Delete` | Eidovra decision (§5.3) |
 | `cmd:frame.delete` | - | Timeline:frame | `Delete` | timeline/behaviour.md §2 (Delete with frames selected) |
 | `cmd:frame.duplicate` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
@@ -200,7 +199,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:history.undo` | - | Global | `Mod+Z` | S-KEYS; ui:menu.edit.undo |
 | `cmd:image.brightness_contrast` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:image.canvas_size` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
-| `cmd:image.clear` | - | Canvas | `Delete` | selection/commands.md §5a; the reference editor's Edit > Delete (Del); clears the masked pixels of the active cel (`OpScope::Cels`) |
+| `cmd:image.clear` | - | Canvas | `Delete` | selection/commands.md §5a; Edit > Delete (Del); clears the masked pixels of the active cel (`OpScope::Cels`) |
 | `cmd:image.color_curve` | - | Global | `Mod+M` | Edit > Adjustments (owner-stated) |
 | `cmd:image.convert_mode` | - | Global | unbound | no default chord; reached by gesture or dialog, MCP, CLI |
 | `cmd:image.convolution` | - | Global | `F9` | Edit > FX (owner-stated) |
@@ -223,7 +222,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:layer.group` | - | Global | `Mod+G` | layers (owner-stated; decision) |
 | `cmd:layer.move` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
 | `cmd:layer.set_properties` | - | Global | `Shift+P` | layers (owner-stated); the key opens the Layer Properties dialog `ui:control.layer.properties` of the active layer, which sends the command on OK (ADR-1648) |
-| `cmd:layer.solo` | - | Global | unbound | no default chord; the reference editor's sources name none (classic-gaps/frame-layer-tag-commands.md §2); reached by menu, the Alt-click on the eye icon, MCP, CLI |
+| `cmd:layer.solo` | - | Global | unbound | no default chord (classic-gaps/frame-layer-tag-commands.md §2); reached by menu, the Alt-click on the eye icon, MCP, CLI |
 | `cmd:layer.ungroup` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:mask.delete_saved` | - | Global | unbound | menu only; Delete on the canvas is `cmd:image.clear` (its own row), which clears the pixels and keeps the selection |
 | `cmd:mask.deselect` | - | Global | `Mod+D` | S-KEYS |
@@ -260,9 +259,9 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:slice.set_key` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
 | `cmd:slice.set_properties` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
 | `cmd:sprite.assign_profile` | - | Global | unbound | no default chord; reached by dialog, MCP, CLI |
-| `cmd:sprite.close_all` | - | Global | `Mod+Shift+W` | classic-gaps/file-commands.md §4 (the reference editor's Close All, Ctrl+Shift+W); dropped on the web, where `Mod+Shift+W` is reserved (§4.3), and the menu row is the surface |
+| `cmd:sprite.close_all` | - | Global | `Mod+Shift+W` | classic-gaps/file-commands.md §4 (Close All, Ctrl+Shift+W); dropped on the web, where `Mod+Shift+W` is reserved (§4.3), and the menu row is the surface |
 | `cmd:sprite.convert_profile` | - | Global | unbound | no default chord; reached by dialog, MCP, CLI |
-| `cmd:sprite.create` | - | Global | `Mod+N` | the reference editor's File > New (Ctrl+N), the New Sprite command of REQ-PXL-497 (ADR-1156) |
+| `cmd:sprite.create` | - | Global | `Mod+N` | File > New (Ctrl+N), the New Sprite command of REQ-PXL-497 (ADR-1156) |
 | `cmd:sprite.delete` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:sprite.duplicate` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:sprite.export_file` | - | Global | `Mod+E` | Eidovra decision (§5.3) |
@@ -270,7 +269,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:sprite.import_drop` | - | Global | unbound | no default chord; reached by a file drop on the timeline, MCP, CLI (classic-gaps/frame-layer-tag-commands.md §6) |
 | `cmd:sprite.import_sequence` | - | Global | unbound | no default chord; reached by File > Open with confirmation, MCP, CLI |
 | `cmd:sprite.reopen_closed` | - | Global | `Mod+Shift+T` | classic-gaps/session-help.md (owner-stated, ADR-1150); dropped on the web (§4.2, §4.3), where the menu entry is the surface |
-| `cmd:sprite.repeat_last_export` | - | Global | `Mod+Shift+X` | classic-gaps/file-commands.md §3 (the reference editor's Repeat Last Export, Ctrl+Shift+X) |
+| `cmd:sprite.repeat_last_export` | - | Global | `Mod+Shift+X` | classic-gaps/file-commands.md §3 (Repeat Last Export, Ctrl+Shift+X) |
 | `cmd:sprite.resize_canvas` | - | Global | `Mod+Shift+R` | Eidovra decision (§5.3) |
 | `cmd:sprite.set_properties` | - | Global | unbound | no default chord; reached by menu, panel, MCP, CLI |
 | `cmd:sprite.transfer` | - | Global | unbound | no default chord; reached by timeline copy and paste, MCP, CLI |
@@ -317,19 +316,19 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:tool.select` | tool = brush | Global | unbound | navigation-picking.md §6: no default key (ADR-1552) |
 | `cmd:tool.select` | tool = select_by_color | Global | unbound | navigation-picking.md §6: no default key (ADR-1552) |
 | `cmd:tool.select` | tool = zoom | Global | `Z` | navigation-picking.md §6 (S2) |
-| `cmd:tool.simulate_button` | button = primary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): the reference editor's "Trigger Left Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
-| `cmd:tool.simulate_button` | button = secondary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): the reference editor's "Trigger Right Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
+| `cmd:tool.simulate_button` | button = primary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): "Trigger Left Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
+| `cmd:tool.simulate_button` | button = secondary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): "Trigger Right Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
 | `cmd:tool.set_settings` | - | Global | unbound | no default chord; reached by panel, tool, MCP, CLI |
 | `cmd:tool.set_symmetry` | - | Global | unbound | no default chord; reached by tool options bar, Brush panel, MCP, CLI |
-| `cmd:tool.set_show` | option Extras, Toggle | Global | `Mod+H` | the reference editor's Show Extras (Ctrl+H); `ui:menu.view.show_extras` (classic-gaps/view.md §3.3) |
-| `cmd:tool.set_show` | option LayerEdges, SelectionEdges, AutoGuides, BrushPreview, BrushPreviewInPreview | Global | unbound | The reference editor binds no chord to these; reached by the View > Show submenu, MCP, CLI |
+| `cmd:tool.set_show` | option Extras, Toggle | Global | `Mod+H` | Show Extras (Ctrl+H); `ui:menu.view.show_extras` (classic-gaps/view.md §3.3) |
+| `cmd:tool.set_show` | option LayerEdges, SelectionEdges, AutoGuides, BrushPreview, BrushPreviewInPreview | Global | unbound | No chord is bound to these; reached by the View > Show submenu, MCP, CLI |
 | `cmd:brush.save_slot`, `cmd:brush.set_slot_lock`, `cmd:brush.apply_slot`, `cmd:brush.delete_slot`, `qry:brush.slots` | - | Global | unbound | no default chord; reached by the brush bar, MCP, CLI (classic-gaps/brush-slots.md) |
 | `cmd:brush.transform` | op FlipX, FlipY, FlipDiagonal, Rotate90Cw | Canvas, `Hold:Space` | unbound | fixed gesture while Space is held: X or H, Y or V, D, R (classic-gaps/brush-slots.md §4 rule 4); a fixed, non-rebindable viewport gesture and not a keymap chord (ADR-1200) |
-| `cmd:tool.set_tiled_mode` | - | Global | unbound | no default chord; the reference editor's documentation names none (classic-gaps/view.md §3); reached by View menu, MCP, CLI |
+| `cmd:tool.set_tiled_mode` | - | Global | unbound | no default chord (classic-gaps/view.md §3); reached by View menu, MCP, CLI |
 | `cmd:ui.explain` | - | Tooltip | `F1` | WG-6857 (ADR-1553, owner decision of 2026-12-13): expands the tooltip of the element under the pointer or in focus; the context `Tooltip` exists only while a tooltip target exists, so `F1` stays `cmd:ui.palette_open` in `Global` with no target (`frontend/design-system/chrome.md` section 3.4); only a function key, alone or with `Mod`, `Shift` or `Alt`, may be bound |
 | `cmd:transform.apply` | - | Global | `Mod+T` | Edit > Transform (owner-stated; reserved on web, §4.2) |
-| `cmd:transform.flip` | axis = Horizontal, target = Mask | Global | `Shift+H` | the reference editor's Edit > Flip Horizontal (Shift+H, verified 2026-12-07); the target is the payload rule of transform/transform.md §5 |
-| `cmd:transform.flip` | axis = Vertical, target = Mask | Global | `Shift+V` | the reference editor's Edit > Flip Vertical (Shift+V, verified 2026-12-07); the target is the payload rule of transform/transform.md §5 |
+| `cmd:transform.flip` | axis = Horizontal, target = Mask | Global | `Shift+H` | Edit > Flip Horizontal (Shift+H); the target is the payload rule of transform/transform.md §5 |
+| `cmd:transform.flip` | axis = Vertical, target = Mask | Global | `Shift+V` | Edit > Flip Vertical (Shift+V); the target is the payload rule of transform/transform.md §5 |
 | `cmd:transform.move` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:transform.rotate_quarter` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:viewport.fit` | - | Global | `Mod+0` | frontend/viewport/commands.md |
@@ -344,7 +343,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:viewport.set_zoom` | hold-zoom gesture | Hold | unbound | classic-gaps/view.md §2.2 (REQ-PXL-808): the Zoom page names no chord, so a user binds a `Hold:<chord>` in the Canvas context |
 | `cmd:viewport.set_zoom` | step In | Global | `Mod+Equal` | S-KEYS; frontend/viewport/commands.md |
 | `cmd:viewport.set_zoom` | step Out | Global | `Mod+Minus` | S-KEYS; frontend/viewport/commands.md |
-| `cmd:model.import` | - | Global | `Mod+Shift+M` | I13, owner-decided 2026-12-12 (the reference editor's convention: Mod+Shift for the import-class commands, as `Mod+Shift+O` is not free on the web; no shadowing: `Mod+M` is `cmd:mask.*`, `Shift+M` is a tool) |
+| `cmd:model.import` | - | Global | `Mod+Shift+M` | I13, owner-decided 2026-12-12 (Mod+Shift for the import-class commands, as `Mod+Shift+O` is not free on the web; no shadowing: `Mod+M` is `cmd:mask.*`, `Shift+M` is a tool) |
 | `cmd:render.canonical` | - | Global | `F4` | I13: render the pixel preview; a bare function key like `F2` (tag) and `F3`; `F5` to `F7` and `F12` are browser keys, `F8` the canvas cursor, `F10` the menu bar, `F11` fullscreen |
 | `cmd:render.directional_render` | - | Global | `Shift+F4` | I13: the all-directions variant of `F4` |
 | `cmd:bake.rebake` | - | Global | `Mod+Shift+B` | I13: re-bake the cels of the layer from their source product; `Mod+B` is `cmd:brush.create_custom`, `Shift+B` the spray tool, and `Mod+Shift+B` is free in §5 |

@@ -1,6 +1,6 @@
-# Parity matrix, part B: selection, masks, clipboard, transform, colour and image operations
+# Classic-editing matrix, part B: selection, masks, clipboard, transform, colour and image operations
 
-Owner: PXL (Part B). Baseline: the reference editor's documented behaviour (`../baseline.md`). This matrix follows the format of `part-a.md` §1.
+Owner: PXL (Part B). Baseline: `../baseline.md`. This matrix follows the format of `part-a.md` §1.
 The part B sources are the reference editor's pages and API pages listed in §3 (not in `baseline.md`, which is part A's file);
 each is fetched and cited with its date (2026-12-07).
 
@@ -8,7 +8,7 @@ each is fetched and cited with its date (2026-12-07).
 
 | Column | Meaning |
 |---|---|
-| Feature | The reference editor's feature or the task's required feature |
+| Feature | The feature the task requires |
 | Source | A source id of §3 (`W1` to `W16`), or `silent` when the documentation does not describe the behaviour |
 | REQ | The Eidovra requirement(s) |
 | cmd / qry | The command or query that carries it |
@@ -22,7 +22,7 @@ each is fetched and cited with its date (2026-12-07).
 | Selection is per sprite, not per layer | silent | REQ-PXL-200 | all `mask.*` | specified (ADR-0473) |
 | Rectangular marquee | W1 (Marquee Tool, M) | REQ-PXL-201 | cmd:mask.select_rect | specified (`selection/commands.md` §3) |
 | Elliptical marquee | silent on the page; `data/gui.xml` names the tool `elliptical_marquee`, key `Shift+M` | REQ-PXL-202, REQ-PXL-830 | cmd:mask.select_ellipse; `ToolId::EllipticalMarquee` | specified (`selection/shapes-and-wand.md` §2.2; ADR-1181) |
-| Rounded rectangular marquee (corner radius, key `C`) | Context Bar page; release 1.3.17-beta1 | REQ-PXL-833 | cmd:mask.select_rounded_rect | specified (`shapes-and-wand.md` §2.4; ADR-1183) |
+| Rounded rectangular marquee (corner radius, key `C`) | Context Bar page | REQ-PXL-833 | cmd:mask.select_rounded_rect | specified (`shapes-and-wand.md` §2.4; ADR-1183) |
 | Lasso (freehand) | silent (W1: lasso not on the page) | REQ-PXL-203 | cmd:mask.select_lasso | specified (`shapes-and-wand.md` §2.3) |
 | Polygonal lasso | silent on the page; `data/gui.xml` names the tool `polygonal_lasso`, key `Shift+Q` | REQ-PXL-203, REQ-PXL-830 | cmd:mask.select_polygon; `ToolId::PolygonalLasso` | specified (`shapes-and-wand.md` §2.3; ADR-1181) |
 | Add, subtract, intersect modes | W1 (Replace, Add Shift, Subtract Alt+Shift or right drag, Intersect Ctrl+Shift) | REQ-PXL-204 | all shape and wand commands | specified: Add Shift, Subtract Alt+Shift or secondary drag, Intersect Ctrl+Shift (and, as an Eidovra extra, Shift with the secondary button), `selection/state.md` §3.2 and `selection/drop-and-modifiers.md` §5 (REQ-PXL-860, REQ-PXL-861; ADR-1194, which supersedes ADR-0018 and so restores the modifier sentence of ADR-0473 item 2) |
@@ -82,7 +82,7 @@ each is fetched and cited with its date (2026-12-07).
 | Color Curve | W7 (Ctrl+M), W16 (curve points as x, y) | REQ-PXL-247 | cmd:image.color_curve | specified (`adjustments.md` §6; monotone cubic) |
 | Invert | W7 (Edit > Adjustments; the page does not describe it), W16 | REQ-PXL-248 | cmd:image.invert | specified (`adjustments.md` §7) |
 | Outline effect | W8 (Shift+O; outline inside or outside; shape), W12 | REQ-PXL-249 | cmd:image.outline | specified (`filters.md` §2; neighbourhoods Eidovra's) |
-| Convolution matrix | W8 (F9), W12 (`fromResource`; customised matrices) | REQ-PXL-250, REQ-PXL-907, REQ-PXL-908 | cmd:image.convolution, cmd:image.convolution_matrix, qry:image.parse_convolution_matrices | specified (five Eidovra presets, ADR-0468; user matrices and the definition text of the reference editor's matrices, `classic-gaps/filters-indexed.md` §2, ADR-1209) |
+| Convolution matrix | W8 (F9), W12 (`fromResource`; customised matrices) | REQ-PXL-250, REQ-PXL-907, REQ-PXL-908 | cmd:image.convolution, cmd:image.convolution_matrix, qry:image.parse_convolution_matrices | specified (five Eidovra presets, ADR-0468; user matrices, `classic-gaps/filters-indexed.md` §2, ADR-1209) |
 | Despeckle | W8, W12 (`width`, `height` default 3) | REQ-PXL-251 | cmd:image.despeckle | specified (`filters.md` §5; median) |
 | Canvas size, anchor by offsets | W4 (Canvas Size: Width, Height; blue rules), W12 (`left`, `top`, `right`, `bottom`, `trimOutside`) | REQ-PXL-252 | cmd:image.canvas_size (applies cmd:sprite.resize_canvas, REQ-PXL-496, with the insets of its offset) | specified (`canvas-and-size.md` §2; default `trim_outside = false`, ADR-0470; undo class Edit, "Canvas Size") |
 | Sprite size: nearest | W5, W12 (SpriteSize `method` "nearest") | REQ-PXL-253 | cmd:image.sprite_size | specified (`canvas-and-size.md` §3.2) |
@@ -124,5 +124,5 @@ taken from W14 and W10 search-result text and is marked accordingly.
 
 ## 4. Re-audit
 
-A new minor version of the reference editor starts a new audit section, as `../baseline.md` §5 requires. Changed rows are marked `revised`
+Changed rows are marked `revised`
 or `superseded by ADR-NNNN`.

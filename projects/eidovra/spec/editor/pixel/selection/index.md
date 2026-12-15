@@ -8,7 +8,7 @@ B. Each section links to the file that holds its detail. Part B's files are in f
 | `selection/` (this directory) | `index.md`, `state.md`, `commands.md`, `shapes-and-wand.md`, `modify-and-slots.md`, `clipboard.md`, `drop-and-modifiers.md`, `errors.md`, `_interfaces.md` |
 | `transform/` | `transform.md`, `resampling.md` |
 | `color-image/` | `adjustments.md`, `filters.md`, `convert-replace.md`, `canvas-and-size.md` |
-| `parity/` | `part-b.md` (the matrix and its sources) |
+| `classic/` | `part-b.md` (the classic-editing matrix and its sources) |
 
 Parts A, C and D are in `editor/pixel/` (`index.md`, `tools/`, `brushes.md`, `colour.md`, and the part C and D files).
 Shared identifiers are not redefined here; see §5 and `_interfaces.md`.
@@ -16,8 +16,8 @@ Shared identifiers are not redefined here; see §5 and `_interfaces.md`.
 ## 1. Purpose
 
 Make every part-B selection, mask, clipboard, transform, colour-replacement, colour-mode, adjustment, filter and image-size
-operation of the reference editor reproducible in Eidovra by one command set, with the documented behaviour of the reference editor as the
-baseline (`classic/part-b.md`). Where the reference editor's documentation is silent, the behaviour is decided in the owning file and
+operation reproducible in Eidovra by one command set, with the baseline
+ (`classic/part-b.md`). Where the baseline is silent, the behaviour is decided in the owning file and
 recorded as an ADR (ADR-0473 to ADR-0480, ADR-0486 and ADR-0487, and ADR-0467 to ADR-0470; the allocation is in `_interfaces.md` §4).
 
 ## 2. Scope
@@ -237,7 +237,7 @@ these commands are SEC's (§2 of `_interfaces.md`).
 Boundary rules, not core rules: modifiers for combine modes (`state.md` §3.2), marquee and lasso gestures and the closing
 rule of the polygon tool (`shapes-and-wand.md` §6), the Ctrl+click content selection (`commands.md` §4), the Move tool and
 the free-transform handles with live previews (`transform/transform.md` §5), and the menu surfaces named in each command's
-`Surfaces` field. Menus are named by the reference editor's documentation where it describes them; otherwise by Eidovra.
+`Surfaces` field. Menus are named by Eidovra.
 
 ## 19. Testing requirements
 
@@ -272,5 +272,5 @@ REQ-PXL-249 to REQ-PXL-251 (`filters.md`), REQ-PXL-262 (`derived-layers.md`), RE
 index is `traceability/requirements-index.md`.
 
 Document rule (part of this section): every behaviour is specified in exactly one file. Shared types are defined by their
-owner and referenced by name. Each parity row in `classic/part-b.md` names its requirement and command, so the matrix is
+owner and referenced by name. Each classic-editing row in `classic/part-b.md` names its requirement and command, so the matrix is
 checked by the validator.

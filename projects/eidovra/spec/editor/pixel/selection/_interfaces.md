@@ -2,7 +2,7 @@
 
 Owner: PXL (Part B). This file lists what part B needs from other owners (Consumes), what part B provides (Provides),
 where the contracts or the partition disagree with a decision (Contract issues), and how the ADR numbers of part B are
-allocated (§4). Part B covers the `mask`, `clipboard`, `transform` and `image` namespaces (contracts §9.1), and the parity
+allocated (§4). Part B covers the `mask`, `clipboard`, `transform` and `image` namespaces (contracts §9.1), and the classic-editing
 matrix `classic/part-b.md`.
 
 ## 1. Identifier partition used by part B
@@ -129,9 +129,6 @@ file's scope.
    adds, with Alt and Shift subtracts, with Ctrl and Shift intersects, and a secondary drag subtracts (with Shift, intersects). The conflict with the
    press-phase switches of `tools/navigation-picking.md` §5.2 is resolved by the exact-chord rule for the selection tools: a switch applies only when its modifier
    is held alone. PLAT and UI own the actual key tables.
-7. **Reference pages not available.** Several API command pages returned 404 on 2026-12-07 (`classic/part-b.md` §3). The
-   clipboard behaviour rests on search-result text. If a later audit finds a different documented behaviour, the parity row
-   is revised.
 8. **Canvas resizing (DEF-PXL-R1-409, DEF-PXL-R2-435).** `cmd:sprite.resize_canvas` (Part C) is the only command that changes
    the canvas offset of a sprite. Part B's `cmd:image.canvas_size`, `cmd:image.crop` and `cmd:image.trim` delegate the move to
    it with `CanvasPlacement::Insets` (`canvas-and-size.md` §2.1, §4, §5) and keep only their own steps: the trimming of
