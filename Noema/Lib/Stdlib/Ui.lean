@@ -74,6 +74,13 @@ rectangle with rounded corners (`radius` points).  Font `Strong` is the bold wei
 that does not fit its rectangle on one line is a `text-overflow` finding by node and id (the host never wraps it).  The
 elements appear in the view dump with their icon name and group.
 
+`CellButton` is a `FaceButton` for a cell of a grid (the same fields, event `Click(id)`, address and view-dump line kind `cell_button`):
+it is drawn with no frame.  At rest it paints its face and nothing else; hovered it fills its whole rectangle with
+`Style.widgets[hovered].weak_bg_fill`; held, or `selected`, with `Style.widgets[active].weak_bg_fill` (a hovered `selected` cell keeps
+that fill); disabled, no fill in any state and the face dimmed.  No stroke, radius, expansion, bevel or content offset: the fill
+reaches every pixel of the rectangle and none outside it.  Keyboard focus draws a 1-point ring in the `Style.widgets[active]`
+text colour, inset 2 points inside the rectangle (docs/design/ui-cell-button.md).  `Style` is unchanged.
+
 The three host operations at the end of `std.app.Command`, each performed only under its granted authority (default deny):
 
 | Constructor | Authority | Fields | Answer |
@@ -271,7 +278,8 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "Group" [rect, label, .array node],
         c "Scoped" [rect, addr, ui "Scope", label, .array node],
         c "NamedText" [rect, addr, text, align, align],
-        c "TabStrip" [addr, rect, label, .array (ui "TabItem"), .u32] ]),
+        c "TabStrip" [addr, rect, label, .array (ui "TabItem"), .u32],
+        c "CellButton" [addr, rect, label, face, .bool, .bool, .str, .str] ]),
     ("std.ui.FitSnap", sum [c "FitExact" [], c "FitSteps" []]),
     ("std.ui.Zoom", sum [c "ZoomFit" [ui "FitSnap", .u32], c "ZoomScale" [.u32]]),
     ("std.ui.Mark", sum

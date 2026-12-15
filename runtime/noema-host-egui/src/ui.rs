@@ -884,7 +884,7 @@ fn node(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout: &mut Layou
             child.set_clip_rect(rr.intersect(ui.clip_rect()));
             nodes(&mut child, children, events, layout);
         }
-        Node::Panel { .. } | Node::FaceButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
+        Node::Panel { .. } | Node::FaceButton { .. } | Node::CellButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
         | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. }
         | Node::Scoped { .. } | Node::TabStrip { .. } => {}
         Node::MenuBar(r, menus) => {
@@ -1454,6 +1454,73 @@ pub(crate) mod tests {
         let over = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), bindings: Vec::new(), nodes: vec![btn(40, "A long label")] }, &measure);
         assert_eq!(over.len(), 1);
         assert_eq!(over[0].kind, crate::layoutcheck::Kind::TextOverflow);
+    }
+
+    /// The filled and stroked rectangles one frame painted, as `(rect, fill, stroke width)`, flattened from its shapes.
+    fn painted_rects(out: &egui::FullOutput) -> Vec<(egui::Rect, Color32, f32)> {
+        fn go(s: &egui::Shape, v: &mut Vec<(egui::Rect, Color32, f32)>) {
+            match s {
+                egui::Shape::Rect(r) => v.push((r.rect, r.fill, r.stroke.width)),
+                egui::Shape::Vec(xs) => xs.iter().for_each(|x| go(x, v)),
+                _ => {}
+            }
+        }
+        let mut v = Vec::new();
+        out.shapes.iter().for_each(|c| go(&c.shape, &mut v));
+        v
+    }
+
+    /// The rectangles of the last of `frames` for one `CellButton` at (10, 10, 24 x 24) over a style whose hovered fill is 90
+    /// and active fill is 130 (WG-7007).
+    fn cell_frames(enabled: bool, selected: bool, frames: Vec<Vec<egui::Event>>) -> Vec<(egui::Rect, Color32, f32)> {
+        let mut st = style();
+        let k = |v: u8| Color { r: v, g: v, b: v, a: 255 };
+        st.widgets[2].weak_bg_fill = k(90);
+        st.widgets[3].weak_bg_fill = k(130);
+        let nodes = vec![Node::CellButton { id: 5, at: m::At::named("cell"), rect: m::Rect { x: 10, y: 10, w: 24, h: 24 }, label: lab("Cell"),
+            face: m::Face { pic: m::Pic::None, text: text(""), show_text: false, trail: m::Trail::None }, enabled, selected, tip: Tip::default() }];
+        let f = Frame { style: st, background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), bindings: Vec::new(), nodes };
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        let mut last = Vec::new();
+        for (i, input) in frames.into_iter().enumerate() {
+            let mut raw = egui::RawInput::default();
+            raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(100.0, 100.0)));
+            raw.time = Some(i as f64 / 60.0);
+            raw.events = input;
+            let out = ctx.run_ui(raw, |ui| { draw(ui, &f, &mut layout); });
+            last = painted_rects(&out);
+            out.drop_without_applying_deltas();
+        }
+        last
+    }
+
+    /// A `CellButton` paints nothing at rest; hovered it fills exactly its rectangle (every pixel to its edges, none outside)
+    /// with the hovered fill and no stroke; held, or selected, with the active fill, a hovered selected cell keeping it; a
+    /// disabled one takes no fill in any state (WG-7007).
+    #[test]
+    fn cell_button_fills_its_whole_rectangle_and_paints_nothing_at_rest() {
+        let cell = egui::Rect::from_min_size(Pos2::new(10.0, 10.0), egui::vec2(24.0, 24.0));
+        let inside = Pos2::new(22.0, 22.0);
+        let k = |v: u8| Color32::from_rgb(v, v, v);
+        let press = |pressed| vec![egui::Event::PointerButton { pos: inside, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }];
+        let panel_only = |v: &Vec<(egui::Rect, Color32, f32)>| v.iter().filter(|(r, ..)| r.size() != egui::vec2(100.0, 100.0)).cloned().collect::<Vec<_>>();
+        // at rest, and with the pointer elsewhere: no rectangle of the cell at all
+        assert!(panel_only(&cell_frames(true, false, vec![nothing(), nothing()])).is_empty(), "rest paints nothing");
+        assert!(panel_only(&cell_frames(true, false, vec![mv(80.0, 80.0), mv(80.0, 80.0)])).is_empty());
+        // hovered
+        let hov = panel_only(&cell_frames(true, false, vec![mv(22.0, 22.0), nothing()]));
+        assert_eq!(hov, vec![(cell, k(90), 0.0)], "hover fills the rectangle, to its edges, with the hovered fill and no stroke");
+        // held
+        let mut f = vec![mv(22.0, 22.0)]; f.push(press(true)); f.push(nothing());
+        assert_eq!(panel_only(&cell_frames(true, false, f)), vec![(cell, k(130), 0.0)], "held fills the same rectangle with the active fill");
+        // selected, at rest and hovered
+        assert_eq!(panel_only(&cell_frames(true, true, vec![nothing(), nothing()])), vec![(cell, k(130), 0.0)]);
+        assert_eq!(panel_only(&cell_frames(true, true, vec![mv(22.0, 22.0), nothing()])), vec![(cell, k(130), 0.0)], "a hovered selected cell keeps the active fill");
+        // disabled: no fill hovered or held
+        assert!(panel_only(&cell_frames(false, false, vec![mv(22.0, 22.0), nothing()])).is_empty());
+        let mut f = vec![mv(22.0, 22.0)]; f.push(press(true)); f.push(nothing());
+        assert!(panel_only(&cell_frames(false, false, f)).is_empty());
     }
 
     /// The view dump carries the icon name and the enclosing groups after the text, each after a tab (WG-6898).

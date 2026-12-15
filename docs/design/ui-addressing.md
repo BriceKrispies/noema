@@ -151,7 +151,7 @@ Roles are a closed vocabulary.  Each one maps to one AccessKit role (section 9) 
 
 | Role | From | AccessKit role |
 |---|---|---|
-| `button` | `Button`, `IconButton`, `GlyphButton`, `FaceButton` | `Button` |
+| `button` | `Button`, `IconButton`, `GlyphButton`, `FaceButton`, `CellButton` | `Button` |
 | `toggle` | a button whose `At.role` is `Toggle` (section 4.2) | `Button` with `toggled` |
 | `radio` | a button whose `At.role` is `Radio` | `RadioButton` |
 | `checkbox` | `Checkbox` | `CheckBox` |
@@ -211,7 +211,7 @@ and for a driver alike.  Section 12, Q11, asks whether `Dialog` should become mo
 
 | Constructor (wg-6874 form) | Change |
 |---|---|
-| `Button`, `IconButton`, `GlyphButton`, `FaceButton`, `Field`, `Number`, `Canvas`, `Surface`, `Dropdown`, `Checkbox`, `Spin`, `Slider`, `Tab`, `Region` | the first field `id: u32` becomes `at: At`.  The routing id moves into `At.id`, and events carry it as today (Q3). |
+| `Button`, `IconButton`, `GlyphButton`, `FaceButton`, `CellButton`, `Field`, `Number`, `Canvas`, `Surface`, `Dropdown`, `Checkbox`, `Spin`, `Slider`, `Tab`, `Region` | the first field `id: u32` becomes `at: At`.  The routing id moves into `At.id`, and events carry it as today (Q3). |
 | `Image` | `id: u32` becomes `at: At`.  An image is addressable but not interactive. |
 | `Group(Rect, Label, array(Node))` | unchanged and transparent |
 | new: `Scoped(Rect, at: At, kind: Scope, Label, array(Node))` | a named scope: a panel, a dialog, a list, a non-interactive row.  Draws nothing and sends nothing; its children are drawn. |
