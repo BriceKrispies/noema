@@ -55,7 +55,7 @@ function validateOutcome(c, output, trace) {
   if (output !== "nohost") tagged(output,"outcome",c.id);
   const log = trace === undefined ? [] : trace.split(";");
   const stop = output === "nohost";
-  check(stop ? log.length === c.tape.length + 1 : log.length <= c.tape.length,
+  check(stop ? log.length === c.tape.length + 1 : log.length === c.tape.length,
     "host trace does not match tape for " + c.id);
   for (const [i,request] of log.entries()) {
     const op = tagged(request,"trace",c.id);
@@ -115,6 +115,8 @@ function plan(cases, changes, key, regression, witness) {
   const complete = witness ? oracle.filter(c => !c.key.startsWith("lib:") && !stops.includes(c)) : direct;
   const controls = complete.filter(c => !declared.has(c.id));
   const changed = complete.filter(c => declared.has(c.id));
+  if (witness) check(changed.every(c => controls.some(k => k.key === c.key)),
+    "each changed project entry requires an unchanged control at that entry");
   check(controls.length && changed.length, witness ?
     "need changed and unchanged completed project observations" : "need a changed target and an unchanged target control");
   return {rows,all:rows.concat(extra),replay:oracle.concat(extra),baseline,direct,declared,controls,stops,changed};
@@ -184,7 +186,7 @@ function checkEntry(ts, program, key, direct) {
 
 function emit(ts, project, file, dir, direct, replay) {
   const {program,products} = project;
-  if (direct.length) checkEntry(ts,program,direct[0].key,true);
+  for (const key of new Set(direct.map(c=>c.key))) checkEntry(ts,program,key,true);
   for (const key of new Set(replay.flatMap(c => [c.key,...c.constructors]))) {
     if (key.startsWith("lib:")) {
       check(/^lib:[A-Za-z]\w*$/.test(key) && !Object.hasOwn(Object.prototype,key.slice(4)),
@@ -227,9 +229,24 @@ function inventory(root, prefix = "") {
   return files;
 }
 
-function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,work,exe,boundary,regression,witness=false}) {
+function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,work,exe,boundary,regression,witness=false,related=[]}) {
   const key = file + ":" + symbol;
   const {rows,all,direct,replay,declared,baseline,controls,stops,changed} = plan(cases,changes,key,regression,witness);
+  for (const target of [...(witness ? [key] : []),...related]) {
+    const [pathName,member]=target.split(":");
+    const sf=before.program.getSourceFile("/project/" + pathName);
+    if (!sf) continue;
+    const checker=before.program.getTypeChecker(), mod=checker.getSymbolAtLocation(sf);
+    const named=mod && checker.getExportsOfModule(mod).find(s=>s.name===member.split(".")[0]);
+    if (named && (named.flags & (ts.SymbolFlags.Function | ts.SymbolFlags.NamespaceModule |
+        ts.SymbolFlags.ValueModule) || ts.isArrowFunction(named.valueDeclaration?.initializer ?? sf) ||
+        ts.isFunctionExpression(named.valueDeclaration?.initializer ?? sf))) {
+      const calls=rows.filter(c=>c.key===target && !stops.some(x=>x.id===c.id));
+      check(calls.some(c=>declared.has(c.id)) && calls.some(c=>!declared.has(c.id)),
+        "direct export requires changed and unchanged evidence at " + target);
+      direct.push(...calls.filter(c=>!c.tape.length));
+    }
+  }
   const launcher = path.join(path.dirname(exe),"noema-sandbox-demo.exe");
   check(hash(fs.readFileSync(process.execPath)) === pin, "Node executable differs from pin");
   const directSrc = fs.readFileSync(path.join(__dirname,"native-direct.mjs"));
@@ -244,11 +261,13 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
     const run = (args,writable) => sandboxRun(launcher,dir,args,writable);
     const native = results(all,runNative(side,inputs),side + " native",true);
     const observed = new Map();
-    if (direct.length) {
-      const calls = write(dir,"direct.json",JSON.stringify({entry:path.join(dist,entry),name:symbol,
-        files:[...mapping.values()].map(f => path.join(dist,f)),calls:direct.map(({id,args}) => ({id,args}))}));
-      const plain = results(direct,run([write(dir,"direct.mjs",directSrc),calls]),side + " direct");
-      direct.forEach((c,i) => observed.set(c.id,plain[i]));
+    const driverPath = direct.length && write(dir,"direct.mjs",directSrc);
+    for (const [index,target] of [...new Set(direct.map(c=>c.key))].entries()) {
+      const [source,name]=target.split(":"), group=direct.filter(c=>c.key===target);
+      const calls = write(dir,"direct-"+index+".json",JSON.stringify({entry:path.join(dist,mapping.get(source)),name,
+        files:[...mapping.values()].map(f => path.join(dist,f)),calls:group.map(({id,args}) => ({id,args}))}));
+      const plain = results(group,run([driverPath,calls]),side + " direct");
+      group.forEach((c,i) => observed.set(c.id,plain[i]));
     }
     let instrumented;
     if (replay.length) {
@@ -292,7 +311,8 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
       (pair ? "incorrect declared change " : "undeclared change ") + id);
   });
   return {mode:witness ? "witness" : "direct",cases:rows.length,changed:[...declared.keys()],
-    witnesses:witness ? changed.map(({id,key}) => ({id,key})) : [],direct:direct.length,controls:controls.length,
+    witnesses:witness ? changed.map(({id,key}) => ({id,key})) : [],direct:direct.length,
+    directEntries:[...new Set(direct.map(c=>c.key))],controls:controls.length,
     hostReplay:all.filter((c,i) => !negative.has(c.id) && a.native[i].includes("\t")).length,
     boundaryStops:[...negative],supplemental:all.length-rows.length,
     node:pin,directDriver:hash(directSrc),regressionDriver:hash(driverSrc),sandbox:hash(fs.readFileSync(launcher)),

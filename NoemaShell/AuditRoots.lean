@@ -155,6 +155,7 @@ import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.ProjectQuery
 import TypeScriptPlugin.ProjectSource
 import TypeScriptPlugin.NativeEdit
+import TypeScriptPlugin.NativeDelta
 import TypeScriptPlugin.JsLibStd
 import TypeScriptPlugin.JsRegexAgree
 import TypeScriptPlugin.JsHeap
