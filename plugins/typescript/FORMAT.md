@@ -1,5 +1,114 @@
 # TypeScript and JavaScript plugin: formats and the agreement oracle
 
+## Checked project ingestion and store edits
+
+Build `noemats` and `noemaquery`. Put the built executables on `PATH` and set
+`TSLIB` to the pinned compiler's `lib` directory. Run these commands from the
+repository root with a fresh destination for each checkout.
+
+```sh
+noema-ts project ingest --root corpus/web --repo web --db web.db
+noema-query --db web.db callers allSlots
+noema-query --db web.db references slotGrid
+noema-query --db web.db types SlotCell
+noema-ts project write --out web-original --repo web --db web.db
+noema-ts project set-constant --file src/fees/flags.ts --symbol FeeFlag.Weekend --value 8 --repo web --db web.db
+noema-ts project verify --repo web --db web.db
+noema-ts project write --out web-edited --repo web --db web.db
+```
+
+Ingestion takes the program selected by `tsconfig.json`, its declarations and the
+configuration files read by the compiler. Each stored source tree records compiler
+node kinds, children in source order, decoded terminals and anchored lexical facts.
+The native writer must reproduce every input before the source trees and cross-file
+query graph are committed together. A dynamic call with an unknown runtime target
+has an explicit unknown entry. A resolved TypeScript signature is independently
+available through the `signature` relation in Datalog.
+At each call or construction, `signature-count` gives the number of public
+signatures on the callee type and `signature-return-type` gives the selected
+signature's return type. A variable whose type names a class, interface or
+type alias links to that declaration via `type-declaration`.
+
+Follow `export-binding` from a module to its public name, then `binding-target`
+to the original declaration. The binding carries its `binding-name` and each
+applicable `export-space` (value, type, namespace). Import bindings record the
+written module specifier, default/named/namespace form and explicit type-only
+mode in `import-module`, `import-form` and `import-usage`.
+
+Pass `--repo NAME` to `noema-query file-census`, `literals` or `datalog`
+when selecting the project's token stream. The file census marks each
+registered file as `plugin-source`. Literal searches and Datalog's `body`
+hashes use the compiler's declaration spans and the native writer's tokens.
+
+For a type alias or interface, `checker-property` enumerates named properties,
+including properties of instantiated mapped types. `checker-symbol-property`
+identifies a unique-symbol key by its declaration, with an explicit unknown
+if the checker supplies no declaration. `checker-property-count` counts both
+kinds of property. `index-key-type` records open index signatures.
+When observation cannot call a definition because its translation was refused,
+the result includes the lowering rule's refusal name and source location.
+
+For a blind query trial, the author freezes the test project, questions and
+SHA-256 of an independently computed answer key before distributing a store.
+Give each analyst only the public questions, query CLI, their own copy of the
+store and the observed results for the specified runtime cases. Record each
+submission digest before opening the key. Keep fixture authors and analysts
+in separate sessions. A published fixture is available for regression testing.
+Use fresh source and questions for each held-out measurement.
+
+The `duel` and `holdout` fixtures in `plugins/typescript/adversarial/query`
+include compiler and Node oracles. From that directory, run
+`node duel/oracle.cjs "$TSLIB"` or `node holdout/oracle.cjs "$TSLIB"`.
+To score two submissions, run
+`python head_to_head.py duel --key-sha256 KEY --submission FIRST FIRST_SHA --submission SECOND SECOND_SHA`.
+Each exact typed answer scores one, each wrong answer deducts two, and an
+explicit unknown or refusal scores zero. The output reports both item-level
+results and the questions where only one analyst answered correctly.
+
+`set-constant` accepts a scalar JSON value for an explicit const or enum member
+initializer. `rename --file PATH --at LINE:COLUMN --name NAME` selects an identifier
+by its one-based UTF-16 position. The compiler identifies the binding and its
+references. Noema changes their stored terminals, rechecks the reconstructed
+project, and compares each identifier's declaration bindings before committing the
+replacement graph. Edits that require inserting an alias or expanding shorthand
+produce a diagnostic.
+
+`replace-expression --file PATH --at LINE:COLUMN --old EXACT --expression NEW`
+selects a complete expression by its first character (one-based UTF-16 column)
+and exact source spelling. For example, a caller can replace `fee(total)` with
+`discountedFee(total)` or replace the condition of an `if` statement. The
+compiler must accept the edited project with the same files. Its concrete tree
+must preserve the position of the expression and every surrounding syntax node
+and token. Parenthesize a replacement when needed to preserve the surrounding
+operator grouping. The native writer checks every reconstructed file before
+committing the edited source and query graph together.
+
+All three edits accept `--base REV` to require a particular store revision.
+The `verify` command regenerates the compiler model and checks the stored sources
+and query graph. The `census` command verifies and reconstructs the stored project
+and prints the native JavaScript lowering census, including named refusals.
+The `observe --cases FILE` command accepts
+the ordinary agreement case format below, reconstructs the stored project,
+and runs its lowered functions on Noema's reference machine. It returns one
+JSON record per case without requiring expected answers. The corpus comparison
+in `scripts/check-typescript-project.py` also executes the selected emitted
+function on Node before and after the edit.
+
+The blind query fixtures live in `adversarial/query/`. Give the answering
+agent the public questions, answer schema and a database built with
+`noema-ts project ingest` on that round's `project/`. The author keeps the
+source and expected answers separate until the submission has a SHA-256
+digest. From `adversarial/query/`, the following commands independently
+check the answer key against the pinned compiler and Node, then grade a
+sealed submission.
+
+```sh
+node r1/oracle.cjs "$TSLIB" --check
+node compiler-oracle.cjs r2 "$TSLIB" --check
+node compiler-oracle.cjs r3 "$TSLIB" --check
+python score.py r2 answers.json --sha256 "$SUBMISSION_SHA256"
+```
+
 ## Oracle environment (WG-6576)
 
 Node 24.15.0 runs the agreement (`plugins/typescript/agreement/driver.mjs`) under the sandbox launcher
@@ -292,6 +401,15 @@ a destructuring `var` is refused the same way.
 
 A captured, assigned `for (let ...)` binding is a cell: before each increment its value is copied into a fresh cell
 (CreatePerIterationEnvironment), so closures keep their iteration's binding.
+
+A local `const callback = (...) => ...` whose arrow refers to `callback` captures its own
+cell. When the declaration executes, the arrow captures the cell and its other bindings.
+The cell then receives that same function object before execution reaches the next statement.
+Fixture `recursive-callback` compares recursion, function identity, and an intervening
+mutation with Node. Its census also covers early reads and attempted writes. `early` wraps the arrow in an
+eager call that reads the binding during initialization. `earlyTypeof` reads the binding
+before the declaration. `overwrite` attempts to assign
+to the const. The rule conservatively refuses a self binding used in a write target.
 
 `++x`, `x--` and the rest of the increments on a local binding are sequenced as effects (`incEff`): the old `ToNumber`
 is the value of a postfix expression, the new number that of a prefix one.
@@ -968,12 +1086,13 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
 * **A class that implements a host interface** (`class R extends Body implements Response`): only the `extends` clause
   makes a base class, so an `implements` clause, which names a type and is erased, no longer makes the class a host
   subclass (`js.refused.host-subclass` stays for an `extends` of a host class). Fixture `implements-host`.
-* **A shorthand property of a module binding** (`{ logger }` where `logger` is an import or a module constant,
-  `JsTree.resolveShorthands`): the checker's symbol of the identifier is the property's own, so the value is resolved by
-  lexical scope where that is certain: the file declares the name exactly once (property and member names do not count)
-  and at module level, so every reference to the name in the file is that binding. A name the file declares more than
-  once, or only in a nested scope, is found among the locals by name as before, or refused
-  (`js.refused.shorthand-property-assignment`). Fixture `shorthand-module`.
+* **Shorthand properties and assignment targets.** In `{ logger }`, the exported identifier names
+  the property. Its `ShorthandPropertyAssignment` parent records the compiler's lexical value symbol.
+  Closures capture that binding and object construction reads it at evaluation time. For a
+  destructuring write, the translator also checks that the receiver of the assignment is a mutable
+  local or parameter. Older exports can establish a unique module binding for a read. Ambiguous
+  reads produce `js.refused.shorthand-property-assignment`. Fixture `shorthand-module` checks
+  imports, shadowed names, capture after a write, and a destructuring assignment observed by a closure.
 * **Dangling definitions, by root** (telemetry): the span `js.settle.dangling-roots` of a `js-census --telemetry` run names
   the definitions missing from the program that take rows down, with the number of rows each takes down
   (`danglingRoots`). `js.refused.dangling-definition` is never a cause of its own: it propagates the refusal of the

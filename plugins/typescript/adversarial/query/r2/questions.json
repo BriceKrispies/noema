@@ -1,0 +1,266 @@
+[
+  {
+    "id": "r2-01",
+    "family": "public declarations",
+    "question": "Which runtime names does src/index.ts export? Sort them lexically and omit types.",
+    "query": {
+      "op": "valueExports",
+      "file": "src/index.ts"
+    }
+  },
+  {
+    "id": "r2-02",
+    "family": "module bindings",
+    "question": "How is the local name Domain imported in kiosk.ts? Return its form (named, namespace or default), usage (type or value) and written module specifier.",
+    "query": {
+      "op": "importRole",
+      "file": "src/kiosk.ts",
+      "name": "Domain"
+    }
+  },
+  {
+    "id": "r2-03",
+    "family": "checker types",
+    "question": "What property names remain in Gauge after mapping Reading? Return the names in lexical order.",
+    "query": {
+      "op": "typeProperties",
+      "file": "src/summary.ts",
+      "alias": "Gauge"
+    }
+  },
+  {
+    "id": "r2-04",
+    "family": "checker types",
+    "question": "Which raw string literals, sorted lexically without quotes, survive the conditional type for CountWord?",
+    "query": {
+      "op": "typeLiterals",
+      "file": "src/summary.ts",
+      "alias": "CountWord"
+    }
+  },
+  {
+    "id": "r2-05",
+    "family": "overload resolution",
+    "question": "What declared overload does the checker select for the count branch's call to stamp? Return its parameter type list and result type as printed by TypeScript.",
+    "query": {
+      "op": "overload",
+      "file": "src/summary.ts",
+      "anchor": "kit.stamp(packet.units)"
+    }
+  },
+  {
+    "id": "r2-06",
+    "family": "overload resolution",
+    "question": "Which overload is selected in the other branch of printPacket? Use the same parameter type list and result type representation.",
+    "query": {
+      "op": "overload",
+      "file": "src/summary.ts",
+      "anchor": "kit.stamp(packet.text)"
+    }
+  },
+  {
+    "id": "r2-07",
+    "family": "callable values",
+    "question": "What callable type does scale acquire when total closes over factor? Return its parameter type list and its result type.",
+    "query": {
+      "op": "callable",
+      "file": "src/summary.ts",
+      "anchor": "const scale = kit.scaleBy(factor);",
+      "token": "scale"
+    }
+  },
+  {
+    "id": "r2-08",
+    "family": "generic inference",
+    "question": "What parameter types does the checker infer, in order, for the callback passed to collect by total? Return the type names.",
+    "query": {
+      "op": "callbackParameters",
+      "file": "src/summary.ts",
+      "anchor": "(sum, packet) =>"
+    }
+  },
+  {
+    "id": "r2-09",
+    "family": "checker types",
+    "question": "What raw string literals make up Calibration through the type-only namespace and readonly tuple? Sort them lexically.",
+    "query": {
+      "op": "typeLiterals",
+      "file": "src/kiosk.ts",
+      "alias": "Calibration"
+    }
+  },
+  {
+    "id": "r2-10",
+    "family": "observable values",
+    "question": "What does the public printPacket return for each invocation below? Keep the actual JavaScript result shapes.",
+    "query": {
+      "op": "runCases",
+      "file": "src/index.ts",
+      "export": "printPacket",
+      "cases": [
+        [
+          {
+            "kind": "count",
+            "units": 4
+          }
+        ],
+        [
+          {
+            "kind": "label",
+            "text": "  four "
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "r2-11",
+    "family": "observable values",
+    "question": "What does preview return for each batch and size selection? Preserve input order.",
+    "query": {
+      "op": "runCases",
+      "file": "src/index.ts",
+      "export": "preview",
+      "cases": [
+        [
+          [
+            {
+              "kind": "label",
+              "text": "skip"
+            },
+            {
+              "kind": "count",
+              "units": 2
+            },
+            {
+              "kind": "count",
+              "units": -1
+            }
+          ],
+          true
+        ],
+        [
+          [
+            {
+              "kind": "count",
+              "units": 4
+            }
+          ],
+          false
+        ],
+        [
+          [],
+          true
+        ]
+      ]
+    }
+  },
+  {
+    "id": "r2-12",
+    "family": "observable values",
+    "question": "What arrays does tags return for these invocations?",
+    "query": {
+      "op": "runCases",
+      "file": "src/index.ts",
+      "export": "tags",
+      "cases": [
+        [
+          [
+            " A ",
+            "  ",
+            "B"
+          ]
+        ],
+        [
+          []
+        ]
+      ]
+    }
+  },
+  {
+    "id": "r2-13",
+    "family": "module bindings",
+    "question": "Which enumerable runtime keys does the exported tools namespace actually expose? Sort the names lexically.",
+    "query": {
+      "op": "runtimeKeys",
+      "file": "src/index.ts",
+      "export": "tools"
+    }
+  },
+  {
+    "id": "r2-14",
+    "family": "module bindings",
+    "question": "Which original value declaration does the kiosk's evaluate call reach? Return its original file, name and declaration kind.",
+    "query": {
+      "op": "binding",
+      "file": "src/kiosk.ts",
+      "anchor": "return evaluate(batch, large ? 3 : 2);",
+      "token": "evaluate"
+    }
+  },
+  {
+    "id": "r2-15",
+    "family": "symbol resolution",
+    "question": "Which original declaration supplies combine in the subtotal return? Follow any aliases and return file, name and declaration kind.",
+    "query": {
+      "op": "binding",
+      "file": "src/review.ts",
+      "anchor": "return combine(points, 0, (acc, point) => acc + point);",
+      "token": "combine"
+    }
+  },
+  {
+    "id": "r2-16",
+    "family": "symbol resolution",
+    "question": "Which declaration supplies combine at its use in inspect? Return file, name and declaration kind.",
+    "query": {
+      "op": "binding",
+      "file": "src/review.ts",
+      "anchor": "return combine(base);",
+      "token": "combine"
+    }
+  },
+  {
+    "id": "r2-17",
+    "family": "observable values",
+    "question": "What object is exposed as the limits value from the review module? Return its JSON value.",
+    "query": {
+      "op": "exportValue",
+      "file": "src/review.ts",
+      "export": "limits"
+    }
+  },
+  {
+    "id": "r2-18",
+    "family": "observable values",
+    "question": "What does adjusted return for these batches? Use each callback with the state produced by the project.",
+    "query": {
+      "op": "runCases",
+      "file": "src/review.ts",
+      "cases": [
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            9,
+            10
+          ]
+        ],
+        [
+          []
+        ],
+        [
+          [
+            -3,
+            1
+          ]
+        ]
+      ],
+      "export": "adjusted"
+    }
+  }
+]
