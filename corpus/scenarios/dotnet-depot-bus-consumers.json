@@ -1,0 +1,35 @@
+{
+  "slug": "dotnet-depot-bus-consumers",
+  "title": "Bus publish and send sites, polymorphic consumers, URN override",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Contracts/DepotMessage.cs",
+    "dotnet-depot/Quarry.Depot.Contracts/RepairMessages.cs",
+    "dotnet-depot/Quarry.Depot.Contracts/PartsMessages.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/WorkOrderOpened.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Dispatch/DepotDispatcher.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/PartsConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Worker/App.config"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Delivery is by message type identity over base types and interfaces: a consumer of IDepotEvent receives five concrete records, a publish of an object-typed local is decided by its initialiser, a generic forwarder publishes whatever its callers pass, and one message's wire name is a URN attribute.",
+  "expected": [
+    "Consumers: RepairRequestedConsumer <- RepairRequested; RepairEscalatedConsumer <- RepairEscalated; DepotEventAuditConsumer <- IDepotEvent; PartsReorderedConsumer <- PartsReordered; ReorderPartsConsumer <- ReorderParts; ToolRetiredConsumer <- IToolRetired.",
+    "PublishRepairRequest.Handle publishes the object local message whose initialiser is a ternary: RepairEscalated when Urgent, else RepairRequested.",
+    "RepairRequestedConsumer.Consume publishes PartsReordered (only when the fault mentions a blade) and RepairCompleted; ReorderPartsConsumer.Consume publishes PartsReordered.",
+    "DepotDispatcher.Forward<T> publishes its argument; by fixed point over its call sites it publishes InventoryCounted and RepairCancelled.",
+    "DepotDispatcher.RunOnceAsync sends ReorderParts to queue:parts-reorder (the queue name is App.config Depot.ReorderQueue); ReorderPartsConsumer's endpoint is named from the same setting.",
+    "Polymorphic delivery: DepotEventAuditConsumer receives RepairRequested, RepairEscalated, RepairCompleted, RepairCancelled and PartsReordered, all DepotMessage subtypes implementing IDepotEvent.",
+    "RepairCompleted and RepairCancelled have no consumer of their own type: they are consumed only through IDepotEvent.",
+    "PartsReordered's message identity is urn quarry-depot:parts-reordered (MessageUrn with useDefaultPrefix false), not the default urn:message:Quarry.Depot.Contracts:PartsReordered.",
+    "Unconsumed message: InventoryCounted (published by the worker, no consumer of it or of any type it derives from).",
+    "Unpublished consumer: ToolRetiredConsumer (nothing publishes or sends IToolRetired or a type implementing it).",
+    "Consumer registration: AddConsumers(filter, assembly) scans the worker assembly except ReorderPartsConsumer, which AddConsumer<ReorderPartsConsumer> registers separately."
+  ]
+}

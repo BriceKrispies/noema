@@ -1,0 +1,33 @@
+{
+  "slug": "dotnet-depot-entry-reachability",
+  "title": "Entry points and what each reaches, across a bus hop",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/WorkOrdersController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/WorkOrderOpened.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/StockController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/HomeController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Dispatch/DepotDispatcher.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/PartsConsumers.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The effects of a request continue in another process: a route publishes a message that a worker consumer handles, which publishes another; reachability must follow DI, mediator and bus edges with a hop count to give each entry point its sink set.",
+  "expected": [
+    "Entry points: every route in dotnet-depot-web-routes and dotnet-depot-web-routes-legacy; the Web top-level program; Quarry.Depot.Worker.Program.Main (static Main, StartupObject); every bus consumer; CounterApplication.Application_Start.",
+    "POST work-orders: reads assets (FindAsync), writes work_orders (SaveChangesAsync), writes cached_quotes (QuoteCache.Put), publishes RepairRequested or RepairEscalated, logs at Debug, Information, Warning and Error.",
+    "Before the handler, POST work-orders runs the OpenWorkOrder pipeline (dotnet-depot-mediator-pipelines), including TransactionBehavior's transaction on the DepotContext.",
+    "Across one bus hop from POST work-orders: RepairRequestedConsumer (which sends ScheduleRepair through ConsumerTimingBehavior to ScheduleRepairHandler), RepairEscalatedConsumer and DepotEventAuditConsumer. Across two hops: PartsReorderedConsumer (via PartsReordered) and DepotEventAuditConsumer again (via RepairCompleted and PartsReordered).",
+    "GET admin/stock/sorted/{column}: dynamic SQL reading parts. POST admin/stock/reorder/{partNumber}: calls dbo.usp_reorder_parts. POST admin/stock/withdraw/{partNumber}: writes parts and parts_audit, reads work_orders.",
+    "GET Home/Shortages: reads parts (Dapper); continues into CsvReportFormatter.Render only through reflection.",
+    "Worker Main: publishes InventoryCounted and RepairCancelled, sends ReorderParts; one hop: ReorderPartsConsumer and DepotEventAuditConsumer; two hops: PartsReorderedConsumer.",
+    "ToolRetiredConsumer is an entry point with no producer; no route or Main reaches it."
+  ]
+}

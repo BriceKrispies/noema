@@ -1,0 +1,38 @@
+{
+  "slug": "dotnet-depot-symbols",
+  "title": "Records, generic constraints, operators, an indexer and attribute arguments",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Contracts/DepotMessage.cs",
+    "dotnet-depot/Quarry.Depot.Contracts/RepairMessages.cs",
+    "dotnet-depot/Quarry.Depot.Contracts/PartsMessages.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/Clock.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/LoggingBehavior.cs",
+    "dotnet-depot/Quarry.Depot.Data/Repositories.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/AssetsController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/ReorderPolicy.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Properties/AssemblyInfo.cs"
+  ],
+  "category": "codegen",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Positional records synthesize properties, equality members and operators that have no source text, and attribute arguments mix positional, named and enum-flag constants; a symbol table built from syntax alone misses the synthesized members and mis-reads the arguments.",
+  "expected": [
+    "DepotMessage is an abstract record implementing IDepotEvent; RepairRequested, RepairEscalated, RepairCompleted, RepairCancelled and PartsReordered derive from it, so each has base chain X -> DepotMessage -> object and all-interfaces including IDepotEvent and IEquatable<DepotMessage>.",
+    "ReorderParts and InventoryCounted are records with no base record; IToolRetired is an interface with two get-only properties.",
+    "Records get compiler-synthesized positional properties, Deconstruct, Equals, GetHashCode, ToString, op_Equality and op_Inequality.",
+    "OpenWorkOrder's positional parameters carry [property: Range(1, int.MaxValue)] (AssetId) and [property: Required] (Fault): the attributes land on the synthesized properties, not on the constructor parameters.",
+    "PartsReordered has attribute MassTransit.MessageUrnAttribute(\"quarry-depot:parts-reordered\", useDefaultPrefix: false).",
+    "Cents is a readonly struct implementing IComparable<Cents> with a user-defined op_Addition and an explicit conversion to long.",
+    "WorkerSettings has an indexer this[string] and init-only properties.",
+    "ReorderPolicy has an event Low of type Action<string,int> and a readonly field of type Func<int,int,bool>.",
+    "IRepository<T> and EfRepository<T> have the constraint T : class; LoggingBehavior<TRequest,TResponse> has TRequest : notnull.",
+    "RequireDepotKeyAttribute -> ActionFilterAttribute -> Attribute, sealed, with AttributeUsage(AttributeTargets.Class | AttributeTargets.Method) (enum flags value 68).",
+    "AssetsController.Get has HttpGet(\"{id:int}\", Name = \"GetAsset\"); AssetsController.Exists has AcceptVerbs(\"GET\", \"HEAD\", Route = \"{id:int}/exists\").",
+    "The legacy assembly carries assembly attributes AssemblyTitle, AssemblyProduct, AssemblyVersion(\"1.4.0.0\") and log4net.Config.XmlConfigurator(Watch = true)."
+  ]
+}
