@@ -1,0 +1,42 @@
+derived	api_path	file:server/src/routes.rs	/api/health	rule:common/api-paths.dl:6	server/src/routes.rs:32
+derived	api_path	file:server/src/routes.rs	/api/members/{id}	rule:common/api-paths.dl:6	server/src/routes.rs:36
+derived	api_path	file:server/src/routes.rs	/api/members/{id}/balance	rule:common/api-paths.dl:6	server/src/routes.rs:37
+derived	api_path	file:server/src/routes.rs	/api/quote	rule:common/api-paths.dl:6	server/src/routes.rs:41
+derived	api_path	file:server/src/routes.rs	/api/reservations	rule:common/api-paths.dl:6	server/src/routes.rs:38
+derived	api_path	file:server/src/routes.rs	/api/reservations	rule:common/api-paths.dl:6	server/src/routes.rs:39
+derived	api_path	file:server/src/routes.rs	/api/reservations/{id}/cancel	rule:common/api-paths.dl:6	server/src/routes.rs:40
+derived	api_path	file:server/src/routes.rs	/api/settings	rule:common/api-paths.dl:6	server/src/routes.rs:42
+derived	api_path	file:server/src/routes.rs	/api/tools	rule:common/api-paths.dl:6	server/src/routes.rs:33
+derived	api_path	file:server/src/routes.rs	/api/tools/{id}	rule:common/api-paths.dl:6	server/src/routes.rs:34
+derived	api_path	file:server/src/routes.rs	/api/tools/{id}/availability	rule:common/api-paths.dl:6	server/src/routes.rs:35
+derived	api_path	file:tests/acceptance/check_booking.py	/api/reservations	rule:common/api-paths.dl:6	tests/acceptance/check_booking.py:171
+derived	api_path	file:tests/acceptance/check_booking.py	/api/reservations	rule:common/api-paths.dl:6	tests/acceptance/check_booking.py:175
+derived	api_path	file:tests/acceptance/check_booking.py	/api/reservations?member=1	rule:common/api-paths.dl:6	tests/acceptance/check_booking.py:217
+derived	api_path	file:tests/acceptance/check_fees.py	/api/quote	rule:common/api-paths.dl:6	tests/acceptance/check_fees.py:38
+derived	api_path	file:tests/acceptance/check_web.py	/api/settings	rule:common/api-paths.dl:6	tests/acceptance/check_web.py:58
+derived	api_path	file:tests/acceptance/check_web.py	/api/settings	rule:common/api-paths.dl:6	tests/acceptance/check_web.py:73
+derived	api_path	file:tests/acceptance/check_web.py	/api/tools	rule:common/api-paths.dl:6	tests/acceptance/check_web.py:61
+derived	api_path	file:tests/acceptance/check_web.py	/api/tools	rule:common/api-paths.dl:6	tests/acceptance/check_web.py:79
+derived	api_path	file:tests/acceptance/support.py	/api/reservations	rule:common/api-paths.dl:6	tests/acceptance/support.py:147
+derived	api_path	file:tests/bench/run.py	/api/tools	rule:common/api-paths.dl:6	tests/bench/run.py:64
+derived	api_path	file:web/legacy/legacy.js	/api/settings	rule:common/api-paths.dl:6	web/legacy/legacy.js:47
+derived	api_path	file:web/src/api.ts	/api/health	rule:common/api-paths.dl:6	web/src/api.ts:90
+derived	api_path	file:web/src/api.ts	/api/reservations	rule:common/api-paths.dl:6	web/src/api.ts:95
+derived	api_path	file:web/src/api.ts	/api/settings	rule:common/api-paths.dl:6	web/src/api.ts:98
+derived	api_path	file:web/src/api.ts	/api/tools	rule:common/api-paths.dl:6	web/src/api.ts:91
+derived_unknown	api_path	file:tests/acceptance/check_booking.py	/api/members/	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_booking.py:23
+derived_unknown	api_path	file:tests/acceptance/check_booking.py	/api/quote?	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_booking.py:228
+derived_unknown	api_path	file:tests/acceptance/check_booking.py	/api/tools/3/availability?day=	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_booking.py:271
+derived_unknown	api_path	file:tests/acceptance/check_fees.py	/api/quote?class=	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_fees.py:14
+derived_unknown	api_path	file:tests/acceptance/check_reports.py	/api/reservations?member=	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_reports.py:12
+derived_unknown	api_path	file:tests/acceptance/check_web.py	/api/quote?class=	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_web.py:105
+derived_unknown	api_path	file:tests/acceptance/support.py	/api/reservations/	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/support.py:152
+derived_unknown	api_path	file:tests/bench/run.py	/api/quote?class=	api-paths.api_path	rule:common/api-paths.dl:9	tests/bench/run.py:177
+derived_unknown	api_path	file:tests/bench/run.py	/api/tools/1/availability?day=	api-paths.api_path	rule:common/api-paths.dl:9	tests/bench/run.py:64
+derived_unknown	api_path	file:web/src/api.ts	/api/members/	api-paths.api_path	rule:common/api-paths.dl:9	web/src/api.ts:93
+derived_unknown	api_path	file:web/src/api.ts	/api/members/	api-paths.api_path	rule:common/api-paths.dl:9	web/src/api.ts:99
+derived_unknown	api_path	file:web/src/api.ts	/api/quote?	api-paths.api_path	rule:common/api-paths.dl:9	web/src/api.ts:97
+derived_unknown	api_path	file:web/src/api.ts	/api/reservations/	api-paths.api_path	rule:common/api-paths.dl:9	web/src/api.ts:96
+derived_unknown	api_path	file:web/src/api.ts	/api/reservations?member=	api-paths.api_path	rule:common/api-paths.dl:9	web/src/api.ts:94
+derived_unknown	api_path	file:web/src/api.ts	/api/tools/	api-paths.api_path	rule:common/api-paths.dl:9	web/src/api.ts:101
+derived_unknown	api_path	file:web/src/api.ts	/api/tools/	api-paths.api_path	rule:common/api-paths.dl:9	web/src/api.ts:92

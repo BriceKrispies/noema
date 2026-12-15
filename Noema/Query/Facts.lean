@@ -8,7 +8,10 @@ A plugin's extractor reads its own front end's output and writes a **fact file**
 ```
 edge    <rel> <src> <dst>  <how>    <path> <site>
 unknown <rel> <src> <hint> <reason> <path> <site>
+row     <relation> <col1> ... <colN> <path> <site>
 ```
+
+A `row` line is a resolver row (`Noema.Query.Relations`, which reads them); `parseFile` reads the other two kinds.
 
 * `path` is the file's path in the ingested repository; `site` is `SL:SC-EL:EC` (lines and columns from 1) or `bLO-HI`
   (byte offsets into the file's bytes, `HI` excluded; columns are then counted in bytes).
@@ -49,6 +52,7 @@ def escape (s : String) : String :=
 /-- One line of a fact file; `none` for a blank line or a comment. -/
 def parseLine (line : String) : Except String (Option Raw) :=
   if line.trimAscii.isEmpty || line.startsWith "#" then .ok none
+  else if line.startsWith "row\t" then .ok none
   else
     match (line.splitOn "\t").map unescape with
     | [k, rel, src, x, y, path, site] =>
