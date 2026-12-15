@@ -2,7 +2,7 @@
 # Builds the Quarry query store from the front ends' outputs (WG-6596): layer 1 (scripts/quarry-layer1.sh), then each
 # dialect's constructs and links, then the facts of every link step, committed once with `noema-query commit-facts`.
 #   scripts/quarry-store.sh OUT
-# OUT holds the inputs: ts/web.tsx1 (plugins/typescript/scripts/export-web.sh), q1/quarry.db (layer 1), cs/export.nsem (the Roslyn export), mir/*.nmrx (the MIR exports of the
+# OUT holds the inputs: ts/web.tsx1 (plugins/typescript/scripts/export-web.sh), q1/quarry.db (layer 1), cs/export.nsem (the Roslyn export; cs/depot.nsem, the Depot's, optional), mir/*.nmrx (the MIR exports of the
 # Rust crates) and rs/rs.nsyb (the Rust bundle). The result is OUT/q/quarry.db. Every program runs under the sandbox
 # launcher (8 GB cap, wall limit).
 set -euo pipefail
@@ -29,6 +29,8 @@ run noema-sql-query l2 --db "$DB" --repo "$REPO" --file db/schema.sql --dump "$O
 echo "== facts"
 run noema-sql-query facts --db "$DB" --repo "$REPO" --file db/schema.sql --dump "$OUT/schema.dump" > "$OUT/facts/sql-ddl.tsv"
 run noema-csharp facts "$OUT/cs/export.nsem" --prefix dotnet > "$OUT/facts/csharp.tsv"
+# the Depot solution (corpus/dotnet-depot), when exported: its resolver rows and restore inventory feed the NM-26 rules
+if [ -f "$OUT/cs/depot.nsem" ]; then run noema-csharp facts "$OUT/cs/depot.nsem" --prefix dotnet-depot > "$OUT/facts/csharp-depot.tsv"; fi
 run noema-csharp route-facts --db "$DB" --repo "$REPO" > "$OUT/facts/csharp-routes.tsv"
 run noema-rust-graph facts --db "$DB" --repo "$REPO" > "$OUT/facts/rust.tsv"
 run noema-ts query-facts --db "$DB" --repo "$REPO" --export "$OUT/ts/web.tsx1" --prefix web/ > "$OUT/facts/ts.tsv"

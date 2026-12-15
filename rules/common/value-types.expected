@@ -20,6 +20,6 @@ derived	may_be	dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs#1065	tref:gl
 derived	may_be	dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs#815	tref:global::Quarry.Depot.Worker.Jobs.TimingFilter	rule:common/value-types.dl:65	dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs:77
 derived	may_be	dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs#829	tref:global::Quarry.Depot.Worker.Jobs.QuietHoursFilter	rule:common/value-types.dl:65	dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs:78
 derived	may_be	dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs#955	tref:global::Quarry.Depot.Worker.Jobs.RecountBin	rule:common/value-types.dl:65	dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs:87
-derived	may_be	dotnet-depot/Quarry.Depot.Worker/Program.cs#772	tref:global::Quarry.Depot.Worker.WorkerSettings	rule:common/value-types.dl:65	dotnet-depot/Quarry.Depot.Worker/Program.cs:62
+derived	may_be	dotnet-depot/Quarry.Depot.Worker/Program.cs#832	tref:global::Quarry.Depot.Worker.WorkerSettings	rule:common/value-types.dl:65	dotnet-depot/Quarry.Depot.Worker/Program.cs:66
 derived	may_be	dotnet-depot/Quarry.Depot.Worker/Scheduling/ScheduleRepair.cs#253	tref:global::Quarry.Depot.Worker.Scheduling.BayAssigned	rule:common/value-types.dl:65	dotnet-depot/Quarry.Depot.Worker/Scheduling/ScheduleRepair.cs:24
 derived	may_be	dotnet-depot/Quarry.Depot.Worker/WorkerModule.cs#162	tref:global::Quarry.Depot.Worker.Services.PartsSupplierClient	rule:common/value-types.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerModule.cs:16

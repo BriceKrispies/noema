@@ -79,7 +79,15 @@ def schema : List RelSpec := [
   ⟨"guard", [n "Site", k "Alt", n "Cond", k "Polarity"]⟩,
   ⟨"metric", [t "Sym", t "Name", k "N"]⟩,
   ⟨"resolves", [n "Ref", t "Decl"]⟩,
-  ⟨"manifest", [t "File", t "Key", t "Value"]⟩]
+  ⟨"manifest", [t "File", t "Key", t "Value"]⟩,
+  -- an ORM's mapping as the program's own built model gives it (NM-32); `Ctx` is the context type, `Nullable` 0 or 1
+  ⟨"orm_entity", [t "Ctx", t "ClrType", t "Table", t "Schema"]⟩,
+  ⟨"orm_column", [t "Ctx", t "ClrType", t "Property", t "Table", t "Column", k "Nullable"]⟩,
+  ⟨"orm_join", [t "Ctx", t "Table", t "EntityA", t "NavA", t "EntityB", t "NavB"]⟩,
+  ⟨"orm_join_column", [t "Ctx", t "Table", t "Entity", t "Column"]⟩,
+  ⟨"orm_inherits", [t "Ctx", t "ClrType", t "Base", t "Strategy"]⟩,
+  -- how a subject's rows were obtained, when not from the sources alone: the trust ledger's entry (`oracle-run`)
+  ⟨"evidence", [t "Subject", t "Class", t "Source"]⟩]
 
 def spec? (rel : String) : Option RelSpec := schema.find? (·.name == rel)
 

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The runtime model oracle (NM-32). net10.0: a library the exporter runs in its oracle mode (the model option), with the EF
+    Core adapter, which binds to the program's own ORM assemblies late. net48: NoemaModelOracle.Fx.exe, the host
+    that builds a .NET Framework program's model on the .NET Framework (EF6). The exporter's build builds both.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>NoemaModelOracle</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <OutputType>Library</OutputType>
+    <AssemblyName>NoemaModelOracle</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <OutputType>Exe</OutputType>
+    <AssemblyName>NoemaModelOracle.Fx</AssemblyName>
+    <StartupObject>NoemaModelOracle.FxMain</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Compile Remove="Fx/**" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Compile Remove="Oracle.cs;EfCore.cs" />
+    <!-- compile only: at run time the program's own copy loads, from its output folder -->
+    <PackageReference Include="EntityFramework" Version="6.4.4" ExcludeAssets="runtime;build" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+  </ItemGroup>
+
+</Project>

@@ -207,6 +207,11 @@ once and counted in its census as `row.<relation>`. `noema-csharp check` checks 
 `src`) as `row` lines of the fact file, for `noema-query commit-facts`; rows of SDK-generated and source-generated files
 are counted in a comment line, since those files are not in layer 1 (`--no-rows` leaves the rows out).
 
+`manifest` rows (NM-26) are the restore inventory: one per library of a project's `obj/project.assets.json`
+(`File` the project file, `Key` `restore.<type>:<name>` with type `package` or `project`, `Value` the version), keyed
+by the project file at `0 0`, after the project's `loaded` record and once per project file. `noema-csharp facts`
+writes them for the loaded project files and prefixes `File` like the row's path.
+
 Ids:
 
 * a repository symbol is `csharp.<object>:<documentation id>`, where the object is `type`, `method` (methods,
@@ -227,10 +232,9 @@ Ids:
 
 What each relation holds, where the design leaves it open:
 
-* `decl` Kind: `namespace type method ctor property field event indexer operator local_function parameter assembly`. A
-  namespace declaration `namespace A.B` declares `A` and `A.B`. A parameter is declared by its syntax, with its
-  `local:` id and its member as container. Every file declares `asm:<assembly>` (kind `assembly`, the file's root
-  node), the assembly it is compiled into. A primary constructor is declared by the parameter list, a
+* `decl` Kind: `namespace type method ctor property field event indexer operator local_function parameter`. A namespace
+  declaration `namespace A.B` declares `A` and `A.B`. A parameter is declared by its syntax, with its `local:` id and
+  its member as container. A primary constructor is declared by the parameter list, a
   record's positional property by its parameter. Name is the metadata name (`.ctor`, `op_Addition`, `this[]`).
   `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_param`, `type_param_constraint` and
   `implements_member` are written once per type, at its first declaration (by file, then position).
@@ -245,15 +249,20 @@ What each relation holds, where the design leaves it open:
   increment are both); `add`, `remove` (`+=`/`-=` of an event, at the assignment); `base` (`base.M()` and
   `: base(...)`); `delegate` (a delegate's `Invoke`). The caller is the member of the body (anonymous functions are
   their enclosing member's). A call the compiler did not bind (`dynamic`, an anonymous type's member) has no row.
-* `resolves(Ref, Decl)`: besides the call sites, every read or write of a local or parameter names its `local:` id.
+* `resolves(Node, Sym)` holds every `call` site and its target, and (NM-25) every method group: a method named
+  without a call (`Register(Handle)`, `new Func<int>(Count)`, `AppDomain.Resolve += OnResolve`) at the reference,
+  and (NM-35) every read or write of a local or parameter, naming its `local:` id.
+* `decl` of the synthesized entry point of top-level statements is written at the first global statement (NM-25),
+  with its `modifier`, `member_type` and `params` rows, so it is a declared method like `Main`.
 * `receiver` is the static type of the instance (an implicit `this` too); for an extension method written as a member
   call, of the receiver expression.
 * `arg(Site, I, Param, Node)`: I is the parameter's position, Param its name; an omitted optional argument has no row;
   each element of an expanded `params` argument is a row of the same I.
 * `value_type` and `const_value` are given for every argument, initialiser, assigned and returned value (implicit
   conversions removed: the type is the expression's own), and for the branches of a conditional, `??` and switch
-  expression value; `const_value` also for every literal and every `typeof`. A constant is its invariant text: a
-  string its text, `null`, `true`/`false`, a char itself, numbers and enum values as numbers; a `typeof` is its `tref:`.
+  expression value, and (NM-25) for every object creation at its own node; `const_value` also for every literal and
+  every `typeof`. A constant is its invariant text: a string its text, `null`, `true`/`false`, a char itself, numbers
+  and enum values as numbers; a `typeof` is its `tref:`.
 * `assign` Target: a member id, a `local:`, `elem:<indexer id>` or `elem:` (an array element); declarators with an
   initialiser and field and property initialisers are assignments (the site is the declarator).
 * `attribute` Value: as `const_value`; a `typeof` argument is its `tref:`, an empty array argument a row named `#k[]`.
@@ -267,3 +276,39 @@ What each relation holds, where the design leaves it open:
   site after an `if` or a loop is unguarded. Cond is the branch value's node; a `??` or `?.` condition is its operand,
   with polarity 1 meaning "is null". An unconditional site has no rows. Past 8 conditions or 6 alternatives the site
   has the row `unknown(guard, Caller, Site, guard.capped)` instead, written as an `unknown` fact.
+
+## Runtime model oracle (NM-32)
+
+Some mapping facts exist only once an ORM has built its model: a table named by convention, the join table of a
+many-to-many pair that the sources never name, the tables a type hierarchy spreads over. The oracle asks the program's
+own model for them. It runs the program's code, so it is opt-in per ingest (`run-export.py --model-oracle`) and runs
+in the sandbox as `tool.dotnet-model-oracle`: the exporter with `--model`, which loads and builds the entry as an export
+does (with `CopyLocalLockFileAssemblies=true`, so each project's output folder holds its dependencies) and then hands
+the built projects to `NoemaModelOracle` (`plugins/csharp/oracle`) instead of exporting. ORM knowledge lives only
+there, as adapters; the exporter and the Lean plugin name no ORM.
+
+* **.NET projects** load in a load context of their own (their deps.json). A context type is built by the program's
+  design-time factory if it has one, else by its options constructor with the relational provider found in the
+  project's output (a `Use...(builder, connectionString)` extension of an assembly built on the relational layer; two
+  providers are refused by name), else by its parameterless constructor. The connection string is never used. The
+  design-time model is read: each entity's table and schema, each property's column in that table and its
+  nullability, the base type and mapping strategy, and the join entity of each many-to-many pair.
+* **.NET Framework projects** run on the .NET Framework: `NoemaModelOracle.Fx.exe` (a net48 build of the oracle, a child
+  process) loads the project in an application domain whose base is its output folder and whose configuration is its
+  own `Web.config` or `App.config`. No context is constructed (its constructor creates a connection, which fails in
+  the AppContainer): a `DbModelBuilder` of the context's version registers its `DbSet` types and runs its own
+  `OnModelCreating`, and builds for the provider the configuration's connection strings name (one; two are
+  `orm.provider_ambiguous`) with a fixed manifest token (`orm.manifest_token_unknown` for an unlisted provider). The
+  model is written as EDMX and read from its mapping and storage parts. A store set that only an association maps is a
+  join table.
+
+The output (`nmodel 1`) is one line per row of `orm_entity`, `orm_column`, `orm_join`, `orm_join_column`,
+`orm_inherits` and `evidence` (`Noema/Query/Relations.lean`) or per refusal (`unknown REASON SUBJECT HINT`), sorted and
+distinct, fields escaped as in a fact file. Subjects are the exporter's symbol ids. Every context whose rows were given
+has an `evidence(Ctx, oracle-run, SOURCE)` row naming the adapter, the ORM's assembly version and the runtime: the
+trust ledger's entry for those rows (docs/SECURITY.md, "Trusted base"). Refusals: `orm.unbuilt`,
+`orm.runtime_unavailable`, `orm.context_unconstructible`, `orm.model_failed`, `orm.manifest_token_unknown`, `orm.provider_ambiguous`,
+`orm.not_table` (an entity mapped to a view, function or query). `noema-csharp model-check` decodes the file and checks
+that it re-encodes to the same bytes; `noema-csharp model-facts MODEL --export EXPORT --prefix DIR` writes its rows as
+`row` lines placed at the subject's declaration (`decl`), the type for `orm_entity`, `orm_column` and `orm_inherits`,
+else the context; a refusal becomes an `unknown` fact of relation `orm`.

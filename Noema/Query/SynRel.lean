@@ -1,5 +1,5 @@
 import Noema.Layer1.Plugin
-import Noema.Query.Datalog.Syntax
+import Noema.Query.Datalog.Eval
 import Std.Data.HashMap
 /-!
 # Syntax relations: layer-1 trees as rows (NM-22)
@@ -14,6 +14,7 @@ The base relations of `docs/design/extractors-as-rules.md` that come from layer 
 | `literal(Id, Value)` | the cooked value of a string literal with no holes (per grammar, `LiteralForm`) |
 | `region(Host, Lang, Child)` | a region node of a host tree, the claiming plugin, and the root of its embedded tree |
 | `encloses(Construct, Node)` | the innermost construct holding a node, or `file:<path>` when none does |
+| `@datapath(Id, Segs)` | the data path of a member or scalar of a data file (per grammar, `DataForm`), read by `data_key` (NM-26) |
 
 **Ids.** A node id is `<path>#<i>`, `i` the node's pre-order index among every node of the file, gaps included: for a
 file with no refs this is the NSYN item index. A `Ref` (an item cut out of the file) is walked in place, its leading
@@ -231,6 +232,7 @@ structure Want where
   region : Bool := false
   encloses : Bool := false
   template : Bool := false
+  datapath : Bool := false
   deriving Inhabited
 
 /-- The syntax rows of all trees, by relation. -/
@@ -242,6 +244,8 @@ structure Rows where
   region : Array (List Val) := #[]
   encloses : Array (List Val) := #[]
   template : Array (List Val) := #[]
+  /-- `@datapath(Node, Segments)`: a data-tree node's key path, `Datalog.encodeSegs` -/
+  datapath : Array (List Val) := #[]
   deriving Inhabited
 
 /-- A construct's span in its file, for `encloses`. -/
@@ -263,10 +267,56 @@ def innermost (cs : Array Span) (sl sc el ec : Nat) : Option String :=
       | some b => if le2 (b.sl, b.sc) (c.sl, c.sc) && le2 (c.el, c.ec) (b.el, b.ec) then some c else best
     else best) none).map (·.name)
 
-/-- Add the rows of one tree. `lf` is its grammar's literal form; `cs` the constructs of its host file and `host` the
-host path; `at_` the span that stands for the tree in its host (a region's embedded tree is held where its region is). -/
+/-- The key path of the members and scalars of a data tree (`DataForm`), root first: a member adds its key, an item of
+a sequence its position. `none` for every other node, for a member's key node and for what lies inside a key or a
+string literal. -/
+def dataPaths (lf : LiteralForm) (df : DataForm) (ns : Array SNode) : Array (Option (List String)) := Id.run do
+  let kids := childrenOf ns
+  let mut out : Array (Option (List String)) := Array.replicate ns.size none
+  -- the reversed path of each node walked, whether it is walked, and the items seen so far under each sequence node
+  let mut rev : Array (List String) := Array.replicate ns.size []
+  let mut walked : Array Bool := Array.replicate ns.size false
+  let mut isKey : Array Bool := Array.replicate ns.size false
+  let mut items : Array Nat := Array.replicate ns.size 0
+  for i in [0:ns.size] do
+    let n := ns.getD i default
+    if !n.isSyntax || isKey.getD i false then continue
+    let (base, skip) := match n.parent with
+      | some p => (rev.getD p [], lf.strings.contains (ns.getD p default).kind || !walked.getD p false)
+      | none => ([], false)
+    if skip then continue
+    walked := walked.modify i fun _ => true
+    let mut path := base
+    match n.parent with
+    | some p =>
+      match df.sequences.find? (·.1 == (ns.getD p default).kind) with
+      | some (_, skip) =>
+        if !skip.contains n.kind then
+          path := toString (items.getD p 0) :: path
+          items := items.modify p (· + 1)
+      | none => pure ()
+    | none => pure ()
+    let member := df.members.find? (·.1 == n.kind)
+    match member with
+    | some (_, keyAt, pre) =>
+      let k := keyAt.foldl (fun (c : Option Nat) j => c.bind fun c => (kids.getD c #[])[j]?) (some i)
+      let key := match k with
+        | some k => (literalOf lf ns k).getD (subtreeText lf ns k)
+        | none => "{}"
+      path := (pre ++ key) :: path
+      match k with
+      | some k => isKey := isKey.modify k fun _ => true
+      | none => pure ()
+    | none => pure ()
+    rev := rev.modify i fun _ => path
+    if member.isSome || df.scalars.contains n.kind then out := out.modify i fun _ => some path.reverse
+  return out
+
+/-- Add the rows of one tree. `lf` is its grammar's literal form and `df` its data form; `cs` the constructs of its
+host file and `host` the host path; `at_` the span that stands for the tree in its host (a region's embedded tree is
+held where its region is). -/
 def Rows.add (r : Rows) (w : Want) (lf : LiteralForm) (cs : Array Span) (host : String)
-    (at_ : Option (Nat × Nat × Nat × Nat)) (t : STree) : Rows := Id.run do
+    (at_ : Option (Nat × Nat × Nat × Nat)) (t : STree) (df : DataForm := {}) : Rows := Id.run do
   let s (x : String) : Val := .str x
   let mut r := r
   let ns := t.ns
@@ -298,6 +348,12 @@ def Rows.add (r : Rows) (w : Want) (lf : LiteralForm) (cs : Array Span) (host : 
       let ks := kids.getD i #[]
       for j in [0:ks.size] do
         r := { r with child := r.child.push [s (t.id i), .nat j, s (t.id (ks.getD j 0))] }
+  if w.datapath && (!df.members.isEmpty || !df.sequences.isEmpty) then
+    let ps := dataPaths lf df ns
+    for i in [0:ps.size] do
+      match ps.getD i none with
+      | some p => r := { r with datapath := r.datapath.push [s (t.id i), s (encodeSegs p)] }
+      | none => pure ()
   return r
 
 /-- The id of the host-file node that holds a node: itself, or the region an embedded tree's node lies in. -/

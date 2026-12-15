@@ -107,7 +107,7 @@ te
 echo "files: $(wc -l < "$OUT/files.txt") tracked under ${REL:-the root} of $REPO at $REV"
 
 tb kinds
-for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript yaml; do
+for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript xml yaml; do
   NOEMA_LAUNCHER_TELEMETRY="" bash "$S" nsyn --rw "$OUT/kinds" -- kinds --grammar $g | grep -P '^\d+\t' > "$OUT/kinds/$g.tsv"
 done
 te

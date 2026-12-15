@@ -8,7 +8,7 @@
   ]
  },
  {
-  "capability": "Shared registration and dispatch rules (rules/common/registry.dl): registrations by type argument, typeof pair, factory lambda, instance, chained service calls and assembly scans (filtered by t != typeof(X) or a constant name test), implied registrations of a configuration call, module callbacks; registries scoped to their assembly; order by call nesting, phase and type declaration; try-add multiplicity; dispatch by run-time key with exact or subtype matching, open generics closed under their constraints, fan-out one or all; registered, dispatches_to and hop (registry) rows; unmatched keys, never-dispatched registrations, filtered scans, unchecked constraints and unordered pairs as unknowns",
+  "capability": "Shared registration and dispatch rules (rules/common/registry.dl): registrations by type argument, typeof pair, factory lambda, instance, chained service calls and assembly scans (filtered by t != typeof(X) or a constant name test), implied registrations of a configuration call, module callbacks; registries scoped to their build unit (the folder of the nearest project file); order by call nesting, phase and type declaration; try-add multiplicity; dispatch by run-time key with exact or subtype matching, open generics closed under their constraints, fan-out one or all; registered, dispatches_to and hop (registry) rows; unmatched keys, never-dispatched registrations, filtered scans, unchecked constraints and unordered pairs as unknowns",
   "status": "implemented",
   "modules": [],
   "limitations": [
@@ -50,7 +50,7 @@
   ]
  },
  {
-  "capability": "C# exporter rows for the shared rules: decl of kind parameter and assembly, resolves for every local and parameter reference, const_value for every typeof",
+  "capability": "C# exporter rows for the shared rules: decl of kind parameter, resolves for every local and parameter reference, const_value for every typeof",
   "status": "implemented",
   "modules": [],
   "limitations": []

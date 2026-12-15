@@ -73,7 +73,7 @@ PROPS='[{"lit":"--property"}],[{"lit":"UseSharedCompilation=false"}],[{"lit":"--
 # the oracle's projects, relative to the exporter's project folder
 ORACLE="../../../../corpus/dotnet/Quarry.Abstractions/Quarry.Abstractions.csproj;../../../../corpus/dotnet/Quarry.Rules/Quarry.Rules.csproj;../../../../corpus/dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj;../../../../corpus/dotnet/Quarry.Service/Quarry.Service.csproj;../../fixture/Semantics/Semantics.csproj"
 # the files published beside the built exporter: its own, and the oracle's assemblies (paths below the output folder)
-PUBLISH_SRC="Dapper.dll Microsoft.Build.Locator.dll Microsoft.CodeAnalysis.CSharp.dll Microsoft.CodeAnalysis.dll Microsoft.Data.Sqlite.dll Newtonsoft.Json.dll NoemaCsExport.dll NoemaCsExport.runtimeconfig.json Quarry.Abstractions.dll Quarry.Rules.dll Quarry.SchemaGen.dll Quarry.Service.dll Semantics.dll SQLitePCLRaw.batteries_v2.dll SQLitePCLRaw.core.dll SQLitePCLRaw.provider.e_sqlite3.dll runtimes/win-x64/native/e_sqlite3.dll buildroot.txt"
+PUBLISH_SRC="Dapper.dll Microsoft.Build.Locator.dll Microsoft.CodeAnalysis.CSharp.dll Microsoft.CodeAnalysis.dll Microsoft.Data.Sqlite.dll Newtonsoft.Json.dll NoemaCsExport.dll NoemaCsExport.runtimeconfig.json Quarry.Abstractions.dll Quarry.Rules.dll Quarry.SchemaGen.dll Quarry.Service.dll Semantics.dll SQLitePCLRaw.batteries_v2.dll SQLitePCLRaw.core.dll SQLitePCLRaw.provider.e_sqlite3.dll NoemaModelOracle.dll NoemaModelOracle.Fx.exe NoemaModelOracle.Fx.exe.config runtimes/win-x64/native/e_sqlite3.dll buildroot.txt"
 PUBLISHED=""
 for f in $PUBLISH_SRC; do PUBLISHED="$PUBLISHED ${f##*/}"; done
 printf '%s\n' $PUBLISHED > out/csharp/published.txt
@@ -100,6 +100,12 @@ OUT=out/csharp/tools.jsonl
   AGREE_ARGS='[[{"in":null}],[{"lit":"--agree"}],[{"in":null}],[{"lit":"--agree-out"}],[{"out":null}]]'
   printf ',{"put":["tool.dotnet-quarry-agree",{"tool":{"name":"dotnet-quarry-agree","sha256":"%s","paths":[],"args":%s,"inputs":["out/exporter","plugins/csharp/agreement","corpus/db"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
     "$SHA" "$AGREE_ARGS" "$ENV" "$LIM" "$TREEJSON"
+  # 4. tool.dotnet-model-oracle (NM-32): the same program in its model mode. It builds the entry, loads what it built and
+  # asks each ORM context for its mapping, so the program's own code runs: an ingest opts in (run-export.py --model-oracle).
+  # A .NET Framework project's model is built by NoemaModelOracle.Fx.exe, a child process on the system's .NET Framework.
+  MODEL_ARGS="[[{\"in\":null}],[{\"lit\":\"--load\"}],[{\"in\":null}],[{\"lit\":\"--configuration\"}],[{\"lit\":\"Release\"}],$PROPS,[{\"lit\":\"--model\"}],[{\"lit\":\"--out\"}],[{\"out\":null}]]"
+  printf ',{"put":["tool.dotnet-model-oracle",{"tool":{"name":"dotnet-model-oracle","sha256":"%s","paths":[],"args":%s,"inputs":["corpus","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
+    "$SHA" "$MODEL_ARGS" "$ENV" "$LIM" "$TREEJSON"
   printf ']}}\n'
 } > "$OUT"
 echo "wrote $TREE and $OUT"

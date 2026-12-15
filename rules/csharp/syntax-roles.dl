@@ -13,6 +13,9 @@ value_passes_op("binary_expression", 1, "??", 2).
 value_returns("return_statement", 1).
 value_returns("arrow_expression_clause", 1).
 
+% registry.dl: a project file makes its folder one assembly
+unit_file(".csproj").
+
 % registry.dl: a call's receiver expression (`a.M()`: the invocation's callee is a member access whose first child is
 % the receiver), and the inequality a scan filter is written with (`t => t != typeof(X)`)
 receiver_of("invocation_expression", 0, "member_access_expression", 0).

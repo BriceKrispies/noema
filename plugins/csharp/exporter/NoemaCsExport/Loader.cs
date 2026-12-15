@@ -34,6 +34,12 @@ namespace NoemaCsExport
         public string Restore = "skipped";
         public string Build = "skipped";
         public string ObjDir;
+        /// <summary>What the build wrote, the assembly's name and the target framework's identifier.</summary>
+        public string TargetPath = "";
+        public string AssemblyName = "";
+        public string FrameworkId = "";
+        /// <summary>obj/project.assets.json as the project names it, "" when it restores none.</summary>
+        public string Assets = "";
         public List<string> CscArgs = new List<string>();
         public List<string> ProjectRefs = new List<string>();
         public List<LoadProblem> Problems = new List<LoadProblem>();
@@ -96,6 +102,23 @@ namespace NoemaCsExport
                 list.Add((Path.GetFullPath(Path.Combine(dir, rel.Replace('\\', Path.DirectorySeparatorChar))), true, null));
             }
             return list;
+        }
+
+        /// <summary>What a restore resolved for a project: each library of obj/project.assets.json as its type
+        /// (`package`, `project`) and `Name/Version`, in name order (NM-26).</summary>
+        internal static List<(string type, string lib)> AssetsLibraries(string assetsFile)
+        {
+            var libs = new List<(string, string)>();
+            if (string.IsNullOrEmpty(assetsFile) || !System.IO.File.Exists(assetsFile)) return libs;
+            using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(assetsFile));
+            if (!doc.RootElement.TryGetProperty("libraries", out var all)) return libs;
+            foreach (var l in all.EnumerateObject())
+            {
+                var type = l.Value.TryGetProperty("type", out var ty) ? ty.GetString() ?? "" : "";
+                libs.Add((type, l.Name));
+            }
+            libs.Sort((a, b) => string.CompareOrdinal(a.Item2, b.Item2));
+            return libs;
         }
 
         /// <summary>The packages' compile assemblies of a target in obj/project.assets.json: for a project whose
@@ -439,11 +462,15 @@ namespace NoemaCsExport
             };
             var bio = p.GetPropertyValue("BaseIntermediateOutputPath");
             lp.ObjDir = Path.GetFullPath(Path.Combine(dir, string.IsNullOrEmpty(bio) ? "obj" : bio));
+            lp.TargetPath = p.GetPropertyValue("TargetPath");
+            lp.AssemblyName = p.GetPropertyValue("AssemblyName");
+            lp.FrameworkId = p.GetPropertyValue("TargetFrameworkIdentifier");
             foreach (var r in p.GetItems("ProjectReference"))
                 lp.ProjectRefs.Add(Path.GetFullPath(Path.Combine(dir, r.EvaluatedInclude)));
 
             // restore: done, failed, or the assets it should have written are missing
             var assets = p.GetPropertyValue("ProjectAssetsFile");
+            lp.Assets = assets ?? "";
             var needsAssets = !string.IsNullOrEmpty(assets)
                 && (string.Equals(p.GetPropertyValue("UsingMicrosoftNETSdk"), "true", StringComparison.OrdinalIgnoreCase) || p.GetItems("PackageReference").Any());
             var restoreErrors = restoreLog.For(path);

@@ -12,12 +12,10 @@ From the Roslyn export (`nsem`) this writes what the query layer reads, with the
   comment id, as `CsharpExport.L2` declares.
 * **facts** (`Noema.Query.Facts`), each with the site of the operation in the export:
   * `calls`: an `Invocation`, an `ObjectCreation` or a `PropertyReference` whose target is a member of the export.
-    The model's resolution is the evidence (`roslyn-semantic-model`).  A call of an interface member is also an
-    unknown `calls` (the implementation is chosen at run time: `virtual-dispatch`); its implementations are the
-    `implements_member` rows, which rules match (NM-25), not guessed here.
-  * `consumes`: an extern method imported from a native library consumes the C ABI symbol `ffi:<entry point>`, the
-    entry point the import attribute names (else the method's name; evidence `csharp-pinvoke`).
-  * `row`: the resolver rows (NM-21, `CsharpExport.Rows`), with `--rows`.
+    The model's resolution is the evidence (`roslyn-semantic-model`).  Which implementations a call of an interface,
+    abstract or virtual member runs is `rules/common/dispatch.dl`'s (NM-25), over the `implements_member` rows.
+  * `row`: the resolver rows (NM-21, `CsharpExport.Rows`), with `--rows`. A native import's `consumes ffi:<entry point>`
+    is `rules/csharp/ffi.dl`'s, over its `attribute` rows (NM-25).
   * `unknown`: reflection, `dynamic` use and run-time compiled expressions, as the export's `effect` records name them,
     with their reason; and every operation the export refused (`analysis`), so a query over a construct that holds one says so.
 
@@ -42,9 +40,15 @@ def kindCtor : String → Nat
 def idPrefixOf (kind : String) : String :=
   if kind == "type" then "csharp.type:" else "csharp." ++ kind ++ ":"
 
-/-- The construct specs of an export; `prefix` is the project directory in the repository (`dotnet`). -/
+/-- The construct specs of an export; `prefix` is the project directory in the repository (`dotnet`). Only declarations
+in the repository's own files count, once per key: a partial type or method also declared in generated output (an
+import generator's half) is the source's declaration. -/
 def specs (recs : List Rec) (prefix_ : String) : List Spec :=
-  (constructs recs).map fun c =>
+  let src := Rows.srcFiles recs
+  let own := (constructs recs).filter (src.contains ·.file)
+  let uniq := (own.foldl (fun (seen, acc) c => if seen.contains c.key then (seen, acc) else (seen.insert c.key, acc.push c))
+    (({} : Std.HashSet String), (#[] : Array CsharpExport.L2.Construct))).2.toList
+  uniq.map fun c =>
     let (sl, sc, el, ec) := c.span
     let isType := c.kind == "type"
     { dialect := dialect.name, kind := c.kind, key := c.key, objId := idPrefixOf c.kind ++ c.key
@@ -65,30 +69,12 @@ def unknownLine (rel src hint reason path : String) (sl sc el ec : Nat) : String
 
 def nameOf (key : String) : String := dialect.name ++ ":" ++ key
 
-/-- The entry point a native import names: the third field of a `DllImport`/`LibraryImport` effect detail
-(`attribute|library|entry point`, the member's own name when the attribute gives none); an `extern` without an import
-attribute is bound by its own name. -/
-def ffiEntry (owner detail : String) : String :=
-  match detail.splitOn "|" with
-  | [_, _, entry] => if entry.isEmpty then (((owner.splitOn "(").headD owner).splitOn ".").getLast?.getD owner else entry
-  | _ => (((owner.splitOn "(").headD owner).splitOn ".").getLast?.getD owner
-
-#guard ffiEntry "M:A.Native.Version" "System.Runtime.InteropServices.DllImportAttribute|fees|fee_version" == "fee_version"
-#guard ffiEntry "M:A.Native.Quote(System.Int32)" "extern" == "Quote"
-
 /-- The facts of an export, one line each, in the export's order. Only sites in the repository's own files are written
 (`file` records of kind `src`): SDK-generated and source-generated files are not in layer 1. With `rows`, the resolver
 rows follow (`CsharpExport.Rows`). -/
 def facts (recs : List Rec) (prefix_ : String) (rows : Bool := true) : List String := Id.run do
   let members : Std.HashSet String := (constructs recs).foldl (fun s c => if c.kind != "type" then s.insert c.key else s) {}
-  let ifaceTypes : Std.HashSet String := recs.foldl (fun s r =>
-    if r.tag == "type" && r.toks.getD 1 "" == "Interface" then s.insert (unhex (r.toks.getD 0 "")) else s) {}
   let src := Rows.srcFiles recs
-  -- the owner type of a member: `M:A.B.C.m(..)` belongs to `T:A.B.C`
-  let ownerType (doc : String) : String :=
-    let body := (doc.drop 2).toString
-    let head := (body.splitOn "(").headD body
-    "T:" ++ (".".intercalate ((head.splitOn ".").dropLast))
   let mut out : Array String := #[]
   for r in recs do
     match r.tag with
@@ -101,10 +87,6 @@ def facts (recs : List Rec) (prefix_ : String) (rows : Bool := true) : List Stri
       let extra := unhex (r.toks.getD 11 "")
       if src.contains file && (kind == "Invocation" || kind == "ObjectCreation" || kind == "PropertyReference") && members.contains extra then
         out := out.push (edgeLine "calls" (nameOf owner) (nameOf extra) "roslyn-semantic-model" path sl sc el ec)
-        -- the implementations are the `implements_member` and `overrides` rows, matched by rules (NM-25)
-        if ifaceTypes.contains (ownerType extra) then
-          out := out.push (unknownLine "calls" (nameOf owner) ""
-            s!"virtual dispatch: {extra} is an interface member, its implementation is chosen at run time" path sl sc el ec)
     | "effect" =>
       let owner := unhex (r.toks.getD 0 "")
       let kind := r.toks.getD 1 ""
@@ -112,9 +94,8 @@ def facts (recs : List Rec) (prefix_ : String) (rows : Bool := true) : List Stri
       let file := unhex (r.toks.getD 3 "")
       let path := prefix_ ++ "/" ++ file
       let (sl, sc, el, ec) := spanAt r 4
-      if !src.contains file then pure ()
-      else if kind == "pinvoke" && (detail.contains '|' || detail == "extern") then
-        out := out.push (edgeLine "consumes" (nameOf owner) ("ffi:" ++ ffiEntry owner detail) "csharp-pinvoke" path sl sc el ec)
+      -- an import declaration (`attribute|library|entry point`, or `extern`) is rules/csharp/ffi.dl's
+      if !src.contains file || (kind == "pinvoke" && (detail.contains '|' || detail == "extern")) then pure ()
       else if kind == "pinvoke" then
         out := out.push (unknownLine "calls" (nameOf owner) "" s!"pinvoke: {detail}, the native boundary, the target is chosen at run time" path sl sc el ec)
       else if kind == "reflection" || kind == "expression-compile" then
