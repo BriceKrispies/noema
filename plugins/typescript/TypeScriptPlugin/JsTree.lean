@@ -88,13 +88,9 @@ def moduleDeclPathKinds : List String :=
    "NamespaceImport", "ImportDeclaration", "ImportEqualsDeclaration", "FunctionDeclaration", "ClassDeclaration",
    "EnumDeclaration"]
 
-/-- The identifier of a shorthand property `{ x }` given the symbol of the binding it reads (WG-6752). The checker's
-symbol of that identifier is the property's own; the value is the binding named `x` in scope (ECMA-262 13.2.5.4: the
-value of `IdentifierReference`). Without the checker's value symbol in the export, it is resolved by lexical scope where
-that is certain: when the file declares the name exactly once (a property or member name does not count) and that
-declaration is at module level (a variable, an import, a function, a class or an enum of the module), every reference to
-the name in the file is that binding. Otherwise the identifier keeps the property's symbol and the translation finds the
-value among the locals by name, as before. -/
+/-- The expression tree uses the checker's lexical symbol for a shorthand identifier. The raw export
+retains the property symbol on the name and records its value binding on the parent. Older exports
+can resolve a unique module binding. An unresolved or ambiguous name keeps its property symbol. -/
 def resolveShorthands (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array SymRec) : Array NodeRec := Id.run do
   let node? (id : Nat) : Option NodeRec := ns[id - 1]?
   let nameOf (sym : Nat) : String := match syms[sym - 1]? with | some r => unitsStr r.name | none => ""
@@ -125,13 +121,17 @@ def resolveShorthands (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Ar
         cur := x.parent
     return false
   let mut out := ns
-  for (_, nmId) in shorts do
-    match node? nmId with
-    | some nm =>
-      match (decl.getD (nm.file, nameOf nm.sym) #[]).toList with
-      | [(s, d)] => if atModule d then out := out.modify (nmId - 1) fun r => { r with sym := s }
-      | _ => pure ()
-    | none => pure ()
+  for (mId, nmId) in shorts do
+    match node? mId, node? nmId with
+    | some m, some nm =>
+      if m.sym != 0 then
+        if m.sym != nm.sym && (syms[m.sym - 1]?).map (·.name) == (syms[nm.sym - 1]?).map (·.name) then
+          out := out.modify (nmId - 1) fun r => { r with sym := m.sym }
+      else
+        match (decl.getD (nm.file, nameOf nm.sym) #[]).toList with
+        | [(s, d)] => if atModule d then out := out.modify (nmId - 1) fun r => { r with sym := s }
+        | _ => pure ()
+    | _, _ => pure ()
   return out
 
 def fnLikeKindsT : List String :=

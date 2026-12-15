@@ -1,2 +1,5 @@
 t01	src/short.ts:pack	num:4010000000000000
 t02	src/short.ts:nested
+t03	src/short.ts:shadowed	num:4010000000000000
+t04	src/short.ts:latest	num:4010000000000000
+t05	src/short.ts:assigned	num:4010000000000000
