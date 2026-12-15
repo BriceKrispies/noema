@@ -1,0 +1,31 @@
+% exports: unknown_attr_unreadable
+% languages: xml
+% task: NM-26
+% The shape of an XML document over the layer-1 tree of the pinned XML grammar, for the rule files that give elements
+% a meaning (rules/csharp/msbuild.dl, rules/common/setting.dl). Helpers only, but for the near miss below.
+
+% an element and its tag name
+xml_name(E, N) :- node(E, "element", _, _, _), child(E, 0, T), child(T, 1, Nm), text(Nm, N).
+
+% an element and the element whose content holds it
+xml_parent(E, P) :- node(E, "element", _, _, _), child(C, _, E), node(C, "content", _, _, _), child(P, 1, C),
+  node(P, "element", _, _, _).
+
+% the document element of a file
+xml_root(E, F) :- node(D, "document", F, _, _), child(D, _, E), node(E, "element", _, _, _).
+
+% an attribute of an element with a value: Name="Value"
+xml_attr(E, A, V) :- node(E, "element", _, _, _), child(E, 0, T), child(T, _, At), node(At, "Attribute", _, _, _),
+  child(At, 0, Nm), text(Nm, A), child(At, _, Val), node(Val, "AttValue", _, _, _), literal(Val, V).
+
+% the attribute node itself, for a site
+xml_attr_node(E, A, At) :- node(E, "element", _, _, _), child(E, 0, T), child(T, _, At),
+  node(At, "Attribute", _, _, _), child(At, 0, Nm), text(Nm, A).
+
+% the text of an element whose content is one run of characters: <TargetFramework>net10.0</TargetFramework>
+xml_text(E, V) :- node(E, "element", _, _, _), child(E, 1, C), node(C, "content", _, _, _), child(C, 0, T),
+  node(T, "CharData", _, _, _), text(T, V), !child(C, 1, _).
+
+% Near miss: an attribute whose value holds an entity or character reference, which has no literal.
+unknown_attr_unreadable(A, "", At) :- node(At, "Attribute", _, _, _), child(At, 0, Nm), text(Nm, A), child(At, _, Val),
+  node(Val, "AttValue", _, _, _), !literal(Val, _).

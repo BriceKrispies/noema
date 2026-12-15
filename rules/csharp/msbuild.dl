@@ -1,0 +1,61 @@
+% exports: project_sdk, project_property, package_ref, restored_package, project_ref, assembly_ref, solution_project,
+% exports: unknown_property_conditional, unknown_package_unversioned
+% languages: xml
+% task: NM-26
+% What MSBuild project and property files (.csproj, .vbproj, .fsproj, .props, .targets), packages.config and XML
+% solution files (.slnx) declare, read from their layer-1 trees as written: no evaluation, no import, no property
+% expansion (that is MSBuild's, run by the loader). Each row's file is the declaring file. A property or item under a
+% Condition is a near miss, since only evaluation knows whether it applies.
+
+msbuild_file(F) :- file(F), ends_with(F, "proj").
+msbuild_file(F) :- file(F), ends_with(F, ".props").
+msbuild_file(F) :- file(F), ends_with(F, ".targets").
+
+% the project element of a project file
+msbuild_project(F, P) :- msbuild_file(F), xml_root(P, F), xml_name(P, "Project").
+
+% <Project Sdk="Microsoft.NET.Sdk">
+project_sdk(Sdk, "", A) :- msbuild_project(_, P), xml_attr(P, "Sdk", Sdk), xml_attr_node(P, "Sdk", A).
+
+% a property: <PropertyGroup><Name>Value</Name></PropertyGroup>
+msb_property_elem(G, E, Name) :- msbuild_project(_, P), xml_parent(G, P), xml_name(G, "PropertyGroup"), xml_parent(E, G),
+  xml_name(E, Name).
+msb_conditional(E) :- node(E, "element", _, _, _), xml_attr(E, "Condition", _).
+project_property(Name, V, E) :- msb_property_elem(G, E, Name), xml_text(E, V), !msb_conditional(G), !msb_conditional(E).
+project_property(Name, "", E) :- msb_property_elem(G, E, Name), node(E, "element", _, _, _), child(E, 0, T),
+  node(T, "EmptyElemTag", _, _, _), !msb_conditional(G), !msb_conditional(E).
+unknown_property_conditional(Name, C, E) :- msb_property_elem(G, E, Name), msb_conditional(G), xml_attr(G, "Condition", C).
+unknown_property_conditional(Name, C, E) :- msb_property_elem(_, E, Name), xml_attr(E, "Condition", C).
+
+% an item of an ItemGroup, by its type
+msb_item(I, Type, Inc) :- msbuild_project(_, P), xml_parent(G, P), xml_name(G, "ItemGroup"), xml_parent(I, G),
+  xml_name(I, Type), xml_attr(I, "Include", Inc).
+
+% the version of an item: its attribute, or a child element
+msb_item_version(I, V) :- node(I, "element", _, _, _), xml_attr(I, "Version", V).
+msb_item_version(I, V) :- xml_parent(E, I), xml_name(E, "Version"), xml_text(E, V).
+
+% <PackageReference Include="Name" Version="1.2.3" />, and packages.config <package id="Name" version="1.2.3" />
+package_ref(Name, V, I) :- msb_item(I, "PackageReference", Name), msb_item_version(I, V).
+unknown_package_unversioned(Name, "", I) :- msb_item(I, "PackageReference", Name), !msb_item_version(I, _).
+package_ref(Name, V, I) :- file(F), ends_with(F, "packages.config"), xml_root(R, F), xml_name(R, "packages"),
+  xml_parent(I, R), xml_name(I, "package"), xml_attr(I, "id", Name), xml_attr(I, "version", V).
+
+% <ProjectReference Include="..\Other\Other.csproj" />, the path as written
+project_ref(Path, "", I) :- msb_item(I, "ProjectReference", Path).
+
+% <Reference Include="System.Web" />, with its HintPath when it has one
+assembly_ref(Name, H, I) :- msb_item(I, "Reference", Name), xml_parent(E, I), xml_name(E, "HintPath"), xml_text(E, H).
+assembly_ref(Name, "", I) :- msb_item(I, "Reference", Name), !msb_has_hint(I).
+msb_has_hint(I) :- xml_parent(E, I), xml_name(E, "HintPath").
+
+% <Solution><Folder Name="/src/"><Project Path="A/A.csproj" /></Folder></Solution>: the project and its folder
+solution_project(Path, Folder, E) :- file(F), ends_with(F, ".slnx"), xml_root(R, F), xml_name(R, "Solution"),
+  xml_parent(D, R), xml_name(D, "Folder"), xml_attr(D, "Name", Folder), xml_parent(E, D), xml_name(E, "Project"),
+  xml_attr(E, "Path", Path).
+solution_project(Path, "", E) :- file(F), ends_with(F, ".slnx"), xml_root(R, F), xml_name(R, "Solution"),
+  xml_parent(E, R), xml_name(E, "Project"), xml_attr(E, "Path", Path).
+
+% what a restore resolved for a project, direct and transitive: `manifest` rows the C# exporter writes from
+% obj/project.assets.json, at the project's root element
+restored_package(Name, V, P) :- manifest(F, K, V), strip_prefix(K, "restore.package:", Name), msbuild_project(F, P).

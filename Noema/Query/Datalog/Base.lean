@@ -55,6 +55,8 @@ structure Source where
   treesOf : String → Except String (List SynRel.STree) := fun _ => .ok []
   /-- a grammar's literal form -/
   literalForm : String → LiteralForm := fun _ => {}
+  /-- a grammar's data form (`data_key`) -/
+  dataForm : String → DataForm := fun _ => {}
   rowSets : List Relations.RowSet := []
   derived : List DFact := []
   /-- the stored `fired` counts of the last derivation -/
@@ -75,7 +77,8 @@ def namedPreds (rules : List Rule) : List String :=
     | .agg _ _ _ body => body.filterMap fun | .pos a => some a.pred | .neg a => some a.pred | .cmp .. => none
   let extra := (if atoms.contains "eval_string" then
       ["const_value", "literal", "@template", "child", "text", "resolves", "assign", "arg", "node"] else []) ++
-    (if atoms.contains "inside" then ["node"] else [])
+    (if atoms.contains "inside" then ["node"] else []) ++
+    (if atoms.contains "data_key" then ["@datapath"] else [])
   (atoms ++ extra).eraseDups
 
 /-- The kinds every `node` literal names, `none` when one leaves the kind open (or a built-in needs every node). -/
@@ -116,7 +119,7 @@ def syntaxRows (src : Source) (w : SynRel.Want) : SynRel.Rows × Std.HashMap Str
           -- an embedded tree is held where its region node is in the host
           let at_ := if t.file == path then none else
             (SynRel.spanOf ts (SynRel.topId t.file)).map fun n => (n.sl, n.sc, n.el, n.ec)
-          rows := rows.add w (src.literalForm t.grammar) (byFile.getD path #[]) path at_ t
+          rows := rows.add w (src.literalForm t.grammar) (byFile.getD path #[]) path at_ t (src.dataForm t.grammar)
   return (rows, gs, bad)
 
 /-- The base relations a program needs from a source, every other reserved relation empty; and the files whose trees
@@ -172,9 +175,9 @@ def baseFor (src : Source) (rules : List Rule) : List (String × Rel) × List St
   let w : SynRel.Want := {
     node := has "node" || fromResolver, kinds := (if has "node" then nodeKinds rules else some []),
     child := has "child", text := has "text", literal := has "literal", region := has "region",
-    encloses := has "encloses", template := has "@template" }
+    encloses := has "encloses", template := has "@template", datapath := has "@datapath" }
   let mut bad : List String := []
-  if syntaxNames.any has || has "@template" then
+  if syntaxNames.any has || has "@template" || has "@datapath" then
     let (rows, gs, b) := syntaxRows src (if fromResolver && !has "node" then { w with kinds := none } else w)
     bad := b
     -- a literal the resolver cooks (`LiteralForm.fromResolver`) is its `const_value`
@@ -194,7 +197,7 @@ def baseFor (src : Source) (rules : List Rule) : List (String × Rel) × List St
       (match w.kinds with | some ks => rows.node.filter (fun t => match t[1]? with | some (Val.str k) => ks.contains k | _ => false)
                           | none => rows.node) else #[]
     out := out ++ [("node", nodes), ("child", rows.child), ("text", rows.text), ("literal", rows.literal ++ resolverLits),
-      ("region", rows.region), ("encloses", rows.encloses), ("@template", rows.template)]
+      ("region", rows.region), ("encloses", rows.encloses), ("@template", rows.template), ("@datapath", rows.datapath)]
   let named := out.map (·.1)
   return (out ++ (reservedNames.filter (!named.contains ·)).map (·, #[]), bad)
 

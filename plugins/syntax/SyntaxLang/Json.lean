@@ -12,6 +12,8 @@ open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
   { name := "json", languages := [("json", ["json", "jsonc"])], pin := "tree-sitter-json 0.24.8",
-    literals := { strings := ["string"], content := ["string_content"], escapes := ["escape_sequence"] } }
+    literals := { strings := ["string"], content := ["string_content"], escapes := ["escape_sequence"] },
+    data := { members := [("pair", [0], "")], sequences := [("array", ["[", ",", "]", "comment"])],
+              scalars := ["string", "number", "true", "false", "null"] } }
 
 end SyntaxLang.Json
