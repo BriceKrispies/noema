@@ -1,0 +1,10 @@
+[
+  {
+    "capability": "Reconcile TypeScript native edit census rows with recorded behavior and forward and reverse transaction receipts.",
+    "status": "implemented",
+    "modules": ["TypeScriptMain", "TypeScriptPlugin.NativeEdit"],
+    "limitations": [
+      "Counts primary targets with evidence from trusted checkout harnesses for this compiler manifest and executable. Unobserved inputs and alternative changes have no behavioral guarantee."
+    ]
+  }
+]
