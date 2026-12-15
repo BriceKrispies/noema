@@ -132,11 +132,17 @@ function facts(ts,program,files) {
       const signatures = checker.getSignaturesOfType(checker.getTypeAtLocation(expr),kind);
       add("signature-count",scope,String(signatures.length),n);
       if (selected) add("signature-return-type",scope,typeText(checker.getReturnTypeOfSignature(selected),n),n);
-      const target = subject(decl);
+      // A function symbol can point at its first overload. Only the declaration
+      // with a body is an implementation that a direct call can enter.
+      const implementation = decl && ts.isFunctionDeclaration(decl)
+        ? sym.declarations?.find(d => ts.isFunctionDeclaration(d) && d.body)
+        : decl;
+      const target = subject(implementation);
       let exact = !!decl && (ts.isFunctionDeclaration(decl) || ts.isClassDeclaration(decl));
       if (decl && ts.isVariableDeclaration(decl) && (decl.parent.flags & ts.NodeFlags.Const) && decl.initializer)
         exact = ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer);
-      add("calls",scope,exact ? target : undefined,n,exact ? "outside-project" : "dynamic-dispatch",expr.getText());
+      const reason = !exact ? "dynamic-dispatch" : implementation ? "outside-project" : "no-implementation";
+      add("calls",scope,exact ? target : undefined,n,reason,expr.getText());
       const signature = subject(sig);
       if (signature) add("signature",scope,signature,n);
     }

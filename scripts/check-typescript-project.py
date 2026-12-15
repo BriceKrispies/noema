@@ -245,6 +245,11 @@ def main():
         signatures = [line.split("\t") for line in sigs]
         if [(int(n), json.loads(t)) for n, t, _ in signatures] != [(expected["Q09"], t) for t in expected["Q07"]]:
             raise ValueError(("public overload counts and selected returns differ from checker", sigs))
+        targets = values('targets(Site,Decl) :- fact("calls",_,D,_,"counter.ts",Site), '
+                         'construct(D,"FunctionDeclaration","ledger.ts",Decl,_), contains(D,":seal"). '
+                         '? targets(Site,Decl) order by Site.')
+        if targets != ["28\t9", "29\t9"]:
+            raise ValueError(("overloaded calls must reach the implementation", targets))
         calls = [("Q05", "dialReading", 3), ("Q10", "finish", 4), ("west", "routeWest", -2), ("east", "routeEast", -2)]
         cases.write_text("".join(f"{i}\tcounter.ts:{f}\tnum:{struct.pack('>d', x).hex()}\n" for i, f, x in calls),
                          encoding="ascii")
