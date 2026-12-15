@@ -476,9 +476,14 @@ function wrapperSource(source) {
   return text;
 }
 
+// Native edits supply the compiler's exact source -> product mapping. Keep the
+// original layout convention only for legacy coverage runs without a map.
+const emitted = mode === "call" && process.argv[6] ? new Map(JSON.parse(readFileSync(process.argv[6], "utf8"))) : null;
 async function resolve(dist, key) {
   const colon = key.lastIndexOf(":");
-  const file = key.slice(0, colon).replace(/^src\//, "").replace(/\.ts$/, ".js");
+  const source = key.slice(0, colon);
+  const file = emitted ? emitted.get(source) : source.replace(/^src\//, "").replace(/\.ts$/, ".js");
+  if (!file) throw Error("missing compiler output: " + source);
   const path = key.slice(colon + 1).split(".");
   let target = await import(pathToFileURL(join(dist, file)).href + "?noemacase=" + caseTag);
   for (const p of path) target = target[p];
@@ -522,8 +527,15 @@ function instrumentTree(dir, map, hostMods, prefix = "") {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) instrumentTree(path, map, hostMods, prefix + entry.name + "/");
     else if (entry.name.endsWith(".js")) {
-      const text = readFileSync(path, "utf8").replace(/(\bfrom\s*|\bimport\s*)(["'])([^"'.\/][^"']*)\2/g, (whole, lead, q, spec) =>
-        hostMods.has(spec) ? lead + q + hostMods.get(spec) + q : spec in map ? lead + q + map[spec] + q : whole);
+      const text = readFileSync(path, "utf8").replace(/(\bfrom\s*|\bimport\s*)(["'])([^"'.\/][^"']*)\2/g, (whole, lead, q, spec) => {
+        if (hostMods.has(spec)) {
+          const stub = hostMods.get(spec);
+          const rel = prefix ? "../".repeat(prefix.split("/").length - 1) : "./";
+          return lead + q + (stub.startsWith("file:") ? stub : rel + stub) + q;
+        }
+        if (process.argv[7] === "--sealed") throw Error("unmodelled bare import: " + spec);
+        return spec in map ? lead + q + map[spec] + q : whole;
+      });
       // Let Node evaluate each import.meta.url read at the original expression.
       const loader = text.includes("import.meta") ?
         'globalThis[Symbol.for("noema.moduleURL")](import.meta, ' + JSON.stringify(prefix + entry.name) + ');\n' : "";
@@ -551,8 +563,9 @@ if (mode === "instrument") {
   const hostMods = new Map();
   [...hostModules.entries()].forEach(([spec, names], i) => {
     const file = join(dst, "__host__" + i + ".js");
-    writeFileSync(file, hostModuleText(spec, names));
-    hostMods.set(spec, pathToFileURL(file).href);
+    const sealed = process.argv[7] === "--sealed";
+    writeFileSync(file, hostModuleText(spec, names), sealed ? {flag:"wx"} : {});
+    hostMods.set(spec, sealed ? "__host__" + i + ".js" : pathToFileURL(file).href);
   });
   instrumentTree(dst, importMapOf(project), hostMods);
   process.stdout.write("instrumented " + dst + "\n");
@@ -613,11 +626,14 @@ if (mode === "instrument") {
       }
       const isNew = key.startsWith("new:");
       const target = key.startsWith("lib:") ? LIB[key.slice(4)] : await resolve(first, isNew ? key.slice(4) : key);
+      if (emitted && typeof target !== "function") throw Error("missing callable entry " + key);
+      const inputs = emitted ? argFields.map(parseArg) : null;
       inCall = true;
-      let r = isNew ? new target(...argFields.map(parseArg)) : target(...argFields.map(parseArg));
+      let r = isNew ? new target(...(inputs ?? argFields.map(parseArg))) : target(...(inputs ?? argFields.map(parseArg)));
       if (r instanceof Promise) r = turns ? await observeTurns(r) : await r;
       res = render(r);
     } catch (e) {
+      if (emitted && !inCall && !exhausted) throw e;
       res = renderThrow(e);
     }
     // jobs the case left running finish before its log is read
