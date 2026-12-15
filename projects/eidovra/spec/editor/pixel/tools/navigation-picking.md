@@ -54,7 +54,7 @@ This part defines neither; it consumes them and produces `StrokeSample` (`stroke
   change (`ui:viewport` owner UI; Part A consumes it through `_interfaces.md`). The Hand issues no `draw.*`,
   `layer.*` or `cel.*` command.
 - **Zoom** (key `Z`, S2). A left click zooms in one level and a right click zooms out one level, about the
-  pointer position. A drag defines a zoom rectangle, in canvas pixels, that the viewport fits by the rule of `frontend/viewport/state.md` §3.5.1: the largest level of `DISPLAY_ZOOM_STEPS` at which the rectangle fits the view, centred on the rectangle (the pixel editor's zoom-rectangle behaviour; ADR-1643 item 8). The levels are UI-owned. [checks: AC-PXL-021.7]
+  pointer position. A drag defines a zoom rectangle, in canvas pixels, that the viewport fits by the rule of `frontend/viewport/state.md` §3.5.1: the largest level of `DISPLAY_ZOOM_STEPS` at which the rectangle fits the view, centred on the rectangle (the zoom-rectangle behaviour of classic editing; ADR-1643 item 8). The levels are UI-owned. [checks: AC-PXL-021.7]
   The Zoom issues no document command.
 - **Requirement:** For every tool of §2 and §3, the document state before and after the tool's interaction is
   equal, except for the colour and tool state named in §2.
@@ -270,14 +270,14 @@ The full decision tables, for the press phase and the drag phase of every tool c
 
 **The corner-radius key (ADR-1183).** While `C` is held during the drag of Rectangle, FilledRectangle or RectangularMarquee, the corner radius follows the pointer: with `x_c` the canvas x of the pointer at the
 moment `C` went down, `r_c` the radius at that moment and `x` the canvas x of the pointer now, the live radius is `max(0, r_c + floor(x - x_c))` (one pixel of radius per canvas pixel of horizontal
-movement, Eidovra decision: the pixel editor pages name the key and not the rate). The shape follows the live radius in the preview. At the release the boundary sends `cmd:tool.set_settings` with the live radius
-in `corner_radius` (so the field shows it, as the pixel editor's field does), then the shape command with that radius in its settings snapshot. A cancelled drag restores the radius that the field held at the press.
+movement, Eidovra decision: the documentation names the key and not the rate). The shape follows the live radius in the preview. At the release the boundary sends `cmd:tool.set_settings` with the live radius
+in `corner_radius` (so the field shows it), then the shape command with that radius in its settings snapshot. A cancelled drag restores the radius that the field held at the press.
 `C` is a drag-phase modifier like Shift and Ctrl and not a binding row of `shortcuts/index.md` section 5. It has no meaning on any other tool, and the core never reads it. [checks: PC-C2-22, AC-PXL-837.4, AC-PXL-837.5, AC-PXL-837.3, AC-PXL-837.3]
 
 Constraint modifiers are read on every sample of a drag; the final payload's second point carries the constraint
 (`shapes.md` §1.2), so the constraint is part of the stroke's data and replay needs no key state. [checks: AC-PXL-033.1]
 
-The pixel editor Keyboard Shortcuts page documents the modifiers of this table (Straight Line from Last Point, Angle Snap from Last Point, Square Aspect, Draw From Center, Rotate Shape, Move Origin); their arithmetic is read from the pixel editor's source (`action-modifiers.md`). Curve `Shift+L` and Polygon
+The classic shortcut list documents the modifiers of this table (Straight Line from Last Point, Angle Snap from Last Point, Square Aspect, Draw From Center, Rotate Shape, Move Origin); their arithmetic is given in `action-modifiers.md`. Curve `Shift+L` and Polygon
 `Shift+D` are key shortcuts and not modifiers.
 
 ## 6. Default tool keys (REQ-PXL-034)
@@ -299,7 +299,7 @@ The pixel editor Keyboard Shortcuts page documents the modifiers of this table (
 | Zoom | `Z` | S2 |
 | Move | `V` (and `Ctrl` while held) | S2 |
 | Rectangular Marquee | `M` | S2 (fetched 2026-12-07; selection behaviour is part B) |
-| Elliptical Marquee | `Shift+M` | `data/gui.xml` of the pixel editor repository, read 2026-12-12 (ADR-1181) |
+| Elliptical Marquee | `Shift+M` | reference command table (no address kept), read 2026-12-12 (ADR-1181) |
 | Lasso | `Q` | `data/gui.xml`, same reading |
 | Polygonal Lasso | `Shift+Q` | `data/gui.xml`, same reading |
 | Magic Wand | `W` | `data/gui.xml`, same reading (S2 and S8 name no key) |
@@ -314,8 +314,8 @@ The pixel editor Keyboard Shortcuts page documents the modifiers of this table (
 | Brush | none | no default key: `B` is the Pencil's; the strip button and the Tools menu select it (ADR-1552) |
 | Select by Colour | none | no default key; the strip button and the Tools menu select it (ADR-1552) |
 
-Before WG-6836 this table said that S2 and S8 document no key for Lasso, Magic Wand, Spray, Paint Bucket, Gradient, Blur and Jumble. The pixel editor
-repository's `data/gui.xml` (read 2026-12-12) binds `Q`, `W`, `Shift+B`, `G`, `Shift+G` and `R` (Blur and Jumble) to them, and the rows above adopt those keys.
+Before WG-6836 this table said that S2 and S8 document no key for Lasso, Magic Wand, Spray, Paint Bucket, Gradient, Blur and Jumble. The reference
+menu data (read 2026-12-12) binds `Q`, `W`, `Shift+B`, `G`, `Shift+G` and `R` (Blur and Jumble) to them, and the rows above adopt those keys.
 
 Every `ToolId` variant of `stroke-model.md` §2 appears in this table, with a key or the explicit `none`. Its
 toolbar surface is the tool button of the UI (`frontend/`), which lists every variant. Shortcut bindings can be
@@ -1293,7 +1293,7 @@ statement := holds(array.sort(nav.table_tools()) == array.sort(tool.ids()))
 evidence := [static("the section 6 table against stroke-model.md section 2 ToolId variants"), static("the ToolId serial names against the section 6 table"), static("the section 6 table rows for keys or the explicit none"), static("frontend toolbar elements against the ToolId variants")].
 ```
 
-### REQ-PXL-837 — Tool registry rows of the added tools, the keys of the pixel editor's file, and the corner-radius key
+### REQ-PXL-837 — Tool registry rows of the added tools, the keys of the keymap file, and the corner-radius key
 
 - **Statement:** `ToolId` has the variants `EllipticalMarquee`, `PolygonalLasso` and `Text` at the declaration indices 24, 25 and 26 with the serial names `elliptical_marquee`, `polygonal_lasso` and `text`; the default keys of §6 for them and for the tools whose keys `data/gui.xml` names are bound; and `C` held during a drag of Rectangle, FilledRectangle or RectangularMarquee sets the corner radius by the rule of §5.3.
 - **Priority:** must

@@ -141,7 +141,7 @@ The matched value is read from the sample image of `settings.fill_sample` at the
   canvas rectangle, and `palette` the sprite palette when the mode is Indexed (`None` otherwise).
 
 The written values always come from the target layer (§1.4). The sample image only decides which cells match. The
-`VisibleComposite` sample is the reference to the visible layers of the pixel editor Paint Bucket (`classic-gaps/tool-options.md`
+`VisibleComposite` sample is the reference to the visible layers of the Paint Bucket (`classic-gaps/tool-options.md`
 §6.2), and `fill.visible_sample` defines it; a hidden layer does not take part in it. [checks: PC-C1-77, PC-C1-78, AC-PXL-014.9, AC-PXL-014.10]
 
 ### 1.3 Matching and region
@@ -456,7 +456,7 @@ interpolated as RGBA, and mapped back with `nearest_index` (RAS; ties to the low
 The interpolated colour is the `src` of `ink_apply` with `a8 = ink.effective_a8(255, ink_opacity)` (`ink-modes.md` §2.6), applied in row-major order over the
 cells of the canvas and the selection mask. Alpha results are canonical (RAS). [checks: PC-C1-94, PC-C1-95, AC-PXL-1100.2]
 
-**Dithering.** `gradient_dither` (`colour.md` §3) is the Gradient dithering choice of the pixel editor Context Bar: None,
+**Dithering.** `gradient_dither` (`colour.md` §3) is the Gradient dithering choice of the Context Bar: None,
 Bayer Matrix 2x2, 4x4 or 8x8. With `NoDither` (the default) the colour of each cell is the one above. With a Bayer choice
 the colour of each cell is `start_colour` or `end_colour` by the ordered threshold rule of `classic-gaps/tool-options.md` §7
 (ADR-1190), which replaces the earlier decision that no dithering is offered; the cell still goes through `ink_apply`
@@ -484,7 +484,7 @@ For a visit at pixel `p` with dynamics alpha `a8`:
 4. Blend with the destination: each channel `v' = rhe(dst.k · (255 − a8) + B.k · a8, 255)` including alpha,
    then canonicalise.
 
-Grayscale: the same rule with `v` as the colour channel. Indexed (ADR-1250, which replaces the earlier refusal; the pixel editor's Blur ink has an Indexed
+Grayscale: the same rule with `v` as the colour channel. Indexed (ADR-1250, which replaces the earlier refusal; the Blur ink has an Indexed
 form): each window cell `q` inside the canvas whose index is not the transparent index (the transparent index counts as a pixel only on a
 Background layer) and whose palette entry has alpha above 0 contributes its palette entry; with `m` such cells and sums `R, G, B, A` of the entry channels,
 the averaged value is `(rhe(R, m), rhe(G, m), rhe(B, m), rhe(A, n))` (`m = 0` leaves the pixel unchanged). It is blended with the palette
@@ -509,7 +509,7 @@ Let `n` be the visit counter over the whole stroke, in visit order, starting at 
 [checks: AC-PXL-017.2, AC-PXL-017.3, AC-PXL-017.4, AC-PXL-017.1]
 
 The counter `n` advances for every visit, jumbled or not, so the sequence is independent of the outcome.
-Jumble is deterministic for a payload (contracts.md §12). On an Indexed sprite the index of `S(p + offset)` is copied (the same rule on indices, ADR-1250; the pixel editor's Jumble has an Indexed form). [checks: AC-PXL-017.5]
+Jumble is deterministic for a payload (contracts.md §12). On an Indexed sprite the index of `S(p + offset)` is copied (the same rule on indices, ADR-1250; the Jumble ink has an Indexed form). [checks: AC-PXL-017.5]
 
 ## 6. Requirements
 
@@ -1171,7 +1171,7 @@ evidence := universal.
 ### TEST-PXL-1070 — Verification of Blur and Jumble on Indexed sprites
 
 - **Verifies:** AC-PXL-1070.1, AC-PXL-1070.2, AC-PXL-1070.3
-- **Method:** property tests against references written from the pixel editor's Indexed ink rules.
+- **Method:** property tests against references written from the Indexed ink rules.
 
 ### REQ-PXL-049 — One undo step per drawing operation
 

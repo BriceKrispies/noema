@@ -146,7 +146,7 @@ Columns: authoritative spec id(s); frontend behaviour id; MCP command or query; 
 | Large projects; large timelines | REQ-PERF-101, 102, 103 | REQ-UI-2210 | none | AC-PERF-101.1, AC-PERF-102.1 |
 | Efficient GPU use; bounded memory | REQ-PERF-106 | none | none | AC-PERF-106.1 |
 | Crash recovery; versioned persistence; backward-compatible evolution; export loss reporting | slice `scenes` (not mine); derived-content.md §9 states what is saved | | | REQ-ARCH-201 states the saved set |
-| pixel editor import and export compatibility preserved | REQ-UI-2203, REQ-PRD-153 | `pixel_edit` | none | AC-UI-2203.2 |
+| Import and export compatibility with the reference editor preserved | REQ-UI-2203, REQ-PRD-153 | `pixel_edit` | none | AC-UI-2203.2 |
 | Measurable performance, workload assumptions, budgets | performance/expanded-workloads.md §1 to §3 | none | none | AC-PERF-100.1 to AC-PERF-108.1 |
 
 ## 5. Brief-wide traceability seed (capability to authoritative spec)
