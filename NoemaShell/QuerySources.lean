@@ -1,4 +1,5 @@
 import Noema.Query.Engine
+import Noema.Query.Link
 import Noema.Layer1.SourceSeq
 
 /-! A compiler plugin can anchor a query construct in its own exact source
