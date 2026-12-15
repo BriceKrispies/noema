@@ -1,12 +1,13 @@
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
+import TypeScriptPlugin.NativeDelta
 import Noema.Lang.File
 import Noema.Lang.PrintObj
 import Noema.Lang.Store
 
-/-! Checked projection of one TypeScript function. The caller pairs result paths
-with the checker and writer paths, then independently translates the written
-project and compares the entire canonical program. -/
+/-! Checked projection of a TypeScript project. The caller pairs expression
+changes with concrete writer terminals, then independently translates the
+written project and compares the entire canonical program. -/
 namespace TypeScriptPlugin.NativeEdit
 open Noema JsTree JsLib JsTranslate JsCensus JsAgree
 
@@ -93,23 +94,72 @@ private def resultPaths (arity : Nat) : Nat → Expr → Expr → Except String 
     resultPaths arity n a b
   | _, _, _ => throw "writer.typescript.lower.unsupported: expected pure parameter binders"
 
+private def sourceDefs (t : Tree) (r : Run) : List (Construct × DefDecl) :=
+  let consts := moduleConsts t |>.filterMap fun (n,k) => do
+    let d ← r.consts.lookup (defId k)
+    return (⟨k,n⟩,d)
+  (r.rows.filterMap fun (c,d) => d.toOption.map (c,·)) ++ consts
+
+private def source (t : Tree) (c : Construct) (d : DefDecl) : J :=
+  Lean.Json.mkObj [("key",.str c.key),("file",.str (t.fileName c.node.file)),
+    ("start",Lean.toJson c.node.start),("end",Lean.toJson c.node.stop),("kind",.str c.node.kind),
+    ("paths",Lean.toJson ((resultPaths (paramCount t c.node) (paramCount t c.node) d.body d.body).toOption.getD [])),
+    ("leaves",Lean.toJson (NativeDelta.leaves d.body))]
+
 def view (t : Tree) (r : Run) (input : J) : Except String J := do
+  let s ← match checkedSnapshot t r with
+    | .ok s => pure s
+    | .error e => do
+      if (input.getObjValAs? Bool "probe").toOption == some true && e.contains "js.refused." then
+        return Lean.Json.mkObj [("refused",.str e)]
+      throw e
+  let defs := sourceDefs t r
+  if (input.getObjValAs? Bool "exportProgram").toOption == some true then
+    let text := Lang.printSnapshot s
+    let decoded ← (Lang.parseObjects text).mapError (·.render)
+    unless decoded.toList == s.entries do throw "native.export: object round trip failed"
+    return .str text
+  if (input.getObjValAs? Bool "census").toOption == some true then
+    let mut readable := 0
+    for (c,d) in defs do
+      let id := defId c.key
+      let (text,n,_) := Lang.printFile { snap := s } [(id,.defn d)]
+      let parsed ← (replacement s id text).mapError (fun e => s!"native.census {id}: {e}")
+      unless parsed == d do throw s!"native.census: changed definition {id}"
+      readable := readable + n
+    return Lean.Json.mkObj [("objects",Lean.toJson s.entries.length),
+      ("equations",Lean.toJson readable),
+      ("constructs",Lean.toJson r.rows.length),("definitions",Lean.toJson (defs.map fun (c,d) => source t c d))]
   let key ← input.getObjValAs? String "key"
   let id := defId key
-  let [(c,.ok old)] := r.rows.filter (fun x => x.1.key == key)
+  let [(c,old)] := defs.filter (fun x => x.1.key == key)
     | throw s!"native.target: missing or ambiguous {key}"
-  let s ← checkedSnapshot t r
   let arity := paramCount t c.node
   let d ← match input.getObjVal? "replacement" with
     | .ok txt => replacement s id (← txt.getStr?)
     | .error _ => pure old
   unless old.ty == d.ty && old.params == d.params && typeChecks (program (defsOf r)) d do
     throw s!"native.signature: type, effects or body rejected for {key}"
-  let paths ← resultPaths arity arity old.body d.body
-  let entries := s.entries.map fun (k,o) => (k, if k == id then SemObject.defn d else o)
+  let paths := (resultPaths arity arity old.body d.body).toOption
+  -- A lifted closure can also occur inline in its caller. Require explicit
+  -- equations for all copies, and use the same snapshot for execution.
+  let mut edits : Std.HashMap String DefDecl := ({} : Std.HashMap String DefDecl).insert id d
+  if let .ok linked := input.getObjVal? "related" then
+    for row in ← linked.getArr? do
+      let other ← row.getObjValAs? String "key"
+      let oid := defId other
+      let [(_,base)] := defs.filter (fun x => x.1.key == other)
+        | throw s!"native.target: missing or ambiguous {other}"
+      let change ← replacement s oid (← row.getObjValAs? String "definition")
+      if edits.contains oid || old == d || base == change then
+        throw s!"native.related: duplicate or unchanged definition {other}"
+      unless base.ty == change.ty && base.params == change.params && typeChecks (program (defsOf r)) change do
+        throw s!"native.signature: type, effects or body rejected for {other}"
+      edits := edits.insert oid change
+  let entries := s.entries.map fun (k,o) => (k, ((edits.get? k).map SemObject.defn).getD o)
   let snap := Snapshot.ofList entries
   if let .ok cases := input.getObjVal? "cases" then
-    let p := program ((defsOf r).map fun (k,o) => (k, if k == id then d else o))
+    let p := program ((defsOf r).map fun (k,o) => (k, (edits.get? k).getD o))
     let mut lines := #[]
     for line in caseLines (← cases.getStr?) do
       let some a := parseCase line | throw "invalid native observation"
@@ -118,10 +168,12 @@ def view (t : Tree) (r : Run) (input : J) : Except String J := do
     return .arr lines
   let (text,_,_) := Lang.printFile { snap := snap } [(id,.defn d)]
   let boundary := String.join ((JsHost.listing t (JsHost.Boundary.of t)).map (· ++ "\n"))
-  return Lean.Json.mkObj [("text",.str text),("paths",.arr paths.toArray),
+  let delta := NativeDelta.changes old.body d.body
+  return Lean.Json.mkObj [("text",.str text),("paths",Lean.toJson paths),
+    ("source",source t c old),("delta",Lean.toJson delta.toOption),
     ("id",.str id),("base",.str (Hash.contentIdOfBA (.defn old)).hex),
     ("intent",.str (Hash.contentIdOfBA (.defn d)).hex),("equal",.bool (old == d)),
     ("boundary",.str boundary),("objects",Lean.toJson entries.length),
-    ("inventory", Lean.toJson (r.rows.map (·.1.key))),("program",.str (Lang.printSnapshot snap))]
+    ("inventory", Lean.toJson (defs.map (·.1.key))),("program",.str (Lang.printSnapshot snap))]
 
 end TypeScriptPlugin.NativeEdit

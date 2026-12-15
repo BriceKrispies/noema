@@ -3,10 +3,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {createHash} = require("node:crypto");
 const {isDeepStrictEqual:equal} = require("node:util");
-const {span,spanAsync} = require("../export/telemetry.cjs");
-const {project} = require("./compiler.cjs");
+const {span,spanAsync,count} = require("../export/telemetry.cjs");
+const {project,logical} = require("./compiler.cjs");
 const {exportProgram} = require("../export/tsexport.cjs");
-const {inspect,bindings,lower} = require("./native-paths.cjs");
+const {inspect,bindings} = require("./native-paths.cjs");
+const expressions = require("./native-expressions.cjs");
 
 const read = file => fs.readFileSync(file,"utf8").replace(/^\uFEFF/,"");
 const json = file => JSON.parse(read(file));
@@ -22,20 +23,22 @@ function inventory(manifest, file) {
 async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelope,native,startCheckedEdit}) {
   const {ts} = tools;
   if (o.out) throw Error("native edit checkout is separate; use project write --base REV");
-  const reading = cmd==="native-read";
+  const census = cmd==="native-census" || cmd==="native-export";
+  const reading = cmd==="native-read" || census;
   if (!reading && !o.plan) throw Error("native edit requires --plan");
   const plan = reading ? null : json(o.plan);
-  const {file,symbol} = reading ? o : plan.target;
-  if (!file || !symbol || typeof file!=="string" || typeof symbol!=="string")
+  const selector = reading ? o : plan.target;
+  const file = census ? "" : selector.file;
+  if (reading && o.key && o.symbol) throw Error("supply one native selector");
+  const key = census ? "" : selector.key || file + ":" + selector.symbol;
+  const symbol = key.startsWith(file+":") ? key.slice(file.length+1) : key;
+  if (!census && (!file || !(selector.key || selector.symbol) || !symbol || typeof file!=="string"))
     throw Error("native definition requires a file and symbol");
-  const key = file + ":" + symbol;
   const verify = (database,payload) => native(exe,["project-verify","--db",database,"-"],JSON.stringify(payload)+"\n");
   const base = envelope(o.repo,stored.base,before,texts,stored.snapshot);
   span("ts.native.verify-base",()=>verify(db,base));
   function prepare(model,files) {
     const {text,manifest} = exportProgram(tools,model);
-    const source = manifest.files.find(f=>f.path===file);
-    if (!source?.checked || source.suppressed) throw Error("native.unchecked " + file);
     const input = {key,export:text,sources:Object.fromEntries(files)};
     return {manifest,invoke(extra={}) {
       const response = native(exe,["project-native-view"],JSON.stringify({...input,...extra})+"\n");
@@ -43,23 +46,65 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
     }};
   }
   const original = span("ts.native.translate-base",()=>prepare(before,texts));
+  if (cmd==="native-export")
+    return span("ts.native.export",()=>original.invoke({exportProgram:true}));
+  const checked = new Set(original.manifest.files.filter(f=>f.checked && !f.suppressed).map(f=>f.path));
+  function locations(source) {
+    const sites = expressions.candidates(ts,before,source);
+    const name = source.key.slice(source.file.length+1);
+    let parameters;
+    try { parameters=inspect(ts,before,source.file,name,source.paths); }
+    catch (e) {
+      if (!e.message.startsWith("writer.typescript.lower.unsupported")) throw e;
+    }
+    const editable = checked.has(source.file);
+    return {sites,parameters,editable};
+  }
+  if (census) {
+    const {definitions,constructs,objects,equations} = original.invoke({census:true});
+    const rows = span("ts.native.census",()=>definitions.map(source=>{
+      const {sites,parameters,editable}=locations(source);
+      const {key,file,kind,start,end}=source;
+      const counts={};
+      for (const s of sites) counts[s.kind]=(counts[s.kind]||0)+1;
+      return {key,file,kind,start,end,counts,parameters:parameters?.sites.length||0,
+        checked:editable,candidate:editable && (sites.length>0 || !!parameters?.sites.length)};
+    }));
+    count("ts.native.definitions",rows.length);
+    count("ts.native.candidates",rows.filter(r=>r.candidate).length);
+    return {summary:{objects,constructs,definitions:rows.length,equations,canonical:rows.length-equations,
+      parameterTrees:rows.filter(r=>r.parameters).length,
+      candidates:rows.filter(r=>r.candidate).length,unchecked:rows.filter(r=>!r.checked).length},rows};
+  }
   const revision = {repo:o.repo,store:fs.realpathSync(db),base:stored.base,snapshot:stored.snapshot,file,symbol,
-    compiler:hash(original.manifest),rules:createHash("sha256").update(fs.readFileSync(exe)).digest("hex")};
+    key,compiler:hash(original.manifest),rules:createHash("sha256").update(fs.readFileSync(exe)).digest("hex")};
   if (!reading) {
     if (typeof plan.definition !== "string" || !plan.definition.trim() ||
-        Object.keys(plan).some(k=>!["target","definition","changes"].includes(k)))
+        (plan.witness!==undefined && typeof plan.witness!=="boolean") ||
+        (plan.related!==undefined && (!Array.isArray(plan.related) || plan.related.some(r=>
+          !r || typeof r.key!=="string" || typeof r.definition!=="string" || Object.keys(r).length!==2))) ||
+        Object.keys(plan).some(k=>!["target","definition","changes","witness","related"].includes(k)))
       throw Error("expected target, definition and changes");
     requireSame({...plan.target,content:undefined},{...revision,content:undefined},"stale revision or toolchain");
   }
-  const intent = reading ? {} : {replacement:plan.definition};
+  const intent = reading ? {} : {replacement:plan.definition,related:plan.related};
   const requested = span("ts.native.intent",()=>original.invoke(intent));
   const target = {...revision,content:requested.base};
   if (!reading) requireSame(plan.target,target,"wrong base definition");
-  const provenance = span("ts.native.origins",()=>inspect(ts,before,file,symbol,requested.paths));
-  if (reading) return {target,definition:requested.text,...provenance};
-  const changed = provenance.sites.filter(p=>p.from!==p.to);
-  if (changed.length !== (requested.equal ? 0 : 1))
-    throw Error("writer.typescript.lower.unsupported: expected exactly one result read");
+  requireSame(requested.source.file,file,"wrong construct owner");
+  const {sites,parameters,editable}=span("ts.native.origins",()=>locations(requested.source));
+  const sf = before.program.getSourceFile(logical(file));
+  const spanOfSource = [requested.source.start,requested.source.end].flatMap(offset=>{
+    const {line,character}=sf.getLineAndCharacterOfPosition(offset);
+    return [line+1,character+1];
+  });
+  const decl = before.query.symbols.find(s=>s.file===file && s.kind===requested.source.kind && equal(s.span,spanOfSource));
+  const provenance={...(parameters || {sites:[],reads:[]}),
+    callers:before.query.facts.filter(f=>f.rel==="calls" && decl && f.dst===decl.id),
+    unknownCalls:before.query.facts.filter(f=>f.rel==="calls" && f.reason).length};
+  if (reading) return {target,definition:requested.text,...provenance,checked:editable,
+    expressions:sites.map(({make,native,...site})=>({...site,candidatePaths:native}))};
+  if (!editable) throw Error("native.unchecked " + file);
   const apply = cmd==="native-apply";
   const confirm = preview => {
     if (apply) {
@@ -77,24 +122,54 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
   if (!o.cases || !plan.changes || Array.isArray(plan.changes) || typeof plan.changes!=="object")
     throw Error("native edit requires --cases and declared outcome changes");
   const cases = read(o.cases), regression = o.regression ? json(o.regression) : undefined;
-  const site = changed[0];
-  const {expected,candidate} = span("ts.native.inverse",()=>lower(ts,before.files,texts,file,site));
-  const after = span("ts.native.compile",()=>project(tools,candidate));
-  requireSame(expected,after.files,"writer.reingest.mismatch concrete nodes or trivia");
-  const generated = span("ts.native.retranslate",()=>prepare(after,candidate));
-  requireSame(inventory(original.manifest,file),inventory(generated.manifest,file),"compiler environment");
-  const actual = generated.invoke();
-  requireSame(actual.inventory,requested.inventory,"translation inventory");
-  requireSame(actual.boundary,requested.boundary,"host boundary");
-  requireSame(actual.program,requested.program,"retranslated program differs from native intent");
-  const again = inspect(ts,after,file,symbol,actual.paths);
-  const resolved = again.sites.find(s=>s.path===site.path);
-  if (!resolved || resolved.from!==site.to || resolved.start!==site.start)
-    throw Error("native.capture at " + file + ":" + site.start);
+  const parameter = parameters && requested.paths && requested.delta?.length &&
+    requested.delta.every(d=>d.kind==="var");
+  const alternatives = span("ts.native.search",()=>parameter ?
+    [inspect(ts,before,file,symbol,requested.paths).sites.filter(p=>p.from!==p.to)
+      .sort((a,b)=>a.start-b.start).map(p=>({...p,token:[String(ts.SyntaxKind.Identifier),"word",p.value,""]}))] :
+    expressions.plans(sites,requested.delta));
+  count("ts.native.alternatives",alternatives.length);
+  let match;
+  for (const edits of alternatives) {
+    const {expected,candidate} = span("ts.native.inverse",()=>expressions.write(before.files,texts,file,edits));
+    let after;
+    try { after=span("ts.native.compile",()=>project(tools,candidate)); }
+    catch (e) {
+      if (e.message.startsWith("project diagnostics:")) continue;
+      throw e;
+    }
+    if (!equal(expected,after.files)) continue;
+    const generated = span("ts.native.retranslate",()=>prepare(after,candidate));
+    if (!equal(inventory(original.manifest,file),inventory(generated.manifest,file))) continue;
+    const actual = span("ts.native.probe",()=>generated.invoke({probe:true}));
+    if (actual.refused) continue;
+    if (actual.program!==requested.program || !equal(actual.inventory,requested.inventory) ||
+        actual.boundary!==requested.boundary) continue;
+    if (match) throw Error("writer.typescript.lower.ambiguous " + key);
+    match={edits,candidate,after,generated,actual};
+  }
+  if (!match) throw Error("writer.typescript.lower.unsupported " + key + ": no exact inverse");
+  const {edits,candidate,after,generated,actual} = match;
+  const site = edits[0];
+  count("ts.native.terminals",edits.length);
+  count("ts.native.objects",actual.objects);
+  count("ts.native.unknown-calls",provenance.unknownCalls);
+  if (parameter) {
+    const again = inspect(ts,after,file,symbol,actual.paths);
+    let shift=0;
+    for (const p of edits) {
+      const resolved = again.sites.find(s=>s.path===p.path);
+      if (!resolved || resolved.from!==p.to || resolved.start!==p.start+shift || resolved.terminal!==p.terminal)
+        throw Error("native.capture at " + file + ":" + p.start);
+      shift+=p.value.length-p.old.length;
+    }
+  }
   const oldLinks = bindings(ts,before), newLinks = bindings(ts,after);
   if (oldLinks.length!==newLinks.length ||
-      oldLinks.filter((r,i)=>!equal(r,newLinks[i])).length!==1)
+      oldLinks.filter((r,i)=>!equal(r,newLinks[i])).length!==(parameter ? edits.length : 0))
     throw Error("native.binding: unrelated reference changes");
+  span("ts.native.declarations",()=>requireSame(expressions.surface(ts,before),
+    expressions.surface(ts,after),"public TypeScript signatures"));
   const next = envelope(o.repo,stored.base,after,candidate,stored.snapshot);
   // Replay through the ordinary checked writer in a fresh store. Both the
   // source representation and the regenerated query objects are checked.
@@ -117,11 +192,13 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
     .map(row=>JSON.stringify(row)).join("\n")+"\n";
   const evidence = span("ts.native.agreement",()=>require("./native-agreement.cjs").verifyAgreement({
     ts,before,after,file,symbol,cases,changes:plan.changes,runNative,work:staged,exe,
-    boundary:requested.boundary,regression}));
-  const sourceLine = files => files.get(file).split(/\r\n|[\n\r\u2028\u2029]/)[site.line-1];
-  const diff = {file,line:site.line,before:sourceLine(texts),after:sourceLine(candidate)};
-  const preview = confirm(JSON.parse(JSON.stringify({target,changed:true,site,diff,
-    callers:provenance.callers,unknownCalls:provenance.unknownCalls,definition:requested.text,
+    boundary:requested.boundary,regression,witness:plan.witness===true,related:plan.related?.map(r=>r.key)}));
+  count("ts.native.cases",evidence.cases);
+  const sourceLines = files => files.get(file).split(/\r\n|[\n\r\u2028\u2029]/);
+  const a=sourceLines(texts),b=sourceLines(candidate);
+  const diffs = [...new Set(edits.map(s=>s.line))].map(line=>({file,line,before:a[line-1],after:b[line-1]}));
+  const preview = confirm(JSON.parse(JSON.stringify({target,changed:true,site,edits,delta:requested.delta,diff:diffs[0],diffs,
+    callers:provenance.callers,unknownCalls:provenance.unknownCalls,definition:requested.text,related:plan.related,
     objects:actual.objects,outputs:after.products.size,files:after.files.length,
     evidence,receipt:hash([target,requested.intent,hash(actual.program),generated.manifest,hash(next),
       [...after.products],cases,regression,plan.changes,evidence])})));
