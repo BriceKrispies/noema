@@ -91,8 +91,7 @@ out = clamp_0_255( round_half_even(y) )
 ```
 
 The mapping is a 256-entry look-up table per parameter pair, built once from the formula, so every cel uses the same
-table. Grayscale value and RGBA channels use the same table. This formula is Eidovra's: the reference editor's documentation gives
-the dialog's range and channels but not its formula (ADR-0467 records that the
+table. Grayscale value and RGBA channels use the same table. This formula is Eidovra's (ADR-0467 records that the
 formula is specified here).
 
 Edge values: `contrast = 0` gives `F = 1` (identity); `brightness = 0` gives `s = 0`. Both zero is the identity table.
@@ -278,7 +277,7 @@ pub enum ImageCommand {
 - **Errors:** err:image.target_not_found, err:image.layer_locked, err:image.layer_not_paintable, err:image.derived_layer,
   err:image.invalid_parameter, err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > Adjustments > Hue/Saturation (Ctrl+U in the reference editor's documentation); MCP tool `image_hue_saturation`;
+- **Surfaces:** Edit > Adjustments > Hue/Saturation (Ctrl+U); MCP tool `image_hue_saturation`;
   CLI `eidovra image hue-saturation`.
 
 **Decision table.**
@@ -573,9 +572,9 @@ scope. The tables of §4 and §6 are 256 entries each.
 
 ## 15. References
 
-- Reference editor documentation (no address kept): Adjustments, Brightness/Contrast, Hue/Saturation, Color Curve
+- Reference editor documentation: Adjustments, Brightness/Contrast, Hue/Saturation, Color Curve
   (channels, scope and dialog names; formulas and ranges not given there).
-- Reference editor API, command parameters (no address kept): BrightnessContrast, HueSaturation and ColorCurve (parameter names,
+- Reference editor API, command parameters: BrightnessContrast, HueSaturation and ColorCurve (parameter names,
   ranges `-100..100`, `-180..180`, curve points as `{x, y}` tables).
 - Fritsch, F. N. and Carlson, R. E. (1980). Monotone Piecewise Cubic Interpolation. SIAM Journal on Numerical Analysis
   17(2), 238–246 (the sufficient condition `α² + β² ≤ 9` of §6 step 3).

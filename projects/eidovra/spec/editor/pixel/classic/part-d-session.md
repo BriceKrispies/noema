@@ -23,7 +23,7 @@ Sources: the reference editor's preferences documentation (S-PREFS, fetched 2026
 Each row is one category from S-PREFS, the Eidovra group that holds it, its owner, and the
 status. The preference key is `prefs.<group>.<key>` in the UI preferences file.
 
-| Category | Eidovra group | Owner | Options (the reference editor's names) | Status |
+| Category | Eidovra group | Owner | Options | Status |
 |---|---|---|---|---|
 | General | `general` | UI | user interface mode (one window, multi-window); light or dark; screen scaling (default 200 %); UI element scaling (default 100 %); language (default English); show menu bar (macOS only); show file dialog; show home tab at start; expand menu items on mouseover (default off); draw separation between palette entries; share crash data (default off) | specified; the macOS-only option exists only on macOS and is stored but inert elsewhere |
 | Tablet | `tablet` | UI, PLAT | the tablet section (no named options on the page) | specified; pressure and pen-button settings are PLAT input (`navigation-picking.md` §4) |
@@ -40,12 +40,11 @@ status. The preference key is `prefs.<group>.<key>` in the UI preferences file.
 | Undo | `undo` | PER, UI | undo limit; go to modified frame or layer; allow non-linear history; show undo tooltip | specified; §4 |
 | Theme | `theme` | DS (design system) | font; mini font | specified; fonts are DS tokens (`ThemeTokens`) |
 | Extensions | `extensions` | none | add, disable, uninstall, open folder | specified: the group runs `cmd:extension.*` and holds no preference keys (REQ-PXL-724, REQ-PXL-1023, ADR-1244) |
-| Native Format | `native_format` | UI | no options | specified as an empty group; the page names a cel content option that Eidovra does not keep |
 | Experimental | `experimental` | UI | no named options | specified as an empty group; feature flags are UI's |
 
 ### 2.3 Defaults
 
-Defaults that the reference editor's page states are copied; the rest are Eidovra decisions, marked.
+Each default is marked as an Eidovra decision where it is one.
 
 | Key | Default | Basis |
 |---|---|---|
@@ -874,8 +873,8 @@ no secrets; the keymap cannot name a path. Interaction: panels in §2 and §4.3.
 
 ## 8. References
 
-- S-PREFS: reference editor documentation, preferences page (no address kept) (fetched 2026-12-07; categories and option names)
-- S-DRAW: reference editor documentation, drawing page (no address kept) (fetched 2026-12-07; tool actions that create history entries)
+- S-PREFS: reference editor documentation, preferences page (fetched 2026-12-07; categories and option names)
+- S-DRAW: reference editor documentation, drawing page (fetched 2026-12-07; tool actions that create history entries)
 - `formats/_interfaces.md` (what part D consumes from PER, UI and ARCH)
 - `contracts.md` §3, §4, §15 (session layers, transaction, persistence)
 
@@ -905,7 +904,6 @@ pub enum PxlPreferenceGroup {
     Undo,
     Theme,
     Extensions,
-    NativeFormat,
     Experimental,
 }
 ```

@@ -5,10 +5,8 @@ Requirements REQ-PXL-249 to REQ-PXL-251, tests TEST-PXL-220 are defined here. Th
 ADR-1211 (which supersedes ADR-0467); the convolution preset table is ADR-0468 (user matrices: ADR-1209, `../classic-gaps/filters-indexed.md`); the cel-growth and zeroing rules are stated in §2.3 and §4.2 of this file.
 The derived-layer rules of bound sprites are in `../selection/index.md` §13 (ADR-0486).
 
-The reference editor's documentation names the Outline, Convolution Matrix and Despeckle filters and says that
-they apply to the sprite or the selected content. It gives no algorithm, no colour-mode support and, for Convolution
-Matrix, no matrix values; it says that Convolution Matrix offers pre-defined matrices. The algorithms below are
-therefore decided here (ADR-0468 for the presets).
+The Outline, Convolution Matrix and Despeckle filters apply to the sprite or the selected content. The algorithms below are
+decided here (ADR-0468 for the presets).
 
 ## 1. Identifiers defined here
 
@@ -53,8 +51,7 @@ Neighbourhoods `N(shape)` as offsets `(dx, dy)`:
 | `Horizontal` | `(±1, 0)` |
 | `Vertical` | `(0, ±1)` |
 
-The four-neighbourhood for `Circle` is a decision of this file, recorded with the filter presets in ADR-0468; the reference editor's
-documentation names the shapes and not their neighbourhoods.
+The four-neighbourhood for `Circle` is a decision of this file, recorded with the filter presets in ADR-0468.
 
 ### 2.2 Algorithm
 
@@ -78,8 +75,7 @@ Background: `g` applies only to `Outside`. The background layer is the unique ro
 the root list (ADR-0460; `structure/layers.md`). It is opaque: its transparent pixels composite as the background colour, so
 its cels may hold transparent pixels. The default `g` is transparent on every layer except the background layer. On the
 background layer the default is the value of the top-left pixel of the cel's stored bounds `B` (position `(B.x, B.y)`), and
-that default is transparent when that pixel is transparent. The reference editor's API gives the same default for the background
-(the reference editor's Outline command). `g` is an explicit `Option<PixelValue>` in the payload, and `None` means the default
+that default is transparent when that pixel is transparent. `g` is an explicit `Option<PixelValue>` in the payload, and `None` means the default
 rule of this paragraph.
 
 ### 2.3 Cel bounds
@@ -114,7 +110,7 @@ Indexed sprites: the outline colour is an index; the test "opaque" is the index 
   err:image.color_mode_mismatch, err:image.index_out_of_range,
   err:image.invalid_parameter, err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > FX > Outline (Shift+O in the reference editor's documentation); MCP tool `image_outline`;
+- **Surfaces:** Edit > FX > Outline (Shift+O); MCP tool `image_outline`;
   CLI `eidovra image outline`.
 
 **Decision table.**
@@ -135,9 +131,7 @@ Indexed sprites: the outline colour is an index; the test "opaque" is the index 
 
 ### 4.1 Presets
 
-The reference editor's Convolution Matrix takes pre-defined matrices from a resource file that its public documentation does not
-list (the reference editor's API for ConvolutionMatrix: "fromResource", "future versions should support customized
-convolution matrices"). Eidovra therefore fixes its own table of presets (ADR-0468) for `cmd:image.convolution`. A matrix of the user's own is applied by
+Eidovra fixes its own table of presets (ADR-0468) for `cmd:image.convolution`. A matrix of the user's own is applied by
 `cmd:image.convolution_matrix` (`../classic-gaps/filters-indexed.md` §2, ADR-1209), which generalises the algorithm of §4.2.
 
 ### type:ConvolutionPreset
@@ -219,7 +213,7 @@ The preset is one of the five of §4.1; the decoder rejects any other value.
 - **Errors:** err:image.target_not_found, err:image.layer_locked, err:image.layer_not_paintable, err:image.derived_layer,
   err:image.invalid_parameter, err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > FX > Convolution Matrix (F9 in the reference editor's documentation); MCP tool `image_convolution`; CLI
+- **Surfaces:** Edit > FX > Convolution Matrix (F9); MCP tool `image_convolution`; CLI
   `eidovra image convolve`.
 
 **Decision table.**
@@ -240,8 +234,7 @@ An unknown preset name is refused by the decoder before the command (the preset 
 
 ### 5.1 Parameters
 
-`width` and `height`, each an odd integer in `3..=9` (default 3 and 3, the reference editor's API defaults for `width` and `height`;
-the reference editor's Despeckle command). Any other value is err:image.invalid_parameter.
+`width` and `height`, each an odd integer in `3..=9` (default 3 and 3). Any other value is err:image.invalid_parameter.
 
 ### 5.2 Algorithm
 

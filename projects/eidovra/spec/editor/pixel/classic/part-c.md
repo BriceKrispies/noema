@@ -1,6 +1,6 @@
-# Parity matrix, part C: sprite structure, timeline, tilemaps, slices, grid
+# Classic-editing matrix, part C: sprite structure, timeline, tilemaps, slices, grid
 
-Owner: PXL (part C). Baseline: the reference editor's documented behaviour (`../baseline.md`). Sources used by this matrix: the reference editor's documentation
+Owner: PXL (part C). Baseline: `../baseline.md`. Sources used by this matrix: the reference editor's documentation
 pages named in the rows.
 Pages that were not readable on 2026-12-07 are named as such; every row that depends on them is `specified` by a decision, marked
 `deliberate-difference` or `specified` with its ADR.
@@ -10,10 +10,10 @@ Pages that were not readable on 2026-12-07 are named as such; every row that dep
 Columns: Feature, Source, REQ, cmd / qry, Status. Status is `specified` (the file or page agrees with the specification) or
 `deliberate-difference` followed by the ADR (the page is silent or the specification chooses differently).
 
-Source codes: **L** Layers page (no address kept); **T** Timeline page
-(no address kept); **G** Tags page (no address kept); **O** Onion Skinning page
-(no address kept); **S** Slices page (no address kept); **M** Tilemap page
-(no address kept); **silent** no page read states the behaviour.
+Source codes: **L** Layers page; **T** Timeline page
+; **G** Tags page; **O** Onion Skinning page
+; **S** Slices page; **M** Tilemap page
+; **silent** no page read states the behaviour.
 
 ## 2. Matrix
 
@@ -88,5 +88,3 @@ Source codes: **L** Layers page (no address kept); **T** Timeline page
 
 ## 3. Re-audit
 
-A new release of the reference editor follows `../baseline.md` §5. The rows whose source is **T**, **G**, **O**, **S**, **M** or **L** are re-read first,
-because the pages named as linked were not readable on 2026-12-07.

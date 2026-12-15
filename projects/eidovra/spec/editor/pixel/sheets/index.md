@@ -226,7 +226,7 @@ For `Slices`, a key with `SliceBounds::Hidden` contributes no frame. A slice wit
 
 ### 2.9 Power-of-two sheet size
 
-With `power_of_two` true, the width `W` and the height `H` of the sheet that §2.3 (and, for Rows and Columns, the constraints of §2.3) produce, border padding included, are each replaced by the least power of two that is at least as large (`np2(n)` is `2^ceil(log2(n))`, with `np2(1) = 1`). The cells keep the positions of §2.3 and the added area is transparent (the transparent index for an Indexed sheet). The rounded size is the size of `SheetPlan`, of the PNG, and of `meta.size` in the JSON data. The reference editor does the same on the size of the laid-out sheet (its exporter rounds the candidate size up to a power of two; verified in its source on 2026-12-12; the dialog check box and the CLI parameter `--power-of-two-size` are named in its release notes).
+With `power_of_two` true, the width `W` and the height `H` of the sheet that §2.3 (and, for Rows and Columns, the constraints of §2.3) produce, border padding included, are each replaced by the least power of two that is at least as large (`np2(n)` is `2^ceil(log2(n))`, with `np2(1) = 1`). The cells keep the positions of §2.3 and the added area is transparent (the transparent index for an Indexed sheet). The rounded size is the size of `SheetPlan`, of the PNG, and of `meta.size` in the JSON data.
 
 - A fixed `max_width` or `max_height` constrains the layout before the rounding; the rounded size may exceed it. 16,384 is a power of two, so rounding never turns a layout within the 16,384 limit into one beyond it, and a laid-out side above 16,384 is `err:sheet.too_large` as before.
 - `Packed`: the option sets `pot` of the atlas request (`export/atlas-sheet.md`), and EXP's size search returns power-of-two sides itself. The method differs from the rounding of the other layouts (the search can choose a smaller or equal power-of-two pair than the rounded bounding box) and is an Eidovra decision recorded in ADR-1232.
@@ -398,8 +398,7 @@ filename pattern of §6 (default `{title}`, which the missing-token rule of `for
 the set of its selected cells, in cell order. A tag with S empty is omitted. Otherwise `from` is the lowest and
 `to` the highest cell index of S. Then:
 
-- For a contiguous selection (the cells of S are consecutive cells), `from..=to` is exactly S. This is the case
-  that the reference editor's tag model describes.
+- For a contiguous selection (the cells of S are consecutive cells), `from..=to` is exactly S. This is the common case.
 - For a partly selected tag whose selected cells are consecutive, the range covers the selected cells only; the
   frames of the tag outside the selection are not in the output and are not counted.
 - For a non-contiguous selection (`FrameSelection::Selected`, `formats/types.md` §3), the range `from..=to` contains
@@ -668,7 +667,7 @@ shows the image, the data file and the grid fields of §7.3.
 
 ## 13. References
 
-- S-SHEET: reference editor sprite sheet documentation (no address kept) (fetched 2026-12-07; export location, layers, tag selection, import mention)
-- S-CLI: reference editor command-line documentation (no address kept) (fetched 2026-12-07; sheet types, JSON formats, padding and split flags, filename tokens)
+- S-SHEET: reference editor sprite sheet documentation (fetched 2026-12-07; export location, layers, tag selection, import mention)
+- S-CLI: reference editor command-line documentation (fetched 2026-12-07; sheet types, JSON formats, padding and split flags, filename tokens)
 - Packing: EXP's placement (`export/atlas-sheet.md`, ADR-0484). The shelf construction is withdrawn from this part.
 - BLAKE3 for duplicate hashing (ADR-0006)

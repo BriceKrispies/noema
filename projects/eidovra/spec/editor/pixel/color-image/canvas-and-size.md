@@ -56,8 +56,7 @@ Consequently `trim` and `crop` never enlarge the canvas, and `sprite_size` never
 ### 2.1 Rule
 
 Payload: `ImageCanvasSize { document: Id<Document>, sprite: Id<Sprite>, placement: CanvasPlacement, trim_outside: bool }`.
-`CanvasPlacement` is part C's type (`structure/sprite.md` §3.3) and is not redefined here. The explicit offsets of the reference editor's
-API are its `Insets` form, `{ left, top, right, bottom }`. An `Anchor` placement is first converted to the insets it implies
+`CanvasPlacement` is part C's type (`structure/sprite.md` §3.3) and is not redefined here. The explicit offsets are the `Insets` form, `{ left, top, right, bottom }`. An `Anchor` placement is first converted to the insets it implies
 (`structure/sprite.md` AC-PXL-496.4), so both forms reach the same step. With insets the new canvas is
 `W' = W + left + right` and `H' = H + top + bottom`. Each must be in `1..=65535` and `W' · H' ≤ 16,777,216`, the area that
 `cmd:sprite.resize_canvas` enforces (`structure/errors.md`, `err:sprite.invalid_size`, REQ-PXL-498), else err:image.invalid_size
@@ -77,7 +76,7 @@ selected pixels outside the new canvas are kept (`structure/sprite.md` cmd:sprit
 is clipped to the new canvas, in the same transition, after step 1. A cel left with no stored pixel is removed by part C's cel
 removal rule (`_interfaces.md` §2). With
 `trim_outside = false` no pixel is deleted, and the cel pixels outside the new canvas are kept in the cel (they are simply not
-visible on the canvas; §2.0). The reference editor's API describes the same flag ("trimOutside", true deletes the pixel content outside). The default in Eidovra is `false` (ADR-0470).
+visible on the canvas; §2.0). `trim_outside = true` deletes the pixel content outside. The default in Eidovra is `false` (ADR-0470).
 
 **Which value removes the selection.** Only `trim_outside = true` removes selected pixels that lie outside the new canvas; with
 `false` nothing is removed. The offset step is `structure/sprite.md` §1 (cmd:sprite.resize_canvas, Semantics), which moves the
@@ -139,7 +138,7 @@ pub enum ResizeMethod { Nearest, Bilinear, RotSprite }   // Nearest is the defau
 ```
 
 Payload: `SpriteSize { document, sprite, width: u32, height: u32, method: ResizeMethod }`. `width` and `height` are `1..=65535`,
-and `width · height ≤ 16,777,216`, the canvas area limit of `cmd:sprite.resize_canvas` and of one image cel (`structure/sprite.md` REQ-PXL-498, `structure/cels.md` §11), else err:image.size_limit_exceeded (side outside `1..=65535` is err:image.invalid_size). The sprite's total authored pixels of the result must also stay at or below 67,108,864 (`structure/sprite.md` REQ-PXL-499, ADR-1055), else err:sprite.pixel_budget_exceeded; the sum is computed from the new cel sizes of §3.2 before any pixel is read, so a refusal leaves the state unchanged. An 8192 × 8192 request is therefore refused with err:image.size_limit_exceeded. The aspect-ratio lock of the dialog (the reference editor's `lockRatio`) is a boundary rule:
+and `width · height ≤ 16,777,216`, the canvas area limit of `cmd:sprite.resize_canvas` and of one image cel (`structure/sprite.md` REQ-PXL-498, `structure/cels.md` §11), else err:image.size_limit_exceeded (side outside `1..=65535` is err:image.invalid_size). The sprite's total authored pixels of the result must also stay at or below 67,108,864 (`structure/sprite.md` REQ-PXL-499, ADR-1055), else err:sprite.pixel_budget_exceeded; the sum is computed from the new cel sizes of §3.2 before any pixel is read, so a refusal leaves the state unchanged. An 8192 × 8192 request is therefore refused with err:image.size_limit_exceeded. The aspect-ratio lock of the dialog is a boundary rule:
 the boundary computes the other dimension before sending the command.
 
 Scale factors: `sx = width / W`, `sy = height / H` (exact rational, not rounded).
@@ -160,7 +159,7 @@ canvas origin is mapped the same way (AC-PXL-253.3).
 
 ### 3.3 Bilinear and RotSprite
 
-The reference editor's `bilinear` and `rotSprite` sprite-size methods are specified in
+The `bilinear` and `rotSprite` sprite-size methods are specified in
 `classic-gaps/resize-rotate.md` §2 (ADR-1207), which supersedes ADR-0479. They use the cel mapping of §3.2 (the mapped rectangle, the
 clip to the canvas and the deletion of an empty cel) and differ from Nearest only in the value of each destination pixel. Bilinear is
 an exact integer rule (§2.1 there); RotSprite is RAS `scale2x` three times, nearest scaling to eight times the destination size and the
@@ -193,8 +192,7 @@ canvas size, grid, guides, slices), as one history entry; it does not reuse the 
 - **Errors:** err:image.target_not_found, err:image.invalid_size, err:image.size_limit_exceeded,
   err:sprite.pixel_budget_exceeded, err:image.tileset_present, err:image.derived_layer, err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry; undo restores the whole sprite value (§3.5).
-- **Surfaces:** Sprite > Sprite Size (the reference editor's documentation names the menu; the dialog's fields come from
-  the reference editor's SpriteSize command: width, height, lockRatio; its method list `nearest`, `bilinear`, `rotSprite` is
+- **Surfaces:** Sprite > Sprite Size (the dialog's fields: width, height, lockRatio; its method list `nearest`, `bilinear`, `rotSprite` is
   the `ResizeMethod` of §3.1, ADR-1207); MCP tool `image_sprite_size`; CLI `eidovra image resize`.
 
 **Decision table.**
@@ -226,9 +224,7 @@ image.sample_index(Dst, Src, DstLen) := ((2 * Dst + 1) * Src) / (2 * DstLen).
 
 ## 4. Crop
 
-Payload: `Crop { document, sprite, rect: Option<RasterRect> }`. With `None` the rectangle is the bounds of the mask (the reference editor's
-documented behaviour: the sprite is cropped to the selection bounds, its documentation and API
-`app.command.CropSprite` with no parameters, which uses the mask bounds). With `Some(r)` the rectangle is `r`.
+Payload: `Crop { document, sprite, rect: Option<RasterRect> }`. With `None` the rectangle is the bounds of the mask. With `Some(r)` the rectangle is `r`.
 
 - `r` must intersect the canvas (`err:image.invalid_size` otherwise). The new canvas is `R = r ∩ canvas`, and `R`'s origin
   `(R.x, R.y)` is non-negative because it lies in the canvas. Every cel origin moves by `−(R.x, R.y)`. This is the shift
@@ -252,7 +248,7 @@ documented behaviour: the sprite is cropped to the selection bounds, its documen
 - **Errors:** err:image.target_not_found, err:image.invalid_size, err:image.nothing_to_crop,
   err:image.derived_layer
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Sprite > Crop (the reference editor's documentation describes crop as changing the canvas to the selection bounds); MCP
+- **Surfaces:** Sprite > Crop; MCP
   tool `image_crop`; CLI `eidovra image crop`.
 
 **Decision table.**
@@ -287,7 +283,7 @@ of a bound sprite is refused with err:image.derived_layer.
 - **Result:** `ConvertReceipt`-shaped summary.
 - **Errors:** err:image.target_not_found, err:image.nothing_to_trim, err:image.derived_layer
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Sprite > Trim (the reference editor's documentation: "automatically removes transparent borders from the canvas"); MCP tool
+- **Surfaces:** Sprite > Trim; MCP tool
   `image_trim`; CLI `eidovra image trim`.
 
 **Decision table.**
@@ -301,8 +297,7 @@ of a bound sprite is refused with err:image.derived_layer.
 
 ## 6. Flatten
 
-Payload: `Flatten { document, sprite, visible_only: bool }`. Default `visible_only = false` (the reference editor's API default,
-the FlattenLayers command).
+Payload: `Flatten { document, sprite, visible_only: bool }`. Default `visible_only = false`.
 
 A sprite that contains a reference layer (an image layer with the reference flag, ADR-0461) is refused with
 `err:image.layer_not_paintable`: a reference is not image content, and flattening would either bake it into the pixels or
@@ -338,7 +333,7 @@ Sprite size (`err:image.tileset_present`).
 - **Errors:** err:image.target_not_found, err:image.tileset_present, err:image.layer_not_paintable,
   err:image.derived_layer, err:image.work_limit_exceeded. The layer_not_paintable row is a reference layer that is present.
 - **Undo:** Undoable, one entry; undo restores every layer, group and cel exactly.
-- **Surfaces:** Layer > Flatten (the reference editor's Layers page documents the operation); MCP tool
+- **Surfaces:** Layer > Flatten; MCP tool
   `image_flatten`; CLI `eidovra image flatten`.
 
 **Decision table.**
