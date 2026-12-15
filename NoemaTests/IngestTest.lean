@@ -11,10 +11,13 @@ walk of `corpus/`). Then, with `noema` on fresh stores:
 * B, the full ingest of `C0` then `C1`, reaches from its head exactly A's objects (id and content id, no exceptions),
   and holds nothing its roots do not reach;
 * the incremental run reran only the steps whose reads changed;
-* ingesting `C1` again writes nothing, and moving the head back to `C0` and forward again gives the same closure;
 * a third commit with the same tree as `C1` gives a store identical to A (equal trees, equal snapshot).
 
-Runs from the project root after `lake build noemacli`; git makes the fixture.
+Each claim is checked once here. Two repeated-ingest claims of the same statement (ingesting `C1` again writes nothing;
+moving the head back to `C0` and forward gives the same closure) and the kill and toolchain variants are checked by
+`scripts/check-incremental-ingest.py`, the coordinator check, which runs them on the first pair.
+
+Runs from the project root after `lake build noemaingesttest noemacli`; git makes the fixture.
 -/
 namespace NoemaTests.IngestTest
 
@@ -48,8 +51,14 @@ def ingest (db repo : System.FilePath) (rev : String) : IO Noema.Json.J := do
   let line := ((out.splitOn "\n").filter (·.startsWith "{")).getLastD "{}"
   IO.ofExcept (Noema.Json.parse line)
 
-def ids (db : System.FilePath) (what : String) : IO (List String) := do
-  pure ((← run (← dist) #["--db", db.toString, "ingest", "--ids", what]).splitOn "\n" |>.filter (· != ""))
+/-- The listings `whats` of one store, from one load: one list of lines per listing (as the coordinator check reads them). -/
+def idsMany (db : System.FilePath) (whats : List String) : IO (List (List String)) := do
+  let arg := String.intercalate "," whats ++ (if whats.length == 1 then "," else "")
+  let lines := ((← run (← dist) #["--db", db.toString, "ingest", "--ids", arg]).splitOn "\n").filter (· != "")
+  pure <| whats.map fun w => lines.filterMap fun ln =>
+    match ln.splitOn "\t" with
+    | k :: rest => if k == w then some (String.intercalate "\t" rest) else none
+    | [] => none
 
 def num (j : Noema.Json.J) (k : String) : Nat :=
   match j.get? k with
@@ -97,18 +106,16 @@ def main : IO UInt32 := do
     let full ← ingest a repo c1
     discard <| ingest b repo c0
     let incr ← ingest b repo c1
-    let allA ← ids a "all"
-    check failures "full: A holds nothing its head does not reach" (allA == (← ids a "closure"))
-    check failures "incremental: B's head closure equals A, id and content id" ((← ids b "closure") == allA)
-    check failures "history kept: B holds nothing its roots do not reach" ((← ids b "all") == (← ids b "roots"))
+    let [allA, cloA] ← idsMany a ["all", "closure"] | throw (IO.userError "listings of A")
+    let [cloB, allB, rootsB] ← idsMany b ["closure", "all", "roots"] | throw (IO.userError "listings of B")
+    check failures "full: A holds nothing its head does not reach" (allA == cloA)
+    check failures "incremental: B's head closure equals A, id and content id" (cloB == allA)
+    check failures "history kept: B holds nothing its roots do not reach" (allB == rootsB)
     check failures s!"incremental reran only changed steps (full ran {num full "stepsRun"}; incremental ran {num incr "stepsRun"}, reused {num incr "stepsReused"})"
       (num incr "stepsReused" == 1 && num incr "stepsRun" == 3)
-    check failures "the same commit again writes nothing" (num (← ingest a repo c1) "written" == 0)
-    discard <| ingest b repo c0
-    discard <| ingest b repo c1
-    check failures "head back to C0 and forward: closure unchanged" ((← ids b "closure") == allA)
     discard <| ingest d repo c2
-    check failures "equal trees give an identical store" ((← ids d "all") == allA)
+    let [allD] ← idsMany d ["all"] | throw (IO.userError "listing of D")
+    check failures "equal trees give an identical store" (allD == allA)
     check failures "the census lists the case-only rename and the non-ASCII path"
       ((allA.any (·.endsWith ":foo.txt")) && (allA.any (·.endsWith ":é.txt")) && !(allA.any (·.endsWith ":Foo.txt")))
   catch e =>
