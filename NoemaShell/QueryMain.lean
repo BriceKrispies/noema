@@ -206,7 +206,7 @@ def main (args : List String) : IO UInt32 := do
     let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
     Sqlite.close db
     let t1 ← IO.monoMsNow
-    let src := QuerySource.sourceOf snap es ix repo
+    let src := QuerySource.sourceOf snap es ix repo (wide := true)
     let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
       | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
       | .error e => do IO.eprintln e; return 1
