@@ -48,7 +48,7 @@ Every descriptor is a row of the table below. The table is the registry; `qry:pa
 | see `ui:panel.geometry` | Geometry | right | yes | yes | `panels/` (geometry) |
 | see `ui:panel.skeleton` | Skeleton | left | yes | yes | `panels/` (rigging) |
 | see `ui:panel.joint_constraints` | Joint constraints | right | yes | yes | `panels/` (rigging) |
-| `ui:panel.preview` | Preview | right | yes | yes | `panels/` (animation): the playback window of a sprite or clip; its layout and zoom belong to UI (ASE timeline/playback.md) |
+| `ui:panel.preview` | Preview | right | yes | yes | `panels/` (animation): the playback window of a sprite or clip; its layout and zoom belong to UI (PXL timeline/playback.md) |
 | see `ui:panel.ik_targets` | IK targets | right | yes | yes | `panels/` (rigging) |
 | see `ui:panel.physics_params` | Physics parameters | right | yes | yes | `panels/` (physics) |
 | see `ui:panel.selection_properties` | Selection properties | right | yes | yes | `panels/` (inspector) |
@@ -173,7 +173,7 @@ panel's own directory defines the control's layout and states; it does not defin
 
 | ID | Control | States and mapping | Keyboard operation | Command |
 |---|---|---|---|---|
-| `ui:panel.tilesets.tile_edit_mode` | Tile edit mode, a two-state radio group of `ui:panel.tilesets` | `Draw Pixels` is `TileEditMode::DrawPixels`; `Draw Tiles` is `TileEditMode::DrawTiles` (editor/pixel-editor/tilemaps/tilesets.md §4.1) | the group takes focus in tab order; `ArrowLeft` and `ArrowUp` select the first state, `ArrowRight` and `ArrowDown` the second, `Enter` confirms the focused state | `cmd:tilemap.set_edit_mode { mode, tileset_mode: <current> }` |
+| `ui:panel.tilesets.tile_edit_mode` | Tile edit mode, a two-state radio group of `ui:panel.tilesets` | `Draw Pixels` is `TileEditMode::DrawPixels`; `Draw Tiles` is `TileEditMode::DrawTiles` (editor/pixel/tilemaps/tilesets.md §4.1) | the group takes focus in tab order; `ArrowLeft` and `ArrowUp` select the first state, `ArrowRight` and `ArrowDown` the second, `Enter` confirms the focused state | `cmd:tilemap.set_edit_mode { mode, tileset_mode: <current> }` |
 | `ui:panel.tilesets.tileset_edit_mode` | Tileset edit mode, a three-state radio group of `ui:panel.tilesets` | `Manual` is `TilesetEditMode::Manual`; `Auto` is `TilesetEditMode::Auto` (default); `Stack` is `TilesetEditMode::Stack` (§4.2) | the group takes focus in tab order; `ArrowLeft` and `ArrowUp` move to the previous state, `ArrowRight` and `ArrowDown` to the next one (no wrap), `Enter` confirms the focused state | `cmd:tilemap.set_edit_mode { mode: <current>, tileset_mode }` |
 
 A mode change is session state: it records no history entry and changes no document data. Neither control uses a `Space` chord
@@ -186,7 +186,7 @@ The controls of `ui:panel.recovery` are defined here for the same reason (the pa
 |---|---|---|---|---|
 | `ui:control.recovery.list` | List of recoverable projects, one row each: project name, time of the last autosave marker, number of dirty documents | read from `qry:autosave.recoverable`; empty text `No projects to recover.` | `ArrowUp`, `ArrowDown` move the row; `Enter` is Recover | `qry:autosave.recoverable` |
 | `ui:control.recovery.refresh` | Button `Refresh` | probes the recent-project locations again | `Enter` on the focused button | `cmd:autosave.probe` |
-| `ui:control.recovery.recover` | Button `Recover`, also double-click on a row | opens the project at the last committed batch with the Keep action (REQ-ASE-804, REQ-PER-072) | `Enter` on the row | `cmd:autosave.recover { location, wait_lock_ms: 0 }` |
+| `ui:control.recovery.recover` | Button `Recover`, also double-click on a row | opens the project at the last committed batch with the Keep action (REQ-PXL-804, REQ-PER-072) | `Enter` on the row | `cmd:autosave.recover { location, wait_lock_ms: 0 }` |
 | `ui:control.recovery.discard` | Button `Discard`, behind a `Confirm` modal (destructive, non-default) | recovers the entry, then discards its unsaved recovered work; an entry that is already open is discarded directly | `Delete` on the row, then the modal | `cmd:autosave.recover` (entry not yet open), then `cmd:project.discard_recovery { project, confirmed: true }` |
 
 The two text lines of the golden section of `ui:panel.art_direction` are read-only controls, defined here so that the text tables of panels/art-direction.md can name them: `ui:control.art_direction.golden` (the golden line, read from `qry:artdir.golden_status`) and `ui:control.art_direction.mismatch` (the mismatch line below it, read from the same answer). They have no keyboard operation and no command.
@@ -197,7 +197,7 @@ The two text lines of the golden section of `ui:panel.art_direction` are read-on
 | `ui:control.art_direction.mismatch` | Mismatch line below the golden line | text table of panels/art-direction.md: the count of differing golden images, or no text | none (read-only text) | `qry:artdir.golden_status` |
 
 The recovery panel is opened by `cmd:panel.open { panel: recovery, placement: Restore }` from Window › Panels, and the shell posts one `Warning` notification, `Projects with unsaved work can be recovered.`, with the action
-`cmd:panel.open { panel: recovery }` when the list of `qry:autosave.recoverable` is not empty after the start-up probe (REQ-ASE-803). A project leaves the list when it is saved, discarded or no longer pending (persistence/autosave-recovery.md §4.2).
+`cmd:panel.open { panel: recovery }` when the list of `qry:autosave.recoverable` is not empty after the start-up probe (REQ-PXL-803). A project leaves the list when it is saved, discarded or no longer pending (persistence/autosave-recovery.md §4.2).
 
 The controls that run the commands of `editor/non-destructive/` (the Override layers group of `ui:panel.document_hierarchy`, the detach control of `ui:panel.render_bindings` and the Conflicts section of `ui:panel.generation_params`) are defined in [panel-registry-edit-controls.md](panel-registry-edit-controls.md) (REQ-UI-148, DEF-UI-R7-870).
 
@@ -389,7 +389,7 @@ ui.statusbar.mcp_text(State) :=
 
 ### 3.1 Tool strip
 
-One button per tool of `qry:tool.list` (ASE), in the order the list returns. Activating a button issues `cmd:tool.select`. Tooltip: tool name and
+One button per tool of `qry:tool.list` (PXL), in the order the list returns. Activating a button issues `cmd:tool.select`. Tooltip: tool name and
 its chord (ADR-0497 tool keys). The strip is `TOOL_STRIP_W = 40` points wide (window-and-chrome.md §7).
 
 ### 3.2 Context bar (`ui:toolbar.context`)
@@ -398,15 +398,15 @@ Content is the option row of the active tool followed by the controls of the sel
 
 | ID | Control | Shown when | Command |
 |---|---|---|---|
-| `ui:toolbar.context.brush_size` | Brush size field (the range `limit.brush_dim_min` to `limit.brush_dim_max` of `editor/pixel-editor/brushes.md`; not restated here) | the active tool uses a brush | `cmd:tool.set_settings { settings: ToolSettings.brush }` (the `diameter` of the `BuiltIn` brush) |
-| `ui:toolbar.context.brush_shape` | Brush shape select (the shapes of `BuiltInBrush`, `editor/pixel-editor/brushes.md`) | the active tool uses a brush | `cmd:tool.set_settings { settings: ToolSettings.brush }` (the `shape` of the `BuiltIn` brush) |
+| `ui:toolbar.context.brush_size` | Brush size field (the range `limit.brush_dim_min` to `limit.brush_dim_max` of `editor/pixel/brushes.md`; not restated here) | the active tool uses a brush | `cmd:tool.set_settings { settings: ToolSettings.brush }` (the `diameter` of the `BuiltIn` brush) |
+| `ui:toolbar.context.brush_shape` | Brush shape select (the shapes of `BuiltInBrush`, `editor/pixel/brushes.md`) | the active tool uses a brush | `cmd:tool.set_settings { settings: ToolSettings.brush }` (the `shape` of the `BuiltIn` brush) |
 | `ui:toolbar.context.ink_mode` | Ink mode select | the active tool paints | `cmd:tool.set_settings { settings: ToolSettings.ink }` |
 | `ui:toolbar.context.fill_tolerance` | Tolerance field (the range of `ToolSettings.fill_tolerance`) | the active tool is fill or magic wand | `cmd:tool.set_settings { settings: ToolSettings.fill_tolerance }` |
 | `ui:toolbar.context.fill_contiguous` | Contiguous toggle | the active tool is fill or magic wand | `cmd:tool.set_settings { settings: ToolSettings.fill_contiguous }` |
-| `ui:toolbar.context.selection_mode` | Selection mode (replace, add, subtract, intersect) | the active tool selects | the `combine: MaskCombine` field of the next `cmd:mask.select_rect` (and of the other selection commands of `editor/pixel-editor/selection/commands.md`); the control holds a session value, not a stored tool setting |
+| `ui:toolbar.context.selection_mode` | Selection mode (replace, add, subtract, intersect) | the active tool selects | the `combine: MaskCombine` field of the next `cmd:mask.select_rect` (and of the other selection commands of `editor/pixel/selection/commands.md`); the control holds a session value, not a stored tool setting |
 | `ui:toolbar.context.snap` | Snap toggle | a transform or geometry tool is active | `cmd:grid.set { snap }` |
 | `ui:toolbar.context.dither` | Dither pattern select | the active tool paints with dithering | `cmd:tool.set_settings { settings: ToolSettings.gradient_dither }` |
-| `ui:toolbar.context.slice_transform` | Transform checkbox (move slices with their content) | the active tool is slice | `cmd:prefs.set { change: ToolDefault }` with the key `slices.transform` (`editor/pixel-editor/parity-gaps/slice-ops.md` §6) |
+| `ui:toolbar.context.slice_transform` | Transform checkbox (move slices with their content) | the active tool is slice | `cmd:prefs.set { change: ToolDefault }` with the key `slices.transform` (`editor/pixel/classic-gaps/slice-ops.md` §6) |
 
 Controls are ordered as listed. A control whose owner command is refused shows its error as a notification, not as a disabled control.
 

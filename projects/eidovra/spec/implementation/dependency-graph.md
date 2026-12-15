@@ -100,16 +100,16 @@ and placed in a core crate (rulings-r1 R1.1). The owning package is the one that
 | `type:OverrideLayer` | WP-19 | eidovra-edit | non-destructive overrides (contracts §3.1) |
 | `type:EditSpace` | WP-19 | eidovra-edit | edit anchors |
 | `type:Conflict` | WP-19 | eidovra-edit | override conflicts |
-| `type:Sprite` | WP-20 | eidovra-pixel-editor | pixel editor-compatible sprites |
-| `type:Frame` | WP-20 | eidovra-pixel-editor | sprite frames |
-| `type:Layer` | WP-20 | eidovra-pixel-editor | sprite layers |
-| `type:Cel` | WP-20 | eidovra-pixel-editor | layer cels |
-| `type:Tag` | WP-20 | eidovra-pixel-editor | frame tags |
-| `type:Slice` | WP-20 | eidovra-pixel-editor | slices |
-| `type:Tileset` | WP-21 | eidovra-pixel-editor | tilesets |
-| `type:Tilemap` | WP-21 | eidovra-pixel-editor | tilemaps |
-| `type:Brush` | WP-22 | eidovra-pixel-editor | brushes |
-| `type:BrushImage` | WP-22 | eidovra-pixel-editor | the brush copy buffer of a Pattern body (rulings-r1 R6.6: ASE renames its brush buffer type to `BrushImage`) |
+| `type:Sprite` | WP-20 | eidovra-pixel | pixel editor-compatible sprites |
+| `type:Frame` | WP-20 | eidovra-pixel | sprite frames |
+| `type:Layer` | WP-20 | eidovra-pixel | sprite layers |
+| `type:Cel` | WP-20 | eidovra-pixel | layer cels |
+| `type:Tag` | WP-20 | eidovra-pixel | frame tags |
+| `type:Slice` | WP-20 | eidovra-pixel | slices |
+| `type:Tileset` | WP-21 | eidovra-pixel | tilesets |
+| `type:Tilemap` | WP-21 | eidovra-pixel | tilemaps |
+| `type:Brush` | WP-22 | eidovra-pixel | brushes |
+| `type:BrushImage` | WP-22 | eidovra-pixel | the brush copy buffer of a Pattern body (rulings-r1 R6.6: PXL renames its brush buffer type to `BrushImage`) |
 | `type:PointerSample` | WP-39 | eidovra-platform-model | the one input sample type (rulings-r1 R5.5) |
 | `type:ExportProfile` | WP-44 | eidovra-export | export profiles (contracts §3.1) |
 | `type:ExportManifest` | WP-44 | eidovra-export | compiled packages |
@@ -149,7 +149,7 @@ Noema's trusted base (`source = "trusted"`). Tool crates are never linked into a
 
 | Boundary | Crates | Class and source | Rule that enforces it |
 |---|---|---|---|
-| Pure functional core | eidovra-math, eidovra-seed, eidovra-base, eidovra-geometry, eidovra-raster, eidovra-design, eidovra-art, eidovra-pixel-editor, eidovra-edit, eidovra-synth, eidovra-rig, eidovra-physics, eidovra-anim, eidovra-env, eidovra-render-core, eidovra-synth-render, eidovra-export, eidovra-security, eidovra-store, eidovra-data, eidovra-model, eidovra-agent, eidovra-platform-model, eidovra-core, eidovra-ui-model, eidovra-view, eidovra-mcp | core, emitted by Noema | crate-graph §3.1 edges; REQ-ARCH-002, REQ-ARCH-003 |
+| Pure functional core | eidovra-math, eidovra-seed, eidovra-base, eidovra-geometry, eidovra-raster, eidovra-design, eidovra-art, eidovra-pixel, eidovra-edit, eidovra-synth, eidovra-rig, eidovra-physics, eidovra-anim, eidovra-env, eidovra-render-core, eidovra-synth-render, eidovra-export, eidovra-security, eidovra-store, eidovra-data, eidovra-model, eidovra-agent, eidovra-platform-model, eidovra-core, eidovra-ui-model, eidovra-view, eidovra-mcp | core, emitted by Noema | crate-graph §3.1 edges; REQ-ARCH-002, REQ-ARCH-003 |
 | Trusted runtime (dispatch and adapters) | eidovra-runtime, eidovra-jobs, eidovra-store-fs, eidovra-store-opfs, eidovra-platform-native, eidovra-platform-web, eidovra-gpu, eidovra-ui | boundary, trusted | crate-graph §3.2; REQ-ARCH-004 |
 | Hosts and composition roots | eidovra-app-native, eidovra-app-web, eidovra-cli (binary `eidovra-headless`), eidovra-sdk, eidovra-mcp-host, eidovra-mcp-bridge | boundary, trusted; composition roots | REQ-ARCH-005; crate-graph §6 |
 | Tools | eidovra-archlint, eidovra-fixtures, eidovra-macros, eidovra-conformance, eidovra-bench | tool | crate-graph §2.3 |
@@ -258,27 +258,27 @@ built first.
 | Area | Packages | Consumes from (rows) |
 |---|---|---|
 | ARCH | WP-01, WP-02, WP-03, WP-50 | none in the core; defines the model others consume |
-| DATA | WP-04, WP-05 | ARCH 4, PER 4, GEO 5, SYN 3, ENV 2, ASE 2, RAS 2 |
+| DATA | WP-04, WP-05 | ARCH 4, PER 4, GEO 5, SYN 3, ENV 2, PXL 2, RAS 2 |
 | GEO | WP-06 | ARCH 7, DATA 5, PER 2, RIG 3 |
-| RAS | WP-07 | ARCH 5, DATA 3, ASE 7, GEO 1 |
-| ART | WP-08 | ARCH 6, DATA 5, GEO 3, RAS 2, ASE 1 |
+| RAS | WP-07 | ARCH 5, DATA 3, PXL 7, GEO 1 |
+| ART | WP-08 | ARCH 6, DATA 5, GEO 3, RAS 2, PXL 1 |
 | REN | WP-09, WP-10 | ARCH 6, DATA 5, GEO 3, RAS 2, ART 3, ANI 1, RIG 1 |
 | SYN | WP-11 | ARCH 10, DATA 5, GEO 8, ART 2, REN 2, RIG 1 |
 | GRM | WP-12, WP-13 | SYN and REN through SYN; common model owned by GRM (rulings-r1 R6.7) |
 | RIG | WP-14 | GEO 5, DATA 10, ARCH 7, ANI 3, PHY 3, REN 3, SYN 2 |
 | PHY | WP-15 | ARCH 11, DATA 6, ENV 8, GEO 2, RIG 2, ANI 2 |
-| ANI | WP-16 | ARCH 9, DATA 7, RIG 6, GEO 3, PHY 3, ASE 3 |
+| ANI | WP-16 | ARCH 9, DATA 7, RIG 6, GEO 3, PHY 3, PXL 3 |
 | ENV | WP-17, WP-18 | ARCH 7, DATA 9, GRM 6, ART 7, REN 5, PHY 4 |
-| EDIT | WP-19 | ARCH and DATA via ASE raster and document model |
-| ASE | WP-20 to WP-27 | ARCH 5, DATA 2, RAS 7, PER 1, REN 1, PLAT 1 |
+| EDIT | WP-19 | ARCH and DATA via PXL raster and document model |
+| PXL | WP-20 to WP-27 | ARCH 5, DATA 2, RAS 7, PER 1, REN 1, PLAT 1 |
 | UI | WP-28 to WP-35 | ARCH 9, DATA 1, PLAT 2, REN 4, MCP 1, SEC 1 |
 | PER | WP-36 to WP-38 | DATA 4, ARCH 5, REN 2, SEC 1, PLAT 1 |
 | PLAT | WP-39 | ARCH 6, UI 2, REN 2, EXP 2 |
-| SEC | WP-40 | ARCH 9, PER 4, MCP 4, ASE 3 |
+| SEC | WP-40 | ARCH 9, PER 4, MCP 4, PXL 3 |
 | MCP | WP-41, WP-42 | ARCH 14, SEC 6, PER 5, DATA 5, PLAT 4, UI 4 |
 | AUTO | WP-43 | ARCH 6, MCP 3, PER 2, SEC 2 |
-| EXP | WP-44, WP-45 | ARCH 7, DATA 9, ASE 7, REN 7, RAS 4 |
-| PERF | WP-46, WP-47 | ARCH 7, REN 7, ENV 5, RAS 2, ASE 2 |
+| EXP | WP-44, WP-45 | ARCH 7, DATA 9, PXL 7, REN 7, RAS 4 |
+| PERF | WP-46, WP-47 | ARCH 7, REN 7, ENV 5, RAS 2, PXL 2 |
 | VER | WP-48, WP-50 | ARCH 8, PLAT 6, PER 3, MCP 3, RAS 3 |
 
 ## 7. Independently implementable components
@@ -412,7 +412,7 @@ complete only when the summary reports no open critical or high deficiency (brie
 | ENV | WP-17, WP-18 |
 | GRM | WP-12, WP-13 |
 | SYN | WP-11 |
-| ASE | WP-20 to WP-27 |
+| PXL | WP-20 to WP-27 |
 | REN | WP-09, WP-10 |
 | EXP | WP-44, WP-45 |
 | DATA | WP-04, WP-05 |
@@ -442,14 +442,14 @@ complete only when the summary reports no open critical or high deficiency (brie
   Requirements that were defined after the first assignment and are now owned: REQ-ANI-054 (WP-16), REQ-AUTO-017
   (WP-43), REQ-ENV-030 (WP-17), REQ-ENV-123 (WP-18), REQ-PLAT-035 (WP-39), REQ-SYN-041 to REQ-SYN-043 (WP-11),
   REQ-UI-146 and REQ-UI-147 (WP-29, the panel registry and the start-up probe, which reads recoverable projects through the
-  commands of WP-38, now a dependency), REQ-UI-464, REQ-UI-875 and REQ-UI-876 (WP-32) and REQ-VER-024 (WP-48); and, in fixer-r11-impl, thirty requirements that no package listed: REQ-ARCH-160 to REQ-ARCH-165, REQ-ARCH-167 to REQ-ARCH-169, REQ-ASE-579, REQ-ASE-821 to REQ-ASE-823 (WP-02 and WP-20), REQ-ARCH-166 and REQ-ARCH-170 (WP-03), REQ-ASE-054 (WP-24), REQ-DATA-036 and REQ-DATA-037 (WP-04), REQ-GEO-087 (WP-06), REQ-MCP-051 (WP-42), REQ-PER-130 and REQ-PER-132 (WP-38), REQ-PER-131 (WP-36), REQ-PHY-069 and REQ-PHY-070 (WP-15), REQ-PLAT-036 (WP-39), REQ-RAS-043 (WP-07), REQ-REN-026 (WP-09), REQ-UI-148 and REQ-UI-149 (WP-29). REQ-PLAT-003, REQ-PLAT-020 and REQ-PLAT-021 moved from WP-39 to WP-43, which delivers the application binaries.
+  commands of WP-38, now a dependency), REQ-UI-464, REQ-UI-875 and REQ-UI-876 (WP-32) and REQ-VER-024 (WP-48); and, in fixer-r11-impl, thirty requirements that no package listed: REQ-ARCH-160 to REQ-ARCH-165, REQ-ARCH-167 to REQ-ARCH-169, REQ-PXL-579, REQ-PXL-821 to REQ-PXL-823 (WP-02 and WP-20), REQ-ARCH-166 and REQ-ARCH-170 (WP-03), REQ-PXL-054 (WP-24), REQ-DATA-036 and REQ-DATA-037 (WP-04), REQ-GEO-087 (WP-06), REQ-MCP-051 (WP-42), REQ-PER-130 and REQ-PER-132 (WP-38), REQ-PER-131 (WP-36), REQ-PHY-069 and REQ-PHY-070 (WP-15), REQ-PLAT-036 (WP-39), REQ-RAS-043 (WP-07), REQ-REN-026 (WP-09), REQ-UI-148 and REQ-UI-149 (WP-29). REQ-PLAT-003, REQ-PLAT-020 and REQ-PLAT-021 moved from WP-39 to WP-43, which delivers the application binaries.
   REQ-ARCH-100 and REQ-ARCH-101 moved from WP-02 to WP-50, which owns `eidovra-seed`, and REQ-VER-003 moved from
   WP-48 to WP-50.
 - **Acceptance criteria of the packages** (binding reading of brief section 22, AC-PRD-116.1): a requirement in a
   Requirements field includes every acceptance criterion `AC-<AREA>-<NNN>.<n>` of that requirement, and the Completion
   gate names every `TEST` identifier whose Verifies field names one of those criteria. Every such test is in the gate
   of the package that owns the requirement. Verifying tests of the following requirements and the gates that hold them:
-  REQ-ASE-053 by TEST-ASE-075 (WP-27); REQ-PER-116 by TEST-PER-121, REQ-PER-117 by TEST-PER-122, REQ-PER-119 by
+  REQ-PXL-053 by TEST-PXL-075 (WP-27); REQ-PER-116 by TEST-PER-121, REQ-PER-117 by TEST-PER-122, REQ-PER-119 by
   TEST-PER-124 and REQ-PER-122 by TEST-PER-119 (WP-36); REQ-PER-118 by TEST-PER-116 and TEST-PER-123, REQ-PER-120 by
   TEST-PER-117, REQ-PER-121 by TEST-PER-118 and REQ-PER-123 by TEST-PER-120 (WP-38); REQ-PHY-066 to REQ-PHY-068 by
   TEST-PHY-132 to TEST-PHY-139 (WP-15); REQ-UI-018 by TEST-UI-134, REQ-UI-146 by TEST-UI-135, REQ-UI-147 by TEST-UI-136

@@ -454,8 +454,8 @@ gen.FramePlan(Seed, Case) :=
 `FramePlanCase(D, RateHz)` is a clip duration in microseconds and a rate; the test creates a clip of duration `D` and calls `qry:anim.frame_plan` with `RateHz`. The durations 1, 499, 500 and 999 are the boundary cases of AC-ANI-043.6; the test depends only on the criterion, not on how often `rand.pick` draws them.
 
 Use: the plan lists what to render and at what durations. Rendering is REN's canonical renderer (through jobs); the frames and cels
-are created by ASE commands (`frame.create`, `cel.*`) issued by the caller. ANI does not create frames. This workflow has several
-undo steps, one per ASE command (ADR-0665).
+are created by PXL commands (`frame.create`, `cel.*`) issued by the caller. ANI does not create frames. This workflow has several
+undo steps, one per PXL command (ADR-0665).
 
 ## 5. Requirement cross-check
 

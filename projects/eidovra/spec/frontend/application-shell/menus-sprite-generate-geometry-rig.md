@@ -28,26 +28,26 @@ Payload notes: `(form)` opens the command's parameter form; `toggle(x)` follows 
 | `ui:menu.sprite.new_tileset` | New tileset… | `cmd:tileset.create` (form) | — | `sprite_active` | — | Creates a tileset with the tile size given. |
 | `ui:menu.sprite.new_tilemap` | New tilemap layer | `cmd:tilemap.create` | — | `sprite_active` | — | Creates a tilemap layer over a tileset. |
 | `ui:menu.sprite.new_guide` | New guide… | `cmd:guide.create` (form) | — | `sprite_active` | — | Adds a horizontal or vertical guide at a position. |
-| `ui:menu.sprite.transfer_from_document` | Paste from another document… | `cmd:sprite.transfer` (form) | — | `transfer_source_available` | — | Copies the frames, layers or cels selected in the timeline of another open sprite into the active sprite (REQ-ASE-811 to REQ-ASE-813; form below). |
+| `ui:menu.sprite.transfer_from_document` | Paste from another document… | `cmd:sprite.transfer` (form) | — | `transfer_source_available` | — | Copies the frames, layers or cels selected in the timeline of another open sprite into the active sprite (REQ-PXL-811 to REQ-PXL-813; form below). |
 | `ui:menu.sprite.import_sheet` | Import sprite sheet… | `cmd:sheet.import` (file pick) | — | `project_open` | — | Imports frames from a sprite sheet and its data file. |
-| `ui:menu.cel.new_cel` | New cel | `cmd:cel.create` | — | `sprite_active` | — | Creates an empty cel of the selected layer at the selected frame (ASE cels.md). |
-| `ui:menu.cel.clear` | Clear cel | `cmd:cel.delete` | `Delete` (timeline focus) | `cel_selected` | — | Clears the selected cels (ASE cels.md, timeline behaviour §2). |
-| `ui:menu.cel.link` | Link to cel… | `cmd:cel.link` (form) | — | `cel_selected` | — | Links the selected cels to a source cel (ASE cels.md). |
-| `ui:menu.cel.unlink` | Unlink cel | `cmd:cel.unlink` | — | `cel_selected` | — | Makes a linked cel independent (ASE cels.md). |
-| `ui:menu.slice.new_key` | New slice key | `cmd:slice.set_key` (form) | — | `sprite_active` | — | Sets the key of the selected slice at the current frame (ASE slices.md). |
-| `ui:menu.slice.delete_key` | Delete slice key | `cmd:slice.delete_key` | — | `frame_selected` | — | Deletes the key of the selected slice at the current frame (ASE slices.md). |
-| `ui:menu.slice.delete` | Delete slice | `cmd:slice.delete` | `Delete` (slice selected) | `sprite_active` | — | Deletes the selected slice (ASE slices.md). |
-| `ui:menu.tileset.remove_unused` | Remove unused tiles | `cmd:tileset.remove_unused` | — | `sprite_active` | — | Removes unreferenced tiles from the tileset (ASE tilesets.md). |
+| `ui:menu.cel.new_cel` | New cel | `cmd:cel.create` | — | `sprite_active` | — | Creates an empty cel of the selected layer at the selected frame (PXL cels.md). |
+| `ui:menu.cel.clear` | Clear cel | `cmd:cel.delete` | `Delete` (timeline focus) | `cel_selected` | — | Clears the selected cels (PXL cels.md, timeline behaviour §2). |
+| `ui:menu.cel.link` | Link to cel… | `cmd:cel.link` (form) | — | `cel_selected` | — | Links the selected cels to a source cel (PXL cels.md). |
+| `ui:menu.cel.unlink` | Unlink cel | `cmd:cel.unlink` | — | `cel_selected` | — | Makes a linked cel independent (PXL cels.md). |
+| `ui:menu.slice.new_key` | New slice key | `cmd:slice.set_key` (form) | — | `sprite_active` | — | Sets the key of the selected slice at the current frame (PXL slices.md). |
+| `ui:menu.slice.delete_key` | Delete slice key | `cmd:slice.delete_key` | — | `frame_selected` | — | Deletes the key of the selected slice at the current frame (PXL slices.md). |
+| `ui:menu.slice.delete` | Delete slice | `cmd:slice.delete` | `Delete` (slice selected) | `sprite_active` | — | Deletes the selected slice (PXL slices.md). |
+| `ui:menu.tileset.remove_unused` | Remove unused tiles | `cmd:tileset.remove_unused` | — | `sprite_active` | — | Removes unreferenced tiles from the tileset (PXL tilesets.md). |
 
 **Slice rows added by WG-6836** (additional rows of the Slice submenu; the item definitions below index the table above and are not changed by them: the rows are appended to `menu.sprite.items` by the implementation that adds them).
 
 | ID | Label | Action | Shortcut | Enabled | Checked | Description |
 |---|---|---|---|---|---|---|
-| `ui:menu.slice.copy` | Copy slices | `cmd:slice.copy` | `Mod+C` (slice selected) | `sprite_active` | — | Copies the selected slices with their keys at the current frame (`parity-gaps/slice-ops.md`). |
-| `ui:menu.slice.paste` | Paste slices | `cmd:slice.paste` | `Mod+V` (slice selected) | `sprite_active` | — | Pastes the copied slices at the current frame (`parity-gaps/slice-ops.md`). |
-| `ui:menu.slice.duplicate` | Duplicate slices | `cmd:slice.duplicate` | — | `sprite_active` | — | Duplicates the selected slices with all their keys (`parity-gaps/slice-ops.md`). |
+| `ui:menu.slice.copy` | Copy slices | `cmd:slice.copy` | `Mod+C` (slice selected) | `sprite_active` | — | Copies the selected slices with their keys at the current frame (`classic-gaps/slice-ops.md`). |
+| `ui:menu.slice.paste` | Paste slices | `cmd:slice.paste` | `Mod+V` (slice selected) | `sprite_active` | — | Pastes the copied slices at the current frame (`classic-gaps/slice-ops.md`). |
+| `ui:menu.slice.duplicate` | Duplicate slices | `cmd:slice.duplicate` | — | `sprite_active` | — | Duplicates the selected slices with all their keys (`classic-gaps/slice-ops.md`). |
 
-The Cel, Slice and Tileset rows are rows of this menu's submenus. Their ids name the object kind that the owning ASE documents cite
+The Cel, Slice and Tileset rows are rows of this menu's submenus. Their ids name the object kind that the owning PXL documents cite
 (DEF-UI-R1-400); each row's command is the one those documents name.
 
 Rows appended by the owner decisions of 2026-12-12 (ADR-1521), after the rows above, so no existing `Entry` id changes: `ui:menu.sprite.hardware_profile` is defined in `panels/edit-hardware-profile.md`.
@@ -263,12 +263,12 @@ menu.rig.items(State) := array.tabulate(15, I, menu.rig.item(State, I)).
 
 - Rows marked `(query)` name a query, which is read-only; the menu opens the result in the diagnostics panel (`ui:panel.diagnostics`, the Diagnostics row of panel-registry.md section 1; distinct from `ui:panel.log`).
 - Shortcut cells show `—` where ADR-0497 gives no default. Note 1 corrects a draft cell: the frame row has no chord.
-- `ui:menu.sprite.play` and `ui:menu.sprite.stop` use the playback commands of ASE (`frame.play`, `frame.stop`), which the timeline panel also
+- `ui:menu.sprite.play` and `ui:menu.sprite.stop` use the playback commands of PXL (`frame.play`, `frame.stop`), which the timeline panel also
   issues; the animation menu's playback rows are the ANI playback commands (`anim.play`), and the two families are separate.
 
 ### 5.1 Paste from another document (`ui:menu.sprite.transfer_from_document`)
 
-The timeline copy of one document and the paste into another (REQ-ASE-811, parity-gaps/transfer-profile.md section 2) use the selection that rulings-r1 R10.1
+The timeline copy of one document and the paste into another (REQ-PXL-811, classic-gaps/transfer-profile.md section 2) use the selection that rulings-r1 R10.1
 already stores per actor and document, so the shell keeps no copy buffer. "Copy" is the selection of frames, layers or cels in the timeline of the source document (the
 source stays open); "Paste" is this row in the target document. The row is enabled when `transfer_source_available` is true, and it opens a `ParameterForm` whose controls are:
 
@@ -282,4 +282,4 @@ source stays open); "Paste" is this row in the target document. The row is enabl
 
 An error of the command is shown in the form beside the control that names it: `err:sprite.transfer_mode_mismatch`, `err:sprite.transfer_palette_mismatch`,
 `err:sprite.transfer_tilemap_unsupported`, `err:sprite.transfer_target_layer_refused` and `err:sprite.transfer_frame_missing` at the `items` control, `err:sprite.transfer_same_sprite` at the
-`source` control (the select never offers the active sprite), and the limit errors as a notification. The command is one entry of the target document's history, and the source document is unchanged (REQ-ASE-813).
+`source` control (the select never offers the active sprite), and the limit errors as a notification. The command is one entry of the target document's history, and the source document is unchanged (REQ-PXL-813).

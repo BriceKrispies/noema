@@ -419,7 +419,7 @@ Not applicable: no input of this file is parsed or externally sized.
 
 ## 18. Interaction behaviour
 
-Not applicable: RAS defines no user interface. The blend-mode selector is an ASE layer property shown by UI.
+Not applicable: RAS defines no user interface. The blend-mode selector is an PXL layer property shown by UI.
 
 ## 19. Testing requirements
 

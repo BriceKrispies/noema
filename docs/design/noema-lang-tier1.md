@@ -70,7 +70,7 @@ The full usage is in `docs/noema-lang-reference.md`. `commit` builds one `Txn` o
 
 ## Slices
 
-`examples/noema-lang/eidovra-slice/`: `1-palette.nl` (the palette model, REQ-RAS-010/020), `2-sprite-create.nl` (`cmd:sprite.create`, REQ-ASE-498 size rules), `3-status-hole.nl` (a hole and the emission refusal), `negative/` (a gating test that verifies nothing, a disproven gating AC, a dangling id).
+`examples/noema-lang/eidovra-slice/`: `1-palette.nl` (the palette model, REQ-RAS-010/020), `2-sprite-create.nl` (`cmd:sprite.create`, REQ-PXL-498 size rules), `3-status-hole.nl` (a hole and the emission refusal), `negative/` (a gating test that verifies nothing, a disproven gating AC, a dangling id).
 
 ## What emitters need
 

@@ -652,7 +652,7 @@ seed eid.sprite : capability
   evidence   C-create: bounded (sizes 1x1, 64x64, 65535x1; each mode)
 ```
 
-`sprite.create`'s handler is the RAS/ASE semantics of `cmd:sprite.create` (one frame, one layer, default palette of
+`sprite.create`'s handler is the RAS/PXL semantics of `cmd:sprite.create` (one frame, one layer, default palette of
 the colour mode): a pure function `eid.Doc -> SpriteCreate -[]-> Result eid.SpriteErr (eid.Doc × List eid.sprite.Effect)`.
 
 ### 15.2 The palette seed (reusable, extracted from RAS)

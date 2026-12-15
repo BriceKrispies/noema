@@ -30,7 +30,7 @@ The runner tests of the same criteria kept by VER are in [verification/tests-prd
 ### TEST-PRD-040 — Indexed conversion and replacement produce stated indices
 
 - **Verifies:** AC-PRD-035.1
-- **Method:** unit. Each colour replacement and indexed conversion fixture must yield exactly the palette indices stated by REQ-RAS-021 and REQ-ASE-240. Nearest-colour selection must equal the REQ-RAS-013 fixture results.
+- **Method:** unit. Each colour replacement and indexed conversion fixture must yield exactly the palette indices stated by REQ-RAS-021 and REQ-PXL-240. Nearest-colour selection must equal the REQ-RAS-013 fixture results.
 
 ### TEST-PRD-041 — Each blend mode composites to its stated value
 
@@ -40,12 +40,12 @@ The runner tests of the same criteria kept by VER are in [verification/tests-prd
 ### TEST-PRD-042 — Linked cels and tags behave as specified
 
 - **Verifies:** AC-PRD-037.1
-- **Method:** integration. After an edit to one link of a linked cel, the pixels of every linked cel must be equal. Each tag fixture must resolve to exactly the contiguous frame range stated by REQ-ASE-490.
+- **Method:** integration. After an edit to one link of a linked cel, the pixels of every linked cel must be equal. Each tag fixture must resolve to exactly the contiguous frame range stated by REQ-PXL-490.
 
 ### TEST-PRD-043 — Tile references and slice keys hold under edits
 
 - **Verifies:** AC-PRD-038.1
-- **Method:** unit. Every tilemap cell must resolve to the tile stated by REQ-ASE-560 and REQ-ASE-570 for each fixture. Slice keys must follow REQ-ASE-500 exactly under frame duplication.
+- **Method:** unit. Every tilemap cell must resolve to the tile stated by REQ-PXL-560 and REQ-PXL-570 for each fixture. Slice keys must follow REQ-PXL-500 exactly under frame duplication.
 
 ### TEST-PRD-044 — Format round trips are exact
 

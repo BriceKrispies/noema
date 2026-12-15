@@ -57,9 +57,9 @@ pub struct SessionState {
     pub branch_bindings: OrdMap<BranchBindingKey, BranchId>,   // PER type; section 2.2 (R4.2)
     pub selection: OrdMap<SelectionKey, SelectionSet>,         // UI type (selection-commands.md §1); per (actor, document) (R10.1, ADR-0148)
     pub active: OrdMap<Id<Document>, ActiveSelection>,         // ARCH (section 2.3, ADR-1163); active sprite, layer and frame per open document; closed with its document (S10, S23)
-    pub tool: ToolState,                                       // ASE (colour.md section 3, ADR-1161); active tool, previous tool of a temporary switch, session symmetry
-    pub tool_settings: OrdMap<ToolId, ToolSettings>,           // ASE; one entry per ToolId
-    pub colour: ColorState,                                    // ASE; foreground and background as PixelValue (RAS)
+    pub tool: ToolState,                                       // PXL (colour.md section 3, ADR-1161); active tool, previous tool of a temporary switch, session symmetry
+    pub tool_settings: OrdMap<ToolId, ToolSettings>,           // PXL; one entry per ToolId
+    pub colour: ColorState,                                    // PXL; foreground and background as PixelValue (RAS)
     pub animation: OrdMap<Id<Document>, AnimPlayback>,         // ANI; playback per open document (contracts §3 amendment, ADR-0148)
     pub anim_authoring: OrdMap<Id<Document>, AuthoringSession>, // ANI; auto-key, key defaults, snapping (animation/easing-tweening.md §8); not undoable, not persisted
     pub anim_audio: OrdMap<Id<Document>, AudioSession>,         // ANI; audio sync, scrub, master gain, mute (animation/markers-audio.md §6)
@@ -68,9 +68,9 @@ pub struct SessionState {
     pub outfit_preview: OrdMap<Id<Document>, OutfitPreview>,    // RIG; the previewed skin set per asset (rigging/outfits.md); never in a bake or export
     pub skin_locks: OrdMap<Id<Document>, SkinLocks>,            // RIG; locked bones of weight painting (rigging/skinning.md); session only
     pub sim: OrdMap<ActorId, SimSession>,                      // PHY (physics/commands.md §1.3); the live sandbox of each actor; absence means Stopped (ADR-0148)
-    pub closed_documents: ClosedDocuments,                     // ASE (parity-gaps/session-help.md section 2.1); newest first, at most 16 records (REQ-ASE-801)
-    pub closed_retention_min: u32,                             // ASE preference files.closed_retention_min, 0..=1440, default 15; the limit of the tick expiry (S17)
-    pub tiled_mode: OrdMap<TiledKey, TiledMode>,               // ASE tool settings family (parity-gaps/view.md section 3.1, REQ-ASE-809); absence means Off
+    pub closed_documents: ClosedDocuments,                     // PXL (classic-gaps/session-help.md section 2.1); newest first, at most 16 records (REQ-PXL-801)
+    pub closed_retention_min: u32,                             // PXL preference files.closed_retention_min, 0..=1440, default 15; the limit of the tick expiry (S17)
+    pub tiled_mode: OrdMap<TiledKey, TiledMode>,               // PXL tool settings family (classic-gaps/view.md section 3.1, REQ-PXL-809); absence means Off
     pub pose_edit: Option<PoseEdit>,                           // RIG
     pub jobs: OrdMap<JobId, JobRecord>,
     pub effects_in_flight: OrdMap<EffectId, InFlightEffect>,
@@ -93,12 +93,12 @@ pub struct SessionState {
 
 The six session fields of ANI and RIG after `animation` (`anim_authoring`, `anim_audio`, `anim_paint_advance`, `active_timelapse`, `outfit_preview`, `skin_locks`; WG-6849 animation request C-3, applied 2026-12-12) are session state of the open document, closed with it (rule S23), never persisted and not undoable; their commands record no history entry and their values are in no `RenderRequest`, bake hash or derived-store key.
 
-`tool` replaces the former `active_tool: ToolId`, whose value is `tool.active` (ADR-1161), so the active tool has one holder. `cmd:tool.select` and `cmd:tool.restore` write `tool.active` and `tool.previous`, `cmd:tool.set_symmetry` writes `tool.symmetry`, and `qry:tool.state` reads the three (`editor/pixel-editor/colour.md` section 6; ADR-0472).
+`tool` replaces the former `active_tool: ToolId`, whose value is `tool.active` (ADR-1161), so the active tool has one holder. `cmd:tool.select` and `cmd:tool.restore` write `tool.active` and `tool.previous`, `cmd:tool.set_symmetry` writes `tool.symmetry`, and `qry:tool.state` reads the three (`editor/pixel/colour.md` section 6; ADR-0472).
 
-`active` is the one holder of the active sprite, layer and frame of each open document (ADR-1163, item 3): `active[D]` is the `ActiveSelection` of `D` (section 2.3), its key is a key of `documents` (rule S23), it is written by the commands of `persistence/commands-project-document.md` (`cmd:document.open`, `cmd:document.close`), `persistence/commands-document-activate-revert.md` (`cmd:document.activate`), `frontend/interactions/selection-commands.md` (`cmd:selection.set`, `cmd:selection.set_primary`) and `editor/pixel-editor/timeline/playback.md` (`cmd:frame.seek`), and it is read by `view.active_sprite` (`frontend/application-shell/view-models.md`). It is session state: never persisted and not undoable.
+`active` is the one holder of the active sprite, layer and frame of each open document (ADR-1163, item 3): `active[D]` is the `ActiveSelection` of `D` (section 2.3), its key is a key of `documents` (rule S23), it is written by the commands of `persistence/commands-project-document.md` (`cmd:document.open`, `cmd:document.close`), `persistence/commands-document-activate-revert.md` (`cmd:document.activate`), `frontend/interactions/selection-commands.md` (`cmd:selection.set`, `cmd:selection.set_primary`) and `editor/pixel/timeline/playback.md` (`cmd:frame.seek`), and it is read by `view.active_sprite` (`frontend/application-shell/view-models.md`). It is session state: never persisted and not undoable.
 
 `TiledKey` is the pair `(Id<Document>, Id<Sprite>)`, a private ARCH key shape like `SelectionKey`; its value type `TiledMode`
-and the types `ClosedDocuments` and `ClosedDocumentRecord` are ASE's.
+and the types `ClosedDocuments` and `ClosedDocumentRecord` are PXL's.
 
 `SelectionKey` is the pair `(ActorId, Id<Document>)`, as `BranchBindingKey` is (section 2.2). It is a private
 ARCH key shape and not a separate identifier; the value type `SelectionSet` is UI's.
@@ -132,7 +132,7 @@ pub struct SelectionKey(pub ActorId, pub Id<Document>);   // (actor, document)
 
 - **Owner:** ARCH
 
-`TiledKey` is `(Id<Document>, Id<Sprite>)`, the key of `SessionState.tiled_mode`; its value type `TiledMode` is ASE's.
+`TiledKey` is `(Id<Document>, Id<Sprite>)`, the key of `SessionState.tiled_mode`; its value type `TiledMode` is PXL's.
 
 ```rust
 pub struct TiledKey(pub Id<Document>, pub Id<Sprite>);   // (document, sprite)
@@ -163,26 +163,26 @@ impl OpenDocument {
 
 - **Owner:** ARCH
 
-View state that ASE and UI read for an open document. It is session state: it is not undoable, not part of
+View state that PXL and UI read for an open document. It is session state: it is not undoable, not part of
 any revision and not persisted in the document (DEF-ARCH-R1-400, ADR-0124).
 
 ```rust
 pub struct DocumentView {
-    pub onion: OnionSettings,                          // ASE (timeline/onion-skin.md §2)
-    pub sprite_playback: SpritePlayback,               // ASE (timeline/playback.md §2); the one stored sprite playback record (ADR-0140)
-    pub preview: PreviewState,                         // ASE (timeline/playback.md §4); its playback is read from sprite_playback, never copied
-    pub tile_edit: TileEditMode,                       // ASE (tilemaps/tilesets.md)
-    pub tileset_edit: TilesetEditMode,                 // ASE (tilemaps/tilesets.md)
+    pub onion: OnionSettings,                          // PXL (timeline/onion-skin.md §2)
+    pub sprite_playback: SpritePlayback,               // PXL (timeline/playback.md §2); the one stored sprite playback record (ADR-0140)
+    pub preview: PreviewState,                         // PXL (timeline/playback.md §4); its playback is read from sprite_playback, never copied
+    pub tile_edit: TileEditMode,                       // PXL (tilemaps/tilesets.md)
+    pub tileset_edit: TilesetEditMode,                 // PXL (tilemaps/tilesets.md)
 }
 ```
 
 Two playback records exist, and each has one store (ADR-0140). `DocumentView.sprite_playback` is the sprite
-timeline's record (ASE, `timeline/playback.md` §2), written by `cmd:frame.play`, `cmd:frame.stop` and
+timeline's record (PXL, `timeline/playback.md` §2), written by `cmd:frame.play`, `cmd:frame.stop` and
 `cmd:frame.seek`. `SessionState.animation[document]` holds ANI's `AnimPlayback` for animation documents (ANI keeper
 of `type:PlaybackState`, rulings-r1 R8 keeper table). `PreviewState` holds no playback copy; the preview reads
 `sprite_playback`.
 
-The field defaults of `DocumentView`, each taken from the text of its owner (WG-6781). `OnionSettings` defaults are the `Defaults` line of `editor/pixel-editor/timeline/onion-skin.md` section 1.1. `SpritePlayback` takes the default of `editor/pixel-editor/timeline/playback.md` section 2 (`sprite`, then `scope` Whole, `once` false, `state` Paused, `origin` 0, `paused_offset_ms` 0); its `sprite` is `None()`, because a new document has no sprite and the field is set only by the first `cmd:frame.play` (ADR-1172 item 4). `PreviewState` has the one field `show_onion`, false in every preview. `TilesetEditMode` defaults to `Auto` (`tilesets.md` section 4.2). `TileEditMode` states no default; the reading taken is `DrawPixels`, the first variant (ledger WG-6781-g).
+The field defaults of `DocumentView`, each taken from the text of its owner (WG-6781). `OnionSettings` defaults are the `Defaults` line of `editor/pixel/timeline/onion-skin.md` section 1.1. `SpritePlayback` takes the default of `editor/pixel/timeline/playback.md` section 2 (`sprite`, then `scope` Whole, `once` false, `state` Paused, `origin` 0, `paused_offset_ms` 0); its `sprite` is `None()`, because a new document has no sprite and the field is set only by the first `cmd:frame.play` (ADR-1172 item 4). `PreviewState` has the one field `show_onion`, false in every preview. `TilesetEditMode` defaults to `Auto` (`tilesets.md` section 4.2). `TileEditMode` states no default; the reading taken is `DrawPixels`, the first variant (ledger WG-6781-g).
 
 ```noema document_view.defaults
 def onion_settings.default :: onion_settings.
@@ -225,8 +225,8 @@ tileset_edit_mode.default := Auto().
 | S14 | `gpu_timings` is written only by the result of the presentation effect (ADR-0140), and is excluded from the conformance state hash. |
 | S15 | Every key of `sim` is in `last_command_per_actor` or is `system`. A `SimSession` exists only between `cmd:sim.init` and `cmd:sim.stop` of its actor, and a session whose `SimRunMode` is `Paused` contributes no wake (section 2.4). |
 | S16 | `closed_documents.records` holds at most 16 records, newest first, and `serial` strictly decreases along the list. It is part of the conformance state hash. |
-| S17 | After `cmd:app.tick` with clamped time `now'`, no record of `closed_documents` has `now' - closed_at >= closed_retention_min * 60_000` (milliseconds), and with `closed_retention_min = 0` the list is empty. The release of an expired record's undo information is the step of commands.md section 5 step 4a (REQ-ASE-801). |
-| S18 | Every first component of a `tiled_mode` key is a key of `documents`. `tiled_mode` is part of the conformance state hash and is read by no export, render or derived-cache input: it never enters a `DerivationKey`, an `ExportProfile` evaluation or a golden image (REQ-ASE-809). |
+| S17 | After `cmd:app.tick` with clamped time `now'`, no record of `closed_documents` has `now' - closed_at >= closed_retention_min * 60_000` (milliseconds), and with `closed_retention_min = 0` the list is empty. The release of an expired record's undo information is the step of commands.md section 5 step 4a (REQ-PXL-801). |
+| S18 | Every first component of a `tiled_mode` key is a key of `documents`. `tiled_mode` is part of the conformance state hash and is read by no export, render or derived-cache input: it never enters a `DerivationKey`, an `ExportProfile` evaluation or a golden image (REQ-PXL-809). |
 | S19 | `recovery` holds locations, names, timestamps and counts of stores that are not open, so no `PersistenceSession` exists for them. Only `cmd:autosave.probe`, `cmd:autosave.recover`, `cmd:project.save`, `cmd:project.discard_recovery` and `cmd:project.close` with `confirmed` change it. It is excluded from the conformance state hash. It has at most `RECOVERY_PROBE_MAX` (64) entries. |
 | S20 | Every member of `open_projects` is a key of `ProjectState.projects` (INV-DATA-030). A member is inserted by the transition that completes `cmd:project.new` or `cmd:project.open` and removed by the transition that closes the project, which also removes the project's documents from `documents` (S1, S10). A project whose open pipeline is in progress is not a member. Commands of the namespaces `project` and `autosave` are the only writers. |
 | S21 | `tool_settings` is written by the `tool.*` commands and by `cmd:brush.delete` only. `cmd:brush.delete` resets every `ToolSettings.brush` that names the deleted library brush in the same transition, and the reset is not part of the undo entry (contracts §6.4, ADR-0094). |
@@ -292,14 +292,14 @@ variants are ordinary items of `SelectionSet.items` and are not UI-transient tim
 number of items in one set is bounded by `SELECTION_ITEMS_MAX` (section 5, REQ-ARCH-012).
 
 `ToolId`, `ToolSettings`, `ColorState`, `OnionSettings`, `SpritePlayback`, `PreviewState`, `TileEditMode` and
-`TilesetEditMode` are ASE types. The colour state is `ColorState` with `PixelValue` (RAS); ARCH defines no
+`TilesetEditMode` are PXL types. The colour state is `ColorState` with `PixelValue` (RAS); ARCH defines no
 second colour type (contracts §17 rule 2).
 
 ### type:ActiveSelection
 
 - **Owner:** ARCH
 
-The active sprite, active layer and current frame of one open document (ADR-1163, item 3). `SessionState.active` maps each open document to its `ActiveSelection`, so `active[D]` is the record of document `D`. Each id is an id of `D`: `sprite` names a key of `D.sprites`, `layer` a key of that sprite's `layers`, `frame` a key of that sprite's `frames`. The frame's index is its position in `Sprite.frame_order` (`editor/pixel-editor/structure/types.md` section 3). The types `Id<Sprite>`, `Id<Layer>` and `Id<Frame>` are ASE's.
+The active sprite, active layer and current frame of one open document (ADR-1163, item 3). `SessionState.active` maps each open document to its `ActiveSelection`, so `active[D]` is the record of document `D`. Each id is an id of `D`: `sprite` names a key of `D.sprites`, `layer` a key of that sprite's `layers`, `frame` a key of that sprite's `frames`. The frame's index is its position in `Sprite.frame_order` (`editor/pixel/structure/types.md` section 3). The types `Id<Sprite>`, `Id<Layer>` and `Id<Frame>` are PXL's.
 
 ```rust
 pub struct ActiveSelection {
@@ -309,7 +309,7 @@ pub struct ActiveSelection {
 }
 ```
 
-**Initial value.** `active.initial_for(D)` is the value of a document `D` whose entry is absent: `sprite` is the first sprite of `D` in id order (`sprites` is an `OrdMap`), `layer` is the top layer of that sprite, the last entry of `Sprite.root_layers`, which is bottom first (`editor/pixel-editor/structure/layers.md` section 1), and `frame` is the first entry of `Sprite.frame_order`. Each field is `None` when its source is missing. `active.ensure(S, D)` is `S`'s `active` map with the entry of `D` set to `active.initial_for(D)` when `D` has no entry, and unchanged otherwise. The document value is the head of the checked-out branch (ADR-1163 item 3; WG-6751 follow-up Q5): `head_of(persistence, B)` (`architecture/commands.md` section 5) gives the revision, and `RevisionIndex.documents` holds the document value of that revision for each document (`persistence/revisions-branches.md` section 12). The view chain of `frontend/application-shell/view-models.md` (`view.branch_document`) is not used here, because the spec text of `cmd:document.open` names the head.
+**Initial value.** `active.initial_for(D)` is the value of a document `D` whose entry is absent: `sprite` is the first sprite of `D` in id order (`sprites` is an `OrdMap`), `layer` is the top layer of that sprite, the last entry of `Sprite.root_layers`, which is bottom first (`editor/pixel/structure/layers.md` section 1), and `frame` is the first entry of `Sprite.frame_order`. Each field is `None` when its source is missing. `active.ensure(S, D)` is `S`'s `active` map with the entry of `D` set to `active.initial_for(D)` when `D` has no entry, and unchanged otherwise. The document value is the head of the checked-out branch (ADR-1163 item 3; WG-6751 follow-up Q5): `head_of(persistence, B)` (`architecture/commands.md` section 5) gives the revision, and `RevisionIndex.documents` holds the document value of that revision for each document (`persistence/revisions-branches.md` section 12). The view chain of `frontend/application-shell/view-models.md` (`view.branch_document`) is not used here, because the spec text of `cmd:document.open` names the head.
 
 **Total readers (WG-6877).** The application is refused at build time for any failure that `init`, `step` or `view` can reach, so a reader of the state has a value for every key, present or not. The rule is one for the whole specification: a lookup that can miss returns `option` (`map.find`, the derived `lookup`), and a reader that returns the entity itself reads an absent one as its *vacant* value, the entity with its id and every collection empty (`document.vacant`, `sprite.vacant`, `layer.vacant`, `scene.vacant`; a vacant document has no sprites, a vacant sprite has no layers and no cels). No command that succeeds reads a vacant value: every table that reads an entity refuses its absence first (`err:document.not_found`, `err:sprite.not_found`, `err:layer.not_found`, the rows `\+ document.exists(State, Document)` and the like, `frontend/interactions/selection-commands.md` section 1 rule 1 for example), and a command's `out` is applied only when no such row fired. A writer of an absent entity changes nothing (`app_state.with_document` of a document that is not open returns the state it was given). An entry that is absent from `active` reads as `active.initial_of` of the head document (`active.entry_of`), the value `active.ensure` would store.
 
@@ -660,13 +660,13 @@ pub struct SpriteComposite {
 }
 ```
 
-The pixel of a layer at `(x, y)` is found through the cel index of the sprite (`CelIndex.by_crossing`, ASE
+The pixel of a layer at `(x, y)` is found through the cel index of the sprite (`CelIndex.by_crossing`, PXL
 `structure/types.md` section 7.1), built once per refresh by one pass over the cels, so the composition looks up the
 cel of each (layer, frame) by key and never scans the cels per pixel. The index is not stored: it is rebuilt with every
 recomposition, so it never has to be kept in step with the cels.
 
 Every write of a sprite marks the 64 x 64 tiles (ADR-1057) whose composite it can change: `sprite.with_sprite` marks every
-tile of that sprite's composite, and `sprite.with_sprite_in` and `sprite.with_cel_written` (`editor/pixel-editor/structure/sprite.md`
+tile of that sprite's composite, and `sprite.with_sprite_in` and `sprite.with_cel_written` (`editor/pixel/structure/sprite.md`
 section 5) mark only the tiles of the rectangle the change touches. Every other write of the project layer goes through
 `app_state.with_project`, which drops every composite, so a writer that names no rectangle can only cost a rebuild, never a
 stale pixel. `app_state.with_project_kept` writes the project and keeps the composites; it is for a write that changes
@@ -745,9 +745,9 @@ evidence := sampled(gen.DerivedStoreOperationSequence, 10000).
 ## 7. Interaction, errors, edge cases
 
 - Errors: the state layers themselves have no error values. Bound violations are reported by the command that caused them (section 5).
-- Edge case: the `SessionState` of a freshly started process is built by `AppState::initial(&RuntimeStartup)` (runtime.md §1.3): all collections empty, `startup` set, `epoch = 0`, `tool` the default `ToolState` of ASE (active tool `Pencil`), `diag.min_level = Info`, `quit_requested = false`.
+- Edge case: the `SessionState` of a freshly started process is built by `AppState::initial(&RuntimeStartup)` (runtime.md §1.3): all collections empty, `startup` set, `epoch = 0`, `tool` the default `ToolState` of PXL (active tool `Pencil`), `diag.min_level = Info`, `quit_requested = false`.
 
-The edge case restated. Every collection is empty and every optional field is `None`. `tool` is the default `ToolState` of `editor/pixel-editor/colour.md` section 4 (active `Pencil`, no previous tool, every symmetry axis off), `tool_settings` holds the default settings of every `ToolId` (`colour.md` section 3, "one entry for every `ToolId`"; `reference-scenarios/SCN-06-cross-platform.md` item 4), `colour` is the default black and white, `closed_retention_min` is the preference default 15 (the field comment above), `permissions`, `persistence`, `recovery` and `diag` are the values of their owners, `startup` is the argument and `epoch` is 0.
+The edge case restated. Every collection is empty and every optional field is `None`. `tool` is the default `ToolState` of `editor/pixel/colour.md` section 4 (active `Pencil`, no previous tool, every symmetry axis off), `tool_settings` holds the default settings of every `ToolId` (`colour.md` section 3, "one entry for every `ToolId`"; `reference-scenarios/SCN-06-cross-platform.md` item 4), `colour` is the default black and white, `closed_retention_min` is the preference default 15 (the field comment above), `permissions`, `persistence`, `recovery` and `diag` are the values of their owners, `startup` is the argument and `epoch` is 0.
 
 ```noema session_state.initial
 def session_state.initial :: runtime_startup -> session_state.
@@ -886,6 +886,6 @@ The other areas declare theirs next to the type that owns the container:
 | `data.document_entities` | `data-model/project-document.md` section 2.1 | `document` (resolver `document.view`, homes `stored` and `head`), the libraries, `export_profile`, `asset`, `sprite`, `generator_instance`, `scene`, `clip`, `render_binding`, `override_layer`, `conflict` |
 | `data.node_entities` | `data-model/asset-node.md` | `node`, `component`, `skeleton`, `skin`, `geometry` |
 | `rig.entities` | `rigging/data-structures.md` | `bone` |
-| `ase.entities` | `editor/pixel-editor/structure/types.md` | `frame`, `layer`, `cel`, `tag`, `slice`, `tileset`, `tilemap`, `guide` |
+| `pxl.entities` | `editor/pixel/structure/types.md` | `frame`, `layer`, `cel`, `tag`, `slice`, `tileset`, `tilemap`, `guide` |
 | `persistence.entities` | `persistence/revisions-branches.md` | `head` |
 | `ui.entities` | `frontend/application-shell/types.md` | `viewport` |

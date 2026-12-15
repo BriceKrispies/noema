@@ -242,7 +242,7 @@
   raised_by: review-r1-arch
   status: resolved
   resolution_evidence: 'architecture/crate-graph.md §2.2: the eidovra-platform-native row names the pen-pressure binding crates (windows and objc2-app-kit for Windows and macOS; x11rb and wayland-protocols
-    for Linux). §4 rows exist for rmcp (eidovra-mcp-host), png and gif (eidovra-export, eidovra-pixel-editor), schemars (eidovra-mcp), egui_dock (eidovra-ui), winit, arboard, rfd, open, miniz_oxide, sha2, x11rb
+    for Linux). §4 rows exist for rmcp (eidovra-mcp-host), png and gif (eidovra-export, eidovra-pixel), schemars (eidovra-mcp), egui_dock (eidovra-ui), winit, arboard, rfd, open, miniz_oxide, sha2, x11rb
     and wayland-protocols, and the windows and objc2-app-kit row names the pen binding. decisions/ADR-0134.md. architecture/enforcement-lints.md §5 wrappers equal the §4 rows.'
   resolved_by: conv-r3-arch-graph
   reviewed_by: confirm-r3-arch-graph

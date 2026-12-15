@@ -1,19 +1,19 @@
 # Colour adjustments: brightness and contrast, hue and saturation, colour curves, invert
 
-Owner: ASE (Part B). Namespace `image` (contracts §9.1). These commands write the cels of an `OpScope`
-(`../selection/state.md` §2), clipped to the sprite mask (INV-ASE-202). Requirements REQ-ASE-245 to REQ-ASE-248,
-REQ-ASE-261; invariants INV-ASE-206; tests TEST-ASE-218 and TEST-ASE-219 are defined here.
+Owner: PXL (Part B). Namespace `image` (contracts §9.1). These commands write the cels of an `OpScope`
+(`../selection/state.md` §2), clipped to the sprite mask (INV-PXL-202). Requirements REQ-PXL-245 to REQ-PXL-248,
+REQ-PXL-261; invariants INV-PXL-206; tests TEST-PXL-218 and TEST-PXL-219 are defined here.
 
 ## 1. Identifiers defined here
 
 | Kind | Identifier | Purpose |
 |---|---|---|
-| Requirement | REQ-ASE-245 | Brightness and contrast |
-| Requirement | REQ-ASE-246 | Hue and saturation |
-| Requirement | REQ-ASE-247 | Colour curves |
-| Requirement | REQ-ASE-248 | Invert |
-| Requirement | REQ-ASE-261 | Adjustments on Indexed sprites follow the palette and pixel rules of ADR-1211 |
-| Invariant | INV-ASE-206 | Adjustments map each channel value to a value of the same channel |
+| Requirement | REQ-PXL-245 | Brightness and contrast |
+| Requirement | REQ-PXL-246 | Hue and saturation |
+| Requirement | REQ-PXL-247 | Colour curves |
+| Requirement | REQ-PXL-248 | Invert |
+| Requirement | REQ-PXL-261 | Adjustments on Indexed sprites follow the palette and pixel rules of ADR-1211 |
+| Invariant | INV-PXL-206 | Adjustments map each channel value to a value of the same channel |
 | Command | cmd:image.brightness_contrast | Brightness and contrast |
 | Command | cmd:image.hue_saturation | Hue, saturation and lightness |
 | Command | cmd:image.color_curve | Per-channel tone curve |
@@ -26,7 +26,7 @@ REQ-ASE-261; invariants INV-ASE-206; tests TEST-ASE-218 and TEST-ASE-219 are def
 
 ### type:ChannelSet
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct ChannelSet { pub r: bool, pub g: bool, pub b: bool, pub a: bool, pub index: bool }
@@ -34,13 +34,13 @@ pub struct ChannelSet { pub r: bool, pub g: bool, pub b: bool, pub a: bool, pub 
 
 For RGBA: each flag selects that channel. For Grayscale: `r`, `g` or `b` selects the value channel (the three flags are
 the same channel, so any of them selects it); `a` selects alpha. For Indexed sprites `r`, `g`, `b` and `a` select the channels of
-the palette colour of each pixel, and `index` selects the raw palette index as one channel (`parity-gaps/filters-indexed.md` §3.3);
+the palette colour of each pixel, and `index` selects the raw palette index as one channel (`classic-gaps/filters-indexed.md` §3.3);
 `index` has no effect on RGBA and Grayscale sprites. A set with no channel selected (none of the five flags) is
 `err:image.invalid_parameter`.
 
 ### type:HslModel
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum HslModel { Hsl, Hsv }
@@ -48,7 +48,7 @@ pub enum HslModel { Hsl, Hsv }
 
 ### type:CurvePoint
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct CurvePoint { pub x: u8, pub y: u8 }
@@ -63,9 +63,9 @@ A curve has 2 to 16 points with strictly increasing `x`. Both axes use encoded v
 2. A channel not selected in `ChannelSet` keeps its value bit-identically.
 3. Adjustments are per pixel and do not read neighbouring pixels, so the result of a scope is independent of the order
    of the cels in the scope.
-4. Indexed sprites are accepted (REQ-ASE-261, ADR-1211). Without a pixel selection, brightness and contrast, hue and saturation and
+4. Indexed sprites are accepted (REQ-PXL-261, ADR-1211). Without a pixel selection, brightness and contrast, hue and saturation and
    colour curves change the palette entries and no pixel; every other case changes pixels, through the palette colour of each pixel and
-   RAS's Rgba to Indexed rule (`parity-gaps/filters-indexed.md` §3).
+   RAS's Rgba to Indexed rule (`classic-gaps/filters-indexed.md` §3).
 5. The mask clip of `../selection/state.md` §3.3 applies after the value is computed.
 6. Derived layers of a bound sprite are read-only: a `Cels` scope naming one is refused with `err:image.derived_layer`, and an
    `OpScope::Sprite` skips it and counts it in `skipped_layers` (`../selection/index.md` §13, ADR-0486).
@@ -179,12 +179,12 @@ inverts. Invert is an involution: `invert(invert(p)) = p` bit-identically.
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.adjust_amount_max` | `100` | percent | `REQ-ASE-245`, `REQ-ASE-246` |
-| `limit.adjust_hue_max` | `180` | degrees | `REQ-ASE-246` |
-| `limit.curve_points_min` | `2` | points | `REQ-ASE-247` |
-| `limit.curve_points_max` | `16` | points | `REQ-ASE-247` |
+| `limit.adjust_amount_max` | `100` | percent | `REQ-PXL-245`, `REQ-PXL-246` |
+| `limit.adjust_hue_max` | `180` | degrees | `REQ-PXL-246` |
+| `limit.curve_points_min` | `2` | points | `REQ-PXL-247` |
+| `limit.curve_points_max` | `16` | points | `REQ-PXL-247` |
 
-**Decision predicates of §8.** `image.target_missing(State, Document, Sprite, Scope)` holds when a sprite, layer, frame or cel named by the payload or by `Scope` is not in the document (`err:image.target_not_found`). `image.scope_locked(State, Document, Sprite, Scope)` and `image.scope_not_paintable(State, Document, Sprite, Scope)` hold when a layer of the scope is locked, or is a group, a tilemap layer or a reference layer (`../selection/state.md` §2). `image.cels_scope_derived(State, Document, Sprite, Scope)` holds when the scope is a `Cels` scope that names a derived layer of a bound sprite; a `Sprite` scope does not refuse it and counts the layer in `skipped_layers` (§3 rule 6). `image.indexed_palette_mode(State, Document, Sprite)` holds when the sprite is Indexed and has no pixel selection (`parity-gaps/filters-indexed.md` §3.1); in that case the three commands that have a palette form write no cel, so rows 2 to 4 do not apply. `channels.none(Channels)` holds when no flag of `ChannelSet` is set (§2). `image.scope_work(State, Document, Sprite, Scope)` is the pixel count of the scope and `image.scope_cel_count(State, Document, Sprite, Scope)` is its number of cels (§14). The rows follow the `Errors` line of each command, and the first failing row decides; the target checks come before any cel is read (§13).
+**Decision predicates of §8.** `image.target_missing(State, Document, Sprite, Scope)` holds when a sprite, layer, frame or cel named by the payload or by `Scope` is not in the document (`err:image.target_not_found`). `image.scope_locked(State, Document, Sprite, Scope)` and `image.scope_not_paintable(State, Document, Sprite, Scope)` hold when a layer of the scope is locked, or is a group, a tilemap layer or a reference layer (`../selection/state.md` §2). `image.cels_scope_derived(State, Document, Sprite, Scope)` holds when the scope is a `Cels` scope that names a derived layer of a bound sprite; a `Sprite` scope does not refuse it and counts the layer in `skipped_layers` (§3 rule 6). `image.indexed_palette_mode(State, Document, Sprite)` holds when the sprite is Indexed and has no pixel selection (`classic-gaps/filters-indexed.md` §3.1); in that case the three commands that have a palette form write no cel, so rows 2 to 4 do not apply. `channels.none(Channels)` holds when no flag of `ChannelSet` is set (§2). `image.scope_work(State, Document, Sprite, Scope)` is the pixel count of the scope and `image.scope_cel_count(State, Document, Sprite, Scope)` is its number of cels (§14). The rows follow the `Errors` line of each command, and the first failing row decides; the target checks come before any cel is read (§13).
 
 ```noema image.scope_predicates
 def channels.none :: channel_set -> bool.
@@ -213,7 +213,7 @@ image.cels_scope_derived(State, Document, Sprite, Scope) :=
 
 ### type:ImageCommand — Payload enum of the `image` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `cmd:image.*` command of the specification, named by the camel-cased suffix of the command and in the order of the specification; the fields of a variant are the `Payload` of the command (`traceability/mechanical-forms.md` section 3.2).
 
@@ -242,16 +242,16 @@ pub enum ImageCommand {
 
 ### cmd:image.brightness_contrast — Brightness and contrast
 
-- **Satisfies:** REQ-ASE-245, REQ-ASE-261, REQ-ASE-910, REQ-ASE-258
-- **Gating:** REQ-ASE-244, REQ-ASE-245, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260, REQ-ASE-261, REQ-ASE-910
+- **Satisfies:** REQ-PXL-245, REQ-PXL-261, REQ-PXL-910, REQ-PXL-258
+- **Gating:** REQ-PXL-244, REQ-PXL-245, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260, REQ-PXL-261, REQ-PXL-910
 - **Effects:** none
 - **Limits:** limit.adjust_amount_max, limit.image_work_per_cel_max
-- **Payload:** `BrightnessContrast { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, brightness: i32, contrast: i32, channels: ChannelSet, entries: Option<Vec<u8>> }`. `entries` is read only in the palette form of an Indexed sprite (`parity-gaps/filters-indexed.md` §3.1) and names the palette indices to change; `None` is every entry.
+- **Payload:** `BrightnessContrast { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, brightness: i32, contrast: i32, channels: ChannelSet, entries: Option<Vec<u8>> }`. `entries` is read only in the palette form of an Indexed sprite (`classic-gaps/filters-indexed.md` §3.1) and names the palette indices to change; `None` is every entry.
 - **Result:** `ImageReceipt::Scope(ScopeReceipt)` (`CommandReceipt::Image`): `draw.changed_pixels`, `draw.tiles_touched`, `draw.bounds`;
   `skipped_cels`, `skipped_layers` (`../selection/state.md` §2).
 - **Errors:** err:image.target_not_found, err:image.layer_locked, err:image.layer_not_paintable, err:image.derived_layer,
   err:image.invalid_parameter, err:image.work_limit_exceeded
-- **Undo:** Undoable, one entry covering every changed cel (REQ-ASE-257).
+- **Undo:** Undoable, one entry covering every changed cel (REQ-PXL-257).
 - **Surfaces:** Edit > Adjustments > Brightness/Contrast; MCP tool `image_brightness_contrast`; CLI
   `eidovra image brightness-contrast`.
 
@@ -259,18 +259,18 @@ pub enum ImageCommand {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-245` |
-| 2 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-245` |
-| 3 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-245` |
-| 4 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-245` |
-| 5 | `Brightness < 0 - limit.adjust_amount_max or Brightness > limit.adjust_amount_max or Contrast < 0 - limit.adjust_amount_max or Contrast > limit.adjust_amount_max or channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-245` |
-| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 7 | `true` | `ok(image.brightness_contrast_state(State, Document, Sprite, Scope, Brightness, Contrast, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-245`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-245` |
+| 2 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-245` |
+| 3 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-245` |
+| 4 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-245` |
+| 5 | `Brightness < 0 - limit.adjust_amount_max or Brightness > limit.adjust_amount_max or Contrast < 0 - limit.adjust_amount_max or Contrast > limit.adjust_amount_max or channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-245` |
+| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 7 | `true` | `ok(image.brightness_contrast_state(State, Document, Sprite, Scope, Brightness, Contrast, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-245`, `REQ-PXL-257` |
 
 ### cmd:image.hue_saturation — Hue, saturation and lightness
 
-- **Satisfies:** REQ-ASE-246, REQ-ASE-261, REQ-ASE-910, REQ-ASE-258
-- **Gating:** REQ-ASE-244, REQ-ASE-246, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260, REQ-ASE-261, REQ-ASE-910
+- **Satisfies:** REQ-PXL-246, REQ-PXL-261, REQ-PXL-910, REQ-PXL-258
+- **Gating:** REQ-PXL-244, REQ-PXL-246, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260, REQ-PXL-261, REQ-PXL-910
 - **Effects:** none
 - **Limits:** limit.adjust_amount_max, limit.adjust_hue_max, limit.image_work_per_cel_max
 - **Payload:** `HueSaturation { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, model: HslModel, hue: i32, saturation: i32, lightness: i32, alpha: i32, channels: ChannelSet, entries: Option<Vec<u8>> }`. `entries` is as for brightness and contrast.
@@ -285,18 +285,18 @@ pub enum ImageCommand {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-246` |
-| 2 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-246` |
-| 3 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-246` |
-| 4 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-246` |
-| 5 | `Hue < 0 - limit.adjust_hue_max or Hue > limit.adjust_hue_max or Saturation < 0 - limit.adjust_amount_max or Saturation > limit.adjust_amount_max or Lightness < 0 - limit.adjust_amount_max or Lightness > limit.adjust_amount_max or Alpha < 0 - limit.adjust_amount_max or Alpha > limit.adjust_amount_max or channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-246` |
-| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 7 | `true` | `ok(image.hue_saturation_state(State, Document, Sprite, Scope, Model, Hue, Saturation, Lightness, Alpha, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-246`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-246` |
+| 2 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-246` |
+| 3 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-246` |
+| 4 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-246` |
+| 5 | `Hue < 0 - limit.adjust_hue_max or Hue > limit.adjust_hue_max or Saturation < 0 - limit.adjust_amount_max or Saturation > limit.adjust_amount_max or Lightness < 0 - limit.adjust_amount_max or Lightness > limit.adjust_amount_max or Alpha < 0 - limit.adjust_amount_max or Alpha > limit.adjust_amount_max or channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-246` |
+| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 7 | `true` | `ok(image.hue_saturation_state(State, Document, Sprite, Scope, Model, Hue, Saturation, Lightness, Alpha, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-246`, `REQ-PXL-257` |
 
 ### cmd:image.color_curve — Colour curve
 
-- **Satisfies:** REQ-ASE-247, REQ-ASE-261, REQ-ASE-910, REQ-ASE-258
-- **Gating:** REQ-ASE-244, REQ-ASE-247, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260, REQ-ASE-261, REQ-ASE-910
+- **Satisfies:** REQ-PXL-247, REQ-PXL-261, REQ-PXL-910, REQ-PXL-258
+- **Gating:** REQ-PXL-244, REQ-PXL-247, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260, REQ-PXL-261, REQ-PXL-910
 - **Effects:** none
 - **Limits:** limit.curve_points_min, limit.curve_points_max, limit.image_work_per_cel_max
 - **Payload:** `ColourCurve { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, channels: ChannelSet, points: Vec<CurvePoint>, entries: Option<Vec<u8>> }`. `entries` is as for brightness and contrast.
@@ -310,19 +310,19 @@ pub enum ImageCommand {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-247` |
-| 2 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-247` |
-| 3 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-247` |
-| 4 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-247` |
-| 5 | `array.len(Points) < limit.curve_points_min or array.len(Points) > limit.curve_points_max or image.curve_not_increasing(Points)` | `err:image.invalid_curve` | `REQ-ASE-247` |
-| 6 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-247` |
-| 7 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 8 | `true` | `ok(image.colour_curve_state(State, Document, Sprite, Scope, Channels, Points), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-247`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-247` |
+| 2 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-247` |
+| 3 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-247` |
+| 4 | `(\+ image.indexed_palette_mode(State, Document, Sprite)) and image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-247` |
+| 5 | `array.len(Points) < limit.curve_points_min or array.len(Points) > limit.curve_points_max or image.curve_not_increasing(Points)` | `err:image.invalid_curve` | `REQ-PXL-247` |
+| 6 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-247` |
+| 7 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 8 | `true` | `ok(image.colour_curve_state(State, Document, Sprite, Scope, Channels, Points), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-247`, `REQ-PXL-257` |
 
 ### cmd:image.invert — Invert
 
-- **Satisfies:** REQ-ASE-248, REQ-ASE-261, REQ-ASE-258
-- **Gating:** REQ-ASE-244, REQ-ASE-248, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260, REQ-ASE-261
+- **Satisfies:** REQ-PXL-248, REQ-PXL-261, REQ-PXL-258
+- **Gating:** REQ-PXL-244, REQ-PXL-248, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260, REQ-PXL-261
 - **Effects:** none
 - **Limits:** limit.image_work_per_cel_max
 - **Payload:** `InvertChannels { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, channels: ChannelSet }`.
@@ -337,22 +337,22 @@ pub enum ImageCommand {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-248` |
-| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-248` |
-| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-248` |
-| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-248` |
-| 5 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-248` |
-| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 7 | `true` | `ok(image.invert_state(State, Document, Sprite, Scope, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-248`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-248` |
+| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-248` |
+| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-248` |
+| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-248` |
+| 5 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-248` |
+| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 7 | `true` | `ok(image.invert_state(State, Document, Sprite, Scope, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-248`, `REQ-PXL-257` |
 
 ## 9. Requirements
 
-### REQ-ASE-245 — Brightness and contrast
+### REQ-PXL-245 — Brightness and contrast
 
 - **Statement:** Brightness and contrast apply the table of §4 to each selected channel.
 - **Priority:** must
 
-#### AC-ASE-245.1 — Table equals formula
+#### AC-PXL-245.1 — Table equals formula
 
 - **Criterion:** For all 201 × 201 parameter pairs and all 256 values of a channel, the table entry equals the formula of §4
   evaluated in `f64` with round-half-even; zero differing entries.
@@ -370,12 +370,12 @@ statement := all(B, i8, all(C, i8, all(V, u8,
 evidence := exhaustive.
 ```
 
-### REQ-ASE-246 — Hue and saturation
+### REQ-PXL-246 — Hue and saturation
 
 - **Statement:** Hue and saturation apply §5 in HSL or HSV, with ChannelSet semantics.
 - **Priority:** must
 
-#### AC-ASE-246.1 — Zero adjustment is identity
+#### AC-PXL-246.1 — Zero adjustment is identity
 
 - **Criterion:** For 100,000 random RGBA pixels drawn from a fixed seed recorded in the test, `hue = 0`, `saturation = 0`,
   `lightness = 0`, `alpha = 0` returns the input bit-identically in both models; zero mismatches.
@@ -389,7 +389,7 @@ statement := all(P, rgba8,
 evidence := sampled(gen.RgbaPixel, 100000).
 ```
 
-#### AC-ASE-246.2 — Round trip without adjustment
+#### AC-PXL-246.2 — Round trip without adjustment
 
 - **Criterion:** For 100,000 random RGB triples drawn from a fixed seed recorded in the test, plus every grey triple `(v, v, v)`
   and black, RGB to HSL and back without adjustment, after round-half-even to `0..=255`, gives each input channel exactly; zero
@@ -407,12 +407,12 @@ statement := all(P, (u8, u8, u8),
 evidence := [sampled(gen.RgbTriple, 100000), exhaustive].
 ```
 
-### REQ-ASE-247 — Colour curves
+### REQ-PXL-247 — Colour curves
 
 - **Statement:** A colour curve applies the monotone cubic of §6 as a 256-entry table per selected channel.
 - **Priority:** must
 
-#### AC-ASE-247.1 — Identity curve
+#### AC-PXL-247.1 — Identity curve
 
 - **Criterion:** The curve `[(0,0), (255,255)]` returns every input value unchanged for all 256 values and all channels; zero
   mismatches.
@@ -420,12 +420,12 @@ evidence := [sampled(gen.RgbTriple, 100000), exhaustive].
 - **Class:** exact
 
 ```formal
-statement := all(V, u8, all(C, ase_channel,
+statement := all(V, u8, all(C, pxl_channel,
         holds(image.curve_apply([CurvePoint(0, 0), CurvePoint(255, 255)], C, V) == V))).
 evidence := exhaustive.
 ```
 
-#### AC-ASE-247.2 — Monotonicity
+#### AC-PXL-247.2 — Monotonicity
 
 - **Criterion:** For 10,000 random valid curves drawn from a fixed seed recorded in the test, the table is non-decreasing when the
   control points are non-decreasing in `y`; zero violations.
@@ -441,7 +441,7 @@ statement := all(Ps, array(curve_point),
 evidence := sampled(gen.ValidColourCurve, 10000).
 ```
 
-#### AC-ASE-247.3 — Flat ends
+#### AC-PXL-247.3 — Flat ends
 
 - **Criterion:** For 1,000 random curves whose first or last segment is flat (`δ_0 = 0` or `δ_{n−2} = 0`) and whose other segments
   are random, the table is non-decreasing and constant on the flat end segment; zero violations.
@@ -465,25 +465,25 @@ statement := all(Ps, array(curve_point),
 evidence := sampled(gen.FlatEndCurve, 1000).
 ```
 
-### REQ-ASE-248 — Invert
+### REQ-PXL-248 — Invert
 
 - **Statement:** Invert maps each selected channel `v` to `255 − v`.
 - **Priority:** must
 
-#### AC-ASE-248.1 — Double invert is identity
+#### AC-PXL-248.1 — Double invert is identity
 
 - **Criterion:** For 100,000 random cels, `invert` applied twice returns the input bit-identically; zero mismatches.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         holds(image.scope_images(cmd.after(cmd.after(state(K), command(K)), command(K)), command(K))
               == image.scope_images(state(K), command(K)))).
 evidence := sampled(gen.InvertCase, 100000).
 ```
 
-#### AC-ASE-248.2 — Unselected channels of transparent pixels are kept
+#### AC-PXL-248.2 — Unselected channels of transparent pixels are kept
 
 - **Criterion:** For 10,000 random pixels with alpha 0 and random colour channels, every adjustment and `invert` with a
   `ChannelSet` that leaves a colour channel unselected returns that channel bit-identically (rule 2 of §3); zero mismatches.
@@ -491,26 +491,26 @@ evidence := sampled(gen.InvertCase, 100000).
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_adjust_pixel_case,
-        all(C, ase_channel,
+statement := all(K, pxl_adjust_pixel_case,
+        all(C, pxl_channel,
             (holds(alpha(pixel(K)) == 0 and C \== A() and (\+ image.channel_selected(command(K), C)))
              => holds(image.channel_value(image.adjust_pixel(command(K), pixel(K)), C) == image.channel_value(pixel(K), C))))).
 evidence := sampled(gen.TransparentPixelCase, 10000).
 ```
 
-### REQ-ASE-261 — Adjustments on Indexed sprites follow the palette and pixel rules
+### REQ-PXL-261 — Adjustments on Indexed sprites follow the palette and pixel rules
 
-- **Statement:** The four adjustment commands accept Indexed sprites (ADR-1211, which supersedes ADR-0467). Brightness and contrast, hue and saturation and colour curves, on a sprite with no pixel selection, change palette entries; in every other case they and invert change pixels through the palette colour of each pixel. The rules are REQ-ASE-910 and REQ-ASE-911 (`../parity-gaps/filters-indexed.md`); the code `image.mode_unsupported` is retired.
+- **Statement:** The four adjustment commands accept Indexed sprites (ADR-1211, which supersedes ADR-0467). Brightness and contrast, hue and saturation and colour curves, on a sprite with no pixel selection, change palette entries; in every other case they and invert change pixels through the palette colour of each pixel. The rules are REQ-PXL-910 and REQ-PXL-911 (`../classic-gaps/filters-indexed.md`); the code `image.mode_unsupported` is retired.
 - **Priority:** must
 
-#### AC-ASE-261.1 — Indexed is accepted
+#### AC-PXL-261.1 — Indexed is accepted
 
 - **Criterion:** For each of the four commands over 500 random Indexed sprites with valid parameters, the result is an `Ok` receipt, every index of every cel after the command is a valid index of the palette after the command, and no result is a refusal for the colour mode. Zero exceptions.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(Kind, image.adjustment_kind, all(K, ase_command_case,
+statement := all(Kind, image.adjustment_kind, all(K, pxl_command_case,
         (holds(command.kind(command(K)) == Kind))
         => holds(result.is_ok(cmd.apply(state(K), command(K)))
                  and array.all(image.output_indices(cmd.after(state(K), command(K))), I => colour.index_in(cmd.after(state(K), command(K)), I))))).
@@ -519,17 +519,17 @@ evidence := sampled_each(gen.IndexedAdjustmentCase, 500).
 
 ## 10. Invariants
 
-#### INV-ASE-206 — Adjustments keep channels
+#### INV-PXL-206 — Adjustments keep channels
 
 - **Statement:** An adjustment changes only selected channels and maps each channel value to a value of the same channel, with no
   cross-channel leak except within the HSL/HSV triple of §5.
 - **Verification:** property
 
 ```formal
-statement := all(K, ase_adjust_pixel_case, all(C, ase_channel,
+statement := all(K, pxl_adjust_pixel_case, all(C, pxl_channel,
         (holds(\+ image.channel_selected(command(K), C))
          => holds(image.channel_value(image.adjust_pixel(command(K), pixel(K)), C) == image.channel_value(pixel(K), C)))
-        & all(D, ase_channel, all(V, u8,
+        & all(D, pxl_channel, all(V, u8,
             holds(D \== C and (\+ (image.command_kind(command(K)) == HueSaturation() and C \== A() and D \== A())))
             => holds(image.channel_value(image.adjust_pixel(command(K), image.with_channel(pixel(K), D, V)), C)
                      == image.channel_value(image.adjust_pixel(command(K), pixel(K)), C)))))).
@@ -538,15 +538,15 @@ evidence := universal.
 
 ## 11. Testing requirements
 
-### TEST-ASE-218 — Verification of AC-ASE-245.1, AC-ASE-246.1, AC-ASE-246.2, AC-ASE-248.1, AC-ASE-248.2
+### TEST-PXL-218 — Verification of AC-PXL-245.1, AC-PXL-246.1, AC-PXL-246.2, AC-PXL-248.1, AC-PXL-248.2
 
-- **Verifies:** AC-ASE-245.1, AC-ASE-246.1, AC-ASE-246.2, AC-ASE-248.1, AC-ASE-248.2, INV-ASE-206
-- **Method:** exhaustive table check over the enumerated parameter pairs of AC-ASE-245.1; property identity and round-trip checks
-  over seeded random pixels; property test of double invert and of unselected channels (AC-ASE-248.2).
+- **Verifies:** AC-PXL-245.1, AC-PXL-246.1, AC-PXL-246.2, AC-PXL-248.1, AC-PXL-248.2, INV-PXL-206
+- **Method:** exhaustive table check over the enumerated parameter pairs of AC-PXL-245.1; property identity and round-trip checks
+  over seeded random pixels; property test of double invert and of unselected channels (AC-PXL-248.2).
 
-### TEST-ASE-219 — Verification of AC-ASE-247.1, AC-ASE-247.2, AC-ASE-247.3, AC-ASE-261.1
+### TEST-PXL-219 — Verification of AC-PXL-247.1, AC-PXL-247.2, AC-PXL-247.3, AC-PXL-261.1
 
-- **Verifies:** AC-ASE-247.1, AC-ASE-247.2, AC-ASE-247.3, AC-ASE-261.1
+- **Verifies:** AC-PXL-247.1, AC-PXL-247.2, AC-PXL-247.3, AC-PXL-261.1
 - **Method:** exhaustive identity test; property test of monotonicity; unit test of Indexed rejection.
 
 ## 12. Edge cases
@@ -587,13 +587,13 @@ scope. The tables of §4 and §6 are 256 entries each.
 
 The values that the acceptance criteria and invariants of this file quantify over: a case is one generated input of a criterion, its fields are read by the accessors of the `formal` blocks.
 
-### type:AseChannel
+### type:PxlChannel
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// One channel of an RGBA pixel (INV-ASE-206, AC-ASE-247.1, AC-ASE-248.2).
-pub enum AseChannel {
+/// One channel of an RGBA pixel (INV-PXL-206, AC-PXL-247.1, AC-PXL-248.2).
+pub enum PxlChannel {
     R,
     G,
     B,
@@ -601,13 +601,13 @@ pub enum AseChannel {
 }
 ```
 
-### type:AseAdjustPixelCase
+### type:PxlAdjustPixelCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An adjustment command and one pixel it is applied to (AC-ASE-248.2, INV-ASE-206).
-pub struct AseAdjustPixelCase {
+/// An adjustment command and one pixel it is applied to (AC-PXL-248.2, INV-PXL-206).
+pub struct PxlAdjustPixelCase {
     pub command: ImageCommand,
     pub pixel: Rgba8,
 }

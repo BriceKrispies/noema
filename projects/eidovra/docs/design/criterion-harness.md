@@ -23,7 +23,7 @@ Measured by `names.py` over the translation of master `d1257d1a`:
 | of those, used by exactly one criterion | 11,600 (88%) |
 | of those, used by five or more criteria | 238 |
 | distinct `gen.*` generators named, none defined | 2,084 |
-| distinct quantified types that nothing defines (`ase_stroke_case`, `text_line_case`, ...) | 2,438 |
+| distinct quantified types that nothing defines (`pxl_stroke_case`, `text_line_case`, ...) | 2,438 |
 | criteria that quantify over `app_state` or a `*_case` record carrying an arbitrary state | 1,709 |
 | criteria that read an internal definition taking `app_state` (not a `cmd:`/`qry:`) | 304 |
 | criteria that name any `cmd:` or `qry:` function | 527 |
@@ -40,10 +40,10 @@ Two defects come from the same root.
 2. **Tautologies and weakening.** When a person or agent fills a name that has no independent meaning, they write it from
    the criterion that uses it. WG-6972's review removed 26 such helpers (`spray.diameter`, `symmetry.mirror_value`,
    `tool.variants` and others). Each made its criterion true by its own definition. Where a name could not be filled, the
-   criterion was quietly cut down instead. For example, the receipt conjunct of AC-ASE-1464.4 was dropped from
+   criterion was quietly cut down instead. For example, the receipt conjunct of AC-PXL-1464.4 was dropped from
    `Ok(state, receipt, [])`.
 
-Underneath both is an arbitrary `AppState` drawn by a generator (`type:AseStrokeCase :: Mk(state: AppState, replica, payload)`).
+Underneath both is an arbitrary `AppState` drawn by a generator (`type:PxlStrokeCase :: Mk(state: AppState, replica, payload)`).
 Such a state is not reachable by any command. A property over it is either vacuous, because the state is never valid, or it
 needs a harness that builds valid states from internals. That harness is the invented-names problem again.
 
@@ -217,7 +217,7 @@ already use them. They are not part of a criterion.
 - **Bounds** are literals, `limit.*` atoms or their arithmetic, so a criterion bounded by a limit moves with it.
 - **The three criteria** named by WG-6972 A2 are rewritten on this branch, and each translates with no hole:
   - AC-PHY-003.1 over `range(u32, 30, 1000) x range(u32, 1, 16)`, 15,536 cases, exhaustive;
-  - AC-ASE-965.1 over `one_of(int, [8, 12, 16, 24, 32]) x range(int, 0, 8) x range(int, 1, 32) x range(int, 0, 255)`,
+  - AC-PXL-965.1 over `one_of(int, [8, 12, 16, 24, 32]) x range(int, 0, 8) x range(int, 1, 32) x range(int, 0, 255)`,
     368,640 cases, exhaustive;
   - AC-UI-661.3 over `range(int, 640, 2160) x range(int, 0, 21)`, 33,462 cases, exhaustive. Section 6.4 explains why this
     one also gained literal anchors.
@@ -235,7 +235,7 @@ already use them. They are not part of a criterion.
   values, is reported as `thin-domain` beside the pass, for review. A domain that the antecedent rejects almost everywhere
   needs a tighter refinement.
   - **Every implication shape counts.** The pilot writes implications as disjunctions (`array.len(points(P)) \== 2 or ..`,
-    AC-ASE-003.2; `.. < 9 or .. < 9 or ..`, AC-ASE-003.4), as `( A -> B ; true )` and as `case` arms that answer `true`
+    AC-PXL-003.2; `.. < 9 or .. < 9 or ..`, AC-PXL-003.4), as `( A -> B ; true )` and as `case` arms that answer `true`
     on `Err`. The translator normalises `\+ A or B`, `X \== c or B`, `( A -> B ; true )` and a `case` arm whose body is the
     literal `true` to `A => B` before G1 counts, so none of them escapes the count.
   - **The refinement guard is not an antecedent.** `all(X, R, S)` elaborates to `holds(in(R, X)) => S`, and the runner
@@ -254,10 +254,10 @@ The pilot's domains are narrow in ways the hole counts do not show:
 - `fx.mouse_points` fixes pressure `1.0`, tilt `(0.0, 0.0)`, eraser `false`, times 16 ms apart, and coordinates at pixel
   centres `k + 0.5`. Every "accepted" case of a validation criterion is one of these. So a mutant that refuses any tilt
   other than zero, or any pressure below 1, survives every criterion that uses the helper.
-- AC-ASE-003.4 states "a pressure that varies per point", so that the attributes of the emitting sample and of its
+- AC-PXL-003.4 states "a pressure that varies per point", so that the attributes of the emitting sample and of its
   predecessor differ. With mouse points they are equal, and the off-by-one fault the criterion exists to catch cannot
   change any value.
-- The worked example AC-ASE-003.5 and its neighbour AC-ASE-003.1 test the refused side of each bound once, on one side:
+- The worked example AC-PXL-003.5 and its neighbour AC-PXL-003.1 test the refused side of each bound once, on one side:
   tilt `90.5` and `-90.5`, never an accepted `90.0`; coordinate `65536.5`, never `-65536.5` or an accepted `65536.0`;
   pressure `1.5`, never a negative pressure or an accepted `0.0`; a `t_us` lower than its predecessor, never an equal one.
   The runner's comparison mutant (`>` made `>=`) is killed only by a case on the bound, so it survives here.
@@ -274,7 +274,7 @@ Rules:
   sprite, integer cells where it says random positions, fewer cases than it states) is W3 weakening and cannot have the
   status `rewritten`. The runner's `fidelity` command (`run_criteria.py`, branch wg-6965) already compares stated counts
   with the evidence; landing runs it on every changed block. The pilot marks at least six narrowed criteria as rewritten
-  (AC-ASE-003.2, 028.1, 028.15, 835.5, 870.6, 1105.4).
+  (AC-PXL-003.2, 028.1, 028.15, 835.5, 870.6, 1105.4).
 
 ## 5. Apply and observe
 
@@ -374,12 +374,12 @@ Every name in a `formal` block is in exactly one class. The class is decided by 
   - a subject with no mutable site is reported as `unproven-falsifiable:<d>`, not as a pass of R5.
   - **Only subjects are mutated, and a kill counts for the subject mutated.** The vocabulary, the fixtures and the oracles
     are not mutated. A kill by a mutant of `fx.mouse_phase` (its literal `N - 1`) makes the accepted payload of
-    AC-ASE-003.5 invalid and fails the criterion, but it says nothing about `cmd:draw.stroke`.
+    AC-PXL-003.5 invalid and fails the criterion, but it says nothing about `cmd:draw.stroke`.
   - **The shared core.** Every definition `h` that both sides of a comparison reach needs a killing mutant of its own,
     whether or not the statement names it. Otherwise the result is `criterion.shared-core:<h>`. Without this, a mutant of
     the named subject's own literal kills the criterion while the helper both sides share, which holds the formula, is
-    never checked. `pilot.tsv` records this shape in the original blocks of AC-ASE-016.1 (both sides reach `blur.window`)
-    and AC-ASE-015.4 (both reach `gradient.interpolated_colour`).
+    never checked. `pilot.tsv` records this shape in the original blocks of AC-PXL-016.1 (both sides reach `blur.window`)
+    and AC-PXL-015.4 (both reach `gradient.interpolated_colour`).
   - **Per conjunct.** R5 is applied to each top-level conjunct. Otherwise one strong conjunct makes a tautological one
     beside it look falsifiable.
   - **What the runner does today** (`run_criteria.py mutate`, branch wg-6965) is weaker than this rule. It stops at the
@@ -394,7 +394,7 @@ Every name in a `formal` block is in exactly one class. The class is decided by 
     - drop one conjunct of a guard;
     - swap two arguments.
 
-    So a claim about which row decides first (P2, AC-ASE-1421.2) has no mutant that can kill it, and an equality guard is
+    So a claim about which row decides first (P2, AC-PXL-1421.2) has no mutant that can kill it, and an equality guard is
     never mutated. Q9 and section 12 step 3 add these operators and the per-subject, per-conjunct accounting.
 - **R6. Grounding (static).** A criterion reaches at least one definition that the application roots reach (`app.init`,
   `app.step`, `app.view`, the `roots-check` closure), or a `cmd:`/`qry:` function. Otherwise its verdict is
@@ -431,7 +431,7 @@ Every name in a `formal` block is in exactly one class. The class is decided by 
   - `undo(do(S)) ~~ S` holds for any `do` when undo restores a snapshot, so no mutant of `do` kills it.
 
   R5 then reports `unfalsifiable` for those subjects. That is correct, and R7 makes such a criterion carry an anchor.
-- **Restatements of a formula** (AC-ASE-965.1: `view_swatch_x(..) == 16 + (N rem Cols) * Size`, while the definition is the
+- **Restatements of a formula** (AC-PXL-965.1: `view_swatch_x(..) == 16 + (N rem Cols) * Size`, while the definition is the
   same formula). A mutant of the definition's literal kills them, so they pass R5. They pin the definition to the
   criterion's text. Both were written from the same prose by the same pass, and the app is generated from the definition,
   so a restatement can only fail on a typing slip between two copies. A mistake copied into both is invisible (section 2).
@@ -562,14 +562,14 @@ Result type, so they belong with VD. That makes 225 of 300, 75%, runnable once t
 remaining 17% move to scenarios, static checks or owner questions. "Runnable" is not "anchored": under R7, a runnable
 criterion whose expectations are all spec definitions counts as a consistency check, not a verification.
 
-## 10. Pilot: `editor/pixel-editor/tools`
+## 10. Pilot: `editor/pixel/tools`
 
 The 403 formal criteria of the ten files were rewritten by six groups against the vocabulary, under rules W1 to W4, from
-a common brief. AC-ASE-003.5 was rewritten first as the worked example. It needs no generator, case type or state helper:
+a common brief. AC-PXL-003.5 was rewritten first as the worked example. It needs no generator, case type or state helper:
 a fixture sprite, a mouse gesture over a bounded cell domain, and each fault built explicitly by changing one field of one
 sample, never by calling the command's own guard. Branch wg-6972 was read, not edited. Its owner questions were
 cited, not re-asked. Its kept definitions were treated as suspect (group E found that `ink.apply` returns `Dst` for
-three inks, so AC-ASE-018.1 and 018.2 cannot pass against it).
+three inks, so AC-PXL-018.1 and 018.2 cannot pass against it).
 
 Results are per criterion in `docs/criterion-harness/pilot/pilot.tsv`, and the groups' questions are in
 `docs/criterion-harness/pilot/questions.md`. Both are mechanical counts from full translations
@@ -591,13 +591,13 @@ Results are per criterion in `docs/criterion-harness/pilot/pilot.tsv`, and the g
 
 Status as the groups recorded it: 86 rewritten with no hole, 253 rewritten with holes only for named domain functions or
 queries, 11 already used only subjects, and 57 left as questions. `pilot.tsv` has 407 rows for 403 formal criteria: four
-of the 57 questions (AC-ASE-1470.1, 1500.11, 1500.16, 1508.12) are criteria with no formal block, so 53 of the 403 formal
+of the 57 questions (AC-PXL-1470.1, 1500.11, 1500.16, 1508.12) are criteria with no formal block, so 53 of the 403 formal
 criteria were left as questions. Of the 57, 20 are navigation-picking behaviour claims that
 go to scenarios (Q10), and 17 are fill and effect criteria that need blur, jumble and flood references (WG-6972 I2).
 
 The status column is the groups' own report, not a translation result, and review found it optimistic:
-- AC-ASE-003.1 is `rewritten` (no hole) but its translation has the hole `spec.unknown-function:fx.sample_pressure`.
-- AC-ASE-003.4 is `rewritten`, yet its expected side is still `draw.dynamics_d` and `draw.dynamics_a8`, the functions the
+- AC-PXL-003.1 is `rewritten` (no hole) but its translation has the hole `spec.unknown-function:fx.sample_pressure`.
+- AC-PXL-003.4 is `rewritten`, yet its expected side is still `draw.dynamics_d` and `draw.dynamics_a8`, the functions the
   checked centre elements are computed by. That is the tautology its own row records.
 - At least six `rewritten` rows narrow the text's domain (section 4.4, D3).
 
@@ -614,21 +614,21 @@ blocks deliberately kept as questions (navigation, fill effects, font-list cases
 **Tautologies and weakenings found in the original blocks.**
 - The groups recorded 39 criteria as computing the expectation from the definition being checked: group A 16, group B
   10, group F 9, group C 2 and group D 2. That count overlaps the next two lists. Group A's 16 include its 3 restatements
-  (1462.1, 1465.1, 1472.6). Group C's 2 and group D's 2 include AC-ASE-838.1 and 832.2, which are weakenings. Group B's 10
+  (1462.1, 1465.1, 1472.6). Group C's 2 and group D's 2 include AC-PXL-838.1 and 832.2, which are weakenings. Group B's 10
   include 040.2 and 050.1, which are also in the weakened list. A recount of `pilot.tsv` that keeps only the rows
   describing an expected side computed by the subject or its guard gives 34 distinct criteria (A 13, B 10, C 1, D 1, F 9).
   The two kinds:
-  - one kind is the command's own guard deciding what to expect (e.g. AC-ASE-1475.2, 1300.1, 1300.3, 014.7, 052.2, 032.2);
-  - the other is an expected side that uses the implementation's own clip, frame, fill or blur helper (e.g. INV-ASE-003,
+  - one kind is the command's own guard deciding what to expect (e.g. AC-PXL-1475.2, 1300.1, 1300.3, 014.7, 052.2, 032.2);
+  - the other is an expected side that uses the implementation's own clip, frame, fill or blur helper (e.g. INV-PXL-003,
     1464.2, 014.4, 015.2, 016.1, and 011.4's `draw.ink_count`, whose body is the criterion's right-hand side).
 - 54 restated a definition's body, as first reported (group E 33, group C 18, group A 3). The 33 of group E are not
   backed by the file. Group E's `tautology` column is a bare `yes` or `no`, and the notes of its 33 `yes` rows describe
   domain changes and narrowings, not restatements. The restatements recorded with a reason are 21 (C 18, A 3). R5 calls
   these weak, not wrong: a literal mutant can kill them. R7 does not count them as verified.
 - 8 were weakened (first reported as 7; the list has eight ids), and the rewrite restores them:
-  - AC-ASE-832.2 (the circle clause was dropped);
-  - AC-ASE-838.1 (it checked a predicate, not the command);
-  - AC-ASE-002.3, 040.2, 050.1, 003.1 (dropped conjuncts);
+  - AC-PXL-832.2 (the circle clause was dropped);
+  - AC-PXL-838.1 (it checked a predicate, not the command);
+  - AC-PXL-002.3, 040.2, 050.1, 003.1 (dropped conjuncts);
   - 040.4 and 042.1 (weak).
 - 5 were ill-typed and could never have run (028.8, 028.10, 870.12, 870.13, and 1464.4, whose `Ok` had three arguments).
 
@@ -665,7 +665,7 @@ checks are not optional. They are the part of the design that holds when the rew
   transition.
 - **`fx.effects` on a refusal** returned `[]`, the same defect: "a refused command has no effects" was true by the
   harness's definition. Review fixed it the same way (`fixture.effects-of-refusal`). Six criteria have such a conjunct on
-  a refused command: AC-ASE-002.3 (two), 003.3, 004.2, 1300.1 and 1510.1. Each conjunct is now undefined on its refused
+  a refused command: AC-PXL-002.3 (two), 003.3, 004.2, 1300.1 and 1510.1. Each conjunct is now undefined on its refused
   case, so these criteria report a named failure until the conjunct is removed (section 12, step 5).
 
 ## 11. Owner questions
@@ -832,122 +832,122 @@ WG-6972's own. Items answered in 11.2 are kept here so that the list stays whole
 
 #### WG-6972 B. shapes.md
 
-B1. Rotated and rounded rectangles. REQ-ASE-1441: "Rotated and rounded rectangles are refused in this slice"; section 4.1: "a rotated rectangle has no cells in this slice".
-AC-ASE-010.2, 010.4, 010.5, 010.6, 832.12 require rotated outline and filled cells. AC-ASE-010.6 says 5 samples for "unrotated or rounded", while section 4.3 and AC-ASE-832.4 give 4(Na+1)+1 for rounded.
+B1. Rotated and rounded rectangles. REQ-PXL-1441: "Rotated and rounded rectangles are refused in this slice"; section 4.1: "a rotated rectangle has no cells in this slice".
+AC-PXL-010.2, 010.4, 010.5, 010.6, 832.12 require rotated outline and filled cells. AC-PXL-010.6 says 5 samples for "unrotated or rounded", while section 4.3 and AC-PXL-832.4 give 4(Na+1)+1 for rounded.
 Readings: (a) the refusal is lifted and the cells apply; (b) the rotated criteria belong to a later slice and are marked so. Recommendation: (b), with 010.6 reading "unrotated, unrounded".
 
-B2. Curve point order. Section 3.2 uses p1 as the end of the quadratic and p3 as the end of the cubic; AC-ASE-009.2 takes the last point as the end.
+B2. Curve point order. Section 3.2 uses p1 as the end of the quadratic and p3 as the end of the cubic; AC-PXL-009.2 takes the last point as the end.
 Readings: (a) the second point is the end for every count; (b) the last point is the end. Recommendation: (b), rewrite the quadratic of 3.2. Blocks shape.curve_centres and shape.outline_samples.
 
-B3. Canvas size (AC-ASE-009.3, shape.outside_canvas). StrokeInput carries no canvas size. Readings: (a) add a canvas-size argument and state the clip step as a constant; (b) drop the criterion. Recommendation: (a).
+B3. Canvas size (AC-PXL-009.3, shape.outside_canvas). StrokeInput carries no canvas size. Readings: (a) add a canvas-size argument and state the clip step as a constant; (b) drop the criterion. Recommendation: (a).
 
-B4. AC-ASE-832.3 shape.arc_error: "the outline corner points of every arc lie within 1 cell of the continuous rotated arc". Which point of each arc, measured to which curve? (a) first sample of each arc to its circle of radius rr; (b) all samples. Recommendation: (b).
+B4. AC-PXL-832.3 shape.arc_error: "the outline corner points of every arc lie within 1 cell of the continuous rotated arc". Which point of each arc, measured to which curve? (a) first sample of each arc to its circle of radius rr; (b) all samples. Recommendation: (b).
 
-B5. AC-ASE-832.4: sampling of the continuous rounded boundary is not stated (011.1 gives 4096 steps for the ellipse only). (a) reuse 4096; (b) state another count. Recommendation: (a).
+B5. AC-PXL-832.4: sampling of the continuous rounded boundary is not stated (011.1 gives 4096 steps for the ellipse only). (a) reuse 4096; (b) state another count. Recommendation: (a).
 
-B6. Arc samples (AC-ASE-832.10): no independent source of arc samples exists, so the former helpers only restated section 4.3. Reading: tie the check to the emitted outline (the stroke's own samples) once the fixture of A1 exists. Recommendation: after A1.
+B6. Arc samples (AC-PXL-832.10): no independent source of arc samples exists, so the former helpers only restated section 4.3. Reading: tie the check to the emitted outline (the stroke's own samples) once the fixture of A1 exists. Recommendation: after A1.
 
-B7. AC-ASE-832.12 shape.rotate_cells has no text rule for cells; section 4.3 rotates the samples before reduction. (a) drop; (b) restate as sample-level equality. Recommendation: (b).
+B7. AC-PXL-832.12 shape.rotate_cells has no text rule for cells; section 4.3 rotates the samples before reduction. (a) drop; (b) restate as sample-level equality. Recommendation: (b).
 
-B8. AC-ASE-011.8 shape.is_segment, "collapses to a segment": (a) all cells lie on one Bresenham line between two of them; (b) the cells are exactly the Bresenham cells between the two extreme outline cells. Recommendation: (b).
+B8. AC-PXL-011.8 shape.is_segment, "collapses to a segment": (a) all cells lie on one Bresenham line between two of them; (b) the cells are exactly the Bresenham cells between the two extreme outline cells. Recommendation: (b).
 
-B9. Interior and degeneracy (AC-ASE-831.3, 831.5, 831.6, 831.7, 831.9, 831.10, 831.11, shape.filled_path_cells): the degeneracy rule is in selection/shapes-and-wand.md 2.3 step 4;
+B9. Interior and degeneracy (AC-PXL-831.3, 831.5, 831.6, 831.7, 831.9, 831.10, 831.11, shape.filled_path_cells): the degeneracy rule is in selection/shapes-and-wand.md 2.3 step 4;
 filled_path_cells returns interior plus outline but 831.6 compares it with the interior-only even-odd set. (a) filled_path_cells is the interior only; (b) compare against interior_cells_all_copies. Recommendation: (a).
 
-B10. Settings update. The forms have no record update or ToolSettings constructor (AC-ASE-832.2, 832.5 with_radius, 1440.2/1440.4 without_dynamics, 1440.3). (a) add a setter per field to the tool-settings section; (b) pass settings as an argument. Recommendation: (a).
+B10. Settings update. The forms have no record update or ToolSettings constructor (AC-PXL-832.2, 832.5 with_radius, 1440.2/1440.4 without_dynamics, 1440.3). (a) add a setter per field to the tool-settings section; (b) pass settings as an argument. Recommendation: (a).
 
-B11. AC-ASE-832.2 (restored original): the formula uses a signed half size on one side and abs on the other; the original text uses f64.ceil_to_i64 which the float rule refuses. Needs the owner to confirm the intended quantity: ceil of the half of the shorter side (recommendation).
+B11. AC-PXL-832.2 (restored original): the formula uses a signed half size on one side and abs on the other; the original text uses f64.ceil_to_i64 which the float rule refuses. Needs the owner to confirm the intended quantity: ceil of the half of the shorter side (recommendation).
 
-B12. AC-ASE-005.1 (pencil) image.changed_cells order; AC-ASE-831.1/831.2 draw.changed_cells_of(P) needs a state: (a) draw.slice_cells, (b) state argument. Recommendation: (a).
+B12. AC-PXL-005.1 (pencil) image.changed_cells order; AC-PXL-831.1/831.2 draw.changed_cells_of(P) needs a state: (a) draw.slice_cells, (b) state argument. Recommendation: (a).
 
-B13. AC-ASE-831.8 symmetry accessors (copy_kind, copy_vertices, mirror_vertices, copy_interior): name them from symmetry-dynamics 2.2 or drop. Recommendation: name them.
+B13. AC-PXL-831.8 symmetry accessors (copy_kind, copy_vertices, mirror_vertices, copy_interior): name them from symmetry-dynamics 2.2 or drop. Recommendation: name them.
 
-B14. AC-ASE-008.4 shape.source_input: (a) identity, for Line the outline samples are the inputs; (b) with an index argument. Recommendation: (a).
+B14. AC-PXL-008.4 shape.source_input: (a) identity, for Line the outline samples are the inputs; (b) with an index argument. Recommendation: (a).
 
 #### WG-6972 C. symmetry-dynamics.md
 
-C1. AC-ASE-028.5 symmetry.storage_home, "held in ToolState (ADR-0472, section 2.5)": (a) static evidence of the type model; (b) a constant function naming the type. Recommendation: (a).
-C2. AC-ASE-028.14 per_tool, per_sprite, saved_in_document: "not per tool, not per sprite and not saved in a document": (a) static evidence; (b) constant functions returning false. Recommendation: (a).
-C3. AC-ASE-028.6 and 028.16: "None means the centre of the sprite's canvas at the moment the stroke is applied", "Some(D) draws and mirrors the same as None". Section 2.1 resolves None at the boundary: (a) move the checks to the boundary with the canvas size as an input; (b) add the canvas size to StrokeInput. Recommendation: (a).
-C4. AC-ASE-028.11 mirrored_per_sample is circular with the tool list: (a) the enabled axis and the 2.4 table (restatement); (b) state copy counts per tool. Recommendation: (b).
-C5. AC-ASE-029.5 and 029.7 dyn_target, dyn_out_lo, dyn_out_hi: a `dynamic` row carries no target or output range; they belong to DynamicsSettings. (a) quantify over DynamicsSettings; (b) a target-tagged row type. Recommendation: (a).
-C6. AC-ASE-029.10 device_of, "Mouse input has pressure 1.0": StrokeSample has no device field. (a) add the device kind to StrokeSample; (b) state at the boundary over PointerSample. Recommendation: (b).
-C7. AC-ASE-029.11 first-sample velocity: section 3.5 says "the first sample has v = 0": (a) velocity_at(P, 0) = 0.0 is the stored value; (b) undefined (contradicts 029.18). Recommendation: (a).
-C8. AC-ASE-029.13 draw.shape_angle_round, "the Round brush ignores it": the angle a Round brush takes is not stated: (a) the static angle; (b) an unreachable value. Recommendation: (a).
-C9. AC-ASE-029.20 shape.is_outline_tool, "each outline tool is a stroke tool" (shapes.md section 1) without a list: the owner names the set (Contour and Polygon also fill their interior).
-C10. AC-ASE-870.9 canvas_size range: (a) 1..=limit.sprite_dim_max (65535); (b) the stroke cell range -65536..=65536. Recommendation: (a). Also blocks gen.CentredSquareCell (870.2).
-C11. AC-ASE-871.1 dynamics.mix, "the one the implementation provides": (a) define as the section 3.7 table (the criterion then compares the table with itself); (b) keep it an implementation function and remove that part of the formal form. Recommendation: (b).
-C12. AC-ASE-1105.1 symmetry.axis_after_moves repeats the section 2.7 formula: (a) name the Moving-state transition as a function of the press and moves; (b) make it a ui test block. Recommendation: (b).
+C1. AC-PXL-028.5 symmetry.storage_home, "held in ToolState (ADR-0472, section 2.5)": (a) static evidence of the type model; (b) a constant function naming the type. Recommendation: (a).
+C2. AC-PXL-028.14 per_tool, per_sprite, saved_in_document: "not per tool, not per sprite and not saved in a document": (a) static evidence; (b) constant functions returning false. Recommendation: (a).
+C3. AC-PXL-028.6 and 028.16: "None means the centre of the sprite's canvas at the moment the stroke is applied", "Some(D) draws and mirrors the same as None". Section 2.1 resolves None at the boundary: (a) move the checks to the boundary with the canvas size as an input; (b) add the canvas size to StrokeInput. Recommendation: (a).
+C4. AC-PXL-028.11 mirrored_per_sample is circular with the tool list: (a) the enabled axis and the 2.4 table (restatement); (b) state copy counts per tool. Recommendation: (b).
+C5. AC-PXL-029.5 and 029.7 dyn_target, dyn_out_lo, dyn_out_hi: a `dynamic` row carries no target or output range; they belong to DynamicsSettings. (a) quantify over DynamicsSettings; (b) a target-tagged row type. Recommendation: (a).
+C6. AC-PXL-029.10 device_of, "Mouse input has pressure 1.0": StrokeSample has no device field. (a) add the device kind to StrokeSample; (b) state at the boundary over PointerSample. Recommendation: (b).
+C7. AC-PXL-029.11 first-sample velocity: section 3.5 says "the first sample has v = 0": (a) velocity_at(P, 0) = 0.0 is the stored value; (b) undefined (contradicts 029.18). Recommendation: (a).
+C8. AC-PXL-029.13 draw.shape_angle_round, "the Round brush ignores it": the angle a Round brush takes is not stated: (a) the static angle; (b) an unreachable value. Recommendation: (a).
+C9. AC-PXL-029.20 shape.is_outline_tool, "each outline tool is a stroke tool" (shapes.md section 1) without a list: the owner names the set (Contour and Polygon also fill their interior).
+C10. AC-PXL-870.9 canvas_size range: (a) 1..=limit.sprite_dim_max (65535); (b) the stroke cell range -65536..=65536. Recommendation: (a). Also blocks gen.CentredSquareCell (870.2).
+C11. AC-PXL-871.1 dynamics.mix, "the one the implementation provides": (a) define as the section 3.7 table (the criterion then compares the table with itself); (b) keep it an implementation function and remove that part of the formal form. Recommendation: (b).
+C12. AC-PXL-1105.1 symmetry.axis_after_moves repeats the section 2.7 formula: (a) name the Moving-state transition as a function of the press and moves; (b) make it a ui test block. Recommendation: (b).
 C13. Mirror and midpoint: the removed helpers restated the f64 operation of section 2.2. The criteria should compare the stroke's emitted copies with the section 2.2 table rows ("H: (axis_x2 - x, y)", with axis_x2 the doubled axis, so the mirror is axis_x2 - x). Needs A1.
-C14. gen.MappingInput samples values in [-10, 10] in steps of 0.01 for AC-ASE-029.1: the text states no range. Owner confirms the range.
+C14. gen.MappingInput samples values in [-10, 10] in steps of 0.01 for AC-PXL-029.1: the text states no range. Owner confirms the range.
 
 #### WG-6972 D. stroke-model.md and stroke-model-criteria.md
 
-D1. AC-ASE-1470.1: existing question in the file, unchanged.
-D2. AC-ASE-1475.1 numeric_field_invalid, "every numeric field": the set of fields is not listed. Readings: (a) enumerate from section 5 rules 3 to 9 (target, points, dynamics rows, ink_opacity, corner_radius, fill_tolerance, spray_density, shade ramp, brush diameter, rotation); (b) the owner lists them. Recommendation: (a), then derive from the rules.
-D3. AC-ASE-1475.3 payload field names: the domain is the fields of StrokeInput, StrokeSample and "the settings types named by them". Needs type reflection (`field_names(T)`), as used in symmetry-dynamics for fill_input_type. Recommendation: add field_names over the three types.
-D4. AC-ASE-1461.2 tool.has_setting: shapes.md 4.3 says corner_radius is stored for every tool and read only by Rectangle, FilledRectangle and RectangularMarquee. "Has a setting" as "reads it" is not stated anywhere. (a) the owner states a table tool.reads_setting; (b) static evidence. Recommendation: (a).
-D5. AC-ASE-1462.4 contour_closed: the text requires the closing segment last to first to be present in the stroke. Independent definition needs shape.closing_cells and draw.centre_cells (A1).
-D6. AC-ASE-1463.4 dry run: "the same steps with the state discarded" (stroke-model.md section 4, last paragraph). The receipt and state must come from executing the dry run, which needs the pipeline as functions. Readings: (a) pipeline defined as functions in section 4; (b) harness-only.
-D7. AC-ASE-1468.3, 1468.4, 1465.7 draw.ink_applications: counts ink.apply calls (visits per centre times mask cells) and contradicts a count of centres. Needs brushes.md section 3 visit lists (brush.visit_count). Recommendation: define the visit list in brushes.md first.
-D8. AC-ASE-1471.x stroke.emitted_by_sample: define as the difference of centre-path lengths of consecutive prefixes (independent of the Bresenham length formula).
-D9. AC-ASE-1463.1, 1463.2 static claims (pipeline_reads_only_inputs, stroke_result_signature, pipeline_is_synchronous): (a) static evidence with no formal block; (b) a checkable consequence. Recommendation: (a).
-D10. AC-ASE-1470.3, 1473.3, 043.3: a query has no state or replica argument but draw.changed_cells takes a replica (never read); the byte size of a DrawPreview is not stated. (a) drop the replica argument and state the size; (b) drop the claims. Recommendation: (a).
-D11. AC-ASE-1466.5 colour_mode_of: ColorMode::Indexed carries a transparent field. (a) compare mode tags; (b) include the index. Recommendation: (a).
-D12. AC-ASE-1466.2 tool.without_library_brush: the state form of the brush library is not stated.
-D13. AC-ASE-1464.4 history.entries_added is not defined: (a) the one-entry-per-command rule of architecture/transition.md named as a def; (b) a def in this file. Recommendation: (a).
+D1. AC-PXL-1470.1: existing question in the file, unchanged.
+D2. AC-PXL-1475.1 numeric_field_invalid, "every numeric field": the set of fields is not listed. Readings: (a) enumerate from section 5 rules 3 to 9 (target, points, dynamics rows, ink_opacity, corner_radius, fill_tolerance, spray_density, shade ramp, brush diameter, rotation); (b) the owner lists them. Recommendation: (a), then derive from the rules.
+D3. AC-PXL-1475.3 payload field names: the domain is the fields of StrokeInput, StrokeSample and "the settings types named by them". Needs type reflection (`field_names(T)`), as used in symmetry-dynamics for fill_input_type. Recommendation: add field_names over the three types.
+D4. AC-PXL-1461.2 tool.has_setting: shapes.md 4.3 says corner_radius is stored for every tool and read only by Rectangle, FilledRectangle and RectangularMarquee. "Has a setting" as "reads it" is not stated anywhere. (a) the owner states a table tool.reads_setting; (b) static evidence. Recommendation: (a).
+D5. AC-PXL-1462.4 contour_closed: the text requires the closing segment last to first to be present in the stroke. Independent definition needs shape.closing_cells and draw.centre_cells (A1).
+D6. AC-PXL-1463.4 dry run: "the same steps with the state discarded" (stroke-model.md section 4, last paragraph). The receipt and state must come from executing the dry run, which needs the pipeline as functions. Readings: (a) pipeline defined as functions in section 4; (b) harness-only.
+D7. AC-PXL-1468.3, 1468.4, 1465.7 draw.ink_applications: counts ink.apply calls (visits per centre times mask cells) and contradicts a count of centres. Needs brushes.md section 3 visit lists (brush.visit_count). Recommendation: define the visit list in brushes.md first.
+D8. AC-PXL-1471.x stroke.emitted_by_sample: define as the difference of centre-path lengths of consecutive prefixes (independent of the Bresenham length formula).
+D9. AC-PXL-1463.1, 1463.2 static claims (pipeline_reads_only_inputs, stroke_result_signature, pipeline_is_synchronous): (a) static evidence with no formal block; (b) a checkable consequence. Recommendation: (a).
+D10. AC-PXL-1470.3, 1473.3, 043.3: a query has no state or replica argument but draw.changed_cells takes a replica (never read); the byte size of a DrawPreview is not stated. (a) drop the replica argument and state the size; (b) drop the claims. Recommendation: (a).
+D11. AC-PXL-1466.5 colour_mode_of: ColorMode::Indexed carries a transparent field. (a) compare mode tags; (b) include the index. Recommendation: (a).
+D12. AC-PXL-1466.2 tool.without_library_brush: the state form of the brush library is not stated.
+D13. AC-PXL-1464.4 history.entries_added is not defined: (a) the one-entry-per-command rule of architecture/transition.md named as a def; (b) a def in this file. Recommendation: (a).
 D14. Default settings: gen.StrokeInput and gen.StrokePreviewInput need tool.default_settings, a transcription of colour.md's default table for every ToolSettings field.
 
 #### WG-6972 E. text-tool.md
 
-E1. Engine model (AC-ASE-835.6, 835.2, 835.4, 835.18, 835.20, 1501.1 to 1504.9): layout, raster and the 4A steps. (a) model a font record and the 4A steps as defs, compared with an independent reference; (b) keep the engine abstract and state the 4A formulas as the reference; (c) drop the formal blocks of engine-conformance criteria and keep the Rust-test evidence. Note (a) makes 1501 to 1504 tautological. Recommendation: (c).
-E2. Font parse (AC-ASE-1500.1 to 1500.13): the forms have no byte reader. (a) add a byte-reader primitive; (b) a parse output record with an abstract parse function; (c) owner-stated results per criterion. Recommendation: (b).
-E3. text.font_missing (AC-ASE-835.17, 838.1): section 7 rules 1 and 2 state Bundled and Embedded; Bitmap has no availability rule. (a) Bitmap is always available; (b) available when Project.bitmap_fonts holds it. Recommendation: (b).
+E1. Engine model (AC-PXL-835.6, 835.2, 835.4, 835.18, 835.20, 1501.1 to 1504.9): layout, raster and the 4A steps. (a) model a font record and the 4A steps as defs, compared with an independent reference; (b) keep the engine abstract and state the 4A formulas as the reference; (c) drop the formal blocks of engine-conformance criteria and keep the Rust-test evidence. Note (a) makes 1501 to 1504 tautological. Recommendation: (c).
+E2. Font parse (AC-PXL-1500.1 to 1500.13): the forms have no byte reader. (a) add a byte-reader primitive; (b) a parse output record with an abstract parse function; (c) owner-stated results per criterion. Recommendation: (b).
+E3. text.font_missing (AC-PXL-835.17, 838.1): section 7 rules 1 and 2 state Bundled and Embedded; Bitmap has no availability rule. (a) Bitmap is always available; (b) available when Project.bitmap_fonts holds it. Recommendation: (b).
 E4. text.char_count (decision rows 2 and 3): no primitive for the Unicode scalar count of a str. (a) add a primitive; (b) define via an array of scalar values. Recommendation: (a).
 E5. draw.text_payload_bytes (835.9, "A serialised cmd:draw.text body larger than limit.command_body_max"): (a) postcard size of TextDrawInput per DATA serialization.md; (b) a stated size function. Recommendation: (a).
 E6. draw.error_code_of (835.21): (a) a polymorphic accessor over result(T, str); (b) per-command accessors. Recommendation: (a).
-E7. AC-ASE-836.3 "by the store content hash of the project root without the history": project_root.hash exists (persistence/object-model.md:240) but the text does not say it excludes history. (a) use project_root.hash with the project id; (b) define a root without history. Recommendation: (b).
-E8. AC-ASE-1505.1 array.strictly_increasing, "the pixels are visited in row-major order": not a primitive. (a) add it; (b) a step check. Recommendation: (a).
-E9. AC-ASE-1511.5 command_class, "Both cmd:text.font_import and cmd:text.font_remove are ProjectEdit commands": ADR-1560 states the rule but no function exists. (a) define in persistence/history-undo.md; (b) here. Recommendation: (a).
-E10. Static scans (AC-ASE-1500.4, 1507.6, 1513.8, 1513.1): the criterion says SHA-256 against the tokens.md manifest while the file uses BLAKE3; owner confirms the hash. Others: keep static evidence, no formal block.
-E11. AC-ASE-1508.3 insert_text_dialog: no type; font and colour domains are not stated; the size has bounds. Owner states the domain.
-E12. AC-ASE-1508.7 menu rows with ids and chords have no Noema form: (a) a table form for menu rows; (b) a fixed id list. Recommendation: (a).
-E13. AC-ASE-838.2, 1510.1, 1510.3, 1512.1, 1512.8: cmd:text.font_import, cmd:text.font_remove and qry:text.fonts are not decision tables; the import table needs the four-column form with a Ref column, and its Limits line names six limits no row uses. Owner decides whether the parse limits belong in rows.
-E14. text.font_hash: criteria AC-ASE-1510.x compare `Ok(text.font_hash(...))` but the Ok value is (State2, Effects); they should compare the row value.
+E7. AC-PXL-836.3 "by the store content hash of the project root without the history": project_root.hash exists (persistence/object-model.md:240) but the text does not say it excludes history. (a) use project_root.hash with the project id; (b) define a root without history. Recommendation: (b).
+E8. AC-PXL-1505.1 array.strictly_increasing, "the pixels are visited in row-major order": not a primitive. (a) add it; (b) a step check. Recommendation: (a).
+E9. AC-PXL-1511.5 command_class, "Both cmd:text.font_import and cmd:text.font_remove are ProjectEdit commands": ADR-1560 states the rule but no function exists. (a) define in persistence/history-undo.md; (b) here. Recommendation: (a).
+E10. Static scans (AC-PXL-1500.4, 1507.6, 1513.8, 1513.1): the criterion says SHA-256 against the tokens.md manifest while the file uses BLAKE3; owner confirms the hash. Others: keep static evidence, no formal block.
+E11. AC-PXL-1508.3 insert_text_dialog: no type; font and colour domains are not stated; the size has bounds. Owner states the domain.
+E12. AC-PXL-1508.7 menu rows with ids and chords have no Noema form: (a) a table form for menu rows; (b) a fixed id list. Recommendation: (a).
+E13. AC-PXL-838.2, 1510.1, 1510.3, 1512.1, 1512.8: cmd:text.font_import, cmd:text.font_remove and qry:text.fonts are not decision tables; the import table needs the four-column form with a Ref column, and its Limits line names six limits no row uses. Owner decides whether the parse limits belong in rows.
+E14. text.font_hash: criteria AC-PXL-1510.x compare `Ok(text.font_hash(...))` but the Ok value is (State2, Effects); they should compare the row value.
 E15. text.colour_row_read was a restatement of the criterion; the criterion should be checked against the actual draw.colour_mismatch of the stroke command (needs A1).
 
 #### WG-6972 F. pencil-eraser-spray.md
 
-F1. raster.pixel_perfect (AC-ASE-027.1, 027.2, 027.9) and l_corner_entries / removed_entries (027.8): RAS section 8.2 states the algorithm in prose only. (a) raster-algorithms.md adds a noema block; (b) this file defines it from 8.2 steps 0 to 3. Recommendation: (a).
-F2. AC-ASE-006.8 versus section 3: section 3 canonicalises (grey 0 when alpha 0), AC-006.8 does not. (a) add canonicalisation to 006.8; (b) drop it from section 3. Recommendation: (a).
-F3. AC-ASE-027.11 stroke.clip_of: (a) canvas and selection predicate; (b) the clip of the cells before pixel-perfect. Recommendation: (a).
-F4. spray.dots, counter_runs_over_copies, centre_elements (AC-ASE-007.1, .3, .7, .8, .9; INV-ASE-009): need draw_unit_f64, defined by contracts.md section 12 in prose only. ARCH to give it as a noema block.
-F5. Spray density, diameter and radius (AC-ASE-007.4, 007.5, 007.6): the removed helpers restated the criteria. Independent check: count dots written by the pipeline for a density D, and the extent of the written pixels for the diameter. Needs the dot-level functions of F4.
+F1. raster.pixel_perfect (AC-PXL-027.1, 027.2, 027.9) and l_corner_entries / removed_entries (027.8): RAS section 8.2 states the algorithm in prose only. (a) raster-algorithms.md adds a noema block; (b) this file defines it from 8.2 steps 0 to 3. Recommendation: (a).
+F2. AC-PXL-006.8 versus section 3: section 3 canonicalises (grey 0 when alpha 0), AC-006.8 does not. (a) add canonicalisation to 006.8; (b) drop it from section 3. Recommendation: (a).
+F3. AC-PXL-027.11 stroke.clip_of: (a) canvas and selection predicate; (b) the clip of the cells before pixel-perfect. Recommendation: (a).
+F4. spray.dots, counter_runs_over_copies, centre_elements (AC-PXL-007.1, .3, .7, .8, .9; INV-PXL-009): need draw_unit_f64, defined by contracts.md section 12 in prose only. ARCH to give it as a noema block.
+F5. Spray density, diameter and radius (AC-PXL-007.4, 007.5, 007.6): the removed helpers restated the criteria. Independent check: count dots written by the pipeline for a density D, and the extent of the written pixels for the diameter. Needs the dot-level functions of F4.
 F6. draw.without_size_dynamic (AC-007.6) and draw.with_layer_background (AC-006.12): (a) dynamics.size.source = None, others kept; (b) the whole size dynamic reset to default. Recommendation: (a).
 F7. stroke.visited_elements (AC-027.5) and stroke.image_over_centres (AC-027.4): the stamp visit list is not a function in the spec; define in brushes.md.
 F8. shade.visit_result, step_value, max_ramp_distance, after_visits (AC-005.5, ink 019.1 to 019.3): ink-modes says shade.step_value is "production behaviour and is not defined here". Owner decides whether to define it.
-F9. pixel_value.mode_of (INV-ASE-008): an Indexed pixel carries no transparent index. Owner decides the representation.
-F10. AC-ASE-1300.5, 1100.4 tool.listed_settings: needs the ToolId declaration index (stroke-model section 2, 29 variants) to look up qry:tool.list.
+F9. pixel_value.mode_of (INV-PXL-008): an Indexed pixel carries no transparent index. Owner decides the representation.
+F10. AC-PXL-1300.5, 1100.4 tool.listed_settings: needs the ToolId declaration index (stroke-model section 2, 29 variants) to look up qry:tool.list.
 F11. stroke.after_image: cmd:draw.stroke's argument order and chain signature are not visible to the translator (ill-typed against DrawTarget). Removed; fix with the translator order (A3).
-F12. AC-ASE-006.1 is labelled exhaustive but samples 10,000 cases: the label or the evidence is wrong.
+F12. AC-PXL-006.1 is labelled exhaustive but samples 10,000 cases: the label or the evidence is wrong.
 F13. Sentinel 0 in spray.settings_diameter and builtin_diameter for a Library source is a choice (unreachable for valid payloads): review.
 
 #### WG-6972 G. ink-modes.md
 
-G1. ink.apply Grayscale and Indexed arms are placeholders ("first slice") but AC-ASE-018.2 needs the Indexed arm, and InkParams has no transparent index. Owner decides whether InkParams gains it.
-G2. AC-ASE-018.8, 1100.2, 1100.7: ui.opacity_field_hidden, draw.first_slice, draw.first_slice_unsupported, draw.applied_pixels are pipeline and UI predicates with no definition.
+G1. ink.apply Grayscale and Indexed arms are placeholders ("first slice") but AC-PXL-018.2 needs the Indexed arm, and InkParams has no transparent index. Owner decides whether InkParams gains it.
+G2. AC-PXL-018.8, 1100.2, 1100.7: ui.opacity_field_hidden, draw.first_slice, draw.first_slice_unsupported, draw.applied_pixels are pipeline and UI predicates with no definition.
 G3. The removed text.ink_used and shade.step_of_button were constants equal to the criterion. Independent check: read the InkParams of the executed stroke (`draw.ink_template`, text-tool section 4 step 7) for a Text command; read `InkParams.step` for the button.
 G4. tool.uses_ink adds Gradient and Brush to the section 1 list (Pencil, Line, Curve, Rectangle, FilledRectangle, Ellipse, FilledEllipse, Contour, Polygon, Spray, PaintBucket) from other text. Owner confirms the section 1 list is not exhaustive.
 
 #### WG-6972 H. errors.md
 
-H1. AC-ASE-1420.1 to 1420.5, 1421.2: static checks over the document's own tables (error_registry.defined, each_condition_has_one_code, errors_field, lists, exercised_by_ac, command_name, registry_code, payload_violation_codes). (a) generate the registry from the tables as Noema values; (b) static evidence with no formal block. Recommendation: (b).
-H2. AC-ASE-1420.6, 1421.1: existing questions in the file, unchanged.
+H1. AC-PXL-1420.1 to 1420.5, 1421.2: static checks over the document's own tables (error_registry.defined, each_condition_has_one_code, errors_field, lists, exercised_by_ac, command_name, registry_code, payload_violation_codes). (a) generate the registry from the tables as Noema values; (b) static evidence with no formal block. Recommendation: (b).
+H2. AC-PXL-1420.6, 1421.1: existing questions in the file, unchanged.
 
 #### WG-6972 I. navigation-picking.md and fill-gradient-effects.md (not edited)
 
-I1. navigation-picking: the criteria rest on a UI-interaction model (interaction.final_state, interaction.command_log, boundary.*, keymap.default_keymap, keymap.tool_for_key, tool.ids, nav.table_tools, shape.constrained_point, shape_tool, colour_assigned, gen.ToolStateWithoutPrevious, gen.HandZoomSequence, gen.MoveInteractionSequence) and dotted case types (ase.hand_*, ase.zoom_*, ase.move_*), none defined; case fields are not stated. Owner states the interaction model and the case fields. tool.ids is definable from stroke-model's ToolId list.
-I2. fill-gradient-effects: blur, jumble, gradient and flood helpers (ase.flood_reference, colour.max_channel_difference, raster.contains, raster.cells, gradient.nearest_cell, gradient.cells, blur.visit/output, jumble.output/visit, blur.visit_indexed, draw.target_cel_bounds, draw.seed_outside_canvas, target_kind, fill.canvas_cells) and dotted case types. The text of sections 4 and 5 states blur and jumble, so these are definable once the owner agrees on the vocabulary (the coordinator is reviewing a shared test vocabulary).
+I1. navigation-picking: the criteria rest on a UI-interaction model (interaction.final_state, interaction.command_log, boundary.*, keymap.default_keymap, keymap.tool_for_key, tool.ids, nav.table_tools, shape.constrained_point, shape_tool, colour_assigned, gen.ToolStateWithoutPrevious, gen.HandZoomSequence, gen.MoveInteractionSequence) and dotted case types (pxl.hand_*, pxl.zoom_*, pxl.move_*), none defined; case fields are not stated. Owner states the interaction model and the case fields. tool.ids is definable from stroke-model's ToolId list.
+I2. fill-gradient-effects: blur, jumble, gradient and flood helpers (pxl.flood_reference, colour.max_channel_difference, raster.contains, raster.cells, gradient.nearest_cell, gradient.cells, blur.visit/output, jumble.output/visit, blur.visit_indexed, draw.target_cel_bounds, draw.seed_outside_canvas, target_kind, fill.canvas_cells) and dotted case types. The text of sections 4 and 5 states blur and jumble, so these are definable once the owner agrees on the vocabulary (the coordinator is reviewing a shared test vocabulary).
 
 ### 11.4 Pilot questions
 
@@ -955,20 +955,20 @@ The groups' questions are in `docs/criterion-harness/pilot/questions.md` (48 ite
 recommendation). The ones that change a rule or a table, not just one criterion:
 
 - **P1. Unsatisfiable subject.** `ink.apply` returns `Dst` for AlphaCompositing, CopyAlphaColor and LockAlpha, and for
-  Indexed Simple (group E). AC-ASE-018.1 and 018.2 state the inks. Recommendation: fix `ink.apply` from ink-modes
+  Indexed Simple (group E). AC-PXL-018.1 and 018.2 state the inks. Recommendation: fix `ink.apply` from ink-modes
   section 1, not the criteria.
 - **P2. Table order against the prose** (`cmd:draw.text`). The text-length rows 2 and 3 come before the settings row 4 and
   the font row 10. So 835.7, 835.8, 835.10 and 838.1 ("invalid settings give `draw.invalid_settings`", "a missing font
   gives `draw.font_unavailable`") are false for empty text. Options: (a) reorder the table; (b) narrow the prose to
   non-empty text. Recommendation: (b), because the first failing code rule puts payload shape first everywhere else.
   The criteria now state the prose unchanged and will fail until the owner chooses.
-- **P3. Mirror convention.** AC-ASE-028.9 mirrors by `A - (X - A)`, and symmetry section 2 by `axis_x2 - x`. 870.9 writes
+- **P3. Mirror convention.** AC-PXL-028.9 mirrors by `A - (X - A)`, and symmetry section 2 by `axis_x2 - x`. 870.9 writes
   `width / 2` for a doubled axis. Recommendation: one convention, the doubled axis of section 2.
-- **P4. Search visits or canvas count** (AC-ASE-052.3 against the fill table row 8). Recommendation: canvas count, which a
+- **P4. Search visits or canvas count** (AC-PXL-052.3 against the fill table row 8). Recommendation: canvas count, which a
   query can observe. The internal visit count breaks O2 (052.2, 052.4).
-- **P5. Cross-class faults** (AC-ASE-1421.2, "every command with two or more faults"). Pairs within one class are not
+- **P5. Cross-class faults** (AC-PXL-1421.2, "every command with two or more faults"). Pairs within one class are not
   covered by the rewrite. Recommendation: state the first-failing order per class pair in errors.md.
-- **P6. Default settings assumed** (AC-ASE-005.1, 006.3). Recommendation: read them through `qry:tool.list`, as
+- **P6. Default settings assumed** (AC-PXL-005.1, 006.3). Recommendation: read them through `qry:tool.list`, as
   `fx.stroke_input` does. The text should not assume them.
 
 ## 12. What is left, by dependency
@@ -1002,7 +1002,7 @@ Each step names what it unblocks. Nothing here is ordered by size.
 
    This needs step 1 and unblocks any verdict on the rewritten criteria.
 4. **First runs, by the coordinator.** These need step 3:
-   - `run_criteria.py run` on the three range criteria (AC-PHY-003.1, AC-ASE-965.1, AC-UI-661.3) and on the 85 tools
+   - `run_criteria.py run` on the three range criteria (AC-PHY-003.1, AC-PXL-965.1, AC-UI-661.3) and on the 85 tools
      criteria with every name defined;
    - then `run_criteria.py mutate` on the same set, so R5 can say which subjects no mutant reaches.
 
@@ -1018,7 +1018,7 @@ Each step names what it unblocks. Nothing here is ordered by size.
      `fx.stroke_changes_n` read internal work and are replaced by public readings or questions;
    - `fx.pen_points` with varying pressure, tilt and time (D2);
    - the applier of Q11;
-   - the conjuncts that read `fx.effects` of a refused command are removed (AC-ASE-002.3, 003.3, 004.2, 1300.1, 1510.1;
+   - the conjuncts that read `fx.effects` of a refused command are removed (AC-PXL-002.3, 003.3, 004.2, 1300.1, 1510.1;
      section 10). As with `fx.after`, the claim belongs to the transition.
 
    This needs step 1 and unblocks most of the remaining VD criteria in every area.
@@ -1044,7 +1044,7 @@ Each step names what it unblocks. Nothing here is ordered by size.
 ## 13. Review log
 
 An adversarial review of this design, the vocabulary, the prototype audit, the measurement and the pilot rewrites. Each
-entry gives the finding, the evidence and the change. Evidence ids are criteria of `spec/editor/pixel-editor/tools/` unless
+entry gives the finding, the evidence and the change. Evidence ids are criteria of `spec/editor/pixel/tools/` unless
 another file is named. Counts were taken from the branch's files and from a full translation of the branch (holes 8,288,
 none in `verification/criterion-harness.md`).
 
@@ -1057,11 +1057,11 @@ none in `verification/criterion-harness.md`).
      removed (section 6.2). The pilot row is relabelled and qualified (section 10).
 2. **`fx.effects` made "a refusal has no effects" true by definition.**
    - Finding: `fx.effects` returned `[]` on `Err`, the same defect group B found in `fx.after`.
-   - Evidence: `spec/verification/criterion-harness.md`, block `fx.apply`. Conjuncts on refused commands in AC-ASE-002.3
+   - Evidence: `spec/verification/criterion-harness.md`, block `fx.apply`. Conjuncts on refused commands in AC-PXL-002.3
      (`stroke-model-criteria.md`, twice), 003.3, 004.2, 1300.1 (`pencil-eraser-spray.md`) and 1510.1 (`text-tool.md`).
    - Change: `fx.effects` is undefined on `Err` (`fixture.effects-of-refusal`), and the vocabulary prose says why.
      Section 10 lists the affected criteria, and section 12 step 5 removes their conjuncts. The criteria themselves were not
-     edited. They report a named failure until then. AC-ASE-1510.1 also shows two other defects. It quantifies over
+     edited. They report a named failure until then. AC-PXL-1510.1 also shows two other defects. It quantifies over
      arbitrary bytes, so almost every case is a refusal, and its `fx.after` conjuncts were already undefined there. It
      reads `text.document_of` and `text.selection_of` of an `app_state`, which O2 refuses.
 3. **R1 exempts every vocabulary prefix.**
@@ -1069,7 +1069,7 @@ none in `verification/criterion-harness.md`).
      pilot uses 50 such names that nothing defines, in 52 criteria. Some read internals under a vocabulary name:
      `obs.executed_changes` (the removed `draw.executed_changes`), `fx.stamp_work_n`, `fx.stroke_changes_n`. The audit's
      argument pattern also misses a helper applied to `state(F)` or another accessor of a fixture.
-   - Evidence: `docs/criterion-harness/audit.py` line 48; a full translation of the branch. For example AC-ASE-003.1
+   - Evidence: `docs/criterion-harness/audit.py` line 48; a full translation of the branch. For example AC-PXL-003.1
      (`fx.sample_pressure`, `fx.sample_t`), `stroke-model-criteria.md` line 412 (`fx.stamp_work_n`).
    - Change: R1 decides the class from the definition, not the prefix. It matches any argument containing a fixture
      variable, and it refuses a subject that takes a fixture (`criterion.subject-takes-fixture`) (section 6.1). The audit
@@ -1113,21 +1113,21 @@ none in `verification/criterion-harness.md`).
 9. **R5 lets a shared core and a tautological conjunct through.**
    - Finding: R5 required a kill per named subject. A helper both sides reach can survive every mutant while a literal of
      the named subject kills the criterion. One strong conjunct also covers a tautological one beside it.
-   - Evidence: `pilot.tsv` rows of AC-ASE-016.1 (`blur.window`) and 015.4 (`gradient.interpolated_colour`); AC-ASE-003.4,
+   - Evidence: `pilot.tsv` rows of AC-PXL-016.1 (`blur.window`) and 015.4 (`gradient.interpolated_colour`); AC-PXL-003.4,
      whose expected side is still `draw.dynamics_d` and `draw.dynamics_a8`.
    - Change: R5 per conjunct, plus the shared-core rule (`criterion.shared-core:<h>`) (section 6.2).
 10. **The runner's mutator cannot produce many of the mutants R5 needs, and it counts harness kills.**
     - Finding: `run_criteria.py mutate` stops at the first kill and tries the first site of each operator only. It mutates
       the vocabulary first (nearest first, up to 40 definitions), and it has no mutant for `==`/`\==`, `f64` or string
       literals, constructors, table row order or deletion, guard conjuncts or argument order. Row-order claims (P2,
-      AC-ASE-1421.2) cannot be killed, and error-code claims die only by a boundary flip at a case on the bound. A
-      `literal-1` mutant of `fx.mouse_phase` kills AC-ASE-003.5 without saying anything about `cmd:draw.stroke`.
+      AC-PXL-1421.2) cannot be killed, and error-code claims die only by a boundary flip at a case on the bound. A
+      `literal-1` mutant of `fx.mouse_phase` kills AC-PXL-003.5 without saying anything about `cmd:draw.stroke`.
     - Evidence: `C:/dev/eidovra-wt/wg-6965/tools/eidovra-spec/run_criteria.py`, functions `mutants`, `reachable` and
       `do_mutate`.
     - Change: R5 mutates only subjects, credits each kill to the subject mutated, and lists the missing operators (section
       6.2). Q9 and section 12 step 3 carry them to the runner.
 11. **The named boundaries are not sampled, starting with the worked example.**
-    - Finding: AC-ASE-003.5 and 003.1 test the refused side of each bound once and on one side: tilt 90.5, coordinate
+    - Finding: AC-PXL-003.5 and 003.1 test the refused side of each bound once and on one side: tilt 90.5, coordinate
       +65536.5, pressure 1.5, a `t_us` lower than its predecessor. The accepted bound (90.0, 65536.0, 0.0, an equal time)
       and the lower ends are never tested, so the `>`/`>=` mutant of each guard survives. `fx.mouse_points` pins pressure
       1.0, tilt 0, eraser false and centred coordinates, so every "accepted" case is one point of the sample space.
@@ -1135,16 +1135,16 @@ none in `verification/criterion-harness.md`).
       `fx.mouse_sample`.
     - Change: section 4.4 with rules D1 (both sides of every named bound, `criterion.bound-untested`) and D2 (inputs as
       varied as the text). `fx.pen_points` is added to section 12 step 5.
-12. **A fixed pressure makes AC-ASE-003.4's named fault undetectable.**
+12. **A fixed pressure makes AC-PXL-003.4's named fault undetectable.**
     - Finding: the prose asks for "a pressure that varies per point", so that the emitting sample and its predecessor
       differ. Mouse points have constant pressure, so the off-by-one cannot change any value.
-    - Evidence: AC-ASE-003.4 (`stroke-model-criteria.md` lines 120 to 141).
+    - Evidence: AC-PXL-003.4 (`stroke-model-criteria.md` lines 120 to 141).
     - Change: D2 (section 4.4). The criterion is cited, not edited.
 13. **32 x 32 and cells 0..31 everywhere, and narrowings marked `rewritten`.**
-    - Finding: 184 of 257 `SpriteSize` uses are 32 x 32, and cells are mostly `range(int, 0, 31)`. AC-ASE-003.2's prose
+    - Finding: 184 of 257 `SpriteSize` uses are 32 x 32, and cells are mostly `range(int, 0, 31)`. AC-PXL-003.2's prose
       says random point pairs, and the rewrite uses integer centres in 0..31. At least six narrowed criteria have the
       status `rewritten`, against W3.
-    - Evidence: a grep of `SpriteSize(` in the ten files; `pilot.tsv` notes of AC-ASE-003.2, 028.1, 028.15, 835.5, 870.6
+    - Evidence: a grep of `SpriteSize(` in the ten files; `pilot.tsv` notes of AC-PXL-003.2, 028.1, 028.15, 835.5, 870.6
       and 1105.4.
     - Change: D3 (a narrowed rewrite cannot be `rewritten`; `run_criteria.py fidelity` runs at landing).
 14. **G1 sees only `=>`, and G2 was only a report.**
@@ -1152,7 +1152,7 @@ none in `verification/criterion-harness.md`).
       does not count. Counted at the outermost `=>`, G1 would count the refinement guard, which holds in every case. G2
       had no verdict, so a criterion about `Ok` could pass with every case refused when written as a disjunction. The 10%
       threshold alone lets a large domain with a few dozen hits pass quietly.
-    - Evidence: AC-ASE-003.2 (`array.len(points(P)) \== 2 or ..`), AC-ASE-003.4 (`.. < 9 or ..`).
+    - Evidence: AC-PXL-003.2 (`array.len(points(P)) \== 2 or ..`), AC-PXL-003.4 (`.. < 9 or ..`).
     - Change: G1 normalises the implication shapes, excludes the refinement guard and adds an absolute floor of 30 cases.
       G2 is a verdict (`row-not-reached`) (section 4.3).
 15. **The circle with the generated app.**
@@ -1160,7 +1160,7 @@ none in `verification/criterion-harness.md`).
       relation-only criteria pass by construction, except for the runner's mutants, and many metamorphic relations hold for
       whole families of wrong implementations (idempotence of a clamp, undo by snapshot). The design had no rule that
       requires an expectation from outside the spec.
-    - Evidence: section 6.3 as written. AC-ASE-965.1 and the 21 restatements recorded with a reason in `pilot.tsv`.
+    - Evidence: section 6.3 as written. AC-PXL-965.1 and the 21 restatements recorded with a reason in `pilot.tsv`.
     - Change: section 2 names what breaks the circle. New rule R7 (anchor). Owner questions Q13 (does a relation-only
       pass count) and Q14 (differential run against the emitted app). Section 12 step 9.
 16. **Fixture facts exist only in this design.**
@@ -1177,10 +1177,10 @@ none in `verification/criterion-harness.md`).
       - The 39 tautologies overlap the restatement and weakening lists. A recount gives 34.
       - Group E's 33 "restatements" are a bare `yes` with notes about narrowing.
       - "7 weakened" lists eight ids.
-      - AC-ASE-003.1 is `rewritten` but has a hole, and AC-ASE-003.4 is `rewritten` with its tautology intact.
+      - AC-PXL-003.1 is `rewritten` but has a hole, and AC-PXL-003.4 is `rewritten` with its tautology intact.
       - The audit's 29 and 15 are rows-to-criteria counts from a prototype that skips prefixes.
     - Evidence: `docs/criterion-harness/pilot/pilot.tsv`, `audit-after.tsv` (46 R1 rows over 29 criteria, 23 R4' rows over
-      15); the translation's hole for AC-ASE-003.1 (`spec.unknown-function:fx.sample_pressure`).
+      15); the translation's hole for AC-PXL-003.1 (`spec.unknown-function:fx.sample_pressure`).
     - Change: section 10 corrected in place. The status counts are marked as self-reported upper bounds.
 18. **Measurement claims that are overstated.**
     - Finding:

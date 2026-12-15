@@ -251,7 +251,7 @@ one, which is a second representation of the edit. Such entries are kept (`Keep`
 - **Limits:** limit.detach_pixels_max
 - **Payload:** `{ project: Id<Project>, document: Id<Document>, binding: Id<RenderBinding>, frame: Id<Frame>, confirm_lose: u32 }`.
 - **Result:** `EditReceipt::Baked { baked_nodes: 0, layers_removed: 0, detached: Some(DetachedFrame { layer, cel }) }`.
-- **Errors:** `err:validate.project_not_open`, `err:project.not_found`, `err:document.not_found, err:document.not_open` (the standard gates; overrides-commands.md preamble), `err:override.target_not_found` (the binding is absent), `err:override.frame_out_of_range`, `err:destructive.confirm_mismatch` (`expected`, `actual`: `confirm_lose` differs from the dry-run count), `err:bake.parked_entries` (a Pixel entry of the frame is Parked), `err:bake.hash_mismatch` (the composed pixels differ from the render request result, §6.2), `err:bake.limit_exceeded` (`limit` = `view_pixels`: the view exceeds `limit.detach_pixels_max`, see §6.3), `err:override.output_unavailable` (the render needs a generator output that is not stored), and the codes returned unchanged by the two ASE functions of §6.2, which are every code of `editor/pixel-editor/structure/pure-functions.md` §3 and §4 (`AseError`, ASE `structure/pure-functions.md` §2): `err:sprite.not_found`, `err:layer.not_found`, `err:frame.not_found`, `err:layer.invalid_name`, `err:layer.limit_exceeded`, `err:layer.locked`, `err:cel.exists`, `err:cel.wrong_layer_kind`, `err:cel.invalid_size`, `err:cel.invalid_position`, `err:cel.limit_exceeded`, `err:sprite.pixel_budget_exceeded`, `err:raster.mode_mismatch`, and `err:validate.id_exhausted` (DATA, from `alloc_authored`, §8). This is the complete set of the command's own codes. §6.2 states, for the codes that the gates and the preceding step make impossible, why they cannot occur; the handler still passes any of them through unchanged.
+- **Errors:** `err:validate.project_not_open`, `err:project.not_found`, `err:document.not_found, err:document.not_open` (the standard gates; overrides-commands.md preamble), `err:override.target_not_found` (the binding is absent), `err:override.frame_out_of_range`, `err:destructive.confirm_mismatch` (`expected`, `actual`: `confirm_lose` differs from the dry-run count), `err:bake.parked_entries` (a Pixel entry of the frame is Parked), `err:bake.hash_mismatch` (the composed pixels differ from the render request result, §6.2), `err:bake.limit_exceeded` (`limit` = `view_pixels`: the view exceeds `limit.detach_pixels_max`, see §6.3), `err:override.output_unavailable` (the render needs a generator output that is not stored), and the codes returned unchanged by the two PXL functions of §6.2, which are every code of `editor/pixel/structure/pure-functions.md` §3 and §4 (`PxlError`, PXL `structure/pure-functions.md` §2): `err:sprite.not_found`, `err:layer.not_found`, `err:frame.not_found`, `err:layer.invalid_name`, `err:layer.limit_exceeded`, `err:layer.locked`, `err:cel.exists`, `err:cel.wrong_layer_kind`, `err:cel.invalid_size`, `err:cel.invalid_position`, `err:cel.limit_exceeded`, `err:sprite.pixel_budget_exceeded`, `err:raster.mode_mismatch`, and `err:validate.id_exhausted` (DATA, from `alloc_authored`, §8). This is the complete set of the command's own codes. §6.2 states, for the codes that the gates and the preceding step make impossible, why they cannot occur; the handler still passes any of them through unchanged.
 - **Undo:** restores the binding frame, the pixel entries of the frame and the sprite's layer stack, in one step.
 - **Guard:** destructive, architecture/derived-content.md section 6.7: the guard applies when always (every run); removes the binding frame's pixel entries and layer stack; the dry run reports the counts by kind and the ids in ascending order.
 - **Surfaces:** MCP `bake_raster_detach`; CLI `eidovra bake raster-detach --confirm-lose <count>`.
@@ -273,26 +273,26 @@ one, which is a second representation of the edit. Such entries are kept (`Keep`
 | 9 | `bake.view_pixels(State, Binding) > limit.detach_pixels_max` | `err:bake.limit_exceeded` | `REQ-EDIT-021`, `REQ-EDIT-023` |
 | 10 | `bake.render_output_missing(State, Document, Binding, Frame)` | `err:override.output_unavailable` | `AC-EDIT-023.4` |
 | 11 | `bake.check_a_fails(State, Document, Binding, Frame) or bake.check_b_fails(State, Document, Binding, Frame)` | `err:bake.hash_mismatch` | `AC-EDIT-021.2` |
-| 12 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == sprite.not_found` | `err:sprite.not_found` | `AC-EDIT-021.5` |
-| 13 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.invalid_name` | `err:layer.invalid_name` | `AC-EDIT-021.5` |
-| 14 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.limit_exceeded` | `err:layer.limit_exceeded` | `AC-EDIT-021.5` |
-| 15 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.not_found` | `err:layer.not_found` | `AC-EDIT-021.5` |
-| 16 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == frame.not_found` | `err:frame.not_found` | `AC-EDIT-021.5` |
-| 17 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.locked` | `err:layer.locked` | `AC-EDIT-021.5` |
-| 18 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.exists` | `err:cel.exists` | `AC-EDIT-021.5` |
-| 19 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.wrong_layer_kind` | `err:cel.wrong_layer_kind` | `AC-EDIT-021.5` |
-| 20 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.invalid_position` | `err:cel.invalid_position` | `AC-EDIT-021.5` |
-| 21 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.invalid_size` | `err:cel.invalid_size` | `AC-EDIT-021.5` |
-| 22 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.limit_exceeded` | `err:cel.limit_exceeded` | `AC-EDIT-021.5` |
-| 23 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == sprite.pixel_budget_exceeded` | `err:sprite.pixel_budget_exceeded` | `AC-EDIT-021.5` |
-| 24 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == raster.mode_mismatch` | `err:raster.mode_mismatch` | `AC-EDIT-021.5` |
-| 25 | `ase.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == validate.id_exhausted` | `err:validate.id_exhausted` | `AC-EDIT-021.5` |
+| 12 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == sprite.not_found` | `err:sprite.not_found` | `AC-EDIT-021.5` |
+| 13 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.invalid_name` | `err:layer.invalid_name` | `AC-EDIT-021.5` |
+| 14 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.limit_exceeded` | `err:layer.limit_exceeded` | `AC-EDIT-021.5` |
+| 15 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.not_found` | `err:layer.not_found` | `AC-EDIT-021.5` |
+| 16 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == frame.not_found` | `err:frame.not_found` | `AC-EDIT-021.5` |
+| 17 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == layer.locked` | `err:layer.locked` | `AC-EDIT-021.5` |
+| 18 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.exists` | `err:cel.exists` | `AC-EDIT-021.5` |
+| 19 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.wrong_layer_kind` | `err:cel.wrong_layer_kind` | `AC-EDIT-021.5` |
+| 20 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.invalid_position` | `err:cel.invalid_position` | `AC-EDIT-021.5` |
+| 21 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.invalid_size` | `err:cel.invalid_size` | `AC-EDIT-021.5` |
+| 22 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == cel.limit_exceeded` | `err:cel.limit_exceeded` | `AC-EDIT-021.5` |
+| 23 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == sprite.pixel_budget_exceeded` | `err:sprite.pixel_budget_exceeded` | `AC-EDIT-021.5` |
+| 24 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == raster.mode_mismatch` | `err:raster.mode_mismatch` | `AC-EDIT-021.5` |
+| 25 | `pxl.raster_detach_error(State, Project, Replica, Document, Binding, Frame) == validate.id_exhausted` | `err:validate.id_exhausted` | `AC-EDIT-021.5` |
 | 26 | `true` | `ok(bake.raster_detach_state(State, Document, Binding, Frame, Replica), Baked(0, 0, Some(DetachedFrame(bake.detached_layer(State, Replica), bake.detached_cel(State, Replica)))), [])` | `REQ-EDIT-021`, `REQ-EDIT-022` |
 
 ### 6.1 Meaning
 
 Once detached, the frame is no longer produced by the procedural render. It is a plain raster cel of the sprite that can be
-edited with the pixel editor tools (ASE) without any override layer. This is the only destructive raster path. Non-destructive pixel
+edited with the pixel editor tools (PXL) without any override layer. This is the only destructive raster path. Non-destructive pixel
 edits stay overrides (`override.pixel_paint`).
 
 ### 6.2 Algorithm
@@ -316,9 +316,9 @@ Check B (always, so the check is never skipped and does not depend on the cache;
        `after` = hash(P'). With no Active Pixel entry on the frame, P' = P and check B holds trivially.
        The receipt carries no skip flag.
 One command, one handler, one undo step (ADR-0520). It is not a transaction and calls no other handler (ARCH transition.md §2.2,
-ADR-0101). It calls two pure state functions of ASE (cross-area need ASE-3, signatures of ASE `structure/pure-functions.md` §3 and §4,
+ADR-0101). It calls two pure state functions of PXL (cross-area need PXL-3, signatures of PXL `structure/pure-functions.md` §3 and §4,
 ADR-0521) and threads the `ProjectState` they return. `replica` is the `ReplicaId` of the command envelope; `sprite` is the sprite
-bound by `binding`; `frame_id` is the `Id<Frame>` at index `frame` of `sprite.frame_order` (ASE `frames.md`); `origin` is the
+bound by `binding`; `frame_id` is the `Id<Frame>` at index `frame` of `sprite.frame_order` (PXL `frames.md`); `origin` is the
 `Position` of the view origin `ViewSpec.origin` (pipeline.md §2 `RasterPos`, converted field by field):
    1. `sprite_add_raster_layer(project, replica, sprite, name)` with `name` = "<binding name> f<frame>": a new plain raster layer placed above the sprite's stack. It returns the layer id.
    2. `sprite_write_cel(project, replica, sprite, layer, frame_id, origin, P)`: the cel that writes P into that layer at frame `frame_id`, at `origin`. P is a `PixelBuffer` of size `ViewSpec.width` by `ViewSpec.height`. It returns the cel id.
@@ -333,7 +333,7 @@ The composed pixels P are written exactly, so the detached cel is what the autho
 so the check holds on every platform (contracts §10 rule 6).
 
 Mechanism, rules and error set (DEF-EDIT-R7-309; ADR-0520, with the signatures and error set fixed by ADR-0521):
-- **Rule that applies.** The handler is in `eidovra-edit`, which may depend on `eidovra-pixel-editor` (architecture/crate-graph.md §3,
+- **Rule that applies.** The handler is in `eidovra-edit`, which may depend on `eidovra-pixel` (architecture/crate-graph.md §3,
   edge row of `eidovra-edit`). The two functions are ordinary pure calls made inside this command's transition. They are not
   commands, return no `Effect`, run no handler (transition.md §2.2) and open no transaction (ADR-0101). The command is therefore one
   atomic transition with one undo entry. Effects are not reordered by this (ADR-0106 concerns effect order only).
@@ -349,8 +349,8 @@ Mechanism, rules and error set (DEF-EDIT-R7-309; ADR-0520, with the signatures a
   these cannot be returned for the inputs the handler builds:
   - `err:layer.not_found` and `err:cel.wrong_layer_kind`: the layer that `sprite_write_cel` receives is the layer that
     `sprite_add_raster_layer` returned earlier in the same transition. It exists, it is an image layer and it is not the background
-    layer (ASE `pure-functions.md` §3 creates an image layer with `background_colour` `None`).
-  - `err:layer.locked`: that new layer is created with `locked` false (ASE `pure-functions.md` §3).
+    layer (PXL `pure-functions.md` §3 creates an image layer with `background_colour` `None`).
+  - `err:layer.locked`: that new layer is created with `locked` false (PXL `pure-functions.md` §3).
   - `err:cel.exists`: that new layer has no cels before the write, so no cel occupies (layer, frame_id).
   - `err:frame.not_found`: `frame_id` is taken from `sprite.frame_order` at the index that the gate (`frame` inside the
     `RenderBinding::frame_range`, `err:override.frame_out_of_range`) has checked; the range lies below the sprite's frame count by REN validation, so the frame exists.
@@ -358,7 +358,7 @@ Mechanism, rules and error set (DEF-EDIT-R7-309; ADR-0520, with the signatures a
   - The remaining codes depend on the data of the call (the name, the view size and origin, the counters and the pixel budget) and
     can occur.
 - **Id allocation.** Each function allocates its id with `alloc_authored` (DATA identity.md §4.1) using `replica`. An exhausted
-  counter gives `err:validate.id_exhausted`, which the function returns unchanged as the DATA code. ASE defines no code of its own
+  counter gives `err:validate.id_exhausted`, which the function returns unchanged as the DATA code. PXL defines no code of its own
   for it.
 - **Undo.** The undo entry of the command holds the `ProjectState` before the command, so one undo restores the sprite's layer
   stack and cels, `RenderBinding::detached_frames` and the pixel entries of the frame.
@@ -475,8 +475,8 @@ pub struct BakeRefusal {
 /// Receipt part of `EditReceipt::Baked` (overrides-commands.md §1) for a raster detach.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetachedFrame {
-    pub layer: Id<Layer>,                // ASE layer of the detached raster (ASE-3)
-    pub cel: Id<Cel>,                    // ASE cel of the detached frame (ASE-3)
+    pub layer: Id<Layer>,                // PXL layer of the detached raster (PXL-3)
+    pub cel: Id<Cel>,                    // PXL cel of the detached frame (PXL-3)
 }
 ```
 `expected_effective_hash` equals the `EffectiveHash` after the bake, computed without changing state. For every bake except
@@ -492,7 +492,7 @@ every bake. So every bake command, and `conflict.bake`, may return `err:validate
 
 | Code | Raised by | Condition |
 |---|---|---|
-| see `err:validate.id_exhausted` | all bakes, `conflict.bake` | an id cannot be allocated (DATA `alloc_authored`) by the bake or by the reconciliation after it; for `bake.raster_detach` the ASE functions return it unchanged (§6.2) |
+| see `err:validate.id_exhausted` | all bakes, `conflict.bake` | an id cannot be allocated (DATA `alloc_authored`) by the bake or by the reconciliation after it; for `bake.raster_detach` the PXL functions return it unchanged (§6.2) |
 | see `err:bake.not_generated` | `bake.node` | node is stored, already `Baked`, or not in the effective tree |
 | see `err:bake.nothing_to_bake` | `bake.instance`, `bake.layer` | nothing to materialize |
 | see `err:bake.open_conflicts` | `bake.layer` | the layer has at least one conflict other than `SurfaceStretched` |

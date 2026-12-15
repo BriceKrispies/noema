@@ -21,7 +21,7 @@ and sprite sheets, depth, normal, material index and collision mask buffers, pal
 schema; native editable packages; the engine behaviour for sprites, layers, skeletons, skinning, IK, clips, physics and
 scenes; the reference consumer and its conformance suite.
 
-Out of scope: the sprite and palette models (ASE, RAS); rendering of the canonical images (REN); rig, physics, clip and
+Out of scope: the sprite and palette models (PXL, RAS); rendering of the canonical images (REN); rig, physics, clip and
 scene models and their solvers (RIG, PHY, ANI, ENV); persistence of the project (PER); the file dialog and browser storage
 adapters (PLAT); MCP and CLI generation (MCP, AUTO).
 
@@ -41,11 +41,11 @@ adapters (PLAT); MCP and CLI generation (MCP, AUTO).
 - EXP does not change project state. Compilation is a derived computation.
 - EXP does not choose engine names or game logic; it exports semantic names as they are.
 - EXP does not convert colour spaces of pixels; colour values are exported as stored.
-- EXP does not write GIF bytes itself (ASE encodes GIF).
+- EXP does not write GIF bytes itself (PXL encodes GIF).
 
 ## 5. Dependencies
 
-Consumes (detail in `_interfaces.md`): DATA (identity, canonical encoding, object envelope, references), ASE (sprites, layers,
+Consumes (detail in `_interfaces.md`): DATA (identity, canonical encoding, object envelope, references), PXL (sprites, layers,
 tags, slices, `FrameSelection`, `LayerSelection`, sprite encoder), RAS (pixel values, compositing, palettes), REN (render
 bindings and outputs, projection, `DepthImage`), RIG, PHY, ANI, ENV, GEO, ART, ARCH (jobs, effects), PER (history, store),
 PLAT (file dialog, storage), SEC (capabilities), VER (golden corpus), PERF (budgets).

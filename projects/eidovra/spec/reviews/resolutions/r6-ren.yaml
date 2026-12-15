@@ -2,9 +2,9 @@
 # reviewed_by is left empty: the reviewing label is filled by the reviewer, who must differ from resolved_by.
 # New deficiencies for other areas are listed at the end as full entries (identifiers.md section 7); they are not written to reviews/deficiencies/.
 
-- id: DEF-ASE-R5-438
+- id: DEF-PXL-R5-438
   status: resolved
-  resolution_evidence: "rendering/camera.md section 5.4 rule 3 now names the derived layer as created by cmd:image.create_derived_layer (REQ-ASE-262, editor/pixel-editor/selection/derived-layers.md section 4), which must run before cmd:render.binding_create, and states that cmd:render.binding_create never creates the layer. rendering/_interfaces.md (interface notes, the render binding bullet) replaces the request DEF-ASE-R4-421 with cmd:image.create_derived_layer and REQ-ASE-262 and states that the render bindings panel runs both in the same history entry. rendering/commands.md cmd:render.binding_create, Surfaces: the add action of the render bindings panel first runs cmd:image.create_derived_layer when the sprite has no derived layer, so the layer is created first in the same history entry as the binding; the command itself is refused with err:render.sprite_layer_missing when the layer is absent. REQ-ASE-213 is still cited for the derived flag itself."
+  resolution_evidence: "rendering/camera.md section 5.4 rule 3 now names the derived layer as created by cmd:image.create_derived_layer (REQ-PXL-262, editor/pixel/selection/derived-layers.md section 4), which must run before cmd:render.binding_create, and states that cmd:render.binding_create never creates the layer. rendering/_interfaces.md (interface notes, the render binding bullet) replaces the request DEF-PXL-R4-421 with cmd:image.create_derived_layer and REQ-PXL-262 and states that the render bindings panel runs both in the same history entry. rendering/commands.md cmd:render.binding_create, Surfaces: the add action of the render bindings panel first runs cmd:image.create_derived_layer when the sprite has no derived layer, so the layer is created first in the same history entry as the binding; the command itself is refused with err:render.sprite_layer_missing when the layer is absent. REQ-PXL-213 is still cited for the derived flag itself."
   resolved_by: conv-r6-ren
   reviewed_by: confirm-r6-ren
 

@@ -142,7 +142,7 @@ expect := [dab_diameter_px == 256, zoom == 4, job_kind == FlattenTiles(), frames
 ```
 
 ### REQ-PERF-012 — A stroke of 10 000 points commits within 50 ms
-- **Statement:** Committing the stroke of `WL-STK` (one `cmd:draw.stroke` with 10 000 points on a 1024 × 1024 cel) takes at most the bound below. The value is the stroke-model target of ASE (`editor/pixel-editor/tools/stroke-model.md` §11) adopted as a budget.
+- **Statement:** Committing the stroke of `WL-STK` (one `cmd:draw.stroke` with 10 000 points on a 1024 × 1024 cel) takes at most the bound below. The value is the stroke-model target of PXL (`editor/pixel/tools/stroke-model.md` §11) adopted as a budget.
 - **Priority:** must
 
 #### AC-PERF-012.1 — Stroke commit on HW-A and HW-B

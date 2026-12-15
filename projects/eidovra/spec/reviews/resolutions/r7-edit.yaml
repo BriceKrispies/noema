@@ -134,33 +134,33 @@
   reviewed_by: verify-r7-edit
 
 - id: DEF-EDIT-R7-309
-  documents: [editor/non-destructive/bake.md, architecture/commands.md, architecture/transition.md, decisions/ADR-0106.md, editor/pixel-editor/_interfaces.md]
+  documents: [editor/non-destructive/bake.md, architecture/commands.md, architecture/transition.md, decisions/ADR-0106.md, editor/pixel/_interfaces.md]
   description: >-
-    The mechanism of bake.raster_detach is undefined. bake.md §6.2 writes "Cross-area flat transaction (ADR-0106 is not affected: it is one command)" and then runs the ASE layer-create and cel-write commands (ASE-3) and the REN flag write inside one cmd:bake.raster_detach. ADR-0106 concerns the order in which effects run, not transactions. architecture/commands.md forbids nested transactions ("Nested transactions are forbidden (ADR-0101)"), and transition.md §4.2 rejects nesting. No ARCH rule says that one command handler may apply other owners' commands inside its transition. bake.md does not say whether the bake calls ASE's pure command functions directly, which validations and undo entries apply to each sub-step, which ASE error codes the bake can return, or how the ids allocated by ASE reach the DetachedFrame receipt.
+    The mechanism of bake.raster_detach is undefined. bake.md §6.2 writes "Cross-area flat transaction (ADR-0106 is not affected: it is one command)" and then runs the PXL layer-create and cel-write commands (PXL-3) and the REN flag write inside one cmd:bake.raster_detach. ADR-0106 concerns the order in which effects run, not transactions. architecture/commands.md forbids nested transactions ("Nested transactions are forbidden (ADR-0101)"), and transition.md §4.2 rejects nesting. No ARCH rule says that one command handler may apply other owners' commands inside its transition. bake.md does not say whether the bake calls PXL's pure command functions directly, which validations and undo entries apply to each sub-step, which PXL error codes the bake can return, or how the ids allocated by PXL reach the DetachedFrame receipt.
   severity: medium
   subsystem: EDIT
   required_resolution: >-
-    Cite the rule that actually applies. State the mechanism: either ASE exports pure functions that EDIT's transition calls, with the ASE error codes listed in bake.md §6, or the detach is a transaction that ARCH defines. Record the decision in an ADR and list every error code bake.raster_detach can return.
+    Cite the rule that actually applies. State the mechanism: either PXL exports pure functions that EDIT's transition calls, with the PXL error codes listed in bake.md §6, or the detach is a transaction that ARCH defines. Record the decision in an ADR and list every error code bake.raster_detach can return.
   raised_by: final-r7-edit
   status: open
   resolution_evidence: >-
-    New ADR-0520: bake.raster_detach is one command with one undo step and calls two pure ASE functions (sprite_add_raster_layer, sprite_write_cel), not commands, because handlers never call other handlers (ARCH transition.md section 2.2) and nested transactions are forbidden (ADR-0101). bake.md section 6 Errors lists every code the detach can return (EDIT codes and the six ASE codes, returned unchanged) and section 6.2 states the mechanism and how the ids reach DetachedFrame; _interfaces.md row ASE-3 replaced. New AC-EDIT-021.5 with TEST-EDIT-063. ASE must define the functions: DEF-ASE-R7-870.
+    New ADR-0520: bake.raster_detach is one command with one undo step and calls two pure PXL functions (sprite_add_raster_layer, sprite_write_cel), not commands, because handlers never call other handlers (ARCH transition.md section 2.2) and nested transactions are forbidden (ADR-0101). bake.md section 6 Errors lists every code the detach can return (EDIT codes and the six PXL codes, returned unchanged) and section 6.2 states the mechanism and how the ids reach DetachedFrame; _interfaces.md row PXL-3 replaced. New AC-EDIT-021.5 with TEST-EDIT-063. PXL must define the functions: DEF-PXL-R7-870.
   resolved_by: fixer-r7-edit
   reviewed_by: ""
   confirm_note: >-
     Reopened by verify-r7-edit. The mechanism is now stated correctly (ADR-0520, bake.md section 6.2, one
-    command calling two pure ASE functions) and the ASE error codes are listed. The list of
-    cmd:bake.raster_detach in bake.md section 6 still omits err:validate.id_exhausted: the ASE functions
-    allocate ids with alloc_authored (ADR-0520, _interfaces.md ASE-3), and the post-transition step
+    command calling two pure PXL functions) and the PXL error codes are listed. The list of
+    cmd:bake.raster_detach in bake.md section 6 still omits err:validate.id_exhausted: the PXL functions
+    allocate ids with alloc_authored (ADR-0520, _interfaces.md PXL-3), and the post-transition step
     edit.reconcile (reconciliation.md section 1, errors.md section 2) can return it. overrides-commands.md
     carries a preamble for that code, but bake.md has none, so the Errors lines of bake.node, bake.instance,
     bake.layer, bake.raster_detach and conflict.bake all omit it. Add it to the bake.md Errors lines or to a
-    bake.md preamble, and state the ASE mapping of an allocation failure.
+    bake.md preamble, and state the PXL mapping of an allocation failure.
 
 - id: DEF-EDIT-R7-310
   documents: [editor/non-destructive/reconciliation.md, architecture/transition.md, architecture/contracts.md, synthesis/commands.md, data-model/commands-asset.md]
   description: >-
-    The conflict-limit refusal is not listed by the commands that can trigger it. reconciliation.md §1 says: "A document whose outcome sets conflict_limit_exceeded refuses the transition with err:override.limit_exceeded (limit = conflicts)". transition.md §2.5 (Scope) registers edit.reconcile for "every successful top-level command". So commands of SYN, DATA, REN and ASE can return an EDIT code. architecture/contracts.md §16 requires "Every command definition lists the error codes it can return". None of those command definitions (for example cmd:generator.instance_set_params in synthesis/commands.md, or cmd:asset.delete in data-model/commands-asset.md) lists err:override.limit_exceeded.
+    The conflict-limit refusal is not listed by the commands that can trigger it. reconciliation.md §1 says: "A document whose outcome sets conflict_limit_exceeded refuses the transition with err:override.limit_exceeded (limit = conflicts)". transition.md §2.5 (Scope) registers edit.reconcile for "every successful top-level command". So commands of SYN, DATA, REN and PXL can return an EDIT code. architecture/contracts.md §16 requires "Every command definition lists the error codes it can return". None of those command definitions (for example cmd:generator.instance_set_params in synthesis/commands.md, or cmd:asset.delete in data-model/commands-asset.md) lists err:override.limit_exceeded.
   severity: medium
   subsystem: ARCH
   required_resolution: >-
@@ -267,14 +267,14 @@
   resolved_by: ""
   reviewed_by: ""
 
-- id: DEF-ASE-R7-870
-  documents: [editor/pixel-editor/structure/layers.md, editor/pixel-editor/structure/cels.md, editor/pixel-editor/_interfaces.md, editor/non-destructive/bake.md]
+- id: DEF-PXL-R7-870
+  documents: [editor/pixel/structure/layers.md, editor/pixel/structure/cels.md, editor/pixel/_interfaces.md, editor/non-destructive/bake.md]
   description: >-
-    cmd:bake.raster_detach (EDIT, ADR-0520) cannot run ASE commands, because handlers never call other top-level handlers (architecture/transition.md section 2.2) and nested transactions are forbidden (ADR-0101). It needs two pure state functions from ASE: sprite_add_raster_layer(project: &ProjectState, sprite: Id<Sprite>, name: LayerName) -> Result<(ProjectState, Id<Layer>), AseError>, which applies the checks of cmd:layer.create for a plain image layer placed above the stack, and sprite_write_cel(project, sprite, layer, frame, origin, pixels) -> Result<(ProjectState, Id<Cel>), AseError>, which applies the checks of cmd:cel.create and writes the pixels. ASE defines only the commands today. EDIT lists the codes it returns from them: err:sprite.not_found, err:layer.invalid_name, err:layer.limit_exceeded, err:cel.invalid_size, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded.
+    cmd:bake.raster_detach (EDIT, ADR-0520) cannot run PXL commands, because handlers never call other top-level handlers (architecture/transition.md section 2.2) and nested transactions are forbidden (ADR-0101). It needs two pure state functions from PXL: sprite_add_raster_layer(project: &ProjectState, sprite: Id<Sprite>, name: LayerName) -> Result<(ProjectState, Id<Layer>), PxlError>, which applies the checks of cmd:layer.create for a plain image layer placed above the stack, and sprite_write_cel(project, sprite, layer, frame, origin, pixels) -> Result<(ProjectState, Id<Cel>), PxlError>, which applies the checks of cmd:cel.create and writes the pixels. PXL defines only the commands today. EDIT lists the codes it returns from them: err:sprite.not_found, err:layer.invalid_name, err:layer.limit_exceeded, err:cel.invalid_size, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
-    Define the two functions with the types above in editor/pixel-editor/structure (as the functions that cmd:layer.create and cmd:cel.create call), list the error codes each can return, state that they allocate ids with alloc_authored, and add the consumer row for EDIT to editor/pixel-editor/_interfaces.md. If the exact codes differ, tell EDIT so that bake.md section 6 can list them.
+    Define the two functions with the types above in editor/pixel/structure (as the functions that cmd:layer.create and cmd:cel.create call), list the error codes each can return, state that they allocate ids with alloc_authored, and add the consumer row for EDIT to editor/pixel/_interfaces.md. If the exact codes differ, tell EDIT so that bake.md section 6 can list them.
   raised_by: fixer-r7-edit
   status: open
   resolution_evidence: ""

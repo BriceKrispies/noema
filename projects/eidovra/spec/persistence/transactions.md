@@ -1,7 +1,7 @@
 # Transactions and revision grouping
 
 Owner: PER. Contract basis: ARCH `transition.md` §4.3 (one envelope, one revision per top-level command) and REQ-ARCH-031
-(transaction atomicity); ARCH `commands.md` (`txn.apply`); ASE `part-d-session.md` §4 (undo grouping). ADR-0855 records the
+(transaction atomicity); ARCH `commands.md` (`txn.apply`); PXL `part-d-session.md` §4 (undo grouping). ADR-0855 records the
 grouping rule; ADR-0864 records that one revision moves every changed branch.
 
 ## 1. Unit of revision
@@ -16,8 +16,8 @@ Sub-commands are never revisions. A sub-command of a transaction that fails fail
 
 There is **no time-based coalescing** in version 1. Two commands issued 50 ms apart are two revisions and two undo entries.
 Coalescing by the caller is done with `txn.apply`. The reason is that time-based merging depends on the clock, which would
-make revisions depend on timing and break replay (`replay-determinism.md` §2). ASE's stroke-level grouping is a UI
-concern: the UI submits one `cmd:draw.stroke` per stroke (`editor/pixel-editor/tools/stroke-model.md` §1, every pixel-changing tool except the paint bucket and the gradient is one command per stroke), and one `txn.apply` for an operation of several commands, so one drag is one history entry whatever its duration (ADR-1643 item 39). [checks: PC-C4-64, AC-PER-101.3, AC-PER-101.4]
+make revisions depend on timing and break replay (`replay-determinism.md` §2). PXL's stroke-level grouping is a UI
+concern: the UI submits one `cmd:draw.stroke` per stroke (`editor/pixel/tools/stroke-model.md` §1, every pixel-changing tool except the paint bucket and the gradient is one command per stroke), and one `txn.apply` for an operation of several commands, so one drag is one history entry whatever its duration (ADR-1643 item 39). [checks: PC-C4-64, AC-PER-101.3, AC-PER-101.4]
 
 ## 3. Atomicity
 

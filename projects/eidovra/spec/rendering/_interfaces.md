@@ -28,7 +28,7 @@ does not define it. Names of UI elements that are not `ui:` identifiers of UI's 
 | ART | `ArtDirection`, `ShadingBands` (`ambient`, `thresholds`, `band_count`), `LightConvention.to_light`, `ColorRamp`, `DitherPattern`, `Pattern`, `OutlinePolicy`, `Material`, `atmosphere` | Every value the pipeline reads from the art direction, read by content hash (`pipeline.md` section 2). |
 | ART | `shading_constants(&ShadingBands, &LightConvention) -> ShadingConstants` (called once in S0, before the boundary), `shade_pixel(art, &ShadingConstants, ShadeInput, Material, PatternSample) -> ArtPixel`, `pattern_lattice`, `sample_pattern(&PatternLattice, [i32; 2])`, `atmosphere_level`, `outline_colour`, `outline_pass(policy, width, height, samples, pixels)` | Per-pixel rules of the art direction, called by REN (ADR-0417, `output-outlines-transparency.md` section 3, `lighting-shadows.md` sections 3.3 and 5). Integer form required; ADR-0428 decisions 2 to 4 (Requests). |
 | ART | `ArtPixel` with `index`, `band`, `dithered`, `outlined` | Output of `shade_pixel`, read into `ShadingBuffer` and `RenderOutput`. |
-| ASE | `Sprite`, `Id<Sprite>`, frame durations in milliseconds, frame count | Render binding target, frame timing and the frame count of EDIT's `ViewState` (`camera.md` section 5). |
+| PXL | `Sprite`, `Id<Sprite>`, frame durations in milliseconds, frame count | Render binding target, frame timing and the frame count of EDIT's `ViewState` (`camera.md` section 5). |
 | ANI | `Clip`, `TimeUs`, pose sampling | `RenderSource::Asset.clip` and time sampling (`pipeline.md` section 4). |
 | RIG | `Pose`, `SkinWeights`, skinning output with normalised weights, bone frame deltas | Pose evaluation (`pipeline.md` section 4). RIG-1 of EDIT: composition of `frame_deltas[Bone]`. |
 | PHY | `SimRecording` indexed by step rate | Recorded deformation (`pipeline.md` section 4). |
@@ -131,8 +131,8 @@ states the assumption it makes.
 - Viewport state is `ui` state. Only binding cameras are document values, so only they are undoable (`camera.md` section 6).
 - The light panel identifiers and the `cmd:light.*` commands of older drafts are withdrawn (ADR-0417) and must not be implemented. REN
   defines no light command; `commands.md` section 1 (Lights) gives the owner of each light kind (DEF-REN-R3-121).
-- A render binding's sprite follows the sprite contract of `camera.md` section 5.4 for both source kinds; its derived layer is an ASE image
-  layer with the derived flag (ASE REQ-ASE-213). ASE creates it with `cmd:image.create_derived_layer` (REQ-ASE-262,
-  `editor/pixel-editor/selection/derived-layers.md`), which runs before `cmd:render.binding_create`; the render bindings panel runs both in the same history entry.
+- A render binding's sprite follows the sprite contract of `camera.md` section 5.4 for both source kinds; its derived layer is an PXL image
+  layer with the derived flag (PXL REQ-PXL-213). PXL creates it with `cmd:image.create_derived_layer` (REQ-PXL-262,
+  `editor/pixel/selection/derived-layers.md`), which runs before `cmd:render.binding_create`; the render bindings panel runs both in the same history entry.
 - The round-1 deficiency identifiers `DEF-REN-R1-003`, `DEF-REN-R1-004` and `DEF-REN-R1-005` appear in `spec/reviews/deficiencies/r1-data.yaml` as well as
   in the rendering entries; the coordinator merges them (`spec/reviews/resolutions/r2-ren.yaml`).

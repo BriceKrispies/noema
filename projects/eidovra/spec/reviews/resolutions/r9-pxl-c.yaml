@@ -1,0 +1,20 @@
+- id: DEF-PXL-R8-456
+  status: resolved
+  resolution_evidence: "Merge Down is specified by REQ-PXL-821..823, cmd:layer.merge_down and ADR-1157 in editor/pixel/classic-gaps/layer-merge.md (composite through composite_buffer, kinds accepted and refused, hidden/locked, linked cels, one undo entry). Part C now carries the lock-table row in editor/pixel/structure/layers.md section 4.1 and the pointer in structure/errors.md. Row G10 in traceability/pixel-editor.md is for its owner to close; the requirement exists."
+  resolved_by: conv-r9-pxl-c
+  reviewed_by: confirm-r9-pxl-c
+- id: DEF-PXL-R7-870
+  status: resolved
+  resolution_evidence: "structure/pure-functions.md section 5 now states the background-layer case explicitly (cmd:cel.create fills a background cel; sprite_write_cel refuses it with err:cel.wrong_layer_kind) and restricts the equality to non-background layers; AC-PXL-579.1 domain and a background refusal clause updated; structure/cels.md section 6 qualified to non-background layers. The EDIT consumer row exists in editor/pixel/_interfaces.md line 81 and structure/_interfaces.md line 74."
+  resolved_by: conv-r9-pxl-c
+  reviewed_by: confirm-r9-pxl-c
+- id: DEF-PXL-R8-458
+  status: resolved
+  resolution_evidence: "structure/slices.md cmd:slice.create states the default colour (0, 0, 255, 255), filled by the boundary and supplied by the decoder (formats/pxl-chunks.md section 3.3); structure/types.md Slice.colour comment now points to it."
+  resolved_by: conv-r9-pxl-c
+  reviewed_by: confirm-r9-pxl-c
+- id: DEF-PXL-R8-781
+  status: resolved
+  resolution_evidence: "structure/layers.md section 4.1 lock table gains the cmd:layer.merge_down row (err:layer.locked for locked source or target); structure/errors.md layer section points at classic-gaps/layer-merge.md section 5 for err:layer.merge_no_target, err:layer.merge_hidden, err:layer.merge_reference, err:layer.merge_derived without redefining them."
+  resolved_by: conv-r9-pxl-c
+  reviewed_by: confirm-r9-pxl-c

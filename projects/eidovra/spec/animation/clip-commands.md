@@ -440,7 +440,7 @@ Algorithm: gates; `target` validated by its owner (the owner's validator is call
 | 9 | `\+ event.payload_ok(Payload, limit.max_text_event_payload_bytes)` | `err:clip.event_payload_invalid` | `REQ-ANI-008` |
 | 10 | `true` | `ok(clip.event_set_state(State, Document, Clip, Event, Time, Name, Payload), unit, [])` | `REQ-ANI-008` |
 
-### cmd:clip.create_from_tag — Create a sprite-frame clip from an ASE tag
+### cmd:clip.create_from_tag — Create a sprite-frame clip from an PXL tag
 
 - **Satisfies:** REQ-ANI-001, REQ-ANI-006, REQ-ANI-046
 - **Gating:** REQ-ANI-001, REQ-ANI-006, REQ-ANI-046, REQ-ANI-054

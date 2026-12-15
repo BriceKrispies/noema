@@ -17,7 +17,7 @@ In scope: the Rust types of the `project` layer of `AppState` that belong to con
 types (contracts §6), canonical and JSON encodings (contracts §10, §15), reference rules (contracts §6.4),
 validation of all of them, and the `asset`, `node`, `component` and `validate` commands and queries.
 
-Out of scope: sprite pixel data (ASE, RAS), generator definitions (SYN), override semantics (EDIT), storage layout
+Out of scope: sprite pixel data (PXL, RAS), generator definitions (SYN), override semantics (EDIT), storage layout
 and history (PER), the encoding of other owners' payloads (each owner defines its payload and the owner's validator).
 
 ## 3. Responsibilities

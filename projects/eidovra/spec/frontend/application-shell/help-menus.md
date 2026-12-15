@@ -50,7 +50,7 @@ help.menu2.text(K) :=
     ; K == 2013 -> "Flips the selection or layer horizontally.\n\nCommand: cmd:transform.flip."
     ; K == 2014 -> "Flips the selection or layer vertically.\n\nCommand: cmd:transform.flip."
     ; K == 2015 -> "Rotates the selection or layer by a quarter turn.\n\nCommand: cmd:transform.rotate_quarter."
-    ; K == 2090 -> "Opens the Insert Text form; its OK sends one cmd:draw.text that writes the text at the centre of the viewport (ASE tools/text-tool.md section 6; M28).\n\nCommand: cmd:ui.modal_open."
+    ; K == 2090 -> "Opens the Insert Text form; its OK sends one cmd:draw.text that writes the text at the centre of the viewport (PXL tools/text-tool.md section 6; M28).\n\nCommand: cmd:ui.modal_open."
     ; "" ).
 
 def help.menu3.text :: int -> str.
@@ -72,8 +72,8 @@ help.menu3.text(K) :=
     ; K == 3015 -> "Shows or hides the pixel grid overlay.\n\nCommand: cmd:grid.set."
     ; K == 3016 -> "Shows or hides the rulers.\n\nCommand: cmd:viewport.set_overlay."
     ; K == 3017 -> "Shows or hides guides.\n\nCommand: cmd:viewport.set_overlay."
-    ; K == 3018 -> "Opens the grid settings dialog: size, offset and colour of the sprite grid (ASE grid.set).\n\nCommand: cmd:grid.set."
-    ; K == 3019 -> "Restores the default grid of the sprite (ASE grid.reset).\n\nCommand: cmd:grid.reset."
+    ; K == 3018 -> "Opens the grid settings dialog: size, offset and colour of the sprite grid (PXL grid.set).\n\nCommand: cmd:grid.set."
+    ; K == 3019 -> "Restores the default grid of the sprite (PXL grid.reset).\n\nCommand: cmd:grid.reset."
     ; K == 3021 -> "Shows neighbouring frames as overlays.\n\nCommand: cmd:onion.set."
     ; K == 3022 -> "Hides panels and the menu bar to focus on the canvas.\n\nCommand: cmd:ui.fullscreen_set."
     ; K == 3023 -> "Makes the window or page fill the screen.\n\nCommand: cmd:ui.fullscreen_set."

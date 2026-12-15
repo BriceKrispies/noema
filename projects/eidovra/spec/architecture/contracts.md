@@ -365,7 +365,7 @@ it. Other subsystems reference them.
 | SYN | `generator`, `variation` |
 | GEO | `geometry`, `model` (model import and modifiers, geometry/model-import.md; WG-6849) |
 | RAS | `palette`, `dither`, `hw` (raster/dither-brush.md, hardware-profiles.md; WG-6849) |
-| ASE | `sprite`, `frame`, `layer`, `cel`, `tag`, `slice`, `tileset`, `tilemap`, `mask`, `draw`, `brush`, `transform`, `clipboard`, `image`, `grid`, `guide`, `tool`, `color`, `onion`, `sheet`, `script`, `extension` |
+| PXL | `sprite`, `frame`, `layer`, `cel`, `tag`, `slice`, `tileset`, `tilemap`, `mask`, `draw`, `brush`, `transform`, `clipboard`, `image`, `grid`, `guide`, `tool`, `color`, `onion`, `sheet`, `script`, `extension` |
 | EDIT | `override`, `conflict`, `bake`, `fx`, `smart`, `vector`, `font`, `refboard`, `input` (editor/non-destructive/; `input` is a preference namespace with no history entry; WG-6849) |
 | REN | `render`, `camera`, `channel`, `lighting` (no `light` namespace: lights are art direction and scene objects, rulings-r1 R9.1; `lighting` is the preview and bake of lighting presets, rendering/material-lighting.md; WG-6849) |
 | ART | `artdir`, `material` |
@@ -396,7 +396,7 @@ A type is defined (with `type:` and a Rust block) only by its owner. Other docum
 | DATA | `Id`, `ReplicaId`, `Timestamp`, `ContentHash`, `ProjectState`, `Project`, `Document`, `DocumentKind`, `Asset`, `Node`, `Component`, `Provenance`, `DerivationKey`, `SchemaVersion`, `SemanticTag` |
 | GEO | `Transform`, `Vec2`, `Vec3`, `Quat`, `Aabb2`, `Aabb3`, `Polyline`, `Polygon`, `Mesh2`, `Mesh3`, `Curve`, `Shape`, `SurfaceParam` |
 | RAS | `PixelBuffer`, `Tile`, `TileCoord`, `ColorMode`, `Rgba8`, `Gray8`, `PaletteIndex`, `Palette`, `BlendMode`, `RasterMask` |
-| ASE | `Sprite`, `Frame`, `Layer`, `LayerKind`, `Cel`, `Tag`, `Slice`, `Tileset`, `Tilemap`, `Brush`, `InkMode`, `ToolSettings`, `ToolId`, `Grid`, `Guide` |
+| PXL | `Sprite`, `Frame`, `Layer`, `LayerKind`, `Cel`, `Tag`, `Slice`, `Tileset`, `Tilemap`, `Brush`, `InkMode`, `ToolSettings`, `ToolId`, `Grid`, `Guide` |
 | EDIT | `OverrideLayer`, `EditSpace`, `EditAnchor`, `Conflict`, `ConflictResolution`, `BakeRequest` |
 | SYN | `Generator`, `GenGraph`, `GenNode`, `GenNodeKey`, `GenType`, `GenValue`, `GeneratorInstance`, `ResourceLimits`, `GenError`, `GenerationOutput`, `VariationSet`, `SemanticKey` |
 | GRM | Grammar parameter and plan types (`CreaturePlan`, `TreePlan`, ...) |
@@ -545,7 +545,7 @@ pub struct CommandError {
 ```
 
 - Each subsystem defines its error codes as `err:` identifiers in its own namespaces (§9.1, plus
-  `platform` for PLAT, `store` for PER, `keymap` and `format` for ASE, `grm` for GRM, `room` for COL, and `sync`,
+  `platform` for PLAT, `store` for PER, `keymap` and `format` for PXL, `grm` for GRM, `room` for COL, and `sync`,
   `auth`, `account`, `share` and `svc` for SVC, whose service requests are not core commands: `service/index.md`) and a typed
   Rust error enum that maps one-to-one onto them.
 - Every command definition lists the error codes it can return.

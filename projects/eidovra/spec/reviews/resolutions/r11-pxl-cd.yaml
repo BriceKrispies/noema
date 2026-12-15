@@ -1,0 +1,235 @@
+- id: DEF-ARCH-R11-280
+  documents: [editor/pixel/classic/part-d-session.md, architecture/state-model.md, decisions/ADR-0499.md, formats/_interfaces.md]
+  description: >-
+    The open-document set has two incompatible definitions. editor/pixel/classic/part-d-session.md section 1 places it in
+    SessionState ("ARCH session (`SessionState`), type `DocumentTab`") and section 3.1 defines `DocumentTab { document, title,
+    dirty, untitled_index }` and `OpenDocuments { tabs: Vec<DocumentTab>, active }`, where order is tab order. ADR-0499 Decision
+    states "The open-document set is session state in tab order". architecture/state-model.md section 2 says SessionState "is the
+    only place where the session fields of rulings R4.1 are stored", and its SessionState carries `documents: OrdMap<Id<Document>,
+    OpenDocument>` and `active_document: Option<Id<Document>>`. An OrdMap has no tab order, and OpenDocument (section 2, type
+    OpenDocument) holds only `id`, `branch`, `saved_at` and `view`, so no SessionState field carries a title, an untitled index or
+    tab order. part-d-session.md stores `dirty: bool` in DocumentTab, while state-model.md derives dirty from
+    `OpenDocument::is_dirty`. REQ-PXL-740 (tab order), REQ-PXL-741 (titles and untitled names) and REQ-PXL-745 (dirty flag) cannot
+    be built from the ARCH state as written. formats/_interfaces.md line 41 lists DocumentTab and OpenDocuments as ARCH session types
+    while part-d-session.md section 3.1 declares `Owner: PXL`, so the owner of these types is also contradictory.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    ARCH and PXL agree on one session representation of the open-document set: an ordered tab sequence in SessionState that
+    carries the title and untitled index, with dirty derived through OpenDocument::is_dirty and not stored. Add the field to
+    SessionState in architecture/state-model.md section 2, remove the duplicate active-document field, and state the owner of
+    DocumentTab and OpenDocuments (ARCH, or PXL with a ruling that says why). Update REQ-PXL-740, REQ-PXL-741 and REQ-PXL-745 to
+    name the fields.
+  raised_by: final-r11-pxl-cd
+  status: open
+  resolution_evidence: >-
+    PXL side corrected in editor/pixel/classic/part-d-session.md (section 1 owner table; type DocumentTab with no dirty member and the owner statement; OpenDocuments with the single active field; REQ-PXL-740, REQ-PXL-741, REQ-PXL-745 name SessionState.tabs, DocumentTab.title, DocumentTab.untitled_index and OpenDocument::is_dirty) and in editor/pixel/formats/_interfaces.md (ARCH row for SessionState.tabs, PXL row for DocumentTab and OpenDocuments). Owner of the types is PXL (content), ARCH owns the storing field. The SessionState change in architecture/state-model.md section 2 is raised as DEF-ARCH-R11-790.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: the PXL side is fixed in part-d-session.md and formats/_interfaces.md, but architecture/state-model.md SessionState still has documents and active_document and no tabs field, so ARCH and PXL still disagree. Tracked by DEF-ARCH-R11-790 (open)."
+- id: DEF-ARCH-R11-281
+  documents: [editor/pixel/selection/clipboard.md, editor/pixel/selection/_interfaces.md, architecture/state-model.md, editor/pixel/classic-gaps/transfer-profile.md, editor/pixel/classic/part-d-session.md]
+  description: >-
+    The session clipboard has no field in the ARCH session state, though the PXL parity requirements depend on one.
+    editor/pixel/selection/clipboard.md (the `ClipboardState` section) says "It is a field of `SessionState` (ARCH)", and
+    selection/_interfaces.md names "`SessionState` (field `clipboard: ClipboardState`)" as an ARCH row. architecture/state-model.md
+    section 2 lists every SessionState field and has no clipboard field, and it says `SessionState` "is the only place where the
+    session fields of rulings R4.1 are stored; no other struct may carry session data". classic/part-d-session.md section 1 lists
+    "Clipboard | session (ARCH)". REQ-PXL-744 (cross-document copy and paste, AC-PXL-744.1) and REQ-PXL-814 (AC-PXL-814.1, "the
+    session clipboard before and after the call are equal") rely on this field, so the state their criteria test has no defined
+    location.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add `clipboard: ClipboardState` to SessionState in architecture/state-model.md section 2 and record the change as a contract
+    amendment (ADR-0017 or a new ruling), so that the state model and selection/_interfaces.md agree. Confirm that the clipboard is
+    excluded from undo and from the document hash, as selection/clipboard.md section 2 states.
+  raised_by: final-r11-pxl-cd
+  status: open
+  resolution_evidence: >-
+    PXL side corrected in editor/pixel/classic/part-d-session.md (section 1 clipboard row names SessionState.clipboard, excluded from undo and from every document hash; REQ-PXL-744 names SessionState.tool_settings, SessionState.colour and SessionState.clipboard) and formats/_interfaces.md. The state-model field and the amendment are raised as DEF-ARCH-R11-791; selection/clipboard.md and selection/_interfaces.md already name the field.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: the PXL side names SessionState.clipboard, but architecture/state-model.md SessionState still has no clipboard field. Tracked by DEF-ARCH-R11-791 (open)."
+- id: DEF-PXL-R11-282
+  documents: [editor/pixel/formats/pxl-chunks.md, editor/pixel/classic-gaps/transfer-profile.md, editor/pixel/formats/types.md]
+  description: >-
+    The import of a colour profile chunk with a gamma, whose profile is none, has no defined outcome. formats/pxl-chunks.md
+    section 3.3, row `0x2007`, says "Type 0 gives `none` ... Gamma (flag 1) to `eidovra.colour_profile.gamma`" and marks the round
+    trip "Exact for none, srgb and gamma", and its export row writes the gamma "with the gamma when present" for type 0.
+    classic-gaps/transfer-profile.md section 4 defines `ColourProfile::None` with no gamma field, says the decoder "returns
+    `err:sprite.profile_invalid_gamma` when `kind` is `none` and `gamma` is present, before any command is built", and says
+    `eidovra.colour_profile.gamma` "is absent when `gamma` is `None` or the kind is `none`". An pixel editor file with a type 0 chunk
+    and gamma flag 1 can therefore be read as a stored none-with-gamma value (which the model cannot hold), as a silently dropped
+    gamma (which contradicts "Exact"), or as a refusal (which the 0x2007 row does not list). Separately, formats/types.md section 5
+    defines `ColourProfileRecord { kind: ProfileKind (None, Srgb, Icc), gamma: Option<f64> }` for the same chunk, with no stated
+    mapping to `ColourProfile` and a different gamma type.
+  severity: high
+  subsystem: PXL
+  required_resolution: >-
+    State one rule for a none profile whose chunk has a gamma flag (for example: the gamma is dropped with a named warning, listed
+    in section 3.4 of pxl-chunks.md, and the round-trip claim is narrowed; or the model admits it), and give the exact mapping from
+    ColourProfileRecord to ColourProfile for every ProfileKind, including Icc. Add an acceptance criterion and a fixture for the
+    none-with-gamma case under REQ-PXL-609 or REQ-PXL-578, so the rule is verifiable.
+  raised_by: final-r11-pxl-cd
+  status: resolved
+  resolution_evidence: >-
+    Rule: a type 0 chunk with gamma flag 1 gives ColourProfile::None, the gamma is dropped and the warning NoneProfileGammaDropped is recorded. Changed formats/pxl-chunks.md (row 0x2007 import and export and round-trip cells, section 3.4 loss table, section 6.4 warning list), formats/types.md (PxlFormatWarning variant NoneProfileGammaDropped; mapping table from ColourProfileRecord to ColourProfile for None, Srgb and Icc), formats/pxl-chunks-requirements.md (REQ-PXL-609 statement, AC-PXL-609.1 narrowed, new AC-PXL-609.3 with generated inputs, TEST-PXL-609), classic-gaps/transfer-profile.md section 4 (decoder never builds the none-with-gamma pair).
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R6-421
+  status: resolved
+  resolution_evidence: >-
+    classic-gaps files checked: session-help.md carries the confirmed close, qry:autosave.recoverable, cmd:autosave.recover and REQ-PER-120 with AC-PER-120.1 in AC-PXL-803.1 and AC-PXL-804.1; the words requested from UI no longer occur in sequence-cli.md, transfer-profile.md or view.md, which cite ui:modal.sequence_confirm and ui:menu.view.tiled_mode.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R5-601
+  status: resolved
+  resolution_evidence: >-
+    classic-gaps/session-help.md: AC-PXL-803.1 cites REQ-PER-120 and AC-PER-120.1; REQ-PXL-803 names qry:autosave.recoverable and cmd:autosave.probe; REQ-PXL-804 names cmd:autosave.recover.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R7-984
+  status: resolved
+  resolution_evidence: >-
+    classic-gaps/session-help.md REQ-PXL-803 names qry:autosave.recoverable, REQ-PXL-804 names cmd:autosave.recover and the discard path cmd:project.discard_recovery.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R8-457
+  status: resolved
+  resolution_evidence: >-
+    classic-gaps/session-help.md AC-PXL-803.1 cites REQ-PER-120 and AC-PER-120.1; statements of REQ-PXL-803 and REQ-PXL-804 name the three identifiers; grep for requested from UI in classic-gaps/ finds zero hits.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R9-631
+  status: resolved
+  resolution_evidence: >-
+    classic-gaps/transfer-profile.md chord resolution paragraph (section on REQ-PXL-814), Surfaces line and the criterion state: native Mod+Alt+N is cmd:clipboard.new_sprite_from_selection, web Mod+Alt+N is cmd:sprite.create (browser alternative of Mod+N), New project has no default chord (ADR-0024 item 2). traceability/pixel-editor.md and traceability/commands.md are other areas; see DEF-ARCH-R11-792.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R8-692
+  status: resolved
+  resolution_evidence: >-
+    shortcuts/index.md: section 4.3 and the Mod+Alt+N row restate the web chord as the alternative of Mod+N (cmd:sprite.create); cmd:project.new row is unbound with the ADR-0024 item 2 reason; section 2.1 unbinding uses the unbind flag and cites the payload { command, args, chord, unbind, replace, profile, context }. The transfer-profile.md remainder is closed under DEF-PXL-R9-631.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R7-294
+  status: open
+  resolution_evidence: >-
+    structure/slices.md cmd:slice.create states the default of Slice.colour as Rgba8 { r: 0, g: 0, b: 255, a: 255 }, filled by the boundary or supplied by the file decoder; formats/_interfaces.md contract issue 8 and formats/pxl-chunks.md 3.3 (reserved key rows) reference it.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: the default (0,0,255,255) is stated in structure/slices.md cmd:slice.create, but formats/pxl-chunks.md section 3.3 does not reference it, though the resolution evidence says it does; the citation from slices.md to section 3.3 points at text that gives no default."
+- id: DEF-PXL-R8-587
+  status: resolved
+  resolution_evidence: >-
+    editor/pixel/sheets/index.md section 2.4 references export/atlas-sheet.md section 2 (ADR-0760, ADR-0761) and the placement table row names it. The Superseded-for-Packed note in decisions/ADR-0495.md is outside this fixer scope; see DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: verify-r11-pxl-cd
+- id: DEF-PXL-R9-525
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: the required change is the Status field of decisions/ADR-0495.md, which this fixer may not edit. It is carried by DEF-ARCH-R11-793. The sheets/index.md pointer part is done under DEF-PXL-R8-587.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0495.md Status still reads superseded for the whole record, not for Packed only. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-PXL-R2-439
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: decisions/ADR-0463.md and decisions/ADR-0466.md are existing decision files outside the write scope. Carried by DEF-ARCH-R11-793 (supersession by ADR-0488, amendment of ADR-0466). No file in this area depends on the wording.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0463.md still reads accepted with the k-cycle repeat rule and decisions/ADR-0466.md has no amendment note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-PXL-R3-342
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: same decision-file edits as DEF-PXL-R2-439; carried by DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0463.md still reads accepted with the k-cycle repeat rule and decisions/ADR-0466.md has no amendment note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-PXL-R6-315
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: decisions/ADR-0483.md is outside the write scope; the note is carried by DEF-ARCH-R11-793. The rule itself is stated in formats/pxl-chunks.md section 4.1 rule 11.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0483.md has no Superseded in part by ADR-0146 item 12 note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-PXL-R7-663
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: the amendment note belongs in decisions/ADR-0489.md and the partition row in editor/pixel/_interfaces.md (part A), both outside scope. classic-gaps/view.md already states the setting as cmd:tool.set_tiled_mode. Carried by DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0489.md and decisions/ADR-1152.md carry no refinement note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-PXL-R5-421
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: refinement note in decisions/ADR-0489.md and reciprocal citation in decisions/ADR-1152.md are outside scope; carried by DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-pxl-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0489.md and decisions/ADR-1152.md carry no refinement note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-ARCH-R11-790
+  documents: [architecture/state-model.md, editor/pixel/classic/part-d-session.md]
+  description: >-
+    editor/pixel/classic/part-d-session.md section 3.1 now defines OpenDocuments { tabs: Vec<DocumentTab>, active } (DocumentTab has document, title and untitled_index, no dirty) as stored in SessionState.tabs, with dirty derived through OpenDocument::is_dirty. architecture/state-model.md section 2 SessionState has documents (an OrdMap, no order) and active_document but no tabs field, so tab order, title and untitled index have no home (REQ-PXL-740, REQ-PXL-741).
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add tabs: OpenDocuments (type owned by PXL, part-d-session.md section 3.1) to SessionState, remove active_document in favour of tabs.active, add the invariant that the key set of documents equals the set of tabs[i].document, and record the amendment in ADR-0017 or a new ruling.
+  raised_by: fixer-r11-pxl-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-791
+  documents: [architecture/state-model.md, editor/pixel/selection/_interfaces.md, editor/pixel/classic/part-d-session.md]
+  description: >-
+    SessionState in architecture/state-model.md section 2 has no clipboard field, while selection/clipboard.md, selection/_interfaces.md and classic/part-d-session.md (REQ-PXL-744, REQ-PXL-814) name SessionState.clipboard: ClipboardState, excluded from undo and from every document hash.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add clipboard: ClipboardState to SessionState, state that it is outside undo and outside the document hash and inside the conformance state hash decision of ARCH, and record the contract amendment.
+  raised_by: fixer-r11-pxl-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-792
+  documents: [traceability/pixel-editor.md, traceability/commands.md]
+  description: >-
+    traceability/pixel-editor.md line 142 and traceability/commands.md line 128 (as reported by DEF-PXL-R8-692) may still repeat the web-chord claim that Mod+Alt+N is New project; ADR-0024 item 2 makes it the browser alternative of Mod+N (cmd:sprite.create) and gives cmd:project.new no default chord. These files are outside the PXL write scope.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Regenerate or correct both rows to the ADR-0024 chords.
+  raised_by: fixer-r11-pxl-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-793
+  documents: [decisions/ADR-0463.md, decisions/ADR-0466.md, decisions/ADR-0483.md, decisions/ADR-0489.md, decisions/ADR-0495.md, decisions/ADR-1152.md]
+  description: >-
+    Existing decision records need status notes that only their owner may write: ADR-0463 repeat rule superseded by ADR-0488 and ADR-0466 amended (DEF-PXL-R2-439, DEF-PXL-R3-342); ADR-0483 superseded in part by ADR-0146 item 12 (DEF-PXL-R6-315); ADR-0489 refined by ADR-1152 and ADR-1158 for the tiled setting (DEF-PXL-R5-421, DEF-PXL-R7-663); ADR-0495 Status accepted with the line Superseded for Packed by ADR-0760 (DEF-PXL-R9-525, DEF-PXL-R8-587).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Write each note in its decision file and add the reciprocal citation in ADR-1152.
+  raised_by: fixer-r11-pxl-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-794
+  documents: [implementation/work-packages-3.md, editor/pixel/classic/part-a.md, editor/pixel/structure/pure-functions.md, editor/pixel/classic-gaps/layer-merge.md]
+  description: >-
+    python tools/specval.py --check --area PXL reports REQ-PXL-054, REQ-PXL-579, REQ-PXL-821, REQ-PXL-822 and REQ-PXL-823 as listed in no Requirements field of a work package (step 1). The requirements exist and have criteria; only the work package assignment is missing, and work packages are outside the PXL write scope.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add each requirement to the Requirements field of the owning PXL work package and its tests to the Completion gate.
+  raised_by: fixer-r11-pxl-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

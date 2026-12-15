@@ -43,7 +43,7 @@ Height is the content height, capped at 80 % of the workspace height; content sc
 - Buttons: the default choice is the non-destructive primary; a destructive choice is drawn with the destructive token and is never the default.
 - Outcomes: the button's `ModalOutcome` (`Confirm`, `Cancel`, or `Action(label)` for extra buttons; at most 3 buttons in total).
 
-### 1.5 Sequence confirmation modal (`ui:modal.sequence_confirm`, REQ-ASE-819)
+### 1.5 Sequence confirmation modal (`ui:modal.sequence_confirm`, REQ-PXL-819)
 
 After the user picks a PNG file in `ui:menu.file.open` or `ui:menu.file.import_sprite`, the shell calls `qry:sprite.sequence` for it. When `names` has at least 2 entries it opens a
 `SequenceConfirm` modal with `cmd:ui.modal_open`; with fewer entries no modal opens and the file is imported alone with `cmd:sprite.import`. The modal shows the text
@@ -63,7 +63,7 @@ After the user picks a PNG file in `ui:menu.file.open` or `ui:menu.file.import_s
 
 `{count}` is the number of entries of `names` in the result of `qry:sprite.sequence`. The modal opens only when that count is at least 2 (REQ-UI-143), so the singular form never appears and the template has no plural placeholder. The first and the last file name are shown on the two lines below the text and are not part of this template.
 
-Closing is No (REQ-ASE-819). Exactly one of the two import commands is issued after the modal closes, and none is issued while the modal is open. Programmatic callers (MCP, SDK) never see the modal.
+Closing is No (REQ-PXL-819). Exactly one of the two import commands is issued after the modal closes, and none is issued while the modal is open. Programmatic callers (MCP, SDK) never see the modal.
 
 #### REQ-UI-143 — The series confirmation chooses between two import commands
 
@@ -135,7 +135,7 @@ This is the only path into the list, so a replay of the command log reproduces t
 - Messages are English, one sentence, ending with a full stop, with no code identifiers except where the user needs one (a file name).
 - Error messages come from the failing command's `CommandError.message`; the shell does not reword them.
 - Clipboard notice (DEF-UI-R2-400). When a copy-family or cut command returns `ClipboardInfo.system_write_requested = false`
-  (`editor/pixel-editor/selection/clipboard.md` section 5.1: the image is kept on the internal clipboard only, because its sides exceed
+  (`editor/pixel/selection/clipboard.md` section 5.1: the image is kept on the internal clipboard only, because its sides exceed
   4096), the shell posts one `Info` notification (section 2.1, non-sticky, 4000 ms) with the text `Kept in Eidovra only: the image
   is too large for the system clipboard.` It is posted after the command's success, does not block, and is not a modal. The result
   of a successful command with `system_write_requested = true` posts no notice.

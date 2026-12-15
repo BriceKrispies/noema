@@ -155,7 +155,7 @@ evidence := [sampled(gen.RequestPair, 10000), sampled(gen.StoreInsertCase, 10000
 ```
 
 ### REQ-ARCH-015 — Session view commands change only their own field
-- **Statement:** The session view commands `cmd:onion.set`, `cmd:frame.play`, `cmd:frame.stop`, `cmd:frame.seek` and `cmd:tilemap.set_edit_mode` change the `DocumentView` fields of one document that the command names and no others: `onion`, `sprite_playback` (for the three frame commands), and, for `cmd:tilemap.set_edit_mode`, exactly the two fields `tile_edit` and `tileset_edit` (its payload carries `mode` and `tileset_mode`, ASE tilemaps/tilemap-edit.md). No other `DocumentView` field and no other layer changes.
+- **Statement:** The session view commands `cmd:onion.set`, `cmd:frame.play`, `cmd:frame.stop`, `cmd:frame.seek` and `cmd:tilemap.set_edit_mode` change the `DocumentView` fields of one document that the command names and no others: `onion`, `sprite_playback` (for the three frame commands), and, for `cmd:tilemap.set_edit_mode`, exactly the two fields `tile_edit` and `tileset_edit` (its payload carries `mode` and `tileset_mode`, PXL tilemaps/tilemap-edit.md). No other `DocumentView` field and no other layer changes.
 - **Priority:** must
 
 #### AC-ARCH-015.1 — Each view command changes only its field
@@ -239,7 +239,7 @@ evidence := sampled(gen.SimInterleaving, 1000).
 ```
 
 ### REQ-ARCH-129 — Closed-document retention and the tiled mode are session state
-- **Statement:** `SessionState.closed_documents` holds at most 16 closed-document records, newest first, and the tick of `cmd:app.tick` removes every record whose age on tick time reaches `closed_retention_min` minutes and releases its undo information. `SessionState.tiled_mode` holds the per-sprite tiled preview mode, is removed with its document, and is read by no export, render or derived-cache input (REQ-ASE-801, REQ-ASE-809).
+- **Statement:** `SessionState.closed_documents` holds at most 16 closed-document records, newest first, and the tick of `cmd:app.tick` removes every record whose age on tick time reaches `closed_retention_min` minutes and releases its undo information. `SessionState.tiled_mode` holds the per-sprite tiled preview mode, is removed with its document, and is read by no export, render or derived-cache input (REQ-PXL-801, REQ-PXL-809).
 - **Priority:** must
 
 #### AC-ARCH-129.1 — Expiry runs on the tick and depends on tick times only

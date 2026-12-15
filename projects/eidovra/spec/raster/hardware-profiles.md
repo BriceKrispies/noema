@@ -106,7 +106,7 @@ pub enum HwDetail {
 }
 ```
 
-The library is `Project.hw_profiles: OrdMap<HwProfileId, HardwareProfile>`; the profile a sprite is checked against is `Sprite.hardware: Option<HardwareProfileRef>` (requests to DATA and ASE, rows 9 and 11).
+The library is `Project.hw_profiles: OrdMap<HwProfileId, HardwareProfile>`; the profile a sprite is checked against is `Sprite.hardware: Option<HardwareProfileRef>` (requests to DATA and PXL, rows 9 and 11).
 
 ## 3. Rules
 

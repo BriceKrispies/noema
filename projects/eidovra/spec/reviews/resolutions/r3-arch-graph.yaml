@@ -1,7 +1,7 @@
 # Round 3 convergence, label conv-r3-arch-graph. Scope: ARCH files architecture/crate-graph.md, architecture/archlint.md, architecture/enforcement-lints.md, new ADRs 0134 to 0138. Resolutions of the ARCH deficiencies on the round-3 work list, one resolved item outside the list (DEF-ARCH-R1-103), and new deficiencies for other owners numbered from DEF-AUTO-R3-100 and DEF-UI-R3-101.
 - id: DEF-ARCH-R1-903
   status: resolved
-  resolution_evidence: "architecture/crate-graph.md §4: rows added for x11rb and wayland-protocols (boundary, eidovra-platform-native only), sha2 (core eidovra-export, tool eidovra-conformance), serde and serde_json widened to core and boundary, png and gif extended to eidovra-pixel-editor, proptest changed to tool-only; every crate of platforms/technology-baseline.md §2.2 that is a workspace dependency now has a row (wasm-bindgen-cli is a build tool and needs none); glam stays forbidden (ADR-0109). architecture/enforcement-lints.md §5 deny.toml regenerated per class. architecture/archlint.md ARCH-LINT-017 checks every member against crate-graph §4. decisions/ADR-0134.md records the rows."
+  resolution_evidence: "architecture/crate-graph.md §4: rows added for x11rb and wayland-protocols (boundary, eidovra-platform-native only), sha2 (core eidovra-export, tool eidovra-conformance), serde and serde_json widened to core and boundary, png and gif extended to eidovra-pixel, proptest changed to tool-only; every crate of platforms/technology-baseline.md §2.2 that is a workspace dependency now has a row (wasm-bindgen-cli is a build tool and needs none); glam stays forbidden (ADR-0109). architecture/enforcement-lints.md §5 deny.toml regenerated per class. architecture/archlint.md ARCH-LINT-017 checks every member against crate-graph §4. decisions/ADR-0134.md records the rows."
   resolved_by: conv-r3-arch-graph
   reviewed_by: confirm-r3-arch-graph
 - id: DEF-ARCH-R1-801
@@ -11,7 +11,7 @@
   reviewed_by: confirm-r3-arch-graph
 - id: DEF-ARCH-R1-112
   status: resolved
-  resolution_evidence: "architecture/crate-graph.md §2.2: the eidovra-platform-native row names the pen-pressure binding crates (windows and objc2-app-kit for Windows and macOS; x11rb and wayland-protocols for Linux). §4 rows exist for rmcp (eidovra-mcp-host), png and gif (eidovra-export, eidovra-pixel-editor), schemars (eidovra-mcp), egui_dock (eidovra-ui), winit, arboard, rfd, open, miniz_oxide, sha2, x11rb and wayland-protocols, and the windows and objc2-app-kit row names the pen binding. decisions/ADR-0134.md. architecture/enforcement-lints.md §5 wrappers equal the §4 rows."
+  resolution_evidence: "architecture/crate-graph.md §2.2: the eidovra-platform-native row names the pen-pressure binding crates (windows and objc2-app-kit for Windows and macOS; x11rb and wayland-protocols for Linux). §4 rows exist for rmcp (eidovra-mcp-host), png and gif (eidovra-export, eidovra-pixel), schemars (eidovra-mcp), egui_dock (eidovra-ui), winit, arboard, rfd, open, miniz_oxide, sha2, x11rb and wayland-protocols, and the windows and objc2-app-kit row names the pen binding. decisions/ADR-0134.md. architecture/enforcement-lints.md §5 wrappers equal the §4 rows."
   resolved_by: conv-r3-arch-graph
   reviewed_by: confirm-r3-arch-graph
 - id: DEF-ARCH-R1-002

@@ -44,7 +44,7 @@ Each row is one error code. A command's `Errors` field lists these codes; the er
 
 Codes owned by other areas that the shell reports (their rows are defined in their owners' files; the shell does not define them):
 
-- `err:keymap.unsupported_key` (ASE, `keymap` namespace, rulings-r1 R7.8): returned by `cmd:prefs.keymap_bind` for a chord whose key is
+- `err:keymap.unsupported_key` (PXL, `keymap` namespace, rulings-r1 R7.8): returned by `cmd:prefs.keymap_bind` for a chord whose key is
   outside the key-name table of shortcuts/index.md section 1.
 - `err:permission.path_refused` (SEC, rule F-SEC-08 of security/filesystem-scope.md; rulings-r1 R7.3): a path refused by the filesystem
   scope. The shell shows the notification `Refused: the location is outside the allowed folder.` and does not retry. It applies to the file

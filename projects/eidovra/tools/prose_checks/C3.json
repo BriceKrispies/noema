@@ -163,10 +163,10 @@
   "claim_no": 9,
   "source_file": "spec/frontend/panels/animation-timeline.md",
   "source_line": 103,
-  "source_text": "ASE's behaviour (`behaviour.md` §1) defines the gestures.",
+  "source_text": "PXL's behaviour (`behaviour.md` §1) defines the gestures.",
   "type": "reference",
   "evaluator": "builtin",
-  "target_file": "spec/editor/pixel-editor/timeline/behaviour.md",
+  "target_file": "spec/editor/pixel/timeline/behaviour.md",
   "anchor": "1. Selection",
   "must_contain": [
    "gesture"
@@ -178,7 +178,7 @@
   "check": "The claim says section 1 of behaviour.md defines the timeline gestures; this entry checks that section 1 contains gesture rules.",
   "falsifier": "Section 1 contains no gesture rule. As written this fails: section 1 is the selection rules and the gestures are in section 2 (Interactions and their commands).",
   "reason": "",
-  "expected_fail": "spec defect: Section 1 contains no gesture rule. As written this fails: section 1 is the selection rules and the gestures are in section 2 (Interactions and their commands). (spec/editor/pixel-editor/timeline/behaviour.md: 'gesture' not found in section '1. Selection')"
+  "expected_fail": "spec defect: Section 1 contains no gesture rule. As written this fails: section 1 is the selection rules and the gestures are in section 2 (Interactions and their commands). (spec/editor/pixel/timeline/behaviour.md: 'gesture' not found in section '1. Selection')"
  },
  {
   "id": "PC-C3-9",
@@ -698,10 +698,10 @@
   "claim_no": 2,
   "source_file": "spec/frontend/workspaces/pixel-edit.md",
   "source_line": 312,
-  "source_text": "Tools are `ToolId` values of ASE.",
+  "source_text": "Tools are `ToolId` values of PXL.",
   "type": "reference",
   "evaluator": "builtin",
-  "target_file": "spec/editor/pixel-editor/tools/stroke-model.md",
+  "target_file": "spec/editor/pixel/tools/stroke-model.md",
   "anchor": "",
   "must_contain": [
    "### type:ToolId"
@@ -1122,7 +1122,7 @@
   "source_text": "its Data Recovery default is 2 minutes, and Eidovra keeps 60 s.",
   "type": "example",
   "evaluator": "builtin",
-  "target_file": "spec/editor/pixel-editor/parity/part-d-preferences.md",
+  "target_file": "spec/editor/pixel/classic/part-d-preferences.md",
   "anchor": "",
   "must_contain": [
    "| `files.recover_interval_s` | integer | 5..=3600 | 60 |"

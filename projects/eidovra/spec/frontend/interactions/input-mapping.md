@@ -3,7 +3,7 @@
 Owner: UI. This file maps every input gesture to a state-machine event (`interactions/state-machines.md` §4.1) or a
 command. Row identifiers G-NN are the gesture registry; the registry is the single list that the ACs of
 `interactions/requirements.md` refer to. Keyboard shortcuts are listed by element id in `accessibility/keyboard-focus.md`
-and in `editor/pixel-editor/shortcuts/index.md` §5.
+and in `editor/pixel/shortcuts/index.md` §5.
 
 ## 1. Modifiers
 
@@ -129,7 +129,7 @@ With the viewport focused the keymap context `Canvas` applies (`application-shel
 | Key | Command |
 |---|---|
 | `Delete` | `cmd:image.clear` (clears the masked pixels of the active cel, keeps the selection) |
-| `1`, `2`, `3`, `4`, `5`, `6` | `cmd:viewport.set_zoom` with `Level(1)`, `Level(2)`, `Level(4)`, `Level(8)`, `Level(16)`, `Level(32)` and `anchor: ViewCentre` (REQ-ASE-807) |
+| `1`, `2`, `3`, `4`, `5`, `6` | `cmd:viewport.set_zoom` with `Level(1)`, `Level(2)`, `Level(4)`, `Level(8)`, `Level(16)`, `Level(32)` and `anchor: ViewCentre` (REQ-PXL-807) |
 
 `Delete` is never a manipulation key (Enter is the only one): it does not arm a keyboard manipulation (`state-machines.md` §7.2), so row 5 of the transition table
 dispatches it. The same rows are listed in `viewport/commands.md` §2.1.

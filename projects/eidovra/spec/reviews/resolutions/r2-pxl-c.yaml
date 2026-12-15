@@ -1,0 +1,153 @@
+# Round 2 integration, label integ-r2-pxl-c. Scope: PXL part C (editor/pixel/structure/, timeline/, tilemaps/, classic/part-c.md). Resolutions of DEF-PXL-R1 items assigned to part C (work list routing/r2-pxl-c.txt, section C), rejections, and new deficiencies DEF-<CODE>-R2-430 onward. Cross-area residuals of a resolved item are raised as new deficiencies with the owner's required change.
+- id: DEF-PXL-R1-506
+  status: open
+  confirm_note: "Not removed. (1) ADR-0484 on disk (decisions/ADR-0484.md) is 'Sprite sheet packing and sheet export belong to the export compiler', not a sprite-tag playback decision; the playback decision cited as ADR-0484 in timeline/playback.md, structure/tags.md, structure/_interfaces.md and classic/part-c.md has no ADR file, and the number is claimed by two decisions (sheets/index.md, structure/index.md). ADR-0466 has no amendment note for the sprite-tag sequence. (2) The shared acceptance test the deficiency requires is not present: no ANI test or AC cites AC-PXL-531.2 (grep of animation/*.md), and DEF-ANI-R2-433 is open. (3) The sprite-tag sequence is consistent in text (timeline/playback.md section 3.1 and drivers.md section 5.1 table), but the decision that makes it binding is not recorded. Needed: record the playback decision in its own ADR file with a number not claimed elsewhere, state it supersedes ADR-0463's repeat rule and amends ADR-0466, and cite that number in every PXL file that now cites ADR-0484 for playback."
+  resolved_by: integ-r2-pxl-c
+  reviewed_by: ""
+  resolution_evidence: "Playback owner chosen: ANI's sequence table (animation/drivers.md section 5.1) and local time (animation/time.md section 2). New ADR-0484 (accepted) supersedes the repeat and export rule of ADR-0463 and amends ADR-0466 for the sprite-tag sequence. structure/tags.md section 3 and timeline/playback.md sections 2, 3.1 and 4 now consume ANI's type:PlaybackState and the S_r table; SpritePlayback replaces the PXL PlaybackState; TEST and AC-PXL-531.2 compare qry:frame.playback_at with the ANI clip. Residual in ANI's files: DEF-ANI-R2-433. Residual of the ADR-0463 status: DEF-PXL-R2-439."
+  resolved_by: integ-r2-pxl-c
+  reviewed_by: ""
+- id: DEF-PXL-R1-407
+  status: resolved
+  resolution_evidence: "REQ-PXL-568 (tilemaps/tilesets.md section 3, flag table) with AC-PXL-568.1 (flag table equals pixel rotation for every square size 1..=32 and every flag combination) and AC-PXL-568.2 (DIAGONAL on a non-square tileset refused with err:tilemap.non_square_transform). TEST-PXL-566 verifies AC-PXL-568.1, AC-PXL-568.2 and INV-PXL-406. cmd:tilemap.set_cells Satisfies field (tilemaps/tilemap-edit.md section 3) now lists REQ-PXL-568, REQ-PXL-572 and REQ-PXL-573. classic/part-c.md row 'Tile flip and rotate bits' cites REQ-PXL-568 (not the compaction requirement REQ-PXL-566)."
+  resolved_by: integ-r2-pxl-c
+  reviewed_by: confirm-r2-pxl-c
+- id: DEF-PXL-R1-409
+  status: open
+  confirm_note: "Not removed. structure/sprite.md section 1 (cmd:sprite.resize_canvas, AC-PXL-496.4 and AC-PXL-496.5) is a sound single owner. But the required resolution is that the duplicate definition is removed: editor/pixel/color-image/canvas-and-size.md section 2 still defines its own payload CanvasSize (with trim_outside) and its own undo (whole-sprite restore), and cmd:image.canvas_size still is a separate command rather than a delegation to cmd:sprite.resize_canvas with CanvasPlacement::Insets; the delegation text in section 2.1 is a reference, not a removal. structure/_interfaces.md Contract issue 6 is still Open for PART B (DEF-PXL-R2-435). Part B must delegate and remove the duplicate payload and undo, or the owner decision must be recorded as one command owning both."
+  resolution_evidence: "structure/sprite.md section 1 is the single owner of canvas resizing: cmd:sprite.resize_canvas with payload CanvasPlacement (Anchor and Insets), offset-based move of cels, grid origin, guides, slice bounds origins and part B pixel selection, no clipping, refusal err:image.tileset_present on sprites with tilesets (ADR-0470 item 3). AC-PXL-496.4 and AC-PXL-496.5 state the rules; surfaces ui:menu.image.canvas_size. structure/_interfaces.md Contract issue 6 records the owner. Residual in part B's canvas-and-size.md section 2 (duplicate payload and undo, slice clipping sentence): DEF-PXL-R2-435."
+  resolved_by: integ-r2-pxl-c
+  reviewed_by: ""
+- id: DEF-PXL-R1-434
+  status: open
+  confirm_note: "Not removed. The partition is now recorded consistently in one place, but the ADR ranges still disagree and a number is claimed twice. editor/pixel/_interfaces.md gives part C ADRs 0457 to 0470 and part A 0450 to 0456 and 0471 to 0472, while structure/_interfaces.md (Partition table) gives part C ADRs 0457 to 0466 and 0484, and its Contract issue 1 says 0457 to 0466 and 0481. ADR-0484 is claimed by part C (playback, per structure/_interfaces.md and timeline/playback.md) and by the sheet decision in decisions/ADR-0484.md (sheets/index.md, formats/_interfaces.md); ADR-0481 is the selection decision (routing note) and is listed as a part B reserve in the part A table. The deficiency requires no number claimed twice (specval does not check this, so the claim is unverified by tooling). Needed: one ADR range table, with the playback decision given a number outside every other claimed number, and Contract issue 1 restated to match the part A table."
+  resolution_evidence: "Part C partition recorded in structure/_interfaces.md (section 'Partition of identifiers used by part C'): REQ, AC, INV and TEST 400 to 599 and ADRs 0457 to 0466 and 0484, per rulings-r1 R6.3 (part A 001 to 199, part B 200 to 399, part C 400 to 599, part D 600 to 799). Contract issue 1 is resolved for part C. Residual in the part A table (editor/pixel/_interfaces.md) and the part B and D files: DEF-PXL-R2-434 and DEF-PXL-R2-435."
+  resolved_by: integ-r2-pxl-c
+  reviewed_by: ""
+- id: DEF-PXL-R1-604
+  status: open
+  confirm_note: "Not removed, one conflict remains. The part C model is aligned (structure/types.md section 4 and frames.md section 2: u32, 1..=65535, zero refused with err:frame.invalid_duration). Part D's pxl-chunks.md rule 11, formats/types.md section 6 and png-gif.md section 4.3 now store a zero as 1 ms with a diagnostic, as R6.4 requires. The conflict that remains is sheets/index.md line 434: the sheet import reads duration as u32 '0..=65,535 as in the model, formats/types.md section 6', which admits a zero that the model refuses. That sentence must become 1..=65,535 with a zero stored as 1 ms and a diagnostic (the rule of DEF-PXL-R2-440). The pxl-chunks.md header field duration_ms u16 with 0 meaning the legacy speed is the file format's WORD, not the model, and is correct. Owner: DEF-PXL-R2-440 (open)."
+  resolution_evidence: "Part C model: structure/types.md section 4 and structure/frames.md section 2 define Frame.duration_ms as u32 with range 1..=65535, refused with err:frame.invalid_duration (rulings-r1 R6.4, contracts.md section 7.1). A 0 ms import is stored as 1 ms by part D with a diagnostic, so zero never reaches the model. Residual in part D's files (pxl-chunks.md section 4.1 rule 11, formats/types.md section 6, png-gif.md section 4.3, sheets/index.md section 7): DEF-PXL-R2-440."
+  resolved_by: integ-r2-pxl-c
+  reviewed_by: ""
+- id: DEF-PXL-R2-430
+  documents: ["editor/pixel/timeline/playback.md", "architecture/state-model.md", "editor/pixel/structure/_interfaces.md"]
+  description: "PXL's sprite playback record SpritePlayback (timeline/playback.md section 2) is held per open document. architecture/state-model.md names SessionState.animation[document] as the only playback store and DocumentView (state-model section 2) does not carry it. The record has no ARCH home, so the commands cmd:frame.play, cmd:frame.stop and cmd:frame.seek have no session field to write."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Name the store of SpritePlayback: either a DocumentView field of type SpritePlayback, or a SessionState key that holds it per document, with the ownership stated (PXL defines the record, ANI defines PlaybackState). Align state-model section 2 with timeline/playback.md section 2 and structure/_interfaces.md Contract issue 4."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-431
+  documents: ["editor/pixel/structure/_interfaces.md", "editor/pixel/structure/cels.md", "editor/pixel/structure/slices.md", "editor/pixel/structure/grid-guides.md", "editor/pixel/tilemaps/tilesets.md", "editor/pixel/tilemaps/tilemap-edit.md"]
+  description: "Surfaces of part C name menu and tool identifiers that the UI menu tables and tool list do not define: ui:menu.cel.link, ui:menu.cel.unlink, ui:menu.cel.new_cel, ui:menu.cel.clear, ui:menu.slice.new_key, ui:menu.slice.delete_key, ui:menu.slice.delete, ui:menu.tileset.remove_unused, ui:menu.view.grid_settings, ui:menu.view.grid_reset, ui:menu.view.clear_guides, ui:tool.slice, ui:tool.tile_draw. The validator reports them as undefined references in part C files."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Define each identifier in the menu tables (frontend/application-shell) and the tool list, with its command, or name the existing identifier that replaces it and tell the PXL referrers. The PXL files keep their Surfaces fields unchanged once the identifiers exist."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-432
+  documents: ["editor/pixel/timeline/playback.md", "editor/pixel/structure/_interfaces.md"]
+  description: "The preview window ui:panel.preview (timeline/playback.md section 10, PreviewState) and, where still referenced, ui:menu.view.play are not defined by the UI panel or menu files. PreviewState is a DocumentView field (state-model section 2), so the window has no panel identifier to bind to."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Define the preview panel in frontend/panels/ with its identifier, and the play menu item if it is kept; state which DocumentView fields it reads. Then the PXL references resolve without change."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ANI-R2-433
+  documents: ["editor/pixel/timeline/playback.md", "animation/drivers.md", "animation/time.md"]
+  description: "AC-PXL-531.2 (ADR-0484) requires that the sprite-tag sequence shown by qry:frame.playback_at equals the sequence of the ANI clip made from the same tag. The clip side is ANI's; no ANI acceptance test states this equality, and PlaybackTarget::Clip for sprite tags is not yet shown to use the S_r table of drivers.md section 5.1."
+  severity: medium
+  subsystem: ANI
+  required_resolution: "Add an ANI acceptance test (Verifies: the PXL AC-PXL-531.2 identifier) that generates tags of each direction with repeat 0, 1 and 2 and checks that the clip frame sequence and time mapping equal the sequence of ADR-0484. Confirm drivers.md section 5.1 is the single table for sprite-tag sequences."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R2-434
+  documents: ["editor/pixel/_interfaces.md"]
+  description: "The part A table of editor/pixel/_interfaces.md still records the superseded identifier partition (REQ 060 to 199 for parts B, C and D; TEST 073 to 199; ADRs 0457 to 0499). Rulings-r1 R6.3 fixes part A 001 to 199, part B 200 to 399, part C 400 to 599, part D 600 to 799, and the free ADRs 0450 to 0499."
+  severity: medium
+  subsystem: PXL
+  required_resolution: "Replace the part A partition table with the R6.3 ranges and the ADR range of rulings-r1 R6.3. Re-run specval to confirm no number is claimed by two parts."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R2-435
+  documents: ["editor/pixel/color-image/canvas-and-size.md", "editor/pixel/structure/sprite.md"]
+  description: "Part B's image.canvas_size (canvas-and-size.md section 2) defines its own CanvasSize payload and undo, and its section 2.1 says slices are moved and clipped by part C. The single canvas owner is cmd:sprite.resize_canvas with CanvasPlacement (structure/sprite.md section 1), which moves slices and never clips. Part B's identifiers also use the superseded partition."
+  severity: high
+  subsystem: PXL
+  required_resolution: "Part B's canvas command delegates to cmd:sprite.resize_canvas with CanvasPlacement::Insets, removes its duplicate payload and undo, states that its pixel selection follows the same offset, and replaces the slice clipping sentence with the move-not-clip rule of sprite.md. Its identifiers move to the 200 to 399 range."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R2-436
+  documents: ["editor/pixel/formats/_interfaces.md"]
+  description: "Remainder of DEF-PXL-R1-432, which stays open. formats/_interfaces.md references cmd:layer.select_under_cursor, cmd:sprite.set_color_mode, cmd:sprite.grid, type:Mask and cmd:mask.clear, none of which part C defines. The validator reports them as undefined."
+  severity: medium
+  subsystem: PXL
+  required_resolution: "Replace sprite.set_color_mode, type:Mask and mask.clear with part B's defined colour-mode and mask identifiers; replace sprite.grid with grid.set or qry:grid.get (structure/grid-guides.md); replace layer.select_under_cursor with the defined selection identifier, or define it in its owner's file. Re-run specval."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R2-437
+  documents: ["editor/pixel/formats/_interfaces.md", "editor/pixel/shortcuts/index.md", "editor/pixel/selection/_interfaces.md"]
+  description: "Names used by other parts that no part defines: cmd:layer.add (the defined command is cmd:layer.create, structure/layers.md), qry:sprite.get (the defined query is qry:sprite.info, structure/sprite.md), cmd:view.zoom_in, cmd:view.zoom_out, cmd:view.fit, cmd:view.toggle_grid and cmd:clipboard.paste_in_place. Part C does not define the view or clipboard commands."
+  severity: medium
+  subsystem: PXL
+  required_resolution: "Referrers use cmd:layer.create and qry:sprite.info. The view commands are defined in their owner's file (view zoom and grid toggling belong to the viewport, a UI area) or replaced by the defined identifiers. cmd:clipboard.paste_in_place is defined by the selection part or removed from its referrers."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R2-439
+  documents: ["decisions/ADR-0463.md", "decisions/ADR-0466.md", "decisions/ADR-0484.md"]
+  description: "ADR-0484 (sprite-tag playback follows the ANI clip sequence) supersedes the repeat and export rule of ADR-0463 and amends ADR-0466. ADR-0463's status still reads as accepted for that rule, and decisions/ is not editable by part C. The playback decision is ADR-0484; ADR-0481 is the selection decision and must not be cited for playback."
+  severity: medium
+  subsystem: PXL
+  required_resolution: "Record ADR-0463 as superseded for its repeat rule by ADR-0484, add the amendment note to ADR-0466, and regenerate decisions/README.md. Then re-run specval to confirm the status and the citations."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R2-440
+  documents: ["editor/pixel/formats/pxl-chunks.md", "editor/pixel/formats/types.md", "editor/pixel/formats/png-gif.md", "editor/pixel/sheets/index.md"]
+  description: "Residual of DEF-PXL-R1-604, which part C resolves for the model. Part D's files still keep a stored frame duration of 0 (pxl-chunks.md section 4.1 rule 11 and formats/types.md section 6, range 0..=65535), import a GIF delay of 0 as 0 ms (png-gif.md section 4.3), and use u32 for import (sheets/index.md section 7). The model refuses 0 with err:frame.invalid_duration."
+  severity: high
+  subsystem: PXL
+  required_resolution: "Set the part D range to 1..=65535 in the model-facing types and state that a 0 ms import stores 1 ms with a diagnostic (rulings-r1 R6.4). Align AC-PXL-614.1 and AC-PXL-623 with the same rule."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DOM-R2-438
+  documents: ["domain/concepts.md", "editor/pixel/structure/types.md"]
+  description: "domain/concepts.md line 17 defines term:sprite. Rulings-r1 R8 assigns term:sprite, term:frame and term:layer to PXL (structure/types.md, one occurrence), and DOM's file is a reference."
+  severity: medium
+  subsystem: DOM
+  required_resolution: "Replace the definition in domain/concepts.md with a reference to term:sprite in editor/pixel/structure/types.md, keeping the same meaning. Re-run specval to confirm one definition."
+  raised_by: integ-r2-pxl-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

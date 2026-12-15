@@ -7,8 +7,8 @@ Evidence:
 
 - The owner's crop: `scratchpad/play-1214/owner-timeline.jpg`.
 - The full window: `scratchpad/wg-6997/shots3/startup-1920x1080.png` (1920 x 1080, timeline group 365, 816, 1250 x 240).
-- The pixel editor reference: `scratchpad/wg7007-ase/pixel-editor-timeline-crop-2x.png` (2 layers x 3 frames) and
-  `scratchpad/wg7007-ase/pixel-editor-empty-timeline-2x.png` (new sprite). The full windows are next to them.
+- The pixel editor reference: `scratchpad/wg7007-pxl/pixel-editor-timeline-crop-2x.png` (2 layers x 3 frames) and
+  `scratchpad/wg7007-pxl/pixel-editor-empty-timeline-2x.png` (new sprite). The full windows are next to them.
 - The annotated current-against-proposed sheet: `review-images/timeline-current-vs-proposed.png`.
 
 ![current and proposed](review-images/timeline-current-vs-proposed.png)
@@ -21,7 +21,7 @@ number of the header row, drawn small and secondary over a 16 px column at x 144
 no cell, fill or line around it. With no grid drawn, nothing ties it to a column, so it reads as "Layers: 1". The
 two squares are the eye and lock buttons with an empty text face. The blue one is the eye in its "selected"
 (visible) state. The crossing of Layer 1 and frame 1 holds no cel, because a new transparent sprite has none
-(`editor/pixel-editor/structure/sprite.md:39-40`). The only mark there is a 1-point dot in `divider` on `panel`, which
+(`editor/pixel/structure/sprite.md:39-40`). The only mark there is a 1-point dot in `divider` on `panel`, which
 the screenshot shows to be invisible. So the panel is a frame grid with every part of the grid missing.
 
 ## 1. Findings
@@ -40,7 +40,7 @@ they say.
 | F4 | **The tag band is reserved when there are no tags.** The 16 px band at y 24 to 40 is always there. With no tags it is a blank strip between the title and the header, the gap the owner sees. pixel editor shows no tag band until a tag exists. | S | `animation-timeline.md:35, 978, 984` |
 | F5 | **A title row repeats the tab.** `Timeline: <sprite name>` (line 983, def 1073) is a body row under a tab that already says "Timeline". The sprite name is already in the document tab, the window title and the layers panel's `Sprite: Sprite` selector. The same pattern appears in other panels (Properties under a Properties tab), but here it costs one of the panel's nine row slots. | S | `animation-timeline.md:983, 1073` |
 | F6 | **No playback head at start-up.** It is drawn only when `view.active_frame` is not `None` (line 989). The start-up shot has none, so nothing marks the current frame either. pixel editor highlights the current frame's header cell and column. | S, possibly R | `animation-timeline.md:989`; check `view.active_frame` at start-up |
-| F7 | **A new sprite has no cel, unlike pixel editor.** the pixel editor's new transparent sprite shows a cel at (Layer 1, frame 1): a filled dot in the reference shot. Eidovra's `cmd:sprite.create` makes none (`sprite.md:39-40`), and part C records no deliberate difference (`parity/part-c.md:23` says "specified"). This is the root of "even the empty state looks strange": the one crossing is empty. Either match pixel editor (an empty transparent cel; ADR-1089's note that layer insertion "creates no cel" is unaffected) or record the difference and draw the empty crossing visibly (F1). | S (parity) | `structure/sprite.md:39-40`; `parity/part-c.md:23` |
+| F7 | **A new sprite has no cel, unlike pixel editor.** the pixel editor's new transparent sprite shows a cel at (Layer 1, frame 1): a filled dot in the reference shot. Eidovra's `cmd:sprite.create` makes none (`sprite.md:39-40`), and part C records no deliberate difference (`classic/part-c.md:23` says "specified"). This is the root of "even the empty state looks strange": the one crossing is empty. Either match pixel editor (an empty transparent cel; ADR-1089's note that layer insertion "creates no cel" is unaffected) or record the difference and draw the empty crossing visibly (F1). | S (parity) | `structure/sprite.md:39-40`; `classic/part-c.md:23` |
 
 ### 1.2 Hierarchy and labelling
 
@@ -68,7 +68,7 @@ they say.
 
 | # | Finding | Kind | Reference |
 |---|---|---|---|
-| F20 | **Tab means three things.** Line 161 says "Tab is focus movement (`common.md` §7)" and moves the show or hide toggle to Ctrl+Alt+T. Line 174 and AC-UI-2425.4 (424-433) say Tab in the timeline toggles the panel. `timeline/index.md` §3 gives Tab as Show or hide the timeline (pixel editor). | S | `animation-timeline.md:153, 161, 174, 424-433`; `editor/pixel-editor/timeline/index.md` §3 |
+| F20 | **Tab means three things.** Line 161 says "Tab is focus movement (`common.md` §7)" and moves the show or hide toggle to Ctrl+Alt+T. Line 174 and AC-UI-2425.4 (424-433) say Tab in the timeline toggles the panel. `timeline/index.md` §3 gives Tab as Show or hide the timeline (pixel editor). | S | `animation-timeline.md:153, 161, 174, 424-433`; `editor/pixel/timeline/index.md` §3 |
 
 ### 1.5 Empty state and use of space
 
@@ -159,7 +159,7 @@ the row. A new sprite already shows one cel at (Layer 1, frame 1).
 - **What changes.** The timeline drops its layer rows and becomes a frame strip: frame header, durations, tags,
   playhead and the active layer's cels only.
 - **Costs.** There is no frames x layers grid, so cel drag between layers, linked-cel reading across layers and
-  "which layers have a cel at frame 7" are all lost. That breaks parity rows REQ-ASE-550 to 552 (timeline
+  "which layers have a cel at frame 7" are all lost. That breaks parity rows REQ-PXL-550 to 552 (timeline
   selection and drag) in spirit. It fails this task's own acceptance criterion: "a recognizable frames x layers
   grid".
 - **Not recommended.**
@@ -251,7 +251,7 @@ to 16 remain for long sprites.
    - draw the grid lines, cel dot and empty ring;
    - drop the title row; make the tag band conditional; add the one-frame empty state;
    - settle Tab (F20).
-2. `structure/sprite.md` and `parity/part-c.md`: decide F7.
+2. `structure/sprite.md` and `classic/part-c.md`: decide F7.
 3. `design-system/icons.md`: film-strip, first, previous, next and last frame, loop, unlocked, and the three
    layer-mode glyphs.
 4. `tokens.md`: E2 cell width (F17) and bottom panel default (F18) made to agree with the timeline.

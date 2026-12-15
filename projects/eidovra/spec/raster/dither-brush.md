@@ -87,7 +87,7 @@ pub enum DitherAnchor { Canvas, Stroke }
 
 1. **The rank rule.** For a tile `T` of `n` ranks, pixel coordinates `(x, y)` (canvas coordinates, any `i32`) and a level `L` in `0..=255`, `dither_on(T, x, y, L)` is true when `L == 255`, or when `rank * 256 < L * n` with `rank = T.ranks[(y mod height) * width + (x mod width)]` and `mod` the non-negative remainder. So level 0 turns no pixel on, level 255 all of them, and a level `L` turns on exactly `ceil(L * n / 256)` of the `n` cells in every tile period (INV-RAS-100: the set of on cells grows with `L`).
 2. **Anchor.** `DitherAnchor::Canvas` uses the canvas coordinates of the pixel, so strokes made at different times line up on one pattern; `DitherAnchor::Stroke` subtracts the canvas coordinate of the first stamped pixel of the stroke (so the tile's cell (0, 0) lies there); default `Canvas`.
-3. **The brush stage.** A dither brush has these settings, held in `ToolSettings.dither` (request to ASE, row 10) and copied into the stroke payload like the other settings (ADR-0450):
+3. **The brush stage.** A dither brush has these settings, held in `ToolSettings.dither` (request to PXL, row 10) and copied into the stroke payload like the other settings (ADR-0450):
 
 ```rust
 pub struct DitherBrush {
@@ -100,7 +100,7 @@ pub enum DitherLevelSource { Fixed(u8), Pressure { min: u8, max: u8 } }   // Pre
 pub enum DitherOff { Skip, Secondary }   // Skip: no write; Secondary: write the secondary colour of the session
 ```
 
-   In the stroke model (`editor/pixel-editor/tools/stroke-model.md` §4) the stage runs after the stamp has produced its pixel set (step 6) and before the ink is applied (step 7): each pixel of the stamp is kept for the primary colour when `dither_on(tile, x, y, level)`, and with `DitherOff::Secondary` the pixels that are off are kept for the secondary colour (the same stamp, the other colour). With `Skip` they are removed from the stamp. Because the stage only filters the stamp's pixels and chooses between two existing colours, it adds no colour (INV-RAS-101) and every ink, symmetry, brush shape and clipping rule of ASE applies to the result unchanged. Overlapping stamps of one stroke take the same decision for the same pixel (the decision depends on the pixel, tile and level only), so a dither stroke does not accumulate (it is idempotent over a stroke at fixed level; with `Pressure` the last stamp's level decides, as the last stamp's colour does).
+   In the stroke model (`editor/pixel/tools/stroke-model.md` §4) the stage runs after the stamp has produced its pixel set (step 6) and before the ink is applied (step 7): each pixel of the stamp is kept for the primary colour when `dither_on(tile, x, y, level)`, and with `DitherOff::Secondary` the pixels that are off are kept for the secondary colour (the same stamp, the other colour). With `Skip` they are removed from the stamp. Because the stage only filters the stamp's pixels and chooses between two existing colours, it adds no colour (INV-RAS-101) and every ink, symmetry, brush shape and clipping rule of PXL applies to the result unchanged. Overlapping stamps of one stroke take the same decision for the same pixel (the decision depends on the pixel, tile and level only), so a dither stroke does not accumulate (it is idempotent over a stroke at fixed level; with `Pressure` the last stamp's level decides, as the last stamp's colour does).
 4. **Real time.** The decision is per pixel and needs no neighbour, so `qry:draw.preview` shows the dither during the stroke exactly as it will be committed (the preview is a pure function of the payload, ADR-0450).
 5. **Tiles.** A tile's ranks are a permutation of `0..n`; a `DitherTile` that is not is refused (`err:dither.invalid_ranks`). Names are unique (`err:dither.name_taken`). A tile that a stack effect, a vector shape or a brush references cannot be deleted without `replace_with` (`err:dither.tile_in_use`, details the count of references); built-in tiles cannot be changed or deleted.
 6. **From an image.** `cmd:dither.tile_from_image` reads a rectangle of at most 16 by 16 pixels of a cel; each pixel's grey value is its Rec. 709 luma with integer weights rounded half even (Rgba and Grayscale) or the luma of its palette colour (Indexed); the ranks are the positions of the pixels in the order of ascending luma, ties broken by the raster order (row-major). So "paint a pattern with darker meaning earlier" produces an ordered tile, and a flat image gives the raster order.
@@ -148,7 +148,7 @@ pub enum DitherOff { Skip, Secondary }   // Skip: no write; Secondary: write the
 
 - **Satisfies:** REQ-RAS-103
 - **Payload:** `DitherFillRegion { document: Id<Document>, sprite: Id<Sprite>, layer: Id<Layer>, frame: Id<Frame>, region: RasterMask, tile: DitherTileRef, anchor: DitherAnchor, ramp: LevelRamp, colour_a: PixelValue, colour_b: PixelValue }`
-- **Result:** `DrawReceipt` (ASE).
+- **Result:** `DrawReceipt` (PXL).
 - **Errors:** err:sprite.not_found, err:layer.not_found, err:frame.not_found, err:layer.locked, err:dither.tile_not_found, err:dither.fill_too_large, err:dither.invalid_ramp, err:dither.colour_mode_mismatch
 - **Undo:** One entry (the cel change, as `cmd:draw.*`).
 - **Surfaces:** the Gradient tool's "Dither" pattern menu and `ui:panel.dither_tiles` "Fill selection"; MCP `dither_fill_region`; CLI `eidovra dither fill`.

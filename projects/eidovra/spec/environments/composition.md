@@ -293,7 +293,7 @@ ResolvedKey(object) = H(scene hash of the container, hash of resolved chain, ass
 
 | Class | Edit | Recomputed | Not recomputed |
 |---|---|---|---|
-| L | A change to an asset's value (any command of DATA, ASE, RIG, ANI, EDIT or SYN that changes the asset or the sprites and clips it names) | The resolved value, instance set and bounds of every placement of the asset in every scene of the project and of every scene that nests such a scene, found through the reverse index of `persistence/dependency-graph.md` | Scatter candidates and accepted sets (they depend on footprints; a change of an asset's footprint is class F, found by the footprint comparison) |
+| L | A change to an asset's value (any command of DATA, PXL, RIG, ANI, EDIT or SYN that changes the asset or the sprites and clips it names) | The resolved value, instance set and bounds of every placement of the asset in every scene of the project and of every scene that nests such a scene, found through the reverse index of `persistence/dependency-graph.md` | Scatter candidates and accepted sets (they depend on footprints; a change of an asset's footprint is class F, found by the footprint comparison) |
 | M | A change to an overlay entry of one object | That object and, for a group, its descendants | Everything else |
 | N | A change to a nested scene or to a template scene | The scenes that nest or derive from it, transitively, bounded by `MAX_NESTING_DEPTH` | Scenes with no edge to it |
 

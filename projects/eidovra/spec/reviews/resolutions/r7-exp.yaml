@@ -89,10 +89,10 @@
   reviewed_by: verify-r7-exp
 - id: DEF-EXP-R7-408
   documents: [export/raster-maps.md, export/rig-physics-scene.md, export/reference-consumer.md]
-  description: 'rulings-r1.md R6.4 fixes the sprite frame duration to u32 with range 1..=65535 ms and says "Importing a 0 ms frame stores 1 ms". EXP still requires zero durations as inputs: raster-maps.md section 3 rule 5 ("A duration of 0 is written as delay_num = 0 ... matching GIF behaviour in ASE"), AC-EXP-012.2 ("animations with durations 0..=65535 ms"), AC-EXP-045.2 ("random frame durations 0..=65,535 ms (including zero durations and all-zero cycles)"), and reference-consumer.md section 4.2 category S ("frames of zero duration"). An ASE sprite cannot hold such a frame after R6.4, so these criteria and corpus entries have no defined source of input.'
+  description: 'rulings-r1.md R6.4 fixes the sprite frame duration to u32 with range 1..=65535 ms and says "Importing a 0 ms frame stores 1 ms". EXP still requires zero durations as inputs: raster-maps.md section 3 rule 5 ("A duration of 0 is written as delay_num = 0 ... matching GIF behaviour in PXL"), AC-EXP-012.2 ("animations with durations 0..=65535 ms"), AC-EXP-045.2 ("random frame durations 0..=65,535 ms (including zero durations and all-zero cycles)"), and reference-consumer.md section 4.2 category S ("frames of zero duration"). An PXL sprite cannot hold such a frame after R6.4, so these criteria and corpus entries have no defined source of input.'
   severity: medium
   subsystem: EXP
-  required_resolution: 'Either state the source of zero-duration frames that EXP accepts, with its rule, or remove zero durations from AC-EXP-012.2, AC-EXP-045.2 and the category S corpus and keep the zero-duration engine rules of engine-interop.md section 2.4 as defensive behaviour for non-ASE input.'
+  required_resolution: 'Either state the source of zero-duration frames that EXP accepts, with its rule, or remove zero durations from AC-EXP-012.2, AC-EXP-045.2 and the category S corpus and keep the zero-duration engine rules of engine-interop.md section 2.4 as defensive behaviour for non-PXL input.'
   raised_by: final-r7-exp
   status: resolved
   resolution_evidence: 'Zero durations removed from AC-EXP-012.2 and AC-EXP-045.2 (ranges 1..=65535); export/raster-maps.md section 3 rule 5 and rig-physics-scene.md AC-EXP-045.2 mark the zero-duration rules as defensive; export/reference-consumer.md section 4.2 categories S and C name hand-written defensive fixtures.'

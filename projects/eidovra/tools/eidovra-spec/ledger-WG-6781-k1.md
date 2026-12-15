@@ -82,4 +82,4 @@ definition are listed from `holes.json` directly. Holes in the definitions this 
 
 `project_root.document_refs`, `project_root.branch_defs`, `project_root.document_ref_add`, `project_root.branch_def_add`, `project_root.hash`,
 `project_root.empty_hash`, `document.object_hash`, `document_object.hash` and `project.scope_hash` hold no hole of their own; their dependencies above are the holes.
-Not touched: `editor/pixel-editor/tools/`, `raster/`, `runtime.md`, `frontend/`, `translate.py`.
+Not touched: `editor/pixel/tools/`, `raster/`, `runtime.md`, `frontend/`, `translate.py`.

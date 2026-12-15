@@ -1,13 +1,13 @@
 # Closed documents: retention of the record and of the undo stack
 
-Owner: PER. Contract basis: contracts §3 (session layer); ASE `editor/pixel-editor/parity-gaps/session-help.md` §2 (`ClosedDocumentRecord`,
-`ClosedDocuments`, REQ-ASE-800 to REQ-ASE-801); ADR-0869 (close has no force flag); ADR-0874 (this decision);
+Owner: PER. Contract basis: contracts §3 (session layer); PXL `editor/pixel/classic-gaps/session-help.md` §2 (`ClosedDocumentRecord`,
+`ClosedDocuments`, REQ-PXL-800 to REQ-PXL-801); ADR-0869 (close has no force flag); ADR-0874 (this decision);
 `commands-project-document.md` §3 (`cmd:document.close`); `history-undo.md` §3 (`UndoCursor`); `revisions-branches.md` §12
 (`PersistenceSession`).
 
 ## 1. Retention of a closed document
 
-The rules apply to every successful `cmd:document.close` when the preference `files.closed_retention_min` (ASE) is greater
+The rules apply to every successful `cmd:document.close` when the preference `files.closed_retention_min` (PXL) is greater
 than 0; with 0 the close appends no record and drops the undo cursor, as before. [checks: AC-PER-121.1]
 
 1. **The record.** `serial` is `closed_documents.next_serial`, which then increases by one. `document` is the closed id, `title`
@@ -25,7 +25,7 @@ than 0; with 0 the close appends no record and drops the undo cursor, as before.
    (`dependencies-cache-gc.md` §2).
 3. **Release.** The cursor is released, and `closed_undo[serial]` is removed, in the same transition that removes the record:
    on `cmd:sprite.reopen_closed` (the command takes the cursor back into `PersistenceSession::undo`), on expiry in the tick
-   handler (ASE `parity-gaps/session-help.md` §2.3, state-model S17), when the 17th later close evicts the oldest record
+   handler (PXL `classic-gaps/session-help.md` §2.3, state-model S17), when the 17th later close evicts the oldest record
    (`CLOSED_DOCUMENTS_MAX` = 16), and on `project.close`, which removes every record whose document belongs to the project together with
    its cursor. No cursor exists without a record, and no record exists without its cursor.
 4. **Reopen gates.** Reopening a record uses the gates of `document.open`: `err:document.too_many_open` at 64 open documents

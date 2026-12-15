@@ -34,9 +34,9 @@ area edits a source row.
 
 | Source | One capability per | Id form | Why this grain |
 |---|---|---|---|
-| pixel editor parity matrix, parts A to D | row of the `Feature` (part D: `Row`, `Feature`) table | `cap:ase.<part>.<slug of the feature>` | The owner's request is full pixel editor parity; a row is the finest unit the matrices state |
-| Part D preferences and part D session | file | `cap:ase.part-d-preferences`, `cap:ase.part-d-session` | Lists of settings and session fields; one proof that they take effect and persist, not one per setting |
-| Parity gap files (`editor/pixel-editor/parity-gaps/*.md`) | file | `cap:ase.gap.<stem>` | Each file is one themed group of gap rows |
+| pixel editor parity matrix, parts A to D | row of the `Feature` (part D: `Row`, `Feature`) table | `cap:pxl.<part>.<slug of the feature>` | The owner's request is full pixel editor parity; a row is the finest unit the matrices state |
+| Part D preferences and part D session | file | `cap:pxl.part-d-preferences`, `cap:pxl.part-d-session` | Lists of settings and session fields; one proof that they take effect and persist, not one per setting |
+| Parity gap files (`editor/pixel/classic-gaps/*.md`) | file | `cap:pxl.gap.<stem>` | Each file is one themed group of gap rows |
 | Product requirements of brief sections 5 to 7 and 9 to 17 | `REQ-PRD` of the coverage table of `requirements/product.md` that some criterion shows by a method a person can drive | `cap:prd.<number>` | Brief sections 1 to 4 and 18 to 24 are architecture, process, performance and verification obligations; section 8 is the parity rows. A requirement all of whose criteria use `inspection`, `static-analysis`, `perf-regression`, `fuzz`, `property`, `exhaustive` or `numerical` is not driven by a person |
 | Panels | file of `frontend/panels/` that defines a `ui:` element | `cap:ui.panel.<stem>` | One proof that the panel opens and its primary control changes what the person sees |
 | Workspaces | file of `frontend/workspaces/` that defines a `ui:` element | `cap:ui.workspace.<stem>` | One proof that the workspace is reachable and shows its panels |
@@ -56,7 +56,7 @@ At the time of writing `python -I tools/e2e_inventory.py` lists 437 capabilities
 A **journey** is a scenario that carries a document through the files of one save and load path across application restarts (section 3.5).
 The owner's rule is one journey per distinct path or variant, never one per feature: the paths below are the distinct ways the specification
 writes a document to disk and reads it back. Each is a capability row `cap:journey.<slug>` with exactly one primary journey; the check that a spec
-file of the table exists, and that every file of `editor/pixel-editor/formats/` that defines a format (not `_interfaces.md`, `index.md`, `types.md`, the
+file of the table exists, and that every file of `editor/pixel/formats/` that defines a format (not `_interfaces.md`, `index.md`, `types.md`, the
 requirement files) is in the table, is made by `tools/e2e_inventory.py`, so a new format file without a journey row is a validator error.
 
 | Slug | Path | Defined in |
@@ -64,12 +64,12 @@ requirement files) is in the table, is made by `tools/e2e_inventory.py`, so a ne
 | `native-project-save` | native project: new, save, close, open, edit, save | `persistence/project-operations.md`, `persistence/pack-format.md` |
 | `native-project-save-as` | the same document saved under a second name; the first file unchanged | `persistence/project-operations.md` |
 | `single-document-file` | one document stored as a single file, not a project | `persistence/import-export.md` |
-| `pixel-editor-file` | `.pixel-editor` write and read | `editor/pixel-editor/formats/ase-chunks.md` |
-| `png-flat` | PNG export of the flattened sprite and PNG import | `editor/pixel-editor/formats/png-gif.md` |
-| `gif-animation` | GIF animation export and import | `editor/pixel-editor/formats/png-gif.md` |
-| `modern-formats` | the formats of `modern-formats.md` | `editor/pixel-editor/formats/modern-formats.md` |
-| `other-formats` | the formats of `other-formats.md` | `editor/pixel-editor/formats/other-formats.md` |
-| `sprite-sheet` | sprite sheet export (image and data file) and import | `editor/pixel-editor/sheets/index.md` |
+| `pixel-editor-file` | `.pixel-editor` write and read | `editor/pixel/formats/pxl-chunks.md` |
+| `png-flat` | PNG export of the flattened sprite and PNG import | `editor/pixel/formats/png-gif.md` |
+| `gif-animation` | GIF animation export and import | `editor/pixel/formats/png-gif.md` |
+| `modern-formats` | the formats of `modern-formats.md` | `editor/pixel/formats/modern-formats.md` |
+| `other-formats` | the formats of `other-formats.md` | `editor/pixel/formats/other-formats.md` |
+| `sprite-sheet` | sprite sheet export (image and data file) and import | `editor/pixel/sheets/index.md` |
 | `runtime-package` | engine-independent runtime package compile and read-back | `export/compile-pipeline.md` |
 | `atlas-export` | atlas export | `export/atlas-sheet.md` |
 | `autosave-recovery` | autosave, forced close, relaunch, recovery | `persistence/autosave-recovery.md` |
@@ -88,13 +88,13 @@ prints, per journey, the capabilities that share it; a capability may share at m
 
 ## 3. Scenario format
 
-One file `tools/eidovra-e2e/scenarios/<area>/<id>.yaml`, `<area>` one of `ase`, `prd`, `ui`, and `<id>` equal to the `id` field. YAML, because a
+One file `tools/eidovra-e2e/scenarios/<area>/<id>.yaml`, `<area>` one of `pxl`, `prd`, `ui`, and `<id>` equal to the `id` field. YAML, because a
 scenario carries comments that say what the person is trying to do.
 
 ```yaml
 id: pencil-stroke                      # file name without .yaml; lower-case letters, digits, hyphens
 title: Draw a pencil stroke in a palette colour
-primary: [cap:ase.part-a.pencil]       # 1 to 6 capabilities this scenario is the one proof of
+primary: [cap:pxl.part-a.pencil]       # 1 to 6 capabilities this scenario is the one proof of
 also: []                               # capabilities it touches and does not prove (never counted as covered)
 driver: intent                         # intent (the default) | cli | mcp   (section 3.3)
 needs: [ui:107, ui:21003, ui:60000]    # widget ids the application must show; one missing id makes the result `not-built`
@@ -109,7 +109,7 @@ intent: |                              # one intent per line; the verbs are the 
 checks:                                # section 4
   - id: waypoints-drawn
     kind: canvas
-    proves: [cap:ase.part-a.pencil]
+    proves: [cap:pxl.part-a.pencil]
     canvas: 60000
     because: the pencil draws where the pointer passed, in the foreground colour
     assert:
@@ -162,7 +162,7 @@ id: journey-native-project
 kind: journey
 title: New sprite, save, close, relaunch, open, edit, save
 primary: [cap:journey.native-project-save]
-shares: [cap:ase.part-c.sprite-creation-with-background-or-transparent-layer]   # features whose save and load path this journey is
+shares: [cap:pxl.part-c.sprite-creation-with-background-or-transparent-layer]   # features whose save and load path this journey is
 requires_host: [pick-script, read-file, binary-write]
 phases:
   - id: create-and-save
@@ -295,7 +295,7 @@ GPU and egui-winit translation give the same result (`--strict` fails the run wh
 ### 5.4 Running
 
 ```
-python -I tools/eidovra-e2e/e2e.py run   --app <noema-app.exe> --out <dir> [--only ID,...] [--area ase|prd|ui] [--windowed] [--mem-gb 6] [--wall 300]
+python -I tools/eidovra-e2e/e2e.py run   --app <noema-app.exe> --out <dir> [--only ID,...] [--area pxl|prd|ui] [--windowed] [--mem-gb 6] [--wall 300]
 python -I tools/eidovra-e2e/e2e.py report --out <dir>/<run id>
 python -I tools/eidovra-e2e/e2e.py list                      # the inventory with its primary scenario and last verdict
 python -I tools/eidovra-e2e/e2e.py selftest                  # the runner's own checks (oracles, PNG decoder, verdict rules)

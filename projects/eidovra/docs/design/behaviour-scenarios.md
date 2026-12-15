@@ -397,27 +397,27 @@ Two facts of today's view the examples depend on:
 
 The examples write `Expect(name, observations)` for `Expect(name, FromClaim, observations)`, to keep them short.
 
-### 9.1 Converted: `pencil-stroke` (`tools/eidovra-e2e/scenarios/ase/pencil-stroke.yaml`)
+### 9.1 Converted: `pencil-stroke` (`tools/eidovra-e2e/scenarios/pxl/pencil-stroke.yaml`)
 
 ```noema
-record SCN-ASE-0001 :: scenario{
+record SCN-PXL-0001 :: scenario{
     title: "Draw a freehand pencil stroke in a palette colour",
-    covers: [cap:ase.part-a.pencil],
+    covers: [cap:pxl.part-a.pencil],
     start: Fresh,
     env: { screen: size(1920, 1080), theme: Dark, os: Windows, seed: 102, locale: "en" },
     steps: [
         Do(Click("tools/tool[label='Pencil']", Primary, [])),
         Do(Click("palette/swatch[value='#333333']", Primary, [])),
         Expect("tool-and-ink", [
-            Element("tools/tool[label='Pencil']", [State(selected)], [cap:ase.part-a.pencil]),
-            Element("palette/swatch[value='#333333']", [State(selected)], [cap:ase.part-a.pencil]) ]),
+            Element("tools/tool[label='Pencil']", [State(selected)], [cap:pxl.part-a.pencil]),
+            Element("palette/swatch[value='#333333']", [State(selected)], [cap:pxl.part-a.pencil]) ]),
         Do(Stroke("canvas", [(4, 4), (8, 6), (12, 6), (16, 10)], Primary, [])),
         Expect("stroke", [
             Pixels("canvas", rect(0, 0, 64, 64), [
                 set([px(4, 4, "333333ff"), px(16, 10, "333333ff")]),
                 connected((4, 4), (16, 10)),
                 within([(4, 4), (8, 6), (12, 6), (16, 10)], 2),
-                colours(["333333ff"]) ], [cap:ase.part-a.pencil]) ]) ],
+                colours(["333333ff"]) ], [cap:pxl.part-a.pencil]) ]) ],
     picks: [],
     inert: [],
     status: Active }.
@@ -643,31 +643,31 @@ Notes:
 
 ### 9.6 New, from a pilot claim: session settings are not written into the document
 
-Claim: pilot line 2 (`spec/editor/pixel-editor/colour.md` line 3, claim 2, AC-ASE-1800.1): "a session colour or tool
+Claim: pilot line 2 (`spec/editor/pixel/colour.md` line 3, claim 2, AC-PXL-1800.1): "a session colour or tool
 setting is changed, then the document is saved and reopened: nothing about it is written into the document, and the
 change is not on the undo stack".
 
 ```noema
-record SCN-ASE-0102 :: scenario{
+record SCN-PXL-0102 :: scenario{
     title: "Changing the foreground colour neither dirties the document nor reaches the saved file",
-    covers: [AC-ASE-1800.1],
+    covers: [AC-PXL-1800.1],
     start: Fresh,
     env: { screen: size(1920, 1080), theme: Dark, os: Windows, seed: 14, locale: "en" },
     steps: [
         Do(Menu("menu:file/item:save-as")),
-        Expect("saved", [ File("plain.eidovra", Exists, [AC-ASE-1800.1]),
-                          Window(Title("plain.eidovra - Eidovra"), [AC-ASE-1800.1]) ]),
+        Expect("saved", [ File("plain.eidovra", Exists, [AC-PXL-1800.1]),
+                          Window(Title("plain.eidovra - Eidovra"), [AC-PXL-1800.1]) ]),
         Do(Click("palette/swatch[value='#ff0000']", Primary, [])),
         Expect("colour-set", [
-            Element("colour/foreground", [Value("#FF0000")], [AC-ASE-1800.1]),
-            Window(Title("plain.eidovra - Eidovra"), [AC-ASE-1800.1]),          no unsaved-changes mark
-            Element("menu:edit/item:undo", [NotState(enabled)], [AC-ASE-1800.1]) ]),
+            Element("colour/foreground", [Value("#FF0000")], [AC-PXL-1800.1]),
+            Window(Title("plain.eidovra - Eidovra"), [AC-PXL-1800.1]),          no unsaved-changes mark
+            Element("menu:edit/item:undo", [NotState(enabled)], [AC-PXL-1800.1]) ]),
         Do(Key(chord(Mod, S))),
-        Expect("saved-again", [ File("plain.eidovra", Unchanged(since: "saved"), [AC-ASE-1800.1]) ]),
+        Expect("saved-again", [ File("plain.eidovra", Unchanged(since: "saved"), [AC-PXL-1800.1]) ]),
         Do(Close),
         Do(Reopen),
         Do(Menu("menu:file/item:open")),
-        Expect("reopened", [ Element("colour/foreground", [Value("#000000")], [AC-ASE-1800.1]) ]) ],
+        Expect("reopened", [ Element("colour/foreground", [Value("#000000")], [AC-PXL-1800.1]) ]) ],
     picks: [pick("plain.eidovra"), pick("plain.eidovra")],
     inert: [], status: Unrun }.
 ```
@@ -685,7 +685,7 @@ Notes:
   (7.2, negative claims).
 - An earlier draft had `NotState(enabled)` on the colour well after reopening, a placeholder with no basis in the claim;
   removed.
-- AC-ASE-1800.1 names three changes (foreground colour, background colour, the Pencil size) and three results (equal
+- AC-PXL-1800.1 names three changes (foreground colour, background colour, the Pencil size) and three results (equal
   bytes, no setting in the reopened document, no undo entry).  This scenario makes one of the three changes, so it covers
   the criterion only in part, and partial coverage is not coverage (section 2).  The full scenario adds the background
   colour and the Pencil size before `Mod+S`.  The criterion's `Verification` is `integration`, which is not a behaviour
@@ -818,7 +818,7 @@ Each finding, most important first, with what changed.
    observations on a windowed list (`scenario.partial-list`), checks tree order against drawn order, and treats a
    faulted scope as an error.
 10. **Scenario 9.2 cannot pass today.**  The lock button is drawn disabled (WG-6872).  Noted; the scenario stays `Unrun`.
-11. **Partial coverage.**  9.6 covers AC-ASE-1800.1 with one of its three changes.  Changed: section 2 states that
+11. **Partial coverage.**  9.6 covers AC-PXL-1800.1 with one of its three changes.  Changed: section 2 states that
     partial coverage is not coverage and lists `covers` beside the criterion for review; 9.6 note.
 12. **Undo observation tagged with the rename criterion.**  AC-UI-326.3 says nothing about undo.  Changed to a guard
     with no `proves`.

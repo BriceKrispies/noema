@@ -67,7 +67,7 @@
 - id: DEF-SEC-R2-460
   status: resolved
   resolution_evidence: |-
-    spec/security/untrusted-input.md rule P9: a skip is allowed when the chunk does not change the output, or changes it only as a warned, reported loss; a reported loss is a skip (counted in the import report, with its warning), not a refusal; the closed classification is editor/pixel-editor/formats/png-gif.md section 2.3 (PNG) and png-gif.md section 4.4 (GIF), and the chunks refused there (cICP, mDCv, cLLi, sTER) are refused under this rule.
+    spec/security/untrusted-input.md rule P9: a skip is allowed when the chunk does not change the output, or changes it only as a warned, reported loss; a reported loss is a skip (counted in the import report, with its warning), not a refusal; the closed classification is editor/pixel/formats/png-gif.md section 2.3 (PNG) and png-gif.md section 4.4 (GIF), and the chunks refused there (cICP, mDCv, cLLi, sTER) are refused under this rule.
   resolved_by: conv-r3-sec
   reviewed_by: confirm-r3-sec
 - id: DEF-PER-R3-580

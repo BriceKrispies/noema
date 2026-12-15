@@ -38,7 +38,7 @@
   reviewed_by: confirm-r3-exp
 - id: DEF-EXP-R2-460
   status: resolved
-  resolution_evidence: "export/atlas-sheet.md new section 1.1 maps every packed sheet option to an AtlasLayout field (kind Packed, padding = shape_padding in 0..=64, extrusion = 1 or 0, trim, format, max_side = max_width minus twice border_padding, border_padding applied after packing, merge_duplicates to inputs, inputs in frame order) and names the Packed ranges and the err:sheet.padding_out_of_range split with ASE; export/raster-maps.md section 2 tRNS rule writes alpha 255 for every entry other than the transparent index t so that png-gif.md import rule 2 restores t exactly."
+  resolution_evidence: "export/atlas-sheet.md new section 1.1 maps every packed sheet option to an AtlasLayout field (kind Packed, padding = shape_padding in 0..=64, extrusion = 1 or 0, trim, format, max_side = max_width minus twice border_padding, border_padding applied after packing, merge_duplicates to inputs, inputs in frame order) and names the Packed ranges and the err:sheet.padding_out_of_range split with PXL; export/raster-maps.md section 2 tRNS rule writes alpha 255 for every entry other than the transparent index t so that png-gif.md import rule 2 restores t exactly."
   resolved_by: conv-r3-exp
   reviewed_by: confirm-r3-exp
 - id: DEF-EXP-R2-131

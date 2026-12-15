@@ -16,7 +16,7 @@
 
 - id: DEF-UI-R2-971
   status: resolved
-  resolution_evidence: "frontend/panels/_interfaces.md item 5 records the choice: agent_activity is ui:panel.mcp_operations; new_sprite has no panel row, the new-sprite modal is opened by the menu row ui:menu.file.new_sprite (defined in frontend/application-shell/menus-file-edit-view-image-layer-select.md) and is documented in frontend/panels/project-explorer.md under the heading 'New sprite modal (opened by ui:menu.file.new_sprite)'. ui:panel.new_sprite is withdrawn in frontend/panels/index.md, _interfaces.md, common.md (section 1 rules), project-explorer.md. No cmd:light.* reference remains in frontend/panels/ or frontend/workspaces/. Lights content is ui:panel.lights (frontend/panels/lights.md) with cmd:artdir.set_light for the key light. Cross-area references to the withdrawn id are raised as DEF-ASE-R4-720 and DEF-SCN-R4-720."
+  resolution_evidence: "frontend/panels/_interfaces.md item 5 records the choice: agent_activity is ui:panel.mcp_operations; new_sprite has no panel row, the new-sprite modal is opened by the menu row ui:menu.file.new_sprite (defined in frontend/application-shell/menus-file-edit-view-image-layer-select.md) and is documented in frontend/panels/project-explorer.md under the heading 'New sprite modal (opened by ui:menu.file.new_sprite)'. ui:panel.new_sprite is withdrawn in frontend/panels/index.md, _interfaces.md, common.md (section 1 rules), project-explorer.md. No cmd:light.* reference remains in frontend/panels/ or frontend/workspaces/. Lights content is ui:panel.lights (frontend/panels/lights.md) with cmd:artdir.set_light for the key light. Cross-area references to the withdrawn id are raised as DEF-PXL-R4-720 and DEF-SCN-R4-720."
   resolved_by: conv-r4-ui-panels
   reviewed_by: confirm-r4-ui-panels
 
@@ -66,13 +66,13 @@
   resolved_by: ""
   reviewed_by: ""
 
-- id: DEF-ASE-R4-720
+- id: DEF-PXL-R4-720
   documents:
-  - editor/pixel-editor/structure/sprite.md
-  - editor/pixel-editor/structure/_interfaces.md
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/structure/_interfaces.md
   description: "UI withdrew the panel identifier ui:panel.new_sprite (frontend/panels/project-explorer.md; registry rule panel-registry.md section 1.2). The new-sprite modal is opened by ui:menu.file.new_sprite. sprite.md line 20 and _interfaces.md line 56 still cite ui:panel.new_sprite, which the validator now reports as an undefined reference."
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: "Replace ui:panel.new_sprite with ui:menu.file.new_sprite in both files (the menu row is defined in frontend/application-shell/menus-file-edit-view-image-layer-select.md). Re-run python tools/specval.py --check."
   raised_by: conv-r4-ui-panels
   status: open

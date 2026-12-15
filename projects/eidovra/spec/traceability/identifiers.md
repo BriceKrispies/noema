@@ -25,7 +25,7 @@ only that directory defines identifiers with that code.
 | RAS | `raster/` | Pixel buffers, colour modes, compositing, raster algorithms |
 | REN | `rendering/` | Pixel art rendering pipeline, projection, GPU renderer |
 | ART | `rendering/art-direction/` | Art direction model, visual constraints, metrics |
-| ASE | `editor/pixel-editor/` | pixel editor-parity editing tools and operations |
+| PXL | `editor/pixel/` | pixel editor-parity editing tools and operations |
 | EDIT | `editor/non-destructive/` | Non-destructive editing, overrides, conflicts, bake |
 | RIG | `rigging/` | Skeletons, skinning, FK/IK, retargeting, locomotion |
 | PHY | `physics/` | Physics representation, solvers, sandbox |
@@ -55,12 +55,12 @@ the principal architect (`decisions/`).
 |---|---|---|---|---|---|
 | 0100–0149 | ARCH | 0150–0199 | DOM, PRD | 0200–0249 | DATA |
 | 0250–0299 | SYN, GRM | 0300–0349 | GEO | 0350–0399 | RAS |
-| 0400–0449 | REN, ART | 0450–0499 | ASE | 0500–0549 | EDIT |
+| 0400–0449 | REN, ART | 0450–0499 | PXL | 0500–0549 | EDIT |
 | 0550–0599 | RIG | 0600–0649 | PHY | 0650–0699 | ANI |
 | 0700–0749 | ENV | 0750–0799 | EXP | 0800–0849 | MCP, AUTO |
 | 0850–0899 | PER | 0900–0949 | PLAT | 0950–0999 | UI, DS |
 | 1000–1049 | SEC | 1050–1099 | PERF | 1100–1149 | VER, SCN, IMPL |
-| 1150–1159 | ASE (overflow) | | | | |
+| 1150–1159 | PXL (overflow) | | | | |
 | 1300–1309 | ANI, RIG (expansion) | 1350–1368 | EDIT, RAS (expansion) | 1400–1411 | SYN, GEO, PHY, REN (expansion) |
 | 1450–1482 | ENV, PER, EXP, AUTO (expansion) | 1500–1599 | ARCH, MCP, PERF, UI (expansion, integration) | | |
 | 1600–1649 | COL, SVC, PLAT, SEC (hosted platform, WG-6871) | | | | |

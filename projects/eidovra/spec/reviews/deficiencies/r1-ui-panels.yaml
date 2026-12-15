@@ -186,7 +186,7 @@
   description: 'scene-hierarchy.md maps the eye toggle to cmd:scene.object_update with visible, rename to object_update with name, and drag reorder to object_update with order. transform-inspector.md maps
     scene-object transform edits to object_update with transform. environments/commands-scene.md defines cmd:scene.object_update as replacing the whole authored object, with payload { project, document,
     scene, object, value: SceneObjectValue } and no field patch. SceneObjectValue has no order field at all (its fields are name, content, transform, ground_snap, ground_offset_m, seed, visible, band_override,
-    collider, interactive), so the drag-reorder and Alt+Up/Down controls have no owner-defined payload. The field-only pattern of REQ-UI-326 holds for layers only, because ASE defines a LayerPatch.'
+    collider, interactive), so the drag-reorder and Alt+Up/Down controls have no owner-defined payload. The field-only pattern of REQ-UI-326 holds for layers only, because PXL defines a LayerPatch.'
   severity: high
   subsystem: UI
   required_resolution: 'Rewrite the scene-hierarchy and scene-object transform controls as whole-value replacements built from qry:scene.inspect_object, naming the precondition the command takes; remove
@@ -317,7 +317,7 @@
 - id: DEF-UI-R1-316
   documents:
   - frontend/panels/project-explorer.md
-  - editor/pixel-editor/structure/sprite.md
+  - editor/pixel/structure/sprite.md
   description: 'ui:panel.new_sprite collects name, width, height, colour mode and a background of ''Transparent or Background layer'', and sends cmd:sprite.create. The owner''s payload is SpriteCreate {
     document: Id<Document>, name, size, colour_mode, pixel_ratio, background: Option<Rgba8> }. The panel does not supply the target document, has no pixel_ratio field, and treats background as a layer choice
     where the owner takes an optional colour. For Indexed mode the panel does not say which palette is used. The explorer''s ''+ New sprite'' creates a ''sprite document'', but no command that creates a
@@ -519,7 +519,7 @@
   severity: medium
   subsystem: UI
   required_resolution: Add the zoom control with its keys and command or view-only binding; state a two-axis window rule (rows and columns rendered from a ListWindow on each axis) with an AC; state the
-    frame and layer limits (or cite the ASE limits) with the notice shown when they are exceeded.
+    frame and layer limits (or cite the PXL limits) with the notice shown when they are exceeded.
   raised_by: review-r1-ui-panels
   status: resolved
   resolution_evidence: 'Edited panel files: animation-timeline.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
@@ -562,7 +562,7 @@
   documents:
   - frontend/panels/layer-hierarchy.md
   - frontend/interactions/input-mapping.md
-  description: The layer panel binds V (toggle visibility) and L (toggle lock) as panel-scoped keys in the default profile. input-mapping.md line 165 states that tool letters, including L, are ASE tool.select
+  description: The layer panel binds V (toggle visibility) and L (toggle lock) as panel-scoped keys in the default profile. input-mapping.md line 165 states that tool letters, including L, are PXL tool.select
     bindings, so L has two meanings depending on focus. The file says the bindings are 'listed in the keymap' without naming the profile entry or the focus rule that decides between the panel key and the
     tool letter.
   severity: low
@@ -588,7 +588,7 @@
   raised_by: review-r1-ui-panels
   status: resolved
   resolution_evidence: 'frontend/panels/properties-inspector.md: the Nothing selected row names cmd:document.rename { document, name } and cmd:document.set_kind { document, kind } (PER) for the Document
-    sheet fields, and reads the active sprite''s dimensions through qry:sprite.info (ASE, editor/pixel-editor/structure/sprite.md) instead of the undefined qry:sprite.get; the Layout section defines the mixed-kind
+    sheet fields, and reads the active sprite''s dimensions through qry:sprite.info (PXL, editor/pixel/structure/sprite.md) instead of the undefined qry:sprite.get; the Layout section defines the mixed-kind
     rule (header ''N items, K kinds'', intersection sheet, empty-intersection text, never the primary item''s sheet); REQ-UI-345 states the mixed-kind rule; AC-UI-345.2 covers a one-layer and one-scene-object
     selection.'
   resolved_by: integ-r2-ui-panels
@@ -794,7 +794,7 @@
 - id: DEF-UI-R1-345
   documents:
   - frontend/panels/tilesets.md
-  - editor/pixel-editor/tilemaps/tilesets.md
+  - editor/pixel/tilemaps/tilesets.md
   description: The Controls table says the tile editor's stroke sends cmd:tileset.write_tile on release (REQ-UI-417, one envelope per stroke), while the 'Tile editor pen and brush' row says the editor forwards
     strokes as cmd:draw.stroke in the tile's raster. cmd:draw.stroke is the stroke command for a cel's raster (ADR-0450); cmd:tileset.write_tile takes a whole PixelBuffer with an index and a TilesetEditMode.
     The file does not say which command carries the stroke or how a draw.stroke on a tile is recorded as one history entry.
@@ -815,7 +815,7 @@
     tileset builds an unbounded grid.
   severity: low
   subsystem: UI
-  required_resolution: Add the zoom control with its keys; state a grid window rule and the tileset tile limit from ASE, citing the owner's error code for the limit.
+  required_resolution: Add the zoom control with its keys; state a grid window rule and the tileset tile limit from PXL, citing the owner's error code for the limit.
   raised_by: review-r1-ui-panels
   status: resolved
   resolution_evidence: 'Edited panel files: tilesets.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local selection

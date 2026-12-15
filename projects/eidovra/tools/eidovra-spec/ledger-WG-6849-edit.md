@@ -1,12 +1,12 @@
 # Ledger of slice edit (WG-6849)
 
-Scope: owner brief section 2 (Non-Destructive Editing) in full, and section 8 (Professional Pixel-Art Utilities) except animation painting and timelapse. Files: `spec/editor/non-destructive/fx-*.md`, `pt-*.md`; `spec/raster/dither-brush.md`, `palette-tools.md`, `hardware-profiles.md`, `tools-errors.md`; `spec/frontend/panels/edit-*.md`; `spec/decisions/ADR-1350.md` to `ADR-1368.md`. Change requests to other owners: `requests-WG-6849-edit.md`. No file of `spec/editor/pixel-editor/` was changed; the only edit outside my new files is one paragraph in my own `spec/raster/palette.md` §6.4.
+Scope: owner brief section 2 (Non-Destructive Editing) in full, and section 8 (Professional Pixel-Art Utilities) except animation painting and timelapse. Files: `spec/editor/non-destructive/fx-*.md`, `pt-*.md`; `spec/raster/dither-brush.md`, `palette-tools.md`, `hardware-profiles.md`, `tools-errors.md`; `spec/frontend/panels/edit-*.md`; `spec/decisions/ADR-1350.md` to `ADR-1368.md`. Change requests to other owners: `requests-WG-6849-edit.md`. No file of `spec/editor/pixel/` was changed; the only edit outside my new files is one paragraph in my own `spec/raster/palette.md` §6.4.
 
 ## 1. Owner questions (hard to reverse)
 
 | Id | Question | Options | Recommendation |
 |---|---|---|---|
-| Q1 | Where does non-destructive layer state live? (ADR-1350) | (a) side table `Sprite.fx` keyed by layer id, layer type unchanged; (b) fields on the ASE `Layer` | (a). Every existing document and parity requirement stays valid and encodes unchanged. Taken provisionally; (b) changes the layer encoding. |
+| Q1 | Where does non-destructive layer state live? (ADR-1350) | (a) side table `Sprite.fx` keyed by layer id, layer type unchanged; (b) fields on the PXL `Layer` | (a). Every existing document and parity requirement stays valid and encodes unchanged. Taken provisionally; (b) changes the layer encoding. |
 | Q2 | What does a `.pixel-editor` export do with effects, masks, clones, smart objects, vector and text layers? | (a) flatten and report the loss (`qry:fx.export_loss`); (b) write an extension chunk that pixel editor ignores | (a) for the first release: it keeps the file bytes pixel editor-readable and reports the loss; (b) when the owner wants a lossless round trip of Eidovra projects through `.pixel-editor`. |
 | Q3 | Text layers: which fonts? | (a) bundled and project-embedded TrueType only, through the existing text engine (deterministic); (b) also system fonts | (a). System fonts differ per host and break determinism (contracts §10); bitmap fonts cover the pixel-art case. |
 | Q4 | Linked smart objects: what locators and who reads files? | (a) project-relative paths and https only, read only by the boundary adapter, bytes passed in the command (ADR-1356); (b) any path | (a). A saved project must never make the core read an absolute or foreign path. |
@@ -83,7 +83,7 @@ Columns: brief bullet, authoritative spec ids, frontend behaviour, MCP command o
 
 | Brief bullet | Spec ids | Frontend | MCP | Acceptance criteria |
 |---|---|---|---|---|
-| Real-time patterned dithering brushes | REQ-RAS-101 | `ui:panel.dither_tiles` (REQ-UI-2109) "Use as brush" | `tool_set_settings` with the dither field (ASE, row 10) | AC-RAS-101.1 to AC-RAS-101.3 |
+| Real-time patterned dithering brushes | REQ-RAS-101 | `ui:panel.dither_tiles` (REQ-UI-2109) "Use as brush" | `tool_set_settings` with the dither field (PXL, row 10) | AC-RAS-101.1 to AC-RAS-101.3 |
 | Configurable dithering patterns | REQ-RAS-100, REQ-RAS-103 | `ui:panel.dither_tiles` | `dither_tile_list`, `dither_tile_get`, `dither_level_strip`, `dither_fill_region` | AC-RAS-100.1 to AC-RAS-100.3, AC-RAS-103.1 |
 | Custom dithering pattern creation | REQ-RAS-102 | `ui:panel.dither_tiles`, `ui:menu.edit.dither_tile_from_selection` | `dither_tile_create`, `dither_tile_update`, `dither_tile_delete`, `dither_tile_from_image` | AC-RAS-102.1, AC-RAS-102.2 |
 | Automatic palette ramp generation | REQ-RAS-110, REQ-RAS-111 | `ui:panel.palette_tools` Ramp tab (REQ-UI-2110) | `palette_ramp_generate`, `palette_ramp_preview` | AC-RAS-110.1 to AC-RAS-110.3, AC-RAS-111.1 |

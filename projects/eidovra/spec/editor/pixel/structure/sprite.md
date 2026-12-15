@@ -1,6 +1,6 @@
 # Sprite commands: create, delete, duplicate, canvas, properties, validation
 
-Owner: ASE (part C). Defines `cmd:sprite.*` and `qry:sprite.*` for the sprite as a whole. The sprite value is
+Owner: PXL (part C). Defines `cmd:sprite.*` and `qry:sprite.*` for the sprite as a whole. The sprite value is
 `types.md` §3. A sprite lives in one document (`type:Document`, DATA); creating and deleting sprites change the
 document's `sprites` map and nothing else.
 
@@ -14,16 +14,16 @@ on 2026-12-07 and are decided here (ADR-0457 for the structure, the anchor rule 
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.sprite_dim_max` | `65535` | pixels | `REQ-ASE-498` |
-| `limit.sprite_area_max` | `16777216` | pixels | `REQ-ASE-498` |
-| `limit.sprite_name_max` | `128` | bytes | `REQ-ASE-404` |
-| `limit.pixel_ratio_min` | `1` | none | `REQ-ASE-404` |
-| `limit.authored_pixels_max` | `67108864` | pixels | `REQ-ASE-499` |
+| `limit.sprite_dim_max` | `65535` | pixels | `REQ-PXL-498` |
+| `limit.sprite_area_max` | `16777216` | pixels | `REQ-PXL-498` |
+| `limit.sprite_name_max` | `128` | bytes | `REQ-PXL-404` |
+| `limit.pixel_ratio_min` | `1` | none | `REQ-PXL-404` |
+| `limit.authored_pixels_max` | `67108864` | pixels | `REQ-PXL-499` |
 
 ### cmd:sprite.create — Create a sprite in a document
 
-- **Satisfies:** REQ-ASE-400, REQ-ASE-401, REQ-ASE-404, REQ-ASE-497, REQ-ASE-498, REQ-ASE-499
-- **Gating:** REQ-ASE-400, REQ-ASE-401, REQ-ASE-404, REQ-ASE-422, REQ-ASE-497, REQ-ASE-498, REQ-ASE-499, REQ-ASE-510, REQ-RAS-020
+- **Satisfies:** REQ-PXL-400, REQ-PXL-401, REQ-PXL-404, REQ-PXL-497, REQ-PXL-498, REQ-PXL-499
+- **Gating:** REQ-PXL-400, REQ-PXL-401, REQ-PXL-404, REQ-PXL-422, REQ-PXL-497, REQ-PXL-498, REQ-PXL-499, REQ-PXL-510, REQ-RAS-020
 - **Effects:** none
 - **Limits:** limit.sprite_dim_max, limit.sprite_area_max, limit.sprite_name_max, limit.pixel_ratio_min, limit.id_counter_max
 - **Generator:** gen.SpriteCreate
@@ -36,7 +36,7 @@ on 2026-12-07 and are decided here (ADR-0457 for the structure, the anchor rule 
 **Semantics.** The new sprite has one frame of 100 milliseconds and one layer. When `background` is `Some(c)`, the layer is the
 background layer (`layers.md` §3) with `background_colour = Some(c)` and an opaque background cel of the canvas size filled with `c`. The colour `c` is a `PixelValue` of the
 colour mode: the boundary converts a session colour to the mode, and the core refuses any other variant with `err:draw.color_mode_mismatch` (ADR-0453). The canvas-sized cel is always within
-the cel limit, because the sprite area limit equals the cel area limit (REQ-ASE-498). Otherwise the layer is a transparent image layer named `Layer 1`
+the cel limit, because the sprite area limit equals the cel area limit (REQ-PXL-498). Otherwise the layer is a transparent image layer named `Layer 1`
 with one cel at the frame: an image cel of the canvas size at position (0, 0) whose pixels all hold the colour mode's empty value, so its buffer stores no
 tile (`raster/pixel-buffer.md` §7), as a new transparent sprite in pixel editor has one cel at (Layer 1, frame 1) (ADR-1648). Either way the sprite has exactly one cel. The palette is the RAS default palette for the colour mode (`raster/palette.md`).
 
@@ -44,18 +44,18 @@ tile (`raster/pixel-buffer.md` §7), as a new transparent sprite in pixel editor
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `width(Size) < 1 or width(Size) > limit.sprite_dim_max or height(Size) < 1 or height(Size) > limit.sprite_dim_max or width(Size) * height(Size) > limit.sprite_area_max` | `err:sprite.invalid_size` | `AC-ASE-498.1` |
-| 3 | `str.byte_len(sprite.name_text(Name)) < 1 or str.byte_len(sprite.name_text(Name)) > limit.sprite_name_max or sprite.name_has_control(sprite.name_text(Name), 0)` | `err:sprite.invalid_name` | `REQ-ASE-404` |
-| 4 | `x(PixelRatio) < limit.pixel_ratio_min or y(PixelRatio) < limit.pixel_ratio_min` | `err:sprite.invalid_pixel_ratio` | `REQ-ASE-404` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `width(Size) < 1 or width(Size) > limit.sprite_dim_max or height(Size) < 1 or height(Size) > limit.sprite_dim_max or width(Size) * height(Size) > limit.sprite_area_max` | `err:sprite.invalid_size` | `AC-PXL-498.1` |
+| 3 | `str.byte_len(sprite.name_text(Name)) < 1 or str.byte_len(sprite.name_text(Name)) > limit.sprite_name_max or sprite.name_has_control(sprite.name_text(Name), 0)` | `err:sprite.invalid_name` | `REQ-PXL-404` |
+| 4 | `x(PixelRatio) < limit.pixel_ratio_min or y(PixelRatio) < limit.pixel_ratio_min` | `err:sprite.invalid_pixel_ratio` | `REQ-PXL-404` |
 | 5 | `sprite.background_mismatch(ColourMode, Background)` | `err:draw.color_mode_mismatch` | `ADR-0453` |
-| 6 | `sprite.ids_exhausted(State, Replica, Background)` | `err:validate.id_exhausted` | `REQ-ASE-401`, `ADR-0201` |
-| 7 | `true` | `ok(sprite.created_state(State, Replica, Document, Name, Size, ColourMode, PixelRatio, Background), sprite.created_receipt(State, Replica, Background), [])` | `REQ-ASE-497`, `REQ-ASE-401` |
+| 6 | `sprite.ids_exhausted(State, Replica, Background)` | `err:validate.id_exhausted` | `REQ-PXL-401`, `ADR-0201` |
+| 7 | `true` | `ok(sprite.created_state(State, Replica, Document, Name, Size, ColourMode, PixelRatio, Background), sprite.created_receipt(State, Replica, Background), [])` | `REQ-PXL-497`, `REQ-PXL-401` |
 
 The payload fields are the variables `Document`, `Name`, `Size`, `ColourMode`, `PixelRatio` and `Background`; `State` is the application state before the
 command and `Replica` the replica of the command envelope. The rows are tested in order, which is the order of the `Errors` field, so when several checks fail the first row decides.
 Every check runs before the first id is allocated, so a refused command allocates nothing (`pure-functions.md` section 1). `err:sprite.pixel_budget_exceeded` is not an outcome of
-this command: a created sprite holds one cel of at most `limit.sprite_area_max` pixels, which is below `limit.authored_pixels_max`, so REQ-ASE-499 is never at risk here and binds the commands that add pixels.
+this command: a created sprite holds one cel of at most `limit.sprite_area_max` pixels, which is below `limit.authored_pixels_max`, so REQ-PXL-499 is never at risk here and binds the commands that add pixels.
 The ids of a created sprite are allocated by `alloc_authored` from the counter of `Replica` in the order sprite, frame, layer and cel; the cel id is taken with and without a background (ADR-1648). `alloc.sequence(P, Replica, N)` is the array of the `N`
 ids `Id::authored(Replica, next + k)` for `k` in `0..N` where `next` is the counter of `Replica` (an absent counter is 0), and `alloc.advance(S, Replica, N)` sets that counter to `next + N` (`data-model/identity.md` section 4.1, ADR-0152).
 
@@ -203,7 +203,7 @@ sprite.created_receipt(State, Replica, Background) :=
 ```
 
 The fields of the new entities that no other text fixes take these values (owner decision of 2026-12-11): the new layer has the flags of `sprite_add_raster_layer` (`visible` true, every other flag false, `pure-functions.md` section 3); the background layer is named `Background`, is `visible`, has `background` true and every other flag false,
-and has opacity 255 and blend `Normal` (REQ-ASE-422); the background cel and the transparent cel of a sprite without a background have position (0, 0), opacity 255 and z-index 0; every `user_data` is empty; the grid is the default of `grid-guides.md` section 1.2; the selection `mask` is `MaskState::default()` (`selection/state.md` section 2); every other collection is empty. The history entry of the command's single undo step (SCN-04 step 3) is appended by the transition (ADR-1171, decision D1).
+and has opacity 255 and blend `Normal` (REQ-PXL-422); the background cel and the transparent cel of a sprite without a background have position (0, 0), opacity 255 and z-index 0; every `user_data` is empty; the grid is the default of `grid-guides.md` section 1.2; the selection `mask` is `MaskState::default()` (`selection/state.md` section 2); every other collection is empty. The history entry of the command's single undo step (SCN-04 step 3) is appended by the transition (ADR-1171, decision D1).
 
 ```noema gen.SpriteCreate
 def gen.PixelValue :: u64 -> u64 -> color_mode -> pixel_value.
@@ -226,13 +226,13 @@ gen.SpriteCreate(Seed, Case, Document) :=
         rand.pick(seed.derive(Seed, "background"), Case, [None(), Some(gen.PixelValue(seed.derive(Seed, "bg"), Case, Mode))])).
 ```
 
-The generator draws only valid payloads (the width and the height are at most 4096, so the area is at most `limit.sprite_area_max`, and a background has the variant of the mode), which is what AC-ASE-497.1 requires of "300 random creates";
-the refusal cases of AC-ASE-498.1 and AC-ASE-404.1 are tables of explicit values, not generated. `rand.range` and `rand.pick` are defined in `traceability/mechanical-forms.md` section 7.
+The generator draws only valid payloads (the width and the height are at most 4096, so the area is at most `limit.sprite_area_max`, and a background has the variant of the mode), which is what AC-PXL-497.1 requires of "300 random creates";
+the refusal cases of AC-PXL-498.1 and AC-PXL-404.1 are tables of explicit values, not generated. `rand.range` and `rand.pick` are defined in `traceability/mechanical-forms.md` section 7.
 
 ### cmd:sprite.delete — Delete a sprite
 
-- **Satisfies:** REQ-ASE-400
-- **Gating:** REQ-ASE-400, REQ-ASE-401, REQ-ASE-497
+- **Satisfies:** REQ-PXL-400
+- **Gating:** REQ-PXL-400, REQ-PXL-401, REQ-PXL-497
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `SpriteDelete { document: Id<Document>, sprite: Id<Sprite> }`.
@@ -245,10 +245,10 @@ the refusal cases of AC-ASE-498.1 and AC-ASE-404.1 are tables of explicit values
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `array.len(sprite.referrers(State, Document, Sprite)) > 0` | `err:sprite.in_use` | `REQ-ASE-400`, `data-model/references.md` R12 |
-| 4 | `true` | `ok(active.after_delete_sprite(sprite.removed_state(State, Document, Sprite), Document, Sprite), SpriteReceipt(Sprite, None(), None()), [])` | `REQ-ASE-400`, `AC-ASE-401.1`, ADR-1163 |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `array.len(sprite.referrers(State, Document, Sprite)) > 0` | `err:sprite.in_use` | `REQ-PXL-400`, `data-model/references.md` R12 |
+| 4 | `true` | `ok(active.after_delete_sprite(sprite.removed_state(State, Document, Sprite), Document, Sprite), SpriteReceipt(Sprite, None(), None()), [])` | `REQ-PXL-400`, `AC-PXL-401.1`, ADR-1163 |
 
 ```noema sprite.delete
 def sprite.removed_state :: app_state -> id(document) -> id(sprite) -> app_state.
@@ -258,12 +258,12 @@ sprite.removed_state(State, Document, Sprite) :=
 
 `sprite.referrers(State, Document, Sprite)` is the list of rows of `data-model/references.md` that name the sprite and are `Reject` rows (R12, `Component::Surface` sprite target of a `PixelSurface`; R14, `RenderBinding::sprite`; R38, `ExportSources::sprites`), as `{ rule, id }` sorted by rule and then id; row 3 returns `err:sprite.in_use` with `details.referrers` set to that list and the state unchanged, before any change, as the `Reject` rule of that file states.
 
-The id counters are not changed by the command, and the deleted id is never allocated again (REQ-ASE-401, ADR-0152). `REQ-ASE-497` is in `Gating` because `AC-ASE-497.2` constrains every command of part C that takes a `document`.
+The id counters are not changed by the command, and the deleted id is never allocated again (REQ-PXL-401, ADR-0152). `REQ-PXL-497` is in `Gating` because `AC-PXL-497.2` constrains every command of part C that takes a `document`.
 
 ### cmd:sprite.duplicate — Duplicate a sprite
 
-- **Satisfies:** REQ-ASE-401, REQ-ASE-403
-- **Gating:** REQ-ASE-401, REQ-ASE-403, REQ-ASE-404, REQ-ASE-497, REQ-ASE-499
+- **Satisfies:** REQ-PXL-401, REQ-PXL-403
+- **Gating:** REQ-PXL-401, REQ-PXL-403, REQ-PXL-404, REQ-PXL-497, REQ-PXL-499
 - **Effects:** none
 - **Limits:** limit.sprite_name_max, limit.authored_pixels_max, limit.id_counter_max
 - **Payload:** `SpriteDuplicate { document: Id<Document>, sprite: Id<Sprite>, name: SpriteName }`.
@@ -276,16 +276,16 @@ The id counters are not changed by the command, and the deleted id is never allo
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `str.byte_len(sprite.name_text(Name)) < 1 or str.byte_len(sprite.name_text(Name)) > limit.sprite_name_max or sprite.name_has_control(sprite.name_text(Name), 0)` | `err:sprite.invalid_name` | `REQ-ASE-404` |
-| 4 | `sprite.authored_pixels(State, Document, Sprite) > limit.authored_pixels_max` | `err:sprite.pixel_budget_exceeded` | `REQ-ASE-499` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `str.byte_len(sprite.name_text(Name)) < 1 or str.byte_len(sprite.name_text(Name)) > limit.sprite_name_max or sprite.name_has_control(sprite.name_text(Name), 0)` | `err:sprite.invalid_name` | `REQ-PXL-404` |
+| 4 | `sprite.authored_pixels(State, Document, Sprite) > limit.authored_pixels_max` | `err:sprite.pixel_budget_exceeded` | `REQ-PXL-499` |
 | 5 | `sprite.duplicate_ids_exhausted(State, Replica, Document, Sprite, limit.id_counter_max)` | `err:validate.id_exhausted` | `ADR-0201` |
-| 6 | `true` | `ok(sprite.duplicated_state(State, Replica, Document, Sprite, Name), sprite.duplicate_receipt(State, Replica, Document, Sprite), [])` | `REQ-ASE-401`, `REQ-ASE-403`, `REQ-ASE-497` |
+| 6 | `true` | `ok(sprite.duplicated_state(State, Replica, Document, Sprite, Name), sprite.duplicate_receipt(State, Replica, Document, Sprite), [])` | `REQ-PXL-401`, `REQ-PXL-403`, `REQ-PXL-497` |
 
-The rows follow the `Errors` line with `err:document.not_found` first, as `AC-ASE-497.2` requires for every command that takes a document. Row 4 is the
+The rows follow the `Errors` line with `err:document.not_found` first, as `AC-PXL-497.2` requires for every command that takes a document. Row 4 is the
 condition the Semantics paragraph states: the copy has the authored pixel total of its source, so the command is refused only when the source already exceeds the budget.
-Under REQ-ASE-499 no valid sprite does, so row 4 is kept because the Errors line lists the code and cannot match in a valid state. Row 5 counts the ids the copy
+Under REQ-PXL-499 no valid sprite does, so row 4 is kept because the Errors line lists the code and cannot match in a valid state. Row 5 counts the ids the copy
 needs (one per new entity, as the Semantics paragraph lists them) and tests them against the counter of `Replica` (`data-model/identity.md` section 4.1) before any allocation.
 Row 6 returns `SpriteReceipt(copy, Some(first frame), Some(first layer))`: `sprite.duplicate_receipt` names the copy with the first frame of its `frame_order` and the first layer of the walk of the layers (§1, order of allocated ids), as `cmd:sprite.create` does for a new sprite.
 
@@ -295,8 +295,8 @@ User data is copied by value. The copy has the same authored pixel total as the 
 
 ### cmd:sprite.resize_canvas — Change the canvas size
 
-- **Satisfies:** REQ-ASE-496
-- **Gating:** REQ-ASE-404, REQ-ASE-496, REQ-ASE-497, REQ-ASE-498
+- **Satisfies:** REQ-PXL-496
+- **Gating:** REQ-PXL-404, REQ-PXL-496, REQ-PXL-497, REQ-PXL-498
 - **Effects:** none
 - **Limits:** limit.sprite_dim_max, limit.sprite_area_max
 - **Payload:** `SpriteResizeCanvas { document: Id<Document>, sprite: Id<Sprite>, placement: CanvasPlacement }` (type §3.3).
@@ -309,15 +309,15 @@ User data is copied by value. The copy has the same authored pixel total as the 
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `canvas.new_width(State, Document, Sprite, Placement) < 1 or canvas.new_width(State, Document, Sprite, Placement) > limit.sprite_dim_max or canvas.new_height(State, Document, Sprite, Placement) < 1 or canvas.new_height(State, Document, Sprite, Placement) > limit.sprite_dim_max or canvas.new_width(State, Document, Sprite, Placement) * canvas.new_height(State, Document, Sprite, Placement) > limit.sprite_area_max` | `err:sprite.invalid_size` | `AC-ASE-496.7` |
-| 4 | `sprite.has_tileset_or_tilemap(State, Document, Sprite)` | `err:image.tileset_present` | `AC-ASE-496.3`, `ADR-0470` |
-| 5 | `sprite.has_derived_layer(State, Document, Sprite)` | `err:image.derived_layer` | `AC-ASE-496.6`, `ADR-0486` |
-| 6 | `true` | `ok(canvas.resized_state(State, Document, Sprite, Placement), sprite.receipt_of(Sprite), [])` | `REQ-ASE-496`, `AC-ASE-496.1`, `AC-ASE-496.5` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `canvas.new_width(State, Document, Sprite, Placement) < 1 or canvas.new_width(State, Document, Sprite, Placement) > limit.sprite_dim_max or canvas.new_height(State, Document, Sprite, Placement) < 1 or canvas.new_height(State, Document, Sprite, Placement) > limit.sprite_dim_max or canvas.new_width(State, Document, Sprite, Placement) * canvas.new_height(State, Document, Sprite, Placement) > limit.sprite_area_max` | `err:sprite.invalid_size` | `AC-PXL-496.7` |
+| 4 | `sprite.has_tileset_or_tilemap(State, Document, Sprite)` | `err:image.tileset_present` | `AC-PXL-496.3`, `ADR-0470` |
+| 5 | `sprite.has_derived_layer(State, Document, Sprite)` | `err:image.derived_layer` | `AC-PXL-496.6`, `ADR-0486` |
+| 6 | `true` | `ok(canvas.resized_state(State, Document, Sprite, Placement), sprite.receipt_of(Sprite), [])` | `REQ-PXL-496`, `AC-PXL-496.1`, `AC-PXL-496.5` |
 
 The rows follow the `Errors` line. `canvas.new_width` is `size` of `CanvasPlacement::Anchor` and `w + left + right` of `Insets`; `canvas.new_height` is the
-same for the height. Row 3 tests the two dimensions (`1..=65535`, the Semantics paragraph) and the area (`limit.sprite_area_max`, REQ-ASE-498): a resize whose result exceeds 16,777,216 pixels is refused, as the area bound of every sprite applies to a resize too.
+same for the height. Row 3 tests the two dimensions (`1..=65535`, the Semantics paragraph) and the area (`limit.sprite_area_max`, REQ-PXL-498): a resize whose result exceeds 16,777,216 pixels is refused, as the area bound of every sprite applies to a resize too.
 `sprite.receipt_of(Sprite)` is a `SpriteReceipt` that names the sprite with no frame and no layer, as the type comment of section 3 reserves those fields for a created sprite.
 Rows 4 and 5 test the whole sprite, so a refused command changes nothing.
 
@@ -326,7 +326,7 @@ Rows 4 and 5 test the whole sprite, so a refused command changes nothing.
 width `W` and old width `w`, the horizontal offset is `0` for left, `(W - w) div 2` for centre (floor division, decision), and `W - w` for right;
 vertical is analogous. `CanvasPlacement::Insets { left, top, right, bottom }` is the general form: the new width is `w + left + right`, the new height
 is `h + top + bottom`, and the offset is `(left, top)`; an inset may be negative (a crop), and a result outside `1..=65535` in either dimension, or with an area above `limit.sprite_area_max`, is `err:sprite.invalid_size`.
-An anchor is exactly the insets it implies, so AC-ASE-496.4 holds for both forms.
+An anchor is exactly the insets it implies, so AC-PXL-496.4 holds for both forms.
 
 For an offset `(dx, dy)` the following move by the same offset, and nothing else moves: every cel `position`, the grid `origin`, every guide `position`
 on its orientation's axis, the bounds origin of every slice key, and the pixel selection (part B's `mask.*`, translated as a whole). Pivots and
@@ -338,9 +338,9 @@ Pixels are not changed. Removing what lies outside the new canvas is a separate 
 A sprite with any tileset or any tilemap layer is refused with `err:image.tileset_present` (ADR-0470 item 3), because tileset resizing is not
 specified; the sprite is unchanged. A sprite with any derived layer is refused with `err:image.derived_layer` and is unchanged, whether or not a
 render binding references it, because a derived layer is read-only and a whole-sprite command must not move it (ADR-0486 item 3,
-`selection/index.md` §13, `selection/state.md` REQ-ASE-213). A derived layer exists from the moment `cmd:image.create_derived_layer` creates it, before and independently of any render binding (`selection/derived-layers.md` §2); a binding of `Document.render_bindings` requires it but does not make it exist.
+`selection/index.md` §13, `selection/state.md` REQ-PXL-213). A derived layer exists from the moment `cmd:image.create_derived_layer` creates it, before and independently of any render binding (`selection/derived-layers.md` §2); a binding of `Document.render_bindings` requires it but does not make it exist.
 
-This command is the only primitive that changes the canvas size by an offset with a crop or an extension, without resampling pixels; the user command that invokes it is part B's `cmd:image.canvas_size` (REQ-ASE-252, Undo class `Edit` named `Canvas Size`), which applies it as its delegated step. A size change that
+This command is the only primitive that changes the canvas size by an offset with a crop or an extension, without resampling pixels; the user command that invokes it is part B's `cmd:image.canvas_size` (REQ-PXL-252, Undo class `Edit` named `Canvas Size`), which applies it as its delegated step. A size change that
 resamples pixels is part B's `image.sprite_size` (`../color-image/canvas-and-size.md` §3, ADR-1207); it does not call this command, and its undo restores
 the whole sprite. Part B's `image.canvas_size` (`../color-image/canvas-and-size.md` §2) is the user operation for placement and must delegate to this
 command with `CanvasPlacement::Insets` (`_interfaces.md` Consumes, Contract issue 6).
@@ -372,8 +372,8 @@ offset `(dx, dy)` for `Insets` is `(left, top)`, and the new size is `w + left +
 
 ### cmd:sprite.set_properties — Set sprite properties
 
-- **Satisfies:** REQ-ASE-402, REQ-ASE-403
-- **Gating:** REQ-ASE-402, REQ-ASE-403, REQ-ASE-404, REQ-ASE-497
+- **Satisfies:** REQ-PXL-402, REQ-PXL-403
+- **Gating:** REQ-PXL-402, REQ-PXL-403, REQ-PXL-404, REQ-PXL-497
 - **Effects:** none
 - **Limits:** limit.sprite_name_max, limit.pixel_ratio_min
 - **Payload:** `SpriteSetProperties { document: Id<Document>, sprite: Id<Sprite>, patch: SpritePatch }` with optional `name`, `pixel_ratio`, `user_data`.
@@ -386,12 +386,12 @@ offset `(dx, dy)` for `Insets` is `(left, top)`, and the new size is `w + left +
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `sprite.patch_name_invalid(Patch, limit.sprite_name_max)` | `err:sprite.invalid_name` | `REQ-ASE-404` |
-| 4 | `sprite.patch_pixel_ratio_invalid(Patch, limit.pixel_ratio_min)` | `err:sprite.invalid_pixel_ratio` | `REQ-ASE-404` |
-| 5 | `sprite.patch_empty(Patch)` | `err:sprite.invalid_property` | `REQ-ASE-404` |
-| 6 | `true` | `ok(sprite.patched_state(State, Document, Sprite, Patch), sprite.receipt_of(Sprite), [])` | `REQ-ASE-402`, `REQ-ASE-403` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `sprite.patch_name_invalid(Patch, limit.sprite_name_max)` | `err:sprite.invalid_name` | `REQ-PXL-404` |
+| 4 | `sprite.patch_pixel_ratio_invalid(Patch, limit.pixel_ratio_min)` | `err:sprite.invalid_pixel_ratio` | `REQ-PXL-404` |
+| 5 | `sprite.patch_empty(Patch)` | `err:sprite.invalid_property` | `REQ-PXL-404` |
+| 6 | `true` | `ok(sprite.patched_state(State, Document, Sprite, Patch), sprite.receipt_of(Sprite), [])` | `REQ-PXL-402`, `REQ-PXL-403` |
 
 The rows follow the `Errors` line. A guard named `sprite.patch_*` is true only when the patch holds the field (`Some`) and the field breaks its rule: the name
 rule is the rule of row 3 of `cmd:sprite.create`, and the pixel ratio rule is that of row 4 of `cmd:sprite.create`. An absent field never refuses, and a patch
@@ -404,8 +404,8 @@ Colour mode changes are part B (`_interfaces.md` Consumes), not this command.
 
 ### qry:sprite.validate — Check the structure of a sprite
 
-- **Satisfies:** REQ-ASE-402
-- **Gating:** REQ-ASE-402
+- **Satisfies:** REQ-PXL-402
+- **Gating:** REQ-PXL-402
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite> }`.
 - **Result:** `Vector<StructureIssue>` where `StructureIssue { rule: StructureRule, subject: SmolStr, message: String }` (type §3). `rule` is one
@@ -416,8 +416,8 @@ Colour mode changes are part B (`_interfaces.md` Consumes), not this command.
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 2 | `true` | `ok(sprite.structure_issues(State, Sprite))` | `REQ-ASE-402`, `AC-ASE-402.1` |
+| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 2 | `true` | `ok(sprite.structure_issues(State, Sprite))` | `REQ-PXL-402`, `AC-PXL-402.1` |
 
 The query takes the sprite alone, so the sprite is looked up in the state with `sprite.exists`, as in `qry:sprite.info`.
 
@@ -426,8 +426,8 @@ Subjects are the ids of the entities concerned, written in their text form.
 
 ### qry:sprite.info — Read sprite summary
 
-- **Satisfies:** REQ-ASE-400
-- **Gating:** REQ-ASE-400
+- **Satisfies:** REQ-PXL-400
+- **Gating:** REQ-PXL-400
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite> }`.
 - **Result:** `SpriteInfo { id, name, size, colour_mode, pixel_ratio, frame_count: u32, layer_count: u32, cel_count: u32, tag_count: u32, slice_count: u32, tileset_count: u32, total_duration_ms: u64, user_data }`.
@@ -437,8 +437,8 @@ Subjects are the ids of the entities concerned, written in their text form.
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 2 | `true` | `ok(sprite.info_of(option.value(sprite.find(State, Sprite))))` | `REQ-ASE-400` |
+| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 2 | `true` | `ok(sprite.info_of(option.value(sprite.find(State, Sprite))))` | `REQ-PXL-400` |
 
 ```noema sprite.info
 def sprite.info_of :: sprite -> sprite_info.
@@ -455,7 +455,7 @@ The counts are the sizes of the maps of the sprite (`types.md` section 3), and `
 
 ### type:SpriteReceipt
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SpriteReceipt {
@@ -467,7 +467,7 @@ pub struct SpriteReceipt {
 
 ### type:Anchor
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum Anchor {
@@ -479,7 +479,7 @@ pub enum Anchor {
 
 ### type:CanvasPlacement
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum CanvasPlacement {
@@ -490,7 +490,7 @@ pub enum CanvasPlacement {
 
 ### type:SpritePatch
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SpritePatch {
@@ -502,7 +502,7 @@ pub struct SpritePatch {
 
 ### type:StructureIssue
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct StructureIssue { pub rule: StructureRule, pub subject: SmolStr, pub message: String }   // StructureRule: types.md §15.1
@@ -510,19 +510,19 @@ pub struct StructureIssue { pub rule: StructureRule, pub subject: SmolStr, pub m
 
 ## 4. Requirements
 
-### REQ-ASE-496 — Canvas resize keeps every pixel and moves cels by the anchor offset
+### REQ-PXL-496 — Canvas resize keeps every pixel and moves cels by the anchor offset
 
 - **Statement:** Resizing the canvas changes the size and the cel positions by the anchor offset of §1, and changes no pixel.
 - **Priority:** must
 
-#### AC-ASE-496.1 — Offset rule
+#### AC-PXL-496.1 — Offset rule
 
 - **Criterion:** For 500 random sizes, anchors and sprites, the new position of every cel equals its old position plus the offset of the anchor (integer, floor division), and every cel's pixel buffer is unchanged (zero tolerance).
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_resize_case,
+statement := all(R, pxl_resize_case,
         all(C, id(cel),
             holds(map.has(cels(sprite_of(state(R), document(R), sprite(R))), C))
             => holds(position(map.get(cels(canvas.after_resize(R)), C))
@@ -531,7 +531,7 @@ statement := all(R, ase_resize_case,
 evidence := sampled(gen.ResizeCase, 500).
 ```
 
-#### AC-ASE-496.2 — Grid, guides and slices move with the canvas
+#### AC-PXL-496.2 — Grid, guides and slices move with the canvas
 
 - **Criterion:** For 500 random resizes of sprites with a grid, guides and slices, the new grid origin, each guide position on its axis and each slice key's bounds
   origin equal the old value plus the same offset as the cels; pivots and nine-slice centres are unchanged; no slice key or guide is removed or clipped to the new canvas (zero tolerance).
@@ -539,7 +539,7 @@ evidence := sampled(gen.ResizeCase, 500).
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_resize_case,
+statement := all(R, pxl_resize_case,
         holds(origin(grid(canvas.after_resize(R))) == Position(x(origin(grid(sprite_of(state(R), document(R), sprite(R))))) + canvas.offset_x(anchor(R), width(new_size(R)), width(size(sprite_of(state(R), document(R), sprite(R))))), y(origin(grid(sprite_of(state(R), document(R), sprite(R))))) + canvas.offset_y(anchor(R), height(new_size(R)), height(size(sprite_of(state(R), document(R), sprite(R)))))))
         & all(G, id(guide),
             holds(map.has(guides(sprite_of(state(R), document(R), sprite(R))), G))
@@ -561,7 +561,7 @@ statement := all(R, ase_resize_case,
 evidence := sampled(gen.ResizeWithGridGuidesSlices, 500).
 ```
 
-#### AC-ASE-496.3 — Tileset sprites are refused
+#### AC-PXL-496.3 — Tileset sprites are refused
 
 - **Criterion:** For 300 random sprites with at least one tileset or tilemap layer, `cmd:sprite.resize_canvas` returns `err:image.tileset_present` and the state is
   unchanged (zero tolerance).
@@ -569,12 +569,12 @@ evidence := sampled(gen.ResizeWithGridGuidesSlices, 500).
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_tileset_or_tilemap_sprite_case,
+statement := all(S, pxl_tileset_or_tilemap_sprite_case,
         holds(cmd:sprite.resize_canvas(document(S), sprite(S), placement(S), state(S)) == Err("image.tileset_present"))).
 evidence := sampled(gen.TilesetOrTilemapSprite, 300).
 ```
 
-#### AC-ASE-496.4 — Anchor and insets are one rule
+#### AC-PXL-496.4 — Anchor and insets are one rule
 
 - **Criterion:** For 500 random sprites, sizes and the nine anchors, `CanvasPlacement::Anchor { size, anchor }` and `CanvasPlacement::Insets` with the insets
   that the anchor implies (`left = offset_x`, `top = offset_y`, `right = W - w - offset_x`, `bottom = H - h - offset_y`) produce equal states; an inset that
@@ -583,7 +583,7 @@ evidence := sampled(gen.TilesetOrTilemapSprite, 300).
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_anchor_and_insets_case,
+statement := all(R, pxl_anchor_and_insets_case,
         holds(canvas.resized_state(state(R), document(R), sprite(R), Anchor(new_size(R), anchor(R)))
               == canvas.resized_state(state(R), document(R), sprite(R), Insets(canvas.offset_x(anchor(R), width(new_size(R)), width(size(sprite_of(state(R), document(R), sprite(R))))), canvas.offset_y(anchor(R), height(new_size(R)), height(size(sprite_of(state(R), document(R), sprite(R))))), width(new_size(R)) - width(size(sprite_of(state(R), document(R), sprite(R)))) - canvas.offset_x(anchor(R), width(new_size(R)), width(size(sprite_of(state(R), document(R), sprite(R))))), height(new_size(R)) - height(size(sprite_of(state(R), document(R), sprite(R)))) - canvas.offset_y(anchor(R), height(new_size(R)), height(size(sprite_of(state(R), document(R), sprite(R))))))))
         & (holds((canvas.new_width(state(R), document(R), sprite(R), placement(R)) < 1 or canvas.new_width(state(R), document(R), sprite(R), placement(R)) > limit.sprite_dim_max or canvas.new_height(state(R), document(R), sprite(R), placement(R)) < 1 or canvas.new_height(state(R), document(R), sprite(R), placement(R)) > limit.sprite_dim_max or canvas.new_width(state(R), document(R), sprite(R), placement(R)) * canvas.new_height(state(R), document(R), sprite(R), placement(R)) > limit.sprite_area_max))
@@ -591,7 +591,7 @@ statement := all(R, ase_anchor_and_insets_case,
 evidence := sampled(gen.AnchorAndInsetsCase, 500).
 ```
 
-#### AC-ASE-496.5 — Selection moves and is not clipped
+#### AC-PXL-496.5 — Selection moves and is not clipped
 
 - **Criterion:** For 300 random resizes of sprites with a pixel selection (part B `mask.*`) placed partly outside the new canvas, every selected pixel of the old selection
   is still selected at its position plus the offset of §1, and no selected pixel is removed or clipped (zero tolerance).
@@ -599,7 +599,7 @@ evidence := sampled(gen.AnchorAndInsetsCase, 500).
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_selection_resize_case,
+statement := all(R, pxl_selection_resize_case,
         all(X, i32,
             all(Y, i32,
                 holds(raster.mask_contains(option.get(current(mask(sprite_of(state(R), document(R), sprite(R))))), X, Y))
@@ -607,28 +607,28 @@ statement := all(R, ase_selection_resize_case,
 evidence := sampled(gen.SelectionResize, 300).
 ```
 
-#### AC-ASE-496.6 — Sprites with a derived layer are refused
+#### AC-PXL-496.6 — Sprites with a derived layer are refused
 
 - **Criterion:** For 300 random sprites that each have a derived layer (created by `cmd:image.create_derived_layer`, with or without a render binding) and 150 random sprites with no derived layer, `cmd:sprite.resize_canvas` returns `err:image.derived_layer` for every sprite of the first kind with the state unchanged (zero tolerance), and succeeds for every sprite of the second kind.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_sprite_with_derived_layer_case,
+statement := all(S, pxl_sprite_with_derived_layer_case,
         holds(cmd:sprite.resize_canvas(document(S), sprite(S), placement(S), state(S)) == Err("image.derived_layer")))
-    & all(S, ase_sprite_without_derived_layer_case,
+    & all(S, pxl_sprite_without_derived_layer_case,
         holds(case(cmd:sprite.resize_canvas(document(S), sprite(S), placement(S), state(S)), [Ok(_) => true, Err(_) => false]))).
 evidence := [sampled(gen.SpriteWithDerivedLayer, 300), sampled(gen.SpriteWithoutDerivedLayer, 150)].
 ```
 
-#### AC-ASE-496.7 — The new size is the requested size
+#### AC-PXL-496.7 — The new size is the requested size
 
 - **Criterion:** For 500 random sprites with random `CanvasPlacement` values, the new width and height equal `size` for `Anchor`, and `w + left + right` by `h + top + bottom` for `Insets`; a result outside `1..=65535` in either dimension, or whose area exceeds 16,777,216 pixels, is refused with `err:sprite.invalid_size` and the state is unchanged (zero tolerance).
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(P, ase_random_canvas_placement_case,
+statement := all(P, pxl_random_canvas_placement_case,
         (holds(\+ (canvas.new_width(state(P), document(P), sprite(P), placement(P)) < 1 or canvas.new_width(state(P), document(P), sprite(P), placement(P)) > limit.sprite_dim_max or canvas.new_height(state(P), document(P), sprite(P), placement(P)) < 1 or canvas.new_height(state(P), document(P), sprite(P), placement(P)) > limit.sprite_dim_max or canvas.new_width(state(P), document(P), sprite(P), placement(P)) * canvas.new_height(state(P), document(P), sprite(P), placement(P)) > limit.sprite_area_max))
          => holds(size(sprite_of(canvas.resized_state(state(P), document(P), sprite(P), placement(P)), document(P), sprite(P)))
                   == SpriteSize(case(placement(P), [Anchor(Z, _) => width(Z), Insets(L, _, Rr, _) => width(size(sprite_of(state(P), document(P), sprite(P)))) + L + Rr]), case(placement(P), [Anchor(Z, _) => height(Z), Insets(_, T, _, B) => height(size(sprite_of(state(P), document(P), sprite(P)))) + T + B]))))
@@ -637,46 +637,46 @@ statement := all(P, ase_random_canvas_placement_case,
 evidence := sampled(gen.RandomCanvasPlacement, 500).
 ```
 
-### REQ-ASE-497 — Sprite creation and duplication produce valid structure
+### REQ-PXL-497 — Sprite creation and duplication produce valid structure
 
 - **Statement:** A created or duplicated sprite satisfies every invariant of `types.md` §11 and has fresh ids.
 - **Priority:** must
 
-#### AC-ASE-497.1 — Valid and fresh
+#### AC-PXL-497.1 — Valid and fresh
 
 - **Criterion:** For 300 random creates and duplicates, `qry:sprite.validate` returns no issues and no id of the copy equals an id of the source, zero tolerance.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(C, ase_create_or_duplicate_case,
+statement := all(C, pxl_create_or_duplicate_case,
         holds(qry:sprite.validate(sprite(sprite.created_receipt(state(C), replica(C), background(C))), sprite.created_state(state(C), replica(C), document(C), name(C), size(C), colour_mode(C), pixel_ratio(C), background(C))) == Ok([])
               and qry:sprite.validate(sprite(sprite.duplicate_receipt(state(C), replica(C), document(C), sprite(C))), sprite.duplicated_state(state(C), replica(C), document(C), sprite(C), name(C))) == Ok([])
               and (\+ array.any(sprite.ids_of(sprite_of(sprite.duplicated_state(state(C), replica(C), document(C), sprite(C), name(C)), document(C), sprite(sprite.duplicate_receipt(state(C), replica(C), document(C), sprite(C))))), X => array.any(sprite.ids_of(sprite_of(state(C), document(C), sprite(C))), Y => X == Y))))).
 evidence := sampled(gen.CreateOrDuplicate, 300).
 ```
 
-#### AC-ASE-497.2 — An absent document is refused by every command class
+#### AC-PXL-497.2 — An absent document is refused by every command class
 
 - **Criterion:** For one command of each class of part C (sprite, frame, layer, cel, tag, slice, grid and guide, tileset, tilemap, onion, playback) sent with a `document` id that names no open document, the result is `err:document.not_found` and the state is unchanged. Each such command lists `err:document.not_found` in its Errors line. Zero tolerance.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(C, ase_command_class,
-        holds(ase.unknown_document_call(C) == Err("document.not_found")))
-    & all(C, ase_command_class,
-        holds(array.any(ase.errors_line(C), E => E == "document.not_found"))).
+statement := all(C, pxl_command_class,
+        holds(pxl.unknown_document_call(C) == Err("document.not_found")))
+    & all(C, pxl_command_class,
+        holds(array.any(pxl.errors_line(C), E => E == "document.not_found"))).
 evidence := [exhaustive, static("the Errors line of each part C command that takes a document")].
 ```
 
-### REQ-ASE-498 — Sprite size limits
+### REQ-PXL-498 — Sprite size limits
 
 - **Statement:** Width and height are each 1..=65535 and the area is at most 16,777,216 pixels (4096 x 4096). This is the area limit of one image cel
   (`cels.md` §11), so a canvas-sized cel of any allowed sprite is valid (`cels.md` §11).
 - **Priority:** must
 
-#### AC-ASE-498.1 — Size bounds
+#### AC-PXL-498.1 — Size bounds
 
 - **Criterion:** Sizes (0, 1), (1, 0), (65536, 1), (65535, 256), (4096, 4096) are accepted or refused exactly as stated: (65535, 256) (area 16,776,960) and
   (4096, 4096) are accepted, (65536, 1) and (4097, 4096) are refused with `err:sprite.invalid_size`, and (0, 1) and (1, 0) are refused.
@@ -684,16 +684,16 @@ evidence := [exhaustive, static("the Errors line of each part C command that tak
 - **Class:** exact
 
 ```formal
-statement := holds(case(cmd:sprite.create(document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(65535, 256), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture()), replica(ase.create_fixture()), state(ase.create_fixture())), [Ok(_) => true, Err(_) => false])
-              and case(cmd:sprite.create(document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(4096, 4096), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture()), replica(ase.create_fixture()), state(ase.create_fixture())), [Ok(_) => true, Err(_) => false])
-              and cmd:sprite.create(document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(65536, 1), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture()), replica(ase.create_fixture()), state(ase.create_fixture())) == Err("sprite.invalid_size")
-              and cmd:sprite.create(document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(4097, 4096), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture()), replica(ase.create_fixture()), state(ase.create_fixture())) == Err("sprite.invalid_size")
-              and cmd:sprite.create(document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(0, 1), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture()), replica(ase.create_fixture()), state(ase.create_fixture())) == Err("sprite.invalid_size")
-              and cmd:sprite.create(document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(1, 0), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture()), replica(ase.create_fixture()), state(ase.create_fixture())) == Err("sprite.invalid_size")).
+statement := holds(case(cmd:sprite.create(document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(65535, 256), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture()), replica(pxl.create_fixture()), state(pxl.create_fixture())), [Ok(_) => true, Err(_) => false])
+              and case(cmd:sprite.create(document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(4096, 4096), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture()), replica(pxl.create_fixture()), state(pxl.create_fixture())), [Ok(_) => true, Err(_) => false])
+              and cmd:sprite.create(document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(65536, 1), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture()), replica(pxl.create_fixture()), state(pxl.create_fixture())) == Err("sprite.invalid_size")
+              and cmd:sprite.create(document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(4097, 4096), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture()), replica(pxl.create_fixture()), state(pxl.create_fixture())) == Err("sprite.invalid_size")
+              and cmd:sprite.create(document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(0, 1), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture()), replica(pxl.create_fixture()), state(pxl.create_fixture())) == Err("sprite.invalid_size")
+              and cmd:sprite.create(document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(1, 0), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture()), replica(pxl.create_fixture()), state(pxl.create_fixture())) == Err("sprite.invalid_size")).
 evidence := concrete.
 ```
 
-#### AC-ASE-498.2 — The largest sprite takes a full canvas cel
+#### AC-PXL-498.2 — The largest sprite takes a full canvas cel
 
 - **Criterion:** A sprite of 4096 x 4096 is created with a background (`cmd:sprite.create`), a full canvas size transparent cel is created by `cmd:cel.create` on a second layer
   (no part C command fills a cel, so the pixels are not written), and `qry:sprite.validate` reports no issue. Zero tolerance.
@@ -701,13 +701,13 @@ evidence := concrete.
 - **Class:** exact
 
 ```formal
-statement := holds(case(cmd:sprite.create(document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(4096, 4096), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture()), replica(ase.create_fixture()), state(ase.create_fixture())), [Ok(_) => true, Err(_) => false]))
-    & holds(case(cmd:cel.create(document(ase.create_fixture()), sprite(sprite.created_receipt(state(ase.create_fixture()), replica(ase.create_fixture()), background(ase.create_fixture()))), layer.new_id(sprite.created_state(state(ase.create_fixture()), replica(ase.create_fixture()), document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(4096, 4096), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture())), replica(ase.create_fixture())), option.get(frame(sprite.created_receipt(state(ase.create_fixture()), replica(ase.create_fixture()), background(ase.create_fixture())))), Position(0, 0), Empty((4096, 4096)), replica(ase.create_fixture()), layer.created_state(sprite.created_state(state(ase.create_fixture()), replica(ase.create_fixture()), document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(4096, 4096), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture())), replica(ase.create_fixture()), document(ase.create_fixture()), sprite(sprite.created_receipt(state(ase.create_fixture()), replica(ase.create_fixture()), background(ase.create_fixture()))), Image(), LayerName("Layer 2"), Root(None()), LayerFlags(true, false, false, false, false, false, false, false, false), 255, Normal())), [Ok(_) => true, Err(_) => false]))
-    & holds(qry:sprite.validate(sprite(sprite.created_receipt(state(ase.create_fixture()), replica(ase.create_fixture()), background(ase.create_fixture()))), cel.created_state(layer.created_state(sprite.created_state(state(ase.create_fixture()), replica(ase.create_fixture()), document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(4096, 4096), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture())), replica(ase.create_fixture()), document(ase.create_fixture()), sprite(sprite.created_receipt(state(ase.create_fixture()), replica(ase.create_fixture()), background(ase.create_fixture()))), Image(), LayerName("Layer 2"), Root(None()), LayerFlags(true, false, false, false, false, false, false, false, false), 255, Normal()), replica(ase.create_fixture()), document(ase.create_fixture()), sprite(sprite.created_receipt(state(ase.create_fixture()), replica(ase.create_fixture()), background(ase.create_fixture()))), layer.new_id(sprite.created_state(state(ase.create_fixture()), replica(ase.create_fixture()), document(ase.create_fixture()), name(ase.create_fixture()), SpriteSize(4096, 4096), colour_mode(ase.create_fixture()), pixel_ratio(ase.create_fixture()), background(ase.create_fixture())), replica(ase.create_fixture())), option.get(frame(sprite.created_receipt(state(ase.create_fixture()), replica(ase.create_fixture()), background(ase.create_fixture())))), Position(0, 0), Empty((4096, 4096)))) == Ok([])).
+statement := holds(case(cmd:sprite.create(document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(4096, 4096), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture()), replica(pxl.create_fixture()), state(pxl.create_fixture())), [Ok(_) => true, Err(_) => false]))
+    & holds(case(cmd:cel.create(document(pxl.create_fixture()), sprite(sprite.created_receipt(state(pxl.create_fixture()), replica(pxl.create_fixture()), background(pxl.create_fixture()))), layer.new_id(sprite.created_state(state(pxl.create_fixture()), replica(pxl.create_fixture()), document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(4096, 4096), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture())), replica(pxl.create_fixture())), option.get(frame(sprite.created_receipt(state(pxl.create_fixture()), replica(pxl.create_fixture()), background(pxl.create_fixture())))), Position(0, 0), Empty((4096, 4096)), replica(pxl.create_fixture()), layer.created_state(sprite.created_state(state(pxl.create_fixture()), replica(pxl.create_fixture()), document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(4096, 4096), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture())), replica(pxl.create_fixture()), document(pxl.create_fixture()), sprite(sprite.created_receipt(state(pxl.create_fixture()), replica(pxl.create_fixture()), background(pxl.create_fixture()))), Image(), LayerName("Layer 2"), Root(None()), LayerFlags(true, false, false, false, false, false, false, false, false), 255, Normal())), [Ok(_) => true, Err(_) => false]))
+    & holds(qry:sprite.validate(sprite(sprite.created_receipt(state(pxl.create_fixture()), replica(pxl.create_fixture()), background(pxl.create_fixture()))), cel.created_state(layer.created_state(sprite.created_state(state(pxl.create_fixture()), replica(pxl.create_fixture()), document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(4096, 4096), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture())), replica(pxl.create_fixture()), document(pxl.create_fixture()), sprite(sprite.created_receipt(state(pxl.create_fixture()), replica(pxl.create_fixture()), background(pxl.create_fixture()))), Image(), LayerName("Layer 2"), Root(None()), LayerFlags(true, false, false, false, false, false, false, false, false), 255, Normal()), replica(pxl.create_fixture()), document(pxl.create_fixture()), sprite(sprite.created_receipt(state(pxl.create_fixture()), replica(pxl.create_fixture()), background(pxl.create_fixture()))), layer.new_id(sprite.created_state(state(pxl.create_fixture()), replica(pxl.create_fixture()), document(pxl.create_fixture()), name(pxl.create_fixture()), SpriteSize(4096, 4096), colour_mode(pxl.create_fixture()), pixel_ratio(pxl.create_fixture()), background(pxl.create_fixture())), replica(pxl.create_fixture())), option.get(frame(sprite.created_receipt(state(pxl.create_fixture()), replica(pxl.create_fixture()), background(pxl.create_fixture())))), Position(0, 0), Empty((4096, 4096)))) == Ok([])).
 evidence := [concrete, concrete, concrete].
 ```
 
-### REQ-ASE-499 — Authored pixel budget
+### REQ-PXL-499 — Authored pixel budget
 
 - **Statement:** The authored pixel total of a sprite is the sum of the pixel areas of its image cels plus the tile areas of its tilesets (a tile area is
   `tile_width x tile_height` for each tile, tile 0 included). It is at most 67,108,864 pixels (256 MiB at 4 bytes per pixel, the browser job budget of
@@ -746,7 +746,7 @@ def sprite.authored_pixels :: app_state -> id(document) -> id(sprite) -> int.
 sprite.authored_pixels(S, D, Sp) := sprite.image_pixels(S, D, Sp) + sprite.tileset_pixels(S, D, Sp).
 ```
 
-#### AC-ASE-499.1 — Budget refusal at the boundary
+#### AC-PXL-499.1 — Budget refusal at the boundary
 
 - **Criterion:** For 300 random sequences of pixel-adding commands (`cel.create`, `cel.unlink`, `cel.move` with `Copy`, `frame.create`, `frame.duplicate`,
   `layer.duplicate`, `sprite.duplicate`, `tileset.create`, `tileset.write_tile`, `layer.convert_to_tilemap`, `layer.convert_background`) near the budget, every command
@@ -756,7 +756,7 @@ sprite.authored_pixels(S, D, Sp) := sprite.image_pixels(S, D, Sp) + sprite.tiles
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_pixel_sequence_case,
+statement := all(S, pxl_pixel_sequence_case,
         all(J, u32,
             holds(J < array.len(commands(S)))
             => ((holds(sprite.pixels_if_applied(cmd.state_before(state(S), commands(S), J), document(S), sprite(S), array.at(commands(S), J)) > limit.authored_pixels_max)
@@ -770,20 +770,20 @@ evidence := sampled(gen.PixelAddingSequence, 300).
 
 ## 5. Tests
 
-### TEST-ASE-496 — Canvas resize offsets
-- **Verifies:** AC-ASE-496.1, AC-ASE-496.2, AC-ASE-496.3, AC-ASE-496.4, AC-ASE-496.5, AC-ASE-496.6, AC-ASE-496.7
+### TEST-PXL-496 — Canvas resize offsets
+- **Verifies:** AC-PXL-496.1, AC-PXL-496.2, AC-PXL-496.3, AC-PXL-496.4, AC-PXL-496.5, AC-PXL-496.6, AC-PXL-496.7
 - **Method:** 500 random resizes with position and pixel comparisons; 500 resizes of sprites with grid, guides and slices; 300 refusals on tileset sprites; 500 anchor-versus-insets comparisons; 300 resizes with a partly outside selection; 300 sprites with a derived layer, bound and unbound (refusal, state compared before and after) and 150 sprites without one (success); 500 random placements compared with the requested size.
 
-### TEST-ASE-499 — Authored pixel budget
-- **Verifies:** AC-ASE-499.1
+### TEST-PXL-499 — Authored pixel budget
+- **Verifies:** AC-PXL-499.1
 - **Method:** 300 random pixel-adding command sequences near the budget with the total computed after each command.
 
-### TEST-ASE-497 — Create and duplicate validity
-- **Verifies:** AC-ASE-497.1, AC-ASE-497.2
+### TEST-PXL-497 — Create and duplicate validity
+- **Verifies:** AC-PXL-497.1, AC-PXL-497.2
 - **Method:** 300 random creates and duplicates, `qry:sprite.validate` empty, id disjointness.
 
-### TEST-ASE-498 — Size bounds
-- **Verifies:** AC-ASE-498.1, AC-ASE-498.2
+### TEST-PXL-498 — Size bounds
+- **Verifies:** AC-PXL-498.1, AC-PXL-498.2
 - **Method:** Table test of the listed sizes; one 4096 x 4096 sprite with a full canvas transparent cel.
 
 ## 6. Errors used here

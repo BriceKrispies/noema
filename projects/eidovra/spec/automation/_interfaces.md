@@ -25,7 +25,7 @@ Owner: AUTO. Index: [index.md](index.md). What AUTO needs from other areas, what
 | DATA | `type:ContentHash`, `type:ReplicaId`, `MAX_OBJECT_BYTES`, id text forms | Identity and limits |
 | REN | `type:RenderRequest`, `type:RenderBinding`, `type:ViewSpec`, CPU canonical renderer (`eidovra-render-core`), `RenderOutput`, PNG encoder rules, integer zoom (ADR-0414) | `render` subcommand, golden corpus |
 | EXP | `cmd:export.compile`, `cmd:export.write`, `type:ExportProfile`, `type:ExportManifest`, option semantics of cli.md §5, supported save-as formats, filename placeholders | `export` subcommand and pixel editor-equivalent flags |
-| ASE | Part D: file options and sprite sheet semantics; default sheet type and default frame arrangement (ADR-0807 records the provisional default `horizontal`) | Provisional rows of cli.md §5 |
+| PXL | Part D: file options and sprite sheet semantics; default sheet type and default frame arrangement (ADR-0807 records the provisional default `horizontal`) | Provisional rows of cli.md §5 |
 | RAS | Palette import and colour mode names (`rgba`, `gray`, `indexed`), ADR-0355 formats | `--palette`, `--color-mode` |
 | ART | Golden corpus scenes (reference scenes) | REQ-AUTO-009 corpus |
 | PHY | `cmd:sim.init`, `cmd:sim.step`, `SimReceipt::Stepped`, `SimReceipt::JobStarted`, `err:sim.not_initialised`, `err:sim.limit_exceeded`, recording semantics | `sim run` (the composition of init and step, cli.md §4.5) and the SDK `simulate` method |
@@ -53,7 +53,7 @@ Owner: AUTO. Index: [index.md](index.md). What AUTO needs from other areas, what
 | CI-AUTO-03 | ADR-1237, ADR-1244 (pixel editor scripting parity) | pixel editor CLI options are matched by flags here, including `--script`, `--script-param` and `--shell` through the `script` subcommand. | Accepted as ADR-1244 states; the rows are in cli.md §5. |
 | CI-AUTO-04 | SEC security/capabilities.md §1, §3 | The actors `cli` and `sdk` need a trust level and grant set. The CLI's authority is the user's, and no table of SEC gives a grant set for a Human actor that is not the host. | Both actors take ActorTrust Human with the Human base rights minus every `host.*` capability, and hold no profile (cli.md §2; ADR-0816). The CLI run needs the `ccr_` credential (host-hardening.md K3). A remote SDK client is an agent session (ADR-0817). **Resolved by rulings R7.4:** the `cli` and `sdk` actors take Human trust with no host capability. ADR-0811's profile consequence is withdrawn (ADR-0816 point 2). |
 | CI-AUTO-05 | PER store lock and history | REQ-AUTO-013 reads the highest CommandId of actor `cli` (and `sdk`) from the history under the write lock. The history must therefore keep the actor and CommandId of every applied envelope. | PER to confirm that CommandRecord keeps the envelope's actor and id, and that the lock is held from the read to the commit. Decision requested. |
-| CI-AUTO-06 | ASE part D | The default sheet frame arrangement is provisional (ADR-0807). | The CLI default is `horizontal` until ASE part D decides; the change is then one row of cli.md §5 and one ADR. |
+| CI-AUTO-06 | PXL part D | The default sheet frame arrangement is provisional (ADR-0807). | The CLI default is `horizontal` until PXL part D decides; the change is then one row of cli.md §5 and one ADR. |
 
 ## Additions of the scene slice
 

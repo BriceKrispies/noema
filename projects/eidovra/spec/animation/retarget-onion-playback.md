@@ -185,7 +185,7 @@ evidence := sampled(gen.DocumentTargetClip, 500).
 
 ## 2. Skeletal onion skinning (data)
 
-Frame-based onion skinning uses the ASE `OnionSettings` of the sprite (ASE, timeline/onion-skin). ANI provides the data
+Frame-based onion skinning uses the PXL `OnionSettings` of the sprite (PXL, timeline/onion-skin). ANI provides the data
 for **skeletal** onion skinning: the evaluated poses at neighbouring times, so that the UI can draw ghosts of an animated
 asset. ANI draws nothing.
 

@@ -1,6 +1,6 @@
-# Sprite sheets: export, data and import (ASE part D)
+# Sprite sheets: export, data and import (PXL part D)
 
-Owner: ASE (part D), namespace `sheet`. Identifiers: REQ-ASE-650..674, TEST-ASE-650..674 (`sheets/requirements.md`). Decisions: ADR-0495 (layout rules of the non-packed arrangements; its `Packed` rules are superseded by ADR-0760), ADR-0496 (JSON data import rules and the editor's filename and layout options). The metadata key set is ADR-0757 (EXP). Shared types: `formats/types.md` (`FrameSelection`, `LayerSelection`, `TrimMode`, `SplitMode`, `AseFormatWarning`, `RasterRect` of RAS).
+Owner: PXL (part D), namespace `sheet`. Identifiers: REQ-PXL-650..674, TEST-PXL-650..674 (`sheets/requirements.md`). Decisions: ADR-0495 (layout rules of the non-packed arrangements; its `Packed` rules are superseded by ADR-0760), ADR-0496 (JSON data import rules and the editor's filename and layout options). The metadata key set is ADR-0757 (EXP). Shared types: `formats/types.md` (`FrameSelection`, `LayerSelection`, `TrimMode`, `SplitMode`, `PxlFormatWarning`, `RasterRect` of RAS).
 
 Official basis: the Sprite Sheet page (S-SHEET, https://www.pixel-editor.org/docs/sprite-sheet/) states that the export is File > Export Sprite Sheet, with all visible layers or one chosen layer, and frames selected by tags. Its import section mentions padding and sheet type. The CLI page (S-CLI, https://www.pixel-editor.org/docs/cli/) lists the options, the output formats `json-hash` (default) and `json-array`, the sheet types `horizontal`, `vertical`, `rows`, `columns` and `packed`, and the padding, trim, split and filename options. The dialog's detailed defaults are not on the page; every default in this file is an Eidovra decision and is listed in §2.4.
 
@@ -8,21 +8,21 @@ Official basis: the Sprite Sheet page (S-SHEET, https://www.pixel-editor.org/doc
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.sheet_padding_max` | `1024` | pixels | `REQ-ASE-659` |
-| `limit.sheet_padding_packed_max` | `64` | pixels | `REQ-ASE-653` |
-| `limit.sheet_side_max` | `16384` | pixels | `REQ-ASE-654` |
-| `limit.sheet_area_max` | `268435456` | pixels | `REQ-ASE-674` |
-| `limit.sheet_cells_max` | `65536` | cells | `REQ-ASE-674` |
-| `limit.sheet_split_max` | `1024` | sheets | `REQ-ASE-662` |
-| `limit.import_json_bytes_max` | `16777216` | bytes | `REQ-ASE-664` |
-| `limit.import_json_depth_max` | `64` | levels | `REQ-ASE-664` |
+| `limit.sheet_padding_max` | `1024` | pixels | `REQ-PXL-659` |
+| `limit.sheet_padding_packed_max` | `64` | pixels | `REQ-PXL-653` |
+| `limit.sheet_side_max` | `16384` | pixels | `REQ-PXL-654` |
+| `limit.sheet_area_max` | `268435456` | pixels | `REQ-PXL-674` |
+| `limit.sheet_cells_max` | `65536` | cells | `REQ-PXL-674` |
+| `limit.sheet_split_max` | `1024` | sheets | `REQ-PXL-662` |
+| `limit.import_json_bytes_max` | `16777216` | bytes | `REQ-PXL-664` |
+| `limit.import_json_depth_max` | `64` | levels | `REQ-PXL-664` |
 
 ## 1. Scope
 
 - Export: a PNG sheet plus a JSON data file, from a sprite, through `cmd:sheet.export`.
 - Planning: the layout of every cell without rendering, through `qry:sheet.plan`.
 - Import: a PNG sheet and its data (or a grid description) into a new document, through `cmd:sheet.import`.
-- Out of scope: the CLI syntax (`parity/part-d.md` §3), the sprite model (part C), and the file write
+- Out of scope: the CLI syntax (`classic/part-d.md` §3), the sprite model (part C), and the file write
   (PER and PLAT effects).
 
 ## 2. Options and layout
@@ -31,7 +31,7 @@ Official basis: the Sprite Sheet page (S-SHEET, https://www.pixel-editor.org/doc
 
 #### type:SheetLayout
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum SheetLayout {
@@ -46,7 +46,7 @@ pub enum JsonFormat { Hash, Array }
 
 #### type:SpriteSheetOptions
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SpriteSheetOptions {
@@ -73,7 +73,7 @@ pub struct SpriteSheetOptions {
 
 #### type:SheetCell
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SheetCell {
@@ -87,7 +87,7 @@ pub struct SheetCell {
 
 #### type:SheetPlan
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SheetPlan {
@@ -104,7 +104,7 @@ area in the layout. The JSON `frames` array lists every cell (§4.2), so duplica
 
 #### type:SheetOutput
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SheetOutput {
@@ -188,7 +188,7 @@ the nearest content corner (ADR-0495). The ring is part of `cell_w` and `cell_h`
 ### 2.6 Trim and trim by grid
 
 - `PerFrame`: each frame's rectangle is the bounding box of its visible pixels: alpha above 0 for RGBA
-  and Grayscale, index not equal to the sprite's transparent index `t` for Indexed (REQ-ASE-655). A
+  and Grayscale, index not equal to the sprite's transparent index `t` for Indexed (REQ-PXL-655). A
   frame with no visible pixel has the rectangle `(0, 0, 1, 1)`.
 - `WholeSprite`: every frame uses the union of the per-frame boxes. A frame whose content is smaller
   than the union is padded with transparent pixels inside its cell.
@@ -237,7 +237,7 @@ With `power_of_two` true, the width `W` and the height `H` of the sheet that §2
 
 ### type:SheetCommand — Payload enum of the `sheet` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `cmd:sheet.*` command of the specification, named by the camel-cased suffix of the command and in the order of the specification; the fields of a variant are the `Payload` of the command (`traceability/mechanical-forms.md` section 3.2).
 
@@ -250,8 +250,8 @@ pub enum SheetCommand {
 
 ### cmd:sheet.export — Export a sprite sheet as PNG and JSON
 
-- **Satisfies:** REQ-ASE-667, REQ-ASE-668, REQ-ASE-669, REQ-ASE-670, REQ-ASE-671, REQ-ASE-672
-- **Gating:** REQ-ASE-667, REQ-ASE-668, REQ-ASE-669, REQ-ASE-670, REQ-ASE-671, REQ-ASE-672
+- **Satisfies:** REQ-PXL-667, REQ-PXL-668, REQ-PXL-669, REQ-PXL-670, REQ-PXL-671, REQ-PXL-672
+- **Gating:** REQ-PXL-667, REQ-PXL-668, REQ-PXL-669, REQ-PXL-670, REQ-PXL-671, REQ-PXL-672
 - **Effects:** eff:WriteFiles
 - **Limits:** limit.sheet_padding_max, limit.sheet_padding_packed_max, limit.sheet_side_max, limit.sheet_area_max, limit.sheet_cells_max, limit.sheet_split_max
 - **Payload:** `SheetExportRequest` (below). `base_name` is the
@@ -261,33 +261,33 @@ pub enum SheetCommand {
 - **Result:** the `SheetOutput` values of `SheetExportResult` name the written files and the content hashes returned by `cmd:export.write`.
 - **Errors:** err:sprite.not_found, err:sheet.no_frames, err:sheet.no_tilesets, err:sheet.tileset_option_unsupported, err:sheet.constraint_too_small, err:sheet.cell_exceeds_width, err:sheet.padding_out_of_range, err:sheet.too_large, err:sheet.grid_out_of_range, err:sheet.crop_outside_canvas, err:sheet.grid_missing, err:sprite.export_grid_missing, err:sheet.too_many_splits, err:sheet.filename_conflict. Every `err:sheet.*` code of section 5 that a sprite export can produce, and `err:sprite.not_found`, the code the other sprite commands use for an unknown sprite; `err:sprite.export_grid_missing` is the grid split code of section 2.8.
 - **Undo:** none. The sprite is not changed. Last-used options are stored in session state (ARCH), not in the document.
-- **Surfaces:** `ui:menu.file.export_sheet`, MCP tool `sheet.export`, CLI `--sheet`, `--data` and the related options (`parity/part-d.md` §3).
+- **Surfaces:** `ui:menu.file.export_sheet`, MCP tool `sheet.export`, CLI `--sheet`, `--data` and the related options (`classic/part-d.md` §3).
 
 **Decision table.**
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-ASE-667` |
-| 2 | `Source == Frames() and sheet.no_frames(State, Sprite, Options)` | `err:sheet.no_frames` | `REQ-ASE-661` |
-| 3 | `Source == Tilesets() and \+ sheet.has_visible_tileset(State, Sprite)` | `err:sheet.no_tilesets` | `REQ-ASE-667` |
-| 4 | `Source == Tilesets() and sheet.tileset_option_set(Options)` | `err:sheet.tileset_option_unsupported` | `REQ-ASE-667` |
-| 5 | `sheet.constraint_too_small(Options, Sprite)` | `err:sheet.constraint_too_small` | `REQ-ASE-654` |
-| 6 | `sheet.cell_wider_than_bound(Options, Sprite)` | `err:sheet.cell_exceeds_width` | `REQ-ASE-653` |
-| 7 | `sheet.padding_out_of_range(Options, limit.sheet_padding_max, limit.sheet_padding_packed_max)` | `err:sheet.padding_out_of_range` | `REQ-ASE-659`, `REQ-ASE-653` |
-| 8 | `sheet.too_large(Options, Sprite, limit.sheet_side_max, limit.sheet_area_max, limit.sheet_cells_max)` | `err:sheet.too_large` | `REQ-ASE-654`, `REQ-ASE-674` |
-| 9 | `sheet.grid_count_out_of_range(Options, Sprite)` | `err:sheet.grid_out_of_range` | `REQ-ASE-654` |
-| 10 | `sheet.crop_outside_canvas(Options, Sprite)` | `err:sheet.crop_outside_canvas` | `REQ-ASE-674` |
-| 11 | `sheet.trim_grid_missing(Options, State, Sprite)` | `err:sheet.grid_missing` | `REQ-ASE-660` |
-| 12 | `sheet.split_grid_missing(Options, State, Sprite)` | `err:sprite.export_grid_missing` | `REQ-ASE-662` |
-| 13 | `sheet.split_count(State, Sprite, Options) > limit.sheet_split_max` | `err:sheet.too_many_splits` | `REQ-ASE-662` |
-| 14 | `sheet.names_conflict(State, Sprite, Options, BaseName)` | `err:sheet.filename_conflict` | `REQ-ASE-672` |
-| 15 | `true` | `ok(State, sheet.export_result(State, Sprite, Options, BaseName, Source), [WriteFiles(sheet.write_request(State, Sprite, Options, BaseName, Source))])` | `REQ-ASE-667`, `REQ-ASE-668` |
+| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-PXL-667` |
+| 2 | `Source == Frames() and sheet.no_frames(State, Sprite, Options)` | `err:sheet.no_frames` | `REQ-PXL-661` |
+| 3 | `Source == Tilesets() and \+ sheet.has_visible_tileset(State, Sprite)` | `err:sheet.no_tilesets` | `REQ-PXL-667` |
+| 4 | `Source == Tilesets() and sheet.tileset_option_set(Options)` | `err:sheet.tileset_option_unsupported` | `REQ-PXL-667` |
+| 5 | `sheet.constraint_too_small(Options, Sprite)` | `err:sheet.constraint_too_small` | `REQ-PXL-654` |
+| 6 | `sheet.cell_wider_than_bound(Options, Sprite)` | `err:sheet.cell_exceeds_width` | `REQ-PXL-653` |
+| 7 | `sheet.padding_out_of_range(Options, limit.sheet_padding_max, limit.sheet_padding_packed_max)` | `err:sheet.padding_out_of_range` | `REQ-PXL-659`, `REQ-PXL-653` |
+| 8 | `sheet.too_large(Options, Sprite, limit.sheet_side_max, limit.sheet_area_max, limit.sheet_cells_max)` | `err:sheet.too_large` | `REQ-PXL-654`, `REQ-PXL-674` |
+| 9 | `sheet.grid_count_out_of_range(Options, Sprite)` | `err:sheet.grid_out_of_range` | `REQ-PXL-654` |
+| 10 | `sheet.crop_outside_canvas(Options, Sprite)` | `err:sheet.crop_outside_canvas` | `REQ-PXL-674` |
+| 11 | `sheet.trim_grid_missing(Options, State, Sprite)` | `err:sheet.grid_missing` | `REQ-PXL-660` |
+| 12 | `sheet.split_grid_missing(Options, State, Sprite)` | `err:sprite.export_grid_missing` | `REQ-PXL-662` |
+| 13 | `sheet.split_count(State, Sprite, Options) > limit.sheet_split_max` | `err:sheet.too_many_splits` | `REQ-PXL-662` |
+| 14 | `sheet.names_conflict(State, Sprite, Options, BaseName)` | `err:sheet.filename_conflict` | `REQ-PXL-672` |
+| 15 | `true` | `ok(State, sheet.export_result(State, Sprite, Options, BaseName, Source), [WriteFiles(sheet.write_request(State, Sprite, Options, BaseName, Source))])` | `REQ-PXL-667`, `REQ-PXL-668` |
 
-The rows follow the `Errors` line; the document is not an argument of this command, so no document row appears. `Source` is the `SheetSource` of the request, and the tileset rows apply only to a tileset export (section 3.4). `sheet.export_result` is the `SheetExportResult` of the Result line and `sheet.write_request` the `FileWriteRequest` of the write (`cmd:export.write`, eff:WriteFiles); the state is unchanged (`REQ-ASE-668`, `INV-ASE-602`). The layout predicates of rows 5 to 10 are the constraint and error rules of sections 2.3 to 2.6 and section 5; `sheet.split_count` is the number of units of section 2.8.
+The rows follow the `Errors` line; the document is not an argument of this command, so no document row appears. `Source` is the `SheetSource` of the request, and the tileset rows apply only to a tileset export (section 3.4). `sheet.export_result` is the `SheetExportResult` of the Result line and `sheet.write_request` the `FileWriteRequest` of the write (`cmd:export.write`, eff:WriteFiles); the state is unchanged (`REQ-PXL-668`, `INV-PXL-602`). The layout predicates of rows 5 to 10 are the constraint and error rules of sections 2.3 to 2.6 and section 5; `sheet.split_count` is the number of units of section 2.8.
 
 #### type:SheetExportRequest
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SheetExportRequest {
@@ -301,7 +301,7 @@ pub enum SheetSource { Frames, Tilesets }
 
 ### type:SheetQuery — Payload enum of the `sheet` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `qry:sheet.*` query of the specification, named by the camel-cased suffix of the query and in the order of the specification; the fields of a variant are the `Parameters` of the query (`traceability/mechanical-forms.md` section 3.2).
 
@@ -313,8 +313,8 @@ pub enum SheetQuery {
 
 ### qry:sheet.plan — Plan the layout of a sprite sheet
 
-- **Satisfies:** REQ-ASE-650, REQ-ASE-651, REQ-ASE-652, REQ-ASE-653, REQ-ASE-656, REQ-ASE-662
-- **Gating:** REQ-ASE-650, REQ-ASE-651, REQ-ASE-652, REQ-ASE-653, REQ-ASE-654, REQ-ASE-656, REQ-ASE-659, REQ-ASE-661, REQ-ASE-662, REQ-ASE-667, REQ-ASE-674
+- **Satisfies:** REQ-PXL-650, REQ-PXL-651, REQ-PXL-652, REQ-PXL-653, REQ-PXL-656, REQ-PXL-662
+- **Gating:** REQ-PXL-650, REQ-PXL-651, REQ-PXL-652, REQ-PXL-653, REQ-PXL-654, REQ-PXL-656, REQ-PXL-659, REQ-PXL-661, REQ-PXL-662, REQ-PXL-667, REQ-PXL-674
 - **Limits:** limit.sheet_padding_max, limit.sheet_padding_packed_max, limit.sheet_side_max, limit.sheet_area_max, limit.sheet_cells_max, limit.sheet_split_max
 - **Parameters:** `{ sprite: Id<Sprite>, options: SpriteSheetOptions, base_name: SmolStr }`. `base_name` is the file stem pattern of `cmd:sheet.export`; the plan reads it only to refuse a filename conflict (OQ-6707-1).
 - **Result:** `Vec<SheetPlan>`: one plan for the whole sprite, or one per split unit.
@@ -325,25 +325,25 @@ pub enum SheetQuery {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-ASE-650` |
-| 2 | `\+ sheet.has_frames(State, Sprite, Options)` | `err:sheet.no_frames` | `REQ-ASE-661` |
-| 3 | `sheet.constraint_too_small(Options, Sprite)` | `err:sheet.constraint_too_small` | `REQ-ASE-654` |
-| 4 | `sheet.cell_wider_than_bound(Options, Sprite)` | `err:sheet.cell_exceeds_width` | `REQ-ASE-653` |
-| 5 | `sheet.padding_out_of_range(Options, limit.sheet_padding_max, limit.sheet_padding_packed_max)` | `err:sheet.padding_out_of_range` | `REQ-ASE-659`, `REQ-ASE-653` |
-| 6 | `sheet.too_large(Options, Sprite, limit.sheet_side_max, limit.sheet_area_max, limit.sheet_cells_max)` | `err:sheet.too_large` | `REQ-ASE-654`, `REQ-ASE-674` |
-| 7 | `sheet.grid_count_out_of_range(Options, Sprite)` | `err:sheet.grid_out_of_range` | `REQ-ASE-654` |
-| 8 | `sheet.crop_outside_canvas(Options, Sprite)` | `err:sheet.crop_outside_canvas` | `REQ-ASE-674` |
-| 9 | `sheet.trim_grid_missing(Options, State, Sprite)` | `err:sheet.grid_missing` | `REQ-ASE-660` |
-| 10 | `sheet.split_grid_missing(Options, State, Sprite)` | `err:sprite.export_grid_missing` | `REQ-ASE-662` |
-| 11 | `sheet.split_count(State, Sprite, Options) > limit.sheet_split_max` | `err:sheet.too_many_splits` | `REQ-ASE-662` |
-| 12 | `sheet.names_conflict(State, Sprite, Options, BaseName)` | `err:sheet.filename_conflict` | `REQ-ASE-672`, `OQ-6707-1` |
-| 13 | `true` | `ok(sheet.plans(State, Sprite, Options))` | `REQ-ASE-650`, `REQ-ASE-651`, `REQ-ASE-652`, `REQ-ASE-653`, `REQ-ASE-656`, `REQ-ASE-662` |
+| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-PXL-650` |
+| 2 | `\+ sheet.has_frames(State, Sprite, Options)` | `err:sheet.no_frames` | `REQ-PXL-661` |
+| 3 | `sheet.constraint_too_small(Options, Sprite)` | `err:sheet.constraint_too_small` | `REQ-PXL-654` |
+| 4 | `sheet.cell_wider_than_bound(Options, Sprite)` | `err:sheet.cell_exceeds_width` | `REQ-PXL-653` |
+| 5 | `sheet.padding_out_of_range(Options, limit.sheet_padding_max, limit.sheet_padding_packed_max)` | `err:sheet.padding_out_of_range` | `REQ-PXL-659`, `REQ-PXL-653` |
+| 6 | `sheet.too_large(Options, Sprite, limit.sheet_side_max, limit.sheet_area_max, limit.sheet_cells_max)` | `err:sheet.too_large` | `REQ-PXL-654`, `REQ-PXL-674` |
+| 7 | `sheet.grid_count_out_of_range(Options, Sprite)` | `err:sheet.grid_out_of_range` | `REQ-PXL-654` |
+| 8 | `sheet.crop_outside_canvas(Options, Sprite)` | `err:sheet.crop_outside_canvas` | `REQ-PXL-674` |
+| 9 | `sheet.trim_grid_missing(Options, State, Sprite)` | `err:sheet.grid_missing` | `REQ-PXL-660` |
+| 10 | `sheet.split_grid_missing(Options, State, Sprite)` | `err:sprite.export_grid_missing` | `REQ-PXL-662` |
+| 11 | `sheet.split_count(State, Sprite, Options) > limit.sheet_split_max` | `err:sheet.too_many_splits` | `REQ-PXL-662` |
+| 12 | `sheet.names_conflict(State, Sprite, Options, BaseName)` | `err:sheet.filename_conflict` | `REQ-PXL-672`, `OQ-6707-1` |
+| 13 | `true` | `ok(sheet.plans(State, Sprite, Options))` | `REQ-PXL-650`, `REQ-PXL-651`, `REQ-PXL-652`, `REQ-PXL-653`, `REQ-PXL-656`, `REQ-PXL-662` |
 
 The rows are those of `cmd:sheet.export` in the same order: a plan builds the same `AtlasLayout`, so the coordinates it reports equal the exported ones. `sheet.plans` is the `Vec<SheetPlan>` of the Result line, one plan per split unit.
 
 ### 3.4 Tileset export (`--export-tileset`)
 
-`cmd:sheet.export` with `source: Tilesets` exports the tilesets that the visible tilemap layers of the sprite use, as PNG images only (REQ-ASE-667, AC-ASE-667.4).
+`cmd:sheet.export` with `source: Tilesets` exports the tilesets that the visible tilemap layers of the sprite use, as PNG images only (REQ-PXL-667, AC-PXL-667.4).
 
 - **Units.** One sheet per tileset, for each tileset used by at least one visible tilemap layer, in the order of first use when the layer tree is walked bottom to top and depth first (`structure/layers.md` §3). A tileset used by several layers gives one sheet. A tilemap layer inside a hidden group is not visible. No such tileset is `err:sheet.no_tilesets`.
 - **Cells.** The cells are the tiles `tiles[0]..tiles[n-1]` of the tileset (`tilemaps/tilesets.md` §2) in index order, tile 0 (the empty tile) included. Each cell is `tile_width x tile_height` and holds the tile's pixels as stored, with no compositing and no trimming. `SheetCell.frame` is `base_index + tile index` (`tilemaps/tilesets.md` §2.1), so `base_index` is the number shown for tile 0; `source` and `trimmed_source` are the tile rectangle `(0, 0, tile_width, tile_height)`, and no cell has `duplicate_of`.
@@ -373,8 +373,8 @@ The sheet image mode equals the sprite mode, so an Indexed sprite produces an In
 
 The sprite sheet data file is owned by `export/atlas-sheet.md` §5.1 (ADR-0757): its key set, key order,
 value rules, the `JsonHash` and `JsonArray` layouts and the byte rules (UTF-8, `\n`, integers) are EXP's and
-are not restated here. ADR-0757 owns the key set; ADR-0496 owns only the ASE import rules of §7.2 and the
-ASE mapping of §4.2. The export of this part builds the data file by that layout. Frame keys follow the
+are not restated here. ADR-0757 owns the key set; ADR-0496 owns only the PXL import rules of §7.2 and the
+PXL mapping of §4.2. The export of this part builds the data file by that layout. Frame keys follow the
 filename pattern of §6 (default `{title}`, which the missing-token rule of `formats/types.md` §2 extends to `{title} {frame}`; `export/atlas-sheet.md` §5.1 rule 1).
 
 ### 4.2 Mapping from the plan to the layout
@@ -386,7 +386,7 @@ filename pattern of §6 (default `{title}`, which the missing-token rule of `for
 | `trimmed` | true when `SheetCell.trimmed_source` differs from `SheetCell.source` |
 | `spriteSourceSize` | `trimmed_source`'s position inside `source`, with its size |
 | `sourceSize` | `source`'s size: the full frame size after crop, not the trimmed size |
-| `duration` | the frame duration in milliseconds from the frame model (`formats/ase-chunks.md` §4.1 rule 11): `1..=65,535`, so a zero is never written |
+| `duration` | the frame duration in milliseconds from the frame model (`formats/pxl-chunks.md` §4.1 rule 11): `1..=65,535`, so a zero is never written |
 | `meta.app`, `meta.version`, `meta.image`, `meta.format`, `meta.size`, `meta.scale` | the values EXP §5.1 states (rule 2): `meta.format` is `RGBA8888` for an RGBA sprite and `I8` for a Grayscale or Indexed sprite; `meta.scale` is `"1"` because sheets have no scale option (`formats/types.md` §2.1) |
 | `meta.frameTags[]` | one entry per tag with a selected cell, in tag order; `from` and `to` are cell indices (§4.2.1); `repeat` written only when the tag's `repeat` is above 0, as a quoted decimal string (`"repeat": "2"`), `export/atlas-sheet.md` §5.1 rule 4 |
 | `meta.slices[]` | one entry per slice; `color` from `Slice.colour`; `keys[]` with `frame` (the cell index of the key's frame, or the frame index when there is no selection) and `bounds` |
@@ -404,7 +404,7 @@ the set of its selected cells, in cell order. A tag with S empty is omitted. Oth
   frames of the tag outside the selection are not in the output and are not counted.
 - For a non-contiguous selection (`FrameSelection::Selected`, `formats/types.md` §3), the range `from..=to` contains
   every cell of S and may also contain unselected cells. The entry is still one range, because the tag model has no
-  other form; this is the only case where the range contains unselected cells, and the AC of REQ-ASE-671 names it. Slices keep the frames of the sprite, mapped to cell indices
+  other form; this is the only case where the range contains unselected cells, and the AC of REQ-PXL-671 names it. Slices keep the frames of the sprite, mapped to cell indices
 when the key's frame is selected, and their keys are omitted otherwise.
 
 ### 4.3 Array form
@@ -506,17 +506,17 @@ One algorithm applies to every token value, to split names and to the composed f
 
 `{path}` and `{fullname}` values are single components, so they never introduce a separator. The
 composed file name is the result of step 1 to 4 applied to each token value and then to the whole
-name, so a token cannot produce a path separator or a device name (REQ-ASE-666).
+name, so a token cannot produce a path separator or a device name (REQ-PXL-666).
 
 ## 7. Import
 
 ### cmd:sheet.import — Create a document from a sheet image and data
 
-- **Satisfies:** REQ-ASE-663, REQ-ASE-664, REQ-ASE-665, REQ-ASE-673
-- **Gating:** REQ-ASE-663, REQ-ASE-664, REQ-ASE-665, REQ-ASE-673, REQ-ASE-674
+- **Satisfies:** REQ-PXL-663, REQ-PXL-664, REQ-PXL-665, REQ-PXL-673
+- **Gating:** REQ-PXL-663, REQ-PXL-664, REQ-PXL-665, REQ-PXL-673, REQ-PXL-674
 - **Effects:** none
 - **Limits:** limit.frame_duration_max, limit.import_json_bytes_max, limit.import_json_depth_max, limit.sheet_side_max, limit.sheet_padding_max
-- **Payload:** `SheetImportRequest` (below). `image` is a PNG blob. `data` is JSON in hash or array form. `grid` is used when `data` is absent; with neither, the command is `err:sheet.import_grid_invalid`. `duration_ms` is the duration of each frame when no data gives one, in `1..=65,535` ms (default 100, decision; a value of 0 or above 65,535 is `err:sheet.import_data_mismatch`). `project` is the owner of the new document (`ase-chunks.md` §8.5).
+- **Payload:** `SheetImportRequest` (below). `image` is a PNG blob. `data` is JSON in hash or array form. `grid` is used when `data` is absent; with neither, the command is `err:sheet.import_grid_invalid`. `duration_ms` is the duration of each frame when no data gives one, in `1..=65,535` ms (default 100, decision; a value of 0 or above 65,535 is `err:sheet.import_data_mismatch`). `project` is the owner of the new document (`pxl-chunks.md` §8.5).
 - **Result:** `SheetImportResult { document: Id<Document>, report: ImportReport }`. The document has one sprite.
 - **Errors:** err:project.not_found, err:document.limit_exceeded, err:sprite.format_png_invalid, err:sheet.import_data_mismatch, err:sheet.import_grid_invalid, err:sheet.import_rect_outside
 - **Undo:** Undoable as one entry: removes the created document.
@@ -526,21 +526,21 @@ name, so a token cannot produce a path separator or a device name (REQ-ASE-666).
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ project.exists(State, Project)` | `err:project.not_found` | `REQ-ASE-673` |
-| 2 | `document.limit_exceeded(State, Project)` | `err:document.limit_exceeded` | `REQ-ASE-673` |
-| 3 | `sheet.png_invalid(Image)` | `err:sprite.format_png_invalid` | `REQ-ASE-663`, `AC-ASE-663.1` |
-| 4 | `DurationMs < 1 or DurationMs > limit.frame_duration_max` | `err:sheet.import_data_mismatch` | `REQ-ASE-664` |
-| 5 | `Data == None() and Grid == None()` | `err:sheet.import_grid_invalid` | `REQ-ASE-663` |
-| 6 | `sheet.data_defect(Data, limit.import_json_bytes_max, limit.import_json_depth_max)` | `err:sheet.import_data_mismatch` | `REQ-ASE-664` |
-| 7 | `sheet.rect_outside_image(Data, Image)` | `err:sheet.import_rect_outside` | `REQ-ASE-665` |
-| 8 | `Data == None() and sheet.grid_invalid(Grid, Image, limit.sheet_side_max, limit.sheet_padding_max)` | `err:sheet.import_grid_invalid` | `REQ-ASE-663`, `AC-ASE-663.2` |
-| 9 | `true` | `ok(sheet.imported_state(State, Project, Image, Data, Grid, DurationMs), sheet.import_result(State, Project, Image, Data, Grid, DurationMs), [])` | `REQ-ASE-673` |
+| 1 | `\+ project.exists(State, Project)` | `err:project.not_found` | `REQ-PXL-673` |
+| 2 | `document.limit_exceeded(State, Project)` | `err:document.limit_exceeded` | `REQ-PXL-673` |
+| 3 | `sheet.png_invalid(Image)` | `err:sprite.format_png_invalid` | `REQ-PXL-663`, `AC-PXL-663.1` |
+| 4 | `DurationMs < 1 or DurationMs > limit.frame_duration_max` | `err:sheet.import_data_mismatch` | `REQ-PXL-664` |
+| 5 | `Data == None() and Grid == None()` | `err:sheet.import_grid_invalid` | `REQ-PXL-663` |
+| 6 | `sheet.data_defect(Data, limit.import_json_bytes_max, limit.import_json_depth_max)` | `err:sheet.import_data_mismatch` | `REQ-PXL-664` |
+| 7 | `sheet.rect_outside_image(Data, Image)` | `err:sheet.import_rect_outside` | `REQ-PXL-665` |
+| 8 | `Data == None() and sheet.grid_invalid(Grid, Image, limit.sheet_side_max, limit.sheet_padding_max)` | `err:sheet.import_grid_invalid` | `REQ-PXL-663`, `AC-PXL-663.2` |
+| 9 | `true` | `ok(sheet.imported_state(State, Project, Image, Data, Grid, DurationMs), sheet.import_result(State, Project, Image, Data, Grid, DurationMs), [])` | `REQ-PXL-673` |
 
 `Image` is the PNG blob, `Data` the JSON blob (`None()` when absent), `Grid` the `GridImport` and `DurationMs` the `duration_ms` of the payload. Row 2 is the document limit of the project (`MAX_DOCUMENTS_PER_PROJECT`, owned by the document model). Row 6 holds every JSON defect of section 7.2, including the duration above `limit.frame_duration_max` in a data entry; the duration of row 4 is the payload's own. Rows 5 and 8 both return `err:sheet.import_grid_invalid`: the first is the case with neither data nor grid (section 7), the second is a grid whose cell, margin or spacing is invalid for the image (section 7.3). The command creates a document, which is not an undoable change of the sprite, so it emits no effect (`Undo: none`).
 
 #### type:SheetImportRequest
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SheetImportRequest {
@@ -554,7 +554,7 @@ pub struct SheetImportRequest {
 
 #### type:GridImport
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct GridImport {
@@ -577,7 +577,7 @@ pub struct GridImport {
   transparent around it. A missing `spriteSourceSize` means the frame is untrimmed. A `spriteSourceSize`
   that extends outside `sourceSize` is `err:sheet.import_data_mismatch`.
 - `duration` is read as `u32` milliseconds. A value of `1..=65,535` is stored unchanged. A value of 0 is stored
-  as 1 ms and adds `FrameDurationRaised(frame)` to the report (ruling R6.4, `formats/types.md` §6, `formats/ase-chunks.md`
+  as 1 ms and adds `FrameDurationRaised(frame)` to the report (ruling R6.4, `formats/types.md` §6, `formats/pxl-chunks.md`
   §4.1 rule 11); a value above 65,535 is `err:sheet.import_data_mismatch`. A missing duration takes `duration_ms`.
 - `frameTags` create tags in array order. `from` and `to` are frame indices of the imported frames;
   `direction` values outside the four of §4.2 are `err:sheet.import_data_mismatch`. A range outside the
@@ -605,14 +605,14 @@ transparent index as `png-gif.md` §2.2 gives; RGBA and Grayscale PNG give those
 
 ## 8. Requirements, acceptance criteria and tests
 
-REQ-ASE-650..674 with their acceptance criteria and TEST-ASE-650..674 are in `sheets/requirements.md`.
+REQ-PXL-650..674 with their acceptance criteria and TEST-PXL-650..674 are in `sheets/requirements.md`.
 
 ## 10. Invariants
 
-### INV-ASE-600 — Cells do not overlap and stay inside the sheet
+### INV-PXL-600 — Cells do not overlap and stay inside the sheet
 
 - **Statement:** No two cells of one plan that take area overlap, and every such cell lies inside the sheet bounds.
-- **Verification:** property (REQ-ASE-652, AC-ASE-652.1)
+- **Verification:** property (REQ-PXL-652, AC-PXL-652.1)
 
 ```formal
 statement := all(P, sheet_plan,
@@ -625,10 +625,10 @@ statement := all(P, sheet_plan,
 evidence := universal.
 ```
 
-### INV-ASE-601 — Cell count and unique cells
+### INV-PXL-601 — Cell count and unique cells
 
 - **Statement:** `SheetPlan.cells` has one entry per selected non-ignored frame; the entries with `duplicate_of` `None` are exactly `unique_count` in number, and only they take area in the layout.
-- **Verification:** unit (REQ-ASE-656, REQ-ASE-657)
+- **Verification:** unit (REQ-PXL-656, REQ-PXL-657)
 
 ```formal
 statement := all(P, sheet_plan,
@@ -640,13 +640,13 @@ statement := all(P, sheet_plan,
 evidence := universal.
 ```
 
-### INV-ASE-602 — Export leaves the document unchanged
+### INV-PXL-602 — Export leaves the document unchanged
 
-- **Statement:** A sheet export never changes the document content or history (REQ-ASE-668).
-- **Verification:** property (AC-ASE-668.1)
+- **Statement:** A sheet export never changes the document content or history (REQ-PXL-668).
+- **Verification:** property (AC-PXL-668.1)
 
 ```formal
-statement := all(K, ase_sheet_export_case,
+statement := all(K, pxl_sheet_export_case,
         holds(document.content_hash(cmd.after(state(K), command(K)), document(K)) == document.content_hash(state(K), document(K)))
         & holds(history.undo_len(cmd.after(state(K), command(K)), document(K)) == history.undo_len(state(K), document(K)))).
 evidence := universal.
@@ -657,7 +657,7 @@ evidence := universal.
 Limits are in §5 and §7.2. Sheet rendering is the compile of the atlas target by `cmd:export.compile`, whose
 render runs as a job of the export pipeline, so the UI stays responsive on native and on wasm32 (Web Workers,
 ADR-0005). The file write is `cmd:export.write` (`export/compile-pipeline.md`); this part has no job kind and no
-write path of its own. Output is identical on both platforms (REQ-ASE-667). Import
+write path of its own. Output is identical on both platforms (REQ-PXL-667). Import
 never reads a file: the image and JSON are blobs placed by a boundary, and the JSON parser is pure.
 Filenames in the output follow the sanitisation of §6.1.
 

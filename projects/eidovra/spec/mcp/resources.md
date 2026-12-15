@@ -20,7 +20,7 @@ characters. A branch name segment is percent-encoded per RFC 3986 (branch names 
 | Branch head | `eidovra://document/{document}/branch/{branch}` | yes (moves with commits) | head revision id and summary |
 | Revision | `eidovra://document/{document}/revision/{revision}` | no | the revision record (PER) |
 | Asset | `eidovra://asset/{document}/{asset}` | yes | `qry:asset.*` result (DATA), node tree summary |
-| Sprite | `eidovra://sprite/{document}/{sprite}` | yes | `qry:sprite.*` result (ASE) |
+| Sprite | `eidovra://sprite/{document}/{sprite}` | yes | `qry:sprite.*` result (PXL) |
 | Render | `eidovra://render/{hash}` | no | the PNG for the request hash (REN, content addressed; the hash covers every input the render reads, §1.2) |
 | Job | `eidovra://job/{job}` | yes until terminal | `JobRecord` (queries.md §2) |
 | Validation | `eidovra://validate/{document}` | yes | `qry:validate.document` report |

@@ -90,7 +90,7 @@
   resolved_by: fix-r3-scn-06
   reviewed_by: verify-r3-scn-06
 - id: DEF-SCN-R3-934
-  documents: [reference-scenarios/SCN-06-cross-platform.md, data-model/serialization.md, editor/pixel-editor/tools/stroke-model.md]
+  documents: [reference-scenarios/SCN-06-cross-platform.md, data-model/serialization.md, editor/pixel/tools/stroke-model.md]
   description: >-
     The JSON payloads use Rust variant names in PascalCase. serialization.md section 6 writes a unit enum variant as a string in snake_case and a variant with a payload as a one-key object keyed the same way, and the ToolId serial form is snake_case (stroke-model.md section 2). The payloads therefore fail strict decoding (serialization.md section 6 rejects unknown values). Affected values include "tool":"Pencil", "phase":"Down", "button":"Primary", "colour_mode":"Rgba", "kind":"Sprite", "layout":"Pack", "mode":"ReadWrite" and "KeepIds", "frames":"All", "layers":"Visible", "direction":"Forward", "cel_content":"Compressed", the variant keys "Native", "Opfs", "BrowserHandle", "Download", "Cel" and "Rgba", and the tool name in the tool.select payload and in the qry:tool.state result.
   severity: high
@@ -103,16 +103,16 @@
   resolved_by: fix-r3-scn-06
   reviewed_by: verify-r3-scn-06
 - id: DEF-SCN-R3-935
-  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/pixel-editor/tools/stroke-model.md, editor/pixel-editor/colour.md]
+  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/pixel/tools/stroke-model.md, editor/pixel/colour.md]
   description: >-
-    The cmd:draw.stroke payloads in steps 5 and 16 are not complete values. The settings field is written as the prose "the defaults of step 4 precondition 4", which is not a ToolSettings value. Precondition 4 names only the tool, the colour, symmetry and the brush, while ToolSettings holds many more fields with defaults in colour.md section 4. The symmetry field is written as "off, resolved to no axes", but stroke-model.md section 2 states that axes are resolved and never None, so an explicit SymmetrySettings value is required. The step 16 payload says only "the same target" and a "step 5 form", so it leaves settings, symmetry, brush_body, closed and rotation undefined. Precondition 4 also cites REQ-ASE-023 for the default brush, but that requirement defines mask shapes and not the default selection.
+    The cmd:draw.stroke payloads in steps 5 and 16 are not complete values. The settings field is written as the prose "the defaults of step 4 precondition 4", which is not a ToolSettings value. Precondition 4 names only the tool, the colour, symmetry and the brush, while ToolSettings holds many more fields with defaults in colour.md section 4. The symmetry field is written as "off, resolved to no axes", but stroke-model.md section 2 states that axes are resolved and never None, so an explicit SymmetrySettings value is required. The step 16 payload says only "the same target" and a "step 5 form", so it leaves settings, symmetry, brush_body, closed and rotation undefined. Precondition 4 also cites REQ-PXL-023 for the default brush, but that requirement defines mask shapes and not the default selection.
   severity: high
   subsystem: SCN
   required_resolution: >-
-    Write the full StrokeInput JSON for steps 5 and 16 with every field: settings as the colour.md section 4 defaults field by field, symmetry as an explicit resolved SymmetrySettings value, brush_body null, closed false, rotation 0.0, seed 1. Cite colour.md section 4 and REQ-ASE-037.2 for the defaults in precondition 4 and drop REQ-ASE-023 from that role.
+    Write the full StrokeInput JSON for steps 5 and 16 with every field: settings as the colour.md section 4 defaults field by field, symmetry as an explicit resolved SymmetrySettings value, brush_body null, closed false, rotation 0.0, seed 1. Cite colour.md section 4 and REQ-PXL-037.2 for the defaults in precondition 4 and drop REQ-PXL-023 from that role.
   raised_by: review-r3-scn-06
   status: open
-  resolution_evidence: "SCN-06-cross-platform.md steps 5 and 16: the full StrokeInput with settings equal to the colour.md section 4 defaults field by field (dynamics per symmetry-dynamics.md section 3.4), symmetry as an explicit SymmetrySettings value with both toggles off, brush_body null, closed false, rotation 0.0, seed 1. Precondition 4 cites colour.md section 4 and REQ-ASE-037 instead of REQ-ASE-023. pattern_alignment is set to source and stated as inert for a round brush (brushes.md section 2); the owner gives no default for it, which is noted in the step text."
+  resolution_evidence: "SCN-06-cross-platform.md steps 5 and 16: the full StrokeInput with settings equal to the colour.md section 4 defaults field by field (dynamics per symmetry-dynamics.md section 3.4), symmetry as an explicit SymmetrySettings value with both toggles off, brush_body null, closed false, rotation 0.0, seed 1. Precondition 4 cites colour.md section 4 and REQ-PXL-037 instead of REQ-PXL-023. pattern_alignment is set to source and stated as inert for a round brush (brushes.md section 2); the owner gives no default for it, which is noted in the step text."
   resolved_by: fix-r3-scn-06
   reviewed_by: ""
   confirm_note: >-
@@ -215,9 +215,9 @@
   resolved_by: ""
   reviewed_by: ""
 - id: DEF-SCN-R3-943
-  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/pixel-editor/tools/stroke-model.md]
+  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/pixel/tools/stroke-model.md]
   description: >-
-    The expected result of step 5 is not observable. It says the covered canvas pixels are "the pixels that REQ-ASE-005 defines for these samples", which gives no pixel set. The scenario says the expected result is observable, but no reader can compare the sprite with that text. The rest of the scenario checks the stroke only through the hash CH_A, so the step 5 result has no checkable content.
+    The expected result of step 5 is not observable. It says the covered canvas pixels are "the pixels that REQ-PXL-005 defines for these samples", which gives no pixel set. The scenario says the expected result is observable, but no reader can compare the sprite with that text. The rest of the scenario checks the stroke only through the hash CH_A, so the step 5 result has no checkable content.
   severity: medium
   subsystem: SCN
   required_resolution: >-
@@ -312,7 +312,7 @@
   severity: medium
   subsystem: IMPL
   required_resolution: >-
-    Name TEST-SCN-601 to TEST-SCN-612 in the completion gates of the work packages that deliver their subsystems (PER, PLAT, ASE and the conformance harness), with each test's owner package, and cite the AC-SCN identifiers in the same entries.
+    Name TEST-SCN-601 to TEST-SCN-612 in the completion gates of the work packages that deliver their subsystems (PER, PLAT, PXL and the conformance harness), with each test's owner package, and cite the AC-SCN identifiers in the same entries.
   raised_by: review-r3-scn-06
   status: open
   resolution_evidence: ""
@@ -345,11 +345,11 @@
   resolved_by: fix-r3-scn-06
   reviewed_by: verify-r3-scn-06
 - id: DEF-SCN-R3-953
-  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/pixel-editor/formats/types.md]
+  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/pixel/formats/types.md]
   description: >-
     The export options of step 9 cannot be fully written from the owner's text. The step says every ExportOptions field not given takes its default of formats/types.md section 2. That section states defaults for most fields, but gives none for filename_pattern, which is a SmolStr with no Option, so the payload cannot be completed for PNG output.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
     State the default of filename_pattern in formats/types.md section 2 (for example the empty pattern, if it means a single file, or the default pattern of png-gif.md section 6.4), and state for each other field whether the default is the value written in its type comment.
   raised_by: review-r3-scn-06

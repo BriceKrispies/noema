@@ -46,7 +46,7 @@ evidence := concrete.
 ```
 
 #### AC-UI-2203.2 — Drawing is no slower to reach
-- **Criterion:** For each of the 40 drawing actions of the pixel editor parity task list (select tool, change colour, change brush size, new layer, new frame, toggle onion skin, undo, zoom, pan and the others of `editor/pixel-editor/parity/part-a.md`), the count of pointer clicks and key presses from the default drawing workspace equals the count of the baseline layout measured before the expansion, and each single-key tool shortcut still selects its tool in the same keymap context.
+- **Criterion:** For each of the 40 drawing actions of the pixel editor parity task list (select tool, change colour, change brush size, new layer, new frame, toggle onion skin, undo, zoom, pan and the others of `editor/pixel/classic/part-a.md`), the count of pointer clicks and key presses from the default drawing workspace equals the count of the baseline layout measured before the expansion, and each single-key tool shortcut still selects its tool in the same keymap context.
 - **Verification:** ui-interaction (TEST-UI-2201)
 - **Class:** exact
 

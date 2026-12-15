@@ -7,7 +7,7 @@ The canonical text of a set of layer-3 objects is one clause per object, in obje
 ```
 object(eid.palette.len, defn(defDecl(0, arrow(adt(eid.Palette, []), [], int), fn(...)))).
 object(eid.type.Rgba8, type(typeDecl(0, [ctorDecl("Rgba8", [u8, u8, u8, u8])]))).
-object('eid.spec.REQ-ASE-400', note('eid.spec.REQ-ASE-400', "...")).
+object('eid.spec.REQ-PXL-400', note('eid.spec.REQ-PXL-400', "...")).
 ```
 
 `object(Id, T)` is the clause family of `.nmseed` (`docs/design/native-seed.md`) extended to layer 3: `T` is

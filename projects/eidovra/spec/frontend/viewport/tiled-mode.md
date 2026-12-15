@@ -1,21 +1,21 @@
 # Tiled Mode in the viewport
 
-Owner: UI. The viewport side of Tiled Mode (REQ-ASE-053, ADR-1152, ADR-1201). The setting and its command are ASE's
-(`cmd:tool.set_tiled_mode`, `editor/pixel-editor/parity-gaps/view.md`); the state of the viewport is `state.md` §1.6 and the
+Owner: UI. The viewport side of Tiled Mode (REQ-PXL-053, ADR-1152, ADR-1201). The setting and its command are PXL's
+(`cmd:tool.set_tiled_mode`, `editor/pixel/classic-gaps/view.md`); the state of the viewport is `state.md` §1.6 and the
 display rule is `overlays-inspection.md` §9.
 
 ## 1. State
 
 Tiled Mode is viewport display: the viewport shows repeated copies of the bound canvas. Its setting is the per-sprite
-session value `TiledMode` of ASE (`Off`, `Both`, `XAxis`, `YAxis`; `cmd:tool.set_tiled_mode`, read with
-`qry:tool.tiled_mode`, `editor/pixel-editor/parity-gaps/view.md` §3.1). The viewport does not store a second copy of the
+session value `TiledMode` of PXL (`Off`, `Both`, `XAxis`, `YAxis`; `cmd:tool.set_tiled_mode`, read with
+`qry:tool.tiled_mode`, `editor/pixel/classic-gaps/view.md` §3.1). The viewport does not store a second copy of the
 setting and `ViewportState` has no tiled field (`state.md` §1.6, DEF-UI-R11-581). `TiledDisplay` is computed by `eidovra-view` each frame from `qry:tool.tiled_mode` for the bound
 sprite, the camera and the view size (the visible rectangle).
 
 ```rust
 /// Display value of Tiled Mode for one viewport, computed by eidovra-view. Never stored (in a document or in ViewportState), never an input of a render.
 pub struct TiledDisplay {
-    pub mode: TiledMode,     // ASE; Off when the viewport has no binding
+    pub mode: TiledMode,     // PXL; Off when the viewport has no binding
     pub copies: u32,         // visible copies besides the central canvas, 0 when mode is Off; at most TILED_COPIES_MAX
 }
 pub const TILED_RANGE: i32 = 8;          // copy offsets (i, j) run over -8..=8 on each enabled axis (ADR-1152)
@@ -28,13 +28,13 @@ pub const TILED_COPIES_MAX: u32 = 288;   // 17 * 17 - 1, the most copies in mode
 - Repeated copies are drawn only. They never change a pixel of the canvas, a command payload, an undo entry, a document
   hash, or `viewport_request_hash` (§1.4.1): the request has no tiled input, so the setting needs no render job. The copies
   reuse the stored `RenderOutput` of the central canvas. What a command draws under the mode is the commands' own rule
-  (`editor/pixel-editor/parity-gaps/tiled-drawing.md`, ADR-1201); the viewport only displays.
+  (`editor/pixel/classic-gaps/tiled-drawing.md`, ADR-1201); the viewport only displays.
 - The default is `Off` for every newly opened sprite (ADR-1152).
 
 ## 2. Requirement
 
 ### REQ-UI-520 — The viewport draws Tiled Mode copies and nothing else changes
-- **Statement:** When Tiled Mode of the bound sprite is `Both`, `XAxis` or `YAxis`, the viewport draws the repeated copies of the canvas by the rule of `overlays-inspection.md` §9, shows the count of visible copies in `TiledDisplay.copies` and in the status line, and the copies are drawn only: no pixel of the canonical output, no command payload and no document hash depends on the mode (REQ-ASE-053, ADR-0489).
+- **Statement:** When Tiled Mode of the bound sprite is `Both`, `XAxis` or `YAxis`, the viewport draws the repeated copies of the canvas by the rule of `overlays-inspection.md` §9, shows the count of visible copies in `TiledDisplay.copies` and in the status line, and the copies are drawn only: no pixel of the canonical output, no command payload and no document hash depends on the mode (REQ-PXL-053, ADR-0489).
 - **Priority:** must
 
 #### AC-UI-520.1 — Copy set and count

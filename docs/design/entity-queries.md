@@ -186,7 +186,7 @@ The rooted members read the primary home only. An entity with further homes (4.5
 `export_profile.get` does not look in the document's profiles. When two homes hold *different* entities that share a type,
 declare two words, not one word with two homes.
 
-`w.check` follows the rule that decision tables already state for Eidovra (`AC-ASE-497.2`: the document's code comes
+`w.check` follows the rule that decision tables already state for Eidovra (`AC-PXL-497.2`: the document's code comes
 first), so a table's not-found rows are `\+ document.exists(..)`, then `\+ sprite.exists(..)`, and a criterion can state
 the refusal of a whole path as `sprite.check(S, D, Sp) == Some("sprite.not_found")`.
 
@@ -434,7 +434,7 @@ other areas. All are rooted at `app_state`.
 | `component` | `node.components` | `component_key` | `component.not_found` | |
 | `skeleton`, `skin`, `geometry`, ... | `node.components`, `at(<key>)`, `as('<Variant>')` | singleton | `component.not_found` | replaces `skeleton.of` (102 uses), `rig.skeleton_of`, `skin.of`, `node.has_geometry`, `asset.has_skeleton` |
 | `bone` | `skeleton.bones` | `id(bone)` | `bone.not_found` | `rigging/data-structures.md` |
-| `frame`, `layer`, `cel`, `tag`, `slice`, `tileset`, `tilemap`, `guide` | `sprite.<field>` | `id(..)` | per `editor/pixel-editor/*/errors.md` | `order([frame_order])` for frame; replaces `sprite_of`, `layer.of`, `sprite.cel_count`, `ase.cel_by_id`, `frame.index_of` |
+| `frame`, `layer`, `cel`, `tag`, `slice`, `tileset`, `tilemap`, `guide` | `sprite.<field>` | `id(..)` | per `editor/pixel/*/errors.md` | `order([frame_order])` for frame; replaces `sprite_of`, `layer.of`, `sprite.cel_count`, `pxl.cel_by_id`, `frame.index_of` |
 | `job` | `app_state.session.jobs` | `job_id` | `job.not_found` | |
 | `sim_session` | `app_state.session.sim` | `actor_id` | `sim.not_initialised` (absence means Stopped, ADR-0148) | replaces `sim.exists`, `sim.sim_state_of`, `sim.pending_of` |
 | `head` | `app_state.session.persistence.heads` | `branch_id` | `branch.not_found` | replaces `branch.head` |
@@ -449,7 +449,7 @@ view-models.md`), and the one writer, `app_state.with_document`, writes `project
 `document_project`, the same branch lookup (`architecture/state-model.md` section 2.3). Commands read the document through
 `document_of(State, D)` (keyed by the document id alone; `sprite_of`, `layer.of`, `env.scene` and every command table go
 through it), and row 1 of every document command's table checks the open document (`\+ map.has(documents(session(State)),
-Document)`, `err:document.not_found`, `AC-ASE-497.2`). The head is a *different* value (a revision's copy in
+Document)`, `err:document.not_found`, `AC-PXL-497.2`). The head is a *different* value (a revision's copy in
 `PersistenceSession.revisions`), and the state model uses it in one place only, the initial active selection, saying why:
 "the spec text of `cmd:document.open` names the head", and "the view chain ... is not used here". So:
 

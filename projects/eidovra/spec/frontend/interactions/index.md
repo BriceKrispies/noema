@@ -27,8 +27,8 @@ trackpad and touch, on native and browser hosts, and define object selection.
 ## 2. Scope
 
 Input from the boundary onwards: routing, interaction states, previews, cancel, latency, keyboard
-drags, hover. The `selection.*` namespace. Excludes device access (PLAT), the keymap types (ASE), the
-tool behaviour of drawing (ASE), and the manipulation semantics of each target (`viewport/manipulation.md`).
+drags, hover. The `selection.*` namespace. Excludes device access (PLAT), the keymap types (PXL), the
+tool behaviour of drawing (PXL), and the manipulation semantics of each target (`viewport/manipulation.md`).
 
 ## 3. Responsibilities
 
@@ -41,13 +41,13 @@ tool behaviour of drawing (ASE), and the manipulation semantics of each target (
 ## 4. Explicit non-responsibilities
 
 - No device handling or pressure sampling rules beyond the ones PLAT declares.
-- No key chord type definitions (ASE).
-- No tool stroke rules (ASE `draw.*`).
+- No key chord type definitions (PXL).
+- No tool stroke rules (PXL `draw.*`).
 - No persistence of interaction state (`Interaction` is transient).
 
 ## 5. Dependencies
 
-ASE (`Modifiers`, `KeyChord`, `PointerButton` of the stroke model, tools), PLAT (`PointerSample`,
+PXL (`Modifiers`, `KeyChord`, `PointerButton` of the stroke model, tools), PLAT (`PointerSample`,
 `PointerKind`, `PressureSource`, `CapabilityId`), ARCH (`SelectionState`, `SelectionTarget`,
 `CommandEnvelope`, `Effect::Notify`, `Effect::Timer`), PER (revision precondition), viewport
 (`ViewportState`, `viewport.*`), REN (`qry:render.inspect_pixel`), RIG, PHY, DATA, ENV (the commands
@@ -147,7 +147,7 @@ The `AC-UI-55N` and `AC-UI-56N` entries of `requirements.md`.
 - Brief section 14 (exact mouse, keyboard, stylus, trackpad and touch behaviour).
 - W3C Pointer Events, https://www.w3.org/TR/pointerevents/ (pointer capture and pointercancel).
 - MDN touch-action, https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action.
-- `editor/pixel-editor/shortcuts/index.md`, `editor/pixel-editor/tools/navigation-picking.md`, `platforms/capability-matrix.md`.
+- `editor/pixel/shortcuts/index.md`, `editor/pixel/tools/navigation-picking.md`, `platforms/capability-matrix.md`.
 - ADRs 0903, 0905, 0963 and 0962 (this area's decisions).
 
 ## ADRs added in the UI review round 1 fix (interactions)

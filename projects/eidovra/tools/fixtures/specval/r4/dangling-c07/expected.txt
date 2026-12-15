@@ -1,1 +1,1 @@
-editor/pixel-editor/brush.md:8: AC-VER-023.4
+editor/pixel/brush.md:8: AC-VER-023.4

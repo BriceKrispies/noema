@@ -46,7 +46,7 @@ Verdicts of the last run of each scenario (headless, seeded, `--screen 1920x1080
 | palette-hex-edit | palettes panel | pass | mutants `no-gesture`, `wrong-colour` fail |
 | new-sprite-transparent | sprite creation | pass | mutants `no-gesture`, `scribble` fail the check |
 | undo-drawing | undo of a drawing operation | not-built | known gap: Edit > Undo (2001) has no route in `app.click` |
-| ellipse-tool | ellipse | not-built | known gap: the stroke ends the run with outcome `draw.slice.tool.ellipse` (exit 10): `draw.slice_tool` in `editor/pixel-editor/tools/stroke-model.md` leaves Ellipse unreachable in the first slice |
+| ellipse-tool | ellipse | not-built | known gap: the stroke ends the run with outcome `draw.slice.tool.ellipse` (exit 10): `draw.slice_tool` in `editor/pixel/tools/stroke-model.md` leaves Ellipse unreachable in the first slice |
 | filled-ellipse-tool | filled ellipse | not-built | same slice gap; also the intent `menu` verb opens a menu title, not a submenu entry (Tool > Filled ellipse), so the scenario needs the host to reach submenus (`requires_host: submenu-intent`) |
 | filled-rectangle-tool | filled rectangle | not-built | needs `submenu-intent`: the tool strip has no filled-rectangle button, only Tool > Filled rectangle (14007) |
 | eraser-tool | eraser | not-built | known gap: eraser deferred by the first slice, outcome `draw.slice.tool.eraser` |

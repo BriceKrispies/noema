@@ -31,8 +31,8 @@
     New decisions/ADR-1086.md fixes the single definition: eidovra-base::budgets holds ROTSPRITE_MAX_CELS and
     ROTSPRITE_MAX_SIDE; RAS RotSpriteConfig::MAX_SOURCE_SIDE is an alias declared as = ROTSPRITE_MAX_SIDE, not a
     literal. performance/budgets.md section 2 rows of both constants state the definition and the alias, and
-    AC-PERF-027.2 searches const items with a literal initialiser under a table name or alias name. RAS and ASE sides
-    raised as DEF-RAS-R9-585 and DEF-ASE-R9-587.
+    AC-PERF-027.2 searches const items with a literal initialiser under a table name or alias name. RAS and PXL sides
+    raised as DEF-RAS-R9-585 and DEF-PXL-R9-587.
   resolved_by: conv-r9-perf
   reviewed_by: confirm-r9-perf
 - id: DEF-RAS-R9-585
@@ -71,14 +71,14 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R9-587
-  documents: [editor/pixel-editor/transform/resampling.md, performance/budgets.md, decisions/ADR-1086.md]
+- id: DEF-PXL-R9-587
+  documents: [editor/pixel/transform/resampling.md, performance/budgets.md, decisions/ADR-1086.md]
   description: >-
-    editor/pixel-editor/transform/resampling.md section 3.3 says ROTSPRITE_MAX_SIDE is "equal to
+    editor/pixel/transform/resampling.md section 3.3 says ROTSPRITE_MAX_SIDE is "equal to
     RotSpriteConfig::MAX_SOURCE_SIDE". ADR-1086 makes the budgets constant the one definition and the RAS name an
     alias of it.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
     Say in resampling.md section 3.3 that the bound is eidovra-base::budgets::ROTSPRITE_MAX_SIDE, which
     RotSpriteConfig::MAX_SOURCE_SIDE aliases.

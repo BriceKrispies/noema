@@ -73,7 +73,7 @@ The frame index at time `t_ms` (milliseconds since the start of a tag playback) 
 frame of the tag has duration 0. The displayed frame is the largest `k` in the tag range with `start_k <= t_ms` and
 `duration_ms_k > 0`. If the tag has no such frame, the first frame of the range is shown.
 
-A tag's `direction` orders the frames of one cycle (ASE ADR-0463 defines the cycles; `repeat` is below):
+A tag's `direction` orders the frames of one cycle (PXL ADR-0463 defines the cycles; `repeat` is below):
 
 | `PlayDirection` | Cycle of frame indices | Cycle length |
 |---|---|---|

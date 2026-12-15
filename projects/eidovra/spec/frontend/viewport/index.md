@@ -38,7 +38,7 @@ overlays and inspection modes, pixel readout, joint, IK, physics and gizmo manip
 views, revision comparison, the `viewport.*` commands and the viewport's queries.
 
 Out of scope: the rendering pipeline and projection maths (REN), the drawing tools and their commands
-(ASE), document commands for transforms, bones and lights (DATA, RIG, REN), the simulation (PHY),
+(PXL), document commands for transforms, bones and lights (DATA, RIG, REN), the simulation (PHY),
 panel docking (UI shell), the design tokens of the visual theme (DS), input device handling
 (PLAT, `interactions/`).
 
@@ -57,7 +57,7 @@ panel docking (UI shell), the design tokens of the visual theme (DS), input devi
 - No canonical rendering, no export, no golden image is produced by the viewport (REN, EXP).
 - No GPU output is ever read back into a domain value (contracts.md §13).
 - No document mutation outside the commands the manipulation names.
-- No keymap types (ASE owns `Keymap` and `KeyChord`).
+- No keymap types (PXL owns `Keymap` and `KeyChord`).
 - No platform device access (PLAT).
 
 ## 5. Dependencies
@@ -66,7 +66,7 @@ panel docking (UI shell), the design tokens of the visual theme (DS), input devi
 |---|---|
 | ARCH | `Command::Viewport`, `Command::Selection`, `SelectionState`, `SelectionTarget`, `CommandEnvelope`, `Effect::Notify`, `Effect::Timer`, `DomainEvent` |
 | REN | `Camera`, `DisplayZoom`, `ZoomLevel`, `Projection`, `DEFAULT_PROJECTION`, `PreviewMode`, `PixelInspection`, `camera.*`, `render.*`, `qry:render.inspect_pixel` (REN has no `light` namespace, contracts.md §9.1 and rulings-r1 R9.1: the key light is edited by ART's `cmd:artdir.set_light`, CI-UI-14, and a point or spot light is a scene object edited by ENV's `scene.object_update`) |
-| ASE | `Modifiers`, `KeyChord`, tools, `mask.*`, `guide.*`, `grid.set`, `layer` isolation, Sprite, Layer, Grid, Guide |
+| PXL | `Modifiers`, `KeyChord`, tools, `mask.*`, `guide.*`, `grid.set`, `layer` isolation, Sprite, Layer, Grid, Guide |
 | PER | Revisions for comparison, document-close events |
 | DATA | Node, Asset, Transform |
 | GEO | Mesh2, Mesh3, Vec2, Vec3, Quat, Transform |
@@ -200,7 +200,7 @@ every AC has a passing test in the stack gate and the registry check TEST-UI-546
 
 - Brief section 14 (viewport), section 2 (non-negotiable requirements), `requirements/source-brief.md`.
 - `rendering/camera.md`, `rendering/projection.md`, `rendering/commands.md`.
-- `editor/pixel-editor/tools/navigation-picking.md`, `editor/pixel-editor/shortcuts/index.md`.
+- `editor/pixel/tools/navigation-picking.md`, `editor/pixel/shortcuts/index.md`.
 - W3C Pointer Events, https://www.w3.org/TR/pointerevents/ (pressure, pointercancel, capture).
 - MDN touch-action, https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action.
 - egui accessibility notes, https://github.com/emilk/egui/blob/main/docs/accessibility.md.

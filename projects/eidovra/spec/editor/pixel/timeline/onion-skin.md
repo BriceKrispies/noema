@@ -1,6 +1,6 @@
 # Onion skinning: range, opacity, tint, blend and loop scope
 
-Owner: ASE (part C). Defines the onion-skin settings (session state), `cmd:onion.set`, `qry:onion.get` and
+Owner: PXL (part C). Defines the onion-skin settings (session state), `cmd:onion.set`, `qry:onion.get` and
 `qry:onion.plan`. Onion skinning is a viewport aid: it never changes a cel and is never exported.
 
 Sources: the pixel editor Onion Skinning documentation (`https://www.pixel-editor.org/docs/onion-skinning/`): activated by F3 or
@@ -13,7 +13,7 @@ Opacity, blend and loop-tag behaviour are not on that page; they are decisions (
 
 ### type:OnionSettings
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct OnionSettings {
@@ -31,7 +31,7 @@ pub struct OnionSettings {
 
 ### type:OnionLoopScope
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum OnionLoopScope { WholeSprite, ActiveTag }
@@ -39,7 +39,7 @@ pub enum OnionLoopScope { WholeSprite, ActiveTag }
 
 ### type:OnionPatch
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct OnionPatch {
@@ -64,12 +64,12 @@ ARCH in `structure/_interfaces.md` Contract issue 4; rulings-r1 R4.1).
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.onion_range_max` | `16` | frames | `REQ-ASE-541` |
-| `limit.onion_opacity_max` | `255` | opacity | `REQ-ASE-541` |
+| `limit.onion_range_max` | `16` | frames | `REQ-PXL-541` |
+| `limit.onion_opacity_max` | `255` | opacity | `REQ-PXL-541` |
 
 ### type:OnionCommand — Payload enum of the `onion` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `cmd:onion.*` command of the specification, named by the camel-cased suffix of the command and in the order of the specification; the fields of a variant are the `Payload` of the command (`traceability/mechanical-forms.md` section 3.2).
 
@@ -81,8 +81,8 @@ pub enum OnionCommand {
 
 ### cmd:onion.set — Change onion settings
 
-- **Satisfies:** REQ-ASE-540, REQ-ASE-541
-- **Gating:** REQ-ASE-497, REQ-ASE-540, REQ-ASE-541
+- **Satisfies:** REQ-PXL-540, REQ-PXL-541
+- **Gating:** REQ-PXL-497, REQ-PXL-540, REQ-PXL-541
 - **Effects:** none
 - **Limits:** limit.onion_range_max
 - **Payload:** `OnionSet { document: Id<Document>, patch: OnionPatch }` (type §1.1).
@@ -95,16 +95,16 @@ pub enum OnionCommand {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `patch_before_above(Patch, limit.onion_range_max) or patch_after_above(Patch, limit.onion_range_max)` | `err:onion.invalid_range` | `AC-ASE-541.1` |
-| 3 | `true` | `ok(onion.patched_state(State, Document, Patch), onion.receipt(State, Document), [])` | `REQ-ASE-540`, `AC-ASE-540.1` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `patch_before_above(Patch, limit.onion_range_max) or patch_after_above(Patch, limit.onion_range_max)` | `err:onion.invalid_range` | `AC-PXL-541.1` |
+| 3 | `true` | `ok(onion.patched_state(State, Document, Patch), onion.receipt(State, Document), [])` | `REQ-PXL-540`, `AC-PXL-540.1` |
 
-The payload fields are `Document` and `Patch` (`OnionPatch`); `State` is the state before the command. Row 1 is the document check (AC-ASE-497.2), then the rows follow the `Errors` field. The settings are session state, so the change adds no effect and no history entry (AC-ASE-540.1). The payload has no other field that can be invalid: the opacity is a `u8`, so 256 cannot be expressed (REQ-ASE-541), and no code names an invalid property of the patch, so the command has no property row.
+The payload fields are `Document` and `Patch` (`OnionPatch`); `State` is the state before the command. Row 1 is the document check (AC-PXL-497.2), then the rows follow the `Errors` field. The settings are session state, so the change adds no effect and no history entry (AC-PXL-540.1). The payload has no other field that can be invalid: the opacity is a `u8`, so 256 cannot be expressed (REQ-PXL-541), and no code names an invalid property of the patch, so the command has no property row.
 
 
 ### type:OnionQuery — Payload enum of the `onion` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `qry:onion.*` query of the specification, named by the camel-cased suffix of the query and in the order of the specification; the fields of a variant are the `Parameters` of the query (`traceability/mechanical-forms.md` section 3.2).
 
@@ -117,8 +117,8 @@ pub enum OnionQuery {
 
 ### qry:onion.get — Read onion settings
 
-- **Satisfies:** REQ-ASE-540
-- **Gating:** REQ-ASE-540
+- **Satisfies:** REQ-PXL-540
+- **Gating:** REQ-PXL-540
 - **Limits:** none
 - **Parameters:** `{ document: Id<Document> }`.
 - **Result:** `OnionSettings`.
@@ -128,16 +128,16 @@ pub enum OnionQuery {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `REQ-ASE-540` |
-| 2 | `true` | `ok(onion.settings_of(State, Document))` | `REQ-ASE-540` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `REQ-PXL-540` |
+| 2 | `true` | `ok(onion.settings_of(State, Document))` | `REQ-PXL-540` |
 
-The payload field is `Document`. The result is the stored `OnionSettings`, which is the default settings in a new session (AC-ASE-540.1).
+The payload field is `Document`. The result is the stored `OnionSettings`, which is the default settings in a new session (AC-PXL-540.1).
 
 
 ### qry:onion.plan — Frames drawn as onion skin for a frame
 
-- **Satisfies:** REQ-ASE-542, REQ-ASE-543
-- **Gating:** REQ-ASE-542, REQ-ASE-543, REQ-ASE-544
+- **Satisfies:** REQ-PXL-542, REQ-PXL-543
+- **Gating:** REQ-PXL-542, REQ-PXL-543, REQ-PXL-544
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite>, document: Id<Document>, frame: Id<Frame>, active_tag: Option<Id<Tag>> }`.
 - **Result:** `Vector<OnionEntry>` (type §1.2). Empty when `enabled` is false.
@@ -147,14 +147,14 @@ The payload field is `Document`. The result is the stored `OnionSettings`, which
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-542` |
-| 2 | `\+ frame.exists(State, Document, Sprite, Frame)` | `err:frame.not_found` | `REQ-ASE-542` |
-| 3 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `REQ-ASE-542` |
-| 4 | `active_tag_given(ActiveTag) and \+ tag.exists(State, Document, Sprite, tag_id(ActiveTag))` | `err:tag.not_found` | `REQ-ASE-543` |
-| 5 | `\+ onion_enabled(State, Document)` | `ok([])` | `REQ-ASE-542` |
-| 6 | `true` | `ok(onion.entries(State, Document, Sprite, Frame, ActiveTag))` | `REQ-ASE-542`, `REQ-ASE-543`, `REQ-ASE-544` |
+| 1 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-542` |
+| 2 | `\+ frame.exists(State, Document, Sprite, Frame)` | `err:frame.not_found` | `REQ-PXL-542` |
+| 3 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `REQ-PXL-542` |
+| 4 | `active_tag_given(ActiveTag) and \+ tag.exists(State, Document, Sprite, tag_id(ActiveTag))` | `err:tag.not_found` | `REQ-PXL-543` |
+| 5 | `\+ onion_enabled(State, Document)` | `ok([])` | `REQ-PXL-542` |
+| 6 | `true` | `ok(onion.entries(State, Document, Sprite, Frame, ActiveTag))` | `REQ-PXL-542`, `REQ-PXL-543`, `REQ-PXL-544` |
 
-The parameters are `Sprite`, `Document`, `Frame` and `ActiveTag` (an `Option<Id<Tag>>`). The rows follow the order of the `Errors` field; this is a query, so the document check is not moved first. Row 5 gives the empty vector when onion skin is off, after the existence checks. Row 6 is the frame selection of section 2, given by the block below with the wrap rule of `ActiveTag` (REQ-ASE-543). Its entries are views and change no state (REQ-ASE-544).
+The parameters are `Sprite`, `Document`, `Frame` and `ActiveTag` (an `Option<Id<Tag>>`). The rows follow the order of the `Errors` field; this is a query, so the document check is not moved first. Row 5 gives the empty vector when onion skin is off, after the existence checks. Row 6 is the frame selection of section 2, given by the block below with the wrap rule of `ActiveTag` (REQ-PXL-543). Its entries are views and change no state (REQ-PXL-544).
 
 ```noema onion.step
 def onion.whole_before :: u64 -> u64 -> u64.
@@ -177,7 +177,7 @@ For `WholeSprite`, the Before frame at distance `d` is `F[onion.whole_before(i, 
 
 ### type:OnionReceipt
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct OnionReceipt { pub settings: OnionSettings }
@@ -185,7 +185,7 @@ pub struct OnionReceipt { pub settings: OnionSettings }
 
 ### type:OnionEntry
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct OnionEntry {
@@ -200,7 +200,7 @@ pub struct OnionEntry {
 
 ### type:OnionRole
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum OnionRole { Before, After }
@@ -242,79 +242,79 @@ path and in the GPU viewport, bit for bit (ADR-0016). The onion opacity is an in
 
 ## 4. Requirements
 
-### REQ-ASE-544 — Onion skin never changes the document
+### REQ-PXL-544 — Onion skin never changes the document
 
 - **Statement:** `qry:onion.plan` and the composition are views. No state of the document changes when onion skin is enabled, changed or drawn.
 - **Priority:** must
 
-#### AC-ASE-544.1 — No document change
+#### AC-PXL-544.1 — No document change
 
 - **Criterion:** For 300 random sprites with onion skin on and every setting combination, the sprite value and the history length are equal before and after evaluating `qry:onion.plan` and the composition, zero tolerance.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_onion_case,
+statement := all(S, pxl_onion_case,
         holds(sprite_of(onion.drawn_state(state(S), document(S), sprite(S), frame(S), active_tag(S)), document(S), sprite(S)) == sprite_of(state(S), document(S), sprite(S))
-              and ase.history_length(onion.drawn_state(state(S), document(S), sprite(S), frame(S), active_tag(S)), document(S)) == ase.history_length(state(S), document(S)))).
+              and pxl.history_length(onion.drawn_state(state(S), document(S), sprite(S), frame(S), active_tag(S)), document(S)) == pxl.history_length(state(S), document(S)))).
 evidence := sampled(gen.OnionCase, 300).
 ```
 
 
 
-### REQ-ASE-540 — Onion settings are session state with defaults
+### REQ-PXL-540 — Onion settings are session state with defaults
 
 - **Statement:** Onion settings are session state with the defaults of §1.1 and are changed only by `cmd:onion.set`.
 - **Priority:** must
 
-#### AC-ASE-540.1 — Defaults and no undo
+#### AC-PXL-540.1 — Defaults and no undo
 
 - **Criterion:** A new session's `qry:onion.get` equals the defaults; `onion.set` adds no history entry (the history length is unchanged, zero tolerance).
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_new_session_case,
+statement := all(S, pxl_new_session_case,
         holds(qry:onion.get(document(S), state(S)) == Ok(onion_settings.default)))
-    & all(P, ase_onion_set_case,
-        holds(ase.history_length(onion.patched_state(state(P), document(P), patch(P)), document(P)) == ase.history_length(state(P), document(P)))).
+    & all(P, pxl_onion_set_case,
+        holds(pxl.history_length(onion.patched_state(state(P), document(P), patch(P)), document(P)) == pxl.history_length(state(P), document(P)))).
 evidence := [universal, universal].
 ```
 
-### REQ-ASE-541 — Range and opacity bounds
+### REQ-PXL-541 — Range and opacity bounds
 
 - **Statement:** `before` and `after` are in 0..=16 and `opacity` in 0..=255.
 - **Priority:** must
 
-#### AC-ASE-541.1 — Bounds
+#### AC-PXL-541.1 — Bounds
 
 - **Criterion:** `before = 17` and `after = 17` are refused with `err:onion.invalid_range`; 16 is accepted; opacity 256 cannot be expressed and 255 is accepted.
 - **Verification:** exhaustive
 - **Class:** exact
 
 ```formal
-statement := all(P, ase_onion_range_probe,
+statement := all(P, pxl_onion_range_probe,
         holds((cmd:onion.set(document(P), patch(P), state(P)) == Err("onion.invalid_range"))
               == (before(P) > limit.onion_range_max or after(P) > limit.onion_range_max)))
-    & all(Q, ase_onion_opacity_probe,
+    & all(Q, pxl_onion_opacity_probe,
         holds(not_err(cmd:onion.set(document(Q), patch(Q), state(Q)), "onion.invalid_range")))
     & holds(limit.onion_opacity_max == 255).
 evidence := [exhaustive, exhaustive, concrete].
 ```
 
-### REQ-ASE-542 — Frame selection follows §2
+### REQ-PXL-542 — Frame selection follows §2
 
 - **Statement:** The onion frames are exactly those of §2 for the given settings, scope and frame.
 - **Priority:** must
 
-#### AC-ASE-542.1 — Selection reference
+#### AC-PXL-542.1 — Selection reference
 
 - **Criterion:** For 1000 random sprites, frames, ranges and tags, `qry:onion.plan` equals the reference selection of §2, zero tolerance, with each (frame, role) pair at most once per side of its tag wrap.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_onion_selection_case,
+statement := all(S, pxl_onion_selection_case,
         holds(array.len(onion.entries(state(S), document(S), sprite(S), frame(S), active_tag(S)))
                 == onion.before_count(state(S), document(S), sprite(S), frame(S), active_tag(S)) + onion.after_count(state(S), document(S), sprite(S), frame(S), active_tag(S))
               and array.all(onion.reference_before(state(S), document(S), sprite(S), frame(S), active_tag(S)),
@@ -328,12 +328,12 @@ statement := all(S, ase_onion_selection_case,
 evidence := sampled(gen.OnionSelection, 1000).
 ```
 
-### REQ-ASE-543 — Loop-tag wrap
+### REQ-PXL-543 — Loop-tag wrap
 
 - **Statement:** With `ActiveTag` loop scope, the Before and After frames wrap inside the tag range and never leave it.
 - **Priority:** must
 
-#### AC-ASE-543.1 — Frames stay inside the tag
+#### AC-PXL-543.1 — Frames stay inside the tag
 
 - **Criterion:** For 500 random tags with ping-pong and reverse directions and current frames inside them, every onion entry's frame is inside the tag range
   and differs from the current frame, and the Before and After sets equal the reference of §2 for the tag's range (zero tolerance).
@@ -341,7 +341,7 @@ evidence := sampled(gen.OnionSelection, 1000).
 - **Class:** exact
 
 ```formal
-statement := all(T, ase_ping_pong_or_reverse_tag_case,
+statement := all(T, pxl_ping_pong_or_reverse_tag_case,
         holds(array.all(onion.entries(state(T), document(T), sprite(T), frame(T), Some(tag(T))),
                         E => array.any(tag.frames(state(T), document(T), sprite(T), tag(T)), F => F == frame(E)) and frame(E) \== frame(T))
               and array.all(onion.reference_before(state(T), document(T), sprite(T), frame(T), Some(tag(T))),
@@ -355,12 +355,12 @@ statement := all(T, ase_ping_pong_or_reverse_tag_case,
 evidence := sampled(gen.PingPongOrReverseTag, 500).
 ```
 
-### REQ-ASE-545 — Tint and blend composition rule
+### REQ-PXL-545 — Tint and blend composition rule
 
 - **Statement:** Onion composition uses the tint, opacity and blend rule of §3, and only RAS compositing.
 - **Priority:** must
 
-#### AC-ASE-545.1 — Composition reference
+#### AC-PXL-545.1 — Composition reference
 
 - **Criterion:** For 500 random cels with random tints, opacities and blends, the onion pixel equals the reference of §3 composed through RAS `composite`, zero tolerance.
   For a sprite whose layer has opacity 128 and no tint, the onion frame at onion opacity 255 and Normal blend equals the normal frame of that frame (the layer's
@@ -370,50 +370,50 @@ evidence := sampled(gen.PingPongOrReverseTag, 500).
 - **Class:** exact
 
 ```formal
-statement := all(C, ase_tinted_onion_cel_case,
+statement := all(C, pxl_tinted_onion_cel_case,
         holds(onion.pixel(state(C), document(C), sprite(C), entry(C), x(C), y(C), canvas_pixel(C))
               == ras.composite_pixel(onion.frame_buffer_pixel(state(C), sprite(C), entry(C), x(C), y(C)), canvas_pixel(C), 255, opacity(entry(C)), blend(entry(C)))))
-    & holds(onion.frame_image(ase.fixture_sprite("onion_layer_opacity_128"), first_frame(ase.fixture_sprite("onion_layer_opacity_128")), 255, Normal())
-              == sprite.flatten_frame(ase.fixture_sprite("onion_layer_opacity_128"), first_frame(ase.fixture_sprite("onion_layer_opacity_128")))
-            and onion.frame_image(ase.fixture_sprite("onion_layer_opacity_128"), first_frame(ase.fixture_sprite("onion_layer_opacity_128")), 128, Normal())
-              == ras.composite_image(sprite.flatten_frame(ase.fixture_sprite("onion_layer_opacity_128"), first_frame(ase.fixture_sprite("onion_layer_opacity_128"))),
-                                     ase.canvas(ase.fixture_sprite("onion_layer_opacity_128")), 255, 128, Normal())).
+    & holds(onion.frame_image(pxl.fixture_sprite("onion_layer_opacity_128"), first_frame(pxl.fixture_sprite("onion_layer_opacity_128")), 255, Normal())
+              == sprite.flatten_frame(pxl.fixture_sprite("onion_layer_opacity_128"), first_frame(pxl.fixture_sprite("onion_layer_opacity_128")))
+            and onion.frame_image(pxl.fixture_sprite("onion_layer_opacity_128"), first_frame(pxl.fixture_sprite("onion_layer_opacity_128")), 128, Normal())
+              == ras.composite_image(sprite.flatten_frame(pxl.fixture_sprite("onion_layer_opacity_128"), first_frame(pxl.fixture_sprite("onion_layer_opacity_128"))),
+                                     pxl.canvas(pxl.fixture_sprite("onion_layer_opacity_128")), 255, 128, Normal())).
 evidence := [sampled(gen.TintedOnionCel, 500), concrete].
 ```
 
 ## 5. Tests
 
-### TEST-ASE-540 — Onion defaults and no history
-- **Verifies:** AC-ASE-540.1
+### TEST-PXL-540 — Onion defaults and no history
+- **Verifies:** AC-PXL-540.1
 - **Method:** Unit test of defaults and history length after `onion.set`.
 
-### TEST-ASE-541 — Onion bounds
-- **Verifies:** AC-ASE-541.1
+### TEST-PXL-541 — Onion bounds
+- **Verifies:** AC-PXL-541.1
 - **Method:** Table test of 0, 16, 17 for before and after.
 
-### TEST-ASE-542 — Onion selection reference
-- **Verifies:** AC-ASE-542.1, AC-ASE-543.1
+### TEST-PXL-542 — Onion selection reference
+- **Verifies:** AC-PXL-542.1, AC-PXL-543.1
 - **Method:** 1000 random cases against the reference selection; tag-wrap containment for 500 cases.
 
-### TEST-ASE-543 — Onion no document change
-- **Verifies:** AC-ASE-544.1
+### TEST-PXL-543 — Onion no document change
+- **Verifies:** AC-PXL-544.1
 - **Method:** 300 sprites with every setting combination, equality checks before and after.
 
-### TEST-ASE-544 — Onion composition
-- **Verifies:** AC-ASE-545.1
+### TEST-PXL-544 — Onion composition
+- **Verifies:** AC-PXL-545.1
 - **Method:** 500 random cels against the reference composition through RAS.
 
 ## 6. Generated cases of the criteria
 
 The records the generators of the criteria of this file produce; each is one generated case, drawn by the `gen.*` named in the criterion.
 
-### type:AseOnionCase
+### type:PxlOnionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The onion drawing of a frame (AC-ASE-544.1).
-pub struct AseOnionCase {
+/// The onion drawing of a frame (AC-PXL-544.1).
+pub struct PxlOnionCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -422,13 +422,13 @@ pub struct AseOnionCase {
 }
 ```
 
-### type:AseOnionSelectionCase
+### type:PxlOnionSelectionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The onion frames of a frame (AC-ASE-542.1).
-pub struct AseOnionSelectionCase {
+/// The onion frames of a frame (AC-PXL-542.1).
+pub struct PxlOnionSelectionCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -437,13 +437,13 @@ pub struct AseOnionSelectionCase {
 }
 ```
 
-### type:AsePingPongOrReverseTagCase
+### type:PxlPingPongOrReverseTagCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The onion frames of a frame of a ping-pong or reverse tag (AC-ASE-543.1).
-pub struct AsePingPongOrReverseTagCase {
+/// The onion frames of a frame of a ping-pong or reverse tag (AC-PXL-543.1).
+pub struct PxlPingPongOrReverseTagCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -452,38 +452,38 @@ pub struct AsePingPongOrReverseTagCase {
 }
 ```
 
-### type:AseNewSessionCase
+### type:PxlNewSessionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A document that has no onion settings yet (AC-ASE-540.1).
-pub struct AseNewSessionCase {
+/// A document that has no onion settings yet (AC-PXL-540.1).
+pub struct PxlNewSessionCase {
     pub state: AppState,
     pub document: Id<Document>,
 }
 ```
 
-### type:AseOnionSetCase
+### type:PxlOnionSetCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A `cmd:onion.set` (AC-ASE-540.1).
-pub struct AseOnionSetCase {
+/// A `cmd:onion.set` (AC-PXL-540.1).
+pub struct PxlOnionSetCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub patch: OnionPatch,
 }
 ```
 
-### type:AseOnionRangeProbe
+### type:PxlOnionRangeProbe
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A `cmd:onion.set` with a before and an after range (AC-ASE-541.1).
-pub struct AseOnionRangeProbe {
+/// A `cmd:onion.set` with a before and an after range (AC-PXL-541.1).
+pub struct PxlOnionRangeProbe {
     pub state: AppState,
     pub document: Id<Document>,
     pub patch: OnionPatch,
@@ -492,26 +492,26 @@ pub struct AseOnionRangeProbe {
 }
 ```
 
-### type:AseOnionOpacityProbe
+### type:PxlOnionOpacityProbe
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A `cmd:onion.set` with an opacity (AC-ASE-541.1).
-pub struct AseOnionOpacityProbe {
+/// A `cmd:onion.set` with an opacity (AC-PXL-541.1).
+pub struct PxlOnionOpacityProbe {
     pub state: AppState,
     pub document: Id<Document>,
     pub patch: OnionPatch,
 }
 ```
 
-### type:AseTintedOnionCelCase
+### type:PxlTintedOnionCelCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// One pixel of one onion frame over a canvas pixel (AC-ASE-545.1).
-pub struct AseTintedOnionCelCase {
+/// One pixel of one onion frame over a canvas pixel (AC-PXL-545.1).
+pub struct PxlTintedOnionCelCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,

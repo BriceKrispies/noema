@@ -1137,15 +1137,15 @@
   documents:
   - automation/cli.md
   - automation/headless.md
-  description: cli.md section 5 says '--sheet-type' defaults to 'horizontal' 'until ASE part D fixes the default', and marks it provisional. The default frame arrangement is a visible output, so the CLI's
+  description: cli.md section 5 says '--sheet-type' defaults to 'horizontal' 'until PXL part D fixes the default', and marks it provisional. The default frame arrangement is a visible output, so the CLI's
     default output is decided by a pending decision in another area. The table also says '--sheet-pack' is an alias of 'packed', which is a deviation the parity matrix records, but the CLI behaviour for
     the default case is not stated as a decided value.
   severity: low
   subsystem: AUTO
-  required_resolution: Record the default in an ADR or cite the ASE part D decision identifier, and state the default value in cli.md section 5 without the 'until' qualifier.
+  required_resolution: Record the default in an ADR or cite the PXL part D decision identifier, and state the default value in cli.md section 5 without the 'until' qualifier.
   raised_by: review-r1-mcp
   status: resolved
-  resolution_evidence: 'spec/automation/cli.md section 5: the default sheet type is stated as horizontal without a qualifier and cites ADR-0807; spec/automation/_interfaces.md CI-AUTO-06 names ASE part
+  resolution_evidence: 'spec/automation/cli.md section 5: the default sheet type is stated as horizontal without a qualifier and cites ADR-0807; spec/automation/_interfaces.md CI-AUTO-06 names PXL part
     D as the owner of any later change.'
   resolved_by: fix-r1-mcp
   reviewed_by: confirm-r1-mcp

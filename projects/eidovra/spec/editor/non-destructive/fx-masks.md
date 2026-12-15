@@ -49,7 +49,7 @@ pub enum MaskMode { Threshold, Dither { size: BayerSize } }   // default Thresho
 pub struct MaskRef(pub MaskSource);           // a per-effect mask (Modifier.mask) uses the same sources
 ```
 
-A mask layer is a layer of the new kind `Mask { owner }` that is **not** in `Sprite.root_layers` or any group's `children`: it is owned by the layer whose `FxLayerState.mask` names it, so the layer tree, `qry:layer.tree` and the timeline rows of ASE do not show it as a layer; the timeline shows it as a sub-row of its owner. Its cels hold Grayscale buffers whatever the sprite colour mode is (white 255 reveals, black 0 hides), so the pencil, fill, gradient, selection fill and every other draw command target it unchanged when `layer` names the mask layer (request to ASE, row 3: `cmd:draw.*` accept a layer of kind `Mask`, colours are read as grey).
+A mask layer is a layer of the new kind `Mask { owner }` that is **not** in `Sprite.root_layers` or any group's `children`: it is owned by the layer whose `FxLayerState.mask` names it, so the layer tree, `qry:layer.tree` and the timeline rows of PXL do not show it as a layer; the timeline shows it as a sub-row of its owner. Its cels hold Grayscale buffers whatever the sprite colour mode is (white 255 reveals, black 0 hides), so the pencil, fill, gradient, selection fill and every other draw command target it unchanged when `layer` names the mask layer (request to PXL, row 3: `cmd:draw.*` accept a layer of kind `Mask`, colours are read as grey).
 
 ## 3. Rules
 

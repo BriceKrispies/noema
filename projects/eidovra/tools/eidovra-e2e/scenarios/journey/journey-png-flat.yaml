@@ -2,7 +2,7 @@ id: journey-png-flat
 kind: journey
 title: Draw a filled rectangle, export a flattened PNG, relaunch, import the PNG, edit, export again
 primary: [cap:journey.png-flat]
-shares: [cap:ase.part-a.filled-rectangle]
+shares: [cap:pxl.part-a.filled-rectangle]
 unrun: true
 requires_host: [pick-script, read-file, binary-write]
 screen: 1920x1080

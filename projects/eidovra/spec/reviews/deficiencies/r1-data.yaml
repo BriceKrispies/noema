@@ -619,24 +619,24 @@
     section MaterialRef; ADR-0427 decision 3). requirements-materials.md REQ-ART-032 with AC-ART-032.1 and AC-ART-032.2. The EXP side is raised as DEF-EXP-R2-341.'
   resolved_by: integ-r2-art
   reviewed_by: confirm-r2-art
-- id: DEF-ASE-R1-047
+- id: DEF-PXL-R1-047
   documents:
-  - editor/pixel-editor/brushes.md
+  - editor/pixel/brushes.md
   - rendering/art-direction/materials-patterns.md
   - architecture/contracts.md
   - data-model/project-document.md
-  description: 'Pattern is defined twice: type:Pattern in editor/pixel-editor/brushes.md (section line 118) and type:Pattern in rendering/art-direction/materials-patterns.md (line 105). contracts section 9.2
+  description: 'Pattern is defined twice: type:Pattern in editor/pixel/brushes.md (section line 118) and type:Pattern in rendering/art-direction/materials-patterns.md (line 105). contracts section 9.2
     assigns Pattern to ART, and DATA Libraries::patterns holds OrdMap<Id<Pattern>, Pattern> under prefix pat. Two owners and two definitions of one library type give DATA no single payload to encode.'
   severity: medium
-  subsystem: ASE
-  required_resolution: Remove the ASE definition and reference the ART Pattern from brushes.md, or record an ADR that moves ownership of the type to ASE and update contracts section 9.2 and the prefix table
+  subsystem: PXL
+  required_resolution: Remove the PXL definition and reference the ART Pattern from brushes.md, or record an ADR that moves ownership of the type to PXL and update contracts section 9.2 and the prefix table
     to match.
   raised_by: review-r1-data
   status: resolved
-  resolution_evidence: editor/pixel-editor/brushes.md no longer defines type:Pattern; the brush copy buffer is type:BrushImage (section 2). The only type:Pattern definition in the spec is rendering/art-direction/materials-patterns.md
+  resolution_evidence: editor/pixel/brushes.md no longer defines type:Pattern; the brush copy buffer is type:BrushImage (section 2). The only type:Pattern definition in the spec is rendering/art-direction/materials-patterns.md
     (ART, line 140), which DATA's Libraries::patterns uses. The keeper rule of rulings-r1 R6.6 is applied.
-  resolved_by: integ-r2-ase-a
-  reviewed_by: confirm-r2-ase-a
+  resolved_by: integ-r2-pxl-a
+  reviewed_by: confirm-r2-pxl-a
 - id: DEF-REN-R1-003
   documents:
   - rendering/camera.md

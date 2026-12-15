@@ -69,7 +69,7 @@ pub struct WorkspaceTemplate {
     pub title: &'static str,             // English title shown in Window > Workspace
     pub default_layout: DockTree,        // = preset(id) of application-shell/workspaces-presets.md section 2 (R10.3); not defined here
     pub tool_options: &'static [&'static str],   // ui:toolbar item ids, in left-to-right order
-    pub task_tools: &'static [ToolId],   // ASE tool ids in the left tool strip (empty when none)
+    pub task_tools: &'static [ToolId],   // PXL tool ids in the left tool strip (empty when none)
     pub primary_panel: PanelId,          // receives focus when the workspace opens
     pub document_kind_hint: Option<DocumentKind>, // used only to pick a workspace for a new document
 }

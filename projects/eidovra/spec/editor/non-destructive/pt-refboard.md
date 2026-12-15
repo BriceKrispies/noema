@@ -1,6 +1,6 @@
 # Pixel tools: reference image boards
 
-Owner: EDIT. Identifiers: REQ-EDIT-180 to REQ-EDIT-184, TEST-EDIT-180 to TEST-EDIT-184, INV-EDIT-180 and INV-EDIT-181. Decision: ADR-1367. Command namespace `refboard` (request to ARCH for `contracts.md` §9.1). This is the owner brief section 8 items "floating reference image boards", "multiple simultaneously visible reference images" and "reference image organization". A board is a project asset that holds reference images with their layout and organisation; it is not part of any sprite and never appears in an export. The pixel editor reference layer (`editor/pixel-editor/parity-gaps/paste-reference.md`, `cmd:layer.create_reference`) is a different object: a reference layer is a layer of one sprite and is kept; a board item can be turned into one (`cmd:refboard.item_to_layer`).
+Owner: EDIT. Identifiers: REQ-EDIT-180 to REQ-EDIT-184, TEST-EDIT-180 to TEST-EDIT-184, INV-EDIT-180 and INV-EDIT-181. Decision: ADR-1367. Command namespace `refboard` (request to ARCH for `contracts.md` §9.1). This is the owner brief section 8 items "floating reference image boards", "multiple simultaneously visible reference images" and "reference image organization". A board is a project asset that holds reference images with their layout and organisation; it is not part of any sprite and never appears in an export. The pixel editor reference layer (`editor/pixel/classic-gaps/paste-reference.md`, `cmd:layer.create_reference`) is a different object: a reference layer is a layer of one sprite and is kept; a board item can be turned into one (`cmd:refboard.item_to_layer`).
 
 Reference behaviour (own terms): PureRef-style boards, Photoshop reference windows, Krita's reference images tool and Pro Motion NG's reference windows.
 
@@ -134,7 +134,7 @@ The library is `Project.reference_boards: OrdMap<RefBoardId, RefBoard>` (request
 
 ## 3. Rules
 
-1. **Decoding.** An image is accepted when the ASE import decodes it (`editor/pixel-editor/formats/`: PNG, GIF first frame, and the other raster formats of `other-formats.md`) to at most 16,384 by 16,384 pixels; the original bytes are stored, never re-encoded; the decoded size is stored with the item. A file that does not decode is `err:refboard.undecodable`; a file over `limit.refboard_image_bytes_max` is `err:refboard.image_too_large`; the project total over `limit.refboard_project_bytes_max` is `err:refboard.project_bytes_exceeded`. The same bytes added twice share one object (INV-EDIT-181) and count once in the total.
+1. **Decoding.** An image is accepted when the PXL import decodes it (`editor/pixel/formats/`: PNG, GIF first frame, and the other raster formats of `other-formats.md`) to at most 16,384 by 16,384 pixels; the original bytes are stored, never re-encoded; the decoded size is stored with the item. A file that does not decode is `err:refboard.undecodable`; a file over `limit.refboard_image_bytes_max` is `err:refboard.image_too_large`; the project total over `limit.refboard_project_bytes_max` is `err:refboard.project_bytes_exceeded`. The same bytes added twice share one object (INV-EDIT-181) and count once in the total.
 2. **Layout.** The item's displayed size is `round_half_even(width * scale_num / scale_den)` by the same for height, drawn with its top-left at `position` and rotated by `angle` about its centre. `Nearest` filtering is the default so a pixel reference stays crisp at integer zoom; `Smooth` is bilinear and is a display choice. Layout edits (`position`, `scale`, `angle`, flips, `crop`) are refused on a locked item (`err:refboard.item_locked`).
 3. **Order.** `items` is the draw order, bottom first. `cmd:refboard.item_reorder` moves an item to an index; folders do not change the order.
 4. **Organisation.** A folder holds items by `RefItem.folder` and folders by `RefFolder.parent`; the parent chain is acyclic and at most 8 deep (`err:refboard.folder_cycle`, `err:refboard.folder_depth`). Deleting a folder moves its items and subfolders to the folder's parent (never deletes items). Tags are free text; `qry:refboard.search` finds items by name substring (case-insensitive, Unicode simple folding), tag equality and folder, combined with `and`.
@@ -243,7 +243,7 @@ Rules: `confirm_lose` is the number of items of the board that the dry run repor
 
 - **Satisfies:** REQ-EDIT-184
 - **Payload:** `RefboardItemToLayer { project: Id<Project>, board: RefBoardId, item: RefItemId, document: Id<Document>, sprite: Id<Sprite>, placement: LayerPlacement, at: (i32, i32), apply_crop: bool }`
-- **Result:** `LayerReceipt` (ASE) of the new reference layer.
+- **Result:** `LayerReceipt` (PXL) of the new reference layer.
 - **Errors:** err:project.not_found, err:refboard.board_not_found, err:refboard.item_not_found, err:sprite.not_found, err:layer.invalid_placement, err:layer.limit_exceeded, err:layer.reference_image_too_large, err:validate.id_exhausted
 - **Undo:** One entry.
 - **Surfaces:** `ui:panel.reference_board` item context menu "Use as reference layer"; MCP `refboard_item_to_layer`; CLI `eidovra refboard to-layer`.
@@ -259,7 +259,7 @@ Rules: the command runs `cmd:layer.create_reference` with the item's decoded ima
 - **Undo:** One entry.
 - **Surfaces:** `ui:panel.reference_board` item context menu "Extract palette"; MCP `refboard_palette_extract`; CLI `eidovra refboard palette`.
 
-Rules: the colours are those of the image's `Quantize` (the `QuantMethod` of `editor/pixel-editor/color-image/convert-replace.md`) to at most `max_colours` (`1..=256`), then added with the palette commands' rules (`Append` stops at the palette limit with `err:palette.size_limit` and adds nothing).
+Rules: the colours are those of the image's `Quantize` (the `QuantMethod` of `editor/pixel/color-image/convert-replace.md`) to at most `max_colours` (`1..=256`), then added with the palette commands' rules (`Append` stops at the palette limit with `err:palette.size_limit` and adds nothing).
 
 ## 5. Queries
 
@@ -379,7 +379,7 @@ expect := [visible_boards == 4, history_entries_added == 0, revisions_added == 0
 ```
 
 ### REQ-EDIT-184 — Use with drawing
-- **Statement:** The eyedropper reads the colour under the pointer from a board (`qry:refboard.sample`); an item can become an ASE reference layer; a palette can be extracted from an item; board data never enters a composite or an export.
+- **Statement:** The eyedropper reads the colour under the pointer from a board (`qry:refboard.sample`); an item can become an PXL reference layer; a palette can be extracted from an item; board data never enters a composite or an export.
 - **Priority:** must
 
 #### AC-EDIT-184.1 — Sampling

@@ -152,7 +152,7 @@
   - security/_interfaces.md
   - data-model/annotations.md
   description: DATA defined the user_authored annotation (data-model/annotations.md, ADR-0222) and annotated its six free-text fields. AC-SEC-035.1 still lists CI-SEC-26 as open and has no statement of
-    which key of the registry TEST-SEC-062 reads, and the other owners (ASE layer and tag names, EDIT layer names, PER import reports) have not annotated their fields.
+    which key of the registry TEST-SEC-062 reads, and the other owners (PXL layer and tag names, EDIT layer names, PER import reports) have not annotated their fields.
   severity: medium
   subsystem: SEC
   required_resolution: Cite the registry key user_authored of data-model/annotations.md section 2 in REQ-SEC-035, AC-SEC-035.1 and TEST-SEC-062, close CI-SEC-26, and raise the annotation of each owner's

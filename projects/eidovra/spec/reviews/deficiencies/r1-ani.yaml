@@ -548,7 +548,7 @@
   - animation/queries.md
   - requirements/source-brief.md
   description: 'Brief section 12 requires baking to keys or sprite frames. ADR-0659 and queries.md section 4 give only qry:anim.frame_plan (sample times and millisecond durations) and say that frames and
-    cels are created by ASE commands issued by the caller. No command turns a procedural, recorded or IK channel into sprite frames, and the plan is not undoable as one step. ADR-0659 consequences claim
+    cels are created by PXL commands issued by the caller. No command turns a procedural, recorded or IK channel into sprite frames, and the plan is not undoable as one step. ADR-0659 consequences claim
     ''Bakes are one undo step'', which does not hold for the frame path. Failure scenario: A user wants to convert a physics recording into a sprite sheet. The plan is available, but rendering and frame
     creation are a multi-command sequence with several undo steps and no link back to the clip.'
   severity: medium
@@ -557,7 +557,7 @@
     brief mapping that sprite baking is a caller workflow with no single undo step, and add a reference scenario for it in section 21 coverage.
   raised_by: review-r1-ani
   status: resolved
-  resolution_evidence: 'ADR-0665 (new) refines ADR-0659: frame baking is a caller workflow with one undo step per ASE command; the one-undo-step consequence applies to cmd:anim.bake_commit only. queries.md
+  resolution_evidence: 'ADR-0665 (new) refines ADR-0659: frame baking is a caller workflow with one undo step per PXL command; the one-undo-step consequence applies to cmd:anim.bake_commit only. queries.md
     qry:anim.frame_plan text. The reference-scenario steps remain with SCN.'
   resolved_by: fix-r1-ani
   reviewed_by: confirm-r1-ani
@@ -622,7 +622,7 @@
 - id: DEF-ANI-R1-032
   documents:
   - animation/model.md
-  description: 'model.md ChannelTarget::SpriteFrame has the comment ''ASE: frame index as frame id, step only'', which uses ''frame index'' and ''frame id'' for one thing. The value is Frame(Id<Frame>)
+  description: 'model.md ChannelTarget::SpriteFrame has the comment ''PXL: frame index as frame id, step only'', which uses ''frame index'' and ''frame id'' for one thing. The value is Frame(Id<Frame>)
     (ChannelValue), and drivers.md 5.2 uses frame ids, so the comment is misleading about what a key stores. Failure scenario: An implementer stores the 0-based index of the frame in frame_order as the
     key value, and the validator (R-ANI-05) rejects it.'
   severity: low
@@ -714,24 +714,24 @@
     tools/specval.py --check --area ANI no longer reports the RetargetMap or BoneId references (its remaining error is type:TagDirection, outside RIG). Adoption of the ANI side is raised as DEF-ANI-R2-520.
   resolved_by: integ-r2-rig
   reviewed_by: confirm-r2-rig
-- id: DEF-ASE-R1-504
+- id: DEF-PXL-R1-504
   documents:
   - animation/_interfaces.md
   - animation/drivers.md
   description: 'spec/animation/_interfaces.md uses type:TagDirection, and specval --check --area ANI reports ''ERROR animation/_interfaces.md:34: reference to undefined type:TagDirection''. drivers.md section
-    5.1 depends on the four tag directions and the repeat semantics of the ASE Tags chunk (references.md section 3.1). The ASE area must define the type or ANI must reference the defined name. Failure scenario:
+    5.1 depends on the four tag directions and the repeat semantics of the PXL Tags chunk (references.md section 3.1). The PXL area must define the type or ANI must reference the defined name. Failure scenario:
     The tag direction enum that clip.create_from_tag consumes has no owner definition, so the ANI expansion table cannot be bound to a type.'
   severity: medium
-  subsystem: ASE
-  required_resolution: ASE defines type:TagDirection (Forward, Reverse, PingPong, PingPongReverse, matching the Tags chunk byte values) and Tag::repeat, or ANI's _interfaces.md is changed to the name ASE
+  subsystem: PXL
+  required_resolution: PXL defines type:TagDirection (Forward, Reverse, PingPong, PingPongReverse, matching the Tags chunk byte values) and Tag::repeat, or ANI's _interfaces.md is changed to the name PXL
     defines. specval --check --area ANI passes.
   raised_by: review-r1-ani
   status: resolved
   resolution_evidence: 'No part-A edit was needed in this round. python tools/specval.py --check --area ANI reports 0 errors, so the reference to type:TagDirection in animation/_interfaces.md resolves.
-    The definitions are in editor/pixel-editor/structure/types.md: type:Tag with field repeat: u16 (0 = unbounded, n = n plays), and enum TagDirection { Forward, Reverse, PingPong, PingPongReverse } whose order
+    The definitions are in editor/pixel/structure/types.md: type:Tag with field repeat: u16 (0 = unbounded, n = n plays), and enum TagDirection { Forward, Reverse, PingPong, PingPongReverse } whose order
     follows the Tags chunk codes 0 to 3 (structure/tags.md section 2).'
-  resolved_by: conv-r3-ase-a
-  reviewed_by: confirm-r3-ase-a
+  resolved_by: conv-r3-pxl-a
+  reviewed_by: confirm-r3-pxl-a
 - id: DEF-SYN-R1-505
   documents:
   - animation/_interfaces.md
@@ -756,32 +756,32 @@
     reports reference to undefined type:GeneratorInstance in animation/_interfaces.md.'
   resolved_by: integ-r2-syn
   reviewed_by: confirm-r2-syn
-- id: DEF-ASE-R1-506
+- id: DEF-PXL-R1-506
   documents:
   - decisions/ADR-0466.md
   - animation/drivers.md
   - animation/time.md
-  - editor/pixel-editor/timeline/index.md
+  - editor/pixel/timeline/index.md
   - architecture/contracts.md
-  description: 'ADR-0466 and the ASE timeline say sprite playback and onion skin are ASE session state, with the shown frame given by the pure query qry:frame.playback_at and a tag as the loop section.
+  description: 'ADR-0466 and the PXL timeline say sprite playback and onion skin are PXL session state, with the shown frame given by the pure query qry:frame.playback_at and a tag as the loop section.
     ANI also defines playback of sprite-tag clips through PlaybackTarget::Clip, anim.play, anim.seek and the loop modes of drivers.md section 5. Two playback models cover the same tags, and contracts.md
-    section 17 rule 2 forbids a second representation of a concept with an owner. The two definitions of loop and play-once behaviour can diverge. Failure scenario: A tag is played in the ASE timeline and
+    section 17 rule 2 forbids a second representation of a concept with an owner. The two definitions of loop and play-once behaviour can diverge. Failure scenario: A tag is played in the PXL timeline and
     in an ANI clip preview; the two show different frames at the same time for a ping-pong tag with repeat 2.'
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Choose one owner for sprite-tag playback. Either ASE''s qry:frame.playback_at consumes ANI''s clip timing and mapping (drivers.md section 5, time.md section 2) or ANI''s PlaybackTarget::Clip
+  subsystem: PXL
+  required_resolution: 'Choose one owner for sprite-tag playback. Either PXL''s qry:frame.playback_at consumes ANI''s clip timing and mapping (drivers.md section 5, time.md section 2) or ANI''s PlaybackTarget::Clip
     is removed for sprite-tag clips. Amend ADR-0466 or record a superseding ADR and make the two frame sequences identical by a shared acceptance test. [R2 confirm: Not removed. (1) ADR-0484 on disk (decisions/ADR-0484.md)
     is ''Sprite sheet packing and sheet export belong to the export compiler'', not a sprite-tag playback decision; the playback decision cited as ADR-0484 in timeline/playback.md, structure/tags.md, structure/_interfaces.md
-    and parity/part-c.md has no ADR file, and the number is claimed by two decisions (sheets/index.md, structure/index.md). ADR-0466 has no amendment note for the sprite-tag sequence. (2) The shared acceptance
-    test the deficiency requires is not present: no ANI test or AC cites AC-ASE-531.2 (grep of animation/*.md), and DEF-ANI-R2-433 is open. (3) The sprite-tag sequence is consistent in text (timeline/playback.md
+    and classic/part-c.md has no ADR file, and the number is claimed by two decisions (sheets/index.md, structure/index.md). ADR-0466 has no amendment note for the sprite-tag sequence. (2) The shared acceptance
+    test the deficiency requires is not present: no ANI test or AC cites AC-PXL-531.2 (grep of animation/*.md), and DEF-ANI-R2-433 is open. (3) The sprite-tag sequence is consistent in text (timeline/playback.md
     section 3.1 and drivers.md section 5.1 table), but the decision that makes it binding is not recorded. Needed: record the playback decision in its own ADR file with a number not claimed elsewhere, state
-    it supersedes ADR-0463''s repeat rule and amends ADR-0466, and cite that number in every ASE file that now cites ADR-0484 for playback.]'
+    it supersedes ADR-0463''s repeat rule and amends ADR-0466, and cite that number in every PXL file that now cites ADR-0484 for playback.]'
   raised_by: review-r1-ani
   status: resolved
-  resolution_evidence: 'New decisions/ADR-0488.md (accepted; the number 0488 is free in the ASE range 0450 to 0499, as 0486 and 0487 are part B): the played sequence of a sprite tag with repeat r >= 1 is
+  resolution_evidence: 'New decisions/ADR-0488.md (accepted; the number 0488 is free in the PXL range 0450 to 0499, as 0486 and 0487 are part B): the played sequence of a sprite tag with repeat r >= 1 is
     ANI''s S_r table (animation/drivers.md section 5.1); the timeline, qry:frame.playback_at and any ANI clip of the same tag use it; the repeat count is the file format''s pass count; ADR-0488 supersedes
     the repeat sentence of ADR-0463 and amends ADR-0466 for bounded tags. timeline/playback.md (header and section 3.1), structure/tags.md section 3, timeline/index.md, structure/index.md, structure/_interfaces.md
-    and parity/part-c.md cite ADR-0488 in place of ADR-0484, which is the sheet decision (decisions/ADR-0484.md). The shared acceptance test is AC-ASE-531.2 (timeline/playback.md section 6); its ANI side
-    is already DEF-ANI-R2-433 (open, not duplicated); the ADR-0463 and ADR-0466 note edits are raised as DEF-ASE-R3-342.'
-  resolved_by: conv-r3-ase-c
-  reviewed_by: confirm-r3-ase-c
+    and classic/part-c.md cite ADR-0488 in place of ADR-0484, which is the sheet decision (decisions/ADR-0484.md). The shared acceptance test is AC-PXL-531.2 (timeline/playback.md section 6); its ANI side
+    is already DEF-ANI-R2-433 (open, not duplicated); the ADR-0463 and ADR-0466 note edits are raised as DEF-PXL-R3-342.'
+  resolved_by: conv-r3-pxl-c
+  reviewed_by: confirm-r3-pxl-c

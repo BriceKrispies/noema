@@ -30,7 +30,7 @@ list of fuzz targets; SEC §4 must name the same targets (verification/_interfac
 
 A **decoder entry point** is a function that receives untrusted bytes or text: each entry point named
 in the Decoder column of SEC untrusted-input.md §1 (U1 to U14), each format reader of
-editor/pixel-editor/formats (rows 18 to 23 of §2.1, registry rows U15 to U20), the audio decoder (row 24, registry row U22), and the palette readers of ADR-0355,
+editor/pixel/formats (rows 18 to 23 of §2.1, registry rows U15 to U20), the audio decoder (row 24, registry row U22), and the palette readers of ADR-0355,
 which are inside the U13 entry point. The stdio frame of U21 is the one entry point of §2.2 (`fuzz_mcp_frame`). A registry row whose functions are stages of one pipeline has one entry point (U6:
 `parse_gen` with the stage `check_gen`; U9: `contain_text` with the stage `contain_fs`). Each entry
 point has exactly one target (ADR-1111, rule 2; AC-VER-013.6). The name is the file name in
@@ -41,9 +41,9 @@ a target.
 |---|---|---|---|---|
 | `fuzz_store_object` | `decode_object` (U1) | Bytes | PER, DATA | No panic; kind checked before body decode (REQ-PER-003); on `Ok`, `encode_object` equals the input bytes |
 | `fuzz_pack_read` | `read_pack` (U1) | Bytes | PER | No panic; every record checksum is verified; a torn tail is refused with `err:store.corrupt` (PER REQ-PER-015); an accepted record re-encodes to the same bytes |
-| `fuzz_ase_decode` | `decode_ase` (U2) | Bytes | ASE | No panic; output, when `Ok`, satisfies the sprite invariants; allocation stays within the reader's `ResourceLimits`; every error is a code of the `err:` catalogue; re-encoding the subset the writer writes gives the same bytes |
-| `fuzz_png_decode` | `decode_png` (U3) | Bytes | ASE (`png-gif.md`) | No panic; on `Ok`, pixel count and palette bounds hold (png-gif.md §2); a CRC failure is refused |
-| `fuzz_gif_decode` | `decode_gif` (U4) | Bytes | ASE (`png-gif.md`) | No panic; frame count and sizes are bounded by `ResourceLimits`; LZW code widths never exceed 12 |
+| `fuzz_pxl_decode` | `decode_pxl` (U2) | Bytes | PXL | No panic; output, when `Ok`, satisfies the sprite invariants; allocation stays within the reader's `ResourceLimits`; every error is a code of the `err:` catalogue; re-encoding the subset the writer writes gives the same bytes |
+| `fuzz_png_decode` | `decode_png` (U3) | Bytes | PXL (`png-gif.md`) | No panic; on `Ok`, pixel count and palette bounds hold (png-gif.md §2); a CRC failure is refused |
+| `fuzz_gif_decode` | `decode_gif` (U4) | Bytes | PXL (`png-gif.md`) | No panic; frame count and sizes are bounded by `ResourceLimits`; LZW code widths never exceed 12 |
 | `fuzz_archive_read` | `read_archive` (U5) | Bytes | EXP | Resource limits of resource-limits.md §4 hold; every archive name passes `contain` before any write |
 | `fuzz_syn_parse` | `parse_gen`, stage `check_gen` (U6) | Bytes parsed as UTF-8 | SYN | No panic; `Ok` graphs satisfy SYN's graph invariants; fuel exhaustion returns the SYN code; an accepted program pretty-prints to text that parses to an equal syntax tree |
 | `fuzz_command_json` | `decode_command` (U7) | Bytes parsed as UTF-8 JSON | ARCH, MCP | No panic; the transition oracle of §5 holds for the decoded envelope; on `Ok`, the re-encoded command is canonical JSON equal to its input's canonical form |
@@ -54,14 +54,14 @@ a target.
 | `fuzz_preferences` | `load_preferences` (U10) | Bytes of the preference file | SEC, PLAT | `load_preferences` either refuses or returns a value that passes the `set_policy` rules and the ranges of host-hardening.md §2.2 and §3.1; no `host.*` or `Write(permission)` in any profile |
 | `fuzz_batch_ndjson` | `decode_batch_line` (U11) | Bytes, one line per command | AUTO | Every `Ok` line equals its canonical command form (the `fuzz_command_json` oracle); a bad line refuses only that line and the batch reports its index |
 | `fuzz_file_frame` | `read_file_frame` (U12) | Bytes of a browser `file` frame | SEC, EXP | The declared length and the byte count agree; a path that fails `contain_text` is refused before any byte is written |
-| `fuzz_palette` | `decode_palette` (U13), with the readers of ADR-0355 (`.gpl`, JASC-PAL, `.act`, `.hex`, `.ase-palette`) | Bytes | RAS | No panic; the 1 MiB limit is checked before parsing; on `Ok`, the palette has at most 256 entries and every entry is in range; a format that stores the palette's data re-encodes to the same bytes |
+| `fuzz_palette` | `decode_palette` (U13), with the readers of ADR-0355 (`.gpl`, JASC-PAL, `.act`, `.hex`, `.pxl-palette`) | Bytes | RAS | No panic; the 1 MiB limit is checked before parsing; on `Ok`, the palette has at most 256 entries and every entry is in range; a format that stores the palette's data re-encodes to the same bytes |
 | `fuzz_clipboard_image` | `decode_clipboard_image` (U14) | Bytes | PLAT | No panic; `Ok` image satisfies `CANVAS_SIDE_MAX`, `PIXELS_PER_FRAME_MAX` and `INPUT_BYTES_MAX` |
-| `fuzz_bmp_decode` | BMP reader (other-formats.md §3.1) | Bytes | ASE | No panic; on `Ok`, width, height and row stride are within the format's limits; the byte count of the pixel data is consistent with the header |
-| `fuzz_tga_decode` | TGA reader (other-formats.md §3.2) | Bytes | ASE | No panic; on `Ok`, pixel count is within `ResourceLimits`; the RLE packet lengths never read past the input |
-| `fuzz_ico_decode` | ICO reader (other-formats.md §3.3) | Bytes | ASE | No panic; the directory entry count is within its limit; every entry's image range lies inside the input |
-| `fuzz_jpeg_decode` | JPEG reader (other-formats.md §4.1) | Bytes | ASE | No panic; the decoded dimensions and component count are within `ResourceLimits` before allocation; the marker segments never read past the input |
-| `fuzz_pcx_decode` | PCX reader (other-formats.md §4.3) | Bytes | ASE | No panic; on `Ok`, the RLE output length equals the header's plane size; no output byte is written past it |
-| `fuzz_fli_decode` | FLI and FLC reader (other-formats.md §5) | Bytes | ASE | No panic; frame count and frame sizes are bounded; a chunk length that exceeds the input is refused |
+| `fuzz_bmp_decode` | BMP reader (other-formats.md §3.1) | Bytes | PXL | No panic; on `Ok`, width, height and row stride are within the format's limits; the byte count of the pixel data is consistent with the header |
+| `fuzz_tga_decode` | TGA reader (other-formats.md §3.2) | Bytes | PXL | No panic; on `Ok`, pixel count is within `ResourceLimits`; the RLE packet lengths never read past the input |
+| `fuzz_ico_decode` | ICO reader (other-formats.md §3.3) | Bytes | PXL | No panic; the directory entry count is within its limit; every entry's image range lies inside the input |
+| `fuzz_jpeg_decode` | JPEG reader (other-formats.md §4.1) | Bytes | PXL | No panic; the decoded dimensions and component count are within `ResourceLimits` before allocation; the marker segments never read past the input |
+| `fuzz_pcx_decode` | PCX reader (other-formats.md §4.3) | Bytes | PXL | No panic; on `Ok`, the RLE output length equals the header's plane size; no output byte is written past it |
+| `fuzz_fli_decode` | FLI and FLC reader (other-formats.md §5) | Bytes | PXL | No panic; frame count and frame sizes are bounded; a chunk length that exceeds the input is refused |
 | `fuzz_audio_decode` | Audio decoder (animation/markers-audio.md §2.1) | Bytes | ANI | No panic; allocation stays within `MAX_AUDIO_BYTES` and `MAX_AUDIO_FRAMES` before the first sample is decoded; on `Ok`, 1 or 2 channels and an in-range rate, and two decodes of the same bytes give equal PCM bytes |
 
 Rows 1 to 17 are the entry points of SEC §1 U1 to U14 (with U1, U7 and U8 having two entry points

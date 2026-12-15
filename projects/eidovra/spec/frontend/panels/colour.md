@@ -1,7 +1,7 @@
 # Colour
 
-Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-812 to REQ-UI-813; the selector, warning and pick controls of §8 carry REQ-ASE-960, REQ-ASE-961 and REQ-ASE-966 (`editor/pixel-editor/parity-gaps/colour-ui.md`). The colour picks are session state of the
-pixel editing area (rulings-r1 R4.1: colour picks as RAS `PixelValue`); the colour commands are ASE's
+Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-812 to REQ-UI-813; the selector, warning and pick controls of §8 carry REQ-PXL-960, REQ-PXL-961 and REQ-PXL-966 (`editor/pixel/classic-gaps/colour-ui.md`). The colour picks are session state of the
+pixel editing area (rulings-r1 R4.1: colour picks as RAS `PixelValue`); the colour commands are PXL's
 (`cmd:color.set_foreground`, `cmd:color.set_background`, `cmd:color.swap`, `cmd:color.reset`) and the sample is
 `qry:color.sample`. The registry row `ui:panel.color` is in `application-shell/panel-registry.md` §1.
 
@@ -111,7 +111,7 @@ expect := [envelopes_sent == 0, color_sample_queries == 50].
 
 ## 8. Colour selector, not-in-palette warning and screen pick (WG-6836)
 
-The requirements, criteria and tests are `editor/pixel-editor/parity-gaps/colour-ui.md` (REQ-ASE-960, REQ-ASE-961, REQ-ASE-966; ADR-1223); this section is the panel's definition of the three controls. The desktop source of the pick is specified in `colour-ui.md` §9 (native hosts only, behind the preference `color.pick_desktop`, never by an agent; decided by the owner 2026-12-12).
+The requirements, criteria and tests are `editor/pixel/classic-gaps/colour-ui.md` (REQ-PXL-960, REQ-PXL-961, REQ-PXL-966; ADR-1223); this section is the panel's definition of the three controls. The desktop source of the pick is specified in `colour-ui.md` §9 (native hosts only, behind the preference `color.pick_desktop`, never by an agent; decided by the owner 2026-12-12).
 
 ### ui:control.colour.selector — Colour selector popup
 
@@ -126,10 +126,10 @@ A popup anchored to a swatch of `ui:panel.color` that opens on a click of the sw
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `colour.mode_is_indexed(State)` | `"Choose a palette index. To use a colour that is not in the palette, add it to the palette first."` | `-` | `REQ-ASE-960` |
-| 2 | `ui.selector_hex_invalid(State)` | `"Enter #RRGGBB or #RRGGBBAA."` | `-` | `REQ-ASE-960` |
-| 3 | `ui.selector_slot_is_background(State)` | `"Background colour"` | `-` | `REQ-ASE-960` |
-| 4 | `true` | `"Foreground colour"` | `-` | `REQ-ASE-960` |
+| 1 | `colour.mode_is_indexed(State)` | `"Choose a palette index. To use a colour that is not in the palette, add it to the palette first."` | `-` | `REQ-PXL-960` |
+| 2 | `ui.selector_hex_invalid(State)` | `"Enter #RRGGBB or #RRGGBBAA."` | `-` | `REQ-PXL-960` |
+| 3 | `ui.selector_slot_is_background(State)` | `"Background colour"` | `-` | `REQ-PXL-960` |
+| 4 | `true` | `"Foreground colour"` | `-` | `REQ-PXL-960` |
 
 ### ui:control.colour.not_in_palette — Colour not in palette
 
@@ -139,8 +139,8 @@ A 16 × 16 px icon button (the icon `ui:icon.status.warning`) placed to the righ
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `ui.warning_refused_full(State)` | `"The palette is full (256 colours)."` | `-` | `REQ-ASE-961` |
-| 2 | `true` | `"Color not in palette. Click to add it."` | `-` | `REQ-ASE-961` |
+| 1 | `ui.warning_refused_full(State)` | `"The palette is full (256 colours)."` | `-` | `REQ-PXL-961` |
+| 2 | `true` | `"Color not in palette. Click to add it."` | `-` | `REQ-PXL-961` |
 
 ### ui:control.colour.pick_screen — Pick a colour from a window or the screen
 
@@ -150,5 +150,5 @@ A toggle button (the icon `ui:icon.tool.eyedropper`) in the popup and in the hea
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `ui.pick_refused(State)` | `"Picking colours outside the application is not available."` | `-` | `REQ-ASE-966` |
-| 2 | `true` | `"Click any pixel in the window to pick its colour. Esc to cancel."` | `-` | `REQ-ASE-966` |
+| 1 | `ui.pick_refused(State)` | `"Picking colours outside the application is not available."` | `-` | `REQ-PXL-966` |
+| 2 | `true` | `"Click any pixel in the window to pick its colour. Esc to cancel."` | `-` | `REQ-PXL-966` |

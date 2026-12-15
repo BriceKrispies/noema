@@ -15,7 +15,7 @@ showed the stance failing.
 
 A Noema program is a set of clauses `Head :- Body.` The head names what the clause is; when it implements
 something the spec names, the head **is** the spec id: `type:Palette`, `cmd:sprite.create`, `qry:palette.nearest`,
-`ui:panel.palette_remap`, `err:palette.min_size`, `AC-RAS-020.4`, `INV-RAS-020`, `TEST-ASE-498`. Spec ids are a
+`ui:panel.palette_remap`, `err:palette.min_size`, `AC-RAS-020.4`, `INV-RAS-020`, `TEST-PXL-498`. Spec ids are a
 lexical class, not strings, and the id maps to an `ObjId` by one rule (section 3), so the spec store (WG-6671's
 `eid.spec.*` notes) and the program share one vocabulary and traceability is a query, not a convention. A
 definition body is Prolog goals read as a let/if/match expression: `X = e` binds or destructures, `( C -> A ; B )`
@@ -302,11 +302,11 @@ and `traceability/registry.json`. Rules, each over one record kind; "M" is mecha
 | T11 | `eff:Name` | one variant of `type:Effect` per row, `implements(type:Effect/name, [eff:Name])`; payload type from the owner's `type:` record | M for the variant, the cmdschema lowering has limits (8) |
 | T12 | `ADR-`, `WP-`, `SCN-`, `DEF-` | notes only | M |
 
-Gating by T9, computed over the registry for `cmd:sprite.create`: `Satisfies` is REQ-ASE-400, 401, 404, giving
-AC-ASE-400.1, 400.2, 401.1, 404.1 and TEST-ASE-401, 402, 403, 406. ACs naming the command: AC-ASE-498.2,
-AC-RAS-020.4, AC-UI-144.1, AC-UI-318.2, giving TEST-ASE-498, TEST-RAS-028 and the UI tests TEST-UI-130, TEST-UI-318
+Gating by T9, computed over the registry for `cmd:sprite.create`: `Satisfies` is REQ-PXL-400, 401, 404, giving
+AC-PXL-400.1, 400.2, 401.1, 404.1 and TEST-PXL-401, 402, 403, 406. ACs naming the command: AC-PXL-498.2,
+AC-RAS-020.4, AC-UI-144.1, AC-UI-318.2, giving TEST-PXL-498, TEST-RAS-028 and the UI tests TEST-UI-130, TEST-UI-318
 (consumers of the command, not gates of its body: classified by area code `UI`). So the rule yields six gating tests.
-TEST-ASE-497 and TEST-ASE-499, whose REQs constrain creation without naming it, are missed; see C2.
+TEST-PXL-497 and TEST-PXL-499, whose REQs constrain creation without naming it, are missed; see C2.
 
 A Datalog form of T9, over the existing query engine's relations extended with the clause store's
 (`implements/2`, `verifies/2`, `satisfies/2` from the spec record):
@@ -324,16 +324,16 @@ Each item is a change that makes a passage mechanical; none changes a decision.
 
 | # | Passage | Problem | Clarification |
 |---|---|---|---|
-| C1 | `cmd:sprite.create` (`editor/pixel-editor/structure/sprite.md`, Errors line; REQ-ASE-404, AC-ASE-404.1) | the order in which the five checks run is not stated, so which error is returned for a request with two faults is open | an ordered `Checks` field: `condition -> err:..`; the slice assumes the order of the Errors line |
-| C2 | `Satisfies` of `cmd:sprite.create` (REQ-ASE-497, 498, 499) | the REQs that constrain creation (valid and fresh ids, size limits, pixel budget) are not in `Satisfies`; AC-ASE-497.1 says "creates" without the id | list them; or define gating as "REQs whose ACs name the command class" |
-| C3 | `cmd:sprite.create` Semantics; REQ-ASE-401, AC-ASE-401.1; `contracts.md` 6.2 | which ids are allocated, and in what order, is not stated; the background layer's name is not stated (`layers.md` 3 gives `background_colour` only) | state the allocation order and the layer name |
-| C4 | `err:sprite.pixel_budget_exceeded` in the Errors of `cmd:sprite.create`; REQ-ASE-498, REQ-ASE-499 | a created sprite holds at most one canvas cel, 16,777,216 pixels, under the 67,108,864 budget, so the error cannot occur | remove it from `sprite.create` or say it is a uniform placeholder |
+| C1 | `cmd:sprite.create` (`editor/pixel/structure/sprite.md`, Errors line; REQ-PXL-404, AC-PXL-404.1) | the order in which the five checks run is not stated, so which error is returned for a request with two faults is open | an ordered `Checks` field: `condition -> err:..`; the slice assumes the order of the Errors line |
+| C2 | `Satisfies` of `cmd:sprite.create` (REQ-PXL-497, 498, 499) | the REQs that constrain creation (valid and fresh ids, size limits, pixel budget) are not in `Satisfies`; AC-PXL-497.1 says "creates" without the id | list them; or define gating as "REQs whose ACs name the command class" |
+| C3 | `cmd:sprite.create` Semantics; REQ-PXL-401, AC-PXL-401.1; `contracts.md` 6.2 | which ids are allocated, and in what order, is not stated; the background layer's name is not stated (`layers.md` 3 gives `background_colour` only) | state the allocation order and the layer name |
+| C4 | `err:sprite.pixel_budget_exceeded` in the Errors of `cmd:sprite.create`; REQ-PXL-498, REQ-PXL-499 | a created sprite holds at most one canvas cel, 16,777,216 pixels, under the 67,108,864 budget, so the error cannot occur | remove it from `sprite.create` or say it is a uniform placeholder |
 | C5 | `type:PaletteName`; AC-RAS-020.2, INV-RAS-020 | "leading or trailing whitespace" names no character set | name it (Unicode `White_Space`, or ASCII) |
 | C6 | INV-RAS-020 ("every `Palette` value") | the kernel has no private constructors, so a statement about every value is false of the type | restate as an invariant of every reachable state, which the slice writes |
 | C7 | `contracts.md` section 5; `cmd:sprite.create` | no passage says which effects a command emits; the notification rule is not tied to a command | an `Effects` field per command |
 | C8 | `eff:WriteBlob` (cited in SCN-04, defined nowhere); `eff:WriteFiles` (`platforms/types.md` `FileWriteEntry.bytes`) | an undefined effect; a byte payload with no command field type (`FieldTy` is `int`, `str`, `path`) | define or delete the first; decide a bytes field (kernel, owner decision) or a path-to-blob indirection |
 | C9 | `palette-remap.md` Layout and Data source; REQ-UI-824, REQ-UI-825, AC-UI-824.1 | the text "used by 14 pixels in 3 cels" needs a cel count that `qry:palette.usage` (`[u64; 256]`) does not return; singular forms and unnamed entries are not specified | add the cel count to the query result; give the sentence as a template with its plural rule |
-| C10 | AC-ASE-404.1 "every limit in part C"; AC-ASE-400.2, 401.1, 497.1, 499.1; AC-RAS-013.2, 020.3, 022.1 | "N random cases" and "every limit" are not statements a checker can run: no generator, no seed, no limits table | a `Generator` and seed convention in `contracts.md` 12; a `limits` table per area |
+| C10 | AC-PXL-404.1 "every limit in part C"; AC-PXL-400.2, 401.1, 497.1, 499.1; AC-RAS-013.2, 020.3, 022.1 | "N random cases" and "every limit" are not statements a checker can run: no generator, no seed, no limits table | a `Generator` and seed convention in `contracts.md` 12; a `limits` table per area |
 | C11 | AC-RAS-021.3, 021.6 (Hue key) | `libm::atan2` in f64 where the rest of colour handling is integer | a fixed-point angle, or depend on WG-6582 |
 | C12 | AC-RAS-013.1 (a) | equality with the generation rule in 50-digit arithmetic | state the tables' check as a hash of a published table, or accept an `assumed` status with a pinned tool |
 | C13 | `type:PaletteLut` `Vec<[i32; 3]>`; `Id<T>` layout (ADR-0015 consequences) | fixed arrays and `Id<T>` have no stated kernel image | the T1 mapping rule above |
@@ -352,7 +352,7 @@ not counted (256 and 65,537 integers).
 | File | Contents | Bytes | Code lines | Tokens | Clauses |
 |---|---|---|---|---|---|
 | `1-ras-palette.nm` | Rgba8, PaletteIndex, ColorMode, PaletteEntry, Palette, `canonical`, `palette.new`, `palette.default`, AC-RAS-020.1/.3/.4, TEST-RAS-020, TEST-RAS-028, INV via slice 2 | 4,348 | 72 | 878 | 30 |
-| `2-sprite-create.nm` | sprite types, `cmd:sprite.create` with 5 checks, install, links, gating, AC-ASE-498.1/.2, 8 TESTs, INV-RAS-020, 7 refusals | 9,868 | 133 | 1,718 | 64 |
+| `2-sprite-create.nm` | sprite types, `cmd:sprite.create` with 5 checks, install, links, gating, AC-PXL-498.1/.2, 8 TESTs, INV-RAS-020, 7 refusals | 9,868 | 133 | 1,718 | 64 |
 | `3-numeric-query.nm` | `colour.oklab` (fixed-point), `colour.d2`, `qry:palette.nearest`, `colour.luma`, AC-RAS-013.3, AC-RAS-011.1 | 5,459 | 74 | 1,152 | 27 |
 | `4-effect.nm` | Notification, `type:Effect`, notice, `cmdschema host.effects`, lowering | 2,792 | 29 | 370 | 15 |
 | `5-ui-view.nm` | `ui:panel.palette_remap` view model and its helpers | 4,091 | 55 | 749 | 15 |
@@ -370,12 +370,12 @@ the byte count is what `slice.py` does not state at all: claims, links, gating, 
 
 Slice statistics: 53 explicit prim and constructor qualifications (`u8.to_int`, `std.result:err`, `std.option:some`),
 about 100 prim calls that infix sugar would shorten, 4 uses of a repeated scrutinee in a match, 0 explicit type
-arguments. Test status of the ACs under the eight gating tests of `cmd:sprite.create`: 10 ACs, 3 written (AC-ASE-498.1,
-498.2, AC-RAS-020.4) and 7 named refusals (AC-ASE-400.1, 400.2, 401.1, 404.1, 497.1, 497.2, 499.1; see C3, C10).
+arguments. Test status of the ACs under the eight gating tests of `cmd:sprite.create`: 10 ACs, 3 written (AC-PXL-498.1,
+498.2, AC-RAS-020.4) and 7 named refusals (AC-PXL-400.1, 400.2, 401.1, 404.1, 497.1, 497.2, 499.1; see C3, C10).
 
 ## 10. What could not be expressed
 
-* **Sampled criteria** (AC-RAS-020.3's 10,000 random entries, AC-RAS-013.2's 100,000, AC-ASE-400.2, 401.1, 497.1,
+* **Sampled criteria** (AC-RAS-020.3's 10,000 random entries, AC-RAS-013.2's 100,000, AC-PXL-400.2, 401.1, 497.1,
   499.1). `Evidence.bounded` takes explicit literal rows, so a sample is its rows, printed in the text. A generator
   plus seed evidence form would be a kernel addition (owner decision). The slice proves the exhaustive finite
   versions (all `u8` triples) and refuses the sampled ones.

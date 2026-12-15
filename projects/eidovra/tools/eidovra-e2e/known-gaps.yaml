@@ -4,7 +4,7 @@
 - scenario: undo-drawing
   reason: Edit > Undo (menu entry 2001) has no route in app.click (architecture/runtime.md section 2.2); undo and redo are not routed
 - scenario: ellipse-tool
-  reason: the first drawing slice leaves the Ellipse stroke unreachable (draw.slice_tool in editor/pixel-editor/tools/stroke-model.md); the strip selects the tool and the stroke ends the run with the outcome draw.slice.tool.ellipse (exit 10)
+  reason: the first drawing slice leaves the Ellipse stroke unreachable (draw.slice_tool in editor/pixel/tools/stroke-model.md); the strip selects the tool and the stroke ends the run with the outcome draw.slice.tool.ellipse (exit 10)
 - scenario: filled-ellipse-tool
   reason: the same slice gap as ellipse-tool, outcome draw.slice.tool.ellipse
 - scenario: filled-rectangle-tool

@@ -1,6 +1,6 @@
 # Preview
 
-Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-863 to REQ-UI-864. The preview's content is ASE's (`editor/pixel-editor/timeline/playback.md`
+Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-863 to REQ-UI-864. The preview's content is PXL's (`editor/pixel/timeline/playback.md`
 section 10: the frame of `qry:frame.playback_at`, visible non-reference layers, no onion skin, `PreviewState` with `show_onion` false).
 Playback is the document's sprite playback record, `DocumentView.sprite_playback`, changed only by the sprite playback commands
 (`cmd:frame.play`, `cmd:frame.stop`, `cmd:frame.seek`; ADR-0140). The animation commands `cmd:anim.*` belong to animation
@@ -35,7 +35,7 @@ receives with `AppState`, and one query:
 
 | Read | Content |
 |---|---|
-| `DocumentView.sprite_playback` | `SpritePlayback { sprite, scope, once, state, origin, paused_offset_ms }` (ASE `timeline/playback.md` §2): the one stored playback record. The preview keeps no copy of it |
+| `DocumentView.sprite_playback` | `SpritePlayback { sprite, scope, once, state, origin, paused_offset_ms }` (PXL `timeline/playback.md` §2): the one stored playback record. The preview keeps no copy of it |
 | `DocumentView.preview` | `PreviewState { show_onion }`, always false; the preview draws no onion skin and never reads `DocumentView.onion` |
 | `qry:frame.playback_at` | `{ sprite, playback, now }` with `playback` = `DocumentView.sprite_playback` and `now` the Tick time; the result `PlaybackFrame { frame, index, cycle, finished, next_change_at }` names the frame drawn |
 
@@ -54,7 +54,7 @@ The other fields of `DocumentView` (`onion`, `tile_edit`, `tileset_edit`) are no
 [checks: AC-UI-864.3, AC-UI-864.1]
 
 Onion skin is never drawn in a preview (`show_onion` is false in the type), and the preview has no onion control. A sprite playback
-speed does not exist (ASE `timeline/playback.md` §2), so the preview has no speed control. [checks: AC-UI-2692.1, AC-UI-2692.2]
+speed does not exist (PXL `timeline/playback.md` §2), so the preview has no speed control. [checks: AC-UI-2692.1, AC-UI-2692.2]
 
 ### Selection
 
@@ -86,7 +86,7 @@ announced at most once per second. [checks: AC-UI-2433.1, AC-UI-2695.2]
 ### Native and browser
 
 Identical. Playback timers differ in precision between native and browser builds; the frame shown is the frame at the recorded playback
-position, so the difference is the timer's, not the preview's (ASE timeline/playback.md section 9). [unchecked: see docs/prose-pilot-unchecked.md]
+position, so the difference is the timer's, not the preview's (PXL timeline/playback.md section 9). [unchecked: see docs/prose-pilot-unchecked.md]
 
 ### REQ-UI-863 — The preview reads the playback record
 - **Statement:** The frame shown is the frame of `qry:frame.playback_at` for `DocumentView.sprite_playback` of the document; the panel keeps no playback record of its own and reads no other field of `DocumentView` than `sprite_playback` and `preview`.

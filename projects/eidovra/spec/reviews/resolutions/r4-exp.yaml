@@ -56,7 +56,7 @@
   reviewed_by: confirm-r4-exp
 - id: DEF-EXP-R3-360
   status: resolved
-  resolution_evidence: "export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in pixel editor key order (rule 7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. ASE citing the EXP layout is raised as DEF-ASE-R4-588."
+  resolution_evidence: "export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in pixel editor key order (rule 7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. PXL citing the EXP layout is raised as DEF-PXL-R4-588."
   resolved_by: conv-r4-exp
   reviewed_by: confirm-r4-exp
 - id: DEF-EXP-R3-140
@@ -102,12 +102,12 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R4-588
-  documents: [editor/pixel-editor/sheets/index.md, editor/pixel-editor/sheets/requirements.md, export/atlas-sheet.md]
-  description: "export/atlas-sheet.md section 5.1 now fixes the slice key layout (frame, bounds, optional center, optional pivot), the tag repeat as a quoted string and format RGBA8888 or I8, as read from the pixel editor writer (ADR-0773). editor/pixel-editor/sheets/index.md section 4.2, REQ-ASE-663.1 and REQ-ASE-670 do not cite that layout."
+- id: DEF-PXL-R4-588
+  documents: [editor/pixel/sheets/index.md, editor/pixel/sheets/requirements.md, export/atlas-sheet.md]
+  description: "export/atlas-sheet.md section 5.1 now fixes the slice key layout (frame, bounds, optional center, optional pivot), the tag repeat as a quoted string and format RGBA8888 or I8, as read from the pixel editor writer (ADR-0773). editor/pixel/sheets/index.md section 4.2, REQ-PXL-663.1 and REQ-PXL-670 do not cite that layout."
   severity: medium
-  subsystem: ASE
-  required_resolution: "Cite export/atlas-sheet.md section 5.1 rule 7 and AC-EXP-023.2 in ASE section 4.2 for the nine-patch centre and the pivot of each slice key, and align any ASE text on the sheet format string or the repeat value type with section 5.1 rules 2 and 4."
+  subsystem: PXL
+  required_resolution: "Cite export/atlas-sheet.md section 5.1 rule 7 and AC-EXP-023.2 in PXL section 4.2 for the nine-patch centre and the pivot of each slice key, and align any PXL text on the sheet format string or the repeat value type with section 5.1 rules 2 and 4."
   raised_by: conv-r4-exp
   status: open
   resolution_evidence: ""

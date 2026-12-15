@@ -2,18 +2,18 @@
 
 Owner: EXP. Identifiers: REQ-EXP-010..018, INV-EXP-004, TEST-EXP-010..014.
 Decisions: ADR-0754 (animated images), ADR-0756 (data channels), ADR-0753 (alpha and sampling).
-Consumes: RAS (pixel values, compositing, palettes), REN (render outputs), ASE (sprite model and
+Consumes: RAS (pixel values, compositing, palettes), REN (render outputs), PXL (sprite model and
 sprite encoder), ART (material names), ADR-0355 (palette file layouts).
 
 ## 1. Codec ownership
 
 - EXP owns the byte-level PNG encoder and decoder. RAS receives decoded RGBA from EXP for palette import
   (`raster/palette-formats.md`, ADR-0355).
-- ASE owns sprite-level import and `qry:sprite.encode` (`editor/pixel-editor/formats/png-gif.md`). Its PNG
-  output for a sprite is produced by calling EXP's encoder with the identical rules of section 2; ASE's
+- PXL owns sprite-level import and `qry:sprite.encode` (`editor/pixel/formats/png-gif.md`). Its PNG
+  output for a sprite is produced by calling EXP's encoder with the identical rules of section 2; PXL's
   §3.1 and §3.2 are the same rules, and any divergence is a defect in both (`_interfaces.md`, Contract
   issue 2).
-- GIF is encoded by ASE (`qry:sprite.encode`, format `Gif`). EXP does not write GIF bytes itself.
+- GIF is encoded by PXL (`qry:sprite.encode`, format `Gif`). EXP does not write GIF bytes itself.
 - APNG is encoded by EXP (section 3).
 
 ## 2. PNG encoding rules
@@ -54,7 +54,7 @@ The encoder writes exactly these chunks in this order: `IHDR`, `PLTE` (Indexed o
 when required), `sRGB` (sprite profile sRGB without a gamma; rendering-intent 0 perceptual), `gAMA` (sprite profile sRGB with a gamma, written instead of `sRGB`: `round_half_even(100000 / g)` for the gamma `g`, ADR-1248), `iCCP` (profile ICC only, the profile's name as the keyword,
 the ICC bytes deflated at level 6), `IDAT` (one or more), `IEND`. No other ancillary chunk is written:
 no `pHYs`, `tEXt`, `tIME`, `cHRM`, and no `gAMA` except as stated; no profile chunk at all when `color.colour_management` is off. The sprite pixel ratio is not representable in PNG and is not
-encoded (ASE decision, ADR-0492).
+encoded (PXL decision, ADR-0492).
 
 | Image | `IHDR` colour type | Bit depth | Notes |
 |---|---|---|---|
@@ -65,9 +65,9 @@ encoded (ASE decision, ADR-0492).
 `tRNS` for Indexed8 has length `last_non_opaque_index + 1`. When `transparent` is `Some(t)`, the transparent index `t` is
 written with alpha 0 and every other entry with alpha 255: an Indexed buffer has exactly one transparent index
 (`raster/colour-modes.md` section 3), so no other entry is partially transparent. That gives exactly one `tRNS` value of 0,
-at `t`, and every other value 255, which is import rule 2 of `editor/pixel-editor/formats/png-gif.md` section 2.2, so `t` is
+at `t`, and every other value 255, which is import rule 2 of `editor/pixel/formats/png-gif.md` section 2.2, so `t` is
 restored exactly. When `transparent` is `None`, every entry's alpha is written as given. If no entry is non-opaque, `tRNS`
-is omitted. Round-trip: `editor/pixel-editor/formats/png-gif.md` section 3.2 (AC-ASE-622.2).
+is omitted. Round-trip: `editor/pixel/formats/png-gif.md` section 3.2 (AC-PXL-622.2).
 
 ### 2.2 Compression and filters
 
@@ -96,22 +96,22 @@ Frame rules:
 2. `dispose_op = 0` (NONE) and `blend_op = 0` (SOURCE) for every frame. Each frame overwrites the canvas.
 3. Frame 0 is also the default image: its `fcTL` precedes the first `IDAT`, so non-APNG decoders show it.
 4. `acTL.num_frames` equals the number of frames (each with one `fcTL`). `num_plays` is the loop count:
-   `0` for infinite, otherwise `Some(n)`; `None` takes ASE's `gif.loop` property with the same meaning.
+   `0` for infinite, otherwise `Some(n)`; `None` takes PXL's `gif.loop` property with the same meaning.
 5. `delay_num` is the frame duration in milliseconds and `delay_den` is `1000`. A duration above `65535` ms
-   fails with `err:export.resource_limit` (`limit = "frame_delay"`, `max = 65535`). A sprite frame holds a duration in `1..=65535` ms (ruling R6.4: ASE stores an imported 0 ms frame as 1 ms), so EXP
+   fails with `err:export.resource_limit` (`limit = "frame_delay"`, `max = 65535`). A sprite frame holds a duration in `1..=65535` ms (ruling R6.4: PXL stores an imported 0 ms frame as 1 ms), so EXP
    receives no zero duration from a sprite; a duration of `0` handed to the encoder as a bare value is written as `delay_num = 0`
    (the decoder shows the frame as fast as possible), as a defensive behaviour only.
 6. Sequence numbers run from 0 without gaps across `fcTL` and `fdAT` chunks. `fdAT` data is the zlib stream of
    the frame's filtered rows, split into chunks of 65,536 bytes, using the rules of section 2.2.
 
-Frame order follows the `FrameSelection` order after `AnimationDirection` (ASE, `ImageExportOptions`). Frame count is at
+Frame order follows the `FrameSelection` order after `AnimationDirection` (PXL, `ImageExportOptions`). Frame count is at
 most 4,096 (`err:export.resource_limit`, `limit = "frames"`).
 
 ## 4. Layered PNG
 
 For each selected layer `L` (in `LayerSelection` order) and each selected frame `f`:
 
-0. Reference layers (ASE `reference` flag, ADR-0461) are removed from `LayerSelection` before this section runs. They have no
+0. Reference layers (PXL `reference` flag, ADR-0461) are removed from `LayerSelection` before this section runs. They have no
    file, no `LayerRecord` and no atlas input in any target (AC-EXP-011.2).
 1. `L` contributes its cel at frame `f` alone, over a transparent canvas of the sprite size. Layer opacity and
    blend mode are not applied to the pixels; they are recorded in `layers.json` so the consumer applies them.
@@ -121,7 +121,7 @@ For each selected layer `L` (in `LayerSelection` order) and each selected frame 
 3. Layers without a cel at `f` produce a fully transparent PNG of the canvas size, so every layer has a file for
    every frame.
 
-`{t}/layers.json` is one document per target listing the layers in ASE z-order, bottom first. Its `file_pattern` values
+`{t}/layers.json` is one document per target listing the layers in PXL z-order, bottom first. Its `file_pattern` values
 are written with the same frame digit width `W` as the files (numbering rule of compile-pipeline.md section 5):
 
 ```rust
@@ -132,13 +132,13 @@ pub struct LayersDocument {
 }
 
 pub struct LayerRecord {
-    pub index: u32,                      // ASE layer index in the sprite
+    pub index: u32,                      // PXL layer index in the sprite
     pub z_order: u32,                    // 0 is the bottom layer
     pub name: SmolStr,
     pub visible: bool,
-    pub opacity: u8,                     // ASE layer opacity 0..=255
+    pub opacity: u8,                     // PXL layer opacity 0..=255
     pub blend: SmolStr,                  // RAS BlendMode name, e.g. "normal", "multiply"
-    pub group_path: Vec<SmolStr>,        // ASE group names, outermost first
+    pub group_path: Vec<SmolStr>,        // PXL group names, outermost first
     pub depth_order: Option<i32>,        // index of the ENV DepthBand named like the layer (§4.1)
     pub file_pattern: SmolStr,           // "{frame:W}/{layer_index:03}-{layer_slug}.png", W as section 4 states
 }
@@ -236,7 +236,7 @@ Decision (ADR-0756): part and material indices are raw `u16` little-endian buffe
 
 A collision mask is a binary silhouette for 2D collision tests in an engine.
 
-- Source: `MaskSource::Layer { index }` (alpha of the cel of the layer with that ASE layer index at the frame; the
+- Source: `MaskSource::Layer { index }` (alpha of the cel of the layer with that PXL layer index at the frame; the
   index identifies the layer, names need not be unique) or `MaskSource::Composite` (alpha of the RAS composite of the
   visible layers). A `Layer` index that is a reference layer or out of range is `err:export.target_invalid`
   (reason `mask_source`).
@@ -273,10 +273,10 @@ single material index `material` (`1..=4095`):
 | `Pal` | `{t}.pal` | JASC-PAL text |
 | `Act` | `{t}.act` | Adobe colour table, 772-byte extended layout on export |
 | `Hex` | `{t}.hex` | One colour per line, six or eight hexadecimal digits |
-| `AsePalette` | `{t}.ase-palette` | pixel editor palette chunk layout |
+| `PxlPalette` | `{t}.pxl-palette` | pixel editor palette chunk layout |
 
 ```rust
-pub enum PaletteFormat { Gpl, Pal, Act, Hex, AsePalette }
+pub enum PaletteFormat { Gpl, Pal, Act, Hex, PxlPalette }
 ```
 
 `Palette` targets require a non-empty `formats` list with no repeated format (`err:export.target_invalid`, reason
@@ -290,7 +290,7 @@ carry colours only; the transparent index is not marked there).
 - `Png` and `LayeredPng` apply `ZoomLevel` (1..=8) as §5. Scale is nearest-neighbour and integer; no filter.
 - Binding channels (depth, normal, material) use the binding camera's zoom, applied by the export path of
   `rendering/camera.md` section 3 (nearest-neighbour blocks of `z x z`, `z` in `1..=8`).
-- Animated images (`Gif`, `Apng`) carry `zoom: ZoomLevel` (1..=8) and pass `ScaleFactor(zoom as f64)` to ASE's encoder
+- Animated images (`Gif`, `Apng`) carry `zoom: ZoomLevel` (1..=8) and pass `ScaleFactor(zoom as f64)` to PXL's encoder
   for GIF (compile-pipeline.md section 2, _interfaces.md Contract issue 4). For APNG the frames are scaled by section 5
   with the same `export_pixel` rule before encoding, so both animated formats scale by the same integer factor.
 - Export never resamples a canonical buffer in place (camera.md §3).
@@ -412,7 +412,7 @@ evidence := [sampled(gen.MixedPartitionLayerSetOfSprite, 300), sampled(gen.Unifo
 
 ### REQ-EXP-012 — Animated images are exact
 
-- **Statement:** GIF output is produced by ASE's encoder; APNG output carries every frame as a full-canvas composite with
+- **Statement:** GIF output is produced by PXL's encoder; APNG output carries every frame as a full-canvas composite with
   the frame durations and loop count of section 3.
 - **Priority:** must
 
@@ -692,4 +692,4 @@ tolerance of section 6.
   verified 2026-12-07)
 - ISO/IEC 3309 CRC-32 as used by the PNG specification's CRC rules.
 - camera.md §3, rasterization.md §4.3, pipeline.md §6 (REN, in this repository).
-- ADR-0355 (palette formats), ADR-0492 (ASE pixel ratio), `editor/pixel-editor/formats/png-gif.md` (ASE, in this repository).
+- ADR-0355 (palette formats), ADR-0492 (PXL pixel ratio), `editor/pixel/formats/png-gif.md` (PXL, in this repository).

@@ -1,7 +1,7 @@
 # Sprite meshes, mesh deformation of pixel art and weight painting
 
 Owner: RIG. Index: [index.md](index.md). Skin weights and linear blend skinning are [skinning.md](skinning.md) and [data-structures.md](data-structures.md) §7; automatic weights are [generation.md](generation.md) §3; planar geometry types are GEO
-([../geometry/planar.md](../geometry/planar.md)); cels and palettes are ASE and RAS; the asset render and render bindings are REN; manual pixel corrections are EDIT. The animation of source frames is ANI
+([../geometry/planar.md](../geometry/planar.md)); cels and palettes are PXL and RAS; the asset render and render bindings are REN; manual pixel corrections are EDIT. The animation of source frames is ANI
 ([../animation/unified-timeline.md](../animation/unified-timeline.md)).
 
 The skeleton, skin and linear blend skinning of RIG deform a `Mesh3`. Pixel art is drawn on sprites, so a sprite must also be deformable: the artist draws a character part once (or as a frame-by-frame sequence), covers it with a triangle mesh, binds the mesh to bones with weights,

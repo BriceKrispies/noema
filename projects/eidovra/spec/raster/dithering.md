@@ -16,7 +16,7 @@ diffusion kernels and the integer arithmetic of each. The nearest-colour search 
 pub enum DitherMode {
     None,
     Ordered { matrix: BayerSize, strength: u8 },   // strength 0..=255, 0 gives plain nearest colour
-    OrderedMatrix { matrix: ContentRef, strength: u8 },   // an extension matrix (editor/pixel-editor/parity-gaps/extensions.md section 5.1, ADR-1241); the arithmetic of section 8.2 runs with the rank matrix
+    OrderedMatrix { matrix: ContentRef, strength: u8 },   // an extension matrix (editor/pixel/classic-gaps/extensions.md section 5.1, ADR-1241); the arithmetic of section 8.2 runs with the rank matrix
     ErrorDiffusion { kernel: DiffusionKernel },
 }
 ```
@@ -296,7 +296,7 @@ Dither inputs are bounded by the dimension limit before any row buffer is alloca
 
 ## 18. Interaction behaviour
 
-Not applicable: RAS defines no user interface. The dithering options are a conversion dialogue in ASE/UI that sets
+Not applicable: RAS defines no user interface. The dithering options are a conversion dialogue in PXL/UI that sets
 `ConvertOptions`.
 
 ## 19. Testing requirements
@@ -504,7 +504,7 @@ evidence := universal.
 
 ## Provides / depends
 
-See `_interfaces.md`. `DitherMode` and `ConvertOptions` are consumed by ASE's conversion command.
+See `_interfaces.md`. `DitherMode` and `ConvertOptions` are consumed by PXL's conversion command.
 
 ## References
 

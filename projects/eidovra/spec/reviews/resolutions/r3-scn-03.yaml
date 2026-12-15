@@ -336,7 +336,7 @@
   reviewed_by: verify-r3-scn-03
 
 - id: DEF-SCN-R3-910
-  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, synthesis/commands.md, editor/pixel-editor/structure/sprite.md, rendering/art-direction/commands-artdir.md, physics/errors.md]
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, reference-scenarios/SCN-03-environment-synthesis-2.md, synthesis/commands.md, editor/pixel/structure/sprite.md, rendering/art-direction/commands-artdir.md, physics/errors.md]
   description: >-
     Four failure cells name codes that the owning command does not return. Step 3 (and steps 4 to 9 by reference) gives
     err:generator.instance_not_found for a missing library entry; cmd:generator.instance_create returns err:generator.not_found and

@@ -34,7 +34,7 @@ dependency is visible).
 | C-3 | ARCH | `cmd:job.cancel`, `qry:job.list`, `qry:job.get` | The job list and cancel used by `ui:panel.jobs` |
 | C-4 | ARCH | `qry:diag.records`, `cmd:diag.clear`, `cmd:diag.set_level` | The diagnostics ring (`architecture/diagnostics.md`); each `type:DiagRecord` carries `seq: u64`, strictly increasing and never reused (`architecture/diagnostics.md`, REQ-ARCH-094); the field exists, so DEF-UI-R1-349 is satisfied and no request is open |
 | C-5 | ARCH | `cmd:txn.apply` | One flat transaction for multi-item edits (ADR-0101) |
-| C-6 | ASE | `cmd:layer.*`, `cmd:frame.*`, `cmd:cel.*`, `cmd:tag.*`, `cmd:mask.*`, `cmd:palette.*` (through RAS), `cmd:brush.*`, `cmd:tileset.*`, `cmd:tilemap.*`, `cmd:onion.set`, `cmd:sprite.create`, `qry:layer.tree`, `qry:frame.list`, `qry:cel.list`, `qry:tag.list`, `qry:mask.get`, `qry:brush.list`, `qry:tileset.list`, `qry:anim.playback`, `qry:anim.onion`, `qry:onion.get`, `type:CellRef` | Sprite commands and queries as defined in `editor/pixel-editor/` (all exist) |
+| C-6 | PXL | `cmd:layer.*`, `cmd:frame.*`, `cmd:cel.*`, `cmd:tag.*`, `cmd:mask.*`, `cmd:palette.*` (through RAS), `cmd:brush.*`, `cmd:tileset.*`, `cmd:tilemap.*`, `cmd:onion.set`, `cmd:sprite.create`, `qry:layer.tree`, `qry:frame.list`, `qry:cel.list`, `qry:tag.list`, `qry:mask.get`, `qry:brush.list`, `qry:tileset.list`, `qry:anim.playback`, `qry:anim.onion`, `qry:onion.get`, `type:CellRef` | Sprite commands and queries as defined in `editor/pixel/` (all exist) |
 | C-7 | DATA | `cmd:asset.*`, `cmd:node.*` (`cmd:node.reparent`, `cmd:node.reorder`, `cmd:node.create`), `cmd:document.*` (`create`, `open`, `rename`, `close`, `set_kind`), `qry:asset.list`, `qry:asset.get`, `qry:node.get`, `qry:node.world_transforms`, `qry:validate.*` | Asset and node commands; the `Reject` reference policy of ADR-0205 |
 | C-8 | ENV | `cmd:scene.*`, `cmd:terrain.update`, `cmd:terrain.delete`, `cmd:terrain.set_heights` (`terrain.md`) (lights are `SceneObjectKind::Light` objects, added and edited by `cmd:scene.object_add`, `cmd:scene.object_update`, `cmd:scene.object_delete`, rulings-r1 R9.1, ADR-0717), `cmd:scatter.*`, `qry:scene.get`, `qry:scene.objects`, `qry:scene.inspect_object`, `qry:scene.visible` | Scene commands and queries (`environments/`); `qry:scene.objects` takes `after` and `limit` (`environments/queries.md`), paged as `common.md` §4.1 describes |
 | C-9 | SYN | `cmd:generator.*` (exists, including `cmd:generator.instance_set_params`, `cmd:generator.instance_set_version`, `cmd:generator.replace_source`), `qry:generator.*` (exists, including `qry:generator.output`) | Generator editing and reads |
@@ -81,14 +81,14 @@ highlight set (rulings-r1 R11.2, ADR-0146 item 9), so no entity is in two sets.
 | Variant | Id type | Owner | Panels |
 |---|---|---|---|
 | `Asset(Id<Asset>)` | `Id<Asset>` | DATA | asset-browser |
-| `Tag(Id<Tag>)` | `Id<Tag>` | ASE | frame-cel-management |
+| `Tag(Id<Tag>)` | `Id<Tag>` | PXL | frame-cel-management |
 | `Key(Id<Keyframe>)` | `Id<Keyframe>` | ANI | animation-curves |
 | `Socket(Id<Socket>)` | `Id<Socket>` | RIG | skeleton-hierarchy |
 | `Constraint(Id<Constraint>)` | `Id<Constraint>` | PHY | joint-constraints, physics-parameters |
 | `Material(Id<Material>)` | `Id<Material>` | ART | materials |
 | `PaletteEntry(u8)` | `u8` | RAS | palettes, palette-usage |
 | `Tile(TileCoord)` | `TileCoord` | RAS | tilesets |
-| `Tileset(Id<Tileset>)` | `Id<Tileset>` | ASE | tilesets |
+| `Tileset(Id<Tileset>)` | `Id<Tileset>` | PXL | tilesets |
 | `GenNode(GenNodeKey)` | `GenNodeKey` | SYN | generator-graph |
 
 `Frame`, `Cel`, `Body`, `Chain`, `Collider`, `SceneObject`, `KeyLight`, `Bone`, `Layer`, `Node` and `Guide` were already variants.
@@ -163,8 +163,8 @@ Needed by: `generator-graph.md`. ADR-0963.
    name `agent_activity` is `ui:panel.mcp_operations` (the MCP activity list of this directory); `new_sprite` is not a panel and has no panel row. The
    new-sprite modal (`project-explorer.md`) is opened by the menu row `ui:menu.file.new_sprite` (File menu row 36 of
    `application-shell/menus-file-edit-view-image-layer-select.md`) and is not a panel. The former panel
-   identifier of the modal is withdrawn; the one reference to it in `editor/pixel-editor/structure/sprite.md` is raised for that area
-   (DEF-ASE-R4-720). The rename-table rows are the shell's to add (DEF-UI-R3-662). Lights: the lights content is
+   identifier of the modal is withdrawn; the one reference to it in `editor/pixel/structure/sprite.md` is raised for that area
+   (DEF-PXL-R4-720). The rename-table rows are the shell's to add (DEF-UI-R3-662). Lights: the lights content is
    `ui:panel.lights` (registry row), and the key light is `cmd:artdir.set_light` (ART, ADR-0417); no `cmd:light.*` exists.
 
 ## Deficiencies filed by this area

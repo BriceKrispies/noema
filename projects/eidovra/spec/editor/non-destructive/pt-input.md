@@ -1,6 +1,6 @@
 # Pixel tools: stylus pressure curves and touch gestures
 
-Owner: EDIT (the tool-side behaviour); the platform input events (`PointerSample`, `PointerKind`, `PressureSource`) are PLAT's (`platforms/types.md`) and are not redefined. Identifiers: REQ-EDIT-190 to REQ-EDIT-194, TEST-EDIT-190 to TEST-EDIT-194, INV-EDIT-190 and INV-EDIT-191. Decision: ADR-1368. Command and query namespace `input` (request to ARCH for `contracts.md` §9.1). This is the owner brief section 8 items "pressure-sensitive stylus input", "configurable stylus pressure curves", "touch input" and "configurable touch gestures". Like the Stabilizer (`editor/pixel-editor/parity-gaps/stabilizer.md`, ADR-1260) both features live in the UI boundary that builds the stroke samples: the core never sees them, `StrokeInput` has no field for them, and a stroke replayed from its payload gives the same pixels without the settings.
+Owner: EDIT (the tool-side behaviour); the platform input events (`PointerSample`, `PointerKind`, `PressureSource`) are PLAT's (`platforms/types.md`) and are not redefined. Identifiers: REQ-EDIT-190 to REQ-EDIT-194, TEST-EDIT-190 to TEST-EDIT-194, INV-EDIT-190 and INV-EDIT-191. Decision: ADR-1368. Command and query namespace `input` (request to ARCH for `contracts.md` §9.1). This is the owner brief section 8 items "pressure-sensitive stylus input", "configurable stylus pressure curves", "touch input" and "configurable touch gestures". Like the Stabilizer (`editor/pixel/classic-gaps/stabilizer.md`, ADR-1260) both features live in the UI boundary that builds the stroke samples: the core never sees them, `StrokeInput` has no field for them, and a stroke replayed from its payload gives the same pixels without the settings.
 
 Reference behaviour (own terms): pressure curve editors of Krita and Photoshop, the touch gestures of Procreate and Krita (two-finger undo, three-finger redo, pinch zoom).
 
@@ -345,7 +345,7 @@ evidence := sampled(gen.TouchStreamCase, 500).
 - **Verification:** property
 
 ### INV-EDIT-191 — The core is unchanged by the input settings
-- **Statement:** No type of ASE or RAS holds a field of the pressure curve or the touch profile, and replaying a stroke payload gives the same document with any input preference.
+- **Statement:** No type of PXL or RAS holds a field of the pressure curve or the touch profile, and replaying a stroke payload gives the same document with any input preference.
 - **Verification:** property
 
 ## Tests

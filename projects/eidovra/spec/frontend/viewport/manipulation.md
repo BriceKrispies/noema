@@ -271,7 +271,7 @@ pub enum GizmoAttachment {
 - The gizmo pivot is the centre of the attached bounds (`Multi`) or the target's origin
   (`Single`). Its orientation is the world axes in `World` space and the target's rotation in
   `Object` space. Bones use the bone-local frame of `contracts.md` §7.2.
-- **Pixel selections** have Translate only (DEF-UI-R7-608). No rotate or scale command exists for a pixel selection in ASE, so for a `PixelSelection` target the Rotate
+- **Pixel selections** have Translate only (DEF-UI-R7-608). No rotate or scale command exists for a pixel selection in PXL, so for a `PixelSelection` target the Rotate
   and Scale modes are shown disabled with the reason `Pixel selection: translate only`, in the mode keys and in the toolbar, and no handle of those modes
   is drawn. They are not hidden.
 - `GizmoSettings` is part of `ViewportState` (`viewport/state.md` §1.1), which is UI-layer state. Gizmo mode is a
@@ -342,7 +342,7 @@ pub enum GizmoHandle {
 - Scale snapping (DEF-UI-R1-530): `k = round_half_even((f - 1) / 0.125)` and the snapped factor is
   `1 + k * 0.125`, so the factors are 0.875, 1.0, 1.125, 1.25, and each further step. A factor below `0.125` is clamped to `0.125`.
 - `Ctrl` held at the move disables snapping for that move (fine movement, consistent with the
-  pixel editor Move rule of `editor/pixel-editor/shortcuts/index.md` §5.2).
+  pixel editor Move rule of `editor/pixel/shortcuts/index.md` §5.2).
 - `Shift` held at the move constrains a Translate drag to the axis or plane of the grabbed handle.
   Shift during a Rotate drag does nothing.
 - The snapped value is the value committed. The preview shows the snapped value and the numeric
@@ -365,8 +365,8 @@ text the MCP tool reports for the committed value (automation consistency).
 | Scene object | `scene.object_update` (ENV) | per ENV |
 | Key light (`KeyLight`) | `cmd:artdir.set_light` (ART, the key light of `ArtDirection.light`; contract issue CI-UI-14) | per ART |
 | Point or spot light (`SceneObject`) | `scene.object_update` (ENV), the scene object of kind `SceneObjectKind::Light` (rulings-r1 R9.1) | per ENV |
-| Pixel selection | `mask.move` (ASE) with `dx`, `dy` | one undo step |
-| Guide | `guide.move` (ASE) | one undo step |
+| Pixel selection | `mask.move` (PXL) with `dx`, `dy` | one undo step |
+| Guide | `guide.move` (PXL) | one undo step |
 | Physics collider | `sim.move_collider` (PHY), see §3.4 | none (session) |
 
 - **Multi release (DEF-UI-R1-508).** A release with `GizmoAttachment::Multi` of `N` targets issues **exactly one**
@@ -535,7 +535,7 @@ a percentage of an estimated area.
 - `physics/commands.md` (`cmd:sim.drag_attachment`, `cmd:sim.drag_release`, `cmd:sim.apply_impulse`, `cmd:sim.move_collider`) and `physics/sandbox-control.md` §2 (`BodyId`, `AnchorRef`, `ColliderId`).
 - `data-model/commands-node.md` (`node.set_transform`), `environments/commands-scene.md` (`scene.object_update`).
 - `editor/non-destructive/overrides-commands.md` (`cmd:override.entry_set`, `cmd:override.entry_add`), ADR-0500, ADR-0502, ADR-0505, ADR-0206.
-- `editor/pixel-editor/selection/commands.md` (`mask.move`), `editor/pixel-editor/structure/grid-guides.md`.
+- `editor/pixel/selection/commands.md` (`mask.move`), `editor/pixel/structure/grid-guides.md`.
 - `rendering/camera.md` §4 (snapping, pan), `rendering/projection.md` §2 (inverse map).
 - ADR-0977 (streamed body drag), ADR-0995 (preview-then-release for pan and collider moves).
 - Quaternion left and right multiplication: a rotation applied as `q * v` after `q' = r * q` rotates in the parent frame, a property of unit quaternion composition with no external source needed for this file.

@@ -58,7 +58,7 @@ pub enum KeyArm { Tool, Manipulation { target: HitTarget } }
   `InteractionState`, default `Idle`), the single placement decided by rulings-r1 R4.3 and ADR-0146 item 2
   (`application-shell/types.md` §2). It is session-only: never persisted, never undoable, and cleared to `Idle` at
   application start. Rulings-r1 R11.1 supersedes the `UiTransient` gesture placement of ADR-0956: the boundary keeps only raw platform handles (pointer capture tokens, IME composition handles), never a gesture state, so gestures replay as data. The raw pointer path of a drag is not state; the machine keeps the start point and the last point
-  only (the samples of a tool stroke belong to the ASE tool gesture, `canvas-drags.md` §2). The shell's `qry:ui.canvas_cursor` is the only query that reads the keyboard part of it
+  only (the samples of a tool stroke belong to the PXL tool gesture, `canvas-drags.md` §2). The shell's `qry:ui.canvas_cursor` is the only query that reads the keyboard part of it
   (`accessibility/keyboard-focus.md` §3.3).
 - **One gesture at a time.** Viewport gestures and panel gestures share the single field `UiState.interaction`: the variants `Hover`,
   `Pressed`, `Dragging`, `Gesture` and `KeyboardArmed` are viewport states and `Panel { gesture }` is a panel gesture
@@ -79,7 +79,7 @@ of the key light (§4), the pixel offset of a pixel selection (`mask.move`'s `dx
 
 ```rust
 pub enum PreviewValue {
-    ToolGesture,                                                       // a marker: the samples belong to the ASE tool gesture, not to the machine
+    ToolGesture,                                                       // a marker: the samples belong to the PXL tool gesture, not to the machine
     Perspective { start: PerspectiveInspect, current: PerspectiveInspect },   // `PerspectiveInspect` drag of the perspective camera
     Pan(ScreenVector),
     Divider(f64),

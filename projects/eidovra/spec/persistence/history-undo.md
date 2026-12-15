@@ -2,7 +2,7 @@
 
 Owner: PER. Contract basis: contracts §3 (undo cursors are session state; undoable layers are `project`), §15 (undo
 and redo move a session's cursor along its branch's history), §9.2 (`UndoStack`); ARCH `transition.md` §4.3 (one
-revision per top-level command); ASE `editor/pixel-editor/parity/part-d-session.md` §4 (operation classes, linear and
+revision per top-level command); PXL `editor/pixel/classic/part-d-session.md` §4 (operation classes, linear and
 non-linear modes, limit 100, exact restore; ADR-0499). ADR-0853 is this file's model, as amended by ADR-0864 (one entry
 moves every document branch its revision moved).
 
@@ -17,7 +17,7 @@ moves every document branch its revision moved).
 | H5 | Undo and redo change only the branches named by their entry. A document entry names document branches and never the `project` branch. A project entry (class `ProjectEdit`, §2.1) names the `project` branch and no other, and changes only the project-scope table entries it lists. |
 | H6 | Session values (selection, view, tool settings, playback, onion skin) are never in a stack. |
 | H7 | Undo never lowers `ProjectState::id_counters` and never changes the registry (project scope, branch definitions, document list). Registry changes are not undoable (§2). Project-scope table edits are not registry changes: they are `ProjectEdit` and undoable (§2.1, ADR-1560). |
-| H8 | Saving does not change any stack (ASE REQ-ASE-765). |
+| H8 | Saving does not change any stack (PXL REQ-PXL-765). |
 | H9 | The project undo stack of an actor's session is separate from the document stacks (§3.2a). An entry of it is undone only when every table entry it lists still holds the value the entry recorded as `after`; otherwise the undo is refused with `err:history.project_conflict` and changes nothing. |
 | H10 | On a shared branch of a live room (`collaboration/index.md`), undo and redo are `live.undo` and `live.redo`: selective, per actor, and new revisions of kind `Undo` (ADR-1603). `history.undo`, `history.redo`, `history.goto` and `history.configure` of a shared branch are refused there by the live gate (`architecture/transition.md` §3.2). Outside a room, the rebuild of §6 for a branch with revisions of several actors keeps only the opening actor's revisions newer than the newest revision of any other actor (`live-undo.md` §5). |
 [checks: AC-PER-640.1, AC-PER-640.2, AC-PER-641.1, AC-PER-641.2, AC-PER-641.3, AC-PER-642.1, AC-PER-640.4, AC-PER-643.1, AC-PER-640.3, AC-PER-644.1, AC-PER-644.2, AC-PER-646.1, AC-PER-646.2, AC-PER-646.3, AC-PER-041.1]
@@ -25,12 +25,12 @@ moves every document branch its revision moved).
 ## 2. Operation classes
 
 Each top-level command has one class. The class decides the revision's `undoable` flag and whether an undo entry is
-pushed. The classes are the ASE `UndoClass` values (`editor/pixel-editor/parity/part-d-session.md` §4.1), extended to every
+pushed. The classes are the PXL `UndoClass` values (`editor/pixel/classic/part-d-session.md` §4.1), extended to every
 namespace:
 
 | Class | Commands | Revision | Undo entry |
 |---|---|---|---|
-| `Edit` | every command that changes the content of one document: DATA, SYN, ASE draw, layer, cel and palette commands of a sprite, EDIT, ANI, ENV, RIG, PHY parameter commands, `document.set_kind`, `document.set_description`, `document.rename`, `revision.asset_restore`, `branch.merge` | yes, `kind = Edit` or `Merge` | yes; moves the document branch |
+| `Edit` | every command that changes the content of one document: DATA, SYN, PXL draw, layer, cel and palette commands of a sprite, EDIT, ANI, ENV, RIG, PHY parameter commands, `document.set_kind`, `document.set_description`, `document.rename`, `revision.asset_restore`, `branch.merge` | yes, `kind = Edit` or `Merge` | yes; moves the document branch |
 | `Transaction` | `txn.apply` as one command, over one or more documents of one project, and the project-wide commands `project.batch_apply`, `dep.repair` and `scene.override_promote` (one revision over every changed document; `scene.override_promote` is `Edit` when it changes one document) | yes, `kind = Transaction` | yes, one entry; moves every document branch the revision moved |
 | `ProjectEdit` | every command whose target is a project-scope table (§2.1): a field of `Libraries`, a table of `Project` | yes, `kind = Edit` on the `project` branch, `undoable = true` | yes, on the actor's project stack (§3.2a) |
 | `Registry` | `branch.create`, `branch.delete`, `document.delete`, and commands that change project scope, the branch definitions or the document list | yes, `kind = Registry` | no: `undoable = false` (H7) |
@@ -103,7 +103,7 @@ pub struct UndoEntry {
     pub moves: Vec<UndoMove>,                      // document branches of this document moved by the step; never includes `project`
     pub group: Option<RevisionId>,                 // Some(r) when the step of revision r moved several documents (§3.1, §4); the same r names the entry of each of them
     pub label: String,                             // the command label (`Revision::label`)
-    pub affected: Option<AffectedRefs>,            // ASE type; names the layers and frames the step changed
+    pub affected: Option<AffectedRefs>,            // PXL type; names the layers and frames the step changed
     pub deltas: Vec<EntityDelta>,                  // at most MAX_REVISION_CHANGES; document entities only
 }
 
@@ -214,7 +214,7 @@ revision, then revision id), and `null` otherwise. [checks: AC-PER-645.1, AC-PER
 **Limit.** After a push, while `S.undo.len() > limit`, the oldest entry is removed from the front and its deltas are
 released from memory. A removed entry with `group = Some(r)` takes its siblings with the same `r` out of the undo stacks of the other
 moved documents, wherever they sit in those stacks, in the same transition, so no group is undone in part. The revisions it named remain in the DAG and in the store; the entry can no longer be undone
-(ASE REQ-ASE-764). [checks: AC-PER-652.1, AC-PER-652.2, AC-PER-652.3]
+(PXL REQ-PXL-764). [checks: AC-PER-652.1, AC-PER-652.2, AC-PER-652.3]
 
 **Goto.** `history.goto { document, position }` moves the active stack to `position` undo entries. `position` ranges
 over `0 ..= S.undo.len() + S.redo.len()`; it is performed as repeated undo or redo steps, atomically: all steps apply,
@@ -1917,7 +1917,7 @@ evidence := [static("history-undo.md sections 3.1 and 4"), static("history-undo.
 
 ## 8. Configuration commands
 
-`history.configure { document, limit, non_linear }` changes the cursor's `limit` and `non_linear` (ASE preferences
+`history.configure { document, limit, non_linear }` changes the cursor's `limit` and `non_linear` (PXL preferences
 `undo.limit` and `undo.non_linear`). Lowering `limit` drops the oldest entries of every stack of the document. The
 command is `NoEntry`.
 
@@ -1954,6 +1954,6 @@ REQ-PER-040 to REQ-PER-046 (§4 to §6); INV-PER-007 and INV-PER-011 (§7). INV-
 
 ## References
 
-- ASE parity source for operation classes and limits: `editor/pixel-editor/parity/part-d-session.md` §4 (this repository).
+- PXL parity source for operation classes and limits: `editor/pixel/classic/part-d-session.md` §4 (this repository).
 - pixel editor user documentation on undo history, https://www.pixel-editor.org/docs/undo/ (behaviour cited by the parity matrix; the
   page itself is not normative for this specification).

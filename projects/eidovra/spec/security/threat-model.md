@@ -52,7 +52,7 @@ which this model subsumes). Every mitigation names the requirement that makes it
 | TH-05 | An agent grants itself rights or opens a broader agent | L3 | Agents never grant or apply profiles; `agent.open` is bounded by the opener (G8); no agent grant at Host scope (G9) | REQ-SEC-005 |
 | TH-06 | An agent uses human-only effects (file picker, external open, clipboard read) | L3 | `host.user` is refused for agents and bridges at the effect gate, and CLI and SDK runs hold no `host.user` (ADR-1017) | REQ-SEC-007 |
 | TH-07 | An agent or a file escapes its root (export or import traversal, links, device names, hard links) | L3, L5 | Containment functions; no link following; reserved names refused; linked files refused for reading | REQ-SEC-015, REQ-SEC-016, REQ-SEC-017 |
-| TH-08 | Decompression or pixel bomb in PNG, GIF, ASE | L5 | Bounds before allocation; decoded output budget; fuel; no archive input in version 1 (ADR-1020) | REQ-SEC-018, REQ-SEC-019, REQ-SEC-020, REQ-SEC-022 |
+| TH-08 | Decompression or pixel bomb in PNG, GIF, PXL | L5 | Bounds before allocation; decoded output budget; fuel; no archive input in version 1 (ADR-1020) | REQ-SEC-018, REQ-SEC-019, REQ-SEC-020, REQ-SEC-022 |
 | TH-09 | A file runs code through the synthesis language | L5 | Pure data language; loaded data is never a command; no file references | REQ-SEC-024 |
 | TH-10 | Parser crash or memory corruption from crafted input | L5, L3 | Fuzzing, no unsafe in parsers, total parsers, panics as internal errors | REQ-SEC-023, REQ-SEC-030 |
 | TH-11 | Replay of an old bridge frame or pairing | L4, L6 | Consumed tokens; `seq` rule; stale command id rule (ARCH) | REQ-SEC-013, REQ-SEC-014 |
@@ -139,7 +139,7 @@ pub struct UntrustedText(String);
 ```
 
 #### AC-SEC-035.1 — Registry check
-- **Criterion:** The registry check reads, for each type, the key `user_authored` of the generated registry (`data-model/annotations.md` section 2). It reports (a) over the agent-visible result types of the MCP tool registry (mcp/), zero fields annotated `user_authored` whose type is not `UntrustedText`, and (b) over every `type:` of the registry, zero fields of type `String` among the fields of the five categories named in REQ-SEC-035 (asset name, note, layer name, import report, validation message) that lack the `user_authored` annotation. The check finds at least one annotated field in each of the five categories: the asset name, note and validation message fields of DATA (`data-model/annotations.md` section 3), the layer name field of ASE and the import report field of PER (the annotations raised as DEF-ASE-R9-602 and DEF-PER-R9-604). Zero exceptions.
+- **Criterion:** The registry check reads, for each type, the key `user_authored` of the generated registry (`data-model/annotations.md` section 2). It reports (a) over the agent-visible result types of the MCP tool registry (mcp/), zero fields annotated `user_authored` whose type is not `UntrustedText`, and (b) over every `type:` of the registry, zero fields of type `String` among the fields of the five categories named in REQ-SEC-035 (asset name, note, layer name, import report, validation message) that lack the `user_authored` annotation. The check finds at least one annotated field in each of the five categories: the asset name, note and validation message fields of DATA (`data-model/annotations.md` section 3), the layer name field of PXL and the import report field of PER (the annotations raised as DEF-PXL-R9-602 and DEF-PER-R9-604). Zero exceptions.
 - **Verification:** static-analysis
 - **Class:** exact
 

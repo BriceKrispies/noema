@@ -1,1 +1,1 @@
-editor/pixel-editor/tool.md:8: AC-VER-023.4
+editor/pixel/tool.md:8: AC-VER-023.4

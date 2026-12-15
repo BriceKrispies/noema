@@ -67,7 +67,7 @@ A spot check of about 30 items agreed with the class labels.
 4. **9,910 claims sit outside any record.** That is 6,993 behaviour, 2,467 constraint and 450 interaction items, under ordinary headings such as panel "Controls", "Selection" and "Keyboard" sections, tool behaviour sections and persistence algorithms.
    - Nothing ties them to a definition or a check. The layer-row click bug (WG-6947) was one of them.
    - 613 of them are in core-workflow files.
-   - 153 are state/event tables: gesture state machines such as `editor/pixel-editor/tools/navigation-picking.md`, and menu and shortcut binding tables. They are formal in shape but are not translated, so they are candidates for native constructs.
+   - 153 are state/event tables: gesture state machines such as `editor/pixel/tools/navigation-picking.md`, and menu and shortcut binding tables. They are formal in shape but are not translated, so they are candidates for native constructs.
 5. **Families of uncovered or partly covered claims** were found by keyword match on note and text, so one item can count in several:
    - ordering and priority rules
    - limits and bounds

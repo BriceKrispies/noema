@@ -46,9 +46,9 @@ This document pins every external technology the application uses, records the c
 | `schemars` | `=1.2.3` | 1.74 | `eidovra-mcp` schema generation (MCP) | Version only; MCP tool input schemas are generated from command types (ADR-0010) |
 | `smol_str` | `=0.3.7` | 1.89 | core short identifiers (ADR-0104) | Version only |
 | `rmcp` | `=3.12.1` | 1.88 | `eidovra-mcp-host` (MCP SDK) | Newest stable on crates.io. `mcp/protocol.md` cites 3.6.0; that citation is out of date (Contract issue C-PLAT-03). MCP specification `2025-11-25` is the current published version (§5.3) |
-| `png` | `=0.18.1` | 1.73 | `eidovra-pixel-editor` / `eidovra-export` PNG codec (PNG rules in `editor/pixel-editor/formats/png-gif.md`) | Version only; decode and encode APIs **not verified** |
-| `gif` | `=0.14.2` | 1.62 | GIF codec (`editor/pixel-editor/formats/png-gif.md`) | Version only |
-| `miniz_oxide` | `=0.9.1` | none declared | `eidovra-export`, through the `png` codec route and `flate2` (ADR-0120, ADR-0143), and `eidovra-pixel-editor` as a direct dependent for pixel editor zlib cels, deflate and inflate (`crate-graph.md` §4, `enforcement-lints.md` §5, `editor/pixel-editor/formats/ase-chunks.md` §5.6, ADR-1156) | Pure Rust; version pin required by export determinism rules |
+| `png` | `=0.18.1` | 1.73 | `eidovra-pixel` / `eidovra-export` PNG codec (PNG rules in `editor/pixel/formats/png-gif.md`) | Version only; decode and encode APIs **not verified** |
+| `gif` | `=0.14.2` | 1.62 | GIF codec (`editor/pixel/formats/png-gif.md`) | Version only |
+| `miniz_oxide` | `=0.9.1` | none declared | `eidovra-export`, through the `png` codec route and `flate2` (ADR-0120, ADR-0143), and `eidovra-pixel` as a direct dependent for pixel editor zlib cels, deflate and inflate (`crate-graph.md` §4, `enforcement-lints.md` §5, `editor/pixel/formats/pxl-chunks.md` §5.6, ADR-1156) | Pure Rust; version pin required by export determinism rules |
 | `getrandom` | `=0.4.4` | 1.85 | boundary only: `eidovra-app-native`, `eidovra-app-web`, `eidovra-cli`; OS entropy for `ReplicaId` and root seeds (contracts §12, ADR-0120); its `rand_core` route is ADR-0143 | Newest entry of the local crates.io index cache read 2026-12-08 (version 0.4.4, not yanked, `rust_version` 1.85). The wasm32 entropy feature set is **not verified**; TEST-PLAT-001 checks it at pin time |
 | `sha2` | `=0.11.0` | 1.85 | `eidovra-export`, `eidovra-conformance` (SHA-256 of exported files, ADR-0914); `eidovra-platform-model` (the digest rule of `FileWriteRequest::validate`, ADR-0922, effective when crate-graph §4 names it) | crates.io metadata read 2026-12-07: published 2026-03-25; normal dependencies `digest ^0.11`, `cfg-if ^1`, `cpufeatures ^0.3` |
 | `tungstenite` | `=0.30.0` | 1.85 | `eidovra-mcp-host`, `eidovra-mcp-bridge` (ADR-0010) | Version only |
@@ -57,7 +57,7 @@ This document pins every external technology the application uses, records the c
 | `arboard` | `=3.7.0` | 1.71.0 | `eidovra-platform-native` clipboard | Text, HTML (set only), RGBA images; platform notes (§3.5) |
 | `rfd` | `=0.18.0` | 1.92 | `eidovra-platform-native` file dialogs | Version and MSRV only; dialog behaviour per OS **not verified** |
 | `open` | `=5.4.5` | 1.62 | `eidovra-platform-native` external open | Version only |
-| `wasmi` | `=2.0.6` | 1.86 | the script host of `eidovra-script-host` (native build only; the browser build runs the same module through the browser's `WebAssembly` API with `js-sys`): hosts the Lua 5.4 module `eidovra-lua.wasm` with `host_call` and `tick` as its only imports (`editor/pixel-editor/parity-gaps/scripting.md` §1.1; ADR-1237) | crates.io read 2026-12-12: newest stable 2.0.6, created 2026-12-11, `rust_version` 1.86. A pure-Rust interpreter with no native code generation. Decided dependency of the platform (owner decision 2026-12-12, WG-6836); the runtime's own fuel feature is not used, the fuel counter being part of the module. API **not verified**; TEST-PLAT-001 checks the pin and the absence of any import beyond the two functions |
+| `wasmi` | `=2.0.6` | 1.86 | the script host of `eidovra-script-host` (native build only; the browser build runs the same module through the browser's `WebAssembly` API with `js-sys`): hosts the Lua 5.4 module `eidovra-lua.wasm` with `host_call` and `tick` as its only imports (`editor/pixel/classic-gaps/scripting.md` §1.1; ADR-1237) | crates.io read 2026-12-12: newest stable 2.0.6, created 2026-12-11, `rust_version` 1.86. A pure-Rust interpreter with no native code generation. Decided dependency of the platform (owner decision 2026-12-12, WG-6836); the runtime's own fuel feature is not used, the fuel counter being part of the module. API **not verified**; TEST-PLAT-001 checks the pin and the absence of any import beyond the two functions |
 | `binaryen` (`wasm-opt`) | release `version_134` (tag `version_134.a`, 2026-12-03) | — | build (`build-packaging.md` §5) | Latest release on the GitHub releases page at read time |
 
 Crates not in this table are forbidden in every class until ARCH adds a row by ADR (crate-graph §4). The three crates named as contract-level necessities but absent from crate-graph §4 are listed in `_interfaces.md`, Contract issues C-PLAT-01 and C-PLAT-02.
@@ -122,7 +122,7 @@ The reference runner and its platform facts are in [tool-pins.md](tool-pins.md) 
 
 ### 3.6 Other crates (versions only, behaviour specified in their owners' documents)
 
-- `png` 0.18.1 and `gif` 0.14.2: codecs used by the pixel editor format rules (`editor/pixel-editor/formats/png-gif.md`). API behaviour **not verified**; the conformance suite decodes every fixture.
+- `png` 0.18.1 and `gif` 0.14.2: codecs used by the pixel editor format rules (`editor/pixel/formats/png-gif.md`). API behaviour **not verified**; the conformance suite decodes every fixture.
 - `miniz_oxide` 0.9.1: pure-Rust Deflate; export level 6 default strategy (`export/raster-maps.md` §2.2).
 - `rfd` 0.18.0: file dialogs on native platforms. Requires Rust 1.92, which the pinned toolchain satisfies.
 - `open` 5.4.5: opens URLs and paths with the operating system's default handler.
@@ -230,7 +230,7 @@ Verified on 2026-12-13 from the official pages named in ADR-1640 (decision 2 and
 
 - `architecture/crate-graph.md` §4 must gain rows for `libm` (already named), `miniz_oxide`, `png`, `gif`, `schemars`, `rmcp`, `arboard`, `rfd`, `open`, `egui_dock` and `winit`, or these crates are forbidden by the allow-list. Recorded as Consumes ARCH in `_interfaces.md`.
 - `mcp/protocol.md` must cite `rmcp` 3.12.1 (Contract issue C-PLAT-03).
-- `export/raster-maps.md` cites `miniz_oxide` by PLAT pin, which §2.2 satisfies. `editor/pixel-editor/formats/ase-chunks.md` places the pixel editor zlib cel codec in `eidovra-pixel-editor`, which the allow-list routes directly to `miniz_oxide` (ADR-1156).
+- `export/raster-maps.md` cites `miniz_oxide` by PLAT pin, which §2.2 satisfies. `editor/pixel/formats/pxl-chunks.md` places the pixel editor zlib cel codec in `eidovra-pixel`, which the allow-list routes directly to `miniz_oxide` (ADR-1156).
 
 ## 8. References
 

@@ -1,5 +1,5 @@
 # Seeded fixture
 
-### `REQ-ASE-` — Fragment heading
+### `REQ-PXL-` — Fragment heading
 
-The neighbouring line names `REQ-ASE-001` completely.
+The neighbouring line names `REQ-PXL-001` completely.

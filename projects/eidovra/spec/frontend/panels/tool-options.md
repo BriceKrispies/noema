@@ -1,6 +1,6 @@
 # Tool options
 
-Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-850 to REQ-UI-851. The tools, their settings and the symmetry are ASE's
+Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-850 to REQ-UI-851. The tools, their settings and the symmetry are PXL's
 session tool state (`qry:tool.list`, `qry:tool.state`, `cmd:tool.select`, `cmd:tool.set_settings`, `cmd:tool.set_symmetry`,
 `cmd:tool.restore`); the active tool and `ToolSettings` by `ToolId` are session state (rulings-r1 R4.1). The brush settings the
 pixel tools use are the brushes panel's (`brushes.md`). The registry row `ui:panel.tool_options` is in
@@ -29,9 +29,9 @@ The panel lists the fields of the active tool; these are the fields that exist f
 
 | Field label | Setting | Tools | Control |
 |---|---|---|---|
-| Corner Radius | `ToolSettings.corner_radius` (`u16`, pixels) | Rectangle, Filled rectangle, Rectangular marquee | numeric field, 0 to 65,535, step 1; holding `C` during a drag changes it (`editor/pixel-editor/tools/navigation-picking.md` section 5.3) |
+| Corner Radius | `ToolSettings.corner_radius` (`u16`, pixels) | Rectangle, Filled rectangle, Rectangular marquee | numeric field, 0 to 65,535, step 1; holding `C` during a drag changes it (`editor/pixel/tools/navigation-picking.md` section 5.3) |
 | Fill | `ToolSettings.shape_filled` | Contour, Polygon | checkbox, on by default |
-| Font | `TextSettings.font` | Text | choice among the fonts of the font port (`editor/pixel-editor/tools/text-tool.md` section 7) |
+| Font | `TextSettings.font` | Text | choice among the fonts of the font port (`editor/pixel/tools/text-tool.md` section 7) |
 | Size | `TextSettings.size_px` | Text | numeric field, 1 to 512 |
 | Bold, Italic, Antialias, Hinting, Ligatures | `TextSettings.bold`, `italic`, `antialias`, `hinting`, `ligatures` | Text | checkboxes |
 | Fill | `TextSettings.fill_on` | Text | checkbox, on by default |
@@ -51,7 +51,7 @@ settings value (REQ-UI-850); Text with neither Fill nor Stroke on is refused by 
 | Control | Command |
 |---|---|
 | Tool setting fields | `cmd:tool.set_settings` with the whole settings value of the active tool |
-| Symmetry (horizontal, vertical, right-diagonal and left-diagonal toggles, axis fields, Reset Symmetry to Center) | `cmd:tool.set_symmetry` with the new symmetry; a toggle changes only itself, and Reset Symmetry to Center sets both axes to `None` (REQ-ASE-870, AC-ASE-870.7) |
+| Symmetry (horizontal, vertical, right-diagonal and left-diagonal toggles, axis fields, Reset Symmetry to Center) | `cmd:tool.set_symmetry` with the new symmetry; a toggle changes only itself, and Reset Symmetry to Center sets both axes to `None` (REQ-PXL-870, AC-PXL-870.7) |
 | Restore after a temporary switch | `cmd:tool.restore` (from the status line hint) |
 [checks: AC-UI-850.1]
 

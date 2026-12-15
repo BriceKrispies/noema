@@ -205,9 +205,9 @@ statement := all(B, bytes,
 evidence := timed(gen.ArbitraryBytes, 600).
 ```
 
-**`invariant` with no sample size** (`INV-ASE-600`, `editor/pixel-editor/sheets/index.md`): `evidence := universal.` with the pairs of cells as inner `all`s over indices guarded by `=>`.
+**`invariant` with no sample size** (`INV-PXL-600`, `editor/pixel/sheets/index.md`): `evidence := universal.` with the pairs of cells as inner `all`s over indices guarded by `=>`.
 
-**A question** (`AC-ASE-600.1`, `editor/pixel-editor/formats/ase-chunks-requirements.md`): the text restricts the mutations to "whose magic is not 0xA5E0" but does not say whether the 10,000 random strings are restricted as well, and a random string has the magic with probability 2^-16. Two readings, two different statements, so:
+**A question** (`AC-PXL-600.1`, `editor/pixel/formats/pxl-chunks-requirements.md`): the text restricts the mutations to "whose magic is not 0xA5E0" but does not say whether the 10,000 random strings are restricted as well, and a random string has the magic with probability 2^-16. Two readings, two different statements, so:
 
 ```
 - **Formal:** ? Does 'whose magic is not 0xA5E0' also apply to the 10,000 random byte strings of 128 bytes or more? ...
@@ -222,7 +222,7 @@ do := [click(header_sort), click(row(1)), click(remap(row(1)))].
 expect := [envelopes_sent == 0].
 ```
 
-**`golden_image`** (`AC-ASE-578.4`, `editor/pixel-editor/parity/part-c.md`): the fixture, the golden, "zero tolerance" is `exact`, both expected facts are in `expect`:
+**`golden_image`** (`AC-PXL-578.4`, `editor/pixel/classic/part-c.md`): the fixture, the golden, "zero tolerance" is `exact`, both expected facts are in `expect`:
 
 ```test
 kind := golden_image.
@@ -244,7 +244,7 @@ threshold := [bound(cold_scatter, "AC-PERF-018.4"), bound(rule_edit_regeneration
 pass_share := 95.
 ```
 
-**`round_trip`** (`AC-ANI-001.1`, `animation/model.md`), **`replay`** (`AC-ANI-014.1`, `animation/time.md`), **`conformance`** (`AC-ANI-017.1`, `animation/time.md`), **`integration`** (`AC-ARCH-051.1`, `architecture/queries.md`), **`mcp_contract`** (`AC-MCP-001.1`, `mcp/protocol.md`; `AC-ASE-044.1`), **`snapshot`** (`AC-GRM-014.1`, `synthesis/grammars/fauna/01-plan-model.md`), **`inspection`** (`AC-PRD-001.1`, `requirements/product-foundations.md`) and **`human_visual`** (`AC-ART-025.1`, `rendering/art-direction/requirements-constraints.md`) are written in the specification with the keys of the table in section 4; read them as models of the key names and of how a count in the text becomes a count in the block. In `AC-MCP-001.1` the three concrete requests and their expected answer are in `given` and `expect`; in `AC-GRM-014.1` the committed file is the `golden` and "never writes them" is an `expect`.
+**`round_trip`** (`AC-ANI-001.1`, `animation/model.md`), **`replay`** (`AC-ANI-014.1`, `animation/time.md`), **`conformance`** (`AC-ANI-017.1`, `animation/time.md`), **`integration`** (`AC-ARCH-051.1`, `architecture/queries.md`), **`mcp_contract`** (`AC-MCP-001.1`, `mcp/protocol.md`; `AC-PXL-044.1`), **`snapshot`** (`AC-GRM-014.1`, `synthesis/grammars/fauna/01-plan-model.md`), **`inspection`** (`AC-PRD-001.1`, `requirements/product-foundations.md`) and **`human_visual`** (`AC-ART-025.1`, `rendering/art-direction/requirements-constraints.md`) are written in the specification with the keys of the table in section 4; read them as models of the key names and of how a count in the text becomes a count in the block. In `AC-MCP-001.1` the three concrete requests and their expected answer are in `given` and `expect`; in `AC-GRM-014.1` the committed file is the `golden` and "never writes them" is an `expect`.
 
 ### Forms added by ADR-1176
 

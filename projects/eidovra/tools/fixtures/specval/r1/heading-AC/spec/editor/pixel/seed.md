@@ -1,5 +1,5 @@
 # Seeded fixture
 
-#### `AC-ASE-` — Fragment heading
+#### `AC-PXL-` — Fragment heading
 
-The neighbouring line names `AC-ASE-001.1` completely.
+The neighbouring line names `AC-PXL-001.1` completely.

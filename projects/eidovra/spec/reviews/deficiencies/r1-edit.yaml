@@ -670,7 +670,7 @@
     the Dependency enum use it. Record the chosen source in _interfaces.md.
   raised_by: review-r1-edit
   status: resolved
-  resolution_evidence: 'Palette ownership decided: the palette and colour mode of a pixel edit are the bound sprite''s (ASE and RAS), not the render output''s. model.md section 9.1 and precedence.md section
+  resolution_evidence: 'Palette ownership decided: the palette and colour mode of a pixel edit are the bound sprite''s (PXL and RAS), not the render output''s. model.md section 9.1 and precedence.md section
     7.1 no longer depend on a palette map (PaletteMap dependency removed); ADR-0512 section 4 and the palette-ownership sentence of ADR-0512 section 1 state the choice; REN-5 in _interfaces.md requires
     that the binding''s RenderOutputSpec name the sprite palette for pixel entries.'
   resolved_by: fix-r1-edit
@@ -728,25 +728,25 @@
     as DEF-EDIT-R3-120.'
   resolved_by: conv-r3-arch-runtime
   reviewed_by: confirm-r3-arch-runtime
-- id: DEF-ASE-R1-705
+- id: DEF-PXL-R1-705
   documents:
-  - editor/pixel-editor/index.md
+  - editor/pixel/index.md
   - editor/non-destructive/_interfaces.md
   - editor/non-destructive/overrides-commands.md
-  description: EDIT's cross-area need ASE-2 requires the ASE draw and tool commands to accept DrawTarget::Override { layer, binding, frame }. editor/pixel-editor/index.md lists DrawTarget among its data structures,
-    but no file in editor/pixel-editor defines an enum DrawTarget, so the Override variant has no definition. The pixel-editor path of cmd:override.pixel_paint (overrides-commands.md section 2, Surfaces) therefore
-    depends on a type that ASE does not specify.
+  description: EDIT's cross-area need PXL-2 requires the PXL draw and tool commands to accept DrawTarget::Override { layer, binding, frame }. editor/pixel/index.md lists DrawTarget among its data structures,
+    but no file in editor/pixel defines an enum DrawTarget, so the Override variant has no definition. The pixel-editor path of cmd:override.pixel_paint (overrides-commands.md section 2, Surfaces) therefore
+    depends on a type that PXL does not specify.
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Define DrawTarget with its variants, including Override { layer, binding, frame } naming the EDIT ids, and state which ASE draw commands accept it and how they translate it into
-    override.pixel_paint. Confirm r1: no file in editor/pixel-editor defines DrawTarget or its Override variant; DrawTarget appears only in editor/pixel-editor/index.md line 64 and in editor/pixel-editor/_interfaces.md.
+  subsystem: PXL
+  required_resolution: 'Define DrawTarget with its variants, including Override { layer, binding, frame } naming the EDIT ids, and state which PXL draw commands accept it and how they translate it into
+    override.pixel_paint. Confirm r1: no file in editor/pixel defines DrawTarget or its Override variant; DrawTarget appears only in editor/pixel/index.md line 64 and in editor/pixel/_interfaces.md.
     The resolution cites palette-ownership text that does not address it. Define DrawTarget with Override { layer, binding, frame } and state which draw commands accept it.'
   raised_by: review-r1-edit
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/tools/stroke-model.md section 2: enum DrawTarget { Cel(CelTarget), Override { layer: Id<OverrideLayer>, binding: Id<RenderBinding>, frame: u32 } } and type:CelTarget
+  resolution_evidence: 'editor/pixel/tools/stroke-model.md section 2: enum DrawTarget { Cel(CelTarget), Override { layer: Id<OverrideLayer>, binding: Id<RenderBinding>, frame: u32 } } and type:CelTarget
     (the former struct). Section 4.2 (new) gives the translation: gates of cmd:override.pixel_paint, view-raster canvas, source snapshot, and one override.pixel_paint with PixelPatch { pixels, coverage,
     mode: PixelMode::Replace } in the same transaction. Commands accepting it: cmd:draw.stroke and qry:draw.preview (stroke-model.md section 5), cmd:draw.fill and cmd:draw.gradient (tools/fill-gradient-effects.md),
-    with their EDIT codes written out; errors.md section 1.5 lists the EDIT codes. AC-ASE-040.4 and TEST-ASE-074 (stroke-model.md) check the translation. editor/pixel-editor/_interfaces.md Consumes (EDIT row)
+    with their EDIT codes written out; errors.md section 1.5 lists the EDIT codes. AC-PXL-040.4 and TEST-PXL-074 (stroke-model.md) check the translation. editor/pixel/_interfaces.md Consumes (EDIT row)
     and Provides (EDIT row) record the cross-area need. Part B''s ADR-0473 (Cels(Vec<DrawTarget>)) must move to CelTarget; that edit is part B''s and is recorded in _interfaces.md.'
-  resolved_by: integ-r2-ase-a
-  reviewed_by: confirm-r2-ase-a
+  resolved_by: integ-r2-pxl-a
+  reviewed_by: confirm-r2-pxl-a

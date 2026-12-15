@@ -11,17 +11,17 @@ ANI has three time quantities. Each has one representation.
 | Quantity | Unit | Representation | Where it appears |
 |---|---|---|---|
 | Clip time, playhead, key time, event time | microsecond | `TimeUs(i64)` | every clip, channel, key and event |
-| Sprite frame duration | millisecond | `u32` (ASE `Frame::duration_ms`, range 1..=65535; contracts §7.1, rulings-r1 R6.4) | ASE frames; converted at clip creation only |
+| Sprite frame duration | millisecond | `u32` (PXL `Frame::duration_ms`, range 1..=65535; contracts §7.1, rulings-r1 R6.4) | PXL frames; converted at clip creation only |
 | Wall-clock tick | millisecond | `Timestamp(i64)` (contracts §8) | `Command::App(Tick)`, playback `now` payloads |
 
 Rules:
 
-1. `TimeUs::from_frame_ms(ms: u32) -> TimeUs` is `TimeUs(ms as i64 * 1000)`, defined for `1 <= ms <= 65535`. ASE never passes a value outside that range (rulings-r1 R6.4: a 0 ms import is stored as 1 ms). It is exact.
+1. `TimeUs::from_frame_ms(ms: u32) -> TimeUs` is `TimeUs(ms as i64 * 1000)`, defined for `1 <= ms <= 65535`. PXL never passes a value outside that range (rulings-r1 R6.4: a 0 ms import is stored as 1 ms). It is exact.
 2. A tick interval `Δms = now − last_tick` (both milliseconds, `Δms >= 0`) becomes `Δµs = Δms × 1000`; playback speed
    is applied by the normative playhead rule of §5.1 (`Δµs = dms × speed_permille`, an exact integer); §3.1 applies to layers only.
 3. Timeline time is never a floating-point value in the document. Only the sampled value, never the time, is `f64`.
 4. A sprite frame's key time is the sum of the durations of the frames before it in the expanded sequence, in µs
-   (`clip-commands.md`, `clip.create_from_tag`). A frame therefore starts at exactly its ASE start time.
+   (`clip-commands.md`, `clip.create_from_tag`). A frame therefore starts at exactly its PXL start time.
 
 ### REQ-ANI-010 — Integer timeline time
 
@@ -40,7 +40,7 @@ statement := all(Ms, u32, holds(1 =< Ms and Ms =< 65535)
 evidence := exhaustive.
 ```
 
-#### AC-ANI-010.2 — Sprite frame starts match ASE start times
+#### AC-ANI-010.2 — Sprite frame starts match PXL start times
 
 - **Criterion:** For 500 random sprites with 1 to 256 frames of durations 1 to 65,535 ms, the key time of frame `i` in a clip created from the sprite's whole frame order equals `1000 × Σ_{j<i} duration_ms[j]`, zero differences.
 - **Verification:** property

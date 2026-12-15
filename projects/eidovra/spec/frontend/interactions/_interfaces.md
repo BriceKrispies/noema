@@ -10,10 +10,10 @@ input and selection parts need.
 | PLAT | `PointerSample`, `PointerKind`, `PressureSource`, `PointerDeviceId`, `CapabilityState` | Device samples and pressure (platforms/types.md §5) |
 | PLAT | Pointer capture and cancel events, scroll units, pinch and touch events | Host event delivery (platforms/native-host.md §4, browser-host.md §8) |
 | PLAT | Browser gesture defaults prevention and `touch-action` on the canvas | browser-host.md §8 |
-| ASE | `Modifiers`, `KeyChord`, `KeyCode`, `Keymap`, `BindingKind`, `HoldRelease`, `BindingContext` | Keymap (editor/pixel-editor/shortcuts/index.md §2) |
-| ASE | Temporary tools (Alt Eyedropper, Space Hand), tool constraints (Shift, Ctrl), stroke `PointerButton` | navigation-picking.md §5 |
-| ASE | `tool.select`, `draw.*` commands, `layer.select_under_cursor` | Tool commands in the press path |
-| ASE | `mask.select_all`, `mask.deselect`, `layer.select_all` | `Ctrl+A` and `Ctrl+D` routing (shortcuts §5.3) |
+| PXL | `Modifiers`, `KeyChord`, `KeyCode`, `Keymap`, `BindingKind`, `HoldRelease`, `BindingContext` | Keymap (editor/pixel/shortcuts/index.md §2) |
+| PXL | Temporary tools (Alt Eyedropper, Space Hand), tool constraints (Shift, Ctrl), stroke `PointerButton` | navigation-picking.md §5 |
+| PXL | `tool.select`, `draw.*` commands, `layer.select_under_cursor` | Tool commands in the press path |
+| PXL | `mask.select_all`, `mask.deselect`, `layer.select_all` | `Ctrl+A` and `Ctrl+D` routing (shortcuts §5.3) |
 | ARCH | `SessionState.selection`, `SelectionKey` (`(ActorId, Id<Document>)`), `SELECTION_ITEMS_MAX`, `CommandEnvelope`, `UiState.interaction`, `UiState.selection_primary` | selection storage per actor and document (rulings-r1 R10.1, ADR-0148) and the shell fields of the interaction state and the primary item |
 | ARCH | `Effect::Notify`, `Effect::Timer`, `Diagnostics` counters | notifications, tooltip and hover timers, `input.ignored` |
 | ARCH | Command registry with descriptions | command palette and labels (accessibility) |
@@ -38,8 +38,8 @@ input and selection parts need.
 Contract issues CI-UI-02, CI-UI-03, CI-UI-05, CI-UI-06 and CI-UI-07 are stated in `viewport/_interfaces.md`
 and apply here. The issues specific to input are:
 
-1. **Keymap chord for the canvas cursor.** The keymap of ASE has no entry for `F8`; it is a shell focus rule
+1. **Keymap chord for the canvas cursor.** The keymap of PXL has no entry for `F8`; it is a shell focus rule
    (accessibility/keyboard-focus.md §4.4). The keymap loader must accept it as a `Global` binding that the
-   shell owns. ASE and UI must agree on the binding context.
+   shell owns. PXL and UI must agree on the binding context.
 2. **Pointer phases.** PLAT delivers pointer samples without a phase (`PointerSample` has no Down/Up). The
    boundary must supply `PointerPhase` (interactions/input-mapping.md §1). PLAT must state this mapping.

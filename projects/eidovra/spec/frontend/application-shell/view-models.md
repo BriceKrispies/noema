@@ -979,14 +979,14 @@ view.modals(Win, W, H) :=
 | `document_dirty` | the `dirty` field of `qry:document.head` for the active document; `false` when none is active | PER |
 | `sprite_active` | active document is a sprite | |
 | `layer_selected`, `layer_is_background` | session selection of a layer; the layer's background flag | |
-| `layer_mergeable_down` | `true` exactly when the active layer is an image layer that is not locked and is visible, and the layer directly below it in the same parent list (`structure/layers.md` section 1) is a visible image layer; `false` for a group, tilemap, reference or derived layer, for the lowest layer of its parent and with no active layer. It mirrors the refusals `err:layer.not_image`, `err:layer.locked`, `err:layer.merge_hidden`, `err:layer.merge_no_target`, `err:layer.merge_reference` and `err:layer.merge_derived` of the command | ASE |
+| `layer_mergeable_down` | `true` exactly when the active layer is an image layer that is not locked and is visible, and the layer directly below it in the same parent list (`structure/layers.md` section 1) is a visible image layer; `false` for a group, tilemap, reference or derived layer, for the lowest layer of its parent and with no active layer. It mirrors the refusals `err:layer.not_image`, `err:layer.locked`, `err:layer.merge_hidden`, `err:layer.merge_no_target`, `err:layer.merge_reference` and `err:layer.merge_derived` of the command | PXL |
 | `cel_selected`, `frame_selected`, `tag_selected` | session selection of a cel, frame and tag | |
-| `timeline_selection_kind` | the variant of the primary selection item (`Cel`, `Frame`, `Layer`) and the slice selection of ASE (`Slice`); `None` with no selection | the resolver of focus-and-keyboard.md §4.1 reads it |
-| `closed_documents_available` | `qry:sprite.closed_documents` is not empty | ASE |
-| `tiled_mode` | `qry:tool.tiled_mode` of the active sprite, `Off` with no sprite | ASE |
-| `show_options` | `ToolState.show` of `qry:tool.state` (the View > Show toggles, REQ-ASE-877) | ASE |
+| `timeline_selection_kind` | the variant of the primary selection item (`Cel`, `Frame`, `Layer`) and the slice selection of PXL (`Slice`); `None` with no selection | the resolver of focus-and-keyboard.md §4.1 reads it |
+| `closed_documents_available` | `qry:sprite.closed_documents` is not empty | PXL |
+| `tiled_mode` | `qry:tool.tiled_mode` of the active sprite, `Off` with no sprite | PXL |
+| `show_options` | `ToolState.show` of `qry:tool.state` (the View > Show toggles, REQ-PXL-877) | PXL |
 | `render_binding_focused` | the focused row of `ui:panel.render_bindings` names a binding of the active document | REN |
-| `transfer_source_available` | another open sprite document of the project has a non-empty selection of frames, layers or cels for the actor (`qry:selection.get`, rulings-r1 R10.1) | ASE |
+| `transfer_source_available` | another open sprite document of the project has a non-empty selection of frames, layers or cels for the actor (`qry:selection.get`, rulings-r1 R10.1) | PXL |
 | `mask_active` | active document has a mask | |
 | `clipboard_has_content` | session clipboard | |
 | `undo_available`, `redo_available` | history stack heads | PER |
@@ -1000,7 +1000,7 @@ view.modals(Win, W, H) :=
 | `theme` | `Preferences::theme` | UI |
 | `status_bar_shown`, `tool_strip_shown` | `Preferences::show_status_bar` and `Preferences::show_tool_strip` (types.md §2): persisted, global to all workspaces, not per workspace; no `UiState` or layout field carries either flag (DEF-UI-R11-548). They are copied into `MenuContext` as menus-predicates.md §2 states | UI |
 | `log_level` | the diagnostics level | ARCH |
-| `active_tool` | the tool state | ASE |
+| `active_tool` | the tool state | PXL |
 | `is_mcp_session_connected` | the MCP session list | MCP |
 
 The fields are the complete source. A predicate of menus-predicates.md §2 reads only these fields, except the three generated-row predicates

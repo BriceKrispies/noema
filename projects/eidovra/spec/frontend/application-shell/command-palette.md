@@ -117,7 +117,7 @@ A command whose owner declares an availability condition has it read by the owne
 
 The palette's default chord is `Mod+Shift+A` native and `Mod+Alt+Shift+A` browser (menus-predicates.md §4). Opening with the chord while open
 is idempotent. A second default chord, `Mod+Space` (the pixel editor's Run Command chord, not bound on macOS), opens it in the same way.
-The palette also lists one entry per keymap row that carries arguments, and a query that starts with `=` shows a math row (`qry:ui.palette_expression`); a query that starts with `@` shows the script row (a disabled row until the scripting question is answered). These three additions are specified in `editor/pixel-editor/parity-gaps/input-run-command.md` §2 to §4 (REQ-ASE-938, REQ-ASE-939).
+The palette also lists one entry per keymap row that carries arguments, and a query that starts with `=` shows a math row (`qry:ui.palette_expression`); a query that starts with `@` shows the script row (a disabled row until the scripting question is answered). These three additions are specified in `editor/pixel/classic-gaps/input-run-command.md` §2 to §4 (REQ-PXL-938, REQ-PXL-939).
 
 ## 6. Execution
 

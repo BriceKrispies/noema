@@ -1,6 +1,6 @@
 # Error codes of the selection, clipboard, transform and image commands (part B)
 
-Owner: ASE (Part B). Namespaces `mask`, `clipboard`, `transform`, `image` (contracts §9.1). Each code is defined by a table
+Owner: PXL (Part B). Namespaces `mask`, `clipboard`, `transform`, `image` (contracts §9.1). Each code is defined by a table
 row whose first cell is the identifier in backticks (`identifiers.md` §3.2). A command lists the codes it can return in its
 `Errors` field. Errors are values: an error leaves the state unchanged (contracts §4, §16). The `details` payload of each
 code is the typed variant of the owner's error enum; the code string is the stable identifier.
@@ -60,7 +60,7 @@ Codes in the `colour` spelling are not used: the identifiers follow Part A's `co
 | `err:transform.too_many_ops` | More than 64 operations. | `transform.apply` |
 | `err:transform.singular` | The total matrix has `|det| < 1e-12`. | `transform.apply`, `qry:transform.preview` |
 | `err:transform.result_too_large` | The destination box exceeds 8192 on a side or 16,777,216 pixels, or a quarter turn would exceed that bound. | `transform.apply`, `transform.move`, `transform.rotate_quarter`, `qry:transform.preview` |
-| `err:transform.work_limit_exceeded` | A limit of `resampling.md` §3.3 or `parity-gaps/resize-rotate.md` §3.3 (a RotSprite source or mask side above 256, a general-form destination box side above 512, or more than `ROTSPRITE_MAX_CELS` cels) or `selection/state.md` §4 is exceeded before any pixel is written. | `transform.apply`, `transform.move`, `transform.flip`, `transform.rotate_quarter`, `qry:transform.preview` |
+| `err:transform.work_limit_exceeded` | A limit of `resampling.md` §3.3 or `classic-gaps/resize-rotate.md` §3.3 (a RotSprite source or mask side above 256, a general-form destination box side above 512, or more than `ROTSPRITE_MAX_CELS` cels) or `selection/state.md` §4 is exceeded before any pixel is written. | `transform.apply`, `transform.move`, `transform.flip`, `transform.rotate_quarter`, `qry:transform.preview` |
 
 ## 4. image
 
@@ -68,14 +68,14 @@ Codes in the `colour` spelling are not used: the identifiers follow Part A's `co
 |---|---|---|
 | `err:image.target_not_found` | The sprite, layer, frame or cel named in the scope or payload does not exist. | every `image.*` command |
 | `err:image.layer_locked` | A layer of the scope is locked. | `image.brightness_contrast`, `image.hue_saturation`, `image.color_curve`, `image.invert`, `image.outline`, `image.convolution`, `image.despeckle`, `image.replace_color`, `image.clear` |
-| `err:image.derived_layer` | A `Cels` scope names a derived layer of a bound sprite (`state.md` REQ-ASE-213; `contracts.md` §3.1), or a whole-sprite command runs on a sprite that has a derived layer. The `Sprite` scope skips such layers and counts them instead. | the writing `image.*` commands with an explicit `Cels` scope, including `image.clear`, and the whole-sprite commands `image.canvas_size`, `image.sprite_size`, `image.crop`, `image.trim`, `image.flatten`, `image.convert_mode`, `image.quantize` (`selection/index.md` §13, ADR-0486) |
+| `err:image.derived_layer` | A `Cels` scope names a derived layer of a bound sprite (`state.md` REQ-PXL-213; `contracts.md` §3.1), or a whole-sprite command runs on a sprite that has a derived layer. The `Sprite` scope skips such layers and counts them instead. | the writing `image.*` commands with an explicit `Cels` scope, including `image.clear`, and the whole-sprite commands `image.canvas_size`, `image.sprite_size`, `image.crop`, `image.trim`, `image.flatten`, `image.convert_mode`, `image.quantize` (`selection/index.md` §13, ADR-0486) |
 | `err:image.layer_not_paintable` | A layer of the scope is a group or tilemap layer, or an image layer with the reference flag (`state.md` §2). | the same commands as `layer_locked` |
 | `err:image.invalid_parameter` | A parameter is out of range: brightness or contrast outside `-100..=100`, hue outside `-180..=180`, saturation, lightness or alpha outside `-100..=100`, an empty channel set, despeckle size not odd in `3..=9`, quantisation colour count outside `1..=256`. | the adjustment, filter, replace and quantise commands |
 | `err:image.invalid_curve` | A curve has fewer than 2 or more than 16 points, or its `x` values are not strictly increasing. | `image.color_curve` |
 | `err:image.color_mode_mismatch` | An outline or replacement colour is not of the sprite's colour mode. | `image.outline`, `image.replace_color` |
 | `err:image.index_out_of_range` | An Indexed colour or index is not less than the palette length and is not the transparent index. | `image.outline`, `image.replace_color`, `image.convert_mode` |
 | `err:image.invalid_size` | A canvas or resize dimension is outside `1..=65535`, or a crop rectangle does not intersect the canvas. | `image.canvas_size`, `image.sprite_size`, `image.crop` |
-| `err:image.size_limit_exceeded` | The canvas area per frame would exceed the limit of the command: 16,777,216 pixels for `image.canvas_size` and for `image.sprite_size` (the limit of `cmd:sprite.resize_canvas` and of one image cel; `color-image/canvas-and-size.md` §2.1, §3.1, §8). The total of 67,108,864 authored pixels is err:sprite.pixel_budget_exceeded (`structure/sprite.md` REQ-ASE-499). | `image.canvas_size`, `image.sprite_size`, `image.crop`, `image.trim`, `image.convert_mode` |
+| `err:image.size_limit_exceeded` | The canvas area per frame would exceed the limit of the command: 16,777,216 pixels for `image.canvas_size` and for `image.sprite_size` (the limit of `cmd:sprite.resize_canvas` and of one image cel; `color-image/canvas-and-size.md` §2.1, §3.1, §8). The total of 67,108,864 authored pixels is err:sprite.pixel_budget_exceeded (`structure/sprite.md` REQ-PXL-499). | `image.canvas_size`, `image.sprite_size`, `image.crop`, `image.trim`, `image.convert_mode` |
 | `err:image.nothing_to_crop` | Crop without a rectangle and without a mask. | `image.crop` |
 | `err:image.nothing_to_trim` | No pixel of any cel is non-transparent. | `image.trim` |
 | `err:image.tileset_present` | The sprite has a tileset or tilemap layer, which the resize, flatten and mode-conversion rules do not cover (ADR-0470; `color-image/convert-replace.md` §3.4). | `image.sprite_size`, `image.flatten`, `image.convert_mode` |

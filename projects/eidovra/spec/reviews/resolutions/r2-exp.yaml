@@ -46,7 +46,7 @@
   reviewed_by: confirm-r2-exp
 - id: DEF-EXP-R1-669
   status: resolved
-  resolution_evidence: "EXP side: atlas-sheet.md section 1 states that Packed uses the EXP ranges padding 0..=64 and extrusion 0..=8 and reconciles ADR-0495 for Packed (one-pixel extrude ring = extrusion 1 with clamp-to-edge pixels, padding range 0..=1024 replaced by 0..=64); atlas-sheet.md section 4 names section 2 as the only Packed placement; the worked check of section 2.9 (placements (0,0), (4,0), (4,2)) is the single placement fixture of AC-EXP-020.2 that both documents must reproduce; ADR-0760 (accepted) supersedes ADR-0495 for Packed. The remaining ASE-side changes (replace editor/pixel-editor/sheets/index.md section 2.4 and mark ADR-0495 superseded for Packed) cannot be made from the export area and are raised as DEF-ASE-R2-642 and DEF-EXP-R2-644."
+  resolution_evidence: "EXP side: atlas-sheet.md section 1 states that Packed uses the EXP ranges padding 0..=64 and extrusion 0..=8 and reconciles ADR-0495 for Packed (one-pixel extrude ring = extrusion 1 with clamp-to-edge pixels, padding range 0..=1024 replaced by 0..=64); atlas-sheet.md section 4 names section 2 as the only Packed placement; the worked check of section 2.9 (placements (0,0), (4,0), (4,2)) is the single placement fixture of AC-EXP-020.2 that both documents must reproduce; ADR-0760 (accepted) supersedes ADR-0495 for Packed. The remaining PXL-side changes (replace editor/pixel/sheets/index.md section 2.4 and mark ADR-0495 superseded for Packed) cannot be made from the export area and are raised as DEF-PXL-R2-642 and DEF-EXP-R2-644."
   resolved_by: integ-r2-exp
   reviewed_by: confirm-r2-exp
 - id: DEF-PHY-R2-640
@@ -71,12 +71,12 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R2-642
-  documents: ['editor/pixel-editor/sheets/index.md', 'decisions/ADR-0495.md', 'decisions/ADR-0760.md', 'export/atlas-sheet.md']
-  description: 'editor/pixel-editor/sheets/index.md section 2.4 defines Packed as shelf packing in decreasing height with its own tie order, padding 0..=1024 and a one-pixel extrude ring, and presents it as the reference layout. ADR-0760 (accepted) makes EXP the sole packer and supersedes ADR-0495 for Packed, and atlas-sheet.md section 2 (MaxRects, BSSF, ADR-0761) is the only Packed placement. Two placements for one request must not exist.'
+- id: DEF-PXL-R2-642
+  documents: ['editor/pixel/sheets/index.md', 'decisions/ADR-0495.md', 'decisions/ADR-0760.md', 'export/atlas-sheet.md']
+  description: 'editor/pixel/sheets/index.md section 2.4 defines Packed as shelf packing in decreasing height with its own tie order, padding 0..=1024 and a one-pixel extrude ring, and presents it as the reference layout. ADR-0760 (accepted) makes EXP the sole packer and supersedes ADR-0495 for Packed, and atlas-sheet.md section 2 (MaxRects, BSSF, ADR-0761) is the only Packed placement. Two placements for one request must not exist.'
   severity: high
-  subsystem: ASE
-  required_resolution: 'Replace section 2.4 of editor/pixel-editor/sheets/index.md by a reference to export/atlas-sheet.md section 2 and sections 1 and 4 (Packed ranges padding 0..=64, extrusion 0..=8, clamp-to-edge extrusion). Remove the shelf placement and its tie order from ASE. ASE dialogs keep the editor and filename tokens and build ExportTarget::Atlas (ADR-0760). The ADR-0495 status line is changed by its owner (DEF-EXP-R2-644).'
+  subsystem: PXL
+  required_resolution: 'Replace section 2.4 of editor/pixel/sheets/index.md by a reference to export/atlas-sheet.md section 2 and sections 1 and 4 (Packed ranges padding 0..=64, extrusion 0..=8, clamp-to-edge extrusion). Remove the shelf placement and its tie order from PXL. PXL dialogs keep the editor and filename tokens and build ExportTarget::Atlas (ADR-0760). The ADR-0495 status line is changed by its owner (DEF-EXP-R2-644).'
   raised_by: integ-r2-exp
   status: open
   resolution_evidence: ''

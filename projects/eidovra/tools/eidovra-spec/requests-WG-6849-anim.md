@@ -31,7 +31,7 @@ Changes needed outside `spec/animation/` and `spec/rigging/`. Each item gives th
 |---|---|---|
 | E-1 | Acknowledge in reconciliation that a content change never parks pixel entries and that ANI reports drift advisorily (pixel-bake.md rules C1 to C8); no rule change | Cross-reference only |
 
-## ASE (`spec/editor/pixel-editor/`)
+## PXL (`spec/editor/pixel/`)
 
 | Id | Change | Why |
 |---|---|---|

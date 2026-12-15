@@ -1,6 +1,6 @@
 # Sprite structure: data types
 
-Owner: ASE (part C). This file defines the Rust types of the sprite model: `Sprite`, its frames, layers,
+Owner: PXL (part C). This file defines the Rust types of the sprite model: `Sprite`, its frames, layers,
 cels, tilemaps, tags, slices, grid, guides, user data, and the derived indexes that make the structure
 queryable. Every other file of part C refers to these types and does not redefine them.
 
@@ -50,7 +50,7 @@ its payload. Duplication commands allocate new ids for every copied entity (fram
 
 ### type:Sprite
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Sprite {
@@ -108,14 +108,14 @@ canvas (§cels.md §2.1).
 
 ### 3.2 Sprite-level invariants
 
-- **INV-ASE-400** (§11): the sprite's stored structure is internally consistent (cel index, layer tree,
+- **INV-PXL-400** (§11): the sprite's stored structure is internally consistent (cel index, layer tree,
   frame order, linked cels, tag ranges, tilemap and tileset references).
 
 ## 4. Frame
 
 ### type:Frame
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Frame {
@@ -132,7 +132,7 @@ A frame has no index field. Its index is its position in `Sprite.frame_order`, c
 
 ### type:LayerKind
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +158,7 @@ A mask layer is stored in `Sprite.layers` only, with no parent; `cmd:layer.delet
 
 ### type:LayerFlags
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -175,20 +175,20 @@ pub struct LayerFlags {
 }
 ```
 
-`locked` is the inverse of the file format's `Editable` bit (bit 2), and `movement_locked` is the file format's lock-movement bit (bit 4); the bit mapping belongs to part D (`formats/ase-chunks.md` §3). The four combinations are all valid and all round trip: (editable, movement free) is `locked` false and `movement_locked` false; (editable, movement locked) is `locked` false and `movement_locked` true, which refuses `cmd:layer.move`, `cmd:layer.group` and `cmd:layer.ungroup` for the layer but allows pixel edits (AC-ASE-416.4); a layer with `locked` true refuses every row of the lock table of `layers.md` §4.1 whatever `movement_locked` is. `cmd:layer.move` reads `locked || movement_locked`. `movement_locked` has no meaning on a reference or background layer beyond the rules above and is not constrained by them.
+`locked` is the inverse of the file format's `Editable` bit (bit 2), and `movement_locked` is the file format's lock-movement bit (bit 4); the bit mapping belongs to part D (`formats/pxl-chunks.md` §3). The four combinations are all valid and all round trip: (editable, movement free) is `locked` false and `movement_locked` false; (editable, movement locked) is `locked` false and `movement_locked` true, which refuses `cmd:layer.move`, `cmd:layer.group` and `cmd:layer.ungroup` for the layer but allows pixel edits (AC-PXL-416.4); a layer with `locked` true refuses every row of the lock table of `layers.md` §4.1 whatever `movement_locked` is. `cmd:layer.move` reads `locked || movement_locked`. `movement_locked` has no meaning on a reference or background layer beyond the rules above and is not constrained by them.
 `collapsed` is stored because the file format stores it; it has no effect on any operation.
 
 `derived` is the flag of part B's derived layer (`selection/derived-layers.md` §2, `cmd:image.create_derived_layer`). Rules, each checked by
-AC-ASE-410.2: (1) `cmd:layer.create` always creates a layer with `derived` false, and a `LayerCreate.flags` with `derived` true is refused with
+AC-PXL-410.2: (1) `cmd:layer.create` always creates a layer with `derived` false, and a `LayerCreate.flags` with `derived` true is refused with
 `err:layer.invalid_property` before any change; (2) the `LayerPatch` of `cmd:layer.set_properties` has no `derived` field, so the flag can be neither set
-nor cleared by it; (3) `derived` true implies `kind` is `Image` and `reference` is false, and a layer that violates this is invalid (INV-ASE-408
+nor cleared by it; (3) `derived` true implies `kind` is `Image` and `reference` is false, and a layer that violates this is invalid (INV-PXL-408
 is unchanged; `qry:sprite.validate` reports it as `err:sprite.corrupt_structure`); (4) `cmd:layer.delete` removes a derived layer like any other layer
 (`layers.md` §2), which is the only way a sprite stops having one; (5) `cmd:layer.duplicate` copies every flag except `derived`, which is false on the copy,
-so a sprite never holds two derived layers through duplication. The file format has no bit for `derived`; its mapping is part D's (DEF-ASE-R6-450).
+so a sprite never holds two derived layers through duplication. The file format has no bit for `derived`; its mapping is part D's (DEF-PXL-R6-450).
 
 ### type:Layer
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Layer {
@@ -198,7 +198,7 @@ pub struct Layer {
     pub flags: LayerFlags,
     pub opacity: u8,                    // 0..=255; 255 opaque; layer opacity of RAS CompositeParams.layer_opacity
     pub blend: BlendMode,               // RAS type; formulas in raster/blend-modes.md §3
-    pub background_colour: Option<PixelValue>, // RAS; Some exactly when flags.background is set (INV-ASE-408), the variant of the sprite's colour mode; fill of transparent background pixels
+    pub background_colour: Option<PixelValue>, // RAS; Some exactly when flags.background is set (INV-PXL-408), the variant of the sprite's colour mode; fill of transparent background pixels
     pub children: Vector<Id<Layer>>,    // bottom first; non-empty only when kind is Group
     pub user_data: UserData,
 }
@@ -208,7 +208,7 @@ pub struct LayerName(pub SmolStr);      // 1..=128 bytes UTF-8, no control chara
 
 Parent of a layer is not stored. It is the group whose `children` contains the layer, or none for
 `Sprite.root_layers` members. `qry:layer.tree` returns parents (layers.md §2.3). This keeps one
-representation of the tree (INV-ASE-401).
+representation of the tree (INV-PXL-401).
 
 ### 5.1 Layer identity and name rules
 
@@ -219,19 +219,19 @@ rejected with `err:layer.invalid_name`. Names are compared only for display.
 
 ### type:CelContent
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum CelContent {
     Image(PixelBuffer),           // RAS PixelBuffer; the holder of pixels, Rgba/Grayscale/Indexed per sprite mode
-    Linked(Id<Cel>),              // shares the Image of the referenced cel; target holds Image (INV-ASE-402)
+    Linked(Id<Cel>),              // shares the Image of the referenced cel; target holds Image (INV-PXL-402)
     Tilemap(Id<Tilemap>),         // a tilemap cel; the grid is Sprite.tilemaps[id]
 }
 ```
 
 ### type:Cel
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Cel {
@@ -276,13 +276,13 @@ changes a cel. It is kept by the core in a derived cache keyed by the sprite's `
 ### 7.2 Derived state rule
 
 No derived index is encoded (persistence, part D and PER). After a decode, the index is rebuilt and
-verified against INV-ASE-400; a mismatch is `err:sprite.corrupt_structure`.
+verified against INV-PXL-400; a mismatch is `err:sprite.corrupt_structure`.
 
 ## 8. Tilemap and tile cell
 
 ### type:Tilemap
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Tilemap {
@@ -295,7 +295,7 @@ pub struct Tilemap {
 
 ### type:TileCell
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -318,7 +318,7 @@ masks is part D's (`_interfaces.md` Provides).
 
 ### type:Tag
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Tag {
@@ -336,11 +336,11 @@ pub struct TagName(pub SmolStr);
 ```
 
 Tags store frame ids, not indices, so inserting or moving frames keeps a tag on the same frames (frames.md §5).
-`from` must precede or equal `to` in `frame_order`; INV-ASE-403.
+`from` must precede or equal `to` in `frame_order`; INV-PXL-403.
 
 ### type:TagDirection
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,7 +352,7 @@ The direction of a tag (`tags.md` §2 gives the cycle of each variant). The file
 
 ### type:Slice
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Slice {
@@ -384,7 +384,7 @@ ordered by frame index at read time (`qry:slice.list`).
 
 ### type:Grid
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Grid {
@@ -400,7 +400,7 @@ pub struct GridCell { pub width: u32, pub height: u32 }  // each 1..=65535; defa
 
 ### type:Guide
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Guide {
@@ -417,7 +417,7 @@ pub enum Orientation { Horizontal, Vertical }
 `frame.exists(S, D, Sp, F)`, `layer.get`, `cel.count(S, D, Sp)`, `frame.ordered(S, D, Sp)` (the `frame_order` of the sprite) and
 `frame.index(S, D, Sp, F)` (the position of a frame in it) are derived from them.
 
-```noema ase.entities
+```noema pxl.entities
 entity frame :: [of(frame), in(sprite, [frames]), code("frame.not_found"), order([frame_order])].
 entity layer :: [of(layer), in(sprite, [layers]), code("layer.not_found")].
 entity cel :: [of(cel), in(sprite, [cels]), code("cel.not_found")].
@@ -432,7 +432,7 @@ entity guide :: [of(guide), in(sprite, [guides]), code("guide.not_found")].
 
 ### type:UserData
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -451,7 +451,7 @@ pub enum PropertyValue {
     Int(i64),
     Float(f64),                                       // finite; NaN and infinities are rejected (contracts §10.4)
     Text(String),                                     // at most 4096 bytes
-    Blob(Vec<u8>),                                    // 1..=4_194_304 bytes; appended as the fifth variant (index 4), encoded as the varint index, the varint byte length and the raw bytes (`data-model/serialization.md` §2; ADR-1272); only under the sprite key `eidovra.colour_profile.icc` (formats/ase-chunks.md §3.3); any other key with a Blob is refused
+    Blob(Vec<u8>),                                    // 1..=4_194_304 bytes; appended as the fifth variant (index 4), encoded as the varint index, the varint byte length and the raw bytes (`data-model/serialization.md` §2; ADR-1272); only under the sprite key `eidovra.colour_profile.icc` (formats/pxl-chunks.md §3.3); any other key with a Blob is refused
 }
 ```
 
@@ -476,10 +476,10 @@ frame.listed(X, A) := array.any(A, frame.same(X)).
 
 ## 11. Invariants of the structure
 
-### INV-ASE-400 — Structural consistency of cels
+### INV-PXL-400 — Structural consistency of cels
 
 - **Statement:** Every `Cel.layer` is in `Sprite.layers` and every `Cel.frame` is in `Sprite.frames`; the cel index of §7.1 has exactly one entry per cel and no entry for a missing cel; no `(layer, frame)` crossing has two cels.
-- **Verification:** exhaustive over generated sprites (TEST-ASE-400).
+- **Verification:** exhaustive over generated sprites (TEST-PXL-400).
 
 ```formal
 statement := all(S, sprite,
@@ -498,7 +498,7 @@ statement := all(S, sprite,
 evidence := universal.
 ```
 
-### INV-ASE-401 — Layer tree shape
+### INV-PXL-401 — Layer tree shape
 
 - **Statement:** Every layer id appears exactly once in `Sprite.root_layers` or in exactly one group's `children`; no layer appears in its own descendants; only `LayerKind::Group` layers have non-empty `children`.
 - **Verification:** property
@@ -525,7 +525,7 @@ statement := all(S, sprite,
 evidence := universal.
 ```
 
-### INV-ASE-402 — Linked cel targets
+### INV-PXL-402 — Linked cel targets
 
 - **Statement:** A `CelContent::Linked(t)` names a cel `t` of the same layer whose content is `CelContent::Image`; a linked cel never names a linked cel or a tilemap cel.
 - **Verification:** property
@@ -541,7 +541,7 @@ statement := all(S, sprite,
 evidence := universal.
 ```
 
-### INV-ASE-403 — Tag ranges and names
+### INV-PXL-403 — Tag ranges and names
 
 - **Statement:** Each tag's `from` and `to` are in `frame_order`, `from` precedes or equals `to`, and tag names are unique.
 - **Verification:** property
@@ -560,7 +560,7 @@ statement := all(S, sprite,
 evidence := [universal, universal].
 ```
 
-### INV-ASE-404 — Tile references in range
+### INV-PXL-404 — Tile references in range
 
 - **Statement:** Every `TileCell.index()` of every tilemap is less than the tile count of the tileset of the tilemap layer that owns the cel.
 - **Verification:** property
@@ -577,7 +577,7 @@ statement := all(S, sprite,
 evidence := universal.
 ```
 
-### INV-ASE-407 — Tilemap ownership
+### INV-PXL-407 — Tilemap ownership
 
 - **Statement:** Every `Tilemap` entity of `Sprite.tilemaps` is the content of exactly one tilemap cel, and that cel's layer is a `LayerKind::Tilemap` layer. A tilemap is created only by `cmd:tilemap.create` or `cmd:layer.convert_to_tilemap`, and is removed with its cel.
 - **Verification:** property
@@ -588,16 +588,16 @@ statement := all(S, sprite,
             holds(map.has(tilemaps(S), M))
             => holds(array.count(map.values(cels(S)), Q => content(Q) == Tilemap(M)) == 1
                      and array.all(map.values(cels(S)), Q => (content(Q) == Tilemap(M) and case(kind(map.get(layers(S), layer(Q))), [Tilemap(_) => true, _ => false])) or content(Q) \== Tilemap(M)))))
-    & all(X, ase_tilemap_transition_case,
+    & all(X, pxl_tilemap_transition_case,
         all(M, id(tilemap),
             (holds(map.has(tilemaps(case(cmd.apply(state(X), command(X)), [Ok(P) => sprite_of(fst(P), document(X), sprite(X)), Err(_) => sprite_of(state(X), document(X), sprite(X))])), M) and (\+ map.has(tilemaps(sprite_of(state(X), document(X), sprite(X))), M)))
-             => holds(ase.command_name(command(X)) == "tilemap.create" or ase.command_name(command(X)) == "layer.convert_to_tilemap"))
+             => holds(pxl.command_name(command(X)) == "tilemap.create" or pxl.command_name(command(X)) == "layer.convert_to_tilemap"))
             & (holds(map.has(tilemaps(sprite_of(state(X), document(X), sprite(X))), M) and (\+ map.has(tilemaps(case(cmd.apply(state(X), command(X)), [Ok(P) => sprite_of(fst(P), document(X), sprite(X)), Err(_) => sprite_of(state(X), document(X), sprite(X))])), M)))
                => holds(array.count(map.values(cels(case(cmd.apply(state(X), command(X)), [Ok(P) => sprite_of(fst(P), document(X), sprite(X)), Err(_) => sprite_of(state(X), document(X), sprite(X))]))), Q => content(Q) == Tilemap(M)) == 0)))).
 evidence := [universal, universal].
 ```
 
-### INV-ASE-408 — Background colour
+### INV-PXL-408 — Background colour
 
 - **Statement:** `Layer.background_colour` is `Some` exactly when `Layer.flags.background` is true, and the colour is in the sprite's colour mode.
 - **Verification:** property
@@ -613,14 +613,14 @@ evidence := universal.
 
 ## 12. Requirements
 
-### REQ-ASE-400 — One sprite is the raster container of frames, layers and cels
+### REQ-PXL-400 — One sprite is the raster container of frames, layers and cels
 
 - **Statement:** A sprite is one value holding its frames, layer tree, cels, tilemaps, tilesets, tags, slices, grid,
   guides, palette and user data. Every operation of part C takes and returns a sprite through the document, and no
   operation reads any other sprite or any document state.
 - **Priority:** must
 
-#### AC-ASE-400.1 — Sprite encoding contains every field of type:Sprite
+#### AC-PXL-400.1 — Sprite encoding contains every field of type:Sprite
 
 - **Criterion:** Encoding a sprite with each collection non-empty and decoding it returns an equal value. The decoded value has
   the same id for every entity. Equality holds for 1000 generated sprites.
@@ -635,7 +635,7 @@ backward := [cmd:sprite.import].
 expect := [decoded_sprite == original_sprite, sprite.ids_of(decoded_sprite) == sprite.ids_of(original_sprite), mismatches == 0].
 ```
 
-#### AC-ASE-400.2 — Transition on a sprite does not read other documents
+#### AC-PXL-400.2 — Transition on a sprite does not read other documents
 
 - **Criterion:** For each command of part C, the output for a document is the same when every other document of the project is
   removed. Verified for every command in this part with 100 generated states each.
@@ -643,21 +643,21 @@ expect := [decoded_sprite == original_sprite, sprite.ids_of(decoded_sprite) == s
 - **Class:** exact
 
 ```formal
-statement := all(K, ase.part_c_command_kind,
-        all(C, ase_command_state_case,
-            holds(ase.command_kind(command(C)) == K
-                  and ase.document_output(state(C), command(C), document(C))
-                      == ase.document_output(ase.only_document(state(C), document(C)), command(C), document(C))))).
+statement := all(K, pxl.part_c_command_kind,
+        all(C, pxl_command_state_case,
+            holds(pxl.command_kind(command(C)) == K
+                  and pxl.document_output(state(C), command(C), document(C))
+                      == pxl.document_output(pxl.only_document(state(C), document(C)), command(C), document(C))))).
 evidence := sampled_each(gen.PartCCommandState, 100).
 ```
 
-### REQ-ASE-401 — Every entity has an id with its prefix and is never reused
+### REQ-PXL-401 — Every entity has an id with its prefix and is never reused
 
 - **Statement:** Sprites, frames, layers, cels, tilemaps, tilesets, tags, slices and guides carry `Id<T>` values from DATA.
   A deleted id is never allocated again in the project, including after undo (ADR-0152).
 - **Priority:** must
 
-#### AC-ASE-401.1 — Ids allocated by create commands are unique across undo
+#### AC-PXL-401.1 — Ids allocated by create commands are unique across undo
 
 - **Criterion:** After 500 random create-and-undo sequences followed by creation of 500 entities, all ids allocated
   across the sequence are distinct, and each id's text form starts with the prefix of its type in `data-model/prefixes.md`.
@@ -665,39 +665,39 @@ evidence := sampled_each(gen.PartCCommandState, 100).
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_create_and_undo_sequence_case,
+statement := all(R, pxl_create_and_undo_sequence_case,
         holds((\+ array.has_repeat(cmd.allocated_ids(state(R), commands(R))))
               and array.all(cmd.allocated_ids(state(R), commands(R)), X => str.starts_with(id.to_text(X), id.prefix_of(X))))).
 evidence := sampled(gen.CreateAndUndoSequence, 500).
 ```
 
-### REQ-ASE-402 — Reference fields are ids and deletion follows one cascade table
+### REQ-PXL-402 — Reference fields are ids and deletion follows one cascade table
 
 - **Statement:** Every reference between entities of part C is an id. When the target of a reference is deleted, the
   reference is handled by the rule of §15 of this file: cascade, nullify or reject, as stated for each reference field.
 - **Priority:** must
 
-#### AC-ASE-402.1 — Dangling references are not produced by any command
+#### AC-PXL-402.1 — Dangling references are not produced by any command
 
 - **Criterion:** After any sequence of 2000 random part-C commands on generated sprites, `qry:sprite.validate` reports zero issues.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_command_sequence_case,
+statement := all(S, pxl_command_sequence_case,
         holds(case(qry:sprite.validate(sprite(S), cmd.state_before(state(S), commands(S), array.len(commands(S)))),
                    [ Ok(Is) => array.len(Is) == 0, Err(_) => false ]))).
 evidence := sampled(gen.PartCCommandSequence, 2000).
 ```
 
-### REQ-ASE-403 — User data is present on every entity that carries it
+### REQ-PXL-403 — User data is present on every entity that carries it
 
 - **Statement:** Sprite, frame, layer, cel, tag, slice and tileset carry one `UserData` value. User data is written only by the owning entity's property command (`cmd:sprite.set_properties`,
   `cmd:frame.set_user_data`, `cmd:layer.set_properties`, `cmd:cel.set_properties`, `cmd:tag.set_properties`,
   `cmd:slice.set_properties`, `cmd:tileset.set_properties`), and is preserved by every other command that copies the entity.
 - **Priority:** must
 
-#### AC-ASE-403.1 — User data survives duplication and undo
+#### AC-PXL-403.1 — User data survives duplication and undo
 
 - **Criterion:** For 200 generated entities with random user data, duplicating and then undoing the duplication leaves the original entity's
   user data byte-equal to its value before duplication, and the duplicate has equal user data to the original.
@@ -705,7 +705,7 @@ evidence := sampled(gen.PartCCommandSequence, 2000).
 - **Class:** exact
 
 ```formal
-statement := all(E, ase_entity_with_user_data_case,
+statement := all(E, pxl_entity_with_user_data_case,
         holds(entity.user_data(history.undone_state(entity.duplicated_state(state(E), replica(E), entity(E)), actor(E), document(E)), entity(E))
               == entity.user_data(state(E), entity(E))
               and entity.user_data(entity.duplicated_state(state(E), replica(E), entity(E)), entity.copy_id(state(E), replica(E), entity(E)))
@@ -713,22 +713,22 @@ statement := all(E, ase_entity_with_user_data_case,
 evidence := sampled(gen.EntityWithUserData, 200).
 ```
 
-### REQ-ASE-404 — Value limits are enforced at every boundary
+### REQ-PXL-404 — Value limits are enforced at every boundary
 
 - **Statement:** Every numeric or text field of part C has the limit stated in its file. A payload or a decoded value that violates the limit
   is rejected before any state changes, with the error code named by the file.
 - **Priority:** must
 
-#### AC-ASE-404.1 — Out-of-range values are rejected with the named code
+#### AC-PXL-404.1 — Out-of-range values are rejected with the named code
 
 - **Criterion:** For each limit stated in part C, a value one above or below the bound is rejected with the named code, and a value on the bound is accepted. Checked for every limit in parts C files by table test.
 - **Verification:** exhaustive
 - **Class:** exact
 
 ```formal
-statement := all(L, ase.part_c_limit,
-        holds(ase.outside_bound_call(L) == Err(ase.limit_code(L))
-              and case(ase.on_bound_call(L), [Ok(_) => true, Err(_) => false]))).
+statement := all(L, pxl.part_c_limit,
+        holds(pxl.outside_bound_call(L) == Err(pxl.limit_code(L))
+              and case(pxl.on_bound_call(L), [Ok(_) => true, Err(_) => false]))).
 evidence := exhaustive.
 ```
 
@@ -736,39 +736,39 @@ evidence := exhaustive.
 
 The error codes of this area are in `errors.md`. The test identifiers of this file are:
 
-### TEST-ASE-400 — Structural consistency of generated sprites
+### TEST-PXL-400 — Structural consistency of generated sprites
 
-- **Verifies:** INV-ASE-400, INV-ASE-401, INV-ASE-402, INV-ASE-403, INV-ASE-404, INV-ASE-407, INV-ASE-408
-- **Method:** Generate 10,000 sprites by random command sequences of part C (seeded by `Seed::derive("ase.structure")`) and assert the seven invariants after every transition.
+- **Verifies:** INV-PXL-400, INV-PXL-401, INV-PXL-402, INV-PXL-403, INV-PXL-404, INV-PXL-407, INV-PXL-408
+- **Method:** Generate 10,000 sprites by random command sequences of part C (seeded by `Seed::derive("pxl.structure")`) and assert the seven invariants after every transition.
 
-### TEST-ASE-401 — Round trip of the sprite value
+### TEST-PXL-401 — Round trip of the sprite value
 
-- **Verifies:** AC-ASE-400.1
+- **Verifies:** AC-PXL-400.1
 - **Method:** Encode and decode 1000 generated sprites and compare with `PartialEq`.
 
-### TEST-ASE-402 — Transition independence from other documents
+### TEST-PXL-402 — Transition independence from other documents
 
-- **Verifies:** AC-ASE-400.2
+- **Verifies:** AC-PXL-400.2
 - **Method:** For each command, run 100 generated states with and without other documents present and compare outputs.
 
-### TEST-ASE-403 — Id uniqueness across undo
+### TEST-PXL-403 — Id uniqueness across undo
 
-- **Verifies:** AC-ASE-401.1
+- **Verifies:** AC-PXL-401.1
 - **Method:** Run the random create-and-undo sequence of the criterion and collect every allocated id.
 
-### TEST-ASE-404 — Reference integrity after random commands
+### TEST-PXL-404 — Reference integrity after random commands
 
-- **Verifies:** AC-ASE-402.1
+- **Verifies:** AC-PXL-402.1
 - **Method:** 2000 random commands per run, `qry:sprite.validate` after each, zero issues required.
 
-### TEST-ASE-405 — User data round trip through duplicate and undo
+### TEST-PXL-405 — User data round trip through duplicate and undo
 
-- **Verifies:** AC-ASE-403.1
+- **Verifies:** AC-PXL-403.1
 - **Method:** Duplicate and undo for 200 generated entities and compare user data.
 
-### TEST-ASE-406 — Limits table test
+### TEST-PXL-406 — Limits table test
 
-- **Verifies:** AC-ASE-404.1
+- **Verifies:** AC-PXL-404.1
 - **Method:** For every limit in the part-C files, test the bound value (accepted) and the bound plus one and minus one (rejected with the code).
 
 ## 14. Terms
@@ -792,7 +792,7 @@ Every reference field of part C, the rule applied when its target is deleted, an
 | `Tag.from`, `Tag.to` | `Frame` | The tag keeps the surviving frames that lay between its old ends; `from` and `to` become the first and last of them; a tag with no such survivor is deleted (frames.md §5.1) | frames.md §5 |
 | `Slice.keys` key | `Frame` | The key is deleted; a slice whose last key is deleted is deleted | slices.md §2 |
 | `Layer.children` member | `Layer` | Cascade through the group (deleting a group deletes its descendants) | layers.md §4 |
-| `CelContent::Tilemap(t)` | `Tilemap` | Deleting the cel deletes the tilemap (INV-ASE-407) | cels.md §6 |
+| `CelContent::Tilemap(t)` | `Tilemap` | Deleting the cel deletes the tilemap (INV-PXL-407) | cels.md §6 |
 
 Reference fields that name entities of other owners (`Sprite.palette`, `Cel` pixel values, `Id<Document>`)
 follow the owner's rules; part C defines none.
@@ -800,16 +800,16 @@ follow the owner's rules; part C defines none.
 ### 15.1 Structure rule names
 
 `qry:sprite.validate` reports a closed set of rule names. `type:StructureRule` is that set: one name per invariant of §11
-(INV-ASE-400 to INV-ASE-404, INV-ASE-407 and INV-ASE-408) and one name per reference rule of the table above.
+(INV-PXL-400 to INV-PXL-404, INV-PXL-407 and INV-PXL-408) and one name per reference rule of the table above.
 
 ### type:StructureRule
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StructureRule {
-    Inv400, Inv401, Inv402, Inv403, Inv404, Inv407, Inv408,   // INV-ASE-400..404, 407, 408
+    Inv400, Inv401, Inv402, Inv403, Inv404, Inv407, Inv408,   // INV-PXL-400..404, 407, 408
     RefCelLayer,         // Cel.layer, cascade (layers.md §4)
     RefCelFrame,         // Cel.frame, cascade (frames.md §3)
     RefLinkHolder,       // CelContent::Linked, re-home (cels.md §5.3)
@@ -821,23 +821,23 @@ pub enum StructureRule {
 }
 
 impl StructureRule {
-    /// The string written into StructureIssue.rule: "INV-ASE-400" ... "INV-ASE-408" for the invariants, and
-    /// "REF-ASE-CEL-LAYER", "REF-ASE-CEL-FRAME", "REF-ASE-LINK-HOLDER", "REF-ASE-TILEMAP-CEL", "REF-ASE-TILESET",
-    /// "REF-ASE-TAG-FRAME", "REF-ASE-SLICE-FRAME", "REF-ASE-CHILD" for the reference rules.
+    /// The string written into StructureIssue.rule: "INV-PXL-400" ... "INV-PXL-408" for the invariants, and
+    /// "REF-PXL-CEL-LAYER", "REF-PXL-CEL-FRAME", "REF-PXL-LINK-HOLDER", "REF-PXL-TILEMAP-CEL", "REF-PXL-TILESET",
+    /// "REF-PXL-TAG-FRAME", "REF-PXL-SLICE-FRAME", "REF-PXL-CHILD" for the reference rules.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Inv400 => "INV-ASE-400",   Self::Inv401 => "INV-ASE-401",
-            Self::Inv402 => "INV-ASE-402",   Self::Inv403 => "INV-ASE-403",
-            Self::Inv404 => "INV-ASE-404",   Self::Inv407 => "INV-ASE-407",
-            Self::Inv408 => "INV-ASE-408",
-            Self::RefCelLayer => "REF-ASE-CEL-LAYER",
-            Self::RefCelFrame => "REF-ASE-CEL-FRAME",
-            Self::RefLinkHolder => "REF-ASE-LINK-HOLDER",
-            Self::RefTilemapCel => "REF-ASE-TILEMAP-CEL",
-            Self::RefTileset => "REF-ASE-TILESET",
-            Self::RefTagFrame => "REF-ASE-TAG-FRAME",
-            Self::RefSliceFrame => "REF-ASE-SLICE-FRAME",
-            Self::RefChild => "REF-ASE-CHILD",
+            Self::Inv400 => "INV-PXL-400",   Self::Inv401 => "INV-PXL-401",
+            Self::Inv402 => "INV-PXL-402",   Self::Inv403 => "INV-PXL-403",
+            Self::Inv404 => "INV-PXL-404",   Self::Inv407 => "INV-PXL-407",
+            Self::Inv408 => "INV-PXL-408",
+            Self::RefCelLayer => "REF-PXL-CEL-LAYER",
+            Self::RefCelFrame => "REF-PXL-CEL-FRAME",
+            Self::RefLinkHolder => "REF-PXL-LINK-HOLDER",
+            Self::RefTilemapCel => "REF-PXL-TILEMAP-CEL",
+            Self::RefTileset => "REF-PXL-TILESET",
+            Self::RefTagFrame => "REF-PXL-TAG-FRAME",
+            Self::RefSliceFrame => "REF-PXL-SLICE-FRAME",
+            Self::RefChild => "REF-PXL-CHILD",
         }
     }
 }
@@ -854,12 +854,12 @@ The terms `term:sprite`, `term:frame` and `term:layer` are defined once, in §14
 
 Each type below is the whole generated case that one criterion of part C quantifies over (`traceability/mechanical-forms.md` section 10.2): a record whose fields are the values a generator draws, read by the accessors of the criterion blocks (`state(Case)`, `layer(Case)`). A finite enum is the finite domain of an `exhaustive` or `sampled_each` stratum. The generators `gen.<Name>` are test infrastructure and stay undefined.
 
-### type:AseAnchorAndInsetsCase
+### type:PxlAnchorAndInsetsCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseAnchorAndInsetsCase {
+pub struct PxlAnchorAndInsetsCase {
     pub anchor: Anchor,
     pub document: Id<Document>,
     pub new_size: SpriteSize,
@@ -869,12 +869,12 @@ pub struct AseAnchorAndInsetsCase {
 }
 ```
 
-### type:AseBackgroundCelCase
+### type:PxlBackgroundCelCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseBackgroundCelCase {
+pub struct PxlBackgroundCelCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub layer: Id<Layer>,
@@ -885,12 +885,12 @@ pub struct AseBackgroundCelCase {
 }
 ```
 
-### type:AseBackgroundWriteCase
+### type:PxlBackgroundWriteCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseBackgroundWriteCase {
+pub struct PxlBackgroundWriteCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub layer: Id<Layer>,
@@ -902,12 +902,12 @@ pub struct AseBackgroundWriteCase {
 }
 ```
 
-### type:AseBlockMoveCase
+### type:PxlBlockMoveCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseBlockMoveCase {
+pub struct PxlBlockMoveCase {
     pub document: Id<Document>,
     pub frames: FrameRange,
     pub sprite: Id<Sprite>,
@@ -915,55 +915,55 @@ pub struct AseBlockMoveCase {
 }
 ```
 
-### type:AseCommandClass
+### type:PxlCommandClass
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub enum AseCommandClass { Sprite, Frame, Layer, Cel, Tag, Slice, GridGuide, Tileset, Tilemap, Onion, Playback }
+pub enum PxlCommandClass { Sprite, Frame, Layer, Cel, Tag, Slice, GridGuide, Tileset, Tilemap, Onion, Playback }
 ```
 
-### type:AseCommandSequenceCase
+### type:PxlCommandSequenceCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseCommandSequenceCase {
+pub struct PxlCommandSequenceCase {
     pub commands: Vec<Command>,
     pub sprite: Id<Sprite>,
     pub state: AppState,
 }
 ```
 
-### type:AseCommandStateCase
+### type:PxlCommandStateCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseCommandStateCase {
+pub struct PxlCommandStateCase {
     pub command: Command,
     pub document: Id<Document>,
     pub state: AppState,
 }
 ```
 
-### type:AseCreateAndUndoSequenceCase
+### type:PxlCreateAndUndoSequenceCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseCreateAndUndoSequenceCase {
+pub struct PxlCreateAndUndoSequenceCase {
     pub commands: Vec<Command>,
     pub state: AppState,
 }
 ```
 
-### type:AseCreateOrDuplicateCase
+### type:PxlCreateOrDuplicateCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseCreateOrDuplicateCase {
+pub struct PxlCreateOrDuplicateCase {
     pub background: Option<PixelValue>,
     pub colour_mode: ColorMode,
     pub document: Id<Document>,
@@ -976,12 +976,12 @@ pub struct AseCreateOrDuplicateCase {
 }
 ```
 
-### type:AseCreatePayloadDerivedFalseCase
+### type:PxlCreatePayloadDerivedFalseCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseCreatePayloadDerivedFalseCase {
+pub struct PxlCreatePayloadDerivedFalseCase {
     pub blend: BlendMode,
     pub document: Id<Document>,
     pub flags: LayerFlags,
@@ -997,12 +997,12 @@ pub struct AseCreatePayloadDerivedFalseCase {
 }
 ```
 
-### type:AseCreatePayloadDerivedTrueCase
+### type:PxlCreatePayloadDerivedTrueCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseCreatePayloadDerivedTrueCase {
+pub struct PxlCreatePayloadDerivedTrueCase {
     pub blend: BlendMode,
     pub document: Id<Document>,
     pub flags: LayerFlags,
@@ -1018,12 +1018,12 @@ pub struct AseCreatePayloadDerivedTrueCase {
 }
 ```
 
-### type:AseDerivedLayerDuplicateCase
+### type:PxlDerivedLayerDuplicateCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseDerivedLayerDuplicateCase {
+pub struct PxlDerivedLayerDuplicateCase {
     pub document: Id<Document>,
     pub layer: Id<Layer>,
     pub placement: LayerPlacement,
@@ -1033,26 +1033,26 @@ pub struct AseDerivedLayerDuplicateCase {
 }
 ```
 
-### type:AseEntityWithUserDataCase
+### type:PxlEntityWithUserDataCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseEntityWithUserDataCase {
+pub struct PxlEntityWithUserDataCase {
     pub actor: ActorId,
     pub document: Id<Document>,
-    pub entity: AseUserDataEntity,
+    pub entity: PxlUserDataEntity,
     pub replica: ReplicaId,
     pub state: AppState,
 }
 ```
 
-### type:AseFrameOpCase
+### type:PxlFrameOpCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseFrameOpCase {
+pub struct PxlFrameOpCase {
     pub at_index: u32,
     pub count: u16,
     pub document: Id<Document>,
@@ -1064,12 +1064,12 @@ pub struct AseFrameOpCase {
 }
 ```
 
-### type:AseGridSettingCase
+### type:PxlGridSettingCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseGridSettingCase {
+pub struct PxlGridSettingCase {
     pub actor: ActorId,
     pub cell: Option<GridCell>,
     pub colour: Option<Rgba8>,
@@ -1082,12 +1082,12 @@ pub struct AseGridSettingCase {
 }
 ```
 
-### type:AseGroupOrTilemapLayerCase
+### type:PxlGroupOrTilemapLayerCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseGroupOrTilemapLayerCase {
+pub struct PxlGroupOrTilemapLayerCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub layer: Id<Layer>,
@@ -1097,12 +1097,12 @@ pub struct AseGroupOrTilemapLayerCase {
 }
 ```
 
-### type:AseGroupingCase
+### type:PxlGroupingCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseGroupingCase {
+pub struct PxlGroupingCase {
     pub document: Id<Document>,
     pub group_name: LayerName,
     pub layers: Vec<Id<Layer>>,
@@ -1112,12 +1112,12 @@ pub struct AseGroupingCase {
 }
 ```
 
-### type:AseGuideMutationSequenceCase
+### type:PxlGuideMutationSequenceCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseGuideMutationSequenceCase {
+pub struct PxlGuideMutationSequenceCase {
     pub commands: Vec<Command>,
     pub document: Id<Document>,
     pub guide: Id<Guide>,
@@ -1127,12 +1127,12 @@ pub struct AseGuideMutationSequenceCase {
 }
 ```
 
-### type:AseGuideSequenceCase
+### type:PxlGuideSequenceCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseGuideSequenceCase {
+pub struct PxlGuideSequenceCase {
     pub document: Id<Document>,
     pub orientation: Orientation,
     pub position: i32,
@@ -1142,12 +1142,12 @@ pub struct AseGuideSequenceCase {
 }
 ```
 
-### type:AseInvalidLayerNameCase
+### type:PxlInvalidLayerNameCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseInvalidLayerNameCase {
+pub struct PxlInvalidLayerNameCase {
     pub blend: BlendMode,
     pub document: Id<Document>,
     pub flags: LayerFlags,
@@ -1161,20 +1161,20 @@ pub struct AseInvalidLayerNameCase {
 }
 ```
 
-### type:AseLayerKindTag
+### type:PxlLayerKindTag
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub enum AseLayerKindTag { Image, Group, Tilemap }
+pub enum PxlLayerKindTag { Image, Group, Tilemap }
 ```
 
-### type:AseNewSpriteCase
+### type:PxlNewSpriteCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseNewSpriteCase {
+pub struct PxlNewSpriteCase {
     pub background: Option<PixelValue>,
     pub colour_mode: ColorMode,
     pub document: Id<Document>,
@@ -1186,20 +1186,20 @@ pub struct AseNewSpriteCase {
 }
 ```
 
-### type:AseNonImageKindTag
+### type:PxlNonImageKindTag
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub enum AseNonImageKindTag { Group, Tilemap }
+pub enum PxlNonImageKindTag { Group, Tilemap }
 ```
 
-### type:AseOpacityBlendCase
+### type:PxlOpacityBlendCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseOpacityBlendCase {
+pub struct PxlOpacityBlendCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub layer: Id<Layer>,
@@ -1210,12 +1210,12 @@ pub struct AseOpacityBlendCase {
 }
 ```
 
-### type:AsePixelSequenceCase
+### type:PxlPixelSequenceCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AsePixelSequenceCase {
+pub struct PxlPixelSequenceCase {
     pub commands: Vec<Command>,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -1223,12 +1223,12 @@ pub struct AsePixelSequenceCase {
 }
 ```
 
-### type:AseRandomCanvasPlacementCase
+### type:PxlRandomCanvasPlacementCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomCanvasPlacementCase {
+pub struct PxlRandomCanvasPlacementCase {
     pub document: Id<Document>,
     pub placement: CanvasPlacement,
     pub sprite: Id<Sprite>,
@@ -1236,12 +1236,12 @@ pub struct AseRandomCanvasPlacementCase {
 }
 ```
 
-### type:AseRandomDeletionCase
+### type:PxlRandomDeletionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomDeletionCase {
+pub struct PxlRandomDeletionCase {
     pub document: Id<Document>,
     pub frames: FrameRange,
     pub sprite: Id<Sprite>,
@@ -1249,12 +1249,12 @@ pub struct AseRandomDeletionCase {
 }
 ```
 
-### type:AseRandomImageLayerCase
+### type:PxlRandomImageLayerCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomImageLayerCase {
+pub struct PxlRandomImageLayerCase {
     pub document: Id<Document>,
     pub fill: PixelValue,
     pub layer: Id<Layer>,
@@ -1263,12 +1263,12 @@ pub struct AseRandomImageLayerCase {
 }
 ```
 
-### type:AseRandomInsertionCase
+### type:PxlRandomInsertionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomInsertionCase {
+pub struct PxlRandomInsertionCase {
     pub blend: BlendMode,
     pub document: Id<Document>,
     pub flags: LayerFlags,
@@ -1282,12 +1282,12 @@ pub struct AseRandomInsertionCase {
 }
 ```
 
-### type:AseRandomLayerFlagsCase
+### type:PxlRandomLayerFlagsCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomLayerFlagsCase {
+pub struct PxlRandomLayerFlagsCase {
     pub document: Id<Document>,
     pub layer: Id<Layer>,
     pub patch: LayerPatch,
@@ -1296,24 +1296,24 @@ pub struct AseRandomLayerFlagsCase {
 }
 ```
 
-### type:AseRandomLayerStateCase
+### type:PxlRandomLayerStateCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomLayerStateCase {
+pub struct PxlRandomLayerStateCase {
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
     pub state: AppState,
 }
 ```
 
-### type:AseRandomMoveCase
+### type:PxlRandomMoveCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomMoveCase {
+pub struct PxlRandomMoveCase {
     pub actor: ActorId,
     pub document: Id<Document>,
     pub layer: Id<Layer>,
@@ -1323,12 +1323,12 @@ pub struct AseRandomMoveCase {
 }
 ```
 
-### type:AseRandomTagCase
+### type:PxlRandomTagCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomTagCase {
+pub struct PxlRandomTagCase {
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
     pub state: AppState,
@@ -1336,12 +1336,12 @@ pub struct AseRandomTagCase {
 }
 ```
 
-### type:AseRandomTreeCase
+### type:PxlRandomTreeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomTreeCase {
+pub struct PxlRandomTreeCase {
     pub document: Id<Document>,
     pub layer: Id<Layer>,
     pub sprite: Id<Sprite>,
@@ -1349,12 +1349,12 @@ pub struct AseRandomTreeCase {
 }
 ```
 
-### type:AseRandomVisibilitySpriteCase
+### type:PxlRandomVisibilitySpriteCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRandomVisibilitySpriteCase {
+pub struct PxlRandomVisibilitySpriteCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub sprite: Id<Sprite>,
@@ -1362,12 +1362,12 @@ pub struct AseRandomVisibilitySpriteCase {
 }
 ```
 
-### type:AseRasterLayerCase
+### type:PxlRasterLayerCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseRasterLayerCase {
+pub struct PxlRasterLayerCase {
     pub document: Id<Document>,
     pub name: LayerName,
     pub replica: ReplicaId,
@@ -1376,12 +1376,12 @@ pub struct AseRasterLayerCase {
 }
 ```
 
-### type:AseResizeCase
+### type:PxlResizeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseResizeCase {
+pub struct PxlResizeCase {
     pub anchor: Anchor,
     pub document: Id<Document>,
     pub new_size: SpriteSize,
@@ -1390,12 +1390,12 @@ pub struct AseResizeCase {
 }
 ```
 
-### type:AseSelectionResizeCase
+### type:PxlSelectionResizeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSelectionResizeCase {
+pub struct PxlSelectionResizeCase {
     pub anchor: Anchor,
     pub document: Id<Document>,
     pub new_size: SpriteSize,
@@ -1404,12 +1404,12 @@ pub struct AseSelectionResizeCase {
 }
 ```
 
-### type:AseSetPropertiesPatchCase
+### type:PxlSetPropertiesPatchCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSetPropertiesPatchCase {
+pub struct PxlSetPropertiesPatchCase {
     pub blend: BlendMode,
     pub document: Id<Document>,
     pub flags: LayerFlags,
@@ -1425,12 +1425,12 @@ pub struct AseSetPropertiesPatchCase {
 }
 ```
 
-### type:AseSiblingSetCase
+### type:PxlSiblingSetCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSiblingSetCase {
+pub struct PxlSiblingSetCase {
     pub document: Id<Document>,
     pub group_name: LayerName,
     pub layers: Vec<Id<Layer>>,
@@ -1440,12 +1440,12 @@ pub struct AseSiblingSetCase {
 }
 ```
 
-### type:AseSliceDeletionCase
+### type:PxlSliceDeletionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSliceDeletionCase {
+pub struct PxlSliceDeletionCase {
     pub actor: ActorId,
     pub document: Id<Document>,
     pub slice: Id<Slice>,
@@ -1454,12 +1454,12 @@ pub struct AseSliceDeletionCase {
 }
 ```
 
-### type:AseSliceKeyInputCase
+### type:PxlSliceKeyInputCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSliceKeyInputCase {
+pub struct PxlSliceKeyInputCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub key: SliceKeyInput,
@@ -1469,12 +1469,12 @@ pub struct AseSliceKeyInputCase {
 }
 ```
 
-### type:AseSliceKeyOpCase
+### type:PxlSliceKeyOpCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSliceKeyOpCase {
+pub struct PxlSliceKeyOpCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub key: SliceKeyInput,
@@ -1484,12 +1484,12 @@ pub struct AseSliceKeyOpCase {
 }
 ```
 
-### type:AseSliceKeySetCase
+### type:PxlSliceKeySetCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSliceKeySetCase {
+pub struct PxlSliceKeySetCase {
     pub document: Id<Document>,
     pub slice: Id<Slice>,
     pub sprite: Id<Sprite>,
@@ -1497,12 +1497,12 @@ pub struct AseSliceKeySetCase {
 }
 ```
 
-### type:AseSliceListCase
+### type:PxlSliceListCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSliceListCase {
+pub struct PxlSliceListCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub sprite: Id<Sprite>,
@@ -1510,12 +1510,12 @@ pub struct AseSliceListCase {
 }
 ```
 
-### type:AseSliceNameCase
+### type:PxlSliceNameCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSliceNameCase {
+pub struct PxlSliceNameCase {
     pub colour: Rgba8,
     pub document: Id<Document>,
     pub frame: Id<Frame>,
@@ -1530,12 +1530,12 @@ pub struct AseSliceNameCase {
 }
 ```
 
-### type:AseSnapCase
+### type:PxlSnapCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSnapCase {
+pub struct PxlSnapCase {
     pub document: Id<Document>,
     pub point: (f64, f64),
     pub sprite: Id<Sprite>,
@@ -1543,24 +1543,24 @@ pub struct AseSnapCase {
 }
 ```
 
-### type:AseSpriteCase
+### type:PxlSpriteCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSpriteCase {
+pub struct PxlSpriteCase {
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
     pub state: AppState,
 }
 ```
 
-### type:AseSpriteWithDerivedLayerCase
+### type:PxlSpriteWithDerivedLayerCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSpriteWithDerivedLayerCase {
+pub struct PxlSpriteWithDerivedLayerCase {
     pub document: Id<Document>,
     pub placement: CanvasPlacement,
     pub sprite: Id<Sprite>,
@@ -1568,12 +1568,12 @@ pub struct AseSpriteWithDerivedLayerCase {
 }
 ```
 
-### type:AseSpriteWithReferenceLayersCase
+### type:PxlSpriteWithReferenceLayersCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSpriteWithReferenceLayersCase {
+pub struct PxlSpriteWithReferenceLayersCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub sprite: Id<Sprite>,
@@ -1581,12 +1581,12 @@ pub struct AseSpriteWithReferenceLayersCase {
 }
 ```
 
-### type:AseSpriteWithoutDerivedLayerCase
+### type:PxlSpriteWithoutDerivedLayerCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSpriteWithoutDerivedLayerCase {
+pub struct PxlSpriteWithoutDerivedLayerCase {
     pub document: Id<Document>,
     pub placement: CanvasPlacement,
     pub sprite: Id<Sprite>,
@@ -1594,12 +1594,12 @@ pub struct AseSpriteWithoutDerivedLayerCase {
 }
 ```
 
-### type:AseSubtreeCase
+### type:PxlSubtreeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseSubtreeCase {
+pub struct PxlSubtreeCase {
     pub document: Id<Document>,
     pub layer: Id<Layer>,
     pub placement: LayerPlacement,
@@ -1609,12 +1609,12 @@ pub struct AseSubtreeCase {
 }
 ```
 
-### type:AseTagDeletionCase
+### type:PxlTagDeletionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseTagDeletionCase {
+pub struct PxlTagDeletionCase {
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
     pub state: AppState,
@@ -1622,12 +1622,12 @@ pub struct AseTagDeletionCase {
 }
 ```
 
-### type:AseTagInsertionCase
+### type:PxlTagInsertionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseTagInsertionCase {
+pub struct PxlTagInsertionCase {
     pub at_index: u32,
     pub count: u16,
     pub document: Id<Document>,
@@ -1637,12 +1637,12 @@ pub struct AseTagInsertionCase {
 }
 ```
 
-### type:AseTagNameCase
+### type:PxlTagNameCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseTagNameCase {
+pub struct PxlTagNameCase {
     pub colour: Option<Rgba8>,
     pub direction: TagDirection,
     pub document: Id<Document>,
@@ -1658,12 +1658,12 @@ pub struct AseTagNameCase {
 }
 ```
 
-### type:AseTilemapTransitionCase
+### type:PxlTilemapTransitionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseTilemapTransitionCase {
+pub struct PxlTilemapTransitionCase {
     pub command: Command,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -1671,12 +1671,12 @@ pub struct AseTilemapTransitionCase {
 }
 ```
 
-### type:AseTilesetOrTilemapSpriteCase
+### type:PxlTilesetOrTilemapSpriteCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseTilesetOrTilemapSpriteCase {
+pub struct PxlTilesetOrTilemapSpriteCase {
     pub document: Id<Document>,
     pub placement: CanvasPlacement,
     pub sprite: Id<Sprite>,
@@ -1684,12 +1684,12 @@ pub struct AseTilesetOrTilemapSpriteCase {
 }
 ```
 
-### type:AseWriteCelCase
+### type:PxlWriteCelCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub struct AseWriteCelCase {
+pub struct PxlWriteCelCase {
     pub document: Id<Document>,
     pub frame: Id<Frame>,
     pub layer: Id<Layer>,
@@ -1701,12 +1701,12 @@ pub struct AseWriteCelCase {
 }
 ```
 
-### type:AseUserDataEntity
+### type:PxlUserDataEntity
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-pub enum AseUserDataEntity {
+pub enum PxlUserDataEntity {
     Sprite(Id<Sprite>), Frame(Id<Frame>), Layer(Id<Layer>), Cel(Id<Cel>), Tag(Id<Tag>), Slice(Id<Slice>), Tileset(Id<Tileset>),
 }
 ```

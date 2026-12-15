@@ -1,6 +1,6 @@
 # Palettes
 
-Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-385 to REQ-UI-389; the gradient, presets, hex copy and view options of §8 carry REQ-ASE-962 to REQ-ASE-965 (`editor/pixel-editor/parity-gaps/colour-ui.md`). The palette model and its
+Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-385 to REQ-UI-389; the gradient, presets, hex copy and view options of §8 carry REQ-PXL-962 to REQ-PXL-965 (`editor/pixel/classic-gaps/colour-ui.md`). The palette model and its
 index rules are RAS's (`raster/palette.md`, ADR-0352); this panel is `ui:panel.palettes`, the surface that
 palette.md names for add, remove, move, edit, resize, sort and library menu.
 
@@ -117,7 +117,7 @@ Paste reads the clipboard text through `Effect::Clipboard` (PLAT) and parses it 
 ### Selection
 
 - One swatch is selected by click; the selected index is `SelectionTarget::PaletteEntry(u8)` in `selection.items`, shown in [route: P1]
-  the footer as "index 6 selected". The colour pickers read the same index through `cmd:color.set_foreground` (ASE).
+  the footer as "index 6 selected". The colour pickers read the same index through `cmd:color.set_foreground` (PXL).
 - Ctrl-click and Shift-click on swatches follow `common.md` §5 rule 2. [route: P2]
 [checks: PC-C3-19, AC-UI-2436.1]
 
@@ -1261,7 +1261,7 @@ view.palettes_empty(State, W, H) :=
 
 ## 8. Gradient, presets and view options (WG-6836)
 
-The requirements, criteria and tests are `editor/pixel-editor/parity-gaps/colour-ui.md` (REQ-ASE-962 to REQ-ASE-965; ADR-1223); this section is the panel's definition of the three controls. Presets are the project's palette library only; palette files of a user folder are not presets (ADR-1223 item 4, decided by the owner 2026-12-12).
+The requirements, criteria and tests are `editor/pixel/classic-gaps/colour-ui.md` (REQ-PXL-962 to REQ-PXL-965; ADR-1223); this section is the panel's definition of the three controls. Presets are the project's palette library only; palette files of a user folder are not presets (ADR-1223 item 4, decided by the owner 2026-12-12).
 
 ### ui:control.palettes.gradient — Gradient
 
@@ -1271,8 +1271,8 @@ An entry of the palette's menu (the header drop-down of the layout drawing) labe
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `ui.gradient_refused(State)` | `"Select two colours with at least one colour between them."` | `-` | `REQ-ASE-962` |
-| 2 | `true` | `"Fill the colours between index {from} and index {to}."` | `-` | `REQ-ASE-962` |
+| 1 | `ui.gradient_refused(State)` | `"Select two colours with at least one colour between them."` | `-` | `REQ-PXL-962` |
+| 2 | `true` | `"Fill the colours between index {from} and index {to}."` | `-` | `REQ-PXL-962` |
 
 ### ui:control.palettes.presets — Palette presets
 
@@ -1282,9 +1282,9 @@ The "Presets" drop-down in the header: a list of the project's library palettes 
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `ui.presets_empty(State)` | `"No palettes in the library. Save the current palette with the library menu."` | `-` | `REQ-ASE-963` |
-| 2 | `ui.preset_is_pinned(State, Row)` | `"Unpin"` | `-` | `REQ-ASE-963` |
-| 3 | `true` | `"Pin to the top"` | `-` | `REQ-ASE-963` |
+| 1 | `ui.presets_empty(State)` | `"No palettes in the library. Save the current palette with the library menu."` | `-` | `REQ-PXL-963` |
+| 2 | `ui.preset_is_pinned(State, Row)` | `"Unpin"` | `-` | `REQ-PXL-963` |
+| 3 | `true` | `"Pin to the top"` | `-` | `REQ-PXL-963` |
 
 ### ui:control.palettes.view_options — Palette view options
 
@@ -1294,4 +1294,4 @@ A popup of the header ("View"): a choice "Swatch size" (8, 12, 16, 24, 32 px; de
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `true` | `"Palette view"` | `-` | `REQ-ASE-965` |
+| 1 | `true` | `"Palette view"` | `-` | `REQ-PXL-965` |

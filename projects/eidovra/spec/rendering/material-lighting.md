@@ -105,7 +105,7 @@ evidence := universal.
 
 ### 3.1 Which edits synchronize
 
-With `sync = Full`, the following commands applied to the colour layer or to any channel layer of a group are applied to every layer of the group in the same history entry: cel move, cel resize and trim, frame insert, remove, duplicate and reorder, cel link and unlink, canvas flips and rotations of the cel, layer visibility of the whole group (as the group is shown or hidden). Pixel edits (paint, fill, erase) apply only to the layer edited, except through the linked brush (3.2). Erasing the colour layer under a pixel does not erase channels (the channels hold data for the lighting of unpainted pixels as well; export and lighting treat pixels where colour alpha is 0 as not covered). The ASE commands that need this hook are listed in the requests file.
+With `sync = Full`, the following commands applied to the colour layer or to any channel layer of a group are applied to every layer of the group in the same history entry: cel move, cel resize and trim, frame insert, remove, duplicate and reorder, cel link and unlink, canvas flips and rotations of the cel, layer visibility of the whole group (as the group is shown or hidden). Pixel edits (paint, fill, erase) apply only to the layer edited, except through the linked brush (3.2). Erasing the colour layer under a pixel does not erase channels (the channels hold data for the lighting of unpainted pixels as well; export and lighting treat pixels where colour alpha is 0 as not covered). The PXL commands that need this hook are listed in the requests file.
 
 ### 3.2 Linked brush
 

@@ -42,7 +42,7 @@
   reviewed_by: confirm-r5-ui-viewport
 - id: DEF-UI-R4-450
   status: resolved
-  resolution_evidence: "New frontend/viewport/tiled-mode.md (REQ-UI-520, AC-UI-520.1, AC-UI-520.2, TEST-UI-562, TiledDisplay type, status line text, copies drawn only, cites REQ-ASE-053, ADR-0489, ADR-1152); frontend/viewport/state.md ViewportState.tiled, defaults row and section 1.6; frontend/viewport/overlays-inspection.md section 9 (copy offsets, count, layer, pointer rule, limit 288); frontend/viewport/index.md file table"
+  resolution_evidence: "New frontend/viewport/tiled-mode.md (REQ-UI-520, AC-UI-520.1, AC-UI-520.2, TEST-UI-562, TiledDisplay type, status line text, copies drawn only, cites REQ-PXL-053, ADR-0489, ADR-1152); frontend/viewport/state.md ViewportState.tiled, defaults row and section 1.6; frontend/viewport/overlays-inspection.md section 9 (copy offsets, count, layer, pointer rule, limit 288); frontend/viewport/index.md file table"
   resolved_by: conv-r5-ui-viewport
   reviewed_by: confirm-r5-ui-viewport
 - id: DEF-UI-R4-542
@@ -51,7 +51,7 @@
   resolved_by: conv-r5-ui-viewport
   reviewed_by: confirm-r5-ui-viewport
 - id: DEF-UI-R5-705
-  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/viewport/tiled-mode.md, editor/pixel-editor/parity-gaps/view.md]
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/viewport/tiled-mode.md, editor/pixel/classic-gaps/view.md]
   description: "cmd:tool.set_tiled_mode lists as its UI surface a View menu submenu Tiled Mode with four entries (None, Both Axes, X Axis, Y Axis), rows requested from UI. The shell menu document has no row for Tiled Mode, so the command has no reachable graphical surface and REQ-UI-520 of the viewport has no way to turn the display on."
   severity: medium
   subsystem: UI

@@ -4,10 +4,10 @@ Round-6 convergence work list for 'per' (area PER; files persistence/).
 - none
 
 ## B. Open deficiencies assigned to you (6), most severe first
-- DEF-PER-R4-870 [high] docs=['persistence/commands-project-document.md', 'persistence/autosave-recovery.md', 'persistence/history-undo.md', 'editor/pixel-editor/parity-gaps/session-help.md']: Three PER behaviours that REQ-ASE-800 to REQ-ASE-804 rely on do not exist: cmd:document.close does not append a
+- DEF-PER-R4-870 [high] docs=['persistence/commands-project-document.md', 'persistence/autosave-recovery.md', 'persistence/history-undo.md', 'editor/pixel/classic-gaps/session-help.md']: Three PER behaviours that REQ-PXL-800 to REQ-PXL-804 rely on do not exist: cmd:document.close does not append a
 ClosedDocumentRecord to the session list nor retain the document's UndoStack while the record exists; no query lists
-the projects left with recovery_pending by a crash (REQ-ASE-803); and no command recovers one listed project with the
-Keep action as one step (REQ-ASE-804). || REQUIRED: In persistence/: (1) make cmd:document.close append the record of type:ClosedDocumentRecord (ASE) and keep the undo
+the projects left with recovery_pending by a crash (REQ-PXL-803); and no command recovers one listed project with the
+Keep action as one step (REQ-PXL-804). || REQUIRED: In persistence/: (1) make cmd:document.close append the record of type:ClosedDocumentRecord (PXL) and keep the undo
 stack until the record is removed, releasing it when the record leaves the list; (2) add a query in the autosave
 namespace that lists the recoverable projects (name, time of the last autosave marker, dirty document count) found at
 host start; (3) add a command in the autosave namespace that opens one listed project with the Keep action of REQ-

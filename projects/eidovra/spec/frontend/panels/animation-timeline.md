@@ -1,7 +1,7 @@
 # Animation timeline (sprite timeline)
 
 Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-400 to REQ-UI-404. Interaction-to-command rules are
-ASE's (`editor/pixel-editor/timeline/behaviour.md`); this file defines the panel's geometry, rows, cells, playback
+PXL's (`editor/pixel/timeline/behaviour.md`); this file defines the panel's geometry, rows, cells, playback
 head and onion range, in points (ADR-0965). The clip editor (ANI keys and channels) is in `animation-curves.md`.
 
 ## ui:panel.timeline — Animation timeline
@@ -101,7 +101,7 @@ clamped to the first and last step), and the menu entries "Zoom in" and "Zoom ou
 
 ### Controls
 
-Each control sends the command named in ASE's behaviour table (`behaviour.md` §2). Every toolbar control is an icon
+Each control sends the command named in PXL's behaviour table (`behaviour.md` §2). Every toolbar control is an icon
 button (or a drop-down) whose accessible name is the action and its key ("New frame (Alt+N)") and whose tooltip is the
 action, then a tab and the key (`application-shell/help.md` section 1).
 
@@ -136,7 +136,7 @@ action, then a tab and the key (`application-shell/help.md` section 1).
 
 Enable rules: with no active sprite every control is disabled. The transport buttons are disabled with the reason
 "One frame" while the sprite has one frame. New group needs at least two selected layers that are not the background,
-Duplicate and Delete one selected layer, and Delete refuses the last layer (`err:layer.last_layer`, REQ-ASE-413).
+Duplicate and Delete one selected layer, and Delete refuses the last layer (`err:layer.last_layer`, REQ-PXL-413).
 The eye and lock are enabled for every layer; the layer mode button exists on image layer rows only (not group or
 tilemap rows). A control whose command the specification has not yet formalised is drawn disabled, and the route
 table of `architecture/runtime.md` section 2.2a gives the reason (a defect to close, not a design).
@@ -152,7 +152,7 @@ Cancel sends nothing.
 ### ui:control.layer.properties — Layer Properties dialog
 
 A modal of the shell, the pixel editor Layer Properties dialog (ADR-1648). It opens for the active layer by Shift+P (the
-keymap row `cmd:layer.set_properties` of `editor/pixel-editor/shortcuts/index.md` section 5, context `Global`), by a
+keymap row `cmd:layer.set_properties` of `editor/pixel/shortcuts/index.md` section 5, context `Global`), by a
 double-click on a row's name in the timeline, by `ui:menu.layer.properties` and by Properties in a layer row's context
 menu. It is `cmd:ui.modal_open { kind: ParameterForm(layer.set_properties) }` of the active layer, the action of
 `ui:menu.layer.properties`. Fields, in order: Name (text), Mode (the blend drop-down, the 19 modes of `blend-modes.md`
@@ -172,7 +172,7 @@ Withdrawn: a dotted `ui:panel` id is not a registry row (rulings-r1 R10.4); supe
   the `Frame` target; a click on a cell sends `Replace` with the `Cel` target. Ctrl-click sends `Toggle`. Shift+Arrow and [route: T1, T3]
   Shift-click send `Range { to }` (the anchor is the last plain or Ctrl click), and the stored result is one `Replace` of the [route: T1, T3]
   full range (`selection-commands.md` §2, DEF-UI-R1-553; the gesture sends the `Range` envelope and no `Replace` of its own). A set may mix frames and cels, because Ctrl-click (`Toggle`) adds an item of either kind; a Shift range stays within the kind of its anchor, and a Shift-click on an item of the other kind is refused with `err:selection.range_not_in_list` and leaves the selection as it was (ADR-1643 item 15). The toolbar readout counts `selection.items` of the two kinds. [route: T1, T3]
-  ASE's behaviour (`behaviour.md` §1) defines the gestures. [route: T1]
+  PXL's behaviour (`behaviour.md` §1) defines the gestures. [route: T1]
 - A click on a layer row outside its controls and cels selects that layer: `Replace`, Ctrl-click `Toggle`, Shift-click `Range` in display order; a group row selects the group layer as `Layer`. The selected layer becomes the active layer, so the next stroke lands on it. [route: T2]
 - Layer selection is `SelectionTarget::Layer` in `selection.items`; it is the selection the Layer sheet of `ui:panel.properties` shows, and the one `ui:panel.layer_hierarchy` shows where a workspace opens it.
 - Tags in the tag band are not selectable here; tag selection belongs to `frame-cel-management.md`.
@@ -211,7 +211,7 @@ Every interaction stated above is tied to its node and route, or to the task tha
 [checks: AC-UI-2683.1, AC-UI-2697.3]
 
 A sprite always has at least one frame and one layer, so the grid is never empty; a new sprite has a cel at (Layer 1,
-frame 1) (`editor/pixel-editor/structure/sprite.md` section 1, ADR-1648), so the start-up grid shows one dot.
+frame 1) (`editor/pixel/structure/sprite.md` section 1, ADR-1648), so the start-up grid shows one dot.
 
 ### Context menu
 
@@ -232,7 +232,7 @@ opens the Layer Properties dialog.
 | Ctrl+Alt+T | Show or hide the timeline (view change; no command) |
 | Ctrl+Shift+G | New tag from the selected frames (`cmd:tag.create`, Loop, Forward, repeat 0) |
 | F2 | Rename the focused row where the file defines a rename (`common.md` §7); a tag label is renamed through `cmd:tag.*` [route: T8] |
-| Alt+N | New frame; Shift+N new layer (ASE) |
+| Alt+N | New frame; Shift+N new layer (PXL) |
 | Shift+P | Layer Properties dialog of the active layer |
 | Delete | Delete the selection by kind (cels, frames or layers) |
 | Home, End | First and last frame |
@@ -241,7 +241,7 @@ opens the Layer Properties dialog.
 The moves changed from the earlier draft (DEF-UI-R1-327): Tab is focus movement (`common.md` §7) and F2 is rename [route: T8]
 (`keyboard-focus.md`), so the show or hide toggle, tag creation and play or stop use the chords above. the pixel editor's Tab
 toggle of the timeline is the one pixel editor key Eidovra does not take: Tab stays focus movement everywhere, in the
-timeline too, and Ctrl+Alt+T is the toggle (`editor/pixel-editor/timeline/index.md` §3 states the same). Each chord
+timeline too, and Ctrl+Alt+T is the toggle (`editor/pixel/timeline/index.md` §3 states the same). Each chord
 is a `keymap` entry with the panel scope; a conflict test (TEST-UI-455) sends each chord to the timeline and to the
 canvas and asserts the results. The chords are checked against the keymap of `frontend/interactions/`; none of them is
 used there. [checks: PC-C3-10, AC-UI-2425.1, AC-UI-2425.2, AC-UI-2425.3]
@@ -354,8 +354,8 @@ tolerance := exact.
 expect := [tag_span_columns == columns_of_frames(2, 5)].
 ```
 
-### REQ-UI-404 — Cell commands follow ASE rules
-- **Statement:** Each cell interaction sends the command of ASE's behaviour table, one envelope per gesture, and no envelope for a refused drop.
+### REQ-UI-404 — Cell commands follow PXL rules
+- **Statement:** Each cell interaction sends the command of PXL's behaviour table, one envelope per gesture, and no envelope for a refused drop.
 - **Priority:** must
 
 #### AC-UI-404.1 — Refused drop
@@ -1788,7 +1788,7 @@ view.timeline(State, W, H) :=
 
 ## 8. Layer mode indicator, linked-cel mark and tag handles (WG-6836)
 
-The rules, criteria and tests are `editor/pixel-editor/parity-gaps/timeline-marks.md` (REQ-ASE-974, REQ-ASE-975, ADR-1225); this section is the panel's definition of the two controls and the mark. The body definition of section 7 draws the mode button and the linked-cel stripe inside each layer row's region (`view.timeline_row`, `view.timeline_crossing`).
+The rules, criteria and tests are `editor/pixel/classic-gaps/timeline-marks.md` (REQ-PXL-974, REQ-PXL-975, ADR-1225); this section is the panel's definition of the two controls and the mark. The body definition of section 7 draws the mode button and the linked-cel stripe inside each layer row's region (`view.timeline_row`, `view.timeline_crossing`).
 
 ### ui:control.timeline.layer_mode — Layer mode indicator
 
@@ -1798,9 +1798,9 @@ An icon button in each image layer row (not group and not tilemap rows), 24 x `R
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `ui.layer_row_mode(State, Row) == 2` | `"Linked layer: new cels link to the previous cel. Click to change."` | `-` | `REQ-ASE-974` |
-| 2 | `ui.layer_row_mode(State, Row) == 1` | `"Continuous layer: new cels copy the previous cel. Click to change."` | `-` | `REQ-ASE-974` |
-| 3 | `true` | `"Normal layer: new cels are not created. Click to change."` | `-` | `REQ-ASE-974` |
+| 1 | `ui.layer_row_mode(State, Row) == 2` | `"Linked layer: new cels link to the previous cel. Click to change."` | `-` | `REQ-PXL-974` |
+| 2 | `ui.layer_row_mode(State, Row) == 1` | `"Continuous layer: new cels copy the previous cel. Click to change."` | `-` | `REQ-PXL-974` |
+| 3 | `true` | `"Normal layer: new cels are not created. Click to change."` | `-` | `REQ-PXL-974` |
 
 ### Linked-cel mark
 
@@ -1814,5 +1814,5 @@ A handle is the 4 points inside each end of a tag rectangle of the tag band (bod
 
 | # | When | Template | Plural | Ref |
 |---|---|---|---|---|
-| 1 | `ui.tag_drag_refused(State)` | `"The tag cannot end there."` | `-` | `REQ-ASE-975` |
-| 2 | `true` | `"Tag {name}: frames {first} to {last}"` | `-` | `REQ-ASE-975` |
+| 1 | `ui.tag_drag_refused(State)` | `"The tag cannot end there."` | `-` | `REQ-PXL-975` |
+| 2 | `true` | `"Tag {name}: frames {first} to {last}"` | `-` | `REQ-PXL-975` |

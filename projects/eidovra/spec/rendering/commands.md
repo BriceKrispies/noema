@@ -414,7 +414,7 @@ pub enum RenderCommand {
   `err:render.unsupported_colour_mode`, `err:render.limit_exceeded`, `err:camera.invalid_projection`, `err:camera.projection_degenerate`,
   `err:camera.invalid_zoom`.
 - **Undo:** Deletes the binding.
-- **Surfaces:** UI: the add action of the render bindings panel (a UI panel named by UI in its registry), which first runs ASE's `cmd:image.create_derived_layer` (REQ-ASE-262) when the chosen sprite has no derived layer, so the layer is created first in the same history entry as the binding; MCP tool `render_binding_create`; CLI `eidovra render binding create`. `cmd:render.binding_create` itself never creates the derived layer; a sprite without one is refused with `err:render.sprite_layer_missing`.
+- **Surfaces:** UI: the add action of the render bindings panel (a UI panel named by UI in its registry), which first runs PXL's `cmd:image.create_derived_layer` (REQ-PXL-262) when the chosen sprite has no derived layer, so the layer is created first in the same history entry as the binding; MCP tool `render_binding_create`; CLI `eidovra render binding create`. `cmd:render.binding_create` itself never creates the derived layer; a sprite without one is refused with `err:render.sprite_layer_missing`.
 
 **Decision table.**
 
@@ -949,6 +949,6 @@ evidence := universal.
 
 ## 7. Types owned by this file
 
-Types used above that are defined elsewhere: `Id<Sprite>` (ASE), `Id<RenderBinding>` (DATA prefix `rbd_`), `PanelId` (UI), `Rgba8`, `PaletteIndex`
+Types used above that are defined elsewhere: `Id<Sprite>` (PXL), `Id<RenderBinding>` (DATA prefix `rbd_`), `PanelId` (UI), `Rgba8`, `PaletteIndex`
 (RAS), `JobId` and `JobRequest` (ARCH), `ContentHash` (DATA), `Clip` (ANI), `Scene` and `SceneObject` (ENV), `Asset` (DATA), `RenderSource`,
 `RenderOutputSpec`, `FrameRange`, `Camera`, `ZoomLevel`, `DisplayZoom`, `SurfaceAnchor`, `BindingSource` (REN, `pipeline.md`, `camera.md`).

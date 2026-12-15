@@ -150,7 +150,7 @@ def reachableHoles (s : Snapshot) (roots : List String) : List (String × List S
 def sv (s : String) : Val := .str s
 
 def reqOfAc (ac : String) : String :=
-  -- eid.spec.ac-ase-498.1  ->  eid.spec.req-ase-498
+  -- eid.spec.ac-pxl-498.1  ->  eid.spec.req-pxl-498
   let rest := String.ofList (ac.toList.drop "eid.spec.ac-".length)
   let base := match rest.splitOn "." with
     | [] => rest

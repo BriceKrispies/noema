@@ -31,7 +31,7 @@ Each request names the file, the change and the reason. None has been applied: t
 |---|---|---|---|
 | CR-EXP-1 | `export/compile-pipeline.md` | Append `ExportTarget` variants `AtlasSet`, `SceneImage`, `SceneSequence`, `SceneSheet`, `SceneData`; add `ExportRequest.loss` and `ExportManifest.loss`; add the target labels and derived paths of `export/scene-export.md` §1 to §5 of the naming table; add `loss-report.json` as a fixed file | the slice files define these in their own files and the owner file must cite them |
 | CR-EXP-2 | `data-model/` | `Project::export_pipelines`, `atlas_sets`, `engine_sync_targets`; prefixes `epl`, `ats`, `syn` | stored additions |
-| CR-ASE-1 | `editor/pixel-editor/formats/ase-chunks.md` §6.1 | Take the `ase.` loss categories of `export/loss-reports.md` §3 as the categories of `ExportReport.dropped`; `allow_drop` becomes the `Report` policy accepting the `ase.` categories | one policy for every target |
+| CR-PXL-1 | `editor/pixel/formats/pxl-chunks.md` §6.1 | Take the `pxl.` loss categories of `export/loss-reports.md` §3 as the categories of `ExportReport.dropped`; `allow_drop` becomes the `Report` policy accepting the `pxl.` categories | one policy for every target |
 
 ## ANI (`spec/animation/`)
 

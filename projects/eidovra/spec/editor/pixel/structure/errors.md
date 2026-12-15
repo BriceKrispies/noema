@@ -1,6 +1,6 @@
 # Error codes of the sprite structure (part C)
 
-Owner: ASE (part C). Each code is defined by a table row whose first cell is the identifier in backticks
+Owner: PXL (part C). Each code is defined by a table row whose first cell is the identifier in backticks
 (`traceability/identifiers.md` §3.2). Every command and query lists the codes it can return in its `Errors` field.
 Errors are values: an error leaves the state unchanged (`contracts.md` §4, §16). The `details` payload of each error is
 the typed variant of the owner's error enum; the code is the stable string.
@@ -13,16 +13,16 @@ Codes of drawing, brushes and colour are in `../tools/errors.md` (part A). `err:
 | Code | Meaning | Returned by |
 |---|---|---|
 | `err:sprite.not_found` | No sprite with the id in the document, or the document holds no such sprite. | every `sprite.*`, `qry:sprite.*` and every command naming a sprite |
-| `err:sprite.invalid_size` | Width or height outside 1..=65535, or area above 16,777,216 (REQ-ASE-498). | `sprite.create`, `sprite.resize_canvas` |
+| `err:sprite.invalid_size` | Width or height outside 1..=65535, or area above 16,777,216 (REQ-PXL-498). | `sprite.create`, `sprite.resize_canvas` |
 | `err:sprite.in_use` | The sprite is the target of a `Reject` reference of `data-model/references.md` (R12 a `PixelSurface` sprite, R14 a `RenderBinding`, R38 an export profile source); `details.referrers` lists them. | `sprite.delete` |
 | `err:sprite.invalid_name` | Name outside 1..=128 bytes or containing a control character. | `sprite.create`, `sprite.duplicate`, `sprite.set_properties` |
 | `err:sprite.invalid_pixel_ratio` | A pixel ratio component is 0. | `sprite.create`, `sprite.set_properties` |
 | `err:sprite.invalid_property` | A patch with no field, or a field of the wrong type. | `sprite.set_properties` |
-| `err:sprite.pixel_budget_exceeded` | The authored pixel total would exceed 67,108,864 (REQ-ASE-499). | every command that adds pixels: `cel.create`, `cel.unlink`, `cel.move` (copy), `frame.create`, `frame.duplicate`, `layer.duplicate`, `layer.convert_background`, `layer.convert_to_tilemap`, `sprite.create`, `sprite.duplicate`, `tileset.create`, `tileset.write_tile` |
-| `err:sprite.corrupt_structure` | A decoded sprite violates INV-ASE-400 to INV-ASE-404, 407 or 408; reported when the cel index cannot be rebuilt. | decoding, `qry:sprite.validate` |
+| `err:sprite.pixel_budget_exceeded` | The authored pixel total would exceed 67,108,864 (REQ-PXL-499). | every command that adds pixels: `cel.create`, `cel.unlink`, `cel.move` (copy), `frame.create`, `frame.duplicate`, `layer.duplicate`, `layer.convert_background`, `layer.convert_to_tilemap`, `sprite.create`, `sprite.duplicate`, `tileset.create`, `tileset.write_tile` |
+| `err:sprite.corrupt_structure` | A decoded sprite violates INV-PXL-400 to INV-PXL-404, 407 or 408; reported when the cel index cannot be rebuilt. | decoding, `qry:sprite.validate` |
 
 The former sprite-wide count code is withdrawn: the cel count is `err:cel.limit_exceeded`, the frame count `err:frame.limit_exceeded`,
-and the pixel total `err:sprite.pixel_budget_exceeded` (`structure/sprite.md` REQ-ASE-499).
+and the pixel total `err:sprite.pixel_budget_exceeded` (`structure/sprite.md` REQ-PXL-499).
 
 ## 2. frame
 
@@ -65,7 +65,7 @@ and the pixel total `err:sprite.pixel_budget_exceeded` (`structure/sprite.md` RE
 | `err:layer.tileset_not_found` | A tilemap layer names a tileset not in the sprite. | `layer.create` |
 | `err:layer.tileset_mode_mismatch` | The tileset's colour mode differs from the sprite's. | `layer.create` |
 
-The codes of `cmd:layer.merge_down` (`err:layer.merge_no_target`, `err:layer.merge_hidden`, `err:layer.merge_reference` and `err:layer.merge_derived`) are defined once, in `parity-gaps/layer-merge.md` §5, and are not repeated here; that command also returns `err:layer.locked` and `err:layer.not_image` from this table. This resolves DEF-ASE-R8-781.
+The codes of `cmd:layer.merge_down` (`err:layer.merge_no_target`, `err:layer.merge_hidden`, `err:layer.merge_reference` and `err:layer.merge_derived`) are defined once, in `classic-gaps/layer-merge.md` §5, and are not repeated here; that command also returns `err:layer.locked` and `err:layer.not_image` from this table. This resolves DEF-PXL-R8-781.
 
 ## 4. cel
 
@@ -108,8 +108,8 @@ The codes of `cmd:layer.merge_down` (`err:layer.merge_no_target`, `err:layer.mer
 | `err:slice.invalid_pivot` | Pivot outside the bounds rectangle. | `slice.create`, `slice.set_key` |
 | `err:slice.invalid_property` | A colour or user data value outside its type. | `slice.set_properties` |
 | `err:slice.limit_exceeded` | More than 4096 slices. | `slice.create`, `slice.paste`, `slice.duplicate` |
-| `err:slice.empty_selection` | A copy, duplicate or move names no slice (`parity-gaps/slice-ops.md`). | `slice.copy`, `slice.duplicate`, `slice.move` |
-| `err:slice.clipboard_empty` | A paste while the slice clipboard holds nothing (`parity-gaps/slice-ops.md`). | `slice.paste` |
+| `err:slice.empty_selection` | A copy, duplicate or move names no slice (`classic-gaps/slice-ops.md`). | `slice.copy`, `slice.duplicate`, `slice.move` |
+| `err:slice.clipboard_empty` | A paste while the slice clipboard holds nothing (`classic-gaps/slice-ops.md`). | `slice.paste` |
 
 ## 7. tileset
 

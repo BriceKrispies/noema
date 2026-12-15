@@ -144,7 +144,7 @@ An audio asset enters the project by import of a file. The file bytes are stored
 ### cmd:clip.audio_import — Import an audio file into the project library
 
 - **Satisfies:** REQ-ANI-121
-- **Payload:** `ClipCommand::AudioImport` — `{ project: Id<Project>, source: ContentHash, name: ClipName }`, where `source` is the staged blob of the file the host picked (the same staging as `cmd:sprite.import`, ASE `formats/`: the host effect `eff:PickFile` and the store stage the bytes before the command runs).
+- **Payload:** `ClipCommand::AudioImport` — `{ project: Id<Project>, source: ContentHash, name: ClipName }`, where `source` is the staged blob of the file the host picked (the same staging as `cmd:sprite.import`, PXL `formats/`: the host effect `eff:PickFile` and the store stage the bytes before the command runs).
 - **Result:** `Id<AudioAsset>`.
 - **Errors:** err:project.not_found, err:validate.project_not_open, `err:clip.invalid_name`, `err:clip.audio_unsupported` (format not in `AudioFormat`, more than two channels, or no conforming decoder; `reason`), `err:clip.audio_invalid` (truncated or inconsistent header or stream, or a PCM hash mismatch; `reason`), `err:clip.audio_too_large`, `err:clip.audio_source_missing`, `err:clip.limit_exceeded`.
 - **Undo:** One step removes the asset from the library (the content blob stays until unreferenced collection, persistence/dependencies-cache-gc.md).

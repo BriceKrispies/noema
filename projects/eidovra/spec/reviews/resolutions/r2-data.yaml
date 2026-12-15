@@ -2,14 +2,14 @@
   status: resolved
   resolution_evidence: |-
     spec/data-model/project-document.md section 3: DATA defines no FrameRange; REN's FrameRange { first, last } is inclusive and
-    bounded by MAX_FRAMES_PER_BINDING; the half-open alternative is not supplied by DATA. The ASE citation is ASE's to correct
-    (new deficiency DEF-ASE-R2-130). spec/data-model/_interfaces.md Consumes (REN, ASE) records the owner.
+    bounded by MAX_FRAMES_PER_BINDING; the half-open alternative is not supplied by DATA. The PXL citation is PXL's to correct
+    (new deficiency DEF-PXL-R2-130). spec/data-model/_interfaces.md Consumes (REN, PXL) records the owner.
   resolved_by: integ-r2-data
   reviewed_by: confirm-r2-data
 - id: DEF-DATA-R1-401
   status: resolved
   resolution_evidence: |-
-    spec/data-model/prefixes.md section 1: row gde | Guide | ASE added, with Id<Guide> and the prefix matching types.md section 2.
+    spec/data-model/prefixes.md section 1: row gde | Guide | PXL added, with Id<Guide> and the prefix matching types.md section 2.
     The unallocated-prefix list in section 1.1 covers crv, pmt, ffd, srn, cam and lit (rulings-r1 R3.5; ADR-0217).
   resolved_by: integ-r2-data
   reviewed_by: confirm-r2-data
@@ -65,12 +65,12 @@
     REQ-PER-107) and DEF-PER-R2-131 (sprite stored form, principal decision). spec/data-model/_interfaces.md Consumes (PER) records both.
   resolved_by: integ-r2-data
   reviewed_by: confirm-r2-data
-- id: DEF-ASE-R2-130
-  documents: [spec/editor/pixel-editor/structure/types.md, spec/data-model/project-document.md]
-  description: ASE payloads that name a run of sprite frames use a FrameRange described as half-open and cite data-model/project-document.md section 3 as its owner. DATA now defines no FrameRange; REN's FrameRange is inclusive.
+- id: DEF-PXL-R2-130
+  documents: [spec/editor/pixel/structure/types.md, spec/data-model/project-document.md]
+  description: PXL payloads that name a run of sprite frames use a FrameRange described as half-open and cite data-model/project-document.md section 3 as its owner. DATA now defines no FrameRange; REN's FrameRange is inclusive.
   severity: high
-  subsystem: ASE
-  required_resolution: Replace the FrameRange citation with REN's inclusive FrameRange (rendering/camera.md section 1), or declare an ASE-owned type with its own name and an explicit bound, and state the inclusive or half-open rule in the type.
+  subsystem: PXL
+  required_resolution: Replace the FrameRange citation with REN's inclusive FrameRange (rendering/camera.md section 1), or declare an PXL-owned type with its own name and an explicit bound, and state the inclusive or half-open rule in the type.
   raised_by: integ-r2-data
   status: open
   resolution_evidence: ""

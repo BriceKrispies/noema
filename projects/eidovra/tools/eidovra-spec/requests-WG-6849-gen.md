@@ -26,13 +26,13 @@ Each row: file, what, why. Owner questions are in `ledger-WG-6849-gen.md`.
 | document model | Fields for the project library values (`CameraPreset`, `LightingPreset`, `NodeDef`), `BakeLink`, `MaterialGroup`, `DirectionalSet`, `RenderReference`; saved forms per owner questions 1, 4, 5, 6 | persistence |
 | `references.md` | Reference rows: `BakeLink.source` to generator instance (Reject on delete, REQ-SYN-1406), to lighting preset (Reject), `DirectionalSet.asset`, `.sprite`, `.clip` (Reject like bindings), `RenderReference.sprite` (cascade), `MaterialGroup` layers (cascade with the sprite; a deleted channel layer removes it from the group) | integrity |
 
-## ASE (`editor/pixel-editor`) and EDIT (`editor/non-destructive`)
+## PXL (`editor/pixel`) and EDIT (`editor/non-destructive`)
 
 | File | Change | Why |
 |---|---|---|
-| ASE layer record | A `channel_role` for material channel layers and the synchronization hook of `material-lighting.md` section 3.1: cel move, resize, trim, frame insert, remove, duplicate, reorder, link and unlink, flips and rotations apply to every layer of the group in one history entry | INV-REN-1420 |
-| ASE export, flatten, `qry:sprite.encode` | Exclude render references; keep channel layers out of the colour flatten when their group is flagged channels-only | REQ-REN-1406 and channel export |
-| ASE tilemap | Accept baked tiles as tileset tiles with a `BakeLink` per tile | `bake.md` section 1 |
+| PXL layer record | A `channel_role` for material channel layers and the synchronization hook of `material-lighting.md` section 3.1: cel move, resize, trim, frame insert, remove, duplicate, reorder, link and unlink, flips and rotations apply to every layer of the group in one history entry | INV-REN-1420 |
+| PXL export, flatten, `qry:sprite.encode` | Exclude render references; keep channel layers out of the colour flatten when their group is flagged channels-only | REQ-REN-1406 and channel export |
+| PXL tilemap | Accept baked tiles as tileset tiles with a `BakeLink` per tile | `bake.md` section 1 |
 | EDIT `bake.md` | Cross reference: raster bake of generator output is `synthesis/procedural/bake.md`; `cmd:bake.raster_detach` of a frame with a `BakeLink`-owned cel is refused or unlinks first (choose) | one rule per cel |
 | EDIT overrides | Nothing: tier-4 overlays already cover render corrections; note that directional sets use one binding per direction | `pixel-3d.md` section 5 |
 

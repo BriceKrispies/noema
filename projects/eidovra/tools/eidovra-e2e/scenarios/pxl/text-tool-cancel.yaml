@@ -1,0 +1,33 @@
+id: text-tool-cancel
+title: Type into the Text tool and cancel with Escape; the sprite keeps only the pencil stroke
+primary: [cap:pxl.part-a.text-tool-and-insert-text]
+driver: intent
+needs: ["@tools", "@tool-strip/tool[label='Pencil']", "@palettes/swatch[label='Index 3']", "@palettes/swatch[label='Index 11']", "@viewport/canvas", "@tools/tool/text"]
+screen: 1920x1080
+seed: 1717
+start: startup
+unrun: true
+# Tools > Tool > Text (the pointer is moved to the menu title first: the host opens the menu only from a pointer already moving there), a second colour, a click on the canvas, type, then Escape cancels the session
+intent: |
+  # draw a pencil stroke in the dark grey swatch; the text that follows must not reach the sprite
+  click @tool-strip/tool[label='Pencil']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 4,4 8,6 12,6 16,10
+  move @tools
+  menu @tools/tool/text
+  click @palettes/swatch[label='Index 11']
+  stroke @viewport/canvas 20,20
+  type Hi
+  key Escape
+checks:
+  - id: escape-commits-nothing
+    kind: canvas
+    canvas: 60000
+    proves: [cap:pxl.part-a.text-tool-and-insert-text]
+    because: Escape in a text session sends no command (text-tool.md section 5), so the sprite holds only the pencil stroke in its colour and no pixel of the typed text in the second colour
+    assert:
+      - set: [{at: [4, 4], rgba: "333333ff"}, {at: [16, 10], rgba: "333333ff"}]
+      - colours: ["333333ff"]
+mutants:
+  - {id: no-gesture, delete: [4], fails: [escape-commits-nothing]}
+  - {id: escape-commits, replace: {10: "key ctrl+Enter"}, fails: [escape-commits-nothing]}

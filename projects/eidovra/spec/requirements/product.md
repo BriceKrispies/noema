@@ -8,7 +8,7 @@ The product requirements are split across these files, each under 30 KB:
 |---|---|---|
 | `product-foundations.md` | REQ-PRD-001 to REQ-PRD-015 | 1, 2, 3, 5 |
 | `product-synthesis-render.md` | REQ-PRD-016 to REQ-PRD-030 | 6, 7 |
-| `product-pixel-editor-editing.md` | REQ-PRD-031 to REQ-PRD-046 | 8, 9 |
+| `product-pixel-editing.md` | REQ-PRD-031 to REQ-PRD-046 | 8, 9 |
 | `product-rig-physics-anim.md` | REQ-PRD-047 to REQ-PRD-060 | 10, 11, 12 |
 | `product-environment-frontend.md` | REQ-PRD-061 to REQ-PRD-082 | 13, 14 |
 | `product-surfaces-export.md` | REQ-PRD-083 to REQ-PRD-099 | 15, 16 |

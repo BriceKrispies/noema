@@ -848,7 +848,7 @@ expect := [set.subset(array.map(scn03.step_identifiers(1, 42), mcp.tool_name_of)
 
 ## Traceability
 
-Each row names the commands and queries of the steps and the requirements of the areas they touch. The areas are ENV (scene, terrain, biome, scatter), SYN and GRM (generators), ART (art direction), REN (render), UI (viewport, panels), PHY (simulation), EXP (export), PER (history) and ASE (sprites).
+Each row names the commands and queries of the steps and the requirements of the areas they touch. The areas are ENV (scene, terrain, biome, scatter), SYN and GRM (generators), ART (art direction), REN (render), UI (viewport, panels), PHY (simulation), EXP (export), PER (history) and PXL (sprites).
 
 | Steps | Commands and queries | Requirements |
 |---|---|---|
@@ -865,7 +865,7 @@ Each row names the commands and queries of the steps and the requirements of the
 | 26 | `cmd:scene.set_wind` | REQ-ENV-104, REQ-SCN-310 |
 | 27 | `cmd:scene.set_layers`, `qry:scene.layer_plan` | REQ-ENV-085, REQ-ENV-086, REQ-ENV-091, REQ-ENV-092, REQ-SCN-306 |
 | 28 | `cmd:scene.set_atmosphere`, `cmd:artdir.ramp_create` | REQ-ENV-088, REQ-ART-008, REQ-ART-013, REQ-SCN-307, REQ-SCN-308 |
-| 29 | `cmd:sprite.create`, `qry:sprite.info` | REQ-ASE-400, REQ-ASE-401, REQ-ASE-404 |
+| 29 | `cmd:sprite.create`, `qry:sprite.info` | REQ-PXL-400, REQ-PXL-401, REQ-PXL-404 |
 | 30 | `cmd:render.binding_create`, `qry:render.cache_status` | REQ-REN-010, REQ-REN-011, REQ-REN-053, REQ-REN-054, REQ-ENV-088 |
 | 31 | `cmd:render.canonical` | REQ-REN-012, REQ-REN-062, REQ-SCN-313 |
 | 32 | `cmd:viewport.bind`, `cmd:viewport.set_inspect` | REQ-UI-507, REQ-UI-740, REQ-SCN-312 |

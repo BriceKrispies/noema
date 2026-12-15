@@ -73,7 +73,7 @@ by ART together with RAS.
 
 - Rendering itself, projection, lighting computation and shadows belong to REN. ART defines what the
   shading of one pixel is, given REN's inputs.
-- The palette library and sprite palettes belong to RAS and ASE (CI-ART-001 in `_interfaces.md`).
+- The palette library and sprite palettes belong to RAS and PXL (CI-ART-001 in `_interfaces.md`).
 - Overrides, conflicts and bake belong to EDIT. ART never edits override content.
 - Scene layout, scatter and the placement of features belong to ENV. ART supplies density and
   admission functions.

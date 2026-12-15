@@ -81,7 +81,7 @@ def test_block(d: Doc, area: str, num: int, verifies: str, method: str = "unit")
 
 
 def cmd_block(d: Doc, ident: str, errors: str = "none", surfaces: str = "UI: none", result: str = "type:LayerId",
-              satisfies: str = "REQ-ASE-001", level: int = 3) -> dict:
+              satisfies: str = "REQ-PXL-001", level: int = 3) -> dict:
     d.add("#" * level + f" {ident} — Command", "")
     pos = {"head": d.next() - 2}
     for name, val in (("Satisfies", satisfies), ("Payload", "none"), ("Result", result), ("Errors", errors),
@@ -92,7 +92,7 @@ def cmd_block(d: Doc, ident: str, errors: str = "none", surfaces: str = "UI: non
     return pos
 
 
-def qry_block(d: Doc, ident: str, errors: str = "none", satisfies: str = "REQ-ASE-001") -> dict:
+def qry_block(d: Doc, ident: str, errors: str = "none", satisfies: str = "REQ-PXL-001") -> dict:
     d.add(f"### {ident} — Query", "")
     pos = {"head": d.next() - 2}
     for name, val in (("Satisfies", satisfies), ("Parameters", "none"), ("Result", "type:LayerId"), ("Errors", errors)):
@@ -103,37 +103,37 @@ def qry_block(d: Doc, ident: str, errors: str = "none", satisfies: str = "REQ-AS
 
 
 def base_core(fx: Fx):
-    """REQ-ASE-001 with AC-ASE-001.1, INV-ASE-001 and the test that names both."""
-    d = fx.doc("editor/pixel-editor/base.md")
+    """REQ-PXL-001 with AC-PXL-001.1, INV-PXL-001 and the test that names both."""
+    d = fx.doc("editor/pixel/base.md")
     d.add("# Base definitions", "")
-    req_block(d, "ASE", 1)
-    inv_block(d, "ASE", 1)
-    t = fx.doc("editor/pixel-editor/tests.md")
+    req_block(d, "PXL", 1)
+    inv_block(d, "PXL", 1)
+    t = fx.doc("editor/pixel/tests.md")
     t.add("# Tests", "")
-    test_block(t, "ASE", 1, "AC-ASE-001.1, INV-ASE-001")
+    test_block(t, "PXL", 1, "AC-PXL-001.1, INV-PXL-001")
 
 
 def base_names(fx: Fx):
     """One defined identifier of every named form: cmd, qry, err, evt, eff, ui, type, term."""
     base_core(fx)
-    d = fx.doc("editor/pixel-editor/base.md")
+    d = fx.doc("editor/pixel/base.md")
     cmd_block(d, "cmd:layer.create", errors="err:layer.not_found")
     qry_block(d, "qry:layer.list", errors="err:layer.not_found")
-    d.add("### type:LayerId — Layer id", "", "- **Owner:** ASE", "", "```rust", "pub struct LayerId(u32);", "```", "")
+    d.add("### type:LayerId — Layer id", "", "- **Owner:** PXL", "", "```rust", "pub struct LayerId(u32);", "```", "")
     d.add("### eff:WriteBlob — Write a blob", "", "The effect writes one blob.", "")
     d.add("### ui:panel.layers — Layers panel", "", "The panel lists the layers.", "")
     d.add("### term:layer-stack — Layer stack", "", "The ordered layers of a sprite.", "")
     d.add("### evt:layer.created — Layer created", "", "Emitted when a layer is created.", "")
-    e = fx.doc("editor/pixel-editor/errors.md")
+    e = fx.doc("editor/pixel/errors.md")
     e.add("# Errors", "", "| Code | Meaning |", "|---|---|", "| `err:layer.not_found` | The layer does not exist. |")
 
 
 NEIGHBOUR = {
-    "REQ": "REQ-ASE-001", "AC": "AC-ASE-001.1", "INV": "INV-ASE-001", "TEST": "TEST-ASE-001",
+    "REQ": "REQ-PXL-001", "AC": "AC-PXL-001.1", "INV": "INV-PXL-001", "TEST": "TEST-PXL-001",
     "cmd": "cmd:layer.create", "qry": "qry:layer.list", "err": "err:layer.not_found", "evt": "evt:layer.created",
     "eff": "eff:WriteBlob", "ui": "ui:panel.layers", "type": "type:LayerId", "term": "term:layer-stack",
 }
-FORMS = [("REQ", "REQ-ASE-"), ("AC", "AC-ASE-"), ("INV", "INV-ASE-"), ("TEST", "TEST-ASE-"), ("cmd", "cmd:"),
+FORMS = [("REQ", "REQ-PXL-"), ("AC", "AC-PXL-"), ("INV", "INV-PXL-"), ("TEST", "TEST-PXL-"), ("cmd", "cmd:"),
          ("qry", "qry:"), ("err", "err:"), ("evt", "evt:"), ("eff", "eff:"), ("ui", "ui:"), ("type", "type:"),
          ("term", "term:")]
 
@@ -143,18 +143,18 @@ FORMS = [("REQ", "REQ-ASE-"), ("AC", "AC-ASE-"), ("INV", "INV-ASE-"), ("TEST", "
 # ---------------------------------------------------------------------------------------------
 
 def plan(fx: Fx, wps=None, gates=None, counts=None, total=4) -> dict:
-    """Four requirements REQ-ASE-001..004 (each with one criterion and one test), three work packages and two
+    """Four requirements REQ-PXL-001..004 (each with one criterion and one test), three work packages and two
     gate rows. Returns the line numbers of the interesting lines."""
     import re
     pos = {}
-    r = fx.doc("editor/pixel-editor/plan-reqs.md")
+    r = fx.doc("editor/pixel/plan-reqs.md")
     r.add("# Plan requirements", "")
-    t = fx.doc("editor/pixel-editor/plan-tests.md")
+    t = fx.doc("editor/pixel/plan-tests.md")
     t.add("# Plan tests", "")
     for n in range(1, 5):
         pos[("req", n)] = r.next()
-        req_block(r, "ASE", n)
-        test_block(t, "ASE", n, f"AC-ASE-{n:03d}.1")
+        req_block(r, "PXL", n)
+        test_block(t, "PXL", n, f"AC-PXL-{n:03d}.1")
     wps = wps or [
         dict(id="WP-01", name="Alpha", reqs=[1, 2], deps="none", tests=[1, 2]),
         dict(id="WP-02", name="Beta", reqs=[3], deps="WP-01", tests=[3]),
@@ -167,15 +167,15 @@ def plan(fx: Fx, wps=None, gates=None, counts=None, total=4) -> dict:
     for p in wps:
         pos[(p["id"], "head")] = w.next()
         w.add(f"### {p['id']} — {p['name']}", "", "- **Scope:** The fixture package.")
-        req_text = ", ".join([f"REQ-ASE-{n:03d}" for n in p["reqs"]] + p.get("req_extra", []))
-        gate_text = ", ".join(x if isinstance(x, str) else f"TEST-ASE-{x:03d}" for x in p["tests"])
+        req_text = ", ".join([f"REQ-PXL-{n:03d}" for n in p["reqs"]] + p.get("req_extra", []))
+        gate_text = ", ".join(x if isinstance(x, str) else f"TEST-PXL-{x:03d}" for x in p["tests"])
         pos[(p["id"], "Requirements")] = w.next()
         w.add(f"- **Requirements:** {req_text}")
         pos[(p["id"], "Depends on")] = w.next()
         w.add(f"- **Depends on:** {p['deps']}")
         pos[(p["id"], "Completion gate")] = w.next()
         w.add(f"- **Completion gate:** {gate_text}", "")
-        fields[p["id"]] = (len(set(re.findall(r"REQ-ASE-\d{3}", req_text))), len(set(re.findall(r"TEST-ASE-\d{3}", gate_text))))
+        fields[p["id"]] = (len(set(re.findall(r"REQ-PXL-\d{3}", req_text))), len(set(re.findall(r"TEST-PXL-\d{3}", gate_text))))
     g = fx.doc("implementation/dependency-graph.md")
     g.add("# Dependency graph", "", "## 5. Work package table", "",
           "| WP | Name | Layer | Requirements | Depends on (packages) | Noema tasks | Gate tests |",
@@ -203,21 +203,21 @@ def rule1() -> list[Fx]:
     out = []
     # heading position: twelve forms, heading levels 3 and 4 alternately
     for idx, (form, stem) in enumerate(FORMS):
-        fx = Fx("r1", f"heading-{form}", ["ASE"])
+        fx = Fx("r1", f"heading-{form}", ["PXL"])
         base_names(fx)
-        d = fx.doc("editor/pixel-editor/seed.md")
+        d = fx.doc("editor/pixel/seed.md")
         d.add("# Seeded fixture", "")
         level = 3 if idx % 2 == 0 else 4
-        fx.expect("editor/pixel-editor/seed.md", d.next(), 1)
+        fx.expect("editor/pixel/seed.md", d.next(), 1)
         d.add("#" * level + f" `{stem}` — Fragment heading", "",
               f"The neighbouring line names `{NEIGHBOUR[form]}` completely.")
         out.append(fx)
     # field-value position
     specs = {
-        "AC": ("test", "Verifies", "AC-ASE-001.1, `AC-ASE-`"),
-        "INV": ("test", "Verifies", "INV-ASE-001, `INV-ASE-`"),
-        "TEST": ("reqnote", "Verifies", "`TEST-ASE-`"),
-        "cmd": ("qry", "Satisfies", "REQ-ASE-001, `cmd:`"),
+        "AC": ("test", "Verifies", "AC-PXL-001.1, `AC-PXL-`"),
+        "INV": ("test", "Verifies", "INV-PXL-001, `INV-PXL-`"),
+        "TEST": ("reqnote", "Verifies", "`TEST-PXL-`"),
+        "cmd": ("qry", "Satisfies", "REQ-PXL-001, `cmd:`"),
         "qry": ("cmd", "Surfaces", "UI: none, `qry:`"),
         "err": ("cmd", "Errors", "err:layer.not_found, `err:`"),
         "evt": ("cmd", "Errors", "err:layer.not_found, `evt:`"),
@@ -227,10 +227,10 @@ def rule1() -> list[Fx]:
         "term": ("cmd", "Surfaces", "UI: none, `term:`"),
     }
     for form, stem in FORMS:
-        fx = Fx("r1", f"field-{form}", ["IMPL"] if form == "REQ" else ["ASE"])
+        fx = Fx("r1", f"field-{form}", ["IMPL"] if form == "REQ" else ["PXL"])
         if form == "REQ":
             pos = plan(fx, wps=[
-                dict(id="WP-01", name="Alpha", reqs=[1, 2], deps="none", tests=[1, 2], req_extra=["`REQ-ASE-`"]),
+                dict(id="WP-01", name="Alpha", reqs=[1, 2], deps="none", tests=[1, 2], req_extra=["`REQ-PXL-`"]),
                 dict(id="WP-02", name="Beta", reqs=[3], deps="WP-01", tests=[3]),
                 dict(id="WP-03", name="Gamma", reqs=[4], deps="WP-02", tests=[4]),
             ])
@@ -238,29 +238,29 @@ def rule1() -> list[Fx]:
             out.append(fx)
             continue
         base_names(fx)
-        d = fx.doc("editor/pixel-editor/seed.md")
+        d = fx.doc("editor/pixel/seed.md")
         d.add("# Seeded fixture", "")
         host, field, value = specs[form]
         if host == "test":
-            d.add("### TEST-ASE-002 — Seeded test", "")
-            fx.expect("editor/pixel-editor/seed.md", d.next(), 1)
+            d.add("### TEST-PXL-002 — Seeded test", "")
+            fx.expect("editor/pixel/seed.md", d.next(), 1)
             d.add(f"- **Verifies:** {value}", "- **Method:** unit", "")
         elif host == "reqnote":
-            d.add("### REQ-ASE-002 — Seeded requirement note", "", "- **Statement:** The seeded requirement holds.",
+            d.add("### REQ-PXL-002 — Seeded requirement note", "", "- **Statement:** The seeded requirement holds.",
                   "- **Priority:** must")
-            fx.expect("editor/pixel-editor/seed.md", d.next(), 1)
+            fx.expect("editor/pixel/seed.md", d.next(), 1)
             d.add(f"- **Verifies:** {value}", "")
-            ac_block(d, "ASE", 2, 1)
-            test_block(d, "ASE", 2, "AC-ASE-002.1")
+            ac_block(d, "PXL", 2, 1)
+            test_block(d, "PXL", 2, "AC-PXL-002.1")
         elif host == "qry":
             pos = qry_block(d, "qry:layer.peek")
             lines = d.lines
             lines[pos[field] - 1] = f"- **{field}:** {value}"
-            fx.expect("editor/pixel-editor/seed.md", pos[field], 1)
+            fx.expect("editor/pixel/seed.md", pos[field], 1)
         else:
             pos = cmd_block(d, "cmd:layer.delete", errors="err:layer.not_found")
             d.lines[pos[field] - 1] = f"- **{field}:** {value}"
-            fx.expect("editor/pixel-editor/seed.md", pos[field], 1)
+            fx.expect("editor/pixel/seed.md", pos[field], 1)
         d.add(f"The neighbouring line names `{NEIGHBOUR[form]}` completely.")
         out.append(fx)
     return out
@@ -269,8 +269,8 @@ def rule1() -> list[Fx]:
 def rule2() -> list[Fx]:
     out = []
     # the type name Pattern defined in two areas
-    fx = Fx("r2", "pattern-two-areas", ["ART", "ASE"])
-    for path in ("editor/pixel-editor/patterns.md", "rendering/art-direction/patterns.md"):
+    fx = Fx("r2", "pattern-two-areas", ["ART", "PXL"])
+    for path in ("editor/pixel/patterns.md", "rendering/art-direction/patterns.md"):
         d = fx.doc(path)
         d.add("# Patterns", "")
         if path.startswith("rendering"):
@@ -363,53 +363,53 @@ NAMESPACES = ["layer", "frame", "cel", "tag", "slice", "palette", "brush", "mask
 def rule4() -> list[Fx]:
     out = []
     for n, ns in enumerate(NAMESPACES, 1):
-        fx = Fx("r4", f"dangling-c{n:02d}", ["ASE"])
+        fx = Fx("r4", f"dangling-c{n:02d}", ["PXL"])
         base_core(fx)
-        d = fx.doc(f"editor/pixel-editor/{ns}.md")
+        d = fx.doc(f"editor/pixel/{ns}.md")
         d.add(f"# The {ns} commands", "")
         pos = cmd_block(d, f"cmd:{ns}.create", errors=f"err:{ns}.not_found, err:{ns}.missing", result="none")
-        fx.expect(f"editor/pixel-editor/{ns}.md", pos["Errors"], 4)
-        e = fx.doc("editor/pixel-editor/errors.md")
+        fx.expect(f"editor/pixel/{ns}.md", pos["Errors"], 4)
+        e = fx.doc("editor/pixel/errors.md")
         e.add("# Errors", "", "| Code | Meaning |", "|---|---|", f"| `err:{ns}.not_found` | The {ns} does not exist. |")
         out.append(fx)
     for n, ns in enumerate(NAMESPACES, 1):
-        fx = Fx("r4", f"orphan-n{n:02d}", ["ASE"])
+        fx = Fx("r4", f"orphan-n{n:02d}", ["PXL"])
         base_core(fx)
-        d = fx.doc(f"editor/pixel-editor/{ns}.md")
+        d = fx.doc(f"editor/pixel/{ns}.md")
         d.add(f"# The {ns} commands", "")
         cmd_block(d, f"cmd:{ns}.create", errors=f"err:{ns}.not_found", result="none")
-        e = fx.doc("editor/pixel-editor/errors.md")
+        e = fx.doc("editor/pixel/errors.md")
         e.add("# Errors", "", "| Code | Meaning |", "|---|---|", f"| `err:{ns}.not_found` | The {ns} does not exist. |")
-        fx.expect("editor/pixel-editor/errors.md", e.next(), 4)
+        fx.expect("editor/pixel/errors.md", e.next(), 4)
         e.add(f"| `err:{ns}.unused` | No command returns this code. |")
         out.append(fx)
     # a code defined in a catalogue of another area and named by an Errors field of this area
-    fx = Fx("r4", "code-from-other-area-resolves", ["ASE"])
+    fx = Fx("r4", "code-from-other-area-resolves", ["PXL"])
     base_core(fx)
-    d = fx.doc("editor/pixel-editor/layer.md")
+    d = fx.doc("editor/pixel/layer.md")
     d.add("# Layer commands", "")
     cmd_block(d, "cmd:layer.create", errors="err:raster.out_of_range", result="none")
     e = fx.doc("raster/errors.md")
     e.add("# Errors", "", "| Code | Meaning |", "|---|---|", "| `err:raster.out_of_range` | The coordinate is outside the image. |")
     out.append(fx)
     # a code named only by an acceptance criterion
-    fx = Fx("r4", "code-named-only-by-criterion", ["ASE"])
-    d = fx.doc("editor/pixel-editor/base.md")
+    fx = Fx("r4", "code-named-only-by-criterion", ["PXL"])
+    d = fx.doc("editor/pixel/base.md")
     d.add("# Base definitions", "")
-    req_block(d, "ASE", 1, with_ac=False)
-    ac_block(d, "ASE", 1, 1, criterion="The command returns err:layer.unused for a missing layer.")
-    t = fx.doc("editor/pixel-editor/tests.md")
+    req_block(d, "PXL", 1, with_ac=False)
+    ac_block(d, "PXL", 1, 1, criterion="The command returns err:layer.unused for a missing layer.")
+    t = fx.doc("editor/pixel/tests.md")
     t.add("# Tests", "")
-    test_block(t, "ASE", 1, "AC-ASE-001.1")
-    e = fx.doc("editor/pixel-editor/errors.md")
+    test_block(t, "PXL", 1, "AC-PXL-001.1")
+    e = fx.doc("editor/pixel/errors.md")
     e.add("# Errors", "", "| Code | Meaning |", "|---|---|", "| `err:layer.unused` | The layer is missing. |")
     out.append(fx)
     # a code named only by a test Method
-    fx = Fx("r4", "code-named-only-by-test-method", ["ASE"])
+    fx = Fx("r4", "code-named-only-by-test-method", ["PXL"])
     base_core(fx)
-    t = fx.doc("editor/pixel-editor/tests.md")
-    test_block(t, "ASE", 2, "AC-ASE-001.1", method="unit, checks err:layer.unused")
-    e = fx.doc("editor/pixel-editor/errors.md")
+    t = fx.doc("editor/pixel/tests.md")
+    test_block(t, "PXL", 2, "AC-PXL-001.1", method="unit, checks err:layer.unused")
+    e = fx.doc("editor/pixel/errors.md")
     e.add("# Errors", "", "| Code | Meaning |", "|---|---|", "| `err:layer.unused` | The layer is missing. |")
     out.append(fx)
     return out
@@ -426,14 +426,14 @@ def rule5() -> list[Fx]:
         dict(P(3, "Gamma"), reqs=[3], deps="WP-02", tests=[3, 4]),
     ])
     fx.expect("implementation/work-packages.md", pos[("WP-03", "head")], 5)
-    fx.expect("editor/pixel-editor/plan-reqs.md", pos[("req", 4)], 5)
+    fx.expect("editor/pixel/plan-reqs.md", pos[("req", 4)], 5)
     out.append(fx)
 
     fx = Fx("r5", "requirement-outside-set", ["IMPL"])
     pos = plan(fx, wps=[
         dict(P(1, "Alpha"), reqs=[1, 2], deps="none", tests=[1, 2]),
         dict(P(2, "Beta"), reqs=[3], deps="WP-01", tests=[3]),
-        dict(P(3, "Gamma"), reqs=[4], deps="WP-02", tests=[4], req_extra=["REQ-ASE-009"]),
+        dict(P(3, "Gamma"), reqs=[4], deps="WP-02", tests=[4], req_extra=["REQ-PXL-009"]),
     ])
     fx.expect("implementation/work-packages.md", pos[("WP-03", "Requirements")], 5)
     out.append(fx)
@@ -442,7 +442,7 @@ def rule5() -> list[Fx]:
     pos = plan(fx, wps=[
         dict(P(1, "Alpha"), reqs=[1, 2], deps="none", tests=[1, 2]),
         dict(P(2, "Beta"), reqs=[3], deps="WP-01", tests=[3]),
-        dict(P(3, "Gamma"), reqs=[4], deps="WP-02", tests=[4, "TEST-ASE-099"]),
+        dict(P(3, "Gamma"), reqs=[4], deps="WP-02", tests=[4, "TEST-PXL-099"]),
     ])
     fx.expect("implementation/work-packages.md", pos[("WP-03", "Completion gate")], 5)
     out.append(fx)
@@ -518,24 +518,24 @@ def vocab(fx: Fx):
 
 
 def seeded_criterion(fx: Fx, formal: list[str], criterion: str = None, before: list[str] = ()) -> int:
-    """REQ-ASE-002 with AC-ASE-002.1 carrying `formal`; returns the line of the criterion heading."""
+    """REQ-PXL-002 with AC-PXL-002.1 carrying `formal`; returns the line of the criterion heading."""
     base_names(fx)
     vocab(fx)
-    d = fx.doc("editor/pixel-editor/seed.md")
+    d = fx.doc("editor/pixel/seed.md")
     d.add("# Seeded fixture", "", *before)
-    d.add("### REQ-ASE-002 — Seeded requirement", "", "- **Statement:** The seeded requirement holds.", "- **Priority:** must", "")
-    line = ac_block(d, "ASE", 2, 1, criterion=criterion)
+    d.add("### REQ-PXL-002 — Seeded requirement", "", "- **Statement:** The seeded requirement holds.", "- **Priority:** must", "")
+    line = ac_block(d, "PXL", 2, 1, criterion=criterion)
     d.add("```formal", *formal, "```", "")
-    test_block(d, "ASE", 2, "AC-ASE-002.1")
+    test_block(d, "PXL", 2, "AC-PXL-002.1")
     return line
 
 
 def rule6() -> list[Fx]:
     out = []
-    P = "editor/pixel-editor/seed.md"
+    P = "editor/pixel/seed.md"
 
     def crit(name, formal, criterion=None, before=()):
-        fx = Fx("r6", name, ["ASE"])
+        fx = Fx("r6", name, ["PXL"])
         fx.expect(P, seeded_criterion(fx, formal, criterion, before), 6)
         out.append(fx)
 
@@ -548,13 +548,13 @@ def rule6() -> list[Fx]:
     crit("guard-in-claim", ["statement := all(N, range(int, 0, 3), holds(layer.too_deep(N)) => holds(cmd:layer.nest(N) == Err(\"layer.not_found\"))).",
                             "evidence := exhaustive."],
          before=["### cmd:layer.nest — Nest a layer", "",
-                 "- **Satisfies:** REQ-ASE-001", "- **Gating:** REQ-ASE-001", "- **Effects:** none", "- **Limits:** none",
+                 "- **Satisfies:** REQ-PXL-001", "- **Gating:** REQ-PXL-001", "- **Effects:** none", "- **Limits:** none",
                  "- **Payload:** none", "- **Result:** type:LayerId",
                  "- **Errors:** err:layer.not_found", "- **Undo:** inverse", "- **Surfaces:** UI: none", "",
                  "**Decision table.**", "",
                  "| # | When | Outcome | Ref |", "|---|---|---|---|",
-                 "| 1 | `layer.too_deep(State)` | `err:layer.not_found` | REQ-ASE-001 |",
-                 "| 2 | `true` | `ok(State, 0, [])` | REQ-ASE-001 |", ""])
+                 "| 1 | `layer.too_deep(State)` | `err:layer.not_found` | REQ-PXL-001 |",
+                 "| 2 | `true` | `ok(State, 0, [])` | REQ-PXL-001 |", ""])
     crit("no-anchor", ["statement := all(X, range(int, 0, 9), holds(obs.count(fx.blank(X)) == obs.count(fx.blank(X + 1)))).",
                        "evidence := exhaustive."])
     crit("table-path-observation", ["statement := holds(fx.effects(cmd:layer.create(1)) == []).",
@@ -566,10 +566,10 @@ def rule6() -> list[Fx]:
          criterion="A stroke with any pen pressure draws the same cells.")
 
     def fixture_def(name, lines, at):
-        fx = Fx("r6", name, ["ASE"])
+        fx = Fx("r6", name, ["PXL"])
         base_names(fx)
         vocab(fx)
-        d = fx.doc("editor/pixel-editor/seed.md")
+        d = fx.doc("editor/pixel/seed.md")
         d.add("# Seeded fixture", "", *lines[0], "```noema fixture.seeded")
         fx.expect(P, d.next() + at, 6)
         d.add(*lines[1], "```", "")

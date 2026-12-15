@@ -1,6 +1,6 @@
 # Untrusted input, parser hardening and fuzzing
 
-Owner: SEC. Index: [index.md](index.md). Format layouts are owned by their areas (ASE formats, DATA serialization, MCP protocol,
+Owner: SEC. Index: [index.md](index.md). Format layouts are owned by their areas (PXL formats, DATA serialization, MCP protocol,
 SYN language). This file owns the rules every parser of untrusted bytes must follow, the list of untrusted inputs, the fuzz
 targets and their campaign sizes, and the rule that a malicious file cannot execute anything.
 Decision: [ADR-1006](../decisions/ADR-1006.md). Under ADR-0015 the parsers that belong to the functional core are Noema definitions, and
@@ -12,9 +12,9 @@ regression of the definitions.
 | # | Input | Source of untrust | Parser owner | Entry point |
 |---|---|---|---|---|
 | U1 | `.eidovra` project objects and packs | Any file a user opens, a shared project, a project from another agent | DATA, PER | `decode_object`, `read_pack` |
-| U2 | `.ase` and `.pixel-editor` files | Third-party assets, pixel editor exports | ASE | `decode_ase` |
-| U3 | PNG files (import, and as palettes or sprites) | Any image | ASE (`png-gif.md`) | `decode_png` |
-| U4 | GIF files | Any animated image | ASE (`png-gif.md`) | `decode_gif` |
+| U2 | `.pxl` and `.pixel-editor` files | Third-party assets, pixel editor exports | PXL | `decode_pxl` |
+| U3 | PNG files (import, and as palettes or sprites) | Any image | PXL (`png-gif.md`) | `decode_png` |
+| U4 | GIF files | Any animated image | PXL (`png-gif.md`) | `decode_gif` |
 | U5 | Withdrawn: archives (zip) are not an input kind in version 1, and no reader exists (ADR-1020) | none | none | none |
 | U6 | Synthesis source (generator definitions, grammars) | Project files and shared libraries | SYN | `parse_gen`, `check_gen` |
 | U7 | Command and query JSON | MCP clients, CLI, SDK, browser bridge | ARCH, MCP | `decode_command`, `decode_query` |
@@ -23,14 +23,14 @@ regression of the definitions.
 | U10 | Host preference file (`pairing.origins`, `pairing.port`, `pairing.token_ttl_ms`, `export.root`, `policy`) | The user's own file, which may be edited or copied from elsewhere | SEC (validation), PLAT (location) | `load_preferences` (audit-and-secrets.md §3) |
 | U11 | CLI batch file (NDJSON of commands) | Files that users or scripts pass to the CLI (AUTO cli.md §6) | AUTO, parsed by ARCH and MCP decoders | `decode_batch_line` (one U7 command per line) |
 | U12 | File bytes inside a browser `file` frame | The paired browser page (a bridge frame) | SEC (edge), EXP (contents) | `read_file_frame` (MCP hosting.md §4.5) |
-| U13 | Palette files | Palettes shared with a project (every format that ASE's palette import accepts; the closed list is ASE's) | ASE (`palette` import), RAS | `decode_palette` |
+| U13 | Palette files | Palettes shared with a project (every format that PXL's palette import accepts; the closed list is PXL's) | PXL (`palette` import), RAS | `decode_palette` |
 | U14 | Clipboard image data | The operating system clipboard, written by any application | PLAT (boundary decode of platform formats to bounded RGBA8) | `decode_clipboard_image` |
-| U15 | BMP files | Any image | ASE (`other-formats.md` §3.1) | BMP reader (other-formats.md §3.1) |
-| U16 | TGA files | Any image | ASE (`other-formats.md` §3.2) | TGA reader (other-formats.md §3.2) |
-| U17 | ICO files | Any image | ASE (`other-formats.md` §3.3) | ICO reader (other-formats.md §3.3) |
-| U18 | JPEG files | Any image | ASE (`other-formats.md` §4.1) | JPEG reader (other-formats.md §4.1) |
-| U19 | PCX files | Any image | ASE (`other-formats.md` §4.3) | PCX reader (other-formats.md §4.3) |
-| U20 | FLI and FLC animations | Any animated image | ASE (`other-formats.md` §5) | FLI and FLC reader (other-formats.md §5) |
+| U15 | BMP files | Any image | PXL (`other-formats.md` §3.1) | BMP reader (other-formats.md §3.1) |
+| U16 | TGA files | Any image | PXL (`other-formats.md` §3.2) | TGA reader (other-formats.md §3.2) |
+| U17 | ICO files | Any image | PXL (`other-formats.md` §3.3) | ICO reader (other-formats.md §3.3) |
+| U18 | JPEG files | Any image | PXL (`other-formats.md` §4.1) | JPEG reader (other-formats.md §4.1) |
+| U19 | PCX files | Any image | PXL (`other-formats.md` §4.3) | PCX reader (other-formats.md §4.3) |
+| U20 | FLI and FLC animations | Any animated image | PXL (`other-formats.md` §5) | FLI and FLC reader (other-formats.md §5) |
 | U21 | JSON-RPC frames of the MCP stdio transport | Any local process that writes to the host's standard input | MCP (framing and message decoder), SEC (edge) | JSON-RPC framing and message decoder of the stdio transport (`fuzz_mcp_frame`, fuzzing.md §2.2) |
 | U22 | Audio files (WAV, OGG Vorbis, MP3) | Any sound file | ANI (`markers-audio.md` §2.1), decoders vendored under ADR-1518 | `decode_audio` |
 
@@ -44,14 +44,14 @@ Every input reaches its parser as bytes (or text) passed by a boundary; the core
 | P2 | Every parser is total: on any byte sequence it returns `Ok` with a typed value or `Err` with a typed code, and never panics, aborts, or runs a loop that neither consumes an input byte nor charges fuel (resource-limits.md §3.1; ADR-1016; contracts §16). |
 | P3 | Every length field is checked against the ceiling of [resource-limits.md](resource-limits.md) §2 and the remaining bytes of its container before any allocation or slice (REQ-SEC-018). |
 | P4 | Every count field (entries, chunks, frames, nested containers) is checked against its ceiling before a loop uses it as a bound. |
-| P5 | Recursion depth is at most `MAX_DECODE_DEPTH` = 128 (DATA) for any nested structure (user data nesting of ASE §10, JSON nesting, generator nesting). A structure nested deeper is refused with the code that resource-limits.md §5 gives for `COMMAND_JSON_DEPTH` or for the owner of the structure. |
+| P5 | Recursion depth is at most `MAX_DECODE_DEPTH` = 128 (DATA) for any nested structure (user data nesting of PXL §10, JSON nesting, generator nesting). A structure nested deeper is refused with the code that resource-limits.md §5 gives for `COMMAND_JSON_DEPTH` or for the owner of the structure. |
 | P6 | Integer arithmetic on sizes is checked (`checked_mul`, `checked_add`) or uses a 64-bit type with a prior bound; an overflow is a typed error. |
 | P7 | Floating-point values from the input are rejected when NaN or infinite (contracts §10 rule 4) and when outside the domain of their field (`err` of the owner). |
 | P8 | Regular expressions, if used on untrusted text, must use a linear-time engine. Backtracking engines are not used on untrusted input. |
-| P9 | Unknown fields of a versioned object are refused (DATA `deny_unknown_fields`). Unknown ancillary data (PNG ancillary chunks, GIF extensions, ASE chunk types) is skipped only when it does not change the decoded pixels or the document, or when it changes them only as a warned, reported loss. A reported loss is a skip, not a refusal: the skipped data is counted in the import report and the warning is part of that report. An unknown chunk that could change the output in any other way is refused. The closed classification of PNG chunks is editor/pixel-editor/formats/png-gif.md §2.3 and of GIF extensions png-gif.md §4.4; a chunk marked refused there (`cICP`, `mDCv`, `cLLi`, `sTER`) is refused under this rule. |
+| P9 | Unknown fields of a versioned object are refused (DATA `deny_unknown_fields`). Unknown ancillary data (PNG ancillary chunks, GIF extensions, PXL chunk types) is skipped only when it does not change the decoded pixels or the document, or when it changes them only as a warned, reported loss. A reported loss is a skip, not a refusal: the skipped data is counted in the import report and the warning is part of that report. An unknown chunk that could change the output in any other way is refused. The closed classification of PNG chunks is editor/pixel/formats/png-gif.md §2.3 and of GIF extensions png-gif.md §4.4; a chunk marked refused there (`cICP`, `mDCv`, `cLLi`, `sTER`) is refused under this rule. |
 | P10 | Diagnostics quote at most 64 bytes of input, escaped, in any error or log record. |
 | P11 | Decoders hold no state between calls (contracts §2 rule 4). A decode is a pure function of its bytes, its fuel and its limits. |
-| P12 | Parsers never fetch resources named by the input (no URL, no external colour profile, no external palette). An input that names an external resource is refused or its reference is kept as text and never resolved (ASE `Icc` chunk stays bytes). |
+| P12 | Parsers never fetch resources named by the input (no URL, no external colour profile, no external palette). An input that names an external resource is refused or its reference is kept as text and never resolved (PXL `Icc` chunk stays bytes). |
 
 ## 3. Malicious files cannot execute
 
@@ -79,7 +79,7 @@ hang (ADR-1016; AC-SEC-020.2). The toolchain and the platform are named by VER (
 |---|---|---|---|
 | `fuzz_store_object` | U1 | `decode_object` | No panic; kind checked before body decode (REQ-PER-003); on `Ok`, `encode_object` equals the input bytes |
 | `fuzz_pack_read` | U1 | `read_pack` | No panic; every record checksum is verified; a torn tail is refused with `err:store.corrupt` (PER REQ-PER-015); an accepted record re-encodes to the same bytes |
-| `fuzz_ase_decode` | U2 | `decode_ase` | No panic; output, when `Ok`, satisfies the sprite invariants; allocation stays within the reader's `ResourceLimits`; every error is a code of the `err:` catalogue; re-encoding the subset the writer writes gives the same bytes |
+| `fuzz_pxl_decode` | U2 | `decode_pxl` | No panic; output, when `Ok`, satisfies the sprite invariants; allocation stays within the reader's `ResourceLimits`; every error is a code of the `err:` catalogue; re-encoding the subset the writer writes gives the same bytes |
 | `fuzz_png_decode` | U3 | `decode_png` | No panic; on `Ok`, pixel count and palette bounds hold (png-gif.md §2); a CRC failure is refused |
 | `fuzz_gif_decode` | U4 | `decode_gif` | No panic; frame count and sizes are bounded by `ResourceLimits`; LZW code widths never exceed 12 |
 | `fuzz_syn_parse` | U6 | `parse_gen`, stage `check_gen` | No panic; `Ok` graphs satisfy SYN's graph invariants; fuel exhaustion returns the SYN code; an accepted program pretty-prints to text that parses to an equal syntax tree |
@@ -178,13 +178,13 @@ expect := [responses_with_err_app_internal == 100, committed_state_hash_unchange
 - **Priority:** must
 
 #### AC-SEC-024.1 — Effect-free load
-- **Criterion:** For 1,000 malicious corpus files (including synthesis sources with `include`-style and I/O-style constructs, PNG files naming external profiles, ASE files with oversize user data), loading produces zero effects other than the declared import result and zero filesystem or network calls (recorded by a denying adapter). Zero violations.
+- **Criterion:** For 1,000 malicious corpus files (including synthesis sources with `include`-style and I/O-style constructs, PNG files naming external profiles, PXL files with oversize user data), loading produces zero effects other than the declared import result and zero filesystem or network calls (recorded by a denying adapter). Zero violations.
 - **Verification:** integration
 - **Class:** exact
 
 ```test
 kind := integration.
-given := [fixture("malicious_corpus", 1000), fixture("corpus_includes", ["synthesis_source_include_style", "synthesis_source_io_style", "png_external_profile", "ase_oversize_user_data"]), fixture("adapter", "denying")].
+given := [fixture("malicious_corpus", 1000), fixture("corpus_includes", ["synthesis_source_include_style", "synthesis_source_io_style", "png_external_profile", "pxl_oversize_user_data"]), fixture("adapter", "denying")].
 do := [each_corpus_file_loaded].
 expect := [effects_other_than_declared_import_result == 0, filesystem_calls == 0, network_calls == 0].
 ```
@@ -209,4 +209,4 @@ evidence := sampled(gen.FailingInputU1ToU8, 5000).
 ## 5. Testing
 
 See [tests.md](tests.md) (TEST-SEC-028 to TEST-SEC-032 and TEST-SEC-057). The panic-free and round-trip oracles of the
-format readers U15 to U20 are the fuzz targets of §4; their own parser rules are those of editor/pixel-editor/formats/other-formats.md.
+format readers U15 to U20 are the fuzz targets of §4; their own parser rules are those of editor/pixel/formats/other-formats.md.

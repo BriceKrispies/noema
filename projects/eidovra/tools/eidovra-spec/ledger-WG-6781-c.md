@@ -14,8 +14,8 @@ Each row is a point the specification does not state (or states only in prose) t
 | 8 | Symmetry axes | `stroke.axis_missing` requires `Some` only for each enabled direction (horizontal needs `axis_x2`, vertical needs `axis_y2`) | section 2 rule 6 says "axes must be Some"; symmetry-dynamics.md section 2.1 says "Some values in the mirrored axes" and section 2.4 says "in every enabled direction". The narrower rule is taken |
 | 9 | Non-stroke tool in a payload | A payload whose `tool` is not one of the thirteen stroke tools of section 3.1 is `err:draw.invalid_settings` (`stroke.is_stroke_tool`) | section 3.1 lists the stroke tools; no code is stated for a non-stroke tool in a payload |
 | 10 | Vertex counts | Line, Rectangle, FilledRectangle, Ellipse, FilledEllipse: exactly 2. Curve: 2 to 4. Polygon: 2 to 10,000. Freehand tools: at least 1 (row 2 of the table) | section 3.2 table; section 6 curve and polygon bounds |
-| 11 | Brush body | `brush_body` is present exactly for a `Library` source (`stroke.brush_body_mismatch`). A present body must pass INV-ASE-007 (`brush.body_invalid`): width and height 1 to 256, area at most 65,536, anchor inside, and for a silhouette `alpha` of exactly width times height | section 2 rule 1 names INV-ASE-007; brushes.md INV-ASE-007 and `type:Silhouette` |
-| 12 | Pattern body count | `brush.body_invalid` of a Pattern checks the declared width and height only, because `PixelBuffer` carries no dimensions in this spec. The pixel count of INV-ASE-007 for a Pattern is not checked | brushes.md `type:BrushImage` and `raster/pixel-buffer.md` `type:PixelBuffer` (mode and tiles only) |
+| 11 | Brush body | `brush_body` is present exactly for a `Library` source (`stroke.brush_body_mismatch`). A present body must pass INV-PXL-007 (`brush.body_invalid`): width and height 1 to 256, area at most 65,536, anchor inside, and for a silhouette `alpha` of exactly width times height | section 2 rule 1 names INV-PXL-007; brushes.md INV-PXL-007 and `type:Silhouette` |
+| 12 | Pattern body count | `brush.body_invalid` of a Pattern checks the declared width and height only, because `PixelBuffer` carries no dimensions in this spec. The pixel count of INV-PXL-007 for a Pattern is not checked | brushes.md `type:BrushImage` and `raster/pixel-buffer.md` `type:PixelBuffer` (mode and tiles only) |
 | 13 | Spray density | `stroke.spray_density_out` is checked for every payload whatever the tool, as `tool.set_settings` row 3 does | section 2 rule 4 and section 6 "a spray density outside 1..=100" give no tool condition; colour.md row 3 checks it unconditionally |
 | 14 | Combination rule | `stroke.setting_combination_invalid` is the pixel-perfect rule only (`pixel_perfect` on a tool other than Pencil or Eraser). Brushes on stroke tools are always allowed | colour.md section 3 rule 2 and `tool.set_settings` row 1; section 3.1 lists every stroke tool as a brush user |
 | 15 | Sample bound | `stroke.sample_bound(P) = copies * (2 * sum of segment lengths + points)`, in binary64 by the float rule, where `copies` is 1, 2 or 4 for the enabled directions. `segment length = sqrt(dx*dx + dy*dy)` | section 6 "samples per stroke" and symmetry-dynamics.md section 2.2 (copies); the float rule |
@@ -27,7 +27,7 @@ Each row is a point the specification does not state (or states only in prose) t
 | 20 | Pixels of the first slice | For a 1-pixel round brush without dynamics, pressure, time, tilt and the attributes `d` and `a8` do not change a pixel, so the sample path and the centre path are computed on positions only (`stroke.sample_path`, `stroke.centre_path`). The brush stamps the centre cell alone, because the round mask for diameter 1 is `{(0, 0)}` | brushes.md section 3.1 (`lo = -((d-1)/2)`, `hi = lo + d - 1`, `i² + j² <= d²/4`); stroke-model.md section 4 steps 3, 6, 8 |
 | 21 | Floor and ceiling | Floor is `f64.floor_to_i64` and ceiling is `f64.ceil_to_u64`, the translator's conversions; `ceil(2 · |q − p|)` takes `|q − p|` as `f64.sqrt(dx·dx + dy·dy)` in the written order | stroke-model.md section 4 steps 3 and 6; float rule (ADR-1160); the translator's `TO_INT` |
 | 22 | Integer line | `raster.line_pixels` uses the kernel's exact `int` in place of the text's `i64`. Both are exact, and every operand of `div` is non-negative | raster-algorithms.md section 8.1; mechanical-forms section 2 (exact integers) |
-| 23 | Home of `ALG-BRESENHAM` | `stroke.bresenham` is written beside step 6 of stroke-model.md, which states the canonical direction. `raster.line_pixels` is beside RAS section 8.1 | stroke-model.md section 4 step 6 ("owned by RAS" names the line; the canonical direction is ASE's addition) |
+| 23 | Home of `ALG-BRESENHAM` | `stroke.bresenham` is written beside step 6 of stroke-model.md, which states the canonical direction. `raster.line_pixels` is beside RAS section 8.1 | stroke-model.md section 4 step 6 ("owned by RAS" names the line; the canonical direction is PXL's addition) |
 
 ## Questions for the coordinator
 
@@ -128,7 +128,7 @@ round brush, symmetry off, no dynamics, no pixel-perfect, and a cel target (exis
   than the 1-pixel round built-in (`draw.slice.brush-not-1px-round`, `draw.slice.library-brush`), rectangle rotation
   (`draw.slice.rectangle-rotation`).
 - Fill: visible-composite sample (`draw.slice.sample-visible-composite`), Shading in fill (`draw.slice.ink-shading`).
-- Targets: override (`draw.slice.override-target`), tilemap cels (`draw.slice.tilemap-cel`), a holder that is not an image (`draw.holder-is-image`, an INV-ASE-402 precondition).
+- Targets: override (`draw.slice.override-target`), tilemap cels (`draw.slice.tilemap-cel`), a holder that is not an image (`draw.holder-is-image`, an INV-PXL-402 precondition).
 
 ## Holes that remain (C2)
 

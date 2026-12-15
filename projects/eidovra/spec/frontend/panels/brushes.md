@@ -1,7 +1,7 @@
 # Brushes
 
 Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-390 to REQ-UI-394. Brush data and rules are
-ASE's (`brush.*`, `ASE Brush`, ADR-0452: a library brush's body is copied into the stroke payload).
+PXL's (`brush.*`, `PXL Brush`, ADR-0452: a library brush's body is copied into the stroke payload).
 
 ## ui:panel.brushes — Brushes
 

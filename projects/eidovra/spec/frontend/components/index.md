@@ -69,7 +69,7 @@ mixed values and errors. Panels, workspaces and the shell are documented elsewhe
 
 - `../design-system/tokens.md`, `color.md`, `icons.md`, `chrome.md`, `egui-mapping.md`
   (`DS`): values and names.
-- Owners of commands dispatched by components (ASE, ANI, ENV, PER and others): named by the
+- Owners of commands dispatched by components (PXL, ANI, ENV, PER and others): named by the
   components' "dispatches" text; their identifiers are not defined here.
 - Shell documents: the window, the dock and popup layering.
 

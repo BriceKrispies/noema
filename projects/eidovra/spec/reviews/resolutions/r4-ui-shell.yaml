@@ -111,8 +111,8 @@
   status: resolved
   resolution_evidence: >-
     application-shell/_interfaces.md section 4 records the mapping of the part C names to the ui:menu and ui:tool rows, and now
-    also the tileset mode controls, the scene and depth panels and the project import and export rows. The stale ASE line is
-    DEF-ASE-R3-627 (open, ASE owner).
+    also the tileset mode controls, the scene and depth panels and the project import and export rows. The stale PXL line is
+    DEF-PXL-R3-627 (open, PXL owner).
   resolved_by: conv-r4-ui-shell
   reviewed_by: confirm-r4-ui-shell
 - id: DEF-UI-R1-001
@@ -147,7 +147,7 @@
     The identifiers exist as rows in the shell menu and tool tables (menus-sprite-generate-geometry-rig.md,
     menus-file-edit-view-image-layer-select.md, menus-tools-window-settings-help.md section 1); the mapping is recorded in
     application-shell/_interfaces.md section 4. specval --check --area UI reports 0 errors. The stale line 58 of
-    editor/pixel-editor/structure/_interfaces.md is DEF-ASE-R3-627.
+    editor/pixel/structure/_interfaces.md is DEF-PXL-R3-627.
   resolved_by: conv-r4-ui-shell
   reviewed_by: confirm-r4-ui-shell
 - id: DEF-UI-R2-432
@@ -195,7 +195,7 @@
   resolution_evidence: >-
     panel-registry.md new section 1.3 defines ui:panel.tilesets.tile_edit_mode (two states, TileEditMode DrawPixels and DrawTiles)
     and ui:panel.tilesets.tileset_edit_mode (three states, TilesetEditMode Manual, Auto, Stack) with their keyboard operation and
-    command cmd:tilemap.set_edit_mode. The ASE Surfaces fields must cite them: raised as DEF-ASE-R4-697.
+    command cmd:tilemap.set_edit_mode. The PXL Surfaces fields must cite them: raised as DEF-PXL-R4-697.
   resolved_by: conv-r4-ui-shell
   reviewed_by: confirm-r4-ui-shell
 - id: DEF-UI-R3-642
@@ -403,10 +403,10 @@
   resolved_by: ""
   reviewed_by: ""
 - id: DEF-UI-R4-696
-  documents: [frontend/panels/index.md, frontend/panels/common.md, editor/pixel-editor/timeline/playback.md]
+  documents: [frontend/panels/index.md, frontend/panels/common.md, editor/pixel/timeline/playback.md]
   description: >-
     The registry (application-shell/panel-registry.md) now has 63 rows. Rows without a panel document in frontend/panels/ are the
-    28 of DEF-UI-R3-620, plus ui:panel.preview (reads the PreviewState of the DocumentView, ASE timeline/playback.md section 10),
+    28 of DEF-UI-R3-620, plus ui:panel.preview (reads the PreviewState of the DocumentView, PXL timeline/playback.md section 10),
     ui:panel.scene_settings (sections: name, extent, seed, climate, atmosphere, wind list, chunking, delete) and
     ui:panel.depth_layers (band list, qry:scene.layer_plan).
   severity: high
@@ -420,14 +420,14 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R4-697
-  documents: [editor/pixel-editor/tilemaps/tilesets.md, editor/pixel-editor/tilemaps/tilemap-edit.md]
+- id: DEF-PXL-R4-697
+  documents: [editor/pixel/tilemaps/tilesets.md, editor/pixel/tilemaps/tilemap-edit.md]
   description: >-
     The tileset panel mode controls now have identifiers in application-shell/panel-registry.md section 1.3:
     ui:panel.tilesets.tile_edit_mode (TileEditMode) and ui:panel.tilesets.tileset_edit_mode (TilesetEditMode), both issuing
     cmd:tilemap.set_edit_mode. The Surfaces of cmd:tilemap.set_edit_mode and cmd:tileset.create name only the panel.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
     Cite the two identifiers in the Surfaces of cmd:tilemap.set_edit_mode and cmd:tileset.create and in tilesets.md section 4.3,
     which names the keyboard operation as UI's (the operation is in panel-registry.md section 1.3).

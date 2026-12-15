@@ -1,0 +1,145 @@
+Round-4 convergence work list for 'parity' (area PXL; files traceability/pixel-editor).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (17), most severe first
+- DEF-PXL-R3-970 [high] docs=['traceability/pixel-editor-tools.md', 'traceability/pixel-editor.md']: The parity matrix omits command-line options that the pixel editor CLI page lists (https://www.pixel-editor.org/docs/cli/, fetched 2026-12-07) and that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method. || REQUIRED: Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-PXL identifier in part D, and add a gap entry for any option with no requirement.
+- DEF-PXL-R3-905 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d-session.md']: The pixel editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
+sprite stays in memory with its undo information for 15 minutes by default. No Eidovra requirement or command covers
+reopening a closed document. Part D keeps only a recent-file list (files.recent_limit) and the DocumentTab rule of
+recent files. Gap G1 of the parity matrix. || REQUIRED: Add a requirement, a command and an undo class for reopening a closed document, including the retention of the closed
+document's undo information and its stated time limit, and a requirement that defines the order and the limit of the
+Open Recent submenu.
+- DEF-PXL-R3-906 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d-preferences.md', 'persistence/autosave-recovery.md']: The pixel editor Data Recovery page documents a Recover Files tab, a Recover Files button after a crash, and the double-click
+or Recover Sprite action on a session item. Eidovra has autosave (PER autosave.* commands) and the files.recover_* preferences,
+but no requirement or UI command lists the recoverable sessions or recovers one from the list. Gap G2 of the parity matrix. || REQUIRED: Add a requirement that lists the autosave sessions left by a crash and recovers one into a document, with the command that
+does it (owned by PER's autosave commands, with the UI panel named by UI), and an acceptance criterion that a session
+left after a simulated crash is listed and recovers to the last committed batch.
+- DEF-PXL-R3-907 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d.md']: The Help menu entries of the pixel editor documentation (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known
+Issues, Bug Report, the Troubleshooting and Data Recovery references, and Reset Preferences, which deletes the configuration
+file) have no requirement. REQ-PXL-722 resets one preference group only, so the full reset that deletes the whole configuration
+file is not specified. Gap G3 of the parity matrix. || REQUIRED: Add a requirement for the Help menu entries (each one either a stated external link or a stated refusal with a reason) and
+a requirement for a full preferences reset that restores every group to the defaults of part-d-preferences.md, with its
+acceptance criterion on a fresh profile.
+- DEF-PXL-R3-908 [high] docs=['traceability/pixel-editor.md', 'traceability/pixel-editor-tools.md', 'editor/pixel/tools/navigation-picking.md']: The pixel editor Zoom page lists keys 1 to 6 for zoom levels 100, 200, 400, 800, 1600 and 3200 percent, and a hold-key zoom
+that is bound through Drag Value (v1.3-beta12 and later). No Eidovra requirement or shortcut row names either. Part A covers
+the Zoom tool (REQ-PXL-021) and the display range (ruling R5.3) only. Gap G4 of the parity matrix. || REQUIRED: Add a requirement for the six zoom presets (keys 1 to 6 bound in shortcuts/index.md, with the level set by each) and a
+requirement for hold-key zoom, with the Drag Value binding that drives it, and acceptance criteria for the level after each key.
+- DEF-PXL-R3-909 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-c.md', 'editor/pixel/selection/clipboard.md']: The pixel editor Animation page lists copy and move of frames and cels, and copy of layers, frames and cels between files.
+Part B's clipboard copies pixels between documents (REQ-PXL-744), and part C's cel and frame moves act inside one sprite.
+No requirement or command copies a frame, a layer or a cel set into another open document, with its undo class.
+Gap G5 of the parity matrix. || REQUIRED: Add a requirement and a command for transferring frames, layers and cels from a source document into a target document as
+one transition, with the target's undo class, the id remapping rule for the transferred entities, and acceptance criteria for
+the copy result and the history entry.
+- DEF-PXL-R3-910 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/selection/clipboard.md']: The pixel editor Selecting page documents New Sprite from Selection (Ctrl+Alt+N) in the Edit menu. Eidovra has paste as new
+sprite (cmd:clipboard.paste_as_new_sprite) and new layer from selection (cmd:clipboard.layer_from_selection), but no command
+that creates a new document holding the selected pixels. Gap G6 of the parity matrix. || REQUIRED: Add a command and a requirement for creating a new sprite from the selection in one transition, sharing the constructor of
+clipboard.md section 4.3, with the default size and colour mode rule, the undo class of the new document, and a
+shortcut row in shortcuts/index.md.
+- DEF-PXL-R3-911 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-c.md', 'editor/pixel/classic/part-d-session.md']: The pixel editor Color Profile page documents assigning a colour profile to the sprite and converting the sprite to another
+profile, through Sprite Properties. Part D's undo table lists a Color Profile edit class, and the preference color.colour_management
+exists, but no command or requirement performs the assignment or the conversion, and the boundary that does the ICC conversion
+is not named. Gap G7 of the parity matrix. || REQUIRED: Add the command and requirement for assigning and converting a colour profile, naming the PLAT boundary that performs the
+conversion (formats/pxl-chunks.md section 3), the rule for pixel values after a conversion, and an acceptance criterion.
+- DEF-PXL-R3-947 [high] docs=['traceability/pixel-editor.md', 'traceability/pixel-editor-tools.md', 'editor/pixel/tools/navigation-picking.md']: The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry. No requirement, command, ui row or
+matrix row in the specification names Tiled Mode (a search for "tiled mode", "tile mode" and "tiled preview" across editor/,
+frontend/ and raster/ finds nothing for it). The feature is neither specified nor excluded with a decision, so the matrix is
+incomplete against the Drawing page. || REQUIRED: Add a matrix row for Tiled Mode and either a requirement with commands and acceptance criteria (the display-only tiling of the
+canvas, its scope in the viewport and its exclusion from every export and from the canonical renderer, stated in an ADR) or an
+excluded row with its reason and ADR number. Recount the totals in pixel-editor.md section 3.
+- DEF-PXL-R3-948 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/formats/other-formats.md', 'editor/pixel/formats/png-gif.md']: The pixel editor Open page documents image sequence loading: opening the first file of a numbered series (frame0.png through
+frameN.png) with File > Open raises a dialog, and answering Yes loads the series as one animation. The matrix has no row for
+it, and the requirements that the matrix cites for opening (REQ-PXL-600 header recognition and REQ-PXL-619 reserved keys) do not
+cover numbered image series. A search for "image sequence" and "numbered series" in editor/pixel finds no definition. This
+is a missing pixel editor feature and a missing requirement, not a difference. || REQUIRED: Add a requirement and a command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one sprite
+with one frame per file, with the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI surface, and
+acceptance criteria for the frame count and order. Add the matrix row to section 4.1 of pixel-editor.md.
+- DEF-PXL-R3-953 [high] docs=['traceability/pixel-editor.md', 'traceability/pixel-editor-tools.md']: The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry (fetched 2026-12-07; the page
+gives no description of its behaviour). No Eidovra requirement, command or UI row covers it, so the matrix row is gap G8. || REQUIRED: Add a requirement and commands for the display-only tiled preview of the canvas, stating its scope in the viewport and its
+exclusion from every export and from the canonical renderer, with acceptance criteria. If the feature is not wanted, record
+an excluded row with its reason and an ADR number instead. Update gap G8 in pixel-editor.md section 5 and the Tiled Mode row
+in pixel-editor-tools.md section 1.
+- DEF-PXL-R3-954 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/formats/png-gif.md']: The pixel editor Open page documents loading a numbered image series as one animation: the first file of the series
+(frame0.png through frameN.png) is opened from File > Open, and answering Yes to the load-sequence confirmation loads the
+series. No Eidovra requirement or command covers it, and REQ-PXL-600 and REQ-PXL-619 do not cover numbered series. || REQUIRED: Add a requirement and command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one
+sprite with one frame per file. State the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI
+surface, and acceptance criteria for the frame count and order. The pixel editor page does not state the naming rule, so the
+requirement must decide it.
+- DEF-PXL-R3-944 [medium] docs=['traceability/pixel-editor.md', 'traceability/pixel-editor-tools.md', 'reviews/resolutions/r3-classic.yaml', 'frontend/application-shell/menus-tools-window-settings-help.md']: Gap G3 and DEF-PXL-R3-907 say a full preferences reset that deletes the configuration file is not specified, and that the
+Help menu entries have no requirement. The UI menu specification already has ui:menu.settings.reset_preferences (cmd:prefs.reset
+with scope All, "Restores every preference after confirmation") and the Help rows ui:menu.help.documentation,
+ui:menu.help.keyboard, ui:menu.help.report_issue, ui:menu.help.changelog and ui:menu.help.licenses (cmd:ui.open_external
+for the external targets). The matrix rows for Reset Preferences and the Help menu cite none of them. An implementer reading
+the matrix would build a duplicate reset and miss the existing Help rows, and DEF-907's required resolution asks for work
+that is already specified in part. || REQUIRED: Correct the G3 rows in pixel-editor.md (section 4.8) and the Reset Preferences row of pixel-editor-tools.md (section 8) to
+cite ui:menu.settings.reset_preferences and the ui:menu.help.* rows. Narrow G3 to what is still missing: the Troubleshooting and
+Data Recovery reference links, and the stated effect of the full reset on the configuration file (state whether the file is
+deleted or rewritten with defaults, and cite the owner). Amend DEF-PXL-R3-907 to match.
+- DEF-PXL-R3-945 [medium] docs=['traceability/pixel-editor.md', 'frontend/application-shell/menus-file-edit-view-image-layer-select.md', 'frontend/application-shell/commands-queries.md']: The matrix row "Open Recent submenu and Reopen Closed File, Ctrl+Shift+T" is marked gap G1 as a whole. The UI menu specification
+already has ui:menu.file.open_recent ("Recently opened projects, most recent first") and cmd:prefs.recent_add with
+ShellLimits::RECENT_MAX. Only Reopen Closed File, and the retention of a closed document's undo information, is missing. The row,
+and DEF-PXL-R3-905, describe the whole Open Recent menu as absent. || REQUIRED: Split the row: cite ui:menu.file.open_recent and cmd:prefs.recent_add as specified, and keep only Reopen Closed File (and its
+retention) as gap G1. Amend DEF-PXL-R3-905 so its required resolution covers only the reopen command, undo retention and its
+time limit.
+- DEF-PXL-R3-946 [medium] docs=['traceability/pixel-editor.md', 'frontend/application-shell/menus-file-edit-view-image-layer-select.md', 'shortcuts/index.md', 'editor/pixel/shortcuts/index.md']: Gap G4 (zoom presets on keys 1 to 6 and hold-key zoom) lists no Eidovra row, but the UI menu specification already binds
+ui:menu.view.zoom_actual to Mod+1 (display zoom 1), ui:menu.view.zoom_fit to Mod+0, and a zoom-level submenu with
+ui:menu.view.zoom_level_1, _2, _4 and _8 (the text says 1, 2, 4 and 8 of the levels 1 to 64). the pixel editor's presets are 100, 200, 400,
+800, 1600 and 3200 percent on keys 1 to 6, which is display zoom 1, 2, 4, 8, 16 and 32. The matrix does not state which pixel editor
+key or preset is replaced by Mod+1, does not say that keys 2 to 6 have no binding, and does not mention the 16 and 32 levels
+missing from the submenu. The hold-key zoom is not mentioned in the UI rows either. || REQUIRED: Cite ui:menu.view.zoom_actual, zoom_fit and the zoom-level rows in the G4 rows of pixel-editor.md (section 4.7). Split G4
+into the presets (specified-with-difference, stating the chord each preset uses and the two missing presets 16 and 32, or a
+requirement that adds them) and hold-key zoom (still a gap). Name the decision for the bare keys 1 to 6 in shortcuts/index.md
+with an ADR number, since ADR-0497 covers only the verified tool keys.
+- DEF-PXL-R3-949 [medium] docs=['traceability/pixel-editor.md', 'editor/pixel/formats/pxl-chunks-requirements.md']: The matrix row "Color profile assign and convert (Color Profile)" cites no requirement, and gap G7 says no requirement covers
+the feature. REQ-PXL-609 ("Colour profile", pxl-chunks-requirements.md) already covers the colour-profile chunk: it maps the
+chunk to reserved keys and requires round-trip for none and sRGB with gamma, with ICC profiles marked lossy and warned. That is
+import and export of stored profile data, which is partial coverage of the Color Profile page. The gap is the assignment and
+conversion command only. Reporting the whole feature as absent overstates G7 and would send an implementer to re-specify
+the chunk mapping. || REQUIRED: Cite REQ-PXL-609 in the Color Profile row of pixel-editor.md (section 4.3) as partial coverage (stored profile chunk), and
+restate G7 to cover only assignment and conversion of a sprite's profile. Amend DEF-PXL-R3-911 so its required resolution names
+the stored-profile requirement as already present.
+- DEF-PXL-R3-950 [medium] docs=['traceability/pixel-editor.md', 'editor/pixel/timeline/onion-skin.md']: The matrix row "Onion skin opacity and blend mode (Onion Skinning)" cites REQ-PXL-542 and REQ-PXL-543. Their titles are "Frame
+selection follows §2" and "Loop-tag wrap". The opacity bounds are REQ-PXL-541 ("Range and opacity bounds") and the tint and
+blend composition rule is REQ-PXL-545 ("Tint and blend composition rule"). The row therefore points a test author at the
+frame-selection and wrap requirements for the opacity and blend behaviour, which those requirements do not state. || REQUIRED: Change the row's cited requirements to REQ-PXL-541 and REQ-PXL-545 in pixel-editor.md (section 4.5). Check every other
+matrix row against the requirement title, since this mismatch shows the cited ids were not checked against their statements.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel/structure/errors.md:133, editor/pixel/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

@@ -23,13 +23,13 @@
 - id: DEF-PERF-R1-002
   documents:
   - performance/input-to-photon.md
-  - editor/pixel-editor/tools/stroke-model.md
+  - editor/pixel/tools/stroke-model.md
   - architecture/runtime.md
   - decisions/ADR-0499.md
   description: 'input-to-photon.md treats each brush dab as a transition with its own stamps t1 to t4 (''the inline rule applies per dab'', section 2; AC-PERF-051.2 requires each dab''s t3 in its frame).
-    ASE defines a stroke as one command: cmd:draw.stroke carries the whole StrokeInput and ''The write is one history entry'' (stroke-model.md section 3, step 10). ARCH requires every state change to have
+    PXL defines a stroke as one command: cmd:draw.stroke carries the whole StrokeInput and ''The write is one history entry'' (stroke-model.md section 3, step 10). ARCH requires every state change to have
     a recorded command (architecture/runtime.md INV-ARCH-010), and ADR-0499 makes each Edit command one undo entry. PERF never says whether a dab is a qry:draw.preview, an executed partial stroke held in
-    session state, or a command, nor which command closes the stroke, nor how many history entries a stroke creates. Under the ASE model per-dab execution would create one history entry per dab; under the
+    session state, or a command, nor which command closes the stroke, nor how many history entries a stroke creates. Under the PXL model per-dab execution would create one history entry per dab; under the
     PERF model REQ-PERF-012''s stroke commit would be applied a second time to the same payload.'
   severity: critical
   subsystem: PERF
@@ -39,7 +39,7 @@
   raised_by: review-r1-perf
   status: resolved
   resolution_evidence: 'Live stroke: each dab is qry:draw.preview (no state change, no history entry) and one cmd:draw.stroke on release (ADR-1062). Edited performance/input-to-photon.md sections 1, 2,
-    2.1 (new), 3, 6, 10, 11, 12 and new AC-PERF-051.3 (preview equals commit) and AC-PERF-051.4 (one history entry per stroke). Incremental preview for strokes above 1000 points is a recorded ASE Consumes
+    2.1 (new), 3, 6, 10, 11, 12 and new AC-PERF-051.3 (preview equals commit) and AC-PERF-051.4 (one history entry per stroke). Incremental preview for strokes above 1000 points is a recorded PXL Consumes
     item.'
   resolved_by: fix-r1-perf
   reviewed_by: confirm-r1-perf
@@ -168,7 +168,7 @@
 - id: DEF-PERF-R1-009
   documents:
   - performance/memory.md
-  - editor/pixel-editor/tools/stroke-model.md
+  - editor/pixel/tools/stroke-model.md
   - decisions/ADR-0499.md
   - decisions/ADR-1060.md
   description: 'memory.md section 2.2 defines retained(H) as the bytes of allocations ''reachable from any undo entry, and not reachable from the current state'', counted ''by an allocation registry that
@@ -361,10 +361,10 @@
   documents:
   - performance/input-to-photon.md
   - performance/budgets-interactive.md
-  - editor/pixel-editor/tools/stroke-model.md
-  description: REQ-PERF-011 and AC-PERF-011.1 to 011.3 bound one 16 px round dab. A dab that touches more than INLINE_FLATTEN_TILES_MAX = 4 tiles goes to a job (input-to-photon.md section 2). ASE allows
+  - editor/pixel/tools/stroke-model.md
+  description: REQ-PERF-011 and AC-PERF-011.1 to 011.3 bound one 16 px round dab. A dab that touches more than INLINE_FLATTEN_TILES_MAX = 4 tiles goes to a job (input-to-photon.md section 2). PXL allows
     brush diameters from 1 to 256 px (stroke-model.md section 6). A dab of diameter above 64 px can touch nine or more tiles, so it takes the job path, and no budget or workload covers it. The brush bounds
-    therefore hold only for a small part of the brush range that ASE permits.
+    therefore hold only for a small part of the brush range that PXL permits.
   severity: medium
   subsystem: PERF
   required_resolution: State the brush diameters for which REQ-PERF-011 holds (for example diameter at most 64 px, which touches at most four tiles), add a workload and a p95 bound for the job path at the
@@ -516,7 +516,7 @@
 - id: DEF-PERF-R1-028
   documents:
   - performance/workloads.md
-  description: WL-STK's brush is defined as 'as editor/pixel-editor/tools/brush.md defines'. That file does not exist. The editor/pixel-editor/tools directory has stroke-model.md, ink-modes.md, pencil-eraser-spray.md
+  description: WL-STK's brush is defined as 'as editor/pixel/tools/brush.md defines'. That file does not exist. The editor/pixel/tools directory has stroke-model.md, ink-modes.md, pencil-eraser-spray.md
     and the other tool files, but no brush.md, so the workload's brush parameters cannot be resolved from the reference.
   severity: low
   subsystem: PERF
@@ -560,11 +560,11 @@
 - id: DEF-PERF-R1-031
   documents:
   - performance/budgets.md
-  description: AC-PERF-030.1 says each of the 11 rows of budgets.md section 3 maps to at least one TEST-PERF identifier or to an AC of this subsystem. The row for editor/pixel-editor/selection/_interfaces.md
+  description: AC-PERF-030.1 says each of the 11 rows of budgets.md section 3 maps to at least one TEST-PERF identifier or to an AC of this subsystem. The row for editor/pixel/selection/_interfaces.md
     states 'PERF adds no time bound', so it maps to no test and no criterion. The 11-of-11 count is true only because that row is exempted by its own wording.
   severity: low
   subsystem: PERF
-  required_resolution: Either add a TEST-PERF identifier that checks the ASE selection limits are enforced before work starts, or state in AC-PERF-030.1 which rows are exempt and why, and count them separately.
+  required_resolution: Either add a TEST-PERF identifier that checks the PXL selection limits are enforced before work starts, or state in AC-PERF-030.1 which rows are exempt and why, and count them separately.
   raised_by: review-r1-perf
   status: resolved
   resolution_evidence: AC-PERF-030.1 counts ten mapped rows and one exempt row; new AC-PERF-030.2 verifies the exemption (performance/budgets.md section 3).

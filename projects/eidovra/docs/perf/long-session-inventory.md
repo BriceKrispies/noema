@@ -86,7 +86,7 @@ line 343) and `$app.view` (`frontend/application-shell/view-models.nl`, line 280
 
 `AppWindow` (`view-models.nl:27`) = `app: AppState`, `transient: UiTransient`, `replica`, `next_command`.
 `AppState` (`architecture/state-model.nl:3`) = `ProjectState`, `SessionState`, `UiState`, `DerivedStore`. The content
-lives in `ProjectState.projects -> Project.documents -> Document.sprites -> Sprite` (`editor/pixel-editor/structure/types.nl:3`):
+lives in `ProjectState.projects -> Project.documents -> Document.sprites -> Sprite` (`editor/pixel/structure/types.nl:3`):
 `frames`, `layers`, `cels` maps, `frame_order` and `root_layers` arrays, a palette array; each `Cel` holds a
 `PixelBuffer` of tiles (`raster/pixel-buffer.nl:11`).
 

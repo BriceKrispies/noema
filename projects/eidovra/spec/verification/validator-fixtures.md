@@ -29,10 +29,10 @@ of the fragment; the position column says where the seeded line sits.
 
 | Form | Stem written in backticks | Heading position | Field-value position |
 |---|---|---|---|
-| Requirement | `REQ-ASE-` | a heading line that begins with the fragment | the `Requirements` field of a work package |
-| Acceptance criterion | `AC-ASE-` | a heading line that begins with the fragment | the `Verifies` field of a test |
-| Invariant | `INV-ASE-` | a heading line that begins with the fragment | the `Verifies` field of a test |
-| Test | `TEST-ASE-` | a heading line that begins with the fragment | the `Completion gate` field of a work package |
+| Requirement | `REQ-PXL-` | a heading line that begins with the fragment | the `Requirements` field of a work package |
+| Acceptance criterion | `AC-PXL-` | a heading line that begins with the fragment | the `Verifies` field of a test |
+| Invariant | `INV-PXL-` | a heading line that begins with the fragment | the `Verifies` field of a test |
+| Test | `TEST-PXL-` | a heading line that begins with the fragment | the `Completion gate` field of a work package |
 | Command | `cmd:` | a heading line that begins with the fragment | the `Satisfies` field of a query |
 | Query | `qry:` | a heading line that begins with the fragment | the `Surfaces` field of a command |
 | Error code | `err:` | a heading line that begins with the fragment | the `Errors` field of a command |
@@ -56,7 +56,7 @@ sentence) is not a seeded defect and is never reported.
 
 | Fixture | Seeded defect | Run | Expected |
 |---|---|---|---|
-| `pattern-two-areas` | The type name `Pattern` has a heading definition in a file of `rendering/art-direction/` and another in a file of `editor/pixel-editor/` | `--area ART`, then `--area ASE` | Both runs fail; each report names both files |
+| `pattern-two-areas` | The type name `Pattern` has a heading definition in a file of `rendering/art-direction/` and another in a file of `editor/pixel/` | `--area ART`, then `--area PXL` | Both runs fail; each report names both files |
 | `requirement-in-foreign-area` | A requirement identifier of area RAS is defined in a file under `geometry/` | `--area GEO` and `--area RAS` | Both runs report the heading and name both areas |
 | `heading-twice-same-area` | One acceptance criterion heading appears twice in two files of `physics/` | `--area PHY` | The second heading is reported and names the first file |
 | `term-row-and-heading` | A term is defined by a table row in `animation/` and by a heading in `animation/` | `--area ANI` | The second definition is reported |

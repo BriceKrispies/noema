@@ -4,7 +4,7 @@ Area `UI`. Index: [index.md](index.md). Identifier range REQ-UI-710..719. Mockup
 
 ## 1. Purpose
 
-Author animation for an asset and for sprite frames: clips and channels, keys and curves, animation layers and state machines, playback and scrubbing, baking, and frame plans. The workspace is the surface for ANI (`contracts.md` §9.1). Sprite frame animation (an ASE tag becoming a clip, ADR-0650 and ADR-0658) is edited here through the same timeline, so one workspace serves both.
+Author animation for an asset and for sprite frames: clips and channels, keys and curves, animation layers and state machines, playback and scrubbing, baking, and frame plans. The workspace is the surface for ANI (`contracts.md` §9.1). Sprite frame animation (an PXL tag becoming a clip, ADR-0650 and ADR-0658) is edited here through the same timeline, so one workspace serves both.
 
 ## 2. Default panel arrangement
 

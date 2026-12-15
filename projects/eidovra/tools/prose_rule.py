@@ -9,7 +9,7 @@ The pilot manifest is `docs/prose-pilot-claims.jsonl`: every free-standing behav
 navigation and definition sentence of the core-workflow files, split into single claims.  Each source paragraph must end in
 a tag, on its own line when the paragraph is a table or a list:
 
-    [checks: AC-ASE-1420.1, PC-C1-4, ui-scenario#view-check]      every id exists: an AC or INV heading, a prose-check entry
+    [checks: AC-PXL-1420.1, PC-C1-4, ui-scenario#view-check]      every id exists: an AC or INV heading, a prose-check entry
                                                                  of tools/prose_checks/*.json, or `scenario#check` of a
                                                                  file under tools/eidovra-e2e/scenarios
     [unchecked: reason]                                         no check can be given; listed in docs/prose-pilot-unchecked.md

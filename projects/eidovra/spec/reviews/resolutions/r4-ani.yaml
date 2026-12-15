@@ -15,7 +15,7 @@
   reviewed_by: confirm-r4-ani
 - id: DEF-ANI-R3-343
   status: resolved
-  resolution_evidence: "animation/_interfaces.md ASE row: type:TagDirection cited with owner ASE at editor/pixel-editor/structure/types.md section 9, its four variants named as the Tags chunk codes; ANI defines no direction type. animation/drivers.md section 5.1: 'Let E be the entry of the tag's direction (Tag::direction, of type:TagDirection, owner ASE, editor/pixel-editor/structure/types.md section 9; the four rows of the table below are its four variants)'. tools/specval.py --check --area ANI reports 0 errors, so type:TagDirection resolves."
+  resolution_evidence: "animation/_interfaces.md PXL row: type:TagDirection cited with owner PXL at editor/pixel/structure/types.md section 9, its four variants named as the Tags chunk codes; ANI defines no direction type. animation/drivers.md section 5.1: 'Let E be the entry of the tag's direction (Tag::direction, of type:TagDirection, owner PXL, editor/pixel/structure/types.md section 9; the four rows of the table below are its four variants)'. tools/specval.py --check --area ANI reports 0 errors, so type:TagDirection resolves."
   resolved_by: conv-r4-ani
   reviewed_by: confirm-r4-ani
 - id: DEF-PERF-R4-555

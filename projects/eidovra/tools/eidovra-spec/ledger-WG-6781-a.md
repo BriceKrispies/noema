@@ -51,7 +51,7 @@
 7. **Registry in `changes`.** revisions-branches.md section 3 step 2 compares the registry fields, but `EntityKey` has no
    registry variant. Decide whether `changes` gets a `Registry` key, or the registry change is carried by the `ProjectScope` key.
 8. **Document view default.** `DocumentView` (state-model.md section 2) has no default constructor in the spec; its fields
-   belong to ASE and other owners (`OnionSettings`, `SpritePlayback`, `PreviewState`, `TileEditMode`, `TilesetEditMode`).
+   belong to PXL and other owners (`OnionSettings`, `SpritePlayback`, `PreviewState`, `TileEditMode`, `TilesetEditMode`).
    Used: `document_view.initial()` as a gap.
 9. **sprite.md replica typing.** sprite.md's `sprite.created_state`, `sprite.created_ids` and `sprite.ids_exhausted` take `u64`
    for `Replica`, while the context variable is `ReplicaId`. Now that the allocation helpers take `ReplicaId`,

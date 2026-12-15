@@ -1,22 +1,22 @@
 # Tags: animation ranges, direction, repeat, colour and user data
 
-Owner: ASE (part C). Defines `cmd:tag.*` and `qry:tag.*`, the meaning of a tag's direction and repeat count,
+Owner: PXL (part C). Defines `cmd:tag.*` and `qry:tag.*`, the meaning of a tag's direction and repeat count,
 and the rules that keep tags consistent with frame commands. The type `Tag`, `TagName` and `TagDirection` are in
 `types.md` §9.
 
 Sources: the pixel editor Tags documentation (`https://www.pixel-editor.org/docs/tags/`): a tag marks an animation inside
 a sprite; created from a selected frame range (New Tag, F2); direction Forward, Reverse and Ping-pong. The pixel editor
 file format specification gives the direction codes 0 Forward, 1 Reverse, 2 Ping-pong, 3 Ping-pong Reverse and the repeat
-WORD with 0 meaning unspecified (`https://github.com/pixel-editor/pixel-editor/blob/main/docs/ase-file-specs.md`). The documentation
+WORD with 0 meaning unspecified (`https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`). The documentation
 page does not describe ping-pong reverse, repeat, colour or user data; their rules below are decisions (ADR-0463).
 
 **Limits table.**
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.tag_count_max` | `1024` | tags | `REQ-ASE-490` |
-| `limit.tag_name_max` | `64` | bytes | `REQ-ASE-491` |
-| `limit.user_text_max` | `4096` | bytes | `REQ-ASE-403` |
+| `limit.tag_count_max` | `1024` | tags | `REQ-PXL-490` |
+| `limit.tag_name_max` | `64` | bytes | `REQ-PXL-491` |
+| `limit.user_text_max` | `4096` | bytes | `REQ-PXL-403` |
 
 ## 1. Tag identity
 
@@ -59,7 +59,7 @@ Playback is defined in `timeline/playback.md`. The repeat count does not change 
 
 ### type:TagCommand — Payload enum of the `tag` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `cmd:tag.*` command of the specification, named by the camel-cased suffix of the command and in the order of the specification; the fields of a variant are the `Payload` of the command (`traceability/mechanical-forms.md` section 3.2).
 
@@ -73,8 +73,8 @@ pub enum TagCommand {
 
 ### cmd:tag.create — Create a tag
 
-- **Satisfies:** REQ-ASE-490, REQ-ASE-491
-- **Gating:** REQ-ASE-490, REQ-ASE-491, REQ-ASE-494, REQ-ASE-497
+- **Satisfies:** REQ-PXL-490, REQ-PXL-491
+- **Gating:** REQ-PXL-490, REQ-PXL-491, REQ-PXL-494, REQ-PXL-497
 - **Effects:** none
 - **Limits:** limit.tag_count_max, limit.tag_name_max, limit.user_text_max
 - **Generator:** gen.TagCreate
@@ -90,15 +90,15 @@ pub enum TagCommand {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-490` |
-| 3 | `tag.name_in_use(State, Document, Sprite, Name)` | `err:tag.name_taken` | `REQ-ASE-491`, `AC-ASE-491.1` |
-| 4 | `str.byte_len(Name) < 1 or str.byte_len(Name) > limit.tag_name_max` | `err:tag.invalid_name` | `REQ-ASE-491` |
-| 5 | `frame.range_last_outside(State, Document, Sprite, Frames) or frame.range_reversed(Frames)` | `err:frame.invalid_range` | `REQ-ASE-490` |
-| 6 | `tag.user_text_bytes(UserData) > limit.user_text_max` | `err:tag.invalid_property` | `REQ-ASE-403` |
-| 7 | `tag.count(State, Document, Sprite) >= limit.tag_count_max` | `err:tag.limit_exceeded` | `REQ-ASE-490` |
-| 8 | `id.exhausted(State, Replica, 1)` | `err:validate.id_exhausted` | `REQ-ASE-401` |
-| 9 | `true` | `ok(tag.created_state(State, Replica, Document, Sprite, Name, Frames, Direction, Repeat, Colour, UserData), tag.created_receipt(State, Replica), [])` | `REQ-ASE-490`, `REQ-ASE-491` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-490` |
+| 3 | `tag.name_in_use(State, Document, Sprite, Name)` | `err:tag.name_taken` | `REQ-PXL-491`, `AC-PXL-491.1` |
+| 4 | `str.byte_len(Name) < 1 or str.byte_len(Name) > limit.tag_name_max` | `err:tag.invalid_name` | `REQ-PXL-491` |
+| 5 | `frame.range_last_outside(State, Document, Sprite, Frames) or frame.range_reversed(Frames)` | `err:frame.invalid_range` | `REQ-PXL-490` |
+| 6 | `tag.user_text_bytes(UserData) > limit.user_text_max` | `err:tag.invalid_property` | `REQ-PXL-403` |
+| 7 | `tag.count(State, Document, Sprite) >= limit.tag_count_max` | `err:tag.limit_exceeded` | `REQ-PXL-490` |
+| 8 | `id.exhausted(State, Replica, 1)` | `err:validate.id_exhausted` | `REQ-PXL-401` |
+| 9 | `true` | `ok(tag.created_state(State, Replica, Document, Sprite, Name, Frames, Direction, Repeat, Colour, UserData), tag.created_receipt(State, Replica), [])` | `REQ-PXL-490`, `REQ-PXL-491` |
 
 Row 8 is the id check of `sprite.md` section 1: `id.exhausted(State, Replica, N)` holds when the counter of `Replica` plus `N` minus one reaches `limit.id_counter_max`. The new tag takes one id.
 
@@ -119,8 +119,8 @@ gen.TagCreate(Seed, Case, Document, Sprite, FrameCount) :=
 
 ### cmd:tag.delete — Delete a tag
 
-- **Satisfies:** REQ-ASE-492
-- **Gating:** REQ-ASE-492, REQ-ASE-497
+- **Satisfies:** REQ-PXL-492
+- **Gating:** REQ-PXL-492, REQ-PXL-497
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `TagDelete { document: Id<Document>, sprite: Id<Sprite>, tag: Id<Tag> }`.
@@ -135,17 +135,17 @@ gen.TagCreate(Seed, Case, Document, Sprite, FrameCount) :=
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-492` |
-| 3 | `\+ tag.exists(State, Document, Sprite, Tag)` | `err:tag.not_found` | `REQ-ASE-492` |
-| 4 | `true` | `ok(tag.removed_state(State, Document, Sprite, Tag), TagReceipt(None()), [])` | `REQ-ASE-492`, `AC-ASE-492.1` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-492` |
+| 3 | `\+ tag.exists(State, Document, Sprite, Tag)` | `err:tag.not_found` | `REQ-PXL-492` |
+| 4 | `true` | `ok(tag.removed_state(State, Document, Sprite, Tag), TagReceipt(None()), [])` | `REQ-PXL-492`, `AC-PXL-492.1` |
 
 Deleting a tag changes no frame, layer or cel (Semantics), so the state change is the tag set only.
 
 ### cmd:tag.set_properties — Set tag properties
 
-- **Satisfies:** REQ-ASE-493, REQ-ASE-494
-- **Gating:** REQ-ASE-490, REQ-ASE-491, REQ-ASE-493, REQ-ASE-494, REQ-ASE-497
+- **Satisfies:** REQ-PXL-493, REQ-PXL-494
+- **Gating:** REQ-PXL-490, REQ-PXL-491, REQ-PXL-493, REQ-PXL-494, REQ-PXL-497
 - **Effects:** none
 - **Limits:** limit.tag_name_max, limit.user_text_max
 - **Generator:** gen.TagSetProperties
@@ -153,7 +153,7 @@ Deleting a tag changes no frame, layer or cel (Semantics), so the state change i
 - **Result:** `TagReceipt`.
 - **Errors:** err:sprite.not_found, err:tag.not_found, err:tag.name_taken, err:tag.invalid_name, err:frame.invalid_range, err:tag.invalid_property, err:document.not_found
 - **Undo:** Undoable as one entry with the previous values of the patched fields.
-- **Surfaces:** UI: `ui:panel.properties` of a tag (the tag properties dialog, opened by a double-click on the tag header in `ui:panel.timeline`, `timeline/behaviour.md` §4.2), `ui:panel.timeline` tag header and its end handles (`ui:control.timeline.tag_handle`, a drag of an end sends `frames` only, `parity-gaps/timeline-marks.md` §3); MCP `tag_set_properties`; CLI `eidovra tag set`.
+- **Surfaces:** UI: `ui:panel.properties` of a tag (the tag properties dialog, opened by a double-click on the tag header in `ui:panel.timeline`, `timeline/behaviour.md` §4.2), `ui:panel.timeline` tag header and its end handles (`ui:control.timeline.tag_handle`, a drag of an end sends `frames` only, `classic-gaps/timeline-marks.md` §3); MCP `tag_set_properties`; CLI `eidovra tag set`.
 
 **Semantics.** Changing `frames` re-computes `from` and `to` from the index range. A range with `from` after `to` is never stored (the payload
 range is an inclusive `FrameRange` (REN); the boundary rejects a range whose `last` is outside the sprite with `err:frame.invalid_range`).
@@ -162,16 +162,16 @@ range is an inclusive `FrameRange` (REN); the boundary rejects a range whose `la
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-491` |
-| 3 | `\+ tag.exists(State, Document, Sprite, Tag)` | `err:tag.not_found` | `REQ-ASE-491` |
-| 4 | `tag.patch_name_in_use(State, Document, Sprite, Tag, Patch)` | `err:tag.name_taken` | `REQ-ASE-491`, `AC-ASE-491.1` |
-| 5 | `tag.patch_name_invalid(Patch, limit.tag_name_max)` | `err:tag.invalid_name` | `REQ-ASE-491` |
-| 6 | `tag.patch_range_invalid(State, Document, Sprite, Patch)` | `err:frame.invalid_range` | `REQ-ASE-490` |
-| 7 | `tag.patch_user_text_bytes(Patch) > limit.user_text_max` | `err:tag.invalid_property` | `REQ-ASE-403` |
-| 8 | `true` | `ok(tag.patched_state(State, Document, Sprite, Tag, Patch), TagReceipt(Some(Tag)), [])` | `REQ-ASE-493`, `REQ-ASE-494` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-491` |
+| 3 | `\+ tag.exists(State, Document, Sprite, Tag)` | `err:tag.not_found` | `REQ-PXL-491` |
+| 4 | `tag.patch_name_in_use(State, Document, Sprite, Tag, Patch)` | `err:tag.name_taken` | `REQ-PXL-491`, `AC-PXL-491.1` |
+| 5 | `tag.patch_name_invalid(Patch, limit.tag_name_max)` | `err:tag.invalid_name` | `REQ-PXL-491` |
+| 6 | `tag.patch_range_invalid(State, Document, Sprite, Patch)` | `err:frame.invalid_range` | `REQ-PXL-490` |
+| 7 | `tag.patch_user_text_bytes(Patch) > limit.user_text_max` | `err:tag.invalid_property` | `REQ-PXL-403` |
+| 8 | `true` | `ok(tag.patched_state(State, Document, Sprite, Tag, Patch), TagReceipt(Some(Tag)), [])` | `REQ-PXL-493`, `REQ-PXL-494` |
 
-`Patch` is the `TagPatch` of the payload. Row 4 is a name that another tag of the sprite already has; a patch that keeps the tag's own name is not a conflict. Row 6 is the range check of row 5 of `cmd:tag.create` applied to a patched `frames`. Changing `frames` recomputes `from` and `to` from the index range (Semantics). Direction and repeat are stored as given (`REQ-ASE-493`, `REQ-ASE-494`).
+`Patch` is the `TagPatch` of the payload. Row 4 is a name that another tag of the sprite already has; a patch that keeps the tag's own name is not a conflict. Row 6 is the range check of row 5 of `cmd:tag.create` applied to a patched `frames`. Changing `frames` recomputes `from` and `to` from the index range (Semantics). Direction and repeat are stored as given (`REQ-PXL-493`, `REQ-PXL-494`).
 
 ```noema gen.TagSetProperties
 def gen.TagSetProperties :: u64 -> u64 -> id(document) -> id(sprite) -> id(tag) -> tag_set_properties.
@@ -183,7 +183,7 @@ gen.TagSetProperties(Seed, Case, Document, Sprite, Tag) :=
 
 ### type:TagQuery — Payload enum of the `tag` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `qry:tag.*` query of the specification, named by the camel-cased suffix of the query and in the order of the specification; the fields of a variant are the `Parameters` of the query (`traceability/mechanical-forms.md` section 3.2).
 
@@ -196,8 +196,8 @@ pub enum TagQuery {
 
 ### qry:tag.list — List tags
 
-- **Satisfies:** REQ-ASE-495
-- **Gating:** REQ-ASE-495
+- **Satisfies:** REQ-PXL-495
+- **Gating:** REQ-PXL-495
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite> }`.
 - **Result:** `Vector<TagInfo>` where `TagInfo { id, name, from_index: u32, to_index: u32, direction, repeat, colour, frame_count: u32, user_data }`, sorted by `from_index`, then `to_index`, then name bytes, then id.
@@ -207,15 +207,15 @@ pub enum TagQuery {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-ASE-495` |
-| 2 | `true` | `ok(tag.sorted_infos(State, Sprite))` | `REQ-ASE-495`, `AC-ASE-495.1` |
+| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-PXL-495` |
+| 2 | `true` | `ok(tag.sorted_infos(State, Sprite))` | `REQ-PXL-495`, `AC-PXL-495.1` |
 
 `tag.sorted_infos` lists the `TagInfo` values sorted by `from_index`, `to_index`, name bytes and id, as the Result line states. The query changes no state.
 
 ### qry:tag.get — Read one tag
 
-- **Satisfies:** REQ-ASE-495
-- **Gating:** REQ-ASE-495
+- **Satisfies:** REQ-PXL-495
+- **Gating:** REQ-PXL-495
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite>, tag: Id<Tag> }`.
 - **Result:** `TagInfo`.
@@ -225,27 +225,27 @@ pub enum TagQuery {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-ASE-495` |
-| 2 | `\+ tag.exists_in_sprite(State, Sprite, Tag)` | `err:tag.not_found` | `REQ-ASE-495` |
-| 3 | `true` | `ok(tag.info(State, Sprite, Tag))` | `REQ-ASE-495` |
+| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-PXL-495` |
+| 2 | `\+ tag.exists_in_sprite(State, Sprite, Tag)` | `err:tag.not_found` | `REQ-PXL-495` |
+| 3 | `true` | `ok(tag.info(State, Sprite, Tag))` | `REQ-PXL-495` |
 
 `tag.info(State, Sprite, Tag)` is the `TagInfo` of the tag. The query changes no state.
 
 ## 5. Requirements
 
-### REQ-ASE-490 — A tag names a contiguous range of frames
+### REQ-PXL-490 — A tag names a contiguous range of frames
 
 - **Statement:** A tag covers the frames from `from` to `to` inclusive in `frame_order`; the frames it covers are contiguous in the order.
 - **Priority:** must
 
-#### AC-ASE-490.1 — Range contiguity and order
+#### AC-PXL-490.1 — Range contiguity and order
 
-- **Criterion:** For 1000 random tags on random sprites, every frame between `from` and `to` in `frame_order` is covered and no other frame is, and `from` precedes or equals `to` (INV-ASE-403).
+- **Criterion:** For 1000 random tags on random sprites, every frame between `from` and `to` in `frame_order` is covered and no other frame is, and `from` precedes or equals `to` (INV-PXL-403).
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(T, ase_random_tag_case,
+statement := all(T, pxl_random_tag_case,
         all(J, u32,
             holds(J < array.len(frame_order(sprite_of(state(T), document(T), sprite(T)))))
             => holds(case(qry:frame.list(sprite(T), state(T)),
@@ -256,47 +256,47 @@ statement := all(T, ase_random_tag_case,
 evidence := sampled(gen.RandomTag, 1000).
 ```
 
-### REQ-ASE-491 — Tag names are unique
+### REQ-PXL-491 — Tag names are unique
 
 - **Statement:** No two tags of one sprite have the same name.
 - **Priority:** must
 
-#### AC-ASE-491.1 — Duplicate names refused
+#### AC-PXL-491.1 — Duplicate names refused
 
 - **Criterion:** Creating or renaming to an existing name returns `err:tag.name_taken` and leaves the state unchanged; checked for 500 random name sets.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(N, ase_tag_name_case,
+statement := all(N, pxl_tag_name_case,
         (holds(tag.name_in_use(state(N), document(N), sprite(N), name(N))) => holds(cmd:tag.create(document(N), sprite(N), name(N), frames(N), direction(N), repeat(N), colour(N), user_data(N), replica(N), state(N)) == Err("tag.name_taken")))
         & (holds(tag.patch_name_in_use(state(N), document(N), sprite(N), tag(N), patch(N))) => holds(cmd:tag.set_properties(document(N), sprite(N), tag(N), patch(N), state(N)) == Err("tag.name_taken")))).
 evidence := sampled(gen.TagNameSet, 500).
 ```
 
-### REQ-ASE-492 — Tag deletion keeps frames and cels
+### REQ-PXL-492 — Tag deletion keeps frames and cels
 
 - **Statement:** Deleting a tag changes no frame, layer or cel.
 - **Priority:** must
 
-#### AC-ASE-492.1 — Delete changes only the tag set
+#### AC-PXL-492.1 — Delete changes only the tag set
 
 - **Criterion:** For 300 random deletions, every frame, layer and cel is equal by `PartialEq` before and after.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(D, ase_tag_deletion_case,
+statement := all(D, pxl_tag_deletion_case,
         holds(frames(sprite_of(tag.removed_state(state(D), document(D), sprite(D), tag(D)), document(D), sprite(D))) == frames(sprite_of(state(D), document(D), sprite(D))) and layers(sprite_of(tag.removed_state(state(D), document(D), sprite(D), tag(D)), document(D), sprite(D))) == layers(sprite_of(state(D), document(D), sprite(D))) and cels(sprite_of(tag.removed_state(state(D), document(D), sprite(D), tag(D)), document(D), sprite(D))) == cels(sprite_of(state(D), document(D), sprite(D))))).
 evidence := sampled(gen.TagDeletion, 300).
 ```
 
-### REQ-ASE-493 — Direction cycles match §2
+### REQ-PXL-493 — Direction cycles match §2
 
 - **Statement:** The playback cycle of each direction is the table of §2 for every n.
 - **Priority:** must
 
-#### AC-ASE-493.1 — Cycle table for every length
+#### AC-PXL-493.1 — Cycle table for every length
 
 - **Criterion:** For n in 1..=1000 and each direction, the cycle computed by the reference function equals the table row, zero tolerance; for n = 2, PingPong and Forward produce the same cycle.
 - **Verification:** exhaustive
@@ -315,24 +315,24 @@ statement := all(D, tag_direction,
 evidence := [exhaustive, concrete].
 ```
 
-### REQ-ASE-494 — Repeat count is stored and bounded
+### REQ-PXL-494 — Repeat count is stored and bounded
 
 - **Statement:** `repeat` is a `u16`; 0 means unbounded in playback and one cycle in export (§3).
 - **Priority:** must
 
-#### AC-ASE-494.1 — Repeat round trip
+#### AC-PXL-494.1 — Repeat round trip
 
 - **Criterion:** Values 0, 1, 65535 are stored and read back unchanged; repeat 65536 cannot be expressed in the payload type and is rejected by the decoder with `err:tag.invalid_property`.
 - **Verification:** unit
 - **Class:** exact
 ```formal
-statement := holds(array.all([0, 1, 65535], R => tag.listed_repeat(ase.tag_fixture(), R) == R)
+statement := holds(array.all([0, 1, 65535], R => tag.listed_repeat(pxl.tag_fixture(), R) == R)
                    and tag.decode_payload("tag.create", tag.json_with_repeat(65536)) == Err("tag.invalid_property")
                    and tag.decode_payload("tag.set_properties", tag.json_with_repeat(65536)) == Err("tag.invalid_property")).
 evidence := concrete.
 ```
 
-#### AC-ASE-494.2 — Export length equals the played sequence
+#### AC-PXL-494.2 — Export length equals the played sequence
 
 - **Criterion:** For 300 random tags, the exported frame sequence of the tag equals the playback sequence of `timeline/playback.md` §3.1 for the tag with `once` false
   (one cycle `C` entries for repeat 0; the sequence `S_r` of `animation/drivers.md` §5.1 for repeat `r >= 1`), entry by entry, zero tolerance.
@@ -340,24 +340,24 @@ evidence := concrete.
 - **Class:** exact
 
 ```formal
-statement := all(T, ase_random_tag_case,
+statement := all(T, pxl_random_tag_case,
         holds(tag.export_sequence(state(T), sprite(T), tag(T)) == playback.sequence(state(T), sprite(T), Tag(tag(T)), false))).
 evidence := sampled(gen.RandomTag, 300).
 ```
 
-### REQ-ASE-495 — Tag listing order
+### REQ-PXL-495 — Tag listing order
 
 - **Statement:** `qry:tag.list` sorts by from index, to index, name bytes and id.
 - **Priority:** must
 
-#### AC-ASE-495.1 — Sorted listing
+#### AC-PXL-495.1 — Sorted listing
 
 - **Criterion:** For 500 random sprites, the listing is sorted by the four keys in order and its length equals the number of tags, zero tolerance.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_sprite_case,
+statement := all(S, pxl_sprite_case,
         all(J, u32,
             holds(J + 1 < array.len(tag.sorted_infos(state(S), sprite(S))))
             => holds(tag.list_key_le(array.at(tag.sorted_infos(state(S), sprite(S)), J), array.at(tag.sorted_infos(state(S), sprite(S)), J + 1))))
@@ -369,7 +369,7 @@ evidence := sampled(gen.Sprite, 500).
 
 ### type:TagReceipt
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct TagReceipt { pub tag: Option<Id<Tag>> }   // None for delete
@@ -377,7 +377,7 @@ pub struct TagReceipt { pub tag: Option<Id<Tag>> }   // None for delete
 
 ### type:TagPatch
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct TagPatch {
@@ -392,28 +392,28 @@ pub struct TagPatch {
 
 ## 7. Tests
 
-### TEST-ASE-490 — Tag ranges
-- **Verifies:** AC-ASE-490.1
+### TEST-PXL-490 — Tag ranges
+- **Verifies:** AC-PXL-490.1
 - **Method:** 1000 random tags over random frame orders, coverage check.
 
-### TEST-ASE-491 — Tag name uniqueness
-- **Verifies:** AC-ASE-491.1
+### TEST-PXL-491 — Tag name uniqueness
+- **Verifies:** AC-PXL-491.1
 - **Method:** 500 random name sets with create and rename.
 
-### TEST-ASE-492 — Tag delete isolation
-- **Verifies:** AC-ASE-492.1
+### TEST-PXL-492 — Tag delete isolation
+- **Verifies:** AC-PXL-492.1
 - **Method:** 300 deletions with equality checks on frames, layers and cels.
 
-### TEST-ASE-493 — Direction cycles
-- **Verifies:** AC-ASE-493.1
+### TEST-PXL-493 — Direction cycles
+- **Verifies:** AC-PXL-493.1
 - **Method:** Exhaustive over n in 1..=1000 against the reference cycle function written from the §2 table.
 
-### TEST-ASE-494 — Repeat bounds
-- **Verifies:** AC-ASE-494.1, AC-ASE-494.2
+### TEST-PXL-494 — Repeat bounds
+- **Verifies:** AC-PXL-494.1, AC-PXL-494.2
 - **Method:** Unit tests at 0, 1, 65535 and the decoder test for 65536; 300 random tags compared with the export and playback sequences.
 
-### TEST-ASE-495 — Tag listing order
-- **Verifies:** AC-ASE-495.1
+### TEST-PXL-495 — Tag listing order
+- **Verifies:** AC-PXL-495.1
 - **Method:** 500 random sprites with a sorted-order check.
 
 ## 8. Tag and frame command interaction

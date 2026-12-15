@@ -2,7 +2,7 @@
 """Runner of the end-to-end scenarios (spec/verification/e2e.md): run each scenario of tools/eidovra-e2e/scenarios on a
 built application, store the evidence, decide the verdict by the scenario's own checks, report per capability.
 
-    python -I tools/eidovra-e2e/e2e.py run   --app EXE --out DIR [--only ID,...] [--area ase|prd|ui] [--windowed]
+    python -I tools/eidovra-e2e/e2e.py run   --app EXE --out DIR [--only ID,...] [--area pxl|prd|ui] [--windowed]
                                              [--mem-gb 6] [--wall 300] [--no-wait-check]
     python -I tools/eidovra-e2e/e2e.py report --out DIR/RUNID
     python -I tools/eidovra-e2e/e2e.py list

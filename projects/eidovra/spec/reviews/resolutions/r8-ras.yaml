@@ -11,7 +11,7 @@
   reviewed_by: confirm-r8-ras
 - id: DEF-RAS-R7-780
   status: resolved
-  resolution_evidence: "raster/_interfaces.md (ASE transform command row: rotate_rotsprite inline in cmd:transform.apply, no job step, no JobKind; new ASE stroke model row: LINE_MAX_PIXELS and PATH_MAX_ENTRIES checked before line_pixels and pixel_perfect; ARCH JobKind row); raster/scaling-rotation.md section 8.3 and section 9; raster/index.md (f64 note and Cost model and job boundary)"
+  resolution_evidence: "raster/_interfaces.md (PXL transform command row: rotate_rotsprite inline in cmd:transform.apply, no job step, no JobKind; new PXL stroke model row: LINE_MAX_PIXELS and PATH_MAX_ENTRIES checked before line_pixels and pixel_perfect; ARCH JobKind row); raster/scaling-rotation.md section 8.3 and section 9; raster/index.md (f64 note and Cost model and job boundary)"
   resolved_by: conv-r8-ras
   reviewed_by: confirm-r8-ras
 - id: DEF-ART-R8-405

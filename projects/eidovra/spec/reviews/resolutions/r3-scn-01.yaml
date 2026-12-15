@@ -54,11 +54,11 @@
   resolved_by: fix-r3-scn-01
   reviewed_by: verify-r3-scn-01
 - id: DEF-SCN-R3-873
-  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-2.md, rendering/camera.md, editor/pixel-editor/_interfaces.md]
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-2.md, rendering/camera.md, editor/pixel/_interfaces.md]
   description: "No step creates the sprite that a RenderBinding must reference (RenderBinding.sprite in camera.md section 5); err:render.sprite_not_found is in the owner's error list but the scenario never reaches it. Step 27 asks for 8 frames at 125000 µs spacing. FrameRange is an inclusive range of sprite frame indices (type:FrameRange). Each frame's time is the frame's start time in the sprite timeline, and the animation enters through RenderSource::Asset { clip, time }. No field expresses a time spacing, the sprite frames with durations for 125 ms steps are never created, and the scenario does not say how the playhead set by anim.seek reaches the render."
   severity: high
   subsystem: REN
-  required_resolution: "Add steps before step 11 that create the sprite and its frames (using the ASE sprite and frame commands with their identifiers and durations). State the walk binding as a frame range over those frames, each frame carrying its RenderSource::Asset clip and time value, or name the owner rule that maps frame start time to clip time. Remove the statement that anim.seek feeds the render unless REN defines that link."
+  required_resolution: "Add steps before step 11 that create the sprite and its frames (using the PXL sprite and frame commands with their identifiers and durations). State the walk binding as a frame range over those frames, each frame carrying its RenderSource::Asset clip and time value, or name the owner rule that maps frame start time to clip time. Remove the statement that anim.seek feeds the render unless REN defines that link."
   raised_by: review-r3-scn-01
   status: resolved
   resolution_evidence: "SCN-01-creature-synthesis.md steps 7a (cmd:sprite.create), 7b (cmd:frame.create count 7 duration 125 ms) and 7c (cmd:frame.set_duration on frame 0) create the 8-frame sprite creature-sprite; step 27 walk binding uses FrameRange 0 to 7 with each frame at its start time per rendering/camera.md section 5 and animation/time.md section 1 item 4; the anim.seek to render link is removed (REN defines none)"

@@ -14,7 +14,7 @@ Each contract issue names the other area that must act; PER does not edit those 
 | SEC | capabilities `host.clock` (`HostClock`, Host only), `branch.promote` (`BranchPromote`, `branch.fast_forward`), `history.rewrite` (`HistoryRewrite`, the verbs `revert`, `delete`, `discard` and others), `write.branch` (`Write(branch)`, merge) | `autosave-recovery.md` §8, `commands-project-document.md` §1, `history-undo.md` §5, `diff-merge.md` §9 |
 | MCP | agent branch ownership (`owner`), `agent.open`, `promote` (composes `branch.fast_forward`), document precondition | `revisions-branches.md` §4, `commands-history-revision-branch.md` §3 |
 | PLAT | `BrowserHandle`, `Download` location adapters, OPFS sync access handles, `move` and handover | `layouts.md` §3, `store-api.md` §6, `import-export.md` §1 |
-| ASE | operation classes, undo limit 100, non-linear mode (`part-d-session.md` §4) | `history-undo.md` |
+| PXL | operation classes, undo limit 100, non-linear mode (`part-d-session.md` §4) | `history-undo.md` |
 | ART | default art direction preset (`project.new`) | `commands-project-document.md` §2 |
 | EXP | compiled exports are not PER's (`import-export.md` §1); derivation id 3 is EXP's | `import-export.md`, `dependencies-cache-gc.md` §4.1 |
 
@@ -45,8 +45,8 @@ Each contract issue names the other area that must act; PER does not edit those 
   being the binding of the envelope's actor for the document (ADR-0867), not the branch checked out at check time. Owner: ARCH.
 - **CI-PER-07** (DATA `project-document.md`): the stored form of `Project` omits its documents (`ProjectScope`,
   `object-model.md` §3). **Closed (round 3):** ADR-0216 item 2 decides it, and `object-model.md` S2 lists the stored fields.
-- **CI-PER-08** (ASE `part-d-session.md` §4.1): ASE classes "Import (new document)" as `NoEntry`; PER records creation as a
-  `Baseline` revision that is not undoable. Owner: ASE to confirm the behaviour is unchanged.
+- **CI-PER-08** (PXL `part-d-session.md` §4.1): PXL classes "Import (new document)" as `NoEntry`; PER records creation as a
+  `Baseline` revision that is not undoable. Owner: PXL to confirm the behaviour is unchanged.
 - **CI-PER-09** (PLAT): `BrowserHandle` and `Download` locations and their adapter behaviour (`layouts.md` §3,
   `import-export.md` §1). Owner: PLAT. A handle that is lost mid-operation is reported as `err:store.write_failed` with
   `reason` `handle_lost`; PLAT to confirm this reason.

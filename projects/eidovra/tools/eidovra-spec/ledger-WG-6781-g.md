@@ -19,16 +19,16 @@ prose that states them, `art_direction.initial`, the `DocumentView` field defaul
 | 12 | Palette of the preset | 50 entries in index order, `PaletteEntry(Rgba8(R, G, B, 255), None())`, hex literals as written in the table | `preset.md` palette table; `raster/palette.md` `Palette`, `PaletteEntry` |
 | 13 | Ramp steps | ramp `r` has the steps `PaletteIndex(5r)` to `PaletteIndex(5r + 4)`, darkest first | `preset.md` palette section ("Ramp `r` ... occupies indices `5r` to `5r + 4`") |
 | 14 | `ramps` and `family_ramps` maps | built by insertion; the map value is canonical whatever the insertion order; `family_ramps` has one entry per family from the family defaults list | `preset.md` family defaults; `model.md` `ArtDirection` comment (one entry per family) |
-| 15 | `OnionSettings` default | `OnionSettings(false, 1, 0, 128, Normal(), Some(red), Some(blue), WholeSprite())` | `editor/pixel-editor/timeline/onion-skin.md` §1.1 "Defaults" line |
-| 16 | `SpritePlayback` default | `SpritePlayback(S, Whole(), false, Paused(), Timestamp(0), 0)` with `S` as the argument, the rest as the owner's default line | `editor/pixel-editor/timeline/playback.md` §2 default line |
-| 17 | `TileEditMode` default | `DrawPixels()`, the first variant; no default is stated in the text | `editor/pixel-editor/tilemaps/tilesets.md` §4.1 and `tilemap-edit.md` §2 state none; reading taken, owner to confirm (Question 8) |
+| 15 | `OnionSettings` default | `OnionSettings(false, 1, 0, 128, Normal(), Some(red), Some(blue), WholeSprite())` | `editor/pixel/timeline/onion-skin.md` §1.1 "Defaults" line |
+| 16 | `SpritePlayback` default | `SpritePlayback(S, Whole(), false, Paused(), Timestamp(0), 0)` with `S` as the argument, the rest as the owner's default line | `editor/pixel/timeline/playback.md` §2 default line |
+| 17 | `TileEditMode` default | `DrawPixels()`, the first variant; no default is stated in the text | `editor/pixel/tilemaps/tilesets.md` §4.1 and `tilemap-edit.md` §2 state none; reading taken, owner to confirm (Question 8) |
 | 18 | `TilesetEditMode` default | `Auto()` | `tilesets.md` §4.2 "Auto (default)" |
 | 19 | `PreviewState` default | `PreviewState(false)`; the preview never shows onion skin | `playback.md` §4 (`show_onion` false in the type and in §10.2) |
 | 20 | `BranchDef` encoding | six fields in declaration order: name (its text), project, document option, owner option, base option, created_at | `persistence/revisions-branches.md` §4 `BranchDef` struct |
 | 21 | Revision encoding | the sixteen fields in declaration order; `label` and `message` are the `String` row; `undoable` is the `bool` row | `persistence/revisions-branches.md` §2 `Revision` struct; `serialization.md` §2 |
 | 22 | `EntityKey` encoding | `ProjectScope` is variant 0, `Document(D)` is variant 1 then the id | `revisions-branches.md` §2 `EntityKey`; `serialization.md` §3 (variant index) |
 | 23 | `RevisionKind` encoding | variant index in declaration order: Edit 0, Transaction 1, Baseline 2, Registry 3, Merge 4, Revert 5 | `revisions-branches.md` §2 `RevisionKind` |
-| 24 | Sprite replica typing (item 5) | nothing to change: `sprite.ids_exhausted`, `sprite.created_ids` and `sprite.created_state` already take `replica_id` in `editor/pixel-editor/structure/sprite.md` (lines 95, 99, 183) and use `replica_id.value` through `alloc` | `data-model/identity.md` block `alloc`; `sprite.md` |
+| 24 | Sprite replica typing (item 5) | nothing to change: `sprite.ids_exhausted`, `sprite.created_ids` and `sprite.created_state` already take `replica_id` in `editor/pixel/structure/sprite.md` (lines 95, 99, 183) and use `replica_id.value` through `alloc` | `data-model/identity.md` block `alloc`; `sprite.md` |
 | 25 | Scratch location and Create request | not defined here (Questions 5 and 6) | `persistence/layouts.md` §3.4; `persistence/store-api.md` §2 |
 | 26 | `history_append` | not defined, as instructed | task brief (waits on an owner decision) |
 | 27 | Text in `CommandRecord` | `command.bytes` is not defined here (Question 1); `CommandRecord` is a `Vec<u8>` and its encoder is `command_record.bytes` | `revisions-branches.md` §2.2 |
@@ -48,7 +48,7 @@ prose that states them, `art_direction.initial`, the `DocumentView` field defaul
    (owner PER with DATA), so the type is a newtype with no phantom field. Hard to reverse only in the sense of a public type shape; left open.
 3. **`project_scope.hash` (the `Project` scope encoding).** The `Project` body (`serialization.md` §4.1) holds `libraries` (six maps of
    `LibraryPalette`, `Material`, `Brush`, `Generator`, `ColorRamp`, `Pattern`), `art_direction` (now defined above) and `export_profiles`
-   (`ExportProfile`, `export/compile-pipeline.md`). Those element encodings belong to RAS, ART, ASE, SYN and EXP and are not written in
+   (`ExportProfile`, `export/compile-pipeline.md`). Those element encodings belong to RAS, ART, PXL, SYN and EXP and are not written in
    their prose. Options: one encoder task per owner, then the `Project` encoder (recommended). Left as a hole; it holds both roots.
 4. **`document_object.hash` (the kind-3 `Document` body).** Every `Document` field must be encoded: assets with their nodes and components,
    sprite references, generators, scenes, clips, render bindings, overrides, conflicts, the art direction option, export profiles and metadata.
@@ -70,8 +70,8 @@ prose that states them, `art_direction.initial`, the `DocumentView` field defaul
    document has no sprite and the field has type `Id<Sprite>`, not an option. The other four defaults are written (`onion_settings.default`,
    `preview_state.default`, `tile_edit_mode.default`, `tileset_edit_mode.default`, `sprite_playback.initial(S)`). Options: (a) make the field
    `Option<Id<Sprite>>`, `None` until the first `cmd:frame.play` (the text already says the field is "set by the first `cmd:frame.play`";
-   recommended; owner ASE with ARCH); (b) a placeholder sprite id (rejected: it is invented). Left as a hole.
-8. **`TileEditMode` default.** No text states it; the reading taken is `DrawPixels` (row 17). Owner ASE to confirm.
+   recommended; owner PXL with ARCH); (b) a placeholder sprite id (rejected: it is invented). Left as a hole.
+8. **`TileEditMode` default.** No text states it; the reading taken is `DrawPixels` (row 17). Owner PXL to confirm.
 9. **`project_root.hash(project(State))` takes the wrong argument.** The registry projection of `ProjectRoot` is per project, but
    `ProjectState` holds every project and the id counters globally (`data-model/project-document.md` §1), and `pins` is not a field of
    `ProjectState`. Document hashes need `document_object.hash` (Question 4). Owner PER to state the projection function (which project, and

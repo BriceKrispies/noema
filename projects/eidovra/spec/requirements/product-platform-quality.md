@@ -428,7 +428,7 @@ expect := [every_step_completes == true, override_payloads_after_art_direction_c
 
 - **Statement:** The traditional pixel art scenario creates a sprite entirely through manual pixel editing, using brushes, selections, palettes, layers, frame animation, onion skinning and sprite sheet export, without procedural generation.
 - **Priority:** must
-- **Realised by:** REQ-ASE-002, REQ-ASE-005, REQ-ASE-023, REQ-ASE-200, REQ-ASE-243, REQ-ASE-415, REQ-ASE-422, REQ-ASE-440, REQ-ASE-540, REQ-ASE-544, REQ-ASE-650, REQ-RAS-020, REQ-RAS-021, REQ-RAS-022
+- **Realised by:** REQ-PXL-002, REQ-PXL-005, REQ-PXL-023, REQ-PXL-200, REQ-PXL-243, REQ-PXL-415, REQ-PXL-422, REQ-PXL-440, REQ-PXL-540, REQ-PXL-544, REQ-PXL-650, REQ-RAS-020, REQ-RAS-021, REQ-RAS-022
 
 #### AC-PRD-122.1 — The scenario passes as an end-to-end acceptance test
 

@@ -196,7 +196,7 @@ evidence := static("the criteria of class subjective and the traceability report
 
 #### AC-VER-023.1 — Backtick-quoted identifier fragments are rejected
 
-- **Criterion:** The validator reports an error at the line of each identifier position of an owner document that is written as a backtick-quoted fragment (a backtick inside an identifier token, or an identifier with a missing or empty segment such as `AC-ASE-` or `cmd:`). On the negative fixture set, which holds one seeded fragment for each identifier form of identifiers.md §2 in each of the two positions (heading and field value), the validator reports the seeded line in 100 % of the fixtures; on the committed tree it reports zero such errors.
+- **Criterion:** The validator reports an error at the line of each identifier position of an owner document that is written as a backtick-quoted fragment (a backtick inside an identifier token, or an identifier with a missing or empty segment such as `AC-PXL-` or `cmd:`). On the negative fixture set, which holds one seeded fragment for each identifier form of identifiers.md §2 in each of the two positions (heading and field value), the validator reports the seeded line in 100 % of the fixtures; on the committed tree it reports zero such errors.
 - **Verification:** static-analysis
 - **Class:** exact
 
@@ -218,7 +218,7 @@ evidence := [exhaustive, static("the validator on the committed tree")].
 statement := all(X, area, all(D, identifier_definition,
         holds(ver.is_defined_in_other_area(D, X) or ver.duplicates_heading_in_area(D, X))
         => holds(array.len(ver.reported_files(X, D)) == 2)))
-    & holds(ver.check_exit_status("ART", "pattern-two-areas") \== 0 and ver.check_exit_status("ASE", "pattern-two-areas") \== 0)
+    & holds(ver.check_exit_status("ART", "pattern-two-areas") \== 0 and ver.check_exit_status("PXL", "pattern-two-areas") \== 0)
     & holds(array.len(ver.validator_errors("spec", "AC-VER-023.2")) == 0).
 evidence := [static("the area-scoped checks of the validator"), concrete, static("the whole-spec run of the validator on the committed tree")].
 ```

@@ -12,7 +12,7 @@
   reviewed_by: ""
 - id: DEF-ARCH-R1-400
   status: resolved
-  resolution_evidence: "architecture/state-model.md §2 DocumentView gains sprite_playback: SpritePlayback (ADR-0140); §2.1 rules S13 (DocumentView changes only through the view commands) and S14 (gpu_timings); §2.3 playback paragraph; §5 REQ-ARCH-015 with AC-ARCH-015.1 (each of cmd:onion.set, cmd:frame.play, cmd:frame.stop, cmd:frame.seek, cmd:tilemap.set_edit_mode changes only its field); tests.md TEST-ARCH-133. PreviewState playback copy raised as DEF-ASE-R3-120."
+  resolution_evidence: "architecture/state-model.md §2 DocumentView gains sprite_playback: SpritePlayback (ADR-0140); §2.1 rules S13 (DocumentView changes only through the view commands) and S14 (gpu_timings); §2.3 playback paragraph; §5 REQ-ARCH-015 with AC-ARCH-015.1 (each of cmd:onion.set, cmd:frame.play, cmd:frame.stop, cmd:frame.seek, cmd:tilemap.set_edit_mode changes only its field); tests.md TEST-ARCH-133. PreviewState playback copy raised as DEF-PXL-R3-120."
   resolved_by: conv-r3-arch-runtime
   reviewed_by: confirm-r3-arch-runtime
 - id: DEF-ARCH-R1-401
@@ -48,10 +48,10 @@
   resolution_evidence: "architecture/effects-jobs.md §3.2 ArtConstraintCheck row names the input (ShadeBuffer content hash and CheckContext) and output (ConstraintReport) canonical bytes and their return as EffectOutput::Job(JobResult) to ART's owner handler; decisions/ADR-0142.md. architecture/_interfaces.md Consumes ART row."
   resolved_by: conv-r3-arch-runtime
   reviewed_by: confirm-r3-arch-runtime
-- id: DEF-ASE-R2-400
+- id: DEF-PXL-R2-400
   status: open
   confirm_note: "commands.md section 4.2 names sim.* under both Physics(PhysicsReceipt) (line 362, physics.*, sim.*) and Sim(SimReceipt) (line 366). One namespace must have one receipt variant. Remove sim.* from the Physics row."
-  resolution_evidence: "architecture/commands.md §4.2 CommandReceipt gains Mask(MaskInfo), Clipboard(ClipboardReceipt), Transform(ScopeReceipt) and Image(ImageReceipt); also Sim(SimReceipt), Generator(GeneratorReceipt) and Variation(VariationReceipt). decisions/ADR-0141.md. Use of ScopeReceipt under Image is raised as DEF-ASE-R3-121."
+  resolution_evidence: "architecture/commands.md §4.2 CommandReceipt gains Mask(MaskInfo), Clipboard(ClipboardReceipt), Transform(ScopeReceipt) and Image(ImageReceipt); also Sim(SimReceipt), Generator(GeneratorReceipt) and Variation(VariationReceipt). decisions/ADR-0141.md. Use of ScopeReceipt under Image is raised as DEF-PXL-R3-121."
   resolved_by: conv-r3-arch-runtime
   reviewed_by: ""
 - id: DEF-ARCH-R2-250
@@ -115,7 +115,7 @@
   reviewed_by: ""
 - id: DEF-ARCH-R2-582
   status: open
-  confirm_note: "contracts.md section 9.2 still lacks AnimationBinding and AnimPlayback (DEF-ARCH-R3-122, open). The evidence cites ADR-0135, which is not the animation decision. ADR-0124 still says PlaybackState is owned by ASE and lives in SessionState.animation, which contradicts state-model.md section 2 and rulings-r1 R8 (ANI keeps PlaybackState). Correct ADR-0124 or record a decision, and cite it."
+  confirm_note: "contracts.md section 9.2 still lacks AnimationBinding and AnimPlayback (DEF-ARCH-R3-122, open). The evidence cites ADR-0135, which is not the animation decision. ADR-0124 still says PlaybackState is owned by PXL and lives in SessionState.animation, which contradicts state-model.md section 2 and rulings-r1 R8 (ANI keeps PlaybackState). Correct ADR-0124 or record a decision, and cite it."
   resolution_evidence: "architecture/state-model.md §2 names AnimPlayback as ANI's type in SessionState.animation (ADR-0135). The contracts §9.2 ANI row (AnimationBinding and AnimPlayback) is an amendment the principal must make; it is requested as item (b) of CI-ARCH-08 in architecture/_interfaces.md and raised as DEF-ARCH-R3-122."
   resolved_by: conv-r3-arch-runtime
   reviewed_by: ""
@@ -125,9 +125,9 @@
   resolution_evidence: "architecture/state-model.md §3 states that a recording referenced by project data is project data, pinned and never evicted while referenced, and that unreferenced recordings stay derived (ANI drivers.md §2, CI-ANI-07). The contracts §3 amendment is requested as item (a) of CI-ARCH-08 and raised as DEF-ARCH-R3-122."
   resolved_by: conv-r3-arch-runtime
   reviewed_by: ""
-- id: DEF-ASE-R2-430
+- id: DEF-PXL-R2-430
   status: resolved
-  resolution_evidence: "decisions/ADR-0140.md. architecture/state-model.md §2 DocumentView.sprite_playback: SpritePlayback (ASE type, stored per open document, written by cmd:frame.play, cmd:frame.stop and cmd:frame.seek); §2.3 separates it from SessionState.animation (ANI). The PreviewState copy is raised as DEF-ASE-R3-120."
+  resolution_evidence: "decisions/ADR-0140.md. architecture/state-model.md §2 DocumentView.sprite_playback: SpritePlayback (PXL type, stored per open document, written by cmd:frame.play, cmd:frame.stop and cmd:frame.seek); §2.3 separates it from SessionState.animation (ANI). The PreviewState copy is raised as DEF-PXL-R3-120."
   resolved_by: conv-r3-arch-runtime
   reviewed_by: confirm-r3-arch-runtime
 - id: DEF-ARCH-R2-702
@@ -208,22 +208,22 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R3-120
-  documents: [editor/pixel-editor/timeline/playback.md, editor/pixel-editor/structure/_interfaces.md]
+- id: DEF-PXL-R3-120
+  documents: [editor/pixel/timeline/playback.md, editor/pixel/structure/_interfaces.md]
   description: timeline/playback.md §4 puts a SpritePlayback inside PreviewState and says it is the same value the timeline uses. Storing a second copy inside PreviewState lets the two diverge. ADR-0140 stores the one record in DocumentView.sprite_playback.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Remove the playback field from PreviewState (or make it a read of DocumentView.sprite_playback), and state that the preview reads sprite_playback of its document.
   raised_by: conv-r3-arch-runtime
   status: open
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R3-121
-  documents: [editor/pixel-editor/selection/_interfaces.md, editor/pixel-editor/color-image/adjustments.md]
+- id: DEF-PXL-R3-121
+  documents: [editor/pixel/selection/_interfaces.md, editor/pixel/color-image/adjustments.md]
   description: ScopeReceipt is named as the result of commands under CommandReceipt::Image in some files and as CommandReceipt::Transform in others, so the variant of a command is ambiguous. ADR-0141 gives Transform(ScopeReceipt) and Image(ImageReceipt).
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Name one CommandReceipt variant per command (Transform(ScopeReceipt) or Image(ImageReceipt)) in each command's Result field, consistent with ADR-0141.
   raised_by: conv-r3-arch-runtime
   status: open

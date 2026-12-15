@@ -236,13 +236,13 @@ composite is derived state held in `DerivedStore.composites` (`state-model.md` s
   the cels for its (layer, frame). It is the definition of what the composite holds and is used only by the criteria of
   REQ-PERF-067; no definition reachable from `app.view` calls it.
 - **Composition.** `composite.pixel` is the same fold with the cel found through `composite.cel_index(S)`, the
-  `CelIndex.by_crossing` of the sprite (ASE `structure/types.md` section 7.1): one pass over the cels in id order that keeps
+  `CelIndex.by_crossing` of the sprite (PXL `structure/types.md` section 7.1): one pass over the cels in id order that keeps
   the first cel of each (layer, frame), which is the cel the scan finds. The lookup per pixel and layer is then a key
   lookup. The two differ only in the lookup `composite.flat` is given: `None()` scans, `Some(Index)` looks up.
 - **Layer kinds.** The composite folds the cels of Image layers and the children of Group layers. A Tilemap layer and the layers
   of the non-destructive kinds (Adjustment, Clone, Smart, Vector, Text) add nothing to it: their evaluation is the modifier
   stack of `editor/non-destructive/fx-model.md` section 3, outside the canvas composite of this section; a Mask layer is in no
-  flatten (`editor/pixel-editor/structure/types.md`). Each of them leaves the backdrop `Bk` unchanged here.
+  flatten (`editor/pixel/structure/types.md`). Each of them leaves the backdrop `Bk` unchanged here.
 - **Group nesting without recursion (WG-6877).** The layer tree is flattened once per composite by `composite.events(S)` (once per `composite.built`, `composite.recomposed` and `composite.full`, never per pixel: WG-6874 measured the per-pixel walk at most of a step's time), a loop with an explicit stack (`composite.events_go`, a tail call, so a loop in the build) that stops when the stack is empty, after as many steps as the tree has events and at most `2 * limit.layer_count_max` (a tree has at most `limit.layer_count_max` layers, `layers.md`, and each is visited and, for a group, left once): `(1, L)` enters the group `L`, `(0, L)` is a leaf layer, `(2, L)` leaves the group, in depth-first order, bottom first. `composite.flat` folds the events over a stack of backdrops, one per open group: a leaf composites onto the top, an entry pushes a transparent backdrop, a leave pops it and composites it onto the backdrop below with the group's opacity and blend (`ras.group_step`). The result is the value of the former recursion on the tree (`composite.leaf_over`, removed), without a depth bound; a layer id the sprite does not hold changes nothing.
 - **Marks.** A write of a sprite marks the 64 x 64 tiles (`TileCoord`, `raster/pixel-buffer.md`; ADR-1057) of its composite
   that the write can change (`composite.mark`, `composite.mark_all`); a mark outside the sprite is clipped away, and a mark

@@ -53,7 +53,7 @@ the names their owners give.
 | UI | An agent-branch indicator and an export confirmation dialog | Visibility of agent edits and of exports (hosting.md §8) |
 | SCN | `reference-scenarios/SCN-05-autonomous-mcp.md` and its parts 2 and 3, the autonomous MCP workflow scenario, are the single acceptance source (steps 1 to 22 and 6a, failure rows F1 to F9) | worked-session.md maps each step and failure row to the MCP tool, requirements and tests (REQ-MCP-051). Where they differ SCN-05 governs; the differences are DEF-SCN-R8-602 |
 | VER | `eidovra-conformance` JSON-RPC driver for mcp-contract tests; golden-image harness; fuzz target for path containment; property harness | Test methods of tests.md |
-| ASE | Part D (CLI-facing file options and sprite sheet semantics), including the default sheet confirmation | pixel editor-equivalent option meanings used by `export` (automation/cli.md §4) |
+| PXL | Part D (CLI-facing file options and sprite sheet semantics), including the default sheet confirmation | pixel editor-equivalent option meanings used by `export` (automation/cli.md §4) |
 | AUTO | CLI command names and `Surfaces` fields | The CLI surface lines of MCP commands (automation/cli.md) |
 | IMPL | Work package for the MCP crate set | None yet |
 

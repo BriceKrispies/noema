@@ -51,18 +51,18 @@
   documents:
   - verification/fuzzing.md
   - security/untrusted-input.md
-  - editor/pixel-editor/formats/other-formats.md
-  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel/formats/other-formats.md
+  - editor/pixel/formats/png-gif.md
   - decisions/ADR-0355.md
   description: 'fuzzing.md section 2 defines ten targets and AC-VER-013.6 requires the fuzz directory to contain exactly those ten. security/untrusted-input.md section 4 assigns twelve harnesses to eidovra-conformance
-    (VER) with other names and scopes: fuzz_ase_decode, fuzz_png_decode, fuzz_gif_decode, fuzz_store_object, fuzz_pack_read, fuzz_archive_read, fuzz_syn_parse, fuzz_command_json, fuzz_query_json, fuzz_frame_reader,
+    (VER) with other names and scopes: fuzz_pxl_decode, fuzz_png_decode, fuzz_gif_decode, fuzz_store_object, fuzz_pack_read, fuzz_archive_read, fuzz_syn_parse, fuzz_command_json, fuzz_query_json, fuzz_frame_reader,
     fuzz_http_request and fuzz_path_contain. Only a few of these match VER''s targets, and VER has no target for query JSON, the frame reader, the HTTP request parser, path containment, PNG or GIF. fuzzing.md
     section 1 says fuzzing "is the method for every decoder of untrusted bytes or text", but no target covers the other untrusted decoders the specs name: BMP, TGA, JPEG, PCX, ICO and FLI/FLC import (other-formats.md),
     PNG and GIF import (png-gif.md), and the GPL, JASC-PAL, ACT and HEX palette readers (ADR-0355). The fixed count of AC-VER-013.6 and SEC''s list cannot both be satisfied.'
   severity: high
   subsystem: VER
   required_resolution: 'Reconcile the target list with security/untrusted-input.md section 4 so that there is one list, owned by VER, with SEC''s oracles where they are stronger. Add a target with an oracle
-    for every untrusted decoder named in editor/pixel-editor/formats, export and the palette formats of ADR-0355. Replace the fixed count in AC-VER-013.6 with a rule that every decoder registered as untrusted
+    for every untrusted decoder named in editor/pixel/formats, export and the palette formats of ADR-0355. Replace the fixed count in AC-VER-013.6 with a rule that every decoder registered as untrusted
     in SEC U1 to U9 has exactly one target. Confirm r1: security/untrusted-input.md section 4 still lists twelve harnesses with other names and scopes, including fuzz_preferences, fuzz_batch_ndjson, fuzz_file_frame,
     fuzz_palette and fuzz_clipboard_image for decoders registered as U10 to U14, which fuzzing.md section 2 does not cover; AC-VER-013.6 and ADR-1111 still bind the bijection to U1 to U9 only. Make SEC
     section 4 name the same targets as fuzzing.md section 2, and bind the bijection to the full registry range. [R2 confirm: Reopened by confirm-r2-ver: ADR-1111 rules 1 and 2 (decisions/ADR-1111.md) still
@@ -200,7 +200,7 @@
   description: 'property-catalogue.md says it covers the brief''s property families: totality, algebra, equivalence, conservation, locality and round trip. It contains no conservation property, and it has
     no property at all for several subsystems whose correctness the specs make critical: PER three-way merge (ADR-0856: conflicts are reported and never resolved silently), PER schema and layout migration
     chains (ADR-0857), garbage collection (ADR-0858), store-failure degradation and refusal of writes (ADR-0859), capability denial (security/capabilities.md, INV-SEC-001: denied commands change nothing),
-    the solver invariants of physics/invariants.md, palette index mapping and dither determinism (RAS, ART), and the ASE tool operations beyond undo. AC-VER-021.6 is labelled exhaustive but tests random
+    the solver invariants of physics/invariants.md, palette index mapping and dither determinism (RAS, ART), and the PXL tool operations beyond undo. AC-VER-021.6 is labelled exhaustive but tests random
     scenes, which ADR-1102 defines as sampled, so its method is wrong. Brief sections 19 and 23 require each subsystem''s correctness properties to be specified and verifiable.'
   severity: high
   subsystem: VER
@@ -614,7 +614,7 @@
     times with values in vectors/clip-samples.tsv without stating that the stored times are the generated times.'
   raised_by: review-r1-ver
   status: resolved
-  resolution_evidence: test-data.md section 1 lists the 100 path vectors by rule (96 valid lines dir_NN/asset_NN.ase for NN 00 to 95 and four literal invalid lines); AC-VER-012.4 names that rule and requires
+  resolution_evidence: test-data.md section 1 lists the 100 path vectors by rule (96 valid lines dir_NN/asset_NN.pxl for NN 00 to 95 and four literal invalid lines); AC-VER-012.4 names that rule and requires
     the file's BLAKE3 to equal its vectors manifest entry. property-catalogue.md AC-VER-020.4 states the generator (case i drawn from StreamKey test path with draw index i; even i mutates one byte of a
     canonical encoding, odd i is a drawn byte string of length 0 to 256; the seed corpus is added). AC-VER-020.5 states the mutation set and the two checks (accepted strings format back; formatting never
     yields a rejected string). AC-VER-021.5 states the 100 times as draw_u64 of the vectors stream mod (key_b - key_a) for the first key pair of each clip, the file holds exactly those times, and the check
@@ -800,9 +800,9 @@
 - id: DEF-VER-R1-841
   documents:
   - verification/test-data.md
-  - editor/pixel-editor/formats/ase-chunks-requirements.md
-  - editor/pixel-editor/formats/other-formats.md
-  description: Other areas use golden-image for corpora that VER does not define. ase-chunks-requirements.md specifies a golden corpus of 50 files "with hashes recorded from the reference product", and
+  - editor/pixel/formats/pxl-chunks-requirements.md
+  - editor/pixel/formats/other-formats.md
+  description: Other areas use golden-image for corpora that VER does not define. pxl-chunks-requirements.md specifies a golden corpus of 50 files "with hashes recorded from the reference product", and
     other-formats.md a golden corpus of 20 files. test-data.md section 1 defines golden locations only for ART reference scenes, and section 2 refuses third-party data unless a reviewer accepts its licence.
     Hashes recorded from a third-party product are third-party data, and the golden model of VER does not cover non-scene corpora.
   severity: low

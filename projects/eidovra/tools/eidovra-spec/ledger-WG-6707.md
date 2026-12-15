@@ -6,7 +6,7 @@ decision table may use is declared once in `traceability/mechanical-forms.md` se
 
 ## Open questions for the owner
 
-- **OQ-6707-1** (`qry:sheet.export` plan, `editor/pixel-editor/sheets/index.md`): the query reads `base_name: SmolStr` only to refuse
+- **OQ-6707-1** (`qry:sheet.export` plan, `editor/pixel/sheets/index.md`): the query reads `base_name: SmolStr` only to refuse
   a filename conflict; the specification does not say whether the name is a typed `SheetBaseName`. Options: keep `SmolStr`; add a
   validated name type. Recommendation: keep `SmolStr` until a second use appears.
 - **OQ-6707-2** (`cmd:export.profile_*`, `export/compile-pipeline.md`): the export profile commands carry `project` as a payload

@@ -51,33 +51,33 @@ pub enum QueryRequest {
     Bake(BakeQuery),                   // qry:bake.*         EDIT
     Biome(BiomeQuery),                 // qry:biome.*        ENV
     Branch(BranchQuery),               // qry:branch.*       PER
-    Brush(BrushQuery),                 // qry:brush.*        ASE
+    Brush(BrushQuery),                 // qry:brush.*        PXL
     Camera(CameraQuery),               // qry:camera.*       REN
-    Cel(CelQuery),                     // qry:cel.*          ASE
+    Cel(CelQuery),                     // qry:cel.*          PXL
     Clip(ClipQuery),                   // qry:clip.*         ANI
-    Clipboard(ClipboardQuery),         // qry:clipboard.*    ASE
-    Color(ColorQuery),                 // qry:color.*        ASE
+    Clipboard(ClipboardQuery),         // qry:clipboard.*    PXL
+    Color(ColorQuery),                 // qry:color.*        PXL
     Component(ComponentQuery),         // qry:component.*    DATA
     Conflict(ConflictQuery),           // qry:conflict.*     EDIT
     Curve(CurveQuery),                 // qry:curve.*        ANI
     Diag(DiagQuery),                   // qry:diag.*         ARCH (diagnostics.md)
     Document(DocumentQuery),           // qry:document.*     PER
-    Draw(DrawQuery),                   // qry:draw.*         ASE
+    Draw(DrawQuery),                   // qry:draw.*         PXL
     Embed(EmbedQuery),                 // qry:embed.*        PLAT
     Export(ExportQuery),               // qry:export.*       EXP
-    Frame(FrameQuery),                 // qry:frame.*        ASE
+    Frame(FrameQuery),                 // qry:frame.*        PXL
     Generator(GeneratorQuery),         // qry:generator.*    SYN
     Geometry(GeometryQuery),           // qry:geometry.*     GEO
-    Grid(GridQuery),                   // qry:grid.*         ASE
-    Guide(GuideQuery),                 // qry:guide.*        ASE
+    Grid(GridQuery),                   // qry:grid.*         PXL
+    Guide(GuideQuery),                 // qry:guide.*        PXL
     History(HistoryQuery),             // qry:history.*      PER
     Job(JobQuery),                     // qry:job.*          ARCH (this document)
     Key(KeyQuery),                     // qry:key.*          ANI
-    Layer(LayerQuery),                 // qry:layer.*        ASE
-    Mask(MaskQuery),                   // qry:mask.*         ASE
+    Layer(LayerQuery),                 // qry:layer.*        PXL
+    Mask(MaskQuery),                   // qry:mask.*         PXL
     Material(MaterialQuery),           // qry:material.*     ART
     Node(NodeQuery),                   // qry:node.*         DATA
-    Onion(OnionQuery),                 // qry:onion.*        ASE
+    Onion(OnionQuery),                 // qry:onion.*        PXL
     Override(OverrideQuery),           // qry:override.*     EDIT
     Palette(PaletteQuery),             // qry:palette.*      RAS
     Panel(PanelQuery),                 // qry:panel.*        UI
@@ -92,17 +92,17 @@ pub enum QueryRequest {
     Scatter(ScatterQuery),             // qry:scatter.*      ENV
     Scene(SceneQuery),                 // qry:scene.*        ENV
     Selection(SelectionQuery),         // qry:selection.*    UI
-    Sheet(SheetQuery),                 // qry:sheet.*        ASE
+    Sheet(SheetQuery),                 // qry:sheet.*        PXL
     Sim(SimQuery),                     // qry:sim.*          PHY
     Skin(SkinQuery),                   // qry:skin.*         RIG
-    Slice(SliceQuery),                 // qry:slice.*        ASE
-    Sprite(SpriteQuery),               // qry:sprite.*       ASE
-    Tag(TagQuery),                     // qry:tag.*          ASE
+    Slice(SliceQuery),                 // qry:slice.*        PXL
+    Sprite(SpriteQuery),               // qry:sprite.*       PXL
+    Tag(TagQuery),                     // qry:tag.*          PXL
     Terrain(TerrainQuery),             // qry:terrain.*      ENV
-    Tilemap(TilemapQuery),             // qry:tilemap.*      ASE
-    Tileset(TilesetQuery),             // qry:tileset.*      ASE
-    Tool(ToolQuery),                   // qry:tool.*         ASE
-    Transform(TransformQuery),         // qry:transform.*    ASE
+    Tilemap(TilemapQuery),             // qry:tilemap.*      PXL
+    Tileset(TilesetQuery),             // qry:tileset.*      PXL
+    Tool(ToolQuery),                   // qry:tool.*         PXL
+    Transform(TransformQuery),         // qry:transform.*    PXL
     Ui(UiQuery),                       // qry:ui.*           UI
     Validate(ValidateQuery),           // qry:validate.*     DATA
     Variation(VariationQuery),         // qry:variation.*    SYN

@@ -16,13 +16,13 @@ The validator flags the consumed identifiers in §1 as undefined until their own
 | PER | `cmd:history.undo`, `cmd:history.redo` | Edit menu rows |
 | PER | `SessionState.active_document`, session selection | Input of `derive_menu_context` (view-models.md §3.2) |
 | viewport | `cmd:viewport.set_zoom`, `cmd:viewport.fit`, `cmd:viewport.set_overlay`, `ViewportState` | View menu rows (menus-file-edit-view-image-layer-select.md §3); overlay facts `grid_visible`, `rulers_visible`, `guides_visible`, `onion_enabled`. Workspaces that name a zoom command must use the viewport owner's `set_zoom` |
-| ASE | `cmd:tool.select`, `cmd:tool.set_settings`, `qry:tool.list`, `ToolId`, `ToolSettings`, `ToolState.active`, `err:keymap.unsupported_key` | Tool strip, context bar, Tools menu (menus-tools-window-settings-help.md §1: one `ui:tool.<serial name>` row per `ToolId` variant); the keymap code of `cmd:prefs.keymap_bind` |
+| PXL | `cmd:tool.select`, `cmd:tool.set_settings`, `qry:tool.list`, `ToolId`, `ToolSettings`, `ToolState.active`, `err:keymap.unsupported_key` | Tool strip, context bar, Tools menu (menus-tools-window-settings-help.md §1: one `ui:tool.<serial name>` row per `ToolId` variant); the keymap code of `cmd:prefs.keymap_bind` |
 | EXP | `cmd:export.compile`, `cmd:export.write`, `cmd:export.profile_create`, `err:export.destination_exists`, `err:export.write_failed` | File menu export rows and the Compile shortcut (menus-file-edit-view-image-layer-select.md §1 and §7) |
 | SEC | `err:permission.path_refused` (rule F-SEC-08), `cmd:permission.revoke_all`, `cmd:permission.revoke` | Path refusals (commands-queries.md §6 and §5a); agent revocation rows (menus-tools-window-settings-help.md §6, REQ-UI-141) |
 | PLAT | `PointerSample`, `PointerKind`, `PointerPhase`, `CAP-PLAT-PEN`, `CAP-PLAT-PEN-TILT`, `CAP-PLAT-PEN-ERASER` | Stroke input and the Diagnostics pen rows (frontend/index.md rule 7) |
 | DS | `ThemeTokens` fields read by `ShellMetrics` (types.md section 9.1): `metrics.menu_bar_h`, `toolbar_h`, `status_bar_h`, `tab_strip_h`, `panel_title_h`; `panels.splitter_hit_w`, `tooltip_max_w`, `floating_min_w/h`, `floating_default_w/h`, `side_min_w`, `bottom_min_h`, `window_min_w/h` | Shell chrome sizes (design-system/tokens.md section 6.1) |
-| ASE | `cmd:brush.create_custom`, `cmd:brush.delete`, `cmd:color.swap`, `cmd:color.reset`, `cmd:palette.add`, `cmd:palette.sort`, `cmd:palette.library_create` | Tools menu rows |
-| ASE | `cmd:mask.deselect`, `cmd:clipboard.*`, `cmd:frame.*`, `cmd:tag.*`, `cmd:slice.*`, `cmd:tileset.*`, `cmd:tilemap.*`, `cmd:onion.set`, `cmd:guide.*`, `cmd:grid.*`, `cmd:sheet.*` | Sprite, Edit and Select menu rows (menus-sprite-generate-geometry-rig.md) |
+| PXL | `cmd:brush.create_custom`, `cmd:brush.delete`, `cmd:color.swap`, `cmd:color.reset`, `cmd:palette.add`, `cmd:palette.sort`, `cmd:palette.library_create` | Tools menu rows |
+| PXL | `cmd:mask.deselect`, `cmd:clipboard.*`, `cmd:frame.*`, `cmd:tag.*`, `cmd:slice.*`, `cmd:tileset.*`, `cmd:tilemap.*`, `cmd:onion.set`, `cmd:guide.*`, `cmd:grid.*`, `cmd:sheet.*` | Sprite, Edit and Select menu rows (menus-sprite-generate-geometry-rig.md) |
 | ARCH | `cmd:app.quit` (no payload, no `force`) returning `err:app.unsaved_changes` with the dirty documents (window-and-chrome.md §2.2), `cmd:job.cancel`, `qry:job.list`, `JobStatus`, `LogLevel`, `cmd:diag.set_level`, `cmd:diag.clear` | Window close, progress presentation (dialogs-notifications-progress.md §4), Help menu rows |
 | ARCH | `JobRecord.running_since: Option<Timestamp>` (set by the transition that moves a job to `Running`, `None` while `Queued`) and `JobRecord.show_progress`, both carried by the job record of `qry:job.list`. Both are fields of `JobRecord` in state-model.md (`running_since` by ADR-0094, set by rule L2 of effects-jobs.md) and are returned by `qry:job.list` (queries.md); `running_since` is the one source of the 1000 ms rule of dialogs-notifications-progress.md §4.2 | Progress toast rule (AC-UI-082.1) |
 | ARCH | `qry:app.status` with the time of the last applied `Tick` | Notification base time (ADR-0972, `UiState::clock_seen`), the status bar app segment (panel-registry.md §2) |
@@ -33,7 +33,7 @@ The validator flags the consumed identifiers in §1 as undefined until their own
 | SEC | `write.ui` capability | Commands that change preferences or layouts are allowed only with this capability for MCP sessions |
 | MCP | the generated MCP tool and CLI surfaces of every command | `Surfaces` fields of commands-queries.md name them as generated |
 | VER | the `ui-interaction` harness and the golden-image harness | testing.md §3 test methods |
-| ASE, SYN, GEO, RIG, ANI, PHY, ENV, ART, RAS, EXP, EDIT, REN | menu commands they own | the menu rows of the menus-*.md files |
+| PXL, SYN, GEO, RIG, ANI, PHY, ENV, ART, RAS, EXP, EDIT, REN | menu commands they own | the menu rows of the menus-*.md files |
 | panels/, workspaces/ | panel identifier spellings | Workspace and panel documents name panels by the registry rows only. panel-registry.md §1.2 states that the registry is the only written form (rulings-r1 R10.4: no alias rows and no retired-name table); `new_sprite` is the menu row `ui:menu.file.new_sprite`, and the agents' running operations are `ui:panel.mcp_operations`. Default dock trees are those of workspaces-presets.md §2 only; the workspace documents cite them |
 | VER | the `ui-interaction` harness and the golden-image harness | testing.md §3 test methods |
 
@@ -83,7 +83,7 @@ The validator flags the consumed identifiers in §1 as undefined until their own
 
 ## 4. Identifier mapping for names other areas use
 
-Names that ASE part C and other directories used before round 3, and the identifier this area defines for each:
+Names that PXL part C and other directories used before round 3, and the identifier this area defines for each:
 
 | Name used by another area (plain text) | Shell identifier, or status |
 |---|---|
@@ -98,13 +98,13 @@ Names that ASE part C and other directories used before round 3, and the identif
 | File menu new-sprite name used before round 3 | not defined; the file menu row is `ui:menu.file.new_sprite` (menus-file-edit-view-image-layer-select.md section 1) |
 | Export panel package section, removed id form | `ui:control.export_settings.package`, a control of the Export settings panel (panels/export-settings.md); compile-pipeline.md must name it (raised, DEF-EXP-R3-626) |
 | Render menu entries, viewport shortcuts, viewport sub-controls and light panels named by the rendering files | see section 5 |
-| Reopen Closed File, New Sprite from Selection, the zoom levels 16 and 32, the Tiled Mode submenu, the timeline transfer between documents (REQ-ASE-800, -807, -809, -811, -814) | `ui:menu.file.reopen_closed`, `ui:menu.edit.new_sprite_from_selection`, `ui:menu.view.zoom_level_16`, `ui:menu.view.zoom_level_32`, `ui:menu.view.tiled_mode` with `ui:menu.view.tiled_off`, `tiled_both`, `tiled_x` and `tiled_y`, `ui:menu.sprite.transfer_from_document` (menus-file-edit-view-image-layer-select.md §9, menus-sprite-generate-geometry-rig.md §5.1) |
-| Recover Files list (REQ-ASE-803, -804) and the series confirmation modal (REQ-ASE-819) | `ui:panel.recovery` (panel-registry.md §1 and §1.3) and `ui:modal.sequence_confirm` (dialogs-notifications-progress.md §1.5) |
+| Reopen Closed File, New Sprite from Selection, the zoom levels 16 and 32, the Tiled Mode submenu, the timeline transfer between documents (REQ-PXL-800, -807, -809, -811, -814) | `ui:menu.file.reopen_closed`, `ui:menu.edit.new_sprite_from_selection`, `ui:menu.view.zoom_level_16`, `ui:menu.view.zoom_level_32`, `ui:menu.view.tiled_mode` with `ui:menu.view.tiled_off`, `tiled_both`, `tiled_x` and `tiled_y`, `ui:menu.sprite.transfer_from_document` (menus-file-edit-view-image-layer-select.md §9, menus-sprite-generate-geometry-rig.md §5.1) |
+| Recover Files list (REQ-PXL-803, -804) and the series confirmation modal (REQ-PXL-819) | `ui:panel.recovery` (panel-registry.md §1 and §1.3) and `ui:modal.sequence_confirm` (dialogs-notifications-progress.md §1.5) |
 | Terrain editing (`cmd:terrain.update`, `cmd:terrain.set_heights`, `cmd:terrain.delete`, DEF-UI-R5-541) | `ui:panel.terrain` and the terrain controls of panel-registry.md §1.6 (ADR-0071); ENV must list them in `Surfaces` (raised, DEF-ENV-R6-630) |
 | Render menu entry "Render canonical" | `ui:menu.render.render_canonical` (menus-animation-physics-scene.md §3) |
 | Keymap contexts Canvas and Timeline:<kind> (shortcuts/index.md §2.2) | `type:KeymapContext` and the resolution order of focus-and-keyboard.md §4.1 |
 
-ASE's `structure/_interfaces.md` line that says these ids are not defined by UI is stale and is raised to ASE (DEF-ASE-R3-627).
+PXL's `structure/_interfaces.md` line that says these ids are not defined by UI is stale and is raised to PXL (DEF-PXL-R3-627).
 
 ## 5. Hosted sub-elements: decision
 

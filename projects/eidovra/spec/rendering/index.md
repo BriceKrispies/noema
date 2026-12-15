@@ -58,7 +58,7 @@ layout of the viewport (UI); job scheduling and budgets (ARCH, PERF). The former
 ## 5. Dependencies
 
 Depends on contracts sections 2, 4, 5, 7, 9, 10, 11, 12, 13, 14; on GEO (transforms, vectors, texel counts); on RAS (palette, colours, blend); on ART
-(art direction values and the per-pixel rules); on ASE, ANI, RIG, PHY and ENV (sprites, clips, poses, recordings, scenes, bands); on DATA (ids, hashes);
+(art direction values and the per-pixel rules); on PXL, ANI, RIG, PHY and ENV (sprites, clips, poses, recordings, scenes, bands); on DATA (ids, hashes);
 on ARCH (effects, jobs); on UI (`PanelId`, viewport state). See `_interfaces.md`.
 
 ## 6. Data structures

@@ -29,13 +29,13 @@ Headers are in [menus-file-edit-view-image-layer-select.md](menus-file-edit-view
 | `ui:menu.tools.agent_revoke` | Revoke an agent grant… | `cmd:permission.revoke { actor, capability, scope }` (form: actor and exact grant chosen from `qry:permission.actor`) | — | `mcp_connected` | — | Removes one exact grant of the chosen agent's actor; the same control is the per-row Revoke of `ui:panel.agent_permissions` (panels/agent-permissions.md). The next call that needed that grant is refused with `err:permission.denied` (REQ-UI-141). |
 | `ui:menu.tools.agent_access` | Agent access… | `cmd:ui.modal_open { kind: AgentAccess }` | — | `always` | — | Opens agent access: sessions and their grants. |
 
-Tool identifiers named by other documents (DEF-UI-R1-400). Each row below is a tool of the generated tool list of `qry:tool.list` (ASE) and
+Tool identifiers named by other documents (DEF-UI-R1-400). Each row below is a tool of the generated tool list of `qry:tool.list` (PXL) and
 selects with `cmd:tool.select { tool: <name> }`; the shell does not define the tool set.
 
 | ID | Label | Action | Shortcut | Enabled | Checked | Description |
 |---|---|---|---|---|---|---|
-| `ui:tool.slice` | Slice | `cmd:tool.select { tool: slice }` | `Shift+C` | `document_open` | `ui:predicate.tool_active` | Drag then release creates a slice; with a frame selected, the drag replaces that frame's key (ASE slices.md). |
-| `ui:tool.tile_draw` | Draw tiles | `cmd:tool.select { tool: tile_draw }` | — | `sprite_active` | `ui:predicate.tool_active` | Draw Tiles mode of a tilemap layer: pointer and paint bucket write tile references (ASE tilemaps/tilemap-edit.md). |
+| `ui:tool.slice` | Slice | `cmd:tool.select { tool: slice }` | `Shift+C` | `document_open` | `ui:predicate.tool_active` | Drag then release creates a slice; with a frame selected, the drag replaces that frame's key (PXL slices.md). |
+| `ui:tool.tile_draw` | Draw tiles | `cmd:tool.select { tool: tile_draw }` | — | `sprite_active` | `ui:predicate.tool_active` | Draw Tiles mode of a tilemap layer: pointer and paint bucket write tile references (PXL tilemaps/tilemap-edit.md). |
 | `ui:tool.pencil` | Pencil | `cmd:tool.select { tool: pencil }` | `B` | `document_open` | `ui:predicate.tool_active` | Freehand single-pixel drawing with the active brush. |
 | `ui:tool.eraser` | Eraser | `cmd:tool.select { tool: eraser }` | `E` | `document_open` | `ui:predicate.tool_active` | Erases pixels of the active layer. |
 | `ui:tool.spray` | Spray | `cmd:tool.select { tool: spray }` | `Shift+B` | `document_open` | `ui:predicate.tool_active` | Sprays pixels within the brush radius. |
@@ -60,19 +60,19 @@ selects with `cmd:tool.select { tool: <name> }`; the shell does not define the t
 | `ui:tool.magic_wand` | Magic wand | `cmd:tool.select { tool: magic_wand }` | `W` | `document_open` | `ui:predicate.tool_active` | Selects a region of similar colour. |
 | `ui:tool.elliptical_marquee` | Elliptical marquee | `cmd:tool.select { tool: elliptical_marquee }` | `Shift+M` | `document_open` | `ui:predicate.tool_active` | Selects an ellipse of pixels inscribed in the dragged rectangle (ADR-1181). |
 | `ui:tool.polygonal_lasso` | Polygonal lasso | `cmd:tool.select { tool: polygonal_lasso }` | `Shift+Q` | `document_open` | `ui:predicate.tool_active` | Selects the region inside the clicked vertices (ADR-1181). |
-| `ui:tool.text` | Text | `cmd:tool.select { tool: text }` | `T` | `document_open` | `ui:predicate.tool_active` | Types text on the canvas and writes it into the active cel (ASE tools/text-tool.md). |
-| `ui:tool.brush` | Brush | `cmd:tool.select { tool: brush }` | — | `document_open` | `ui:predicate.tool_active` | Paints with the active custom brush of the library (ADR-1552; `editor/pixel-editor/tools/pencil-eraser-spray.md` section 4A). |
+| `ui:tool.text` | Text | `cmd:tool.select { tool: text }` | `T` | `document_open` | `ui:predicate.tool_active` | Types text on the canvas and writes it into the active cel (PXL tools/text-tool.md). |
+| `ui:tool.brush` | Brush | `cmd:tool.select { tool: brush }` | — | `document_open` | `ui:predicate.tool_active` | Paints with the active custom brush of the library (ADR-1552; `editor/pixel/tools/pencil-eraser-spray.md` section 4A). |
 | `ui:tool.select_by_color` | Select by colour | `cmd:tool.select { tool: select_by_color }` | — | `document_open` | `ui:predicate.tool_active` | Selects every pixel of the colour under the pointer, wherever it is (the wand with contiguity off, ADR-1552). |
 
-The 27 rows above and the two earlier rows are the `ToolId` variants of `editor/pixel-editor/tools/stroke-model.md` section 2, one each,
-in serial form (`snake_case`). `ui:tool.<name>` names the variant. The active tool is `ToolState.active` (`editor/pixel-editor/colour.md`
-section 3); `ui:predicate.tool_active` reads it. Keys are the defaults of `editor/pixel-editor/tools/navigation-picking.md` section 6, and
+The 27 rows above and the two earlier rows are the `ToolId` variants of `editor/pixel/tools/stroke-model.md` section 2, one each,
+in serial form (`snake_case`). `ui:tool.<name>` names the variant. The active tool is `ToolState.active` (`editor/pixel/colour.md`
+section 3); `ui:predicate.tool_active` reads it. Keys are the defaults of `editor/pixel/tools/navigation-picking.md` section 6, and
 `—` means that part of that table assigns none.
 
 The Tools menu's `tool` submenu is generated (menus-predicates.md §6): one row per tool of `qry:tool.list`, id `ui:menu.tools.tool.<name>`,
 action `cmd:tool.select { tool: <name> }`, checked by `tool_active`.
 
-Note: the chords `X` and `D` are Eidovra defaults (ADR-0497 §5.3). Tool chords such as `B` for Pencil are owned by ASE (ADR-0497 §5.1
+Note: the chords `X` and `D` are Eidovra defaults (ADR-0497 §5.3). Tool chords such as `B` for Pencil are owned by PXL (ADR-0497 §5.1
 and ADR-0455) and are shown on the tool rows of the generated submenu, not repeated here.
 
 **The items of the menu as definitions (WG-6729).** `menu.tools.items(State)` is the `std.ui.MenuItem` array of the table above, in table order, built by `menu.tools.item(State, I)`: a row is an `Entry` (id, label, native chord, enabled, checked), a separator row a `Separator`, a submenu header a `Sub` over the rows that follow it. The `Entry` id is `1000 * (menu number + 1)` plus the position of the `Entry` among the entries of the menu counted from 1 (the entries of a submenu counted where they appear), the menu number being `menu.number(I)` of `menus-file-edit-view-image-layer-select.md` section 0 (the index of the menu in `menu.title` before the `3D` menu was added, so no existing id changes, and 17 for `3D`); the label is the English label (`view.label`, `view-models.md`: the `Label` of its first byte and the rest of its text); the chord is the native chord of the row (`menus-predicates.md` section 4: the browser alternative in parentheses is not shown); the enabled and checked states are `menu.pred.<name>(State)` of the predicate named by the cells (`menus-predicates.md` section 2), or `true` for `always` and `false` for a row that is not a toggle.

@@ -620,7 +620,7 @@
   - frontend/design-system/_interfaces.md
   description: 'The icon mapping column names commands in namespaces that no owner in contracts.md section 9.1 defines: file.new, file.open, file.save, file.export, edit.undo, edit.redo, edit.cut, edit.copy,
     edit.paste, edit.delete, view.grid, view.guides, view.onion, view.fit, timeline.play, timeline.pause, timeline.stop, help.open and value.reset. The namespaces file, edit, view, timeline, help and value
-    appear in no owner row. _interfaces.md contract issue 5 says the mapping names are "as ASE defines" the commands, which is not true for these namespaces.'
+    appear in no owner row. _interfaces.md contract issue 5 says the mapping names are "as PXL defines" the commands, which is not true for these namespaces.'
   severity: medium
   subsystem: DS
   required_resolution: Map each row to a namespace that contracts.md section 9.1 owns (for example undo to the history namespace under PER, play to the anim namespace under ANI), or request the missing

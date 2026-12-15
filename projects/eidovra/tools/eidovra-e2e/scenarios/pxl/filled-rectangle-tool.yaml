@@ -1,0 +1,27 @@
+id: filled-rectangle-tool
+title: Choose Filled rectangle from the Tool menu, then drag one out
+primary: [cap:pxl.part-a.filled-rectangle]
+driver: intent
+requires_host: [submenu-intent]   # the host intent `menu @path` opens the menu title and the submenu, then clicks the entry (Noema ui-addressing.md 6.3)
+unrun: true
+needs: ["@tools", "@tool-strip/tool[label='Rectangle']", "@palettes/swatch[label='Index 3']", "@tools/tool/filled-rectangle", "@viewport/canvas"]
+screen: 1920x1080
+seed: 108
+start: startup
+intent: |
+  click @tool-strip/tool[label='Rectangle']
+  click @palettes/swatch[label='Index 3']
+  move @tools
+  menu @tools/tool/filled-rectangle
+  stroke @viewport/canvas 6,5 22,17
+checks:
+  - id: filled
+    kind: canvas
+    canvas: 60000
+    proves: [cap:pxl.part-a.filled-rectangle]
+    because: the filled rectangle is every pixel of the box between the press and release pixels in the foreground colour (chosen through Tool > Filled rectangle, the entry of the Tools menu)
+    assert:
+      - exactly: {oracle: rect_filled, from: [6, 5], to: [22, 17], rgba: "333333ff"}
+mutants:
+  - {id: no-gesture, delete: [5], fails: [filled]}
+  - {id: outline-only, delete: [4], fails: [filled]}

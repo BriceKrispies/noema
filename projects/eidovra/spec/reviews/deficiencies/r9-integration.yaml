@@ -101,30 +101,30 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R9-435
+- id: DEF-PXL-R9-435
   documents:
   - decisions/ADR-0489.md
   - decisions/ADR-1152.md
-  description: ADR-0489 items 1 and 2 are amended by ADR-1152, recorded in the new ADR-1158 (not ADR-1156, which DEF-ASE-R8-452 names by mistake). Neither ADR-0489 nor ADR-1152 carries a note pointing to
+  description: ADR-0489 items 1 and 2 are amended by ADR-1152, recorded in the new ADR-1158 (not ADR-1156, which DEF-PXL-R8-452 names by mistake). Neither ADR-0489 nor ADR-1152 carries a note pointing to
     ADR-1158.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Owner of the decision files: add to ADR-0489 a Status note that items 1 and 2 are amended by ADR-1152 (see ADR-1158) and item 3 is unchanged, and add the reciprocal citation of ADR-0489
-    and ADR-1158 in ADR-1152. Replace the ADR-1156 citation of DEF-ASE-R8-452 by ADR-1158.'
-  raised_by: conv-r9-ase-a
+    and ADR-1158 in ADR-1152. Replace the ADR-1156 citation of DEF-PXL-R8-452 by ADR-1158.'
+  raised_by: conv-r9-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R9-436
+- id: DEF-PXL-R9-436
   documents:
   - decisions/README.md
   - decisions/ADR-1158.md
-  description: decisions/README.md has no row for ADR-1158 (ADR-1152 amends ADR-0489 items 1 and 2), a new record of the ASE overflow range 1150 to 1159.
+  description: decisions/README.md has no row for ADR-1158 (ADR-1152 amends ADR-0489 items 1 and 2), a new record of the PXL overflow range 1150 to 1159.
   severity: low
   subsystem: ARCH
   required_resolution: 'Add the row "ADR-1158 | ADR-1152 amends ADR-0489 items 1 and 2: the Tiled Mode setting is a session value set by a tool-namespace command" with its link to decisions/README.md.'
-  raised_by: conv-r9-ase-a
+  raised_by: conv-r9-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
@@ -132,13 +132,13 @@
 - id: DEF-PLAT-R9-465
   documents:
   - platforms/technology-baseline.md
-  description: The miniz_oxide row (line 51) says the pixel editor zlib deflate has no allowed route (DEF-ASE-R7-872), and the note at line 246 says the allow-list does not route eidovra-pixel-editor to miniz_oxide.
-    crate-graph.md section 4 (miniz_oxide row) and enforcement-lints.md section 5 (wrapper list) now name eidovra-pixel-editor, and editor/pixel-editor/formats/ase-chunks.md section 5.6 states the direct route
+  description: The miniz_oxide row (line 51) says the pixel editor zlib deflate has no allowed route (DEF-PXL-R7-872), and the note at line 246 says the allow-list does not route eidovra-pixel to miniz_oxide.
+    crate-graph.md section 4 (miniz_oxide row) and enforcement-lints.md section 5 (wrapper list) now name eidovra-pixel, and editor/pixel/formats/pxl-chunks.md section 5.6 states the direct route
     (ADR-1156).
   severity: medium
   subsystem: PLAT
-  required_resolution: Restate the miniz_oxide row to name eidovra-pixel-editor as a direct dependent for pixel editor zlib cels (deflate and inflate), and delete the claim of a missing route at lines 51 and 246.
-  raised_by: conv-r9-ase-d
+  required_resolution: Restate the miniz_oxide row to name eidovra-pixel as a direct dependent for pixel editor zlib cels (deflate and inflate), and delete the claim of a missing route at lines 51 and 246.
+  raised_by: conv-r9-pxl-d
   status: open
   resolution_evidence: ''
   resolved_by: ''
@@ -196,20 +196,20 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R9-525
+- id: DEF-PXL-R9-525
   documents:
   - decisions/ADR-0495.md
   - decisions/README.md
   - decisions/ADR-0773.md
   description: ADR-0495 Status reads superseded for the whole record, but its own text (Superseded by paragraph), ADR-0093 item 6, ADR-0146 item 14 and ADR-0773 item 2 all state that the supersession is
     for the Packed arrangement only and that the horizontal, vertical, rows, columns and extrude decisions stay in force. The status vocabulary of identifiers.md section 4 for ADR is accepted or superseded,
-    so an implementer reading the Status field would take all of ADR-0495 as withdrawn. The README table has no status column, so the README needs no change. This overlaps the open DEF-ASE-R8-587 and DEF-ASE-R7-982
+    so an implementer reading the Status field would take all of ADR-0495 as withdrawn. The README table has no status column, so the README needs no change. This overlaps the open DEF-PXL-R8-587 and DEF-PXL-R7-982
     but states the Status-field defect they do not name.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Set the Status of decisions/ADR-0495.md to accepted (the record stays in force for the non-packed arrangements), keep its Superseded by paragraph, and add the line ''Superseded for
-    Packed by ADR-0760'' as ADR-0773 item 2 words it; leave decisions/README.md unchanged because it lists only the ADR and Title columns and is generated by tools/specval.py. Point editor/pixel-editor/sheets/index.md
-    section 2.4 at export/atlas-sheet.md section 2 (DEF-ASE-R8-587).
+    Packed by ADR-0760'' as ADR-0773 item 2 words it; leave decisions/README.md unchanged because it lists only the ADR and Title columns and is generated by tools/specval.py. Point editor/pixel/sheets/index.md
+    section 2.4 at export/atlas-sheet.md section 2 (DEF-PXL-R8-587).
   raised_by: conv-r9-exp
   status: open
   resolution_evidence: ''
@@ -318,15 +318,15 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R9-587
+- id: DEF-PXL-R9-587
   documents:
-  - editor/pixel-editor/transform/resampling.md
+  - editor/pixel/transform/resampling.md
   - performance/budgets.md
   - decisions/ADR-1086.md
-  description: editor/pixel-editor/transform/resampling.md section 3.3 says ROTSPRITE_MAX_SIDE is "equal to RotSpriteConfig::MAX_SOURCE_SIDE". ADR-1086 makes the budgets constant the one definition and the
+  description: editor/pixel/transform/resampling.md section 3.3 says ROTSPRITE_MAX_SIDE is "equal to RotSpriteConfig::MAX_SOURCE_SIDE". ADR-1086 makes the budgets constant the one definition and the
     RAS name an alias of it.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Say in resampling.md section 3.3 that the bound is eidovra-base::budgets::ROTSPRITE_MAX_SIDE, which RotSpriteConfig::MAX_SOURCE_SIDE aliases.
   raised_by: conv-r9-perf
   status: open
@@ -403,16 +403,16 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R9-602
+- id: DEF-PXL-R9-602
   documents:
   - security/threat-model.md
   - data-model/annotations.md
-  - editor/pixel-editor/_interfaces.md
+  - editor/pixel/_interfaces.md
   description: REQ-SEC-035 and AC-SEC-035.1 require, for the five categories of free text, at least one field annotated user_authored under the registry key user_authored of its type. The layer-name category
-    has no annotated field, because ASE's layer and tag name fields carry user-typed text and are not annotated (the owner rule of data-model/annotations.md section 1).
+    has no annotated field, because PXL's layer and tag name fields carry user-typed text and are not annotated (the owner rule of data-model/annotations.md section 1).
   severity: medium
-  subsystem: ASE
-  required_resolution: 'ASE annotates each layer name and tag name field of its own types with #[user_authored] in its type definitions (data-model/annotations.md section 1 and section 2), so that the generated
+  subsystem: PXL
+  required_resolution: 'PXL annotates each layer name and tag name field of its own types with #[user_authored] in its type definitions (data-model/annotations.md section 1 and section 2), so that the generated
     registry lists them under the key user_authored, and states the annotation in the owning requirement and in a test that reads the key.'
   raised_by: conv-r9-sec
   status: open
@@ -465,13 +465,13 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R9-631
+- id: DEF-PXL-R9-631
   documents:
-  - editor/pixel-editor/parity-gaps/transfer-profile.md
+  - editor/pixel/classic-gaps/transfer-profile.md
   description: The paragraph "Chord resolution (decision, ADR-1155)" (lines 101-102) gives New project the chord Mod+N and the web Mod+Alt+N. ADR-0024 item 2 and shortcuts/index.md section 5 bind Mod+N
     to cmd:sprite.create (browser Mod+Alt+N) and leave cmd:project.new unbound; on the web Mod+Alt+N is cmd:sprite.create and cmd:clipboard.new_sprite_from_selection is unbound there.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Rewrite the chord resolution so that on the native profiles Mod+Alt+N is cmd:clipboard.new_sprite_from_selection, on the web profile it is not bound to that command (Mod+Alt+N is
     cmd:sprite.create, the browser alternative of Mod+N), and New project has no default chord, citing ADR-0024 item 2.
   raised_by: conv-r9-ui-shell

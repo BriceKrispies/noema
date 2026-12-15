@@ -15,7 +15,7 @@ Owner: UI. Viewport and interaction interfaces are in `viewport/_interfaces.md` 
 | DS | `ThemeTokens` (ADR-0950), accent focus token, surfaces | contrast checks (requirements AC-UI-609.1) |
 | DS | Size tokens and minimum sizes | ui-scaling.md §2 |
 | UI shell | `FocusRegion`, `UiState::focus`, `UiScale`, `Preferences.reduced_motion` (CI-UI-11), `DockTree` | focus, scale, motion preference, and the Escape order (application-shell focus-and-keyboard.md §6) |
-| ASE | Tool names and layer names | canvas description (screen-readers.md §2.1) |
+| PXL | Tool names and layer names | canvas description (screen-readers.md §2.1) |
 
 ## Provides
 
@@ -33,6 +33,6 @@ Owner: UI. Viewport and interaction interfaces are in `viewport/_interfaces.md` 
 1. **Browser screen reader.** ADR-0979 declares browser screen reader support `Degraded` because no verified
    AccessKit web adapter exists in the pinned egui 0.38 / eframe 0.38 versions (ADR-0900). If PLAT pins a
    version with a verified adapter, ADR-0979 is superseded.
-2. **`ui.palette_open` owner.** The shortcut table names `ui.palette_open` (ASE shortcuts
+2. **`ui.palette_open` owner.** The shortcut table names `ui.palette_open` (PXL shortcuts
    §5.3, owner UI). The palette is the reach guarantee of `keyboard-focus.md` §6; the shell must provide it
    in every workspace.

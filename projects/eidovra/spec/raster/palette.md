@@ -111,7 +111,7 @@ The generator draws alpha 0 with the other colour channels random one time in th
 - **Owner:** RAS
 
 An ordered list of 1 to 256 entries. The position of an entry is its `PaletteIndex`. A sprite holds one
-palette (ASE `Sprite` field `palette`); a library holds more (§6.3).
+palette (PXL `Sprite` field `palette`); a library holds more (§6.3).
 
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,7 +171,7 @@ The palette a command or query acts on.
 
 ```rust
 pub enum PaletteTarget {
-    Sprite { document: Id<Document>, sprite: Id<Sprite> }, // Sprite is owned by ASE; its palette field is a Palette
+    Sprite { document: Id<Document>, sprite: Id<Sprite> }, // Sprite is owned by PXL; its palette field is a Palette
     Library(Id<LibraryPalette>),
 }
 ```
@@ -261,7 +261,7 @@ has no separate identity; it is addressed as `PaletteTarget::Sprite`.
 
 ## 6.4 Index maps and remapping
 
-**Effect references (WG-6849, `editor/non-destructive/fx-bake.md` §6).** Every index-changing palette command also rewrites the palette references held by the non-destructive state of the sprite (`ColourRef::Index`, gradient map stops, replacement entries) with the same index map, in the same history entry; `qry:palette.usage` counts those references as uses, and `err:palette.entry_in_use` counts them in its `count` detail. The carrier of the references (`Sprite.fx`) is requested from ASE (`tools/eidovra-spec/requests-WG-6849-edit.md`, rows 1 and 7).
+**Effect references (WG-6849, `editor/non-destructive/fx-bake.md` §6).** Every index-changing palette command also rewrites the palette references held by the non-destructive state of the sprite (`ColourRef::Index`, gradient map stops, replacement entries) with the same index map, in the same history entry; `qry:palette.usage` counts those references as uses, and `err:palette.entry_in_use` counts them in its `count` detail. The carrier of the references (`Sprite.fx`) is requested from PXL (`tools/eidovra-spec/requests-WG-6849-edit.md`, rows 1 and 7).
 
 `PaletteIndexMap` is applied to pixel data by `remap_indices` (`pixel-buffer.md` §7):
 
@@ -354,11 +354,11 @@ For a `Sprite` target, every index-moving command (`add`, `remove`, `move`, `res
 map's transparent-index rule of §6.4. The transition is atomic: the command produces one new sprite palette and one
 new set of cel buffers, or it fails with the state unchanged.
 
-Cel buffers are read through `cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, AseError>` and written through
-`set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, AseError>`, which returns the sprite value
+Cel buffers are read through `cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, PxlError>` and written through
+`set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, PxlError>`, which returns the sprite value
 with its cels replaced. Both are pure: they take a value and return a value, and change nothing in place (contracts.md
-§2, §4). RAS does not define them: ASE must provide both, with these signatures, in `editor/pixel-editor/_interfaces.md`
-(DEF-ASE-R11-750, which supersedes DEF-ASE-R7-750). A sprite-target command runs these steps in its one transition
+§2, §4). RAS does not define them: PXL must provide both, with these signatures, in `editor/pixel/_interfaces.md`
+(DEF-PXL-R11-750, which supersedes DEF-PXL-R7-750). A sprite-target command runs these steps in its one transition
 (ADR-0364), each step taking the value the previous step returned:
 
 1. `buffers = cel_buffers(&sprite)?`. Count the buffers, the cel buffers and the Indexed Pixel payloads of the target
@@ -367,7 +367,7 @@ with its cels replaced. Both are pure: they take a value and return a value, and
 2. Compute the new palette and the map with the `apply_*` function of the command (§7), and set the sprite's palette field.
 3. Remap each buffer with `remap_indices(buf, &map)` (§6.4). A buffer whose mode differs from the sprite's mode returns
    `raster.mode_mismatch`. Any error fails the whole command.
-4. `sprite = set_cel_buffers(sprite_with_new_palette, remapped)?`. ASE returns `sprite.buffer_set_mismatch` when the
+4. `sprite = set_cel_buffers(sprite_with_new_palette, remapped)?`. PXL returns `sprite.buffer_set_mismatch` when the
    buffers do not fit the sprite's cel structure.
 5. Remap the Pixel payloads (RAS-2 below), and store the document that results.
 
@@ -447,7 +447,7 @@ by the boundary (`Effect::PickFile`); the core never reads a file.
 
 ### 8.8 Default palette of a colour mode
 
-`default_palette(mode)` is the palette a sprite holds when `cmd:sprite.create` creates it (ASE `structure/sprite.md` §2).
+`default_palette(mode)` is the palette a sprite holds when `cmd:sprite.create` creates it (PXL `structure/sprite.md` §2).
 It has 16 entries for every mode. Entry `i`, for `0 <= i <= 15`, is `Rgba8 { r: 17 * i, g: 17 * i, b: 17 * i, a: 255 }`
 with no name: the grey ramp 0, 17, 34, ..., 255. The transparent entry of an Indexed mode is the one exception:
 
@@ -493,7 +493,7 @@ resize returns `palette.entry_is_transparent`.
 
 A palette changes only through the commands below. Every command is one transition of `AppState`. An error
 leaves the palette and every cel unchanged. Palette changes are undoable as document changes through PER
-revisions (contracts.md §3, `project` layer); the active palette selection is session state (ASE).
+revisions (contracts.md §3, `project` layer); the active palette selection is session state (PXL).
 
 ## 11. Mathematical semantics
 
@@ -580,7 +580,7 @@ text export. The entry count is checked before any entry is copied or canonicali
 
 Surfaces are listed per command. The palette panel is UI's; it issues these commands and displays the result.
 Dragging an entry issues `palette.move`. Choosing an entry for drawing does not change the palette; it sets the
-session colour (ASE `colour.md`).
+session colour (PXL `colour.md`).
 
 ## 19. Testing requirements
 
@@ -615,7 +615,7 @@ pub enum PaletteCommand {
 }
 ```
 
-The variants `Gradient` and `ApplyLibrary` are defined in `editor/pixel-editor/parity-gaps/colour-ui.md` (REQ-ASE-962, REQ-ASE-963), in the same namespace.
+The variants `Gradient` and `ApplyLibrary` are defined in `editor/pixel/classic-gaps/colour-ui.md` (REQ-PXL-962, REQ-PXL-963), in the same namespace.
 
 ### cmd:palette.add — Add an entry
 
@@ -935,7 +935,7 @@ pub enum PaletteQuery {
 }
 ```
 
-The query `qry:palette.library` is defined in `editor/pixel-editor/parity-gaps/colour-ui.md` (REQ-ASE-963).
+The query `qry:palette.library` is defined in `editor/pixel/classic-gaps/colour-ui.md` (REQ-PXL-963).
 
 ### qry:palette.get — Read a palette
 
@@ -1017,7 +1017,7 @@ The result is the file bytes of the format (`palette-formats.md` section 8). Exp
 
 ## Provides / depends
 
-See `_interfaces.md`. The sprite cel buffer enumeration and transparent index read are consumed from ASE. `LibraryPalette`
+See `_interfaces.md`. The sprite cel buffer enumeration and transparent index read are consumed from PXL. `LibraryPalette`
 uses the `Id` type of DATA with the prefix `pal_`.
 
 ## References

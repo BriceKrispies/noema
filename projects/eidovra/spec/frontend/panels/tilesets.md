@@ -1,7 +1,7 @@
 # Tilesets
 
 Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-415 to REQ-UI-419. The tileset model, tile references
-and tilemap rules are ASE's (`editor/pixel-editor/tilemaps/`, ADR-0464). This file defines `ui:panel.tilesets`, the
+and tilemap rules are PXL's (`editor/pixel/tilemaps/`, ADR-0464). This file defines `ui:panel.tilesets`, the
 tile picker and tileset manager that `tilesets.md` and `tilemap-edit.md` name.
 
 ## ui:panel.tilesets — Tilesets
@@ -26,7 +26,7 @@ cursor is the drawing brush for the tile draw tool), and includes the tile edito
   zoom values 1 to 8). It changes with the header drop-down "Zoom", Ctrl+wheel over the picker, and the menu entries
   "Zoom in" and "Zoom out" (DEF-UI-R1-346); the drop-down is the control that the earlier draft lacked.
 - Grid window: the picker is a two-axis grid and uses one `ListWindow` per axis (`common.md` §9.2). A tileset's tile count
-  is limited by ASE (`err:tileset.limit_exceeded`, `editor/pixel-editor/tilemaps/tilesets.md`); the picker shows the tiles of
+  is limited by PXL (`err:tileset.limit_exceeded`, `editor/pixel/tilemaps/tilesets.md`); the picker shows the tiles of
   its windows only and shows the limit error line when a tile creation is refused.
 - Tile 0 is the empty tile (ADR-0464) and is marked with a checker and cannot be edited.
 
@@ -49,7 +49,7 @@ cursor is the drawing brush for the tile draw tool), and includes the tile edito
 | Pick a tile (click) | view and brush selection only; no command |
 | Tile editor pen and brush | The drawing tools compose the stroke in a draft `PixelBuffer` of the tile size, held by the tool session (not by this panel and not in `AppState`) while the pointer is down. Release sends the whole buffer with `cmd:tileset.write_tile`. `cmd:draw.stroke` is not used: it targets a cel raster (ADR-0450), and a tile is not a cel. Escape before release discards the draft and sends nothing |
 
-Tile size is 1 to 256 px per side (ASE tileset rule). Changing the tile size of a tileset in use is refused by
+Tile size is 1 to 256 px per side (PXL tileset rule). Changing the tile size of a tileset in use is refused by
 the owner's error and shown.
 
 ### Selection

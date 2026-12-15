@@ -84,12 +84,12 @@ menu.items(State, I) :=
 | ID | Label | Action | Shortcut | Enabled | Checked | Description |
 |---|---|---|---|---|---|---|
 | `ui:menu.file.new_project` | New project… | `cmd:ui.modal_open { kind: NewProject }` | — (no default chord, by decision of DEF-UI-R7-981) | `always` | — | Opens the new-project form, which submits `cmd:project.new`. `cmd:project.new` has no default chord on either profile: `Mod+N` is New sprite (`shortcuts/index.md` §5, ADR-1156), and the keymap default table names no chord for New project, so the menu names none either. A user binds one through `cmd:prefs.keymap_bind`. |
-| `ui:menu.file.new_sprite` | New sprite… | `cmd:sprite.create` (form) | `Mod+N` (browser `Mod+Alt+N`) | `project_open` | — | Creates a sprite in the active project (REQ-ASE-497). The chord is the `cmd:sprite.create` row of `editor/pixel-editor/shortcuts/index.md` §5. |
+| `ui:menu.file.new_sprite` | New sprite… | `cmd:sprite.create` (form) | `Mod+N` (browser `Mod+Alt+N`) | `project_open` | — | Creates a sprite in the active project (REQ-PXL-497). The chord is the `cmd:sprite.create` row of `editor/pixel/shortcuts/index.md` §5. |
 | `ui:menu.file.new_asset` | New asset | `cmd:asset.create` | — | `project_open` | — | Creates an empty asset in the active project. |
 | `ui:menu.file.sep_1` | — | — | — | — | — | Separator. |
 | `ui:menu.file.open` | Open… | `cmd:project.open` (file pick) | `Mod+O` (browser `Mod+Alt+O`) | `always` | — | Opens a project file or folder. |
 | `ui:menu.file.open_recent` | Open recent | submenu | — | `always` | — | Recently opened projects, most recent first, and the Reopen Closed File row below them. |
-| `ui:menu.file.reopen_closed` | Reopen Closed File | `cmd:sprite.reopen_closed { document: None }` | `Mod+Shift+T` (browser: not bound) | `closed_documents_available` | — | Reopens the newest retained closed document in a new tab (REQ-ASE-800, REQ-ASE-801). Last row of the Open recent submenu; disabled while `qry:sprite.closed_documents` is empty. On the web the row is the only surface, because `Mod+Shift+T` belongs to the browser (menus-predicates.md §4.2). |
+| `ui:menu.file.reopen_closed` | Reopen Closed File | `cmd:sprite.reopen_closed { document: None }` | `Mod+Shift+T` (browser: not bound) | `closed_documents_available` | — | Reopens the newest retained closed document in a new tab (REQ-PXL-800, REQ-PXL-801). Last row of the Open recent submenu; disabled while `qry:sprite.closed_documents` is empty. On the web the row is the only surface, because `Mod+Shift+T` belongs to the browser (menus-predicates.md §4.2). |
 | `ui:menu.file.import_sprite` | Import sprite… | `cmd:sprite.import` (file pick) | — | `project_open` | — | Imports an pixel editor-compatible sprite file. |
 | `ui:menu.file.import_palette` | Import palette… | `cmd:palette.import` (file pick) | — | `project_open` | — | Imports a palette file. |
 | `ui:menu.file.import_project` | Import project… | `cmd:project.import { source, mode }` (file pick of `FilePurpose::ProjectFile`; `mode` form field `ImportMode::KeepIds` or `ImportMode::Copy`, default `Copy`) | — | `always` | — | Imports a stored project as a new project (persistence/commands-project-document.md). `KeepIds` is refused by PER when a source id is open in the session. SCN-06 step 12. |
@@ -107,7 +107,7 @@ menu.items(State, I) :=
 | `ui:menu.file.export_as` | Export as… | `cmd:export.write` (file pick) | `Mod+Shift+E` | `project_open` | — | Writes the compiled package to a destination chosen in the picker (`cmd:ui.export_pick_destination`, section 5a of commands-queries.md). |
 | `ui:menu.file.export_profile_new` | New export profile… | `cmd:export.profile_create` (form) | — | `project_open` | — | Creates an export profile. |
 | `ui:menu.file.export_project` | Export project… | `cmd:project.export { project, location }` (target choice of section 8, save pick of `FilePurpose::ProjectFile`) | — | `project_open` | — | Copies the whole project store to the chosen target without rebinding it. SCN-06 step 19. |
-| `ui:menu.file.export_area` | Export area… | `cmd:sprite.export_area { document: <active document>, sprite: <active sprite>, area: Selection }` (options form and file pick) | — (pixel editor names no chord) | `mask_active` | — | Exports the bounds of the selection of the active sprite as an image, with the options of Export as for a sprite (REQ-ASE-1120). Disabled while the sprite has no selection. |
+| `ui:menu.file.export_area` | Export area… | `cmd:sprite.export_area { document: <active document>, sprite: <active sprite>, area: Selection }` (options form and file pick) | — (pixel editor names no chord) | `mask_active` | — | Exports the bounds of the selection of the active sprite as an image, with the options of Export as for a sprite (REQ-PXL-1120). Disabled while the sprite has no selection. |
 | `ui:menu.file.sep_4` | — | — | — | — | — | Separator. |
 | `ui:menu.file.quit` | Quit | `cmd:app.quit` | `Mod+Q` (browser `Mod+Alt+Q`) | `always` | — | Quits after the unsaved-changes check. |
 
@@ -165,7 +165,7 @@ menu.file.items(State) := array.tabulate(27, I, menu.file.item(State, I)).
 | `ui:menu.edit.paste` | Paste | `cmd:clipboard.paste` | `Mod+V` | `clipboard_has_content` | — | Pastes the clipboard at its origin. |
 | `ui:menu.edit.paste_as_layer` | Paste as new layer | `cmd:clipboard.paste_as_new_layer` | `Mod+Shift+V` | `clipboard_has_content` | — | Pastes into a new layer of the active sprite. |
 | `ui:menu.edit.paste_as_sprite` | Paste as new sprite | `cmd:clipboard.paste_as_new_sprite` | — | `clipboard_has_content` | — | Pastes into a new sprite. |
-| `ui:menu.edit.new_sprite_from_selection` | New sprite from selection | `cmd:clipboard.new_sprite_from_selection` | `Mod+Alt+N` (browser: not bound; the browser profile gives `Mod+Alt+N` to New sprite, menus-predicates.md §4.2) | `mask_active` | — | Creates a document from the merged visible pixels under the selection (REQ-ASE-814, ADR-1155). |
+| `ui:menu.edit.new_sprite_from_selection` | New sprite from selection | `cmd:clipboard.new_sprite_from_selection` | `Mod+Alt+N` (browser: not bound; the browser profile gives `Mod+Alt+N` to New sprite, menus-predicates.md §4.2) | `mask_active` | — | Creates a document from the merged visible pixels under the selection (REQ-PXL-814, ADR-1155). |
 | `ui:menu.edit.paste_system` | Paste from system clipboard | `cmd:clipboard.import_system` | — | `always` | — | Imports an image from the system clipboard. |
 | `ui:menu.edit.layer_from_selection` | New layer from selection | `cmd:clipboard.layer_from_selection` | `Mod+J` | `mask_active` | — | Copies the selection to a new layer. |
 | `ui:menu.edit.sep_2` | — | — | — | — | — | Separator. |
@@ -173,7 +173,7 @@ menu.file.items(State) := array.tabulate(27, I, menu.file.item(State, I)).
 | `ui:menu.edit.flip_horizontal` | Flip horizontal | `cmd:transform.flip { axis: Horizontal }` | — | `layer_editable` | — | Flips the selection or layer horizontally. |
 | `ui:menu.edit.flip_vertical` | Flip vertical | `cmd:transform.flip { axis: Vertical }` | — | `layer_editable` | — | Flips the selection or layer vertically. |
 | `ui:menu.edit.rotate_quarter` | Rotate 90° clockwise | `cmd:transform.rotate_quarter { turns: Cw90 }` | — | `layer_editable` | — | Rotates the selection or layer by a quarter turn. |
-| `ui:menu.edit.insert_text` | Insert Text… | `cmd:ui.modal_open { kind: ParameterForm { command: cmd:draw.text } }` | — | `layer_editable` | — | Opens the Insert Text form; its OK sends one `cmd:draw.text` that writes the text at the centre of the viewport (ASE tools/text-tool.md section 6; M28). |
+| `ui:menu.edit.insert_text` | Insert Text… | `cmd:ui.modal_open { kind: ParameterForm { command: cmd:draw.text } }` | — | `layer_editable` | — | Opens the Insert Text form; its OK sends one `cmd:draw.text` that writes the text at the centre of the viewport (PXL tools/text-tool.md section 6; M28). |
 
 Rows appended by the owner decisions of 2026-12-12 (ADR-1521), after the rows above, so no existing `Entry` id changes: `ui:menu.edit.transform_layer` and `ui:menu.edit.dither_tile_from_selection` are defined in `panels/edit-fx-transform.md` and `edit-dither-tiles.md`.
 
@@ -215,14 +215,14 @@ menu.edit.items(State) := array.tabulate(20, I, menu.edit.item(State, I)).
 | `ui:menu.view.zoom_out` | Zoom out | `cmd:viewport.set_zoom { step: out }` | `Mod+-` | `document_open` | — | Decreases the viewport's integer zoom level. |
 | `ui:menu.view.zoom_actual` | Actual size (100 %) | `cmd:viewport.set_zoom { step: actual }` | `Mod+1` | `document_open` | — | Sets the display zoom to 1 (ADR-0976, input-mapping.md G-10, chord Ctrl+1). |
 | `ui:menu.view.zoom_fit` | Fit to window | `cmd:viewport.fit` | `Mod+0` | `document_open` | — | Sets the display zoom by the single fit rule of viewport/state.md §3.5: the largest integer level not above the fit value, capped at 64 when the fit value is 1.0 or more; below 1.0, the largest of 0.0625, 0.125, 0.25 or 0.5 not above it; 0.0625 when none fits (input-mapping.md G-09, chord Ctrl+0). |
-| `ui:menu.view.zoom_levels` | Zoom level | submenu | — | `document_open` | — | Pixel-perfect integer zoom levels; the submenu lists the six levels 1, 2, 4, 8, 16 and 32 of the levels 1 to 64 (rulings-r1 R5.3, REQ-ASE-807). |
+| `ui:menu.view.zoom_levels` | Zoom level | submenu | — | `document_open` | — | Pixel-perfect integer zoom levels; the submenu lists the six levels 1, 2, 4, 8, 16 and 32 of the levels 1 to 64 (rulings-r1 R5.3, REQ-PXL-807). |
 | `ui:menu.view.zoom_level_1` | 1× | `cmd:viewport.set_zoom { step: Level(1) }` | `1` (canvas focus) | `document_open` | — | Zoom level 1. |
 | `ui:menu.view.zoom_level_2` | 2× | `cmd:viewport.set_zoom { step: Level(2) }` | `2` (canvas focus) | `document_open` | — | Zoom level 2. |
 | `ui:menu.view.zoom_level_4` | 4× | `cmd:viewport.set_zoom { step: Level(4) }` | `3` (canvas focus) | `document_open` | — | Zoom level 4. |
 | `ui:menu.view.zoom_level_8` | 8× | `cmd:viewport.set_zoom { step: Level(8) }` | `4` (canvas focus) | `document_open` | — | Zoom level 8. |
-| `ui:menu.view.zoom_level_16` | 16× | `cmd:viewport.set_zoom { step: Level(16) }` | `5` (canvas focus) | `document_open` | — | Zoom level 16 (REQ-ASE-807). |
-| `ui:menu.view.zoom_level_32` | 32× | `cmd:viewport.set_zoom { step: Level(32) }` | `6` (canvas focus) | `document_open` | — | Zoom level 32 (REQ-ASE-807). |
-| `ui:menu.view.tiled_mode` | Tiled mode | submenu | — | `sprite_active` | — | Repetition of the sprite in the viewport (REQ-ASE-809); drawing, selection, move and paste wrap into the canvas by the one rule of REQ-ASE-874 to REQ-ASE-876 (ADR-1201); session state, never saved. |
+| `ui:menu.view.zoom_level_16` | 16× | `cmd:viewport.set_zoom { step: Level(16) }` | `5` (canvas focus) | `document_open` | — | Zoom level 16 (REQ-PXL-807). |
+| `ui:menu.view.zoom_level_32` | 32× | `cmd:viewport.set_zoom { step: Level(32) }` | `6` (canvas focus) | `document_open` | — | Zoom level 32 (REQ-PXL-807). |
+| `ui:menu.view.tiled_mode` | Tiled mode | submenu | — | `sprite_active` | — | Repetition of the sprite in the viewport (REQ-PXL-809); drawing, selection, move and paste wrap into the canvas by the one rule of REQ-PXL-874 to REQ-PXL-876 (ADR-1201); session state, never saved. |
 | `ui:menu.view.tiled_off` | None | `cmd:tool.set_tiled_mode { mode: Off }` | — | `sprite_active` | `ui:predicate.tiled_off` | Draws the sprite once. |
 | `ui:menu.view.tiled_both` | Both axes | `cmd:tool.set_tiled_mode { mode: Both }` | — | `sprite_active` | `ui:predicate.tiled_both` | Repeats the sprite along x and y. |
 | `ui:menu.view.tiled_x` | X axis | `cmd:tool.set_tiled_mode { mode: XAxis }` | — | `sprite_active` | `ui:predicate.tiled_x` | Repeats the sprite along x. |
@@ -231,28 +231,28 @@ menu.edit.items(State) := array.tabulate(20, I, menu.edit.item(State, I)).
 | `ui:menu.view.grid` | Show grid | `cmd:grid.set { visible: toggle }` | `Mod+'` | `document_open` | `ui:predicate.grid_visible` | Shows or hides the pixel grid overlay. |
 | `ui:menu.view.rulers` | Show rulers | `cmd:viewport.set_overlay { overlay: rulers, visible: toggle }` | `Mod+R` (browser: not bound) | `document_open` | `ui:predicate.rulers_visible` | Shows or hides the rulers. |
 | `ui:menu.view.guides` | Show guides | `cmd:viewport.set_overlay { overlay: guides, visible: toggle }` | `Mod+;` | `document_open` | `ui:predicate.guides_visible` | Shows or hides guides. |
-| `ui:menu.view.grid_settings` | Grid settings… | `cmd:grid.set` (form) | — | `document_open` | — | Opens the grid settings dialog: size, offset and colour of the sprite grid (ASE `grid.set`). |
-| `ui:menu.view.grid_reset` | Reset grid | `cmd:grid.reset` | — | `document_open` | — | Restores the default grid of the sprite (ASE `grid.reset`). |
-| `ui:menu.view.clear_guides` | Clear guides | `cmd:guide.clear` | — | `document_open` | — | Deletes every guide of the sprite after confirmation (ASE `guide.clear`).
+| `ui:menu.view.grid_settings` | Grid settings… | `cmd:grid.set` (form) | — | `document_open` | — | Opens the grid settings dialog: size, offset and colour of the sprite grid (PXL `grid.set`). |
+| `ui:menu.view.grid_reset` | Reset grid | `cmd:grid.reset` | — | `document_open` | — | Restores the default grid of the sprite (PXL `grid.reset`). |
+| `ui:menu.view.clear_guides` | Clear guides | `cmd:guide.clear` | — | `document_open` | — | Deletes every guide of the sprite after confirmation (PXL `guide.clear`).
 | `ui:menu.view.onion` | Onion skin | `cmd:onion.set { patch: OnionPatch.enabled }` | `Mod+Shift+O` | `sprite_active` | `ui:predicate.onion_enabled` | Shows neighbouring frames as overlays. |
 | `ui:menu.view.sep_2` | — | — | — | — | — | Separator. |
 | `ui:menu.view.canvas_fullscreen` | Canvas fullscreen | `cmd:ui.fullscreen_set { mode: toggle(Canvas) }` | `Mod+Shift+F` | `always` | `ui:predicate.canvas_fullscreen` | Hides panels and the menu bar to focus on the canvas. |
 | `ui:menu.view.window_fullscreen` | Full screen window | `cmd:ui.fullscreen_set { mode: toggle(Window) }` | `F11` (native; not bound in the browser profile) | `always` | `ui:predicate.window_fullscreen` | Makes the window or page fill the screen. |
-| `ui:menu.view.full_screen_preview` | Full screen preview | `ui.full_screen_preview` (opens the preview window) | `F8` | `sprite_active` | — | Shows the sprite as exported over the whole screen (REQ-ASE-1073). |
-| `ui:menu.view.duplicate_view` | Duplicate view | `ui.duplicate_view` (opens a second tab on the same document) | — | `document_open` | — | A second view of the document with a copy of the view state (REQ-ASE-1072). |
+| `ui:menu.view.full_screen_preview` | Full screen preview | `ui.full_screen_preview` (opens the preview window) | `F8` | `sprite_active` | — | Shows the sprite as exported over the whole screen (REQ-PXL-1073). |
+| `ui:menu.view.duplicate_view` | Duplicate view | `ui.duplicate_view` (opens a second tab on the same document) | — | `document_open` | — | A second view of the document with a copy of the view state (REQ-PXL-1072). |
 | `ui:tab.menu.duplicate_view` | Duplicate view | `ui.duplicate_view` | — | `document_open` | — | The same entry in the context menu of a document tab. |
-| `ui:menu.view.scroll_to_centre` | Scroll to center of canvas | `cmd:viewport.pan` (centre the sprite) | `Shift+Z` | `sprite_active` | — | Centres the sprite in the view keeping the zoom (REQ-ASE-1079). |
-| `ui:tab.menu.copy_path` | Copy path | `ui.copy_document_path` | — | `document_saved` | — | Copies the document's file path as text (REQ-ASE-1079). |
+| `ui:menu.view.scroll_to_centre` | Scroll to center of canvas | `cmd:viewport.pan` (centre the sprite) | `Shift+Z` | `sprite_active` | — | Centres the sprite in the view keeping the zoom (REQ-PXL-1079). |
+| `ui:tab.menu.copy_path` | Copy path | `ui.copy_document_path` | — | `document_saved` | — | Copies the document's file path as text (REQ-PXL-1079). |
 | `ui:menu.view.status_bar` | Status bar | `cmd:prefs.set { change: ShowStatusBar(toggle) }` | — | `always` | `ui:predicate.status_bar_shown` | Shows or hides the status bar. |
 | `ui:menu.view.tool_strip` | Tool strip | `cmd:prefs.set { change: ShowToolStrip(toggle) }` | — | `always` | `ui:predicate.tool_strip_shown` | Shows or hides the tool strip. |
 | `ui:menu.view.sep_3` | — | — | — | — | — | Separator. |
-| `ui:menu.view.show_extras` | Show extras | `cmd:tool.set_show { option: Extras, visible: toggle }` | `Mod+H` | `document_open` | `ui:predicate.show_extras` | Master switch of the helpers drawn over the canvas (REQ-ASE-877, ADR-1202); session state, never saved. |
+| `ui:menu.view.show_extras` | Show extras | `cmd:tool.set_show { option: Extras, visible: toggle }` | `Mod+H` | `document_open` | `ui:predicate.show_extras` | Master switch of the helpers drawn over the canvas (REQ-PXL-877, ADR-1202); session state, never saved. |
 | `ui:menu.view.show` | Show | submenu | — | `document_open` | — | The display toggles of the canvas helpers. |
 | `ui:menu.view.show_layer_edges` | Layer edges | `cmd:tool.set_show { option: LayerEdges, visible: toggle }` | — | `document_open` | `ui:predicate.show_layer_edges` | Outlines the bounds of the active cel. |
 | `ui:menu.view.show_selection_edges` | Selection edges | `cmd:tool.set_show { option: SelectionEdges, visible: toggle }` | — | `document_open` | `ui:predicate.show_selection_edges` | Shows the outline of the selection. |
 | `ui:menu.view.show_auto_guides` | Auto guides | `cmd:tool.set_show { option: AutoGuides, visible: toggle }` | — | `document_open` | `ui:predicate.show_auto_guides` | Shows alignment lines to the cels of other layers while a move is in progress. |
 | `ui:menu.view.show_brush_preview` | Brush preview | `cmd:tool.set_show { option: BrushPreview, visible: toggle }` | — | `document_open` | `ui:predicate.show_brush_preview` | Shows the stamp of the active brush at the pointer. |
-| `ui:menu.view.show_brush_preview_in_preview` | Brush preview in Preview window | `cmd:tool.set_show { option: BrushPreviewInPreview, visible: toggle }` | — | `document_open` | `ui:predicate.show_brush_preview_in_preview` | Shows the stamp preview in the Preview window too (REQ-ASE-042). |
+| `ui:menu.view.show_brush_preview_in_preview` | Brush preview in Preview window | `cmd:tool.set_show { option: BrushPreviewInPreview, visible: toggle }` | — | `document_open` | `ui:predicate.show_brush_preview_in_preview` | Shows the stamp preview in the Preview window too (REQ-PXL-042). |
 
 Rows appended by the owner decisions of 2026-12-12 (ADR-1521), after the rows above, so no existing `Entry` id changes: `ui:menu.view.reference_boards` is defined in `panels/edit-reference-board.md`.
 
@@ -357,14 +357,14 @@ menu.image.items(State) := array.tabulate(17, I, menu.image.item(State, I)).
 | `ui:menu.layer.new` | New layer | `cmd:layer.create` | `Mod+Shift+L` | `sprite_active` | — | Adds a layer above the active layer. |
 | `ui:menu.layer.new_group` | New group | `cmd:layer.group` | — | `sprite_active` | — | Groups the selected layers. |
 | `ui:menu.layer.ungroup` | Ungroup | `cmd:layer.ungroup` | — | `layer_selected` | — | Dissolves the active group. |
-| `ui:menu.layer.go_to_next` | Go to next layer | `ui.layer_step { offset: 1 }` | `Up` (canvas focus) | `sprite_active` | — | Makes the next layer in browse order active, wrapping (REQ-ASE-1079). |
-| `ui:menu.layer.go_to_previous` | Go to previous layer | `ui.layer_step { offset: -1 }` | `Down` (canvas focus) | `sprite_active` | — | Makes the previous layer in browse order active, wrapping (REQ-ASE-1079). |
+| `ui:menu.layer.go_to_next` | Go to next layer | `ui.layer_step { offset: 1 }` | `Up` (canvas focus) | `sprite_active` | — | Makes the next layer in browse order active, wrapping (REQ-PXL-1079). |
+| `ui:menu.layer.go_to_previous` | Go to previous layer | `ui.layer_step { offset: -1 }` | `Down` (canvas focus) | `sprite_active` | — | Makes the previous layer in browse order active, wrapping (REQ-PXL-1079). |
 | `ui:menu.layer.duplicate` | Duplicate layer | `cmd:layer.duplicate` | — | `layer_selected` | — | Copies the active layer. |
 | `ui:menu.layer.delete` | Delete layer | `cmd:layer.delete` | `Delete` (layer focus) | `layer_editable` | — | Deletes the active layer after confirmation of its content. |
 | `ui:menu.layer.sep_1` | — | — | — | — | — | Separator. |
 | `ui:menu.layer.move_up` | Move up | `cmd:layer.move { placement: above the next sibling }` | — | `layer_editable` | — | Moves the layer above its neighbour. |
 | `ui:menu.layer.move_down` | Move down | `cmd:layer.move { placement: below the previous sibling }` | — | `layer_editable` | — | Moves the layer below its neighbour. |
-| `ui:menu.layer.merge_down` | Merge down | `cmd:layer.merge_down { document: <active document>, sprite: <active sprite>, layer: <active layer> }` (editor/pixel-editor/parity-gaps/layer-merge.md, REQ-ASE-821) | — (no default chord, because `Mod+E` is `cmd:sprite.export_file`) | `layer_mergeable_down` | — | Composites the active layer into the sibling layer directly below it and removes the active layer, as one undo entry. |
+| `ui:menu.layer.merge_down` | Merge down | `cmd:layer.merge_down { document: <active document>, sprite: <active sprite>, layer: <active layer> }` (editor/pixel/classic-gaps/layer-merge.md, REQ-PXL-821) | — (no default chord, because `Mod+E` is `cmd:sprite.export_file`) | `layer_mergeable_down` | — | Composites the active layer into the sibling layer directly below it and removes the active layer, as one undo entry. |
 | `ui:menu.layer.properties` | Layer properties… | `cmd:ui.modal_open { kind: ParameterForm(layer.set_properties) }` | Shift+P | `layer_selected` | — | Edits name, visibility, opacity, blend mode and lock state: the Layer Properties dialog `ui:control.layer.properties` (`panels/animation-timeline.md`, ADR-1648). |
 | `ui:menu.layer.sep_2` | — | — | — | — | — | Separator. |
 | `ui:menu.layer.convert_background` | Convert background | `cmd:layer.convert_background` | — | `layer_selected` | — | Converts a locked background layer to a normal layer. |
@@ -417,8 +417,8 @@ menu.layer.items(State) := array.tabulate(21, I, menu.layer.item(State, I)).
 | `ui:menu.select.sep_1` | — | — | — | — | — | Separator. |
 | `ui:menu.select.save` | Save selection… | `cmd:mask.save` (form) | — | `sprite_active` | — | Stores the selection under a name. |
 | `ui:menu.select.load` | Load selection… | `cmd:mask.load` (form) | — | `sprite_active` | — | Loads a stored selection. |
-| `ui:menu.select.load_file` | Load from MSK file… | `cmd:mask.load_file` | — | `sprite_active` | — | Replaces the selection from a `.msk` file (REQ-ASE-1074). |
-| `ui:menu.select.save_file` | Save to MSK file… | `qry:mask.encode_file` | — | `mask_active` | — | Writes the selection to a `.msk` file (REQ-ASE-1074). |
+| `ui:menu.select.load_file` | Load from MSK file… | `cmd:mask.load_file` | — | `sprite_active` | — | Replaces the selection from a `.msk` file (REQ-PXL-1074). |
+| `ui:menu.select.save_file` | Save to MSK file… | `qry:mask.encode_file` | — | `mask_active` | — | Writes the selection to a `.msk` file (REQ-PXL-1074). |
 | `ui:menu.select.delete_saved` | Delete saved selection… | `cmd:mask.delete_saved` (form) | — | `sprite_active` | — | Deletes a stored selection. |
 | `ui:menu.select.move` | Move selection… | `cmd:mask.move` (form) | — | `mask_active` | — | Moves the selection outline by an offset. |
 
@@ -587,7 +587,7 @@ do := [submit("ui:menu.file.save_as", generated_path)].
 expect := [command_result == Err("permission.path_refused")].
 ```
 
-## 9. Parity rows (REQ-ASE-800, REQ-ASE-807, REQ-ASE-809, REQ-ASE-814)
+## 9. Parity rows (REQ-PXL-800, REQ-PXL-807, REQ-PXL-809, REQ-PXL-814)
 
 ### REQ-UI-144 — The menus carry the parity commands
 
@@ -609,7 +609,7 @@ evidence := [exhaustive, sampled(gen.MenuContext, 200), sampled(gen.MenuContext,
 
 ### REQ-UI-149 — The Layer menu and the layer context menu carry Merge Down
 
-- **Statement:** The row `ui:menu.layer.merge_down` exists in the Layer menu and in `ui:context.layer`, runs `cmd:layer.merge_down` (REQ-ASE-821) for the active layer, has no default chord, and is enabled exactly when `layer_mergeable_down` holds.
+- **Statement:** The row `ui:menu.layer.merge_down` exists in the Layer menu and in `ui:context.layer`, runs `cmd:layer.merge_down` (REQ-PXL-821) for the active layer, has no default chord, and is enabled exactly when `layer_mergeable_down` holds.
 - **Priority:** must
 
 #### AC-UI-149.1 — Row, command and predicate

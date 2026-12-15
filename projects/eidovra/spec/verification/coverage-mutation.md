@@ -9,7 +9,7 @@ mutation testing is the gate that checks the tests can fail.
 
 The core crates are the 22 crates of [crate-graph.md](../architecture/crate-graph.md) §2.1 (class
 `core`): `eidovra-math`, `eidovra-seed`, `eidovra-base`, `eidovra-geometry`, `eidovra-raster`,
-`eidovra-design`, `eidovra-art`, `eidovra-pixel-editor`, `eidovra-edit`, `eidovra-synth`, `eidovra-rig`,
+`eidovra-design`, `eidovra-art`, `eidovra-pixel`, `eidovra-edit`, `eidovra-synth`, `eidovra-rig`,
 `eidovra-physics`, `eidovra-anim`, `eidovra-env`, `eidovra-render-core`, `eidovra-export`,
 `eidovra-security`, `eidovra-store`, `eidovra-data`, `eidovra-ui-model`, `eidovra-mcp`,
 `eidovra-core`. Boundary and tool crates are outside the coverage gate; their behaviour is covered

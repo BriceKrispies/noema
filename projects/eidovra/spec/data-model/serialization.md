@@ -349,7 +349,7 @@ ExportMeta 11, Semantic 12, Provenance 13, Extension 14, PhysicsDefaults 15, Mod
 
 ### 3.2 Layer flags in the project encoding (DEF-DATA-R7-792)
 
-`Layer` is ASE's type (`editor/pixel-editor/structure/types.md`) and is held inside `Sprite`; its flags are the struct `type:LayerFlags`.
+`Layer` is PXL's type (`editor/pixel/structure/types.md`) and is held inside `Sprite`; its flags are the struct `type:LayerFlags`.
 Under the struct rule of §2 each field is one `bool` byte (`0x00` or `0x01`) in declaration order, so `LayerFlags` encodes as
 exactly nine bytes, and the canonical encoding of every `Layer` carries all nine fields:
 
@@ -357,13 +357,13 @@ exactly nine bytes, and the canonical encoding of every `Layer` carries all nine
 |---|---|---|
 | 0 | `visible` | |
 | 1 | `locked` | inverse of the file's Editable bit |
-| 2 | `movement_locked` | the file's lock-movement bit (`formats/ase-chunks.md` §3) |
+| 2 | `movement_locked` | the file's lock-movement bit (`formats/pxl-chunks.md` §3) |
 | 3 | `background` | |
 | 4 | `reference` | |
 | 5 | `prefer_linked_cels` | |
 | 6 | `continuous` | |
 | 7 | `collapsed` | |
-| 8 | `derived` | not a file bit: the derived layer of ASE `selection/derived-layers.md` §2; it is stored so that the model round trips |
+| 8 | `derived` | not a file bit: the derived layer of PXL `selection/derived-layers.md` §2; it is stored so that the model round trips |
 
 - **Default for old data.** The schema 1.0 rules contain all nine fields from the first release, so a binary object of schema 1.0
   never lacks one. A sprite that a migration (PER) reads from a schema without `movement_locked` or without `derived` gets `false` for the missing
@@ -371,7 +371,7 @@ exactly nine bytes, and the canonical encoding of every `Layer` carries all nine
   absent decodes with `false`; this default applies only to these two fields, every other missing field is an error, and
   unknown fields remain an error.
 - **Round trip.** `decode(encode(layer)) == layer` for every combination of the nine flags, and importing an `.pixel-editor` file and
-  exporting it keeps `movement_locked` (AC-ASE-601.4); `derived` is never written to a file.
+  exporting it keeps `movement_locked` (AC-PXL-601.4); `derived` is never written to a file.
 
 ## 4. Object envelope and content hashes
 
@@ -407,7 +407,7 @@ object kinds). A value encoded under an unregistered kind is `err:validate.decod
 | 17 | `Checkpoint` | `CheckpointBody` | PER |
 | 18 | `PixelTile` | the RAS tile payload (S7) | PER stored form, RAS payload |
 | 19 | `DerivedArtifact` | `DerivedArtifactBody` | PER |
-| 20 | `Sprite` | `StoredSprite` (S5) | PER stored form, ASE type |
+| 20 | `Sprite` | `StoredSprite` (S5) | PER stored form, PXL type |
 | 21 | `MigrationMap` | `MigrationMap` (`persistence/migration.md` §2.1) | PER |
 | 22 | `CelBuffer` | `StoredPixelBuffer` (S6), the stored form of one cel pixel buffer, referenced by hash from its sprite | PER stored form, RAS type (rulings-r1 R9.2, ADR-0872) |
 | 23 to 65535 | reserved for registration by other owners of object bodies | none yet | the registering owner |

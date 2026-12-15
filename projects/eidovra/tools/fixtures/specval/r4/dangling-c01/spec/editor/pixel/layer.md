@@ -2,7 +2,7 @@
 
 ### cmd:layer.create — Command
 
-- **Satisfies:** REQ-ASE-001
+- **Satisfies:** REQ-PXL-001
 - **Payload:** none
 - **Result:** none
 - **Errors:** err:layer.not_found, err:layer.missing

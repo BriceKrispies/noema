@@ -122,7 +122,7 @@ dev-dependencies and ARCH-LINT-002 on a missing `source` key).
 | `ARCH-LINT-002/no-source-passing` | ARCH-LINT-002 | the same crate with `source = "trusted"` | zero diagnostics |
 | `ARCH-LINT-019/host-answered-violating` | ARCH-LINT-019 | `QueryRequest::Agent(AgentQuery)` with a variant `Audit` mapping to `qry:agent.audit`, a name of `HOST_ANSWERED_QUERIES` | one diagnostic: `QueryRequest variants differ from qry: registry` |
 | `ARCH-LINT-019/host-answered-passing` | ARCH-LINT-019 | the same enum without the `Audit` variant, `HOST_ANSWERED_QUERIES = ["agent.audit"]` | zero diagnostics |
-| `ARCH-LINT-022/cross-area-emitter-violating` | ARCH-LINT-022 | an `evt:` row `evt:history.loaded` (namespace owned by PER) whose emitting command `cmd:sprite.create` belongs to area ASE | one diagnostic: `domain event emitted by a command of another area` |
+| `ARCH-LINT-022/cross-area-emitter-violating` | ARCH-LINT-022 | an `evt:` row `evt:history.loaded` (namespace owned by PER) whose emitting command `cmd:sprite.create` belongs to area PXL | one diagnostic: `domain event emitted by a command of another area` |
 | `ARCH-LINT-022/cross-area-emitter-passing` | ARCH-LINT-022 | the same row emitted by `cmd:branch.load_history` of PER | zero diagnostics |
 
 Each violating named fixture is built so that no other rule reports: ARCH-LINT-020 checks normal edges only, and

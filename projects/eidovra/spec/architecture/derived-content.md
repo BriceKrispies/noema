@@ -85,7 +85,7 @@ pub enum EvalStage {
     Deform,         // E4: skeleton pose, skinning, mesh deformation (RIG, GEO)
     Compose3d,      // E5: 3D scene assembly, camera, 3D lighting inputs (REN)
     Shade,          // E6: material channels, lights, shadows, shading and outlines in pixel space (REN, ART)
-    Stack,          // E7: the non-destructive layer stack: masks, adjustments, effects, transforms, clipping (EDIT, ASE)
+    Stack,          // E7: the non-destructive layer stack: masks, adjustments, effects, transforms, clipping (EDIT, PXL)
     Constrain,      // E8: palette mapping, indexed quantization, dithering, retro-hardware constraints (RAS, ART)
     Correct,        // E9: Correction entries applied to the product of the stage they target (EDIT)
 }

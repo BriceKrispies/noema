@@ -63,7 +63,7 @@ Each key event is offered to the first handler in this order; the first handler 
 5. **Text field**: if the focused widget is a text field (or a numeric field, or a search field), it consumes printable keys, `Backspace`, `Delete`, arrows,
    `Home`, `End`, and the `Mod` chords `Mod+A`, `Mod+C`, `Mod+X`, `Mod+V`, `Mod+Z`, `Mod+Y`. Keys with `Mod` not listed fall through to step 6; unmodified
    shortcut keys never fall through (ADR-0957).
-6. **Focused region**: the focused panel or the viewport receives the key. The viewport handles tool keys (ASE keymap) and its own navigation.
+6. **Focused region**: the focused panel or the viewport receives the key. The viewport handles tool keys (PXL keymap) and its own navigation.
    A panel's widget focus inside its region is the panel's business (panels/).
 7. **Global keymap**: the keymap of the active profile (menus-predicates.md §4) maps the chord to a command; a bound command is submitted as one envelope.
 8. Otherwise the key is unhandled and the platform default applies.
@@ -73,7 +73,7 @@ Hold keys (Alt for pan, Space for hand, Ctrl for move, per ADR-0497 §3.1) are m
 ### 4.1 Keymap contexts and the resolution order (DEF-UI-R4-498)
 
 A keymap binding names the context in which its chord is looked up. The contexts are the values of `type:KeymapContext`, and the order in which the
-resolver looks them up is the order of editor/pixel-editor/shortcuts/index.md §2.2, stated here as the algorithm of steps 6 and 7 above.
+resolver looks them up is the order of editor/pixel/shortcuts/index.md §2.2, stated here as the algorithm of steps 6 and 7 above.
 
 ### type:KeymapContext
 
@@ -95,13 +95,13 @@ pub enum TimelineSelectionKind { Cel, Frame, Layer, Slice }
 
 `cmd:prefs.keymap_bind` carries `context: KeymapContext` (default `Global`; commands-queries.md §4). The selection kind of the timeline is the variant of
 the primary selection item (`UiState.selection_primary`, `qry:selection.get`): `SelectionTarget::Cel` gives `Cel`, `Frame` gives `Frame` and `Layer` gives
-`Layer`; the `Slice` kind is the slice selection that the timeline reports from its slice rows (editor/pixel-editor/timeline/behaviour.md §2). A timeline with no selection has
+`Layer`; the `Slice` kind is the slice selection that the timeline reports from its slice rows (editor/pixel/timeline/behaviour.md §2). A timeline with no selection has
 no kind, and the `Timeline:<kind>` contexts are then skipped.
 
 **Resolution order.** For a key event that reaches steps 6 and 7 of §4 (no palette, modal, menu, shell-navigation or text-field handler consumed it), the
 resolver looks the chord up in these contexts, in this order, and runs the first command it finds; the event is then consumed and no later context is looked at:
 
-1. the bindings of the active tool (the tool keys of the ASE keymap, which apply while the viewport has focus),
+1. the bindings of the active tool (the tool keys of the PXL keymap, which apply while the viewport has focus),
 2. `Canvas`, when the focused region is `FocusRegion::Document` (the viewport),
 3. `Timeline:<kind>` for the kind of the timeline's selection, when the focused region is the timeline panel and its selection has a kind,
 4. `Timeline`, when the focused region is the timeline panel,
@@ -116,7 +116,7 @@ masked pixels of the active cel and keeps the selection; with the timeline focus
 one of these commands. The resolver is a pure function of the chord, the keymap profile, `UiState.focus` and `MenuContext.timeline_selection_kind` (types.md §5; view-models.md §3.2), so it needs no boundary state.
 
 **Digit keys.** With the viewport focused (`Canvas`), the bare keys `1` to `6` issue `cmd:viewport.set_zoom` with `step: Level(1)`, `Level(2)`, `Level(4)`, `Level(8)`, `Level(16)` and `Level(32)` and
-`anchor: ViewCentre` (REQ-ASE-807, ADR-1151). They are the chords shown on the rows `ui:menu.view.zoom_level_1` to `ui:menu.view.zoom_level_32`
+`anchor: ViewCentre` (REQ-PXL-807, ADR-1151). They are the chords shown on the rows `ui:menu.view.zoom_level_1` to `ui:menu.view.zoom_level_32`
 (menus-file-edit-view-image-layer-select.md §3). A focused text field consumes the digit at step 5 of §4, so the zoom does not change while a field is typed in.
 
 ## 5. Shell global chords
@@ -124,7 +124,7 @@ one of these commands. The resolver is a pure function of the chord, the keymap 
 | Command or action | Native | Browser alternative | Notes |
 |---|---|---|---|
 | Command palette (`cmd:ui.palette_open`) | `Mod+Shift+A` | `Mod+Alt+Shift+A` | not reserved by any browser in the table of platforms/browser-host.md §9.1 |
-| Command palette, second chord (`cmd:ui.palette_open`) | `Mod+Space` (not bound on macOS, where the system reserves it) | `Mod+Space` (not bound on macOS) | the pixel editor's Run Command chord, Ctrl+Space (editor/pixel-editor/parity-gaps/input-run-command.md §2.1) |
+| Command palette, second chord (`cmd:ui.palette_open`) | `Mod+Space` (not bound on macOS, where the system reserves it) | `Mod+Space` (not bound on macOS) | the pixel editor's Run Command chord, Ctrl+Space (editor/pixel/classic-gaps/input-run-command.md §2.1) |
 | Canvas fullscreen toggle (`cmd:ui.fullscreen_set`) | `Mod+Shift+F` | same | |
 | Window fullscreen toggle | `F11` | not bound (View menu row only) | browser-host.md §9.1 reserves F11; ADR-0903 |
 | Next region / previous region | `F6` / `Shift+F6` | same | |

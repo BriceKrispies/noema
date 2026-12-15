@@ -25,12 +25,12 @@
   reviewed_by: confirm-r10-tools
 - id: DEF-VER-R2-858
   status: resolved
-  resolution_evidence: "tools/specval.py check_fragments() rejects backtick-quoted fragments in identifier positions: a backtick-quoted stem with a missing or empty segment (REQ-ASE-, AC-ASE-, INV-ASE-, TEST-ASE-, cmd:, qry:, err:, evt:, eff:, ui:, type:, term:, or a trailing dot) or a backtick inside an identifier token, in a heading or in the Satisfies, Verifies, Errors, Requirements, Depends on, Surfaces, Result, Payload, Parameters, Owner and Completion gate fields; code fences are skipped. The 24 negative fixtures tools/fixtures/specval/r1/heading-* and r1/field-* (twelve forms in two positions, each with a correct neighbouring identifier) all pass. The committed tree reports zero AC-VER-023.1 errors."
+  resolution_evidence: "tools/specval.py check_fragments() rejects backtick-quoted fragments in identifier positions: a backtick-quoted stem with a missing or empty segment (REQ-PXL-, AC-PXL-, INV-PXL-, TEST-PXL-, cmd:, qry:, err:, evt:, eff:, ui:, type:, term:, or a trailing dot) or a backtick inside an identifier token, in a heading or in the Satisfies, Verifies, Errors, Requirements, Depends on, Surfaces, Result, Payload, Parameters, Owner and Completion gate fields; code fences are skipped. The 24 negative fixtures tools/fixtures/specval/r1/heading-* and r1/field-* (twelve forms in two positions, each with a correct neighbouring identifier) all pass. The committed tree reports zero AC-VER-023.1 errors."
   resolved_by: tools-r10
   reviewed_by: confirm-r10-tools
 - id: DEF-VER-R2-370
   status: resolved
-  resolution_evidence: "tools/specval.py validate() reports AC-VER-023.2 errors for a definition repeated in a file of another area, naming both files, and --area filtering (in_area, Err.paths, Err.areas) keeps the error in the run of each of the two areas. Fixture tools/fixtures/specval/r2/pattern-two-areas (type:Pattern in rendering/art-direction/ and editor/pixel-editor/) is reported under --area ART and under --area ASE."
+  resolution_evidence: "tools/specval.py validate() reports AC-VER-023.2 errors for a definition repeated in a file of another area, naming both files, and --area filtering (in_area, Err.paths, Err.areas) keeps the error in the run of each of the two areas. Fixture tools/fixtures/specval/r2/pattern-two-areas (type:Pattern in rendering/art-direction/ and editor/pixel/) is reported under --area ART and under --area PXL."
   resolved_by: tools-r10
   reviewed_by: confirm-r10-tools
 - id: DEF-VER-R2-372

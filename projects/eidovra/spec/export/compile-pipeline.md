@@ -146,7 +146,7 @@ at compile time. The effective name of a node is `export_name` when present, els
 ```rust
 pub struct ExportSources {
     pub assets: Vec<Id<Asset>>,              // DATA; at most 1024 total across all six lists
-    pub sprites: Vec<Id<Sprite>>,            // ASE
+    pub sprites: Vec<Id<Sprite>>,            // PXL
     pub scenes: Vec<Id<Scene>>,              // ENV
     pub clips: Vec<Id<Clip>>,                // ANI
     pub generators: Vec<Id<GeneratorInstance>>,   // SYN; generated-sources.md section 2
@@ -177,7 +177,7 @@ pub enum ExportTarget {
     /// One PNG per selected layer, each the full sprite canvas, plus `layers.json` (ERF-independent,
     /// see raster-maps.md section 4).
     LayeredPng { sprite: Id<Sprite>, frames: FrameSelection, layers: LayerSelection, zoom: ZoomLevel },
-    /// Animated GIF, encoded by ASE's sprite encoder (`qry:sprite.encode`, format Gif), scaled by `zoom`.
+    /// Animated GIF, encoded by PXL's sprite encoder (`qry:sprite.encode`, format Gif), scaled by `zoom`.
     Gif { sprite: Id<Sprite>, frames: FrameSelection, layers: LayerSelection, loop_count: Option<u16>, zoom: ZoomLevel },
     /// Animated PNG (APNG), encoded by EXP (raster-maps.md section 3), scaled by `zoom`.
     Apng { sprite: Id<Sprite>, frames: FrameSelection, layers: LayerSelection, loop_count: Option<u16>, zoom: ZoomLevel },
@@ -207,30 +207,30 @@ pub enum ExportTarget {
 }
 ```
 
-`FrameSelection` and `LayerSelection` are ASE types (`editor/pixel-editor`), used unchanged. `zoom` is
+`FrameSelection` and `LayerSelection` are PXL types (`editor/pixel`), used unchanged. `zoom` is
 REN's `ZoomLevel` (1..=8). `RenderBinding`, `Scene`, `Clip`, `Asset`, `Sprite` are owned by REN, ENV,
-ANI, DATA and ASE respectively.
+ANI, DATA and PXL respectively.
 
 Target rules:
 
 - A `Png`, `Gif`, `Apng` or `LayeredPng` target whose selection is empty is `err:export.frames_empty`.
 - A `Gif` target whose sprite is not Indexed fails with `err:sprite.export_colour_mode_unsupported`
-  (raised by ASE; EXP does not convert the sprite silently). This is the only colour-mode error of the export area; EXP
+  (raised by PXL; EXP does not convert the sprite silently). This is the only colour-mode error of the export area; EXP
   defines no code of its own for a colour mode.
-- Every `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas` and `Palette` source whose sprite holds Eidovra-only data is passed to ASE
-  with `allow_drop = false` (ADR-0490). ASE's `err:sprite.export_would_drop_data` therefore propagates as the compile error;
+- Every `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas` and `Palette` source whose sprite holds Eidovra-only data is passed to PXL
+  with `allow_drop = false` (ADR-0490). PXL's `err:sprite.export_would_drop_data` therefore propagates as the compile error;
   EXP never drops data.
 - `Depth`, `Normal`, `MaterialIndex` and `MaterialMask` require the binding's `output.channels` to contain the channel
   (`ChannelSet::DEPTH`, `NORMAL`, `PART|MATERIAL`); else `err:export.channel_not_rendered`.
 - `MaterialMask.material` is in `1..=4095`; any other value is `err:export.target_invalid` (reason `material_index`).
 - `Gif` and `Apng` `zoom` is `ZoomLevel` (1..=8). Output is scaled as raster-maps.md section 10 states.
 - A `Png` target of an Indexed sprite is composed in RGBA8 (raster-maps.md section 2.0). `LayeredPng` keeps `Indexed8`.
-- Reference layers (ASE `reference` flag) are removed from every `LayerSelection` resolved by EXP (raster-maps.md section 4).
+- Reference layers (PXL `reference` flag) are removed from every `LayerSelection` resolved by EXP (raster-maps.md section 4).
 - A `CollisionMask` source `MaskSource::Layer { index }` must name an existing, non-reference layer.
 - A binding id that does not resolve is `err:export.binding_not_found`.
-- `Apng.loop_count` and `Gif.loop_count`: `None` uses the sprite's `gif.loop` property (ASE);
+- `Apng.loop_count` and `Gif.loop_count`: `None` uses the sprite's `gif.loop` property (PXL);
   `Some(n)` writes NETSCAPE/acTL loop count `n`, where `0` means infinite.
-- `Gif` and `Apng` `zoom` is the export zoom of the animation; `Gif` passes `ScaleFactor(zoom as f64)` to ASE (_interfaces.md
+- `Gif` and `Apng` `zoom` is the export zoom of the animation; `Gif` passes `ScaleFactor(zoom as f64)` to PXL (_interfaces.md
   Contract issue 4).
 
 ### type:AtlasInput
@@ -269,7 +269,7 @@ pub enum DataChannel {
 
 ```rust
 pub enum MaskSource {
-    /// Alpha of the cel of the layer with this ASE layer index at the frame (index, not name, identifies the layer).
+    /// Alpha of the cel of the layer with this PXL layer index at the frame (index, not name, identifies the layer).
     Layer { index: u32 },
     /// Alpha of the RAS composite of the visible, non-reference layers.
     Composite,
@@ -289,7 +289,7 @@ Kinds are ordered as written (the sort of `ExportRequest.sources`). Every kind h
 | `SourceKind` | `ResolvedValue` | Content of the source |
 |---|---|---|
 | `Asset` | `Asset` | the DATA asset value |
-| `Sprite` | `Sprite` | the ASE sprite value |
+| `Sprite` | `Sprite` | the PXL sprite value |
 | `Scene` | `Scene` | the ENV scene value |
 | `Clip` | `Clip` | the ANI clip value |
 | `Binding` | `Render` | the `RenderOutputSet` of the render binding (every `Render` value carries kind `Binding`; the id is the binding id text) |
@@ -419,7 +419,7 @@ pub struct CompileInput {
 
 pub enum ResolvedValue {
     Asset(Arc<Asset>),                                // DATA
-    Sprite(Arc<Sprite>),                              // ASE
+    Sprite(Arc<Sprite>),                              // PXL
     Scene(Arc<Scene>),                                // ENV
     Clip(Arc<Clip>),                                  // ANI
     Render(Arc<RenderOutputSet>),                     // REN outputs of the binding's frame range, canonical
@@ -457,7 +457,7 @@ pub struct CompiledFile {
     pub sha256: [u8; 32],                             // SHA-256 of bytes (ADR-0751)
 }
 
-pub enum MediaType { Png, Gif, Apng, Json, Binary, PaletteGpl, PalettePal, PaletteAct, PaletteHex, AsePalette, NativeObject, Mask1Bit }
+pub enum MediaType { Png, Gif, Apng, Json, Binary, PaletteGpl, PalettePal, PaletteAct, PaletteHex, PxlPalette, NativeObject, Mask1Bit }
 ```
 
 ### type:PackagePath
@@ -628,11 +628,11 @@ two decimal digits (`png-00`). The label is unique by construction.
 | Material index | `{t}/{frame:W}.part.bin`, `{t}/{frame:W}.material.bin`, sidecar `{t}.json` (`MaterialTable`) |
 | Material mask | `{t}/{frame:W}.material-{material:04}.mask.bin`, sidecar `{t}/material-{material:04}.json` |
 | Collision mask | `{t}/{frame:W}.mask.bin`, sidecar `{t}.json` (`MaskSpec`) |
-| Palettes | `{t}.gpl`, `{t}.pal`, `{t}.act`, `{t}.hex`, `{t}.ase-palette` |
+| Palettes | `{t}.gpl`, `{t}.pal`, `{t}.act`, `{t}.hex`, `{t}.pxl-palette` |
 | Runtime package | `{t}/erf.json`, `{t}/buffers/{index:04}.bin`, `{t}/textures/{index:04}.png` |
 | Native package | `{t}.eidpkg/package.json`, `{t}.eidpkg/objects/<hex>.bin` |
 
-`layer_slug` is the ASE layer name lower-cased, with runs of characters outside `[a-z0-9]` replaced
+`layer_slug` is the PXL layer name lower-cased, with runs of characters outside `[a-z0-9]` replaced
 by `-`, truncated to 40 bytes; the layer index guarantees uniqueness.
 
 `W`, the frame digit width of one target, is `max(3, d)` where `d` is the number of decimal digits of the frame count of
@@ -758,7 +758,7 @@ pub enum ExportCommand {
 
 The rows follow the rules of the validation table of `type:ExportProfile` (section 2) in that order: rule 1 is row 1, rule 2 is row 3, rule 3 is rows 4 to 8, rule 4 is row 9, rule 5 is row 10, rule 6 is row 11, rule 7 is row 12, rule 8 is row 13, rule 9 is row 14, rule 10 is row 15, the duplicate-id check of `ExportSources` follows rule 10 as row 16, and rule 11 is row 17. The `Profile` variable is the payload value.
 
-Helper atoms of the table, each a predicate of the cited text. `profile.name_taken(S, P)`: another profile of the project has the name of `P` (an export profile is a project-level record, ADR-0778). `profile.target_rule_failed(P)`: a target of `P` fails a rule of its own in section 2 whose error is `err:export.target_invalid` (the `index` detail names it). `profile.target_selection_empty(P)`: a `Png`, `Gif`, `Apng` or `LayeredPng` target of `P` has an empty frame or layer selection. `profile.binding_unresolved(P)`: a `RenderBinding` id of a target of `P` does not resolve. `profile.channel_missing(P)`: a `Depth`, `Normal`, `MaterialIndex` or `MaterialMask` target of `P` names a binding whose `output.channels` lacks the channel. `profile.gif_sprite_not_indexed(S, P)`: a `Gif` target of `P` names a sprite that is not `Indexed` (ASE raises the code). `profile.sources_total(P)`: the sum of the six lists of `ExportSources`. `profile.sources_resolve(S, P)`: every source id of `P` resolves in the document or project. `profile.source_list_duplicate(P)`: an id repeats inside one list of `ExportSources`. `profile.runtime_missing(P)`: `runtime` is `None` while a `RuntimePackage` or `NativePackage` target exists. `profile.duplicate_target(P)`: two targets of `P` are equal values. `profile.palette_formats_invalid(P)`: the `formats` of a `Palette` target are empty or repeated. `profile.package_list_outside_sources(P)`: an id of a package target list is not a member of the same-named list of `sources` (rule 10). `profile.package_list_duplicate_id(P)`: an id repeats inside one list of one package target (rule 11). `profile.stored_state(S, P)`: the state with `P` stored under its id in the profile collection of the project. `profile.id_of(P)`: the id of `P`.
+Helper atoms of the table, each a predicate of the cited text. `profile.name_taken(S, P)`: another profile of the project has the name of `P` (an export profile is a project-level record, ADR-0778). `profile.target_rule_failed(P)`: a target of `P` fails a rule of its own in section 2 whose error is `err:export.target_invalid` (the `index` detail names it). `profile.target_selection_empty(P)`: a `Png`, `Gif`, `Apng` or `LayeredPng` target of `P` has an empty frame or layer selection. `profile.binding_unresolved(P)`: a `RenderBinding` id of a target of `P` does not resolve. `profile.channel_missing(P)`: a `Depth`, `Normal`, `MaterialIndex` or `MaterialMask` target of `P` names a binding whose `output.channels` lacks the channel. `profile.gif_sprite_not_indexed(S, P)`: a `Gif` target of `P` names a sprite that is not `Indexed` (PXL raises the code). `profile.sources_total(P)`: the sum of the six lists of `ExportSources`. `profile.sources_resolve(S, P)`: every source id of `P` resolves in the document or project. `profile.source_list_duplicate(P)`: an id repeats inside one list of `ExportSources`. `profile.runtime_missing(P)`: `runtime` is `None` while a `RuntimePackage` or `NativePackage` target exists. `profile.duplicate_target(P)`: two targets of `P` are equal values. `profile.palette_formats_invalid(P)`: the `formats` of a `Palette` target are empty or repeated. `profile.package_list_outside_sources(P)`: an id of a package target list is not a member of the same-named list of `sources` (rule 10). `profile.package_list_duplicate_id(P)`: an id repeats inside one list of one package target (rule 11). `profile.stored_state(S, P)`: the state with `P` stored under its id in the profile collection of the project. `profile.id_of(P)`: the id of `P`.
 
 ### cmd:export.profile_update — Replace an export profile
 
@@ -858,7 +858,7 @@ The rows follow the validation table of `type:ExportProfile` as the create comma
   requested, details `requested` and `supported`), `err:export.package_too_large`,
   `err:export.material_unresolved`, `err:export.package_not_self_contained`, `err:export.generated_unavailable`,
   `err:export.generated_unsupported`, and the sprite error
-  `err:sprite.export_colour_mode_unsupported` and `err:sprite.export_would_drop_data` of ASE (section 4.1).
+  `err:sprite.export_colour_mode_unsupported` and `err:sprite.export_would_drop_data` of PXL (section 4.1).
 - **Undo:** none. Compilation changes no project state (DOM C7). Recorded in the job log only.
 - **Surfaces:** `ui:menu.file.export`, `ui:shortcut.export.compile`, `ui:control.export_settings.compile` (the Compile control),
   MCP `export_compile`, CLI `eidovra export compile`.
@@ -917,7 +917,7 @@ The rows follow the validation table of `type:ExportProfile` as the create comma
 
 Every `stored_profile(State, Profile)` of the table is the stored profile, which the compile re-validates (step 1); `Profile` and `IncludeUnaccepted` are the payload fields. Rows 2 to 15 are the rules of the validation table of `type:ExportProfile`, row 16 is step 2, rows 17 and 18 are steps 2a and of the command validation, rows 19 to 46 are the steps 3 to 6 of section 4.1 that the Errors field lists, and row 47 is the request of step 7 of the job form. Row 1 of the validation table (`name`) is not a row: `err:export.name_invalid` is not in the Errors field of this command, and a stored name is not re-checked, because a stored name is valid by `REQ-EXP-004`. Each limit of rows 39 to 46 is checked as soon as its measure is known (`REQ-EXP-006`): the measures are known after the assembly of step 6 and before the encoding of the file they bound, so no file is encoded past a limit that its measure already exceeds.
 
-Helper atoms of the table (each a predicate of the cited text; the profile helpers of `cmd:export.profile_create` apply here unchanged). `profile.target_rule_failed(V)` includes the material index check `1..=limit.exp_material_index_max` of a `MaterialMask` target, whose error is `err:export.target_invalid` with reason `material_index`. `request.values_mismatch(V)`: the resolved values differ from `request.sources` in count, order or canonical hash (step 2). `profile.has_unaccepted_asset(S, V)`: an asset source of `V` whose root node has an acceptance state other than `Accepted`, `Draft` when the component is absent (step 2a). `profile.schema_unsupported(V)`: `runtime` is `Some` and its `format_version` is not `{1, 0}`, the only version the exporter writes (runtime-format.md section 7.1). `atlas.overflow(V)`, `atlas.input_side_exceeds(V)` and `atlas.option_out_of_range(V)` are the conditions of atlas-sheet.md section 2.8 and its option rules. `sprite.would_drop_data(S, V)`: an ASE sprite of a `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas` or `Palette` source holds Eidovra-only data and ASE refuses it with `allow_drop = false` (ADR-0490). `rig.skeleton_violation(V)`, `rig.clip_violation(V)` and `rig.scene_violation(V)` are the rules of rig-physics-scene.md sections 2, 7 and 8; `rig.skin_violation(V)` is INV-EXP-003; `rig.mesh_violation(V)` is the GEO bounds and deformable rules. `rig.collider_unencodable(V)` and `rig.constraint_unencodable(V)`: a PHY collider or constraint kind has no ERF encoding. `package.value_not_finite(V)`: a NaN or infinite value is written (section 6.1, rule 3). `profile.material_unresolved(S, V)`: a material name does not resolve in the project library (section 4). `package.not_self_contained(V)`, `generated.unavailable(S, V)` and `generated.unsupported(S, V)`: the conditions of runtime-format.md and generated-sources.md named by their codes. `encode.internal_failure(V)`: an encoder returns an internal failure; row 36 is an internal-invariant guard that valid input does not reach (the Rust encoders return the code for such a failure). `output.path_rule_failed(V)` is a path rule of sections 4 and 5; `output.path_bytes(V)` and `output.max_segment_bytes(V)` are the byte lengths of section 7. `output.names_collide(V)`: two outputs share a path case-insensitively (step 4). `output.file_count(V)`, `output.max_file_bytes(V)`, `output.manifest_bytes(V)`, `output.max_frames(V)`, `output.max_image_pixels(V)` and `output.total_bytes(V)` are the measures of section 7, counted before encoding where possible. `scatter.max_placements(V)` and `scatter.max_members(V)` are the measures of section 7 for scatter rules. `compile.result(H)` is `{ request_hash: H }`. `export.request_hash(S, P)` is the `ContentHash` of the `ExportRequest` of section 3. The head `Job(compile, H, I)` is the flattened `JobRequest` of `JobKind::Compile` (section 4.2): `H` is the request hash, which names the `CompileInput` value of the profile, and `I` is `IncludeUnaccepted` (flattening of D12).
+Helper atoms of the table (each a predicate of the cited text; the profile helpers of `cmd:export.profile_create` apply here unchanged). `profile.target_rule_failed(V)` includes the material index check `1..=limit.exp_material_index_max` of a `MaterialMask` target, whose error is `err:export.target_invalid` with reason `material_index`. `request.values_mismatch(V)`: the resolved values differ from `request.sources` in count, order or canonical hash (step 2). `profile.has_unaccepted_asset(S, V)`: an asset source of `V` whose root node has an acceptance state other than `Accepted`, `Draft` when the component is absent (step 2a). `profile.schema_unsupported(V)`: `runtime` is `Some` and its `format_version` is not `{1, 0}`, the only version the exporter writes (runtime-format.md section 7.1). `atlas.overflow(V)`, `atlas.input_side_exceeds(V)` and `atlas.option_out_of_range(V)` are the conditions of atlas-sheet.md section 2.8 and its option rules. `sprite.would_drop_data(S, V)`: an PXL sprite of a `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas` or `Palette` source holds Eidovra-only data and PXL refuses it with `allow_drop = false` (ADR-0490). `rig.skeleton_violation(V)`, `rig.clip_violation(V)` and `rig.scene_violation(V)` are the rules of rig-physics-scene.md sections 2, 7 and 8; `rig.skin_violation(V)` is INV-EXP-003; `rig.mesh_violation(V)` is the GEO bounds and deformable rules. `rig.collider_unencodable(V)` and `rig.constraint_unencodable(V)`: a PHY collider or constraint kind has no ERF encoding. `package.value_not_finite(V)`: a NaN or infinite value is written (section 6.1, rule 3). `profile.material_unresolved(S, V)`: a material name does not resolve in the project library (section 4). `package.not_self_contained(V)`, `generated.unavailable(S, V)` and `generated.unsupported(S, V)`: the conditions of runtime-format.md and generated-sources.md named by their codes. `encode.internal_failure(V)`: an encoder returns an internal failure; row 36 is an internal-invariant guard that valid input does not reach (the Rust encoders return the code for such a failure). `output.path_rule_failed(V)` is a path rule of sections 4 and 5; `output.path_bytes(V)` and `output.max_segment_bytes(V)` are the byte lengths of section 7. `output.names_collide(V)`: two outputs share a path case-insensitively (step 4). `output.file_count(V)`, `output.max_file_bytes(V)`, `output.manifest_bytes(V)`, `output.max_frames(V)`, `output.max_image_pixels(V)` and `output.total_bytes(V)` are the measures of section 7, counted before encoding where possible. `scatter.max_placements(V)` and `scatter.max_members(V)` are the measures of section 7 for scatter rules. `compile.result(H)` is `{ request_hash: H }`. `export.request_hash(S, P)` is the `ContentHash` of the `ExportRequest` of section 3. The head `Job(compile, H, I)` is the flattened `JobRequest` of `JobKind::Compile` (section 4.2): `H` is the request hash, which names the `CompileInput` value of the profile, and `I` is `IncludeUnaccepted` (flattening of D12).
 
 ### cmd:export.write — Write a compiled package to a destination
 

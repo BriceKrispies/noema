@@ -63,7 +63,7 @@ expect := [each_domain_has_at_least_one_generated_tool == true, tool_name_equals
 
 - **Statement:** MCP supports both high-level semantic operations and individual pixel-level operations, and each returns the same result as the in-process call.
 - **Priority:** must
-- **Realised by:** REQ-ASE-002, REQ-ASE-005, REQ-SYN-028, REQ-MCP-016
+- **Realised by:** REQ-PXL-002, REQ-PXL-005, REQ-SYN-028, REQ-MCP-016
 
 #### AC-PRD-086.1 — Single-pixel and semantic calls succeed and match in-process results
 

@@ -173,7 +173,7 @@ Limits: wasm 16 MiB and 5 MiB gzip (`build-packaging.md:145-146`), total `dist/`
 | Project file format (the same pack, opened on either host: `conformance.md:29`) | File access (tokens, picker or download) | Memory ceiling (3 GiB main versus OS memory) |
 | History, branches, merge, undo | Storage (OPFS quota, one tab per project) versus files | Spawning processes: no MCP stdio, no external tools, no reveal in folder (`browser-host.md:330-332`, CAP-PLAT-PROCESS) |
 | UI layout rules at the same window size (`ADR-0992`) | Pen: pressure, tilt, eraser depend on the browser; documented fallbacks (`browser-host.md:240-250`) | Native window features (fullscreen is gesture-bound, no maximize, no desktop pixel pick) |
-| Scripts: the same Lua module bytes (`editor/pixel-editor/parity-gaps/scripting.md:26-33`) | Clipboard needs a user gesture (`browser-host.md:303-321`) | Live file watching of external linked files (the browser polls only user-granted handles, `persistence/external-changes.md:60`) |
+| Scripts: the same Lua module bytes (`editor/pixel/classic-gaps/scripting.md:26-33`) | Clipboard needs a user gesture (`browser-host.md:303-321`) | Live file watching of external linked files (the browser polls only user-granted handles, `persistence/external-changes.md:60`) |
 
 ### 4.9 Options and recommendation (browser)
 
@@ -201,7 +201,7 @@ Limits: wasm 16 MiB and 5 MiB gzip (`build-packaging.md:145-146`), total `dist/`
 | Tools are `openWorldHint = false` because the core has no network | `mcp/tool-generation.md:317` | Revisit for hosted tools |
 | One human actor named `user`; `Human` trust holds every capability at Host scope | `security/capabilities.md:226-262` | Many human accounts with different rights |
 | Permissions live in `session.permissions`, which is not persisted with the project | `architecture/contracts.md:51-60`, `security/capabilities.md:200-222` | A persisted access-control list in the service |
-| No catalogue, no network fetch of extensions | `editor/pixel-editor/parity-gaps/extensions.md:289` | A policy for extensions in a shared setting |
+| No catalogue, no network fetch of extensions | `editor/pixel/classic-gaps/extensions.md:289` | A policy for extensions in a shared setting |
 | Audit log is host-owned; truncation of the newest records is undetected (accepted) | `security/threat-model.md:72-80` residual risks, `mcp/agent-sessions.md:235-260` | Durable, per-tenant, externally anchored audit |
 
 None of these conflicts with the **core**: the core already has no ambient authority and everything effectful is an adapter (`contracts.md:25-47`). The conflicts are in the platform, security and MCP documents, which are the layers a hosted product extends.
@@ -369,7 +369,7 @@ Browser pairing to a native host stays valid for local tools; it should be optio
 |---|---|---|
 | Hostile project files | Untrusted data: parsers total, fuzzed, bounded before allocation, decoded-output budget, deterministic fuel; loaded data never executes (`security/untrusted-input.md:56-65`, `security/resource-limits.md:21-141`, TH-08 to TH-10) | Server parses these for verification, thumbnails and export: run in sandboxed workers with CPU, memory, wall-time and output caps per tenant (the spec has fuel, not wall time or tenancy) |
 | Hostile pushed history | Replay from `pre_root` verifies a revision (`persistence/replay-determinism.md:7-22`) | Define a bound on verification cost per push; refuse histories that exceed `DAG_WALK_MAX` (4,096) style bounds without a batch path |
-| Scripts in a shared context | Lua 5.4 in wasm, fresh instance per run, no process, files only inside the scripts folder, a run holds at most its actor's authority, `network:<host>` is a granted WebSocket (`editor/pixel-editor/parity-gaps/scripting.md:26-66`); extensions installed from a local file only, no catalogue (`extensions.md:289`); extensions live in the user store, not in the project (`extensions.md:289-295`) | Keep scripts client-side only; never run a collaborator's script on a server or in a room; do not auto-install anything from a shared project; deny the `network:` capability class in the hosted browser (the CSP would block it anyway); a script's commands are authorized as the running user |
+| Scripts in a shared context | Lua 5.4 in wasm, fresh instance per run, no process, files only inside the scripts folder, a run holds at most its actor's authority, `network:<host>` is a granted WebSocket (`editor/pixel/classic-gaps/scripting.md:26-66`); extensions installed from a local file only, no catalogue (`extensions.md:289`); extensions live in the user store, not in the project (`extensions.md:289-295`) | Keep scripts client-side only; never run a collaborator's script on a server or in a room; do not auto-install anything from a shared project; deny the `network:` capability class in the hosted browser (the CSP would block it anyway); a script's commands are authorized as the running user |
 | Uploads | Size and shape limits (`resource-limits.md:21-55`) | Content moderation and takedown for link-shared public content; malware scanning of imported archives (version 1 accepts no archive input per ADR-1020 except extension packages, `threat-model.md` TH-08) |
 | Rate limits | Per-session ceilings for commands, fuel, derived bytes (`resource-limits.md:66-98`); edge deadlines | Per-account and per-IP limits on sign-in, invites, link creation, push size and frequency, room joins, MCP calls |
 | Transport | Loopback only, no TLS (loopback eavesdropping accepted, ADR-1005) | https everywhere, HSTS, tokens never in URLs except single-use invite and share links (the spec forbids secrets in URLs, `audit-and-secrets.md` rule S5, so link sharing needs an explicit exception and a design: fragment tokens, short expiry for invites) |
@@ -398,7 +398,7 @@ Everything below exists in the spec and works the same on both hosts:
 | Project pack (whole project, history, branches) | `persistence/import-export.md:7-24`, `persistence/pack-format.md` |
 | Sprite and image outputs (PNG, GIF, sprite sheet JSON, atlases) | `export/` (`atlas-sheet.md`, `multi-atlas.md`, `raster-maps.md`), conformance logs `c01`, `c03` |
 | Scene and asset exports, engine formats, runtime format | `export/scene-export.md`, `export/rig-physics-scene.md`, `export/runtime-format.md`, `export/engine-interop.md` |
-| pixel editor compatible import and export | `editor/pixel-editor/formats/` |
+| pixel editor compatible import and export | `editor/pixel/formats/` |
 
 Gaps: server-side export needs a blob-based sink instead of an export root on a disk (`BlobSink` exists, `architecture/runtime.md:35-50`); engine sync and file watchers write to a folder, which the browser can only do with a directory picker (`platforms/browser-host.md:172-174`) and a hosted service cannot do at all (keep that feature desktop-only and say so); exports must record which project revision they came from so a download is reproducible.
 
@@ -476,7 +476,7 @@ No durations. Each item lists what it needs. Items on the same level can proceed
 | Hosted MCP requires a superseding ADR | `mcp/security.md:406-411` |
 | Threat model: network "No access" | `security/threat-model.md:18-30` |
 | CSP loopback only | `security/supply-chain-and-wasm.md:64-92` |
-| Scripting model | `editor/pixel-editor/parity-gaps/scripting.md:26-66` |
+| Scripting model | `editor/pixel/classic-gaps/scripting.md:26-66` |
 | Noema browser entry | `C:/dev/noema/runtime/noema-host-egui/src/web.rs:1-20` |
 
 ---

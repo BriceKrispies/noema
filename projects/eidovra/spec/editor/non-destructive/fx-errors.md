@@ -46,7 +46,7 @@ Owner: EDIT. Namespaces `fx`, `smart`, `vector`. Every code is a value (contract
 | `err:smart.empty_selection` | `cmd:smart.create` with no layers |
 | `err:smart.instance_limit` | The sprite already has `limit.smart_instances_per_sprite_max` smart layers |
 | `err:smart.link_too_large` | A linked file over `limit.smart_link_bytes_max` bytes |
-| `err:smart.link_undecodable` | Linked bytes that the ASE import cannot decode; detail `import_code` |
+| `err:smart.link_undecodable` | Linked bytes that the PXL import cannot decode; detail `import_code` |
 | `err:smart.locator_invalid` | An absolute, `..`, backslash, NUL, non-https or over-long locator |
 | `err:smart.nesting_exceeded` | References nested deeper than `limit.smart_nesting_max` |
 | `err:smart.not_a_clone` | A clone command on a layer that is not a clone |

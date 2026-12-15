@@ -282,7 +282,7 @@ The generator draws the `Some` binding of the payload: the document is an index 
 - **Surfaces:** UI: element `menu.view.zoom_in`, element `menu.view.zoom_out`, element `menu.view.actual_size`,
   element `menu.view.fit`; shortcuts element `shortcut.viewport.zoom_in` (`Ctrl+=`), element `shortcut.viewport.zoom_out`
   (`Ctrl+-`), element `shortcut.viewport.actual_size` (`Ctrl+1`), element `shortcut.viewport.fit` (`Ctrl+0`), and the bare keys `1` to `6` of the `Canvas` context (§2.1),
-  as the keymap of `editor/pixel-editor/shortcuts/index.md` §5.3 names them (`viewport.set_zoom`); MCP tool
+  as the keymap of `editor/pixel/shortcuts/index.md` §5.3 names them (`viewport.set_zoom`); MCP tool
   `viewport_zoom`; CLI `eidovra viewport zoom`. Wheel and pinch gestures issue this command with a `Screen`
   anchor (`interactions/input-mapping.md` §2.2, §4.2).
 
@@ -507,7 +507,7 @@ The generator draws a sprite index of the golden set, a layer count from `0` to 
 - **Errors:** `err:viewport.not_found`.
 - **Undo:** None.
 - **Behaviour:** sets `ViewportState.pixel_probe`, the single representation of the probe switch (the overlay set has no probe bit).
-- **Surfaces:** UI: element `menu.view.pixel_probe`, element `shortcut.viewport.pixel_probe` (default `Shift+I`; plain `I` is the Eyedropper of ASE, ADR-0976); MCP tool `viewport_set_pixel_probe`; CLI `eidovra viewport probe`.
+- **Surfaces:** UI: element `menu.view.pixel_probe`, element `shortcut.viewport.pixel_probe` (default `Shift+I`; plain `I` is the Eyedropper of PXL, ADR-0976); MCP tool `viewport_set_pixel_probe`; CLI `eidovra viewport probe`.
 
 **Decision table.**
 
@@ -667,7 +667,7 @@ keyboard focus (`FocusRegion::Document`) and no text field consumed the key.
 
 | Chord (context `Canvas`) | Command | Payload |
 |---|---|---|
-| `Delete` | `cmd:image.clear` (ASE) | the active cel, clearing the masked pixels and keeping the selection; the viewport adds no command of its own |
+| `Delete` | `cmd:image.clear` (PXL) | the active cel, clearing the masked pixels and keeping the selection; the viewport adds no command of its own |
 | `1` | `cmd:viewport.set_zoom` | `step: Level(1)`, `anchor: ViewCentre` |
 | `2` | `cmd:viewport.set_zoom` | `step: Level(2)`, `anchor: ViewCentre` |
 | `3` | `cmd:viewport.set_zoom` | `step: Level(4)`, `anchor: ViewCentre` |
@@ -675,7 +675,7 @@ keyboard focus (`FocusRegion::Document`) and no text field consumed the key.
 | `5` | `cmd:viewport.set_zoom` | `step: Level(16)`, `anchor: ViewCentre` |
 | `6` | `cmd:viewport.set_zoom` | `step: Level(32)`, `anchor: ViewCentre` |
 
-The digit rows satisfy REQ-ASE-807 and ADR-1151 and are the chords shown on `ui:menu.view.zoom_level_1` to `ui:menu.view.zoom_level_32`. A viewport
+The digit rows satisfy REQ-PXL-807 and ADR-1151 and are the chords shown on `ui:menu.view.zoom_level_1` to `ui:menu.view.zoom_level_32`. A viewport
 that is not focused does not receive them, and `viewport/state.md` §3.2 applies to each `Level` step.
 
 ### 2.2 Document field of the render and camera commands the viewport sends

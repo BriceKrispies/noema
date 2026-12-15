@@ -2,7 +2,7 @@
 
 Owner: EDIT (area code `EDIT`, directory `editor/non-destructive/`). Identifiers: REQ-EDIT-101 to REQ-EDIT-107, TEST-EDIT-101 to TEST-EDIT-107, INV-EDIT-101 to INV-EDIT-104. Decisions: ADR-1350, ADR-1351, ADR-1352. Command namespace `fx` (request to ARCH to list it in `architecture/contracts.md` §9.1; the namespace `effect` is ARCH's and is not used). Related files in the same family: `fx-masks.md`, `fx-transform.md`, `fx-smart.md`, `fx-vector.md`, `fx-bake.md`, `fx-errors.md`.
 
-This family specifies the owner brief section 2. It is not the override system of `index.md` (REQ-EDIT-001..027): overrides anchor manual edits on generated assets; the FX family is the layer-level, user-authored stack of effects, masks and transforms of an ASE sprite. The two meet in one place, the manual correction of `fx-bake.md` §3, and they never duplicate a definition: pixel-level edits over generated bindings stay with `override.*`.
+This family specifies the owner brief section 2. It is not the override system of `index.md` (REQ-EDIT-001..027): overrides anchor manual edits on generated assets; the FX family is the layer-level, user-authored stack of effects, masks and transforms of an PXL sprite. The two meet in one place, the manual correction of `fx-bake.md` §3, and they never duplicate a definition: pixel-level edits over generated bindings stay with `override.*`.
 
 Reference applications (functional reference only, described in Eidovra's own terms): Photoshop and Krita for adjustment layers, masks, clipping and smart filters; Figma for vector and text editing; Pixel Composer for parameter addressing.
 
@@ -45,7 +45,7 @@ Reference applications (functional reference only, described in Eidovra's own te
 
 - **Owner:** EDIT
 
-The whole non-destructive state of one layer. It is stored in the side table `Sprite.fx: OrdMap<Id<Layer>, FxLayerState>` (ADR-1350); a layer with no entry has the default state, which is the identity. Adding the table is a request to ASE (`requests-WG-6849-edit.md`, row 1); the layer type, the layer commands and the cel index are unchanged.
+The whole non-destructive state of one layer. It is stored in the side table `Sprite.fx: OrdMap<Id<Layer>, FxLayerState>` (ADR-1350); a layer with no entry has the default state, which is the identity. Adding the table is a request to PXL (`requests-WG-6849-edit.md`, row 1); the layer type, the layer commands and the cel index are unchanged.
 
 ```rust
 pub struct FxLayerState {
@@ -98,11 +98,11 @@ pub struct ModifierName(pub SmolStr);   // 1..=64 Unicode scalar values, no cont
 
 - **Owner:** EDIT
 
-The closed set of effects. The `Adjust*` variants carry the parameter records of the destructive `image.*` commands of ASE and call the same pure functions (`editor/pixel-editor/color-image/adjustments.md`, `convert-replace.md`, `filters.md`); the stack adds only what is below the line.
+The closed set of effects. The `Adjust*` variants carry the parameter records of the destructive `image.*` commands of PXL and call the same pure functions (`editor/pixel/color-image/adjustments.md`, `convert-replace.md`, `filters.md`); the stack adds only what is below the line.
 
 ```rust
 pub enum FxEffect {
-    // reused ASE kernels (parameters are the fields of the matching ImageCommand variant, without document, sprite, scope)
+    // reused PXL kernels (parameters are the fields of the matching ImageCommand variant, without document, sprite, scope)
     BrightnessContrast { brightness: i32, contrast: i32, channels: ChannelSet },
     HueSaturation { model: HslModel, hue: i32, saturation: i32, lightness: i32, alpha: i32, channels: ChannelSet },
     ColorCurve { channels: ChannelSet, points: Vec<CurvePoint> },
@@ -143,8 +143,8 @@ pub enum ColourRef { Index(PaletteIndex), Rgba(Rgba8) }
 pub struct OutlineParams {
     pub colour: ColourRef,
     pub thickness: u8,                 // 1..=limit.fx_outline_thickness_max
-    pub placement: OutlinePlacement,   // ASE type: Outside, Inside, Centre
-    pub shape: OutlineShape,           // ASE type: the 4-connected cross or the 8-connected square
+    pub placement: OutlinePlacement,   // PXL type: Outside, Inside, Centre
+    pub shape: OutlineShape,           // PXL type: the 4-connected cross or the 8-connected square
     pub corner: OutlineCorner,         // Sharp (keep the outer corner pixel) | Cut (drop it)
 }
 pub enum OutlineCorner { Sharp, Cut }
@@ -176,12 +176,12 @@ pub enum ShadowPlacement { Drop, Outer, Inner }
 ```rust
 pub struct GradientMapParams {
     pub stops: Vec<GradientStop>,      // 2..=limit.fx_gradient_stops_max, `at` strictly increasing
-    pub input: GradientInput,          // Luma | PaletteIndex
+    pub input: GradientSource,          // Luma | PaletteIndex
     pub invert: bool,
     pub dither: Option<DitherTileRef>, // between two stops: ordered dither instead of interpolation (mandatory in indexed mode)
 }
 pub struct GradientStop { pub at: u8, pub colour: ColourRef }   // at: 0..=255, the input value of the stop
-pub enum GradientInput { Luma, PaletteIndex }
+pub enum GradientSource { Luma, PaletteIndex }
 ```
 
 ### type:RemapParams
@@ -238,7 +238,7 @@ For one layer at one frame the pixels that reach the compositor (`raster/composi
 5. `corrections`: `fx-bake.md` §3, the manual pixels of this frame replace the result under their coverage.
 6. `mask`: `fx-masks.md` §2, the layer mask scales the result's coverage.
 7. `clip`: `fx-masks.md` §3, coverage is limited to the base layer's.
-8. layer opacity, cel opacity, blend mode and the composite: unchanged ASE and RAS behaviour.
+8. layer opacity, cel opacity, blend mode and the composite: unchanged PXL and RAS behaviour.
 
 The order is the specification of the stack; a reorder (`cmd:fx.modifier_move`) is the only way to change it, and a different order gives a different result whenever two effects do not commute (the shadow before an outline is not the shadow after it). Moving a modifier never changes its parameters.
 
@@ -366,7 +366,7 @@ All commands carry `document`, `sprite` and `layer` (or `sprite` only where stat
 
 - **Satisfies:** REQ-EDIT-104
 - **Payload:** `FxAdjustmentCreate { document, sprite, placement: LayerPlacement, effect: FxEffect, name: LayerName, clip_to_below: bool }`; `effect` is one of the adjustment variants (`BrightnessContrast`, `HueSaturation`, `ColorCurve`, `Invert`, `GradientMap`, `Threshold`, `PaletteRemap`, `ReplaceColor`).
-- **Result:** `LayerReceipt` (ASE) of the new layer of kind `Adjustment`.
+- **Result:** `LayerReceipt` (PXL) of the new layer of kind `Adjustment`.
 - **Errors:** err:sprite.not_found, err:layer.invalid_placement, err:layer.limit_exceeded, err:fx.invalid_param, err:fx.not_supported_on_layer, err:validate.id_exhausted
 - **Undo:** One entry; undo removes the layer and its state.
 - **Surfaces:** `ui:menu.layer.new_adjustment`, `ui:panel.fx_stack` "New adjustment layer"; MCP `fx_adjustment_create`; CLI `eidovra fx adjustment`.

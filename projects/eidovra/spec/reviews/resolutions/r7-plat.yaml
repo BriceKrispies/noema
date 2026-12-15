@@ -92,15 +92,15 @@
   reviewed_by: verify-r7-plat
 
 - id: DEF-PLAT-R7-446
-  documents: [platforms/technology-baseline.md, architecture/crate-graph.md, decisions/ADR-0120.md, decisions/ADR-0143.md, editor/pixel-editor/formats/ase-chunks.md]
+  documents: [platforms/technology-baseline.md, architecture/crate-graph.md, decisions/ADR-0120.md, decisions/ADR-0143.md, editor/pixel/formats/pxl-chunks.md]
   description: >-
     miniz_oxide was listed as used for pixel editor zlib cels, which the allow-list does not permit.
   severity: high
   subsystem: PLAT
-  required_resolution: Correct the Used-by column to the allow-listed crates; the ASE side is raised.
+  required_resolution: Correct the Used-by column to the allow-listed crates; the PXL side is raised.
   raised_by: final-r7-plat
   status: resolved
-  resolution_evidence: "technology-baseline §2.2 miniz_oxide row now names eidovra-export only; §7 bullet names the ase-chunks gap. PLAT side resolved. The encoder placement in ase-chunks.md is raised as DEF-ASE-R7-872."
+  resolution_evidence: "technology-baseline §2.2 miniz_oxide row now names eidovra-export only; §7 bullet names the pxl-chunks gap. PLAT side resolved. The encoder placement in pxl-chunks.md is raised as DEF-PXL-R7-872."
   resolved_by: fixer-r7-plat
   reviewed_by: verify-r7-plat
 
@@ -140,7 +140,7 @@
   required_resolution: Add the field to PointerSample and its constructor, or remove it from native-host and state the source of t_us.
   raised_by: final-r7-plat
   status: resolved
-  resolution_evidence: "types §5 PointerSample gains time_us: u64 and the new() parameter; native-host §4.4 and browser-host §8.2 name the source. ADR-0920 §5. The ASE consumer side is raised as DEF-ASE-R7-873."
+  resolution_evidence: "types §5 PointerSample gains time_us: u64 and the new() parameter; native-host §4.4 and browser-host §8.2 name the source. ADR-0920 §5. The PXL consumer side is raised as DEF-PXL-R7-873."
   resolved_by: fixer-r7-plat
   reviewed_by: verify-r7-plat
 
@@ -315,25 +315,25 @@
   resolved_by: ""
   reviewed_by: ""
 
-- id: DEF-ASE-R7-872
-  documents: [editor/pixel-editor/formats/ase-chunks.md, architecture/crate-graph.md]
+- id: DEF-PXL-R7-872
+  documents: [editor/pixel/formats/pxl-chunks.md, architecture/crate-graph.md]
   description: >-
-    The pixel editor zlib cel encoder in eidovra-pixel-editor has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
+    The pixel editor zlib cel encoder in eidovra-pixel has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
   severity: high
-  subsystem: ASE
-  required_resolution: Move the cel encoder to an allow-listed crate and state that in ase-chunks.md, or add an ARCH allow-list row by ADR.
+  subsystem: PXL
+  required_resolution: Move the cel encoder to an allow-listed crate and state that in pxl-chunks.md, or add an ARCH allow-list row by ADR.
   raised_by: fixer-r7-plat
   status: open
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
 
-- id: DEF-ASE-R7-873
-  documents: [editor/pixel-editor/tools/navigation-picking.md, platforms/types.md]
+- id: DEF-PXL-R7-873
+  documents: [editor/pixel/tools/navigation-picking.md, platforms/types.md]
   description: >-
     navigation-picking §4 attaches t_us at the boundary, but PointerSample now carries time_us; the source of t_us must be named as PointerSample.time_us.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: State t_us as the value of PointerSample.time_us and require monotone order per device.
   raised_by: fixer-r7-plat
   status: open

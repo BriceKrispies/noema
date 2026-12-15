@@ -1,6 +1,6 @@
 # pixel editor parity, part B: selection, masks, clipboard, transform, colour and image operations (index)
 
-Owner: ASE (Part B). This index covers the twenty sections of the subsystem template (`spec/README.md`), in order, for part
+Owner: PXL (Part B). This index covers the twenty sections of the subsystem template (`spec/README.md`), in order, for part
 B. Each section links to the file that holds its detail. Part B's files are in four directories:
 
 | Directory | Files |
@@ -10,14 +10,14 @@ B. Each section links to the file that holds its detail. Part B's files are in f
 | `color-image/` | `adjustments.md`, `filters.md`, `convert-replace.md`, `canvas-and-size.md` |
 | `parity/` | `part-b.md` (the matrix and its sources) |
 
-Parts A, C and D are in `editor/pixel-editor/` (`index.md`, `tools/`, `brushes.md`, `colour.md`, and the part C and D files).
+Parts A, C and D are in `editor/pixel/` (`index.md`, `tools/`, `brushes.md`, `colour.md`, and the part C and D files).
 Shared identifiers are not redefined here; see §5 and `_interfaces.md`.
 
 ## 1. Purpose
 
 Make every part-B selection, mask, clipboard, transform, colour-replacement, colour-mode, adjustment, filter and image-size
 operation of pixel editor v1.3.18 reproducible in Eidovra by one command set, with the documented pixel editor behaviour as the
-baseline (`parity/part-b.md`). Where the pixel editor's documentation is silent, the behaviour is decided in the owning file and
+baseline (`classic/part-b.md`). Where the pixel editor's documentation is silent, the behaviour is decided in the owning file and
 recorded as an ADR (ADR-0473 to ADR-0480, ADR-0486 and ADR-0487, and ADR-0467 to ADR-0470; the allocation is in `_interfaces.md` §4).
 
 ## 2. Scope
@@ -51,7 +51,7 @@ blend formulas, dithering, RotSprite and the flood-fill metric (RAS).
 - Cel, layer, frame and sprite structure, and the creation and removal rules of cels, are Part C's.
 - Document creation for paste as new sprite, file I/O, keymaps and preferences are Part D's.
 - Rendering of the selection outline and the viewport are UI's (PLAT and UI own the GPU and the pointer).
-- No scripting surface of its own: the script API binds to the command set (ADR-1237, `parity-gaps/scripting.md`).
+- No scripting surface of its own: the script API binds to the command set (ADR-1237, `classic-gaps/scripting.md`).
 
 ## 5. Dependencies
 
@@ -95,7 +95,7 @@ Commands (each with Satisfies, Payload, Result, Errors, Undo, Surfaces in its fi
 | `image` | `brightness_contrast`, `hue_saturation`, `color_curve`, `invert`, `outline`, `convolution`, `despeckle`, `replace_color`, `convert_mode`, `quantize`, `canvas_size`, `sprite_size`, `crop`, `trim`, `flatten`, `clear` | `color-image/*`; `clear` in `commands.md` §5a |
 
 Queries: `qry:mask.get`, `qry:clipboard.get`, `qry:transform.preview`. Every command and query is generated into MCP tools
-and CLI forms from the registry (ADR-0010; REQ-ASE-259).
+and CLI forms from the registry (ADR-0010; REQ-PXL-259).
 
 ## 8. Functional transformations
 
@@ -126,8 +126,8 @@ map each pixel's channel values by a table or a formula (`color-image/adjustment
   change only in `save`, `load` and `delete_saved`.
 - Clipboard: copy, copy merged and import replace the content; cut replaces it and also changes the cel (one command);
   paste does not change the clipboard.
-- Document: every writing command is one history entry (REQ-ASE-257). Undo restores the document value exactly; the
-  clipboard is not restored (REQ-ASE-225).
+- Document: every writing command is one history entry (REQ-PXL-257). Undo restores the document value exactly; the
+  clipboard is not restored (REQ-PXL-225).
 - There is no floating or preview state in the core. Previews are queries (`qry:transform.preview`) and UI state.
 
 ## 11. Mathematical semantics
@@ -142,9 +142,9 @@ map each pixel's channel values by a table or a formula (`color-image/adjustment
 
 ## 12. Invariants
 
-INV-ASE-200 (mask well-formed), INV-ASE-201 (mask commands never change pixels), INV-ASE-202 (pixel operations write only
-inside the mask), INV-ASE-203 (the clipboard holds no document id), INV-ASE-204 (integer transforms are exact), INV-ASE-205
-(preview equals apply), INV-ASE-206 (adjustments keep channels), INV-ASE-207 (index-only results on Indexed cels). Defined in
+INV-PXL-200 (mask well-formed), INV-PXL-201 (mask commands never change pixels), INV-PXL-202 (pixel operations write only
+inside the mask), INV-PXL-203 (the clipboard holds no document id), INV-PXL-204 (integer transforms are exact), INV-PXL-205
+(preview equals apply), INV-PXL-206 (adjustments keep channels), INV-PXL-207 (index-only results on Indexed cels). Defined in
 `state.md` §5, `clipboard.md` §8, `transform/transform.md` §7, `color-image/adjustments.md` §10 and
 `color-image/convert-replace.md` §9.
 
@@ -152,9 +152,9 @@ inside the mask), INV-ASE-203 (the clipboard holds no document id), INV-ASE-204 
 
 Every error code of the four namespaces is in `selection/errors.md`. Errors are values; a failed command changes nothing
 (contracts §4). Each command validates its payload before reading any cel, in the order its file states. Limits are checked
-before any pixel is read (REQ-ASE-258).
+before any pixel is read (REQ-PXL-258).
 
-Bound sprites (`contracts.md` §3.1, REQ-ASE-213, ADR-0486). Every writing command reads the layer kind and the derived flag of
+Bound sprites (`contracts.md` §3.1, REQ-PXL-213, ADR-0486). Every writing command reads the layer kind and the derived flag of
 each target layer (the flag is defined in `derived-layers.md` §2, and the command that creates a derived layer is `cmd:image.create_derived_layer`, `derived-layers.md` §4). The rules are these, for every writing command of Part B:
 
 - **Scoped writes.** A `Cels` scope, or a target, that names a derived cel is refused before any pixel is read, with the
@@ -175,8 +175,8 @@ each target layer (the flag is defined in `derived-layers.md` §2, and the comma
   derived layer does not undo them. The only destructive raster path of a bound sprite is EDIT's `bake.raster_detach`
   (REQ-EDIT-021, `editor/non-destructive/bake.md` §6); the commands here are explicit user operations and say so in their
   Surfaces.
-- **Checks.** AC-ASE-213.1 and AC-ASE-213.2 (`state.md` §6) cover the image and transform commands, AC-ASE-220.4
-  (`clipboard.md` §7) the clipboard commands, and AC-ASE-226.2 (`commands.md` §8) `image.clear`. The canvas change of a bound
+- **Checks.** AC-PXL-213.1 and AC-PXL-213.2 (`state.md` §6) cover the image and transform commands, AC-PXL-220.4
+  (`clipboard.md` §7) the clipboard commands, and AC-PXL-226.2 (`commands.md` §8) `image.clear`. The canvas change of a bound
   sprite through `cmd:sprite.resize_canvas` of part C takes the same whole-sprite rule (`_interfaces.md` Contract issue 8);
   the rule text is ADR-0486 and is cited, not restated, by each file.
 
@@ -201,8 +201,8 @@ flatten rules (`color-image/canvas-and-size.md`).
 | Transform operations | 64 | `transform/transform.md` §3 |
 | Transform destination | side 8192, area 16,777,216 | `transform/transform.md` §4 |
 | RotSprite source region of one cel | side 256, area 65,536 | `transform/resampling.md` §3.3 |
-| Sprite size method | Nearest, Bilinear or RotSprite, each defined by Part B (`parity-gaps/resize-rotate.md` §2) | `color-image/canvas-and-size.md` §3.1, ADR-1207 |
-| Canvas | side 65535, area 16,777,216 per frame (total authored pixels 67,108,864, `structure/sprite.md` REQ-ASE-499) | `color-image/canvas-and-size.md` §8 |
+| Sprite size method | Nearest, Bilinear or RotSprite, each defined by Part B (`classic-gaps/resize-rotate.md` §2) | `color-image/canvas-and-size.md` §3.1, ADR-1207 |
+| Canvas | side 65535, area 16,777,216 per frame (total authored pixels 67,108,864, `structure/sprite.md` REQ-PXL-499) | `color-image/canvas-and-size.md` §8 |
 | Work per command | 16,777,216 × cels in scope | `color-image/canvas-and-size.md` §8 |
 | Curve points | 2 to 16 | `color-image/adjustments.md` §2.3 |
 | Despeckle window | odd, 3 to 9 | `color-image/filters.md` §5.1 |
@@ -210,7 +210,7 @@ flatten rules (`color-image/canvas-and-size.md`).
 
 ## 16. Platform considerations
 
-All commands are platform-independent and bit-identical (REQ-ASE-260, ADR-0008). Floating
+All commands are platform-independent and bit-identical (REQ-PXL-260, ADR-0008). Floating
 point is restricted to correctly rounded operations, with `eidovra-math` for sine and cosine. The system clipboard is reached
 only through effects (`clipboard.md` §5); WebAssembly and native platforms differ only inside PLAT's adapters.
 
@@ -222,7 +222,7 @@ only Part B code in the trusted runtime is the mapping of `Effect::Clipboard` to
 
 Exact pixels (ADR-0016). Part B writes only 8-bit encoded values and indices, and every `qry:transform.preview` value is the
 canonical result. The viewport shows that result through REN's integer pipeline, so no Part B result has a GPU tolerance; a
-preview equals the applied result exactly (REQ-ASE-236, INV-ASE-205).
+preview equals the applied result exactly (REQ-PXL-236, INV-PXL-205).
 
 ## 17. Security considerations
 
@@ -241,36 +241,36 @@ the free-transform handles with live previews (`transform/transform.md` §5), an
 
 ## 19. Testing requirements
 
-Test identifiers TEST-ASE-200 to TEST-ASE-227, each with its `Verifies` and `Method`:
+Test identifiers TEST-PXL-200 to TEST-PXL-227, each with its `Verifies` and `Method`:
 
 | Tests | File |
 |---|---|
-| TEST-ASE-200 to 202 | `state.md` §7 |
-| TEST-ASE-203 to 207 | `commands.md` §9 |
-| TEST-ASE-208, 209 | `modify-and-slots.md` §5 |
-| TEST-ASE-210 to 213 | `clipboard.md` §9 |
-| TEST-ASE-214 to 217 | `transform/transform.md` §8 |
-| TEST-ASE-218, 219 | `color-image/adjustments.md` §11 |
-| TEST-ASE-220 | `color-image/filters.md` §7 |
-| TEST-ASE-221, 222 | `color-image/convert-replace.md` §9 |
-| TEST-ASE-223 to 225 | `color-image/canvas-and-size.md` §9 |
-| TEST-ASE-226 | `selection/commands.md` §9 |
-| TEST-ASE-227 | `selection/derived-layers.md` §7 |
+| TEST-PXL-200 to 202 | `state.md` §7 |
+| TEST-PXL-203 to 207 | `commands.md` §9 |
+| TEST-PXL-208, 209 | `modify-and-slots.md` §5 |
+| TEST-PXL-210 to 213 | `clipboard.md` §9 |
+| TEST-PXL-214 to 217 | `transform/transform.md` §8 |
+| TEST-PXL-218, 219 | `color-image/adjustments.md` §11 |
+| TEST-PXL-220 | `color-image/filters.md` §7 |
+| TEST-PXL-221, 222 | `color-image/convert-replace.md` §9 |
+| TEST-PXL-223 to 225 | `color-image/canvas-and-size.md` §9 |
+| TEST-PXL-226 | `selection/commands.md` §9 |
+| TEST-PXL-227 | `selection/derived-layers.md` §7 |
 
 Golden suites of the algorithms are provided to VER (`_interfaces.md` §3).
 
 Test method under ADR-0015: the property, exhaustive, unit and golden tests of this part are agreement tests between the
 emitted Rust and Noema's reference machine, each with the expected values its criterion states (the reference definitions
-named in each file). The cross-platform suite (REQ-ASE-260) still compares native and wasm32 runs of the emitted code.
+named in each file). The cross-platform suite (REQ-PXL-260) still compares native and wasm32 runs of the emitted code.
 
 ## 20. Acceptance criteria
 
-Each requirement carries its acceptance criteria in the file that defines it. Requirements: REQ-ASE-200 to REQ-ASE-213 (in
-`state.md`, `commands.md`), REQ-ASE-226 (`commands.md`), REQ-ASE-220 to REQ-ASE-225 (`clipboard.md`), REQ-ASE-230 to REQ-ASE-237 (`transform/transform.md`),
-REQ-ASE-240 to REQ-ASE-244 (`convert-replace.md`), REQ-ASE-245 to REQ-ASE-248 and REQ-ASE-261 (`adjustments.md`),
-REQ-ASE-249 to REQ-ASE-251 (`filters.md`), REQ-ASE-262 (`derived-layers.md`), REQ-ASE-252 to REQ-ASE-260 (`canvas-and-size.md`). The generated requirement
+Each requirement carries its acceptance criteria in the file that defines it. Requirements: REQ-PXL-200 to REQ-PXL-213 (in
+`state.md`, `commands.md`), REQ-PXL-226 (`commands.md`), REQ-PXL-220 to REQ-PXL-225 (`clipboard.md`), REQ-PXL-230 to REQ-PXL-237 (`transform/transform.md`),
+REQ-PXL-240 to REQ-PXL-244 (`convert-replace.md`), REQ-PXL-245 to REQ-PXL-248 and REQ-PXL-261 (`adjustments.md`),
+REQ-PXL-249 to REQ-PXL-251 (`filters.md`), REQ-PXL-262 (`derived-layers.md`), REQ-PXL-252 to REQ-PXL-260 (`canvas-and-size.md`). The generated requirement
 index is `traceability/requirements-index.md`.
 
 Document rule (part of this section): every behaviour is specified in exactly one file. Shared types are defined by their
-owner and referenced by name. Each parity row in `parity/part-b.md` names its requirement and command, so the matrix is
+owner and referenced by name. Each parity row in `classic/part-b.md` names its requirement and command, so the matrix is
 checked by the validator.

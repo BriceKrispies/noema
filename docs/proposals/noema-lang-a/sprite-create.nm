@@ -1,4 +1,4 @@
-% cmd:sprite.create. Spec: editor/pixel-editor/structure/sprite.md 1, 3; types.md 3, 3.1, 3.2 (REQ-ASE-497..499).
+% cmd:sprite.create. Spec: editor/pixel/structure/sprite.md 1, 3; types.md 3, 3.1, 3.2 (REQ-PXL-497..499).
 % Slice-local reductions, all listed in the proposal: Sprite omits tilemaps, tilesets, tags, slices, grid,
 % guides and user_data (7 of 17 fields); a cel holds a solid fill instead of a PixelBuffer.
 :- open eid.
@@ -32,7 +32,7 @@ name_ok(sprite_name(S)) :- N = str.byte_len(S), N >= 1, N =< 128, no_control(S, 
 no_control(_, I, N) :- I >= N.
 no_control(S, I, N) :- B = str.byte_at(S, I), B >= 32, B \= 127, no_control(S, I + 1, N).
 
-% REQ-ASE-498: each side 1..=65535 and area <= 16,777,216 (65535 * 65535 fits u32)
+% REQ-PXL-498: each side 1..=65535 and area <= 16,777,216 (65535 * 65535 fits u32)
 :- pred size_ok(in sprite_size) is semidet.
 size_ok(sprite_size(W, H)) :- W >= 1, W =< 65535, H >= 1, H =< 65535, W * H =< 16777216.
 
@@ -75,22 +75,22 @@ create.build(project{documents: Ds, library: Lib, counters: counters(Cs, Cf, Cl,
     Receipt = sprite_receipt(Sid, some(Fid), some(Lid)).
 
 % --- claims. 497..499 are not in the command's Satisfies line (clarification C1) but its Errors line names them.
-:- property 'AC-ASE-498.1': forall(W: u32, forall(H: u32,
+:- property 'AC-PXL-498.1': forall(W: u32, forall(H: u32,
     ( size_case(W, H, Expected) -> ( size_ok(sprite_size(W, H)) = Expected ) ; true ))).
 :- pred size_case(in u32, in u32, out bool) is semidet.
 size_case(0, 1, false).        size_case(1, 0, false).        size_case(65536, 1, false).
 size_case(65535, 256, true).   size_case(4096, 4096, true).   size_case(4097, 4096, false).
-:- evidence 'AC-ASE-498.1': bounded([[0, 1], [1, 0], [65536, 1], [65535, 256], [4096, 4096], [4097, 4096]], 100000).
+:- evidence 'AC-PXL-498.1': bounded([[0, 1], [1, 0], [65536, 1], [65535, 256], [4096, 4096], [4097, 4096]], 100000).
 
 % 300 random creates; the seeded generator and the validator are not yet translated: typed holes
-:- property 'AC-ASE-497.1': forall(Seed: u64, creation_valid(Seed)).
+:- property 'AC-PXL-497.1': forall(Seed: u64, creation_valid(Seed)).
 :- pred creation_valid(in u64) is semidet.
-creation_valid(Seed) :- hole("gen.create_input(Seed) per TEST-ASE-497 Method; qry.sprite.validate (sprite.md 2)").
-:- evidence 'AC-ASE-497.1': bounded(seeds(0, 300), 1000000).
+creation_valid(Seed) :- hole("gen.create_input(Seed) per TEST-PXL-497 Method; qry.sprite.validate (sprite.md 2)").
+:- evidence 'AC-PXL-497.1': bounded(seeds(0, 300), 1000000).
 
 :- link(cmd.sprite.create, implements, ['cmd:sprite.create']).
-:- link(cmd.sprite.create, satisfies,  ['REQ-ASE-400', 'REQ-ASE-401', 'REQ-ASE-404']).
-:- link(cmd.sprite.create, gated_by,   ['TEST-ASE-401', 'TEST-ASE-402', 'TEST-ASE-403', 'TEST-ASE-406',
-                                         'TEST-ASE-497', 'TEST-ASE-498', 'TEST-ASE-499']).
-:- link('TEST-ASE-497', verifies, ['AC-ASE-497.1', 'AC-ASE-497.2']).
-:- link('TEST-ASE-498', verifies, ['AC-ASE-498.1', 'AC-ASE-498.2']).
+:- link(cmd.sprite.create, satisfies,  ['REQ-PXL-400', 'REQ-PXL-401', 'REQ-PXL-404']).
+:- link(cmd.sprite.create, gated_by,   ['TEST-PXL-401', 'TEST-PXL-402', 'TEST-PXL-403', 'TEST-PXL-406',
+                                         'TEST-PXL-497', 'TEST-PXL-498', 'TEST-PXL-499']).
+:- link('TEST-PXL-497', verifies, ['AC-PXL-497.1', 'AC-PXL-497.2']).
+:- link('TEST-PXL-498', verifies, ['AC-PXL-498.1', 'AC-PXL-498.2']).

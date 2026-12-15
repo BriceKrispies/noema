@@ -1,7 +1,7 @@
 # Command-line interface
 
 Owner: AUTO. Index: [index.md](index.md). Decisions: [ADR-0806](../decisions/ADR-0806.md) (binary name and command
-grammar), [ADR-0807](../decisions/ADR-0807.md) (pixel editor-equivalent options, provisional until ASE part D),
+grammar), [ADR-0807](../decisions/ADR-0807.md) (pixel editor-equivalent options, provisional until PXL part D),
 [ADR-0811](../decisions/ADR-0811.md) (CLI actor, no agent subcommands, exit-code precedence, in-process watch), as
 amended by [ADR-0816](../decisions/ADR-0816.md) (the CLI actor's authority is the credential-gated Human base rights minus
 every `host.*` capability; no profile; pairing leaves the CLI).
@@ -117,8 +117,8 @@ in the host's session state and are not persisted (mcp/agent-sessions.md §12). 
 | `project open <path>` as the recovery route | There is no `autosave probe` and no `autosave recover` subcommand. PER removed both CLI forms (persistence/autosave-recovery.md §4.2): `cmd:autosave.probe` needs `host.clock`, which the `cli` actor never holds, and `cmd:autosave.recover` needs a recovery list that only a host probe fills. A user recovers a crashed store with `project open <path>` (§4.2), which runs `cmd:project.open` with `mode: ReadWrite`. That opens the project at the heads of its last committed batch with `recovery_pending` set, which is the Keep action (REQ-PER-072). Its exits are the exits of `project open`: `err:store.locked`, `err:store.corrupt`, `err:store.not_found` and `err:store.unsupported_format` exit 4 (§3 row 4); `err:project.limit_exceeded`, `err:project.opening` and `err:project.already_open` exit 2 |
 | `autosave flush <project>` | `cmd:autosave.flush` (PER): writes an `Autosave` checkpoint with a sync and leaves the saved heads unchanged. It is the headless form of an explicit durable pass; it needs the namespace write right of `autosave` (MCP security.md M-1), which the Human base rights contain, and no `host.*` capability. Exit 0 when applied |
 | `watch [--uri <uri>]... [--kind <k>]...` | `subscribe`, in-process only: a streaming loop over the events of the CLI's own runtime, NDJSON to stdout, until SIGINT (exit 5). It does not observe other processes (DEF-AUTO-R1-019, ADR-0811) |
-| `script [--script <file>]... [--script-param <name>=<value>]... [--shell]` | `cmd:script.run` per file and the shell session (`editor/pixel-editor/parity-gaps/scripting.md` §7); `script rescan` is `cmd:script.rescan` and `script list` is `qry:script.list` |
-| `extension install <file>`, `extension enable <id>`, `extension disable <id>`, `extension uninstall <id> --confirmed`, `extension list` | `cmd:extension.install`, `cmd:extension.set_enabled`, `cmd:extension.uninstall`, `qry:extension.list` (`editor/pixel-editor/parity-gaps/extensions.md` §3.3) |
+| `script [--script <file>]... [--script-param <name>=<value>]... [--shell]` | `cmd:script.run` per file and the shell session (`editor/pixel/classic-gaps/scripting.md` §7); `script rescan` is `cmd:script.rescan` and `script list` is `qry:script.list` |
+| `extension install <file>`, `extension enable <id>`, `extension disable <id>`, `extension uninstall <id> --confirmed`, `extension list` | `cmd:extension.install`, `cmd:extension.set_enabled`, `cmd:extension.uninstall`, `qry:extension.list` (`editor/pixel/classic-gaps/extensions.md` §3.3) |
 | `mcp --stdio` | MCP over stdio (mcp/hosting.md §2.2) |
 | `mcp --http 127.0.0.1:<port>` | MCP over Streamable HTTP (mcp/hosting.md §2.1); the discovery file is written. The address must be loopback (MCP REQ-MCP-031, exit 6 otherwise) |
 
@@ -151,9 +151,9 @@ states the outcome that replaces success; no other identifier is refused for reg
 
 ## 5. pixel editor-equivalent options (provisional)
 
-Scripting parity is by the `script` subcommand (§4.5, ADR-1244; `editor/pixel-editor/parity-gaps/scripting.md` §7), the SDK and MCP (ADR-1237). The CLI flags below mirror the command-line options of
+Scripting parity is by the `script` subcommand (§4.5, ADR-1244; `editor/pixel/classic-gaps/scripting.md` §7), the SDK and MCP (ADR-1237). The CLI flags below mirror the command-line options of
 the pixel editor's CLI as documented on pixel-editor.org/cli (retrieved 2026-12-07). Their meanings are the meanings of the
-eidovra commands they drive. The table is provisional until ASE part D fixes the file-option semantics (ADR-0807); a
+eidovra commands they drive. The table is provisional until PXL part D fixes the file-option semantics (ADR-0807); a
 row marked *deviation* is recorded in the parity matrix.
 
 | pixel editor option | eidovra form | Semantics |
@@ -164,15 +164,15 @@ row marked *deviation* is recorded in the parity matrix.
 | `--scale <factor>` | `export --scale <n or n/d>` | Nearest-neighbour scale (EXP) |
 | `--color-mode rgb|grayscale|indexed` | `--color-mode rgba|gray|indexed` | `rgb` is spelled `rgba` (RAS mode names); *deviation*: `rgb` accepted as an alias for one major version |
 | `--dithering-algorithm none|ordered|old` | `--dithering none|ordered|error-diffusion` | `old` maps to integer error diffusion (ADR-0357); *deviation* in the name only |
-| `--dithering-matrix bayer8x8|bayer4x4|bayer2x2|<id>` | `--dithering-matrix <name>` | Bayer matrices (ADR-0357), or the id `publisher/name#id` of an enabled extension matrix (REQ-ASE-1030, ADR-1241) |
-| `--script <file>`, `--script-param <name>=<value>` | `script --script <file> [--script-param <name>=<value>]...` | Runs `cmd:script.run` for each file in the order given; the parameters become `app.params` (REQ-ASE-1015, `editor/pixel-editor/parity-gaps/scripting.md` §7); the exit codes are those of that section on the table of §3 |
-| `--shell` | `script --shell` | The interactive session of REQ-ASE-1016; `--script-grant <capability>` (repeatable) names the capabilities a headless run holds, none by default (`editor/pixel-editor/parity-gaps/scripting.md` §1.2, §7) |
+| `--dithering-matrix bayer8x8|bayer4x4|bayer2x2|<id>` | `--dithering-matrix <name>` | Bayer matrices (ADR-0357), or the id `publisher/name#id` of an enabled extension matrix (REQ-PXL-1030, ADR-1241) |
+| `--script <file>`, `--script-param <name>=<value>` | `script --script <file> [--script-param <name>=<value>]...` | Runs `cmd:script.run` for each file in the order given; the parameters become `app.params` (REQ-PXL-1015, `editor/pixel/classic-gaps/scripting.md` §7); the exit codes are those of that section on the table of §3 |
+| `--shell` | `script --shell` | The interactive session of REQ-PXL-1016; `--script-grant <capability>` (repeatable) names the capabilities a headless run holds, none by default (`editor/pixel/classic-gaps/scripting.md` §1.2, §7) |
 | `--oneframe` | `--frame-range 0,0` | Only the first frame (the inclusive range of §5 `--frame-range`) |
-| `--export-tileset` | `export --tilesets` | Tileset export (ASE part D) |
+| `--export-tileset` | `export --tilesets` | Tileset export (PXL part D) |
 | `--sheet <file>` | `export --sheet <file>` | Sprite sheet image, written by the same `export` command (there is no `export sheet` subcommand) |
 | `--data <file>` | `export --data <file>` | Metadata written with `--sheet`; `--data -` writes to stdout, which requires `--json` to be off |
 | `--format json-hash|json-array` | `--format json-hash|json-array` | Metadata layout (default `json-hash`) |
-| `--sheet-type horizontal|vertical|rows|columns|packed` | `--sheet-type <t>` | Frame arrangement. The default is `horizontal` (ADR-0807; ASE part D may change it by a later decision, which then changes this row) |
+| `--sheet-type horizontal|vertical|rows|columns|packed` | `--sheet-type <t>` | Frame arrangement. The default is `horizontal` (ADR-0807; PXL part D may change it by a later decision, which then changes this row) |
 | `--sheet-pack` | `--sheet-type packed` | Packing algorithm; *deviation*: the flag is an alias of `packed` |
 | `--sheet-width|--sheet-height|--sheet-columns|--sheet-rows <n>` | same | Fixed dimensions |
 | `--border-padding|--shape-padding|--inner-padding <n>` | same | Padding around, between and inside frames |
@@ -197,8 +197,8 @@ row marked *deviation* is recorded in the parity matrix.
 | `-v`, `--verbose`, `--debug` | `--log-level info|debug` | Diagnostics |
 | `-p`, `--preview` | `--dry-run` | Show effects, do not execute |
 | `--version`, `-?`, `--help` | `version`, `--help` | |
-| `--noinapp` | `--noinapp` (accepted in any position) | the pixel editor's Steam option (no Steam connection, no "in game" status, no playtime). This product has no launcher presence, so the flag changes nothing and the exit code stays 0; `--batch` has the same effect (ADR-1231; ASE `parity/part-d.md` REQ-ASE-988) |
-| `--power-of-two-size` | `export --power-of-two-size` | Round the sheet width and height up to powers of two (`SpriteSheetOptions.power_of_two`, ADR-1232; ASE `sheets/index.md` §2.9, REQ-ASE-987) |
+| `--noinapp` | `--noinapp` (accepted in any position) | the pixel editor's Steam option (no Steam connection, no "in game" status, no playtime). This product has no launcher presence, so the flag changes nothing and the exit code stays 0; `--batch` has the same effect (ADR-1231; PXL `classic/part-d.md` REQ-PXL-988) |
+| `--power-of-two-size` | `export --power-of-two-size` | Round the sheet width and height up to powers of two (`SpriteSheetOptions.power_of_two`, ADR-1232; PXL `sheets/index.md` §2.9, REQ-PXL-987) |
 
 Per-file option repetition, positional file semantics and the `--ui` flag are not provided; each is a usage error with a
 message naming the replacement.

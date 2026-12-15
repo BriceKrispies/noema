@@ -3,11 +3,11 @@
 Owner: EXP. Identifiers: REQ-EXP-020..024, INV-EXP-006, TEST-EXP-020..023.
 Decisions: ADR-0752 (MaxRects with BSSF, no rotation; partly superseded by ADR-0761), ADR-0757 (sheet metadata key set, verified from the pixel editor writer by ADR-0773),
 ADR-0760 (EXP owns every packed sheet; supersedes ADR-0495 for `Packed`), ADR-0761 (tie key, candidate window, work budget).
-Consumes: ASE (sprite frames, layers, tags, slices, `AnimationDirection`, `sheets/` filename tokens), REN (render outputs for
+Consumes: PXL (sprite frames, layers, tags, slices, `AnimationDirection`, `sheets/` filename tokens), REN (render outputs for
 binding inputs), RAS (`PixelBuffer`, `Rgba8`, `composite`), GEO (`Aabb2` bounds for trim).
 
 Every packing decision is integer arithmetic. No floating point enters placement. EXP is the only owner of sprite-sheet
-packing; ASE's `sheets/` keeps the editor dialog and filename tokens and builds `ExportTarget::Atlas` values (ADR-0760).
+packing; PXL's `sheets/` keeps the editor dialog and filename tokens and builds `ExportTarget::Atlas` values (ADR-0760).
 
 ## 1. Types
 
@@ -53,11 +53,11 @@ input list and then frame order. A `Binding` input must have `channel = DataChan
 (ADR-0761). `Packed` sheets use the same ranges as `Atlas`: `padding` 0..=64 and `extrusion` 0..=8. This reconciles the Packed rules of
 ADR-0495 (superseded for `Packed` by ADR-0760): its one-pixel extrude ring is `extrusion = 1` of section 3.2, which copies
 clamp-to-edge pixels and is not a transparent ring, and its padding range 0..=1024 is replaced by 0..=64. A `Packed` sheet whose `padding` is above 64 or whose `extrusion` is
-above 8 is `err:export.atlas_option_invalid` (option `padding` or `extrusion`), as for every atlas; section 1.1 maps the ASE sheet
+above 8 is `err:export.atlas_option_invalid` (option `padding` or `extrusion`), as for every atlas; section 1.1 maps the PXL sheet
 options onto these fields.
 
 The worked check of section 2.9 (placements `(0,0)`, `(4,0)`, `(4,2)`) is the single placement fixture that both this file and the
-ASE sheet dialogs must reproduce (AC-EXP-020.2).
+PXL sheet dialogs must reproduce (AC-EXP-020.2).
 
 Entry names are unique within one atlas or sheet. Two entries with the same `name` are `err:export.name_collision`.
 
@@ -90,7 +90,7 @@ pub struct AtlasEntry {
     pub trimmed: bool,
     pub trim_offset: (u32, u32),   // offset of the content inside the untrimmed source frame, pixels
     pub source_size: (u32, u32),   // untrimmed source frame size, pixels
-    pub duration_ms: u32,          // ASE frame duration; 0 for binding inputs
+    pub duration_ms: u32,          // PXL frame duration; 0 for binding inputs
     pub rect: Placement,
 }
 ```
@@ -111,10 +111,10 @@ pub struct AtlasOutput {
 
 ### 1.1 Request of a packed sprite sheet
 
-A sprite sheet with `SheetArrangement::Packed` (ASE `editor/pixel-editor/sheets/index.md`, options of its section 2.1) reaches EXP as an
-`AtlasLayout` with the following fields. ASE checks its own option ranges first; EXP checks the ranges of this table again.
+A sprite sheet with `SheetArrangement::Packed` (PXL `editor/pixel/sheets/index.md`, options of its section 2.1) reaches EXP as an
+`AtlasLayout` with the following fields. PXL checks its own option ranges first; EXP checks the ranges of this table again.
 
-| Sheet option (ASE) | `AtlasLayout` field | Rule |
+| Sheet option (PXL) | `AtlasLayout` field | Rule |
 |---|---|---|
 | (arrangement `Packed`) | `kind = AtlasKind::Sheet { arrangement: SheetArrangement::Packed }` | The only packed placement (ADR-0760). |
 | `shape_padding` | `padding` | Gutter between cells; `0..=64`, else `err:export.atlas_option_invalid` (option `padding`). |
@@ -128,8 +128,8 @@ A sprite sheet with `SheetArrangement::Packed` (ASE `editor/pixel-editor/sheets/
 | `merge_duplicates` | `inputs` | After trim, one input per unique cell; a duplicate is not packed and references its first cell (`duplicate_of`). |
 
 Inputs are `AtlasInput::Sprite { sprite, frames, layers }` values in frame order (section 1, `AtlasInput`). A cell wider than
-`max_side` is `err:sheet.cell_exceeds_width` as ASE reports it. The `border_padding` above 64 range check of ASE is the
-`Packed` range of ASE only; `border_padding` has no EXP range because EXP does not pack it.
+`max_side` is `err:sheet.cell_exceeds_width` as PXL reports it. The `border_padding` above 64 range check of PXL is the
+`Packed` range of PXL only; `border_padding` has no EXP range because EXP does not pack it.
 
 ## 2. MaxRects packing
 
@@ -258,7 +258,7 @@ free space and no other slot can overlap it. `Placement.w` and `Placement.h` are
 
 | Arrangement | Placement rule |
 |---|---|
-| `Packed` | Section 2 over the slots of the frames (content plus `2 * extrusion`, footprint plus `padding`), the size search of section 2.8. This is the only packed sheet placement. Editor sheet dialogs (`editor/pixel-editor/sheets/`) reference this section and must not define a placement; the shelf placement of ASE `sheets/index.md` section 2.4 is superseded by ADR-0760 (raised as a deficiency for ASE) |
+| `Packed` | Section 2 over the slots of the frames (content plus `2 * extrusion`, footprint plus `padding`), the size search of section 2.8. This is the only packed sheet placement. Editor sheet dialogs (`editor/pixel/sheets/`) reference this section and must not define a placement; the shelf placement of PXL `sheets/index.md` section 2.4 is superseded by ADR-0760 (raised as a deficiency for PXL) |
 | `Horizontal` | Frame `i` at `x = sum_{j<i}(w_j + padding)`, `y = 0`; sheet height is `max(h)` (plus `2 * extrusion`) |
 | `Vertical` | Frame `i` at `y = sum_{j<i}(h_j + padding)`, `x = 0`; sheet width is `max(w)` |
 | `Matrix { columns }` | Frame `i` at column `i mod columns` and row `i div columns`; cell width and height are the maxima over all frames; cells are aligned to the top-left of each cell |
@@ -311,15 +311,15 @@ the layout.
 Rules:
 
 1. The frame key is `"<title> <frame>"`, where `<title>` is the sprite name and `<frame>` the 0-based frame index,
-   unless the profile's filename token format changes it (ASE's `filename_pattern` tokens, `sheets/` owned by ASE).
+   unless the profile's filename token format changes it (PXL's `filename_pattern` tokens, `sheets/` owned by PXL).
 2. `format` is `RGBA8888` for RGBA sprites and `I8` for Grayscale and Indexed sprites, as the pixel editor writer does (it writes
    `RGBA8888` for an RGB texture and `I8` otherwise). The sheet of an Indexed sprite stores indices, and the palette is
    exported beside it (raster-maps.md section 9).
 3. `frame` is the placed rectangle of the content; `spriteSourceSize` is the content's position in the untrimmed frame;
    `sourceSize` is the untrimmed size. `rotated` is always `false` (no rotation in v1).
-4. `frameTags` lists the ASE tags whose frames the sheet contains. Each entry has exactly the keys `name`, `from`, `to`,
+4. `frameTags` lists the PXL tags whose frames the sheet contains. Each entry has exactly the keys `name`, `from`, `to`,
    `direction` and, only when the tag's `repeat` is above 0, `repeat`, written as a quoted decimal string (`"repeat": "2"`),
-   as pixel editor writes it. `direction` is one of `forward`, `reverse`, `pingpong`, `pingpong_reverse` (the four ASE directions,
+   as pixel editor writes it. `direction` is one of `forward`, `reverse`, `pingpong`, `pingpong_reverse` (the four PXL directions,
    ADR-0496 and ADR-0463). A tag with repeat 0 has no `repeat` key. No other tag key is written.
 5. `JsonArray` puts the same objects in `frames` as an array, each with an added `"filename"` string.
 6. Key order inside every object is the order shown above; numbers are integers; the file is UTF-8 with `\n` line
@@ -328,8 +328,8 @@ Rules:
 7. Slice keys. Each entry of `slices[k].keys` has `frame` and `bounds` (`x`, `y`, `w`, `h`) always, then `center` (`x`, `y`,
    `w`, `h`) only when the key has a non-empty nine-patch centre, then `pivot` (`x`, `y`) only when the key has a pivot, in
    that order (the order of the pixel editor writer). A key without centre or pivot has neither key, so the output of a sprite
-   without them is unchanged. `center` and `pivot` are the ASE slice-key values in slice-local sprite pixels, copied unchanged,
-   so the import of a generated sheet returns them (`editor/pixel-editor/sheets/index.md` section 4.2, REQ-ASE-663.1, REQ-ASE-670).
+   without them is unchanged. `center` and `pivot` are the PXL slice-key values in slice-local sprite pixels, copied unchanged,
+   so the import of a generated sheet returns them (`editor/pixel/sheets/index.md` section 4.2, REQ-PXL-663.1, REQ-PXL-670).
 
 The key set above is taken from the writer of the pixel editor source (`createDataFile` of `src/app/doc_exporter.cpp`): per-frame
 keys `filename` (hash key or array attribute), `frame`, `rotated`, `trimmed`, `spriteSourceSize`, `sourceSize`, `duration`;
@@ -512,7 +512,7 @@ expect := [frames_and_meta_key_sets_equal_in_order == true, every_frame_rectangl
 
 - **Criterion:** For 200 generated sprites with slices whose keys have a centre, a pivot, both or neither, the sheet data
   written by Eidovra holds `center` exactly when the key has a non-empty centre and `pivot` exactly when it has a pivot, in the
-  key order of section 5.1 rule 7, and importing that sheet through ASE returns the same `bounds`, `center` and `pivot` of every
+  key order of section 5.1 rule 7, and importing that sheet through PXL returns the same `bounds`, `center` and `pivot` of every
   key in 100% of keys. A tag with `repeat` above 0 is written with a quoted decimal string in 100% of cases.
 - **Verification:** round-trip
 - **Class:** exact
@@ -521,7 +521,7 @@ expect := [frames_and_meta_key_sets_equal_in_order == true, every_frame_rectangl
 kind := round_trip.
 given := [generated_sprites(200, slices(centre_pivot_both_or_neither)), tags_with_repeat_above_0].
 forward := [eidovra_sheet_write].
-backward := [pixel-editor_import_through_ase].
+backward := [pixel-editor_import_through_pxl].
 expect := [center_written_exactly_when_non_empty_centre == true, pivot_written_exactly_when_pivot == true, key_order_section_5_1_rule_7 == true, imported_bounds_centre_pivot_equal == true, repeat_written_as_quoted_decimal_string == true].
 ```
 

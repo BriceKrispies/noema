@@ -204,7 +204,7 @@ integer and emitted from Noema definitions (ADR-0426), and the records of golden
   `ArtDirection::palette` (review DEF-ART-R1-010).
 - **CI-ART-002** (low): the art direction root `Seed(0)` is a constant of this subsystem (ADR-0404). This is
   consistent with contracts section 12, which forbids hidden random state and not constant seeds.
-- **CI-ART-003** (resolved, rulings-r1 R6.6, R8): `type:Pattern` is ART's keeper; ASE renames its brush buffer
+- **CI-ART-003** (resolved, rulings-r1 R6.6, R8): `type:Pattern` is ART's keeper; PXL renames its brush buffer
   to `BrushImage` in its own directory.
 - **CI-ART-004** (resolved by ADR-0423): `contracts.md` section 7.1 gives `pixels_per_metre` the constraint
   greater than 0. The art direction accepts 1.0 to 256.0 as an explicit refinement for the art direction
@@ -273,7 +273,7 @@ item to its owner, and each one is also a new deficiency in `reviews/resolutions
   second representation of a concept with an owner. Raised as DEF-DATA-R11-770.
 - **ART-owned ADR** (`decisions/ADR-0427.md`, decision 1): the clause that removes a trailing palette slot states no
   count. ADR-0435 states the count, and the file's owner adds a pointer to it (DEF-ART-R11-771).
-- **ASE** (`editor/pixel-editor/brushes.md`): rename `type:Pattern` to `BrushImage` (rulings-r1 R6.6).
+- **PXL** (`editor/pixel/brushes.md`): rename `type:Pattern` to `BrushImage` (rulings-r1 R6.6).
 - **AUTO** (`automation/headless.md`, TEST-AUTO-009, DEF-AUTO-R1-001): the headless golden corpus must name the
   golden views of `reference-scenes.md` (four views at zoom 1) or define its extra views in ART.
 

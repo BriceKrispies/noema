@@ -31,15 +31,15 @@
     checks the empty payload.'
   resolved_by: fixer-r7-ui-shell
   reviewed_by: verify-r7-ui-shell
-- id: DEF-ASE-R6-315
+- id: DEF-PXL-R6-315
   documents:
   - decisions/ADR-0483.md
-  description: ADR-0483 Decision and Consequences still give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/ase-chunks.md section 4.1 rule
+  description: ADR-0483 Decision and Consequences still give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/pxl-chunks.md section 4.1 rule
     11, but the record itself has no note.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a Superseded in part by ADR-0146 item 12 note to ADR-0483 (or amend its Decision to the literal R6.4 rule). [R7: attempted: Not in this fixer''s write scope (decisions/ADR-0483.md).
-    Part C owns it: add the ''Superseded in part by ADR-0146 item 12'' note.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-ASE-R8-453
+    Part C owns it: add the ''Superseded in part by ADR-0146 item 12'' note.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-453
     (open).]'
   raised_by: conv-r6-arch-runtime
   status: open
@@ -63,7 +63,7 @@
   raised_by: conv-r6-arch-runtime
   status: resolved
   resolution_evidence: 'Status or note lines applied: decisions/ADR-0759.md (superseded by ADR-0770), ADR-0770.md and ADR-0771.md (revised by ADR-0772), ADR-0757.md (consequence replaced by ADR-0773 item
-    1), ADR-0772.md (water consequence revised by ADR-0774). ADR-0495 for Packed is in the ASE range: DEF-ASE-R8-587.'
+    1), ADR-0772.md (water consequence revised by ADR-0774). ADR-0495 for Packed is in the PXL range: DEF-PXL-R8-587.'
   resolved_by: conv-r8-exp
   reviewed_by: confirm-r8-exp
 - id: DEF-ARCH-R6-315
@@ -98,13 +98,13 @@
 - id: DEF-ARCH-R6-317
   documents:
   - traceability/identifiers.md
-  description: identifiers.md section 1.1 gives ASE only 0450 to 0499, which is full, while ADR-1150 to ADR-1155 are ASE records (ADR-0146 item 15).
+  description: identifiers.md section 1.1 gives PXL only 0450 to 0499, which is full, while ADR-1150 to ADR-1155 are PXL records (ADR-0146 item 15).
   severity: low
   subsystem: ARCH
-  required_resolution: 'Principal: add 1150 to 1159 as ASE overflow to the table of section 1.1.'
+  required_resolution: 'Principal: add 1150 to 1159 as PXL overflow to the table of section 1.1.'
   raised_by: conv-r6-arch-runtime
   status: resolved
-  resolution_evidence: traceability/identifiers.md section 1.1 has the 1150-1159 ASE overflow row.
+  resolution_evidence: traceability/identifiers.md section 1.1 has the 1150-1159 PXL overflow row.
   resolved_by: principal
   reviewed_by: coordinator-check
 - id: DEF-UI-R6-405
@@ -147,41 +147,41 @@
 - id: DEF-IMPL-R6-420
   documents:
   - implementation/work-packages-2.md
-  - editor/pixel-editor/parity/part-a.md
-  description: TEST-ASE-075 (new in part A, Verifies AC-ASE-053.1 of REQ-ASE-053) is not in the completion gate of WP-27 (the line listing TEST-ASE-001 to TEST-ASE-074 minus the omitted numbers), so no
-    gate names a verifying test for REQ-ASE-053.
+  - editor/pixel/classic/part-a.md
+  description: TEST-PXL-075 (new in part A, Verifies AC-PXL-053.1 of REQ-PXL-053) is not in the completion gate of WP-27 (the line listing TEST-PXL-001 to TEST-PXL-074 minus the omitted numbers), so no
+    gate names a verifying test for REQ-PXL-053.
   severity: medium
   subsystem: IMPL
-  required_resolution: Add TEST-ASE-075 to the Completion gate of WP-27 in implementation/work-packages-2.md and re-run python tools/specval.py --check.
-  raised_by: conv-r6-ase-a
+  required_resolution: Add TEST-PXL-075 to the Completion gate of WP-27 in implementation/work-packages-2.md and re-run python tools/specval.py --check.
+  raised_by: conv-r6-pxl-a
   status: resolved
-  resolution_evidence: TEST-ASE-075 (Verifies AC-ASE-053.1) is in the WP-27 Completion gate, which owns REQ-ASE-053 (work-packages-2.md, WP-27).
+  resolution_evidence: TEST-PXL-075 (Verifies AC-PXL-053.1) is in the WP-27 Completion gate, which owns REQ-PXL-053 (work-packages-2.md, WP-27).
   resolved_by: fixer-r7-impl
   reviewed_by: verify-r7-impl
-- id: DEF-ASE-R6-421
+- id: DEF-PXL-R6-421
   documents:
-  - editor/pixel-editor/parity-gaps/session-help.md
-  - editor/pixel-editor/parity-gaps/view.md
-  - editor/pixel-editor/parity-gaps/transfer-profile.md
-  - editor/pixel-editor/parity-gaps/sequence-cli.md
-  description: Routing assigned to part A the open items DEF-ASE-R5-600, DEF-ASE-R5-601, DEF-ASE-R5-318 and DEF-ASE-R5-668, whose only fix is in editor/pixel-editor/parity-gaps/ (REQ-ASE-800 to REQ-ASE-810
+  - editor/pixel/classic-gaps/session-help.md
+  - editor/pixel/classic-gaps/view.md
+  - editor/pixel/classic-gaps/transfer-profile.md
+  - editor/pixel/classic-gaps/sequence-cli.md
+  description: Routing assigned to part A the open items DEF-PXL-R5-600, DEF-PXL-R5-601, DEF-PXL-R5-318 and DEF-PXL-R5-668, whose only fix is in editor/pixel/classic-gaps/ (REQ-PXL-800 to REQ-PXL-810
     text, close and recovery wording, SessionState citations, ui:menu and ui:modal citations). Part A has no write access there, so the items remain open and unchanged.
   severity: high
-  subsystem: ASE
-  required_resolution: 'Owner of parity-gaps (part D): apply the required resolutions of DEF-ASE-R5-600 (confirmed close per ADR-0869 and persistence/closed-documents.md, no word force), DEF-ASE-R5-601
-    (qry:autosave.recoverable, cmd:autosave.recover, REQ-PER-120, AC-PER-120.1), DEF-ASE-R5-318 (SessionState.closed_retention_min, commands.md 5 step 4a, SessionState.tiled_mode keyed by (document, sprite))
-    and DEF-ASE-R5-668 (cite the ui:menu and ui:modal identifiers, remove requested from UI), then re-run python tools/specval.py --check --area ASE. [R7: attempted: Not in this fixer''s write scope. Current
+  subsystem: PXL
+  required_resolution: 'Owner of classic-gaps (part D): apply the required resolutions of DEF-PXL-R5-600 (confirmed close per ADR-0869 and persistence/closed-documents.md, no word force), DEF-PXL-R5-601
+    (qry:autosave.recoverable, cmd:autosave.recover, REQ-PER-120, AC-PER-120.1), DEF-PXL-R5-318 (SessionState.closed_retention_min, commands.md 5 step 4a, SessionState.tiled_mode keyed by (document, sprite))
+    and DEF-PXL-R5-668 (cite the ui:menu and ui:modal identifiers, remove requested from UI), then re-run python tools/specval.py --check --area PXL. [R7: attempted: Not in this fixer''s write scope. Current
     state read: session-help.md carries the confirmed close, qry:autosave.recoverable, cmd:autosave.recover with REQ-PER-120 and AC-PER-120.1, and SessionState.closed_retention_min; the words ''requested
-    from UI'' remain at parity-gaps/sequence-cli.md line 82, transfer-profile.md line 64 and view.md line 88. Owner of parity-gaps (part D) must finish and close this item.] [R7: Reopened with DEF-ASE-R5-601:
-    its required application of R5-601 is incomplete (AC-ASE-803.1 lacks the REQ-PER-120 and AC-PER-120.1 citation). The R5-600, R5-318 and R5-668 parts are confirmed.] [R8: Not resolved by part A: the
-    defect remains. Its required change is outside part A scope and is carried by DEF-ASE-R8-457 (open, medium; the original was high, and its routing named R5-600, R5-318 and R5-668 which R8-457 does not
-    list). Part D still owes the parity-gaps edits; severity drop from high to medium is not justified.] [R9: not handled]'
-  raised_by: conv-r6-ase-a
+    from UI'' remain at classic-gaps/sequence-cli.md line 82, transfer-profile.md line 64 and view.md line 88. Owner of classic-gaps (part D) must finish and close this item.] [R7: Reopened with DEF-PXL-R5-601:
+    its required application of R5-601 is incomplete (AC-PXL-803.1 lacks the REQ-PER-120 and AC-PER-120.1 citation). The R5-600, R5-318 and R5-668 parts are confirmed.] [R8: Not resolved by part A: the
+    defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-457 (open, medium; the original was high, and its routing named R5-600, R5-318 and R5-668 which R8-457 does not
+    list). Part D still owes the classic-gaps edits; severity drop from high to medium is not justified.] [R9: not handled]'
+  raised_by: conv-r6-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R6-422
+- id: DEF-PXL-R6-422
   documents:
   - decisions/ADR-0463.md
   - decisions/ADR-0466.md
@@ -189,35 +189,35 @@
   - decisions/ADR-1152.md
   - decisions/ADR-0495.md
   - decisions/README.md
-  description: Routing assigned to part A the open items DEF-ASE-R2-439, DEF-ASE-R3-342, DEF-ASE-R3-362, DEF-ASE-R4-450, DEF-ASE-R4-451, DEF-ASE-R5-317 and DEF-ASE-R5-421, which are status notes and README
+  description: Routing assigned to part A the open items DEF-PXL-R2-439, DEF-PXL-R3-342, DEF-PXL-R3-362, DEF-PXL-R4-450, DEF-PXL-R4-451, DEF-PXL-R5-317 and DEF-PXL-R5-421, which are status notes and README
     rows in decisions/. Part A may write only new ADRs, so none of them can be resolved by part A. Current state read in this round - ADR-0463 status accepted with the k-cycle repeat sentence, ADR-0495
     status accepted, README row for ADR-0495 without supersession by ADR-0760, ADR-0489 and ADR-1152 without reciprocal notes.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Owner of the decision files (part C for ADR-0463 and ADR-0466 under ADR-0488, ARCH for ADR-0495 and decisions/README.md, part C or the coordinator for ADR-0489 and ADR-1152 notes):
     add the Status notes and the README status column entries named in the seven items, then re-run python tools/specval.py --check. [R7: attempted: Not in this fixer''s write scope: these are status notes
     and README rows in decisions/, where part A and part B may add new ADRs only. Unchanged and routed to the owners named in the entry.] [R8: Not resolved by part A: the defect remains. Its required change
-    is outside part A scope and is carried by DEF-ASE-R8-450, DEF-ASE-R8-451 and DEF-ASE-R8-452 (open).]'
-  raised_by: conv-r6-ase-a
+    is outside part A scope and is carried by DEF-PXL-R8-450, DEF-PXL-R8-451 and DEF-PXL-R8-452 (open).]'
+  raised_by: conv-r6-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R6-450
+- id: DEF-PXL-R6-450
   documents:
-  - editor/pixel-editor/formats/ase-chunks.md
-  - editor/pixel-editor/formats/types.md
+  - editor/pixel/formats/pxl-chunks.md
+  - editor/pixel/formats/types.md
   description: 'type:LayerFlags (structure/types.md) now has derived: bool, the flag of the derived layer of selection/derived-layers.md. The layer serialization and the pixel editor file format mapping of
     part D do not say how it is stored. The file format has no layer flag bit for it.'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: In the layer chunk mapping of formats/ state that derived is not a bit of the .pixel-editor layer flags, is stored in the Eidovra project encoding of Layer, and that an .pixel-editor export
     or a file written for pixel editor carries the derived layer as an ordinary locked image layer, while an import yields derived false. Add the field to the Layer round-trip acceptance criterion.
-  raised_by: conv-r6-ase-c
+  raised_by: conv-r6-pxl-c
   status: resolved
-  resolution_evidence: formats/ase-chunks.md 3 layer row and ase-chunks-requirements.md AC-ASE-601.1 (derived excepted) and new AC-ASE-601.4 (TEST-ASE-601 Verifies updated).
-  resolved_by: fixer-r7-ase-cd
-  reviewed_by: verify-r7-ase-cd
+  resolution_evidence: formats/pxl-chunks.md 3 layer row and pxl-chunks-requirements.md AC-PXL-601.1 (derived excepted) and new AC-PXL-601.4 (TEST-PXL-601 Verifies updated).
+  resolved_by: fixer-r7-pxl-cd
+  reviewed_by: verify-r7-pxl-cd
 - id: DEF-PER-R6-330
   documents:
   - persistence/object-model.md

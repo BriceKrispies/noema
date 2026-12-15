@@ -1,6 +1,6 @@
 - id: DEF-PLAT-R2-375
   status: resolved
-  resolution_evidence: "No edit needed; the type already carries the fields. platforms/types.md section 5: PointerSample has eraser: bool and phase: PointerPhase, PointerPhase is defined as Down, Move, Up, Cancel, PressureSource::Fallback keeps pressure 1.0 (PointerSample::new). Binding per host: platforms/native-host.md section 4.3 (Windows PEN_FLAG_ERASER, macOS pointingDeviceType, X11 eraser tool, Wayland tool type eraser) and section 4.4; platforms/browser-host.md section 8.1 and 8.2 (pointerType pen, PointerEvent.button == 5 or buttons bit 32). Consumer ASE mapping of press/drag/release is raised as DEF-ASE-R3-520."
+  resolution_evidence: "No edit needed; the type already carries the fields. platforms/types.md section 5: PointerSample has eraser: bool and phase: PointerPhase, PointerPhase is defined as Down, Move, Up, Cancel, PressureSource::Fallback keeps pressure 1.0 (PointerSample::new). Binding per host: platforms/native-host.md section 4.3 (Windows PEN_FLAG_ERASER, macOS pointingDeviceType, X11 eraser tool, Wayland tool type eraser) and section 4.4; platforms/browser-host.md section 8.1 and 8.2 (pointerType pen, PointerEvent.button == 5 or buttons bit 32). Consumer PXL mapping of press/drag/release is raised as DEF-PXL-R3-520."
   resolved_by: conv-r3-plat
   reviewed_by: confirm-r3-plat
 - id: DEF-PLAT-R2-960
@@ -44,14 +44,14 @@
   resolved_by: conv-r3-plat
   reviewed_by: ""
   confirm_note: "Not confirmed. The nightly row in technology-baseline.md section 2.1 is in place. But platforms/conformance.md line 41 still restates the state_hash definition as a formula (state_hash(s) = blake3::hash(canonical_encoding(s.project))), and the deficiency required the platform contract to reference ADR-1109 by name without restating it. Remove the formula from conformance.md section 7 state-hash paragraph and keep only the reference to ADR-1109 section 1 and section 2, then cite the changed lines."
-- id: DEF-ASE-R3-520
+- id: DEF-PXL-R3-520
   documents:
-  - editor/pixel-editor/tools/navigation-picking.md
+  - editor/pixel/tools/navigation-picking.md
   - platforms/types.md
-  description: navigation-picking.md section 4 names pointer phases Press, Drag and Release for the eyedropper, and section 4 of the same file consumes phase from PointerSample. PLAT's PointerPhase (platforms/types.md section 5) is Down, Move, Up and Cancel. The mapping of the four PLAT phases to the ASE tool behaviour, and the behaviour on Cancel (no colour assigned, last colour kept), are not stated.
+  description: navigation-picking.md section 4 names pointer phases Press, Drag and Release for the eyedropper, and section 4 of the same file consumes phase from PointerSample. PLAT's PointerPhase (platforms/types.md section 5) is Down, Move, Up and Cancel. The mapping of the four PLAT phases to the PXL tool behaviour, and the behaviour on Cancel (no colour assigned, last colour kept), are not stated.
   severity: medium
-  subsystem: ASE
-  required_resolution: State in editor/pixel-editor/tools/navigation-picking.md section 4 the mapping Down to Press, Move to Drag, Up to Release, and Cancel to the defined behaviour, and cite platforms/types.md section 5 PointerPhase by name.
+  subsystem: PXL
+  required_resolution: State in editor/pixel/tools/navigation-picking.md section 4 the mapping Down to Press, Move to Drag, Up to Release, and Cancel to the defined behaviour, and cite platforms/types.md section 5 PointerPhase by name.
   raised_by: conv-r3-plat
   status: open
   resolution_evidence: ""

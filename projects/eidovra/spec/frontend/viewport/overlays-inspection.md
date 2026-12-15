@@ -16,7 +16,7 @@ those of `accessibility/colour-blind.md` §2 and the cues are those of its §7.
 pub enum OverlayKind {
     Grid,               // §2
     Rulers,             // §3.1
-    Guides,             // §3.2 (document guides of ASE `guide.*`)
+    Guides,             // §3.2 (document guides of PXL `guide.*`)
     SelectionOutline,   // §8
     GeometryEdges,      // §6.1
     GeometryVertices,   // §6.1
@@ -70,7 +70,7 @@ other overlays are drawn over the compare panes as they are drawn over the canva
 
 ## 2. Grid overlay
 
-- Source: the sprite's `Grid` (ASE `grid.set`, `structure/grid-guides.md`): `origin`, `cell` (width, height in
+- Source: the sprite's `Grid` (PXL `grid.set`, `structure/grid-guides.md`): `origin`, `cell` (width, height in
   canonical pixels). The grid is drawn in canonical pixel units, so it is pixel-aligned at every zoom.
 - Lines are drawn at canonical pixel boundaries `x = origin.x + k * cell.w` for every integer `k`
   whose screen position lies in the viewport, and likewise for `y`.
@@ -79,7 +79,7 @@ other overlays are drawn over the compare panes as they are drawn over the canva
   status line shows `ViewportWarning::GridHiddenAtZoom { physical_px }` (`viewport/state.md` §8), whose text is
   `Grid hidden at this zoom`. Pixel grid lines at 1 device pixel width are never blended with the canvas; they
   are drawn as solid lines of the grid colour.
-- Colour: the sprite grid colour (ASE `GridSet.colour`), default `#808080` at alpha 0.5 composited
+- Colour: the sprite grid colour (PXL `GridSet.colour`), default `#808080` at alpha 0.5 composited
   over the canvas by the encoded-value rule of RAS for overlays. Major lines every
   `MAJOR_EVERY = 8` cells are drawn at alpha 0.8 (a value of brightness, not hue, so it stays
   readable without colour; `accessibility/colour-blind.md` §3).
@@ -107,7 +107,7 @@ other overlays are drawn over the compare panes as they are drawn over the canva
 
 ### 3.2 Guides
 
-- Guides are the ASE guides (`guide.create`, `guide.move`, `guide.delete`, `structure/grid-guides.md`).
+- Guides are the PXL guides (`guide.create`, `guide.move`, `guide.delete`, `structure/grid-guides.md`).
   The viewport draws them as lines spanning the canvas, colour `#56B4E9` (Okabe-Ito sky blue) with a
   dash pattern of 6 on, 4 off in logical points (`accessibility/colour-blind.md` §2).
 - A guide is created by dragging from a ruler strip. Press on the ruler strip starts a
@@ -206,8 +206,8 @@ derived values read from the stored `RenderOutput` (`rendering/gpu-capabilities.
 
 ```rust
 pub struct LayerIsolation {
-    pub sprite: Id<Sprite>,             // ASE
-    pub layers: OrdSet<Id<Layer>>,      // ASE; at most ISOLATION_LAYERS_MAX
+    pub sprite: Id<Sprite>,             // PXL
+    pub layers: OrdSet<Id<Layer>>,      // PXL; at most ISOLATION_LAYERS_MAX
     pub mode: IsolationMode,
 }
 
@@ -218,7 +218,7 @@ pub enum IsolationMode {
 ```
 
 - **Isolation is a presentation filter (ADR-0987).** The viewport applies it to the composed display of the
-  sprite's layers, using the ASE layer data and the RAS compositing rule, for both the canonical and the GPU
+  sprite's layers, using the PXL layer data and the RAS compositing rule, for both the canonical and the GPU
   presentation. It is not an input of any `RenderRequest`, of a canonical render, of an export, of a golden
   image or of a `PixelInspection` value. Because of this, the canonical request hash of a viewport
   (`viewport/state.md` §1.4.1) does not depend on `isolation`, and INV-UI-501 holds without exception.
@@ -230,7 +230,7 @@ pub enum IsolationMode {
 - Layers in `layers` that no longer exist are dropped on the next transition that reads the
   isolation; this is not an error. If the set becomes empty in `Only` mode, the canvas is drawn
   with no layers and the status line shows `ViewportWarning::IsolationNoLayers` (`Isolation: no layers`).
-- Isolation of a group layer applies to its members (ASE `layer.group`, `structure/layers.md`).
+- Isolation of a group layer applies to its members (PXL `layer.group`, `structure/layers.md`).
 - Clearing isolation is `cmd:viewport.isolate` with `isolation: None` (`commands.md` §2). There is no empty-list form.
 
 ## 5. Pixel inspection readout
@@ -386,7 +386,7 @@ These categories cover brief sections 10 and 11 (`requirements/source-brief.md`)
 ## 8. Selection outlines (marching ants)
 
 This section is the specification of the selection outline drawn around a pixel selection
-(`mask.*`, ASE) and around object selections (`selection.*`, UI).
+(`mask.*`, PXL) and around object selections (`selection.*`, UI).
 
 ### type:OutlineKey
 
@@ -434,7 +434,7 @@ pub enum OutlineKey { Mask(Id<Sprite>), Objects(Id<Document>) }
 
 - A pixel selection and an object selection can both be shown. Each has its own clock entry and its own period
   (§8.2), so their patterns differ.
-- The outline of a floating selection being moved (ASE `mask.move`) is drawn at the moved position
+- The outline of a floating selection being moved (PXL `mask.move`) is drawn at the moved position
   during the drag as a preview and at the committed position after release.
 
 ### 8.4 Reduced motion
@@ -452,7 +452,7 @@ visible and identifiable from its pattern.
   selection's item set hash (object selection). It is stored in the `DerivedStore` under that key
   (`ViewportDerived`, cross-area need in `_interfaces.md`), not in the viewport's state, and it is recomputed only when the key changes.
 
-## 9. Tiled Mode display (REQ-UI-520, REQ-ASE-053, ADR-1152, ADR-1201)
+## 9. Tiled Mode display (REQ-UI-520, REQ-PXL-053, ADR-1152, ADR-1201)
 
 - **Source.** The viewport reads `TiledMode` for its bound sprite (`viewport/state.md` §1.6). For `Off` nothing below is drawn.
 - **Copies.** With `w` and `h` the canvas size in canonical pixels, the viewport draws, besides the canvas at offset `(0, 0)`,
@@ -466,7 +466,7 @@ visible and identifiable from its pattern.
   not repeated per copy.
 - **Pointer.** A pointer over a copy is outside the canvas: `qry:viewport.hit_test` reports `Canvas` with no pixel and its plane
   coordinate, and a gesture that starts or continues there is not refused: the draw, selection, move and paste commands wrap
-  the plane cells into the canvas (`editor/pixel-editor/parity-gaps/tiled-drawing.md` §2, AC-ASE-809.2, ADR-1201).
+  the plane cells into the canvas (`editor/pixel/classic-gaps/tiled-drawing.md` §2, AC-PXL-809.2, ADR-1201).
 - **Display only.** The copies are drawn and never written. They change no pixel of the canonical output, no command
   payload, no undo entry and no document hash; a drawing made over a copy writes the folded cell of the canvas and nothing
   else (ADR-1201). They are not part of any export or of the pixel probe

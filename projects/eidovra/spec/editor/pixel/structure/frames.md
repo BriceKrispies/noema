@@ -1,19 +1,19 @@
 # Frames: create, delete, duplicate, move, reverse, duration
 
-Owner: ASE (part C). Defines `cmd:frame.*` and `qry:frame.*`, the frame duration rules, and how frames
+Owner: PXL (part C). Defines `cmd:frame.*` and `qry:frame.*`, the frame duration rules, and how frames
 interact with cels and tags. The type `Frame` is in `types.md` §4.
 
 Sources: the pixel editor Timeline and Animation documentation pages (`https://www.pixel-editor.org/docs/timeline/`,
 New Frame is Alt+N; the frame move and copy pages are linked from it and were not readable on 2026-12-07).
-Duration is in milliseconds with a WORD range in the file format (`https://github.com/pixel-editor/pixel-editor/blob/main/docs/ase-file-specs.md`).
+Duration is in milliseconds with a WORD range in the file format (`https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`).
 
 **Limits table.**
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.frame_count_max` | `65535` | frames | `REQ-ASE-404` |
-| `limit.frame_insert_count_max` | `256` | frames | `REQ-ASE-404` |
-| `limit.frame_duration_max` | `65535` | milliseconds | `REQ-ASE-446` |
+| `limit.frame_count_max` | `65535` | frames | `REQ-PXL-404` |
+| `limit.frame_insert_count_max` | `256` | frames | `REQ-PXL-404` |
+| `limit.frame_duration_max` | `65535` | milliseconds | `REQ-PXL-446` |
 
 The cel limit `limit.cel_count_max` is declared in the Limits table at the top of `cels.md`, and the pixel budget `limit.authored_pixels_max` in
 `sprite.md`. The accessors of the decision tables are the maps of the sprite value (`types.md` section 3); `frame_count(S)` is the length of `frame_order`
@@ -41,7 +41,7 @@ of the sprite value S, and `sprite_of(State, Document, Sprite)` is that value.
 
 ### type:FrameCommand — Payload enum of the `frame` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `cmd:frame.*` command of the specification, named by the camel-cased suffix of the command and in the order of the specification; the fields of a variant are the `Payload` of the command (`traceability/mechanical-forms.md` section 3.2).
 
@@ -63,8 +63,8 @@ pub enum FrameCommand {
 
 ### cmd:frame.create — Insert frames
 
-- **Satisfies:** REQ-ASE-440, REQ-ASE-441
-- **Gating:** REQ-ASE-401, REQ-ASE-404, REQ-ASE-416, REQ-ASE-440, REQ-ASE-441, REQ-ASE-463, REQ-ASE-497, REQ-ASE-499
+- **Satisfies:** REQ-PXL-440, REQ-PXL-441
+- **Gating:** REQ-PXL-401, REQ-PXL-404, REQ-PXL-416, REQ-PXL-440, REQ-PXL-441, REQ-PXL-463, REQ-PXL-497, REQ-PXL-499
 - **Effects:** none
 - **Limits:** limit.frame_count_max, limit.frame_insert_count_max, limit.frame_duration_max, limit.cel_count_max, limit.authored_pixels_max, limit.id_counter_max
 - **Payload:** `FrameCreate { document: Id<Document>, sprite: Id<Sprite>, at_index: u32, count: u16, duration_ms: Option<u32> }`. `at_index` is in `0..=len`.
@@ -78,16 +78,16 @@ pub enum FrameCommand {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `AtIndex > frame.total(State, Document, Sprite)` | `err:frame.invalid_index` | `REQ-ASE-440`, `AC-ASE-440.1` |
-| 4 | `frame.duration_out(DurationMs, limit.frame_duration_max)` | `err:frame.invalid_duration` | `REQ-ASE-446`, `AC-ASE-446.1` |
-| 5 | `frame.total(State, Document, Sprite) + Count > limit.frame_count_max` | `err:frame.limit_exceeded` | `REQ-ASE-404` |
-| 6 | `Count < 1 or Count > limit.frame_insert_count_max` | `err:frame.invalid_count` | `REQ-ASE-404` |
-| 7 | `sprite.cel_count(State, Document, Sprite) + frame.created_cel_count(State, Document, Sprite, AtIndex, Count) > limit.cel_count_max` | `err:cel.limit_exceeded` | `REQ-ASE-404` |
-| 8 | `frame.created_pixels(State, Document, Sprite, AtIndex, Count) + sprite.authored_pixels(State, Document, Sprite) > limit.authored_pixels_max` | `err:sprite.pixel_budget_exceeded` | `REQ-ASE-499` |
-| 9 | `frame.create_ids_exhausted(State, Replica, Document, Sprite, AtIndex, Count, limit.id_counter_max)` | `err:validate.id_exhausted` | `REQ-ASE-401` |
-| 10 | `true` | `ok(frame.created_state(State, Replica, Document, Sprite, AtIndex, Count, DurationMs), FrameReceipt(frame.created_ids(State, Replica, Document, Sprite, AtIndex, Count), frame.created_cel_count(State, Document, Sprite, AtIndex, Count), 0, None()), [])` | `REQ-ASE-440`, `REQ-ASE-441`, `REQ-ASE-463` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `AtIndex > frame.total(State, Document, Sprite)` | `err:frame.invalid_index` | `REQ-PXL-440`, `AC-PXL-440.1` |
+| 4 | `frame.duration_out(DurationMs, limit.frame_duration_max)` | `err:frame.invalid_duration` | `REQ-PXL-446`, `AC-PXL-446.1` |
+| 5 | `frame.total(State, Document, Sprite) + Count > limit.frame_count_max` | `err:frame.limit_exceeded` | `REQ-PXL-404` |
+| 6 | `Count < 1 or Count > limit.frame_insert_count_max` | `err:frame.invalid_count` | `REQ-PXL-404` |
+| 7 | `sprite.cel_count(State, Document, Sprite) + frame.created_cel_count(State, Document, Sprite, AtIndex, Count) > limit.cel_count_max` | `err:cel.limit_exceeded` | `REQ-PXL-404` |
+| 8 | `frame.created_pixels(State, Document, Sprite, AtIndex, Count) + sprite.authored_pixels(State, Document, Sprite) > limit.authored_pixels_max` | `err:sprite.pixel_budget_exceeded` | `REQ-PXL-499` |
+| 9 | `frame.create_ids_exhausted(State, Replica, Document, Sprite, AtIndex, Count, limit.id_counter_max)` | `err:validate.id_exhausted` | `REQ-PXL-401` |
+| 10 | `true` | `ok(frame.created_state(State, Replica, Document, Sprite, AtIndex, Count, DurationMs), FrameReceipt(frame.created_ids(State, Replica, Document, Sprite, AtIndex, Count), frame.created_cel_count(State, Document, Sprite, AtIndex, Count), 0, None()), [])` | `REQ-PXL-440`, `REQ-PXL-441`, `REQ-PXL-463` |
 
 The rows follow the `Errors` line with `err:document.not_found` first. `DurationMs` absent means 100 (section 2), and `frame.duration_out` is false for an
 absent duration. `frame.created_cel_count` counts the cels the prefer-linked and continuous rules of `cels.md` section 4 create. Row 7 is the cel count of
@@ -105,7 +105,7 @@ cel is `e` itself or a cel made from `e` at an earlier inserted frame, so every 
 the cel is `Linked` to the holder of `e`; otherwise it is an `Image` holding a copy of the pixels of `e` (of its holder when `e` is linked). Position,
 opacity and z-index are those of `e`, `user_data` is empty. The ids are allocated in one sequence: the `count` frames in index order, then the cels by
 inserted frame and, within a frame, by layer in the walk order of the layers (`sprite.md` section 1, depth first, each group followed by its members).
-The created pixels are the areas of the copies; a linked cel counts nothing (REQ-ASE-499).
+The created pixels are the areas of the copies; a linked cel counts nothing (REQ-PXL-499).
 
 ```noema frame.create
 def frame.total :: app_state -> id(document) -> id(sprite) -> int.
@@ -244,8 +244,8 @@ frame.created_state(S, R, D, Sp, AtIndex, Count, DurationMs) :=
 
 ### cmd:frame.delete — Delete frames
 
-- **Satisfies:** REQ-ASE-442
-- **Gating:** REQ-ASE-416, REQ-ASE-442, REQ-ASE-497
+- **Satisfies:** REQ-PXL-442
+- **Gating:** REQ-PXL-416, REQ-PXL-442, REQ-PXL-497
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `FrameDelete { document: Id<Document>, sprite: Id<Sprite>, frames: FrameRange }`. The range must have `last < len` (`first <= last` holds by the type).
@@ -258,11 +258,11 @@ frame.created_state(S, R, D, Sp, AtIndex, Count, DurationMs) :=
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-ASE-442`, `AC-ASE-442.2` |
-| 4 | `frame_range.size(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.last_frame` | `REQ-ASE-442`, `AC-ASE-442.1` |
-| 5 | `true` | `ok(active.after_delete_frames(frame.deleted_state(State, Document, Sprite, Frames), Document, frame.removed_ids(State, Document, Sprite, Frames)), FrameReceipt([], 0, frame.removed_cel_count(State, Document, Sprite, Frames), None()), [])` | `REQ-ASE-442`, `AC-ASE-442.2`, ADR-1163 |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-PXL-442`, `AC-PXL-442.2` |
+| 4 | `frame_range.size(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.last_frame` | `REQ-PXL-442`, `AC-PXL-442.1` |
+| 5 | `true` | `ok(active.after_delete_frames(frame.deleted_state(State, Document, Sprite, Frames), Document, frame.removed_ids(State, Document, Sprite, Frames)), FrameReceipt([], 0, frame.removed_cel_count(State, Document, Sprite, Frames), None()), [])` | `REQ-PXL-442`, `AC-PXL-442.2`, ADR-1163 |
 
 `frame.removed_ids(S, D, Sp, Frames)` is the list of the ids of the frames that `frame.deleted_state` removes. When the active frame of `D` (`active[D].frame`, `architecture/state-model.md` section 2.3) is one of them, the same transition sets it to `None` (WG-6751 follow-up Q1; `active.after_delete_frames`).
 
@@ -275,8 +275,8 @@ the tag rule of §5.1. Linked cels whose image holder is deleted are re-homed by
 
 ### cmd:frame.duplicate — Duplicate frames
 
-- **Satisfies:** REQ-ASE-443
-- **Gating:** REQ-ASE-401, REQ-ASE-403, REQ-ASE-404, REQ-ASE-416, REQ-ASE-440, REQ-ASE-443, REQ-ASE-497, REQ-ASE-499
+- **Satisfies:** REQ-PXL-443
+- **Gating:** REQ-PXL-401, REQ-PXL-403, REQ-PXL-404, REQ-PXL-416, REQ-PXL-440, REQ-PXL-443, REQ-PXL-497, REQ-PXL-499
 - **Effects:** none
 - **Limits:** limit.frame_count_max, limit.frame_insert_count_max, limit.cel_count_max, limit.authored_pixels_max, limit.id_counter_max
 - **Payload:** `FrameDuplicate { document: Id<Document>, sprite: Id<Sprite>, frames: FrameRange, at_index: u32 }`. `at_index` is the insertion index of the copies, as for `frame.create`.
@@ -289,16 +289,16 @@ the tag rule of §5.1. Linked cels whose image holder is deleted are re-homed by
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-ASE-443` |
-| 4 | `AtIndex > frame.count(State, Document, Sprite)` | `err:frame.invalid_index` | `REQ-ASE-440`, `AC-ASE-440.2` |
-| 5 | `frame.count(State, Document, Sprite) + frame_range.size(Frames) > limit.frame_count_max` | `err:frame.limit_exceeded` | `REQ-ASE-404` |
-| 6 | `frame_range.size(Frames) < 1 or frame_range.size(Frames) > limit.frame_insert_count_max` | `err:frame.invalid_count` | `REQ-ASE-404` |
-| 7 | `sprite.cel_count(State, Document, Sprite) + frame.copied_cel_count(State, Document, Sprite, Frames) > limit.cel_count_max` | `err:cel.limit_exceeded` | `REQ-ASE-404` |
-| 8 | `sprite.authored_pixels(State, Document, Sprite) + frame.copied_pixels(State, Document, Sprite, Frames) > limit.authored_pixels_max` | `err:sprite.pixel_budget_exceeded` | `REQ-ASE-499` |
-| 9 | `frame.duplicate_ids_exhausted(State, Replica, Document, Sprite, Frames, limit.id_counter_max)` | `err:validate.id_exhausted` | `REQ-ASE-401` |
-| 10 | `true` | `ok(frame.duplicated_state(State, Replica, Document, Sprite, Frames, AtIndex), FrameReceipt(frame.duplicated_ids(State, Replica, Document, Sprite, Frames), frame.copied_cel_count(State, Document, Sprite, Frames), 0, None()), [])` | `REQ-ASE-443`, `REQ-ASE-440` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-PXL-443` |
+| 4 | `AtIndex > frame.count(State, Document, Sprite)` | `err:frame.invalid_index` | `REQ-PXL-440`, `AC-PXL-440.2` |
+| 5 | `frame.count(State, Document, Sprite) + frame_range.size(Frames) > limit.frame_count_max` | `err:frame.limit_exceeded` | `REQ-PXL-404` |
+| 6 | `frame_range.size(Frames) < 1 or frame_range.size(Frames) > limit.frame_insert_count_max` | `err:frame.invalid_count` | `REQ-PXL-404` |
+| 7 | `sprite.cel_count(State, Document, Sprite) + frame.copied_cel_count(State, Document, Sprite, Frames) > limit.cel_count_max` | `err:cel.limit_exceeded` | `REQ-PXL-404` |
+| 8 | `sprite.authored_pixels(State, Document, Sprite) + frame.copied_pixels(State, Document, Sprite, Frames) > limit.authored_pixels_max` | `err:sprite.pixel_budget_exceeded` | `REQ-PXL-499` |
+| 9 | `frame.duplicate_ids_exhausted(State, Replica, Document, Sprite, Frames, limit.id_counter_max)` | `err:validate.id_exhausted` | `REQ-PXL-401` |
+| 10 | `true` | `ok(frame.duplicated_state(State, Replica, Document, Sprite, Frames, AtIndex), FrameReceipt(frame.duplicated_ids(State, Replica, Document, Sprite, Frames), frame.copied_cel_count(State, Document, Sprite, Frames), 0, None()), [])` | `REQ-PXL-443`, `REQ-PXL-440` |
 
 The rows follow the `Errors` line with `err:document.not_found` first. Row 6 applies the 256 of section 9 to the range size, since a duplicate has no `count`
 field. The ids of the copies are taken in the order of allocated ids of `sprite.md` section 1: the copied frames in `frame_order`, then the copied cels by frame and then by layer. The copied cels are the cels of the range (Semantics paragraph), and a copied linked cel whose holder lies outside the range becomes an image, which
@@ -312,8 +312,8 @@ is strictly inside its range (§5.2).
 
 ### cmd:frame.move — Move a block of frames
 
-- **Satisfies:** REQ-ASE-444
-- **Gating:** REQ-ASE-416, REQ-ASE-444, REQ-ASE-447, REQ-ASE-497
+- **Satisfies:** REQ-PXL-444
+- **Gating:** REQ-PXL-416, REQ-PXL-444, REQ-PXL-447, REQ-PXL-497
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `FrameMove { document: Id<Document>, sprite: Id<Sprite>, frames: FrameRange, to_index: u32 }`. `to_index` is the index in the list after the block is
@@ -327,13 +327,13 @@ is strictly inside its range (§5.2).
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-ASE-444` |
-| 4 | `ToIndex > frame.count(State, Document, Sprite) - frame_range.size(Frames)` | `err:frame.invalid_index` | `REQ-ASE-444`, `AC-ASE-444.1` |
-| 5 | `frame.splits_tag(State, Document, Sprite, Frames)` | `err:frame.splits_tag` | `REQ-ASE-444`, `AC-ASE-444.2` |
-| 6 | `frame.range_has_locked_cel(State, Document, Sprite, Frames)` | `err:layer.locked` | `REQ-ASE-416` |
-| 7 | `true` | `ok(frame.moved_state(State, Document, Sprite, Frames, ToIndex), FrameReceipt([], 0, 0, None()), [])` | `REQ-ASE-444`, `AC-ASE-444.1` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-PXL-444` |
+| 4 | `ToIndex > frame.count(State, Document, Sprite) - frame_range.size(Frames)` | `err:frame.invalid_index` | `REQ-PXL-444`, `AC-PXL-444.1` |
+| 5 | `frame.splits_tag(State, Document, Sprite, Frames)` | `err:frame.splits_tag` | `REQ-PXL-444`, `AC-PXL-444.2` |
+| 6 | `frame.range_has_locked_cel(State, Document, Sprite, Frames)` | `err:layer.locked` | `REQ-PXL-416` |
+| 7 | `true` | `ok(frame.moved_state(State, Document, Sprite, Frames, ToIndex), FrameReceipt([], 0, 0, None()), [])` | `REQ-PXL-444`, `AC-PXL-444.1` |
 
 The rows follow the `Errors` line with `err:document.not_found` first. `ToIndex` is the index in the list after the block is removed, so the bound of row 4 is
 `len - block_len`. `frame.splits_tag` is the predicate of section 5.1 (exactly one tag end inside the block) and `frame.range_has_locked_cel` is the lock
@@ -346,8 +346,8 @@ locked layer is refused with `err:layer.locked` (lock table, `layers.md` §4.1),
 
 ### cmd:frame.reverse — Reverse a range of frames
 
-- **Satisfies:** REQ-ASE-445
-- **Gating:** REQ-ASE-416, REQ-ASE-445, REQ-ASE-447, REQ-ASE-497
+- **Satisfies:** REQ-PXL-445
+- **Gating:** REQ-PXL-416, REQ-PXL-445, REQ-PXL-447, REQ-PXL-497
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `FrameReverse { document: Id<Document>, sprite: Id<Sprite>, frames: FrameRange }`; the range must contain at least two frames.
@@ -360,25 +360,25 @@ locked layer is refused with `err:layer.locked` (lock table, `layers.md` §4.1),
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `last(Frames) >= frame.count(State, Document, Sprite) or frame_range.size(Frames) < 2` | `err:frame.invalid_range` | `REQ-ASE-445` |
-| 4 | `frame.splits_tag(State, Document, Sprite, Frames)` | `err:frame.splits_tag` | `REQ-ASE-445`, `AC-ASE-445.1` |
-| 5 | `frame.range_has_locked_cel(State, Document, Sprite, Frames)` | `err:layer.locked` | `REQ-ASE-416` |
-| 6 | `true` | `ok(frame.reversed_state(State, Document, Sprite, Frames), FrameReceipt([], 0, 0, None()), [])` | `REQ-ASE-445`, `AC-ASE-445.1` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `last(Frames) >= frame.count(State, Document, Sprite) or frame_range.size(Frames) < 2` | `err:frame.invalid_range` | `REQ-PXL-445` |
+| 4 | `frame.splits_tag(State, Document, Sprite, Frames)` | `err:frame.splits_tag` | `REQ-PXL-445`, `AC-PXL-445.1` |
+| 5 | `frame.range_has_locked_cel(State, Document, Sprite, Frames)` | `err:layer.locked` | `REQ-PXL-416` |
+| 6 | `true` | `ok(frame.reversed_state(State, Document, Sprite, Frames), FrameReceipt([], 0, 0, None()), [])` | `REQ-PXL-445`, `AC-PXL-445.1` |
 
 The rows follow the `Errors` line with `err:document.not_found` first. The Payload line requires at least two frames, and a one-frame range is refused with
 `err:frame.invalid_range`, the code the Errors line gives for a range that does not fit the sprite. For `frame.splits_tag` the predicate is the one of
 section 5 for a range: exactly one tag end inside the range is refused, and two ends inside swap as the Semantics paragraph says.
 
 **Semantics.** The list order of the range is reversed; frame ids and durations move with their frames, so a frame keeps its duration.
-Tags with both ends inside the range swap `from` and `to` so that `from` still precedes `to` in the new order (INV-ASE-403).
+Tags with both ends inside the range swap `from` and `to` so that `from` still precedes `to` in the new order (INV-PXL-403).
 Cels move with their frames; no cel content changes. A range containing a cel of a locked layer is refused with `err:layer.locked`, as for `frame.move`.
 
 ### cmd:frame.set_duration — Set the duration of frames
 
-- **Satisfies:** REQ-ASE-446
-- **Gating:** REQ-ASE-404, REQ-ASE-446, REQ-ASE-497
+- **Satisfies:** REQ-PXL-446
+- **Gating:** REQ-PXL-404, REQ-PXL-446, REQ-PXL-497
 - **Effects:** none
 - **Limits:** limit.frame_duration_max
 - **Payload:** `FrameSetDuration { document: Id<Document>, sprite: Id<Sprite>, frames: FrameRange, duration_ms: u32 }`.
@@ -391,18 +391,18 @@ Cels move with their frames; no cel content changes. A range containing a cel of
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-ASE-446` |
-| 4 | `DurationMs < 1 or DurationMs > limit.frame_duration_max` | `err:frame.invalid_duration` | `REQ-ASE-446`, `AC-ASE-446.1` |
-| 5 | `true` | `ok(frame.duration_state(State, Document, Sprite, Frames, DurationMs), FrameReceipt([], 0, 0, None()), [])` | `REQ-ASE-446` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `last(Frames) >= frame.count(State, Document, Sprite)` | `err:frame.invalid_range` | `REQ-PXL-446` |
+| 4 | `DurationMs < 1 or DurationMs > limit.frame_duration_max` | `err:frame.invalid_duration` | `REQ-PXL-446`, `AC-PXL-446.1` |
+| 5 | `true` | `ok(frame.duration_state(State, Document, Sprite, Frames, DurationMs), FrameReceipt([], 0, 0, None()), [])` | `REQ-PXL-446` |
 
 The rows follow the `Errors` line with `err:document.not_found` first. `DurationMs` is the `u32` of the payload; a value above the limit is refused.
 
 ### cmd:frame.set_user_data — Set frame user data
 
-- **Satisfies:** REQ-ASE-447
-- **Gating:** REQ-ASE-403, REQ-ASE-447, REQ-ASE-497
+- **Satisfies:** REQ-PXL-447
+- **Gating:** REQ-PXL-403, REQ-PXL-447, REQ-PXL-497
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `FrameSetUserData { document: Id<Document>, sprite: Id<Sprite>, frame: Id<Frame>, user_data: UserData }`.
@@ -415,18 +415,18 @@ The rows follow the `Errors` line with `err:document.not_found` first. `Duration
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 3 | `\+ frame.exists(State, Document, Sprite, Frame)` | `err:frame.not_found` | `REQ-ASE-447` |
-| 4 | `frame.user_data_invalid(UserData)` | `err:frame.invalid_property` | `REQ-ASE-447` |
-| 5 | `true` | `ok(frame.user_data_state(State, Document, Sprite, Frame, UserData), FrameReceipt([], 0, 0, None()), [])` | `REQ-ASE-447`, `AC-ASE-447.1` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 3 | `\+ frame.exists(State, Document, Sprite, Frame)` | `err:frame.not_found` | `REQ-PXL-447` |
+| 4 | `frame.user_data_invalid(UserData)` | `err:frame.invalid_property` | `REQ-PXL-447` |
+| 5 | `true` | `ok(frame.user_data_state(State, Document, Sprite, Frame, UserData), FrameReceipt([], 0, 0, None()), [])` | `REQ-PXL-447`, `AC-PXL-447.1` |
 
 The rows follow the `Errors` line with `err:document.not_found` first. `frame.user_data_invalid` is true when the value is outside the limits of
 `types.md` section 10, which are not restated here.
 
 ### type:FrameQuery — Payload enum of the `frame` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `qry:frame.*` query of the specification, named by the camel-cased suffix of the query and in the order of the specification; the fields of a variant are the `Parameters` of the query (`traceability/mechanical-forms.md` section 3.2).
 
@@ -439,8 +439,8 @@ pub enum FrameQuery {
 
 ### qry:frame.list — List frames
 
-- **Satisfies:** REQ-ASE-448
-- **Gating:** REQ-ASE-448
+- **Satisfies:** REQ-PXL-448
+- **Gating:** REQ-PXL-448
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite> }`.
 - **Result:** `Vector<FrameInfo>` (type §8) in index order, and `total_duration_ms: u64`.
@@ -450,26 +450,26 @@ pub enum FrameQuery {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-ASE-400` |
-| 2 | `true` | `ok(frame.list_of(State, Sprite))` | `REQ-ASE-448`, `AC-ASE-448.1` |
+| 1 | `\+ sprite.known(State, Sprite)` | `err:sprite.not_found` | `REQ-PXL-400` |
+| 2 | `true` | `ok(frame.list_of(State, Sprite))` | `REQ-PXL-448`, `AC-PXL-448.1` |
 
-The result is the `Vector<FrameInfo>` in index order together with `total_duration_ms`, the sum of the durations (`AC-ASE-448.1`).
+The result is the `Vector<FrameInfo>` in index order together with `total_duration_ms`, the sum of the durations (`AC-PXL-448.1`).
 
 ## 4. Requirements
 
-### REQ-ASE-440 — Frame insertion places frames at the index
+### REQ-PXL-440 — Frame insertion places frames at the index
 
 - **Statement:** A created frame block appears at `at_index` in `frame_order`, and the order of the other frames is unchanged.
 - **Priority:** must
 
-#### AC-ASE-440.1 — Insertion order
+#### AC-PXL-440.1 — Insertion order
 
 - **Criterion:** For 1000 random insertions into sprites of up to 100 frames, the other frames keep their relative order, and the created block occupies `at_index..at_index+count`.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(I, ase_frame_op_case,
+statement := all(I, pxl_frame_op_case,
         holds(array.len(frame_order(frame.after_create(I))) == array.len(frame_order(frame.before(I))) + count(I))
         & all(J, u32,
             holds(J < array.len(frame_order(frame.after_create(I))))
@@ -480,7 +480,7 @@ statement := all(I, ase_frame_op_case,
 evidence := sampled(gen.Insertion, 1000).
 ```
 
-#### AC-ASE-440.2 — Insertion at a tag boundary
+#### AC-PXL-440.2 — Insertion at a tag boundary
 
 - **Criterion:** For 1000 random tags and insertions, a block inserted at index `from` or at index `to + 1` of its tag is outside the tag (its frames are not between
   the tag's ends), and a block inserted at any index `i` with `from < i <= to` is inside it; checked against the membership rule of §5.2 (zero tolerance).
@@ -488,7 +488,7 @@ evidence := sampled(gen.Insertion, 1000).
 - **Class:** exact
 
 ```formal
-statement := all(I, ase_tag_insertion_case,
+statement := all(I, pxl_tag_insertion_case,
         all(K, u16,
             holds(K < count(I))
             => ((holds(at_index(I) == frame.index_of(frame_order(frame.before(I)), from(map.get(tags(frame.before(I)), tag(I)))) or at_index(I) == frame.index_of(frame_order(frame.before(I)), to(map.get(tags(frame.before(I)), tag(I)))) + 1)
@@ -498,19 +498,19 @@ statement := all(I, ase_tag_insertion_case,
 evidence := sampled(gen.TagInsertion, 1000).
 ```
 
-### REQ-ASE-441 — Created frames get continuous cels only where the layer asks
+### REQ-PXL-441 — Created frames get continuous cels only where the layer asks
 
 - **Statement:** A created frame has a cel on a layer only when the layer is `continuous` and the previous frame has a cel there (cels.md §4.2).
 - **Priority:** must
 
-#### AC-ASE-441.1 — Continuous rule
+#### AC-PXL-441.1 — Continuous rule
 
 - **Criterion:** For 500 random sprites, the cels created by `frame.create` are exactly those of the continuous rule; checked by set equality.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(I, ase_frame_op_case,
+statement := all(I, pxl_frame_op_case,
         all(L, id(layer),
             holds(map.has(layers(frame.after_create(I)), L)
                   and cel.layer_is_image(frame.created_state(state(I), replica(I), document(I), sprite(I), at_index(I), count(I), None()), document(I), sprite(I), L)
@@ -523,12 +523,12 @@ statement := all(I, ase_frame_op_case,
 evidence := sampled(gen.SpriteFrameOp, 500).
 ```
 
-### REQ-ASE-442 — Deleting frames
+### REQ-PXL-442 — Deleting frames
 
 - **Statement:** Deleting frames removes exactly their cels and keeps at least one frame.
 - **Priority:** must
 
-#### AC-ASE-442.1 — Last frame is kept
+#### AC-PXL-442.1 — Last frame is kept
 
 - **Criterion:** Deleting the only frame returns `err:frame.last_frame`; deleting all but one frame succeeds for every sprite of up to 100 frames.
 - **Verification:** exhaustive
@@ -544,11 +544,11 @@ statement := all(N, u8,
 evidence := exhaustive.
 ```
 
-#### AC-ASE-442.2 — Tag survivors after deletion
+#### AC-PXL-442.2 — Tag survivors after deletion
 
 - **Criterion:** For a sprite of frames A B C D E with a tag from B to D: deleting {B} leaves the tag from C to D; deleting {B, D} leaves it from C to C;
   deleting {B, C, D} deletes the tag. For a single-frame tag over B with B deleted, the tag is deleted. For 500 random deletions, every surviving tag has
-  `from` at or before `to` in `frame_order` (INV-ASE-403) and covers exactly the survivors between its old ends, by the reference function of §5.1 (zero tolerance).
+  `from` at or before `to` in `frame_order` (INV-PXL-403) and covers exactly the survivors between its old ends, by the reference function of §5.1 (zero tolerance).
 - **Verification:** property
 - **Class:** exact
 
@@ -557,7 +557,7 @@ statement := holds(tag.range_after_deletion(["A", "B", "C", "D", "E"], "B", "D",
               and tag.range_after_deletion(["A", "B", "C", "D", "E"], "B", "D", ["B", "D"]) == Some(["C", "C"])
               and tag.range_after_deletion(["A", "B", "C", "D", "E"], "B", "D", ["B", "C", "D"]) == None()
               and tag.range_after_deletion(["A", "B", "C", "D", "E"], "B", "B", ["B"]) == None())
-    & all(D, ase_random_deletion_case,
+    & all(D, pxl_random_deletion_case,
         all(T, id(tag),
             holds(map.has(tags(frame.before(D)), T))
             => holds(case(tag.range_after_deletion(frame_order(frame.before(D)), from(map.get(tags(frame.before(D)), T)), to(map.get(tags(frame.before(D)), T)), frame.removed_ids(state(D), document(D), sprite(D), frames(D))),
@@ -568,19 +568,19 @@ statement := holds(tag.range_after_deletion(["A", "B", "C", "D", "E"], "B", "D",
 evidence := [concrete, sampled(gen.RandomDeletion, 500)].
 ```
 
-### REQ-ASE-443 — Duplicating frames preserves content
+### REQ-PXL-443 — Duplicating frames preserves content
 
 - **Statement:** A duplicated frame has the same pixels as its source in every layer and the same duration; ids are new.
 - **Priority:** must
 
-#### AC-ASE-443.1 — Duplicate content equality
+#### AC-PXL-443.1 — Duplicate content equality
 
 - **Criterion:** For 300 generated sprites and random ranges, every copied image cel's pixel buffer equals its source (zero tolerance) and no id is shared.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_frame_op_case,
+statement := all(R, pxl_frame_op_case,
         all(K, u32,
             holds(K < frame_range.size(frames(R)))
             => all(L, id(layer),
@@ -592,25 +592,25 @@ statement := all(R, ase_frame_op_case,
 evidence := sampled(gen.SpriteWithRange, 300).
 ```
 
-### REQ-ASE-444 — Moving a block of frames
+### REQ-PXL-444 — Moving a block of frames
 
 - **Statement:** A move keeps all frame and cel ids and produces the order defined in §3.
 - **Priority:** must
 
-#### AC-ASE-444.1 — Move result order
+#### AC-PXL-444.1 — Move result order
 
 - **Criterion:** For 1000 random moves, the resulting order equals the order computed by a reference list operation (remove block, insert at index), zero tolerance.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(M, ase_frame_op_case,
+statement := all(M, pxl_frame_op_case,
         holds(frame_order(frame.after_move(M))
               == array.move_block(frame_order(frame.before(M)), first(frames(M)), last(frames(M)), to_index(M)))).
 evidence := sampled(gen.RandomMove, 1000).
 ```
 
-#### AC-ASE-444.2 — A block landing inside a tag joins it
+#### AC-PXL-444.2 — A block landing inside a tag joins it
 
 - **Criterion:** For 500 random moves of a block with both tag ends outside it, the frames of each tag after the move are exactly the frames between its unchanged
   ends in the new order, by the reference membership rule of §5.2 (zero tolerance).
@@ -618,7 +618,7 @@ evidence := sampled(gen.RandomMove, 1000).
 - **Class:** exact
 
 ```formal
-statement := all(M, ase_block_move_case,
+statement := all(M, pxl_block_move_case,
         all(T, id(tag),
             holds(map.has(tags(frame.before(M)), T)
                   and (\+ frame.in_range(frame_order(frame.before(M)), frames(M), from(map.get(tags(frame.before(M)), T))))
@@ -631,19 +631,19 @@ statement := all(M, ase_block_move_case,
 evidence := sampled(gen.BlockMove, 500).
 ```
 
-### REQ-ASE-445 — Reversing frames swaps contained tag ends
+### REQ-PXL-445 — Reversing frames swaps contained tag ends
 
 - **Statement:** Reversing a range reverses the frames, keeps every cel with its frame, and swaps the ends of the tags that lie inside the range.
 - **Priority:** must
 
-#### AC-ASE-445.1 — Reverse twice is the identity
+#### AC-PXL-445.1 — Reverse twice is the identity
 
 - **Criterion:** For 500 random ranges, reversing twice gives the original frame order, durations, cels and tags (`PartialEq`).
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_frame_op_case,
+statement := all(R, pxl_frame_op_case,
         holds(frame_order(frame.after_reverse_twice(R)) == frame_order(frame.before(R)))
         & all(F, id(frame),
             holds(map.has(frames(frame.before(R)), F))
@@ -653,12 +653,12 @@ statement := all(R, ase_frame_op_case,
 evidence := sampled(gen.RandomRange, 500).
 ```
 
-### REQ-ASE-446 — Duration bounds
+### REQ-PXL-446 — Duration bounds
 
 - **Statement:** Frame durations are integers in 1..=65535 milliseconds.
 - **Priority:** must
 
-#### AC-ASE-446.1 — Bounds
+#### AC-PXL-446.1 — Bounds
 
 - **Criterion:** Durations 0 and 65536 are refused with `err:frame.invalid_duration`; 1 and 65535 are accepted.
 - **Verification:** exhaustive
@@ -672,19 +672,19 @@ statement := holds(cmd:frame.set_duration(document(frame.fixture(1)), sprite(fra
 evidence := concrete.
 ```
 
-### REQ-ASE-447 — Frame user data
+### REQ-PXL-447 — Frame user data
 
 - **Statement:** A frame's user data is set only by `frame.set_user_data` and is preserved by every other frame command.
 - **Priority:** must
 
-#### AC-ASE-447.1 — User data preserved by move and reverse
+#### AC-PXL-447.1 — User data preserved by move and reverse
 
 - **Criterion:** For 300 random frames, a move and a reverse keep user data (`PartialEq`).
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(F, ase_frame_op_case,
+statement := all(F, pxl_frame_op_case,
         all(G, id(frame),
             holds(map.has(frames(frame.before(F)), G))
             => holds(user_data(map.get(frames(frame.after_move(F)), G)) == user_data(map.get(frames(frame.before(F)), G))
@@ -692,19 +692,19 @@ statement := all(F, ase_frame_op_case,
 evidence := sampled(gen.Frame, 300).
 ```
 
-### REQ-ASE-448 — Frame listing
+### REQ-PXL-448 — Frame listing
 
 - **Statement:** `qry:frame.list` reports every frame in index order with its derived index and total duration, without changing state.
 - **Priority:** must
 
-#### AC-ASE-448.1 — Total duration equals the sum
+#### AC-PXL-448.1 — Total duration equals the sum
 
 - **Criterion:** For 500 random sprites, `total_duration_ms` equals the sum of the durations in the list, and the indices are 0..len-1.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_frame_op_case,
+statement := all(S, pxl_frame_op_case,
         holds(total_duration_ms(frame.list_of(state(S), sprite(S))) == array.fold(frame_infos(frame.list_of(state(S), sprite(S))), 0, [Acc, E] => Acc + duration_ms(E)))
         & all(J, u32,
             holds(J < array.len(frame_infos(frame.list_of(state(S), sprite(S)))))
@@ -734,7 +734,7 @@ Let `F` be `frame_order` before the deletion, `[a, b]` the indices of the tag's 
 - Otherwise `from` := the first element of `S` and `to` := the last element of `S`, in the new order.
 
 Examples on frames A B C D E: tag B..C with `{B, C}` deleted: `S` is empty, the tag is deleted. Tag B..D with `{B}` deleted: `S = {C, D}`, the tag
-becomes C..D. A one-frame tag over B with B deleted: deleted. `from` precedes `to` after every deletion, so INV-ASE-403 holds.
+becomes C..D. A one-frame tag over B with B deleted: deleted. `from` precedes `to` after every deletion, so INV-PXL-403 holds.
 
 ### 5.2 Insertion boundary rule (total)
 
@@ -770,47 +770,47 @@ duplicate has different ids from its source.
 
 ## 7. Tests
 
-### TEST-ASE-440 — Frame insertion order
-- **Verifies:** AC-ASE-440.1, AC-ASE-440.2
+### TEST-PXL-440 — Frame insertion order
+- **Verifies:** AC-PXL-440.1, AC-PXL-440.2
 - **Method:** 1000 random insertions with a reference list model; 1000 random tag boundary insertions with the §5.2 membership rule.
 
-### TEST-ASE-441 — Continuous cel rule on frame creation
-- **Verifies:** AC-ASE-441.1
+### TEST-PXL-441 — Continuous cel rule on frame creation
+- **Verifies:** AC-PXL-441.1
 - **Method:** 500 random sprites with random continuous flags; set equality with the rule.
 
-### TEST-ASE-442 — Frame delete and last frame
-- **Verifies:** AC-ASE-442.1, AC-ASE-442.2
-- **Method:** Exhaustive over lengths 1..=100 with the last-frame refusal; the worked examples of AC-ASE-442.2 and 500 random deletions against the §5.1 reference.
+### TEST-PXL-442 — Frame delete and last frame
+- **Verifies:** AC-PXL-442.1, AC-PXL-442.2
+- **Method:** Exhaustive over lengths 1..=100 with the last-frame refusal; the worked examples of AC-PXL-442.2 and 500 random deletions against the §5.1 reference.
 
-### TEST-ASE-443 — Frame duplicate content
-- **Verifies:** AC-ASE-443.1
+### TEST-PXL-443 — Frame duplicate content
+- **Verifies:** AC-PXL-443.1
 - **Method:** 300 sprites, random ranges, pixel equality and id disjointness.
 
-### TEST-ASE-444 — Frame move order
-- **Verifies:** AC-ASE-444.1, AC-ASE-444.2
+### TEST-PXL-444 — Frame move order
+- **Verifies:** AC-PXL-444.1, AC-PXL-444.2
 - **Method:** 1000 random moves against the reference list operation; 500 moves with the tag membership reference.
 
-### TEST-ASE-445 — Reverse twice identity
-- **Verifies:** AC-ASE-445.1
+### TEST-PXL-445 — Reverse twice identity
+- **Verifies:** AC-PXL-445.1
 - **Method:** 500 random ranges, two reversals, equality check.
 
-### TEST-ASE-446 — Duration bounds
-- **Verifies:** AC-ASE-446.1
+### TEST-PXL-446 — Duration bounds
+- **Verifies:** AC-PXL-446.1
 - **Method:** Table test on 0, 1, 65535, 65536.
 
-### TEST-ASE-447 — Frame user data preserved
-- **Verifies:** AC-ASE-447.1
+### TEST-PXL-447 — Frame user data preserved
+- **Verifies:** AC-PXL-447.1
 - **Method:** 300 random frames through move and reverse.
 
-### TEST-ASE-448 — Frame list totals
-- **Verifies:** AC-ASE-448.1
+### TEST-PXL-448 — Frame list totals
+- **Verifies:** AC-PXL-448.1
 - **Method:** 500 random sprites, sum and index check.
 
 ## 8. Types
 
 ### type:FrameReceipt
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct FrameReceipt {
@@ -823,7 +823,7 @@ pub struct FrameReceipt {
 
 ### type:FrameInfo
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct FrameInfo {

@@ -58,7 +58,7 @@ and their deterministic step; procedural and recorded drivers; baking and pose k
 skeletal onion data; playback state and its commands; the `anim`, `clip`, `key`, `curve` and `animstate` commands and queries.
 
 Out of scope: bone and skeleton semantics, IK solving and skinning (RIG); physics simulation and recording (PHY); sprite pixel
-editing (ASE); canonical rendering (REN); export formats (EXP); the panels and their layout (UI).
+editing (PXL); canonical rendering (REN); export formats (EXP); the panels and their layout (UI).
 
 ## 3. Responsibilities
 
@@ -72,7 +72,7 @@ editing (ASE); canonical rendering (REN); export formats (EXP); the panels and t
 
 - ANI does not solve IK, skin meshes or compute bind poses: RIG does. ANI calls RIG's solve as class 4 and receives rest values.
 - ANI does not simulate physics or write recordings: PHY does. ANI reads recorded tracks and bakes them.
-- ANI does not render frames or write pixels: REN and ASE do. `qry:anim.frame_plan` gives the schedule only.
+- ANI does not render frames or write pixels: REN and PXL do. `qry:anim.frame_plan` gives the schedule only.
 - ANI does not draw onion skins or panels: UI does. ANI supplies the data.
 - ANI does not define export file formats: EXP does.
 
@@ -80,7 +80,7 @@ editing (ASE); canonical rendering (REN); export formats (EXP); the panels and t
 
 Consumed interfaces are listed in [_interfaces.md](_interfaces.md) "Consumes": ARCH (commands, effects, timers, session, events),
 DATA (ids, asset and node model, component slot, validation hooks, reference table), PER (undo and revisions), GEO (vectors,
-quaternions, transform lerp, transcendentals), RIG (bones, IK chains, retarget map, rest values, IK solve), ASE (sprites,
+quaternions, transform lerp, transcendentals), RIG (bones, IK chains, retarget map, rest values, IK solve), PXL (sprites,
 frames, layers, tags), ART (materials), SYN (generator parameters), PHY (recordings), UI, MCP, AUTO, VER and PERF.
 
 ## 6. Data structures
@@ -105,7 +105,7 @@ registry (ADR-0010).
 - Commands transform a clip, a binding or a machine value into the next value (clip-commands.md §1 gates and algorithms).
 - Evaluation transforms (document, target, time, runtime) into `AnimOutput` through the pipeline (blending.md §1).
 - Ticks transform the playback session by the rule of time.md §5.1.
-- Baking transforms drivers into keys (drivers.md §3); tag expansion transforms ASE tags into clips (drivers.md §5).
+- Baking transforms drivers into keys (drivers.md §3); tag expansion transforms PXL tags into clips (drivers.md §5).
 
 ## 9. Algorithms
 
@@ -146,7 +146,7 @@ INV-ANI-001 (clip identity and bounds), INV-ANI-002 (unique enabled targets), IN
 match target kind), INV-ANI-005 (value kind canonical), INV-ANI-006 (tangents inert unless Bezier touches the key), INV-ANI-007
 (evaluation is a fold over the pipeline), INV-ANI-008 (effective weights in range), INV-ANI-011 (entry is a state), INV-ANI-012
 (parameter values have their kind), INV-ANI-013 (transitions reference states), INV-ANI-014 (baked keys reproduce the driver at
-sample times), INV-ANI-015 (tag clips reproduce ASE timing), INV-ANI-016 (retarget preserves kinds), INV-ANI-017 (onion poses in range).
+sample times), INV-ANI-015 (tag clips reproduce PXL timing), INV-ANI-016 (retarget preserves kinds), INV-ANI-017 (onion poses in range).
 
 ## 13. Error behaviour
 

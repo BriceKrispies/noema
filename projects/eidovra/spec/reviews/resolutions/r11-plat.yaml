@@ -79,7 +79,7 @@
   reviewed_by: verify-r11-plat
 - id: DEF-PLAT-R9-465
   status: resolved
-  resolution_evidence: "platforms/technology-baseline.md line 51 (miniz_oxide row) names eidovra-pixel-editor as direct dependent for pixel editor zlib cels, deflate and inflate (ADR-1156), and section 7 states the route. No claim of a missing route remains in the file. architecture/crate-graph.md line 232 and enforcement-lints.md line 347 name eidovra-pixel-editor. Verified at this round."
+  resolution_evidence: "platforms/technology-baseline.md line 51 (miniz_oxide row) names eidovra-pixel as direct dependent for pixel editor zlib cels, deflate and inflate (ADR-1156), and section 7 states the route. No claim of a missing route remains in the file. architecture/crate-graph.md line 232 and enforcement-lints.md line 347 name eidovra-pixel. Verified at this round."
   resolved_by: fixer-r11-plat
   reviewed_by: verify-r11-plat
 - id: DEF-PLAT-R7-460

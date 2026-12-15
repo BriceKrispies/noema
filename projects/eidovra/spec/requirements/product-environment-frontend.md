@@ -203,7 +203,7 @@ expect := [resulting_dock_tree == stated_tree, focused_pane == pane_named("REQ-U
 
 - **Statement:** The product provides complete hierarchical menus for File, Edit, View, Image, Layer, Select, Sprite, Generate, Geometry, 3D, Rig, Animation, Physics, Scene, Tools, Window, Settings and Help. Every menu action corresponds to one canonical command, with enabled, disabled and checked states and keyboard shortcuts specified.
 - **Priority:** must
-- **Realised by:** REQ-UI-020, REQ-UI-021, REQ-UI-022, REQ-UI-023, REQ-UI-100, REQ-ASE-700, REQ-VER-015
+- **Realised by:** REQ-UI-020, REQ-UI-021, REQ-UI-022, REQ-UI-023, REQ-UI-100, REQ-PXL-700, REQ-VER-015
 
 #### AC-PRD-071.1 — Each menu row maps to one canonical command
 

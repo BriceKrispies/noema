@@ -1,0 +1,26 @@
+id: foreground-colour-from-swatch
+title: Click two palette swatches in turn and draw with each
+primary: [cap:pxl.part-a.foreground-and-background-colour]
+driver: intent
+needs: ["@tool-strip/tool[label='Pencil']", "@palettes/swatch[label='Index 3']", "@viewport/canvas", "@palettes/swatch[label='Index 11']"]
+screen: 1920x1080
+seed: 103
+start: startup
+intent: |
+  click @tool-strip/tool[label='Pencil']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 3,3 8,3
+  click @palettes/swatch[label='Index 11']
+  stroke @viewport/canvas 3,12 8,12
+checks:
+  - id: two-colours
+    kind: canvas
+    canvas: 60000
+    proves: [cap:pxl.part-a.foreground-and-background-colour]
+    because: the swatch last clicked is the foreground colour of the next stroke (the default palette is 16 greys, swatch N is 17 x N)
+    assert:
+      - set: [{at: [3, 3], rgba: "333333ff"}, {at: [8, 3], rgba: "333333ff"}, {at: [3, 12], rgba: "bbbbbbff"}, {at: [8, 12], rgba: "bbbbbbff"}]
+      - colours: ["333333ff", "bbbbbbff"]
+mutants:
+  - {id: no-gesture, delete: [3, 5], fails: [two-colours]}
+  - {id: same-swatch, replace: {4: "click @palettes/swatch[label='Index 3']"}, fails: [two-colours]}

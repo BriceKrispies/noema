@@ -342,9 +342,9 @@ deny = [
   # core-restricted (one core crate may name it; a tool crate where §4 says so)
   { crate = "libm", wrappers = ["eidovra-math"] },
   { crate = "schemars", wrappers = ["eidovra-mcp"] },
-  { crate = "png", wrappers = ["eidovra-export", "eidovra-pixel-editor", "eidovra-conformance"] },
-  { crate = "gif", wrappers = ["eidovra-export", "eidovra-pixel-editor"] },
-  { crate = "miniz_oxide", wrappers = ["eidovra-export", "eidovra-pixel-editor", "png", "flate2"] }, # png route: ADR-0143
+  { crate = "png", wrappers = ["eidovra-export", "eidovra-pixel", "eidovra-conformance"] },
+  { crate = "gif", wrappers = ["eidovra-export", "eidovra-pixel"] },
+  { crate = "miniz_oxide", wrappers = ["eidovra-export", "eidovra-pixel", "png", "flate2"] }, # png route: ADR-0143
   { crate = "sha2", wrappers = ["eidovra-export", "eidovra-conformance"] },
   # forbidden in every class (no crate-graph §4 row)
   { crate = "rand", wrappers = ["proptest"] }, # transitive route: ADR-0143

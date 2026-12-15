@@ -65,7 +65,7 @@ exists and tooltips are on (`chrome.md` section 3.4), and the resolver looks it 
 | 1 | `true` | `ok(State, none(), [])` | `REQ-UI-2220` |
 
 `ui.explain_key(State)` is the host's name of the chord of this command in the profile in use: the last stored user record of `cmd:ui.explain` in the context `Tooltip` of the keymap of that
-profile (`preferences.md` of the keymap fold, `editor/pixel-editor/shortcuts/index.md` section 2.3) when one exists and its key is a function key, otherwise `F1`. The host reads it as `[Ctrl+][Shift+][Alt+]F<n>`
+profile (`preferences.md` of the keymap fold, `editor/pixel/shortcuts/index.md` section 2.3) when one exists and its key is a function key, otherwise `F1`. The host reads it as `[Ctrl+][Shift+][Alt+]F<n>`
 (`Mod` is Ctrl in the host's names). The same definition feeds `Style.tooltips.expand_key` in `ds.style` (`design-system/egui-mapping.md` section 6).
 
 ```noema ui.explain
@@ -104,7 +104,7 @@ ui.f1_with_target := CommandRef("ui.explain").
 
 ## 5. The tools
 
-The tip of a tool button is its label and its default chord (`editor/pixel-editor/tools/navigation-picking.md` section 6), joined by a tab. The explainer is written for the button and follows
+The tip of a tool button is its label and its default chord (`editor/pixel/tools/navigation-picking.md` section 6), joined by a tab. The explainer is written for the button and follows
 `chrome.md` section 3.5. The chords here are the defaults; the Keyboard Shortcuts dialog shows the current ones, and a rebinding is not reflected in the tip text of this table (section 7).
 
 ```noema help.tools

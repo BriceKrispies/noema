@@ -100,7 +100,7 @@
   reviewed_by: confirm-r2-arch
 - id: DEF-ARCH-R1-908
   status: resolved
-  resolution_evidence: "architecture/state-model.md §2: DocumentView holds onion, preview, tile_edit and tileset_edit modes; PlaybackState is owned by ASE in SessionState.animation and not duplicated; ADR-0124."
+  resolution_evidence: "architecture/state-model.md §2: DocumentView holds onion, preview, tile_edit and tileset_edit modes; PlaybackState is owned by PXL in SessionState.animation and not duplicated; ADR-0124."
   resolved_by: integ-r2-arch
   reviewed_by: confirm-r2-arch
 - id: DEF-PER-R1-044

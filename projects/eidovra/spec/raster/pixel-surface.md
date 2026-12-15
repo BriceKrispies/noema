@@ -18,7 +18,7 @@ payload is valid only on a node that also has a `Geometry` (`data-model/componen
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PixelSurface {
-    pub sprite: Option<Id<Sprite>>,   // a sprite of the same document (type:Sprite, owner ASE); None: no pixel grid is bound
+    pub sprite: Option<Id<Sprite>>,   // a sprite of the same document (type:Sprite, owner PXL); None: no pixel grid is bound
 }
 ```
 
@@ -48,7 +48,7 @@ Not applicable: the payload is a plain value.
 
 ## 10. State transitions
 
-The payload changes only through the commands of the owning namespace of the node's component (DATA and ASE). RAS
+The payload changes only through the commands of the owning namespace of the node's component (DATA and PXL). RAS
 defines no command for it in this file.
 
 ## 11. Mathematical semantics
@@ -93,7 +93,7 @@ another document.
 
 ## 18. Interaction behaviour
 
-RAS defines no user interface for the payload. Binding a sprite to a surface is an ASE or REN command, named by its owner.
+RAS defines no user interface for the payload. Binding a sprite to a surface is an PXL or REN command, named by its owner.
 
 ## 19. Testing requirements
 

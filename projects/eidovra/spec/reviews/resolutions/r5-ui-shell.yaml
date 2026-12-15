@@ -49,7 +49,7 @@
 - id: DEF-UI-R4-870
   status: resolved
   resolution_evidence: >-
-    menus-file-edit-view-image-layer-select.md: ui:menu.file.reopen_closed (Mod+Shift+T, not bound on the web, disabled by closed_documents_available), ui:menu.edit.new_sprite_from_selection (Mod+Alt+N, web profile gives the chord to project.new), ui:menu.view.zoom_level_16 and zoom_level_32, updated zoom_levels description (1, 2, 4, 8, 16, 32), the Tiled mode submenu with four checked rows, REQ-UI-144 and AC-UI-144.1; menus-sprite-generate-geometry-rig.md section 5.1 ui:menu.sprite.transfer_from_document with its form controls; menus-predicates.md new predicates and the browser table row; types.md MenuContext fields; focus-and-keyboard.md digit keys 1 to 6 (REQ-ASE-807); TEST-UI-130. The viewport command surfaces are DEF-UI-R5-667 and the ASE citations DEF-ASE-R5-668.
+    menus-file-edit-view-image-layer-select.md: ui:menu.file.reopen_closed (Mod+Shift+T, not bound on the web, disabled by closed_documents_available), ui:menu.edit.new_sprite_from_selection (Mod+Alt+N, web profile gives the chord to project.new), ui:menu.view.zoom_level_16 and zoom_level_32, updated zoom_levels description (1, 2, 4, 8, 16, 32), the Tiled mode submenu with four checked rows, REQ-UI-144 and AC-UI-144.1; menus-sprite-generate-geometry-rig.md section 5.1 ui:menu.sprite.transfer_from_document with its form controls; menus-predicates.md new predicates and the browser table row; types.md MenuContext fields; focus-and-keyboard.md digit keys 1 to 6 (REQ-PXL-807); TEST-UI-130. The viewport command surfaces are DEF-UI-R5-667 and the PXL citations DEF-PXL-R5-668.
   resolved_by: conv-r5-ui-shell
   reviewed_by: confirm-r5-ui-shell
 - id: DEF-UI-R4-871
@@ -112,7 +112,7 @@
     panel-registry.md section 1.2 states that the registry is the only written form: new_sprite is not a panel (surface is ui:menu.file.new_sprite; no file of the specification names ui:panel.new_sprite any more), and ui:panel.timeline.configure is a sub-element defined once by panels/animation-timeline.md (a dialog of ui:panel.timeline), so neither needs a registry row.
   resolved_by: conv-r5-ui-shell
   reviewed_by: ""
-  confirm_note: "panel-registry.md section 1.4 says ui:panel.timeline.configure is a sub-element that panels/animation-timeline.md defines, but that file withdraws the id (Withdrawn, superseded by ui:control.timeline.configure). The citing files named by the defect (ASE timeline/onion-skin.md and structure/_interfaces.md) still cite the withdrawn id, so the decision is not carried through."
+  confirm_note: "panel-registry.md section 1.4 says ui:panel.timeline.configure is a sub-element that panels/animation-timeline.md defines, but that file withdraws the id (Withdrawn, superseded by ui:control.timeline.configure). The citing files named by the defect (PXL timeline/onion-skin.md and structure/_interfaces.md) still cite the withdrawn id, so the decision is not carried through."
 - id: DEF-UI-R4-634
   status: open
   resolution_evidence: >-
@@ -282,7 +282,7 @@
 - id: DEF-UI-R5-667
   documents: [frontend/viewport/commands.md, frontend/viewport/input-mapping.md, frontend/viewport/index.md]
   description: >-
-    The viewport documents do not yet state the keymap contexts of application-shell/focus-and-keyboard.md section 4.1: the Canvas context, Delete with the viewport focused issuing cmd:image.clear, and the bare keys 1 to 6 issuing cmd:viewport.set_zoom with Level(1), Level(2), Level(4), Level(8), Level(16) and Level(32) with the view-centre anchor (REQ-ASE-807).
+    The viewport documents do not yet state the keymap contexts of application-shell/focus-and-keyboard.md section 4.1: the Canvas context, Delete with the viewport focused issuing cmd:image.clear, and the bare keys 1 to 6 issuing cmd:viewport.set_zoom with Level(1), Level(2), Level(4), Level(8), Level(16) and Level(32) with the view-centre anchor (REQ-PXL-807).
   severity: medium
   subsystem: UI
   required_resolution: >-
@@ -292,12 +292,12 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R5-668
-  documents: [editor/pixel-editor/parity-gaps/session-help.md, editor/pixel-editor/parity-gaps/view.md, editor/pixel-editor/parity-gaps/transfer-profile.md, editor/pixel-editor/parity-gaps/sequence-cli.md]
+- id: DEF-PXL-R5-668
+  documents: [editor/pixel/classic-gaps/session-help.md, editor/pixel/classic-gaps/view.md, editor/pixel/classic-gaps/transfer-profile.md, editor/pixel/classic-gaps/sequence-cli.md]
   description: >-
     These files say the menu rows and the confirmation modal are 'requested from UI'. The shell now defines ui:menu.file.reopen_closed, ui:menu.edit.new_sprite_from_selection, ui:menu.view.zoom_level_16, ui:menu.view.zoom_level_32, ui:menu.view.tiled_mode with its four rows, ui:menu.sprite.transfer_from_document, ui:panel.recovery and ui:modal.sequence_confirm.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
     Cite those identifiers in the Surfaces lines and remove the 'requested from UI' wording.
   raised_by: conv-r5-ui-shell

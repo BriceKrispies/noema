@@ -208,5 +208,5 @@ Each fork's ledger has the full table (id, where, question, options, recommendat
 - Contracts / forms document: the f64 convention (OQ-6700-1), the generator forms (OQ-6700-30) and `math.round_half_even_div` (defined once in `clip-commands.md`, used by `clip.scale_time`; it belongs in the forms document section 2) are shared definitions.
 - Tooling: `census.py` and `noema_forms.py` hard-code the marker pattern `OQ-6695-<n>`, so a Ref cell citing only an `OQ-6700-n` marker is not accepted; every such cell also cites a REQ or AC id, and the census cannot count `OQ-6700` markers. Recommend generalising the pattern to `OQ-\d+-\d+`.
 - DATA: the document gate REQ-DATA-034 and the project gates have no table of their own; each table repeats the gate rows (OQ-6700-14).
-- ASE `sprite.md`: `gen.SpriteCreate` is the model of the generators here; `str.printable_ascii` is used by `gen.ClipCreate` from there.
+- PXL `sprite.md`: `gen.SpriteCreate` is the model of the generators here; `str.printable_ascii` is used by `gen.ClipCreate` from there.
 - The `Errors` field of `cmd:curve.simplify`, `cmd:animstate.set_state`, `cmd:sim.replay` and `cmd:sim.bake` lists codes that can never hold (OQ-6700-9, 11, 23); that is a text question, not a form question.

@@ -19,7 +19,7 @@ evidence := exhaustive.
 ```
 
 #### AC-UI-600.2 — Keyboard drawing equals pointer drawing (DEF-UI-R1-541)
-- **Criterion:** Equality holds under these conditions, which the test enforces: (a) the pointer path is quantised to integer canonical positions by rounding each sample half to even, so the canvas cursor visits the same positions; (b) both runs use pressure 1.0 (the ADR-0905 fallback), so pressure is the same; (b2) the tool classes tested are those whose output depends only on the sample positions and the pressure (pencil, eraser, line, rectangle, fill), not on velocity; the brush dynamics of ASE tools with velocity dependence are excluded from this AC. For 200 random stroke paths drawn once with the pointer and once with the canvas cursor under these conditions, the resulting canonical pixels are equal. Zero differences.
+- **Criterion:** Equality holds under these conditions, which the test enforces: (a) the pointer path is quantised to integer canonical positions by rounding each sample half to even, so the canvas cursor visits the same positions; (b) both runs use pressure 1.0 (the ADR-0905 fallback), so pressure is the same; (b2) the tool classes tested are those whose output depends only on the sample positions and the pressure (pencil, eraser, line, rectangle, fill), not on velocity; the brush dynamics of PXL tools with velocity dependence are excluded from this AC. For 200 random stroke paths drawn once with the pointer and once with the canvas cursor under these conditions, the resulting canonical pixels are equal. Zero differences.
 - **Verification:** golden-image (TEST-UI-611)
 - **Class:** exact
 

@@ -374,17 +374,17 @@ evidence := [sampled(gen.AbsentLibraryCase, 100), sampled(gen.AbsentSpriteCase, 
 
 #### AC-RAS-023.1 — Round trip for every format
 
-- **Criterion:** For 500 random palettes of each length class (1, 2, 16, 256 entries) and each format of `palette-formats.md` section 7 (`Gpl`, `JascPal`, `Hex`, `AsePalette`), `import(export(p)) == p`. `Gpl` and `AsePalette` are tested with palettes whose entries have alpha 255 and valid names. `JascPal` and `Hex` store no names and are tested with unnamed palettes of alpha 255 only, because they cannot round-trip names (DEF-RAS-R7-208). Canonical entries are the only entries generated.
+- **Criterion:** For 500 random palettes of each length class (1, 2, 16, 256 entries) and each format of `palette-formats.md` section 7 (`Gpl`, `JascPal`, `Hex`, `PxlPalette`), `import(export(p)) == p`. `Gpl` and `PxlPalette` are tested with palettes whose entries have alpha 255 and valid names. `JascPal` and `Hex` store no names and are tested with unnamed palettes of alpha 255 only, because they cannot round-trip names (DEF-RAS-R7-208). Canonical entries are the only entries generated.
 - **Verification:** round-trip
 - **Class:** exact
 
 ```test
 kind := round_trip.
-given := [random_palettes(500, lengths([1, 2, 16, 256]), alpha(255), valid_names(), formats([Gpl(), AsePalette()])), random_palettes(500, lengths([1, 2, 16, 256]), alpha(255), unnamed(), formats([JascPal(), Hex()]))].
+given := [random_palettes(500, lengths([1, 2, 16, 256]), alpha(255), valid_names(), formats([Gpl(), PxlPalette()])), random_palettes(500, lengths([1, 2, 16, 256]), alpha(255), unnamed(), formats([JascPal(), Hex()]))].
 forward := [export(palette, format)].
 backward := [import(exported)].
 samples := 500.
-expect := [import(export(P, Gpl())) == P, import(export(P, AsePalette())) == P, import(export(P, JascPal())) == P, import(export(P, Hex())) == P].
+expect := [import(export(P, Gpl())) == P, import(export(P, PxlPalette())) == P, import(export(P, JascPal())) == P, import(export(P, Hex())) == P].
 ```
 
 ### REQ-RAS-024 — Library palettes

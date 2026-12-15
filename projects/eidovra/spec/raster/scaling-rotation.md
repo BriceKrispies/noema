@@ -116,7 +116,7 @@ Input: buffer `buf`, `rect` with `w, h <= MAX_SOURCE_SIDE`, `spec`.
 
 RotSprite is a floating-point computation of RAS in addition to the palette sort (`index.md` §16; ADR-0362 records this
 for ADR-0361). It uses `f64` for the angle, `cos`, `sin`, the output size and the source point of step 4. It runs only as
-the inline transition of the ASE transform command (`_interfaces.md`, Consumes), so it is outside the canonical render path of ADR-0016, and its
+the inline transition of the PXL transform command (`_interfaces.md`, Consumes), so it is outside the canonical render path of ADR-0016, and its
 output is sprite pixel data, not a rendered frame.
 
 1. **Angle.** If `spec.degrees` is not finite (NaN, `+inf`, `-inf`), return `raster.invalid_angle`. Otherwise reduce exactly:
@@ -177,13 +177,13 @@ With `T = 0` the vote is O(64 W' H').
 - Scale2x and rotation use only the values of §8.2 and §8.3 step 4; there are no shared accumulators.
 - Cost bounds (contracts.md §14): `rotate_rotsprite` at its limits samples at most `(8 * 363)^2` canvas pixels (`W' <= 363`
   for a 256-pixel side, since `256 * (|cos| + |sin|) <= 256 * sqrt(2) < 363`), which is a bounded synchronous call of a few
-  million samples. The transform command (ASE) runs it inline in the transition of `cmd:transform.apply`, bounded by
+  million samples. The transform command (PXL) runs it inline in the transition of `cmd:transform.apply`, bounded by
   `ROTSPRITE_MAX_SIDE` (256), `ROTSPRITE_MAX_CELS` (4) and this sample bound; there is no job step, no cancellation
-  between its steps, and no `JobKind` for it (RAS defines none; ASE decided this in DEF-ASE-R7-274).
+  between its steps, and no `JobKind` for it (RAS defines none; PXL decided this in DEF-PXL-R7-274).
 
 ## 10. State transitions
 
-All functions are pure and return new buffers. Transform commands (ASE) apply the result to a cel as one undoable change.
+All functions are pure and return new buffers. Transform commands (PXL) apply the result to a cel as one undoable change.
 
 ## 11. Mathematical semantics
 
@@ -246,7 +246,7 @@ Source and destination sizes are checked before any allocation; the RotSprite up
 
 ## 18. Interaction behaviour
 
-Not applicable: RAS defines no user interface. The transform handles, the angle field and the scaling dialogue are ASE and UI.
+Not applicable: RAS defines no user interface. The transform handles, the angle field and the scaling dialogue are PXL and UI.
 
 ## 19. Testing requirements
 
@@ -450,7 +450,7 @@ evidence := sampled(gen.VoteBlock, 500).
 
 ## Provides / depends
 
-See `_interfaces.md`. The transforms are called by ASE's transform commands and by EXP for sprite-sheet scaling.
+See `_interfaces.md`. The transforms are called by PXL's transform commands and by EXP for sprite-sheet scaling.
 
 ## References
 

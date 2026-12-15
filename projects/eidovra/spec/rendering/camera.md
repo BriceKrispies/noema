@@ -175,7 +175,7 @@ render. The binding also hosts the pixel overrides of EDIT: the Active pixel ent
 /// other value refers to it; DATA reference row R15 (`data-model/references.md`) must be withdrawn to match.
 pub struct RenderBinding {
     pub id: Id<RenderBinding>,        // authored id (DATA prefix table: `rbd_`)
-    pub sprite: Id<Sprite>,           // ASE; receives the derived layers (section 5.4)
+    pub sprite: Id<Sprite>,           // PXL; receives the derived layers (section 5.4)
     pub source: BindingSource,        // section 5.3, type:BindingSource; its clip and scene references are the only other references of the binding
     pub camera: Camera,               // this camera; display_zoom fixed at 1.0
     pub frame_range: FrameRange,      // sprite frames the render produces (section 5.2)
@@ -206,7 +206,7 @@ the pixel entries of a removed frame.
 pub struct FrameRange { pub first: u32, pub last: u32 }
 ```
 
-- One render per frame of `frame_range`. Each frame's `RenderSource.time` is the frame's start time in the sprite's timeline (ASE frame
+- One render per frame of `frame_range`. Each frame's `RenderSource.time` is the frame's start time in the sprite's timeline (PXL frame
   durations in milliseconds, converted to `TimeUs` by ANI). A stored binding holds no time (section 5.3, type:BindingSource), so the time exists only in the
   requests built from it. The frame index does not select a clip.
 - The binding is a document value and is undoable through `render.binding_*` commands (`commands.md`).
@@ -242,13 +242,13 @@ The view identity `view_hash(binding)` and the `ViewState` record are owned by E
 | `ViewSpec` | `ViewSpec` of the binding's camera (`pipeline.md` section 2) | this file, sections 1 and 4 |
 | `Camera` | the binding's `Camera`, with `display_zoom = DisplayZoom(1.0)` | section 1 |
 | `Projection` | `Camera.projection` | `projection.md` section 1 |
-| sprite id and colour mode | `RenderBinding.sprite` and the colour mode of that sprite | ASE (`Sprite`) |
+| sprite id and colour mode | `RenderBinding.sprite` and the colour mode of that sprite | PXL (`Sprite`) |
 | identity of `RenderSource` | `Asset`: `asset`, `pose` (content hash) and `clip` (`Option<Id<Clip>>`); `Scene`: `scene` and `bands` | `pipeline.md` section 2 |
 
 The clock time of `RenderSource` (`time`) is not an input, so a change of clip time leaves the identity unchanged. The `recording` of
 `RenderSource::Asset` is not named by the view identity; it is part of `RenderRequest.source` and therefore of the request hash. The frame count is not an
 input either (EDIT `model.md` section 9.1). The `ViewState` fields that REN supplies are `view_width = Camera.view_width`,
-`view_height = Camera.view_height`, and `frame_count`, the number of frames of the bound sprite (ASE `Sprite`). REN defines no other view field,
+`view_height = Camera.view_height`, and `frame_count`, the number of frames of the bound sprite (PXL `Sprite`). REN defines no other view field,
 and REN does not define the `ViewState` type, which belongs to EDIT. EDIT's `view_hash` rule names the asset, pose and clip identities of
 `RenderSource` only; whether the scene identity of a `Scene` source belongs in it is raised to EDIT as DEF-EDIT-R3-260, together with the record
 of this answer in `editor/non-destructive/_interfaces.md`.
@@ -275,9 +275,9 @@ sprite satisfies these rules, checked by `render.binding_create` and `render.bin
 
 | Order | Rule | Error |
 |---|---|---|
-| 1 | Canvas size: the sprite's width and height equal `Camera.view_width` and `Camera.view_height`. Every derived cel then aligns with the canonical view, and ASE refuses any canvas-size change of a bound sprite (ADR-0486). | `err:render.invalid_view` with `reason = "sprite_size"` |
+| 1 | Canvas size: the sprite's width and height equal `Camera.view_width` and `Camera.view_height`. Every derived cel then aligns with the canonical view, and PXL refuses any canvas-size change of a bound sprite (ADR-0486). | `err:render.invalid_view` with `reason = "sprite_size"` |
 | 2 | Frames: the sprite has a frame for every index of `frame_range`, that is `frame_range.last` is below the sprite's frame count. | `err:render.invalid_view` with `reason = "frames_missing"` |
-| 3 | Derived layer: the sprite holds at least one image layer with the derived flag of ASE (REQ-ASE-213). That layer is created by ASE's `cmd:image.create_derived_layer` (REQ-ASE-262, `editor/pixel-editor/selection/derived-layers.md` section 4), which must run before `cmd:render.binding_create`; `cmd:render.binding_create` never creates the layer. Frame `f` of the binding records the request hash of frame `f` in that layer (section 5.1); no pixel of a render is written into an ASE cel. | `err:render.sprite_layer_missing` |
+| 3 | Derived layer: the sprite holds at least one image layer with the derived flag of PXL (REQ-PXL-213). That layer is created by PXL's `cmd:image.create_derived_layer` (REQ-PXL-262, `editor/pixel/selection/derived-layers.md` section 4), which must run before `cmd:render.binding_create`; `cmd:render.binding_create` never creates the layer. Frame `f` of the binding records the request hash of frame `f` in that layer (section 5.1); no pixel of a render is written into an PXL cel. | `err:render.sprite_layer_missing` |
 
 The sprite's frame durations are not changed by a render. A sprite that fails any rule is never bound: the binding command is refused and the
 document is unchanged.

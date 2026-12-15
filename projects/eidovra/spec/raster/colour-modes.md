@@ -358,7 +358,7 @@ Every result of this section is canonical (§8.1).
 ### 8.7 Session colour conversion
 
 `convert_colour(value, from, to, palette)` converts one pixel value from the mode `from` it is in to the mode `to`.
-It is the single function that ASE's colour payloads call (`ColorState` and drawing payloads of `editor/pixel-editor/colour.md` §2 and §5; ASE defers to it). The source mode is
+It is the single function that PXL's colour payloads call (`ColorState` and drawing payloads of `editor/pixel/colour.md` §2 and §5; PXL defers to it). The source mode is
 an explicit argument because `PixelValue::Indexed` does not carry its transparent index, so an Indexed to Indexed
 change cannot be detected from the value alone.
 
@@ -461,8 +461,8 @@ text formats are validated in `palette-formats.md` §17.
 
 ## 18. Interaction behaviour
 
-Not applicable: RAS has no user interface. Colour pickers and swatches are ASE and UI concerns, and they
-call `convert_colour` through ASE.
+Not applicable: RAS has no user interface. Colour pickers and swatches are PXL and UI concerns, and they
+call `convert_colour` through PXL.
 
 ## 19. Testing requirements
 

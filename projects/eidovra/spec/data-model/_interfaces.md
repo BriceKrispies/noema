@@ -53,8 +53,8 @@ names in its own directory; when it does, nothing in DATA changes.
 | SYN | `SemanticKey`: SYN owns the type and its constructor (rulings-r1 R3.4). DATA stores its canonical text and decodes it through SYN's constructor (identity.md §3.2). | `DerivationKey::semantic_key`. SYN must define `type:SemanticKey` in its own directory (DEF-SYN-R2-130). |
 | SYN | `GeneratorInstance` has no asset field; the mount link is `Asset::generator_mounts` (DATA R25, R26). SYN's commands that write a mount must refuse a second mount of one instance in a document (INV-DATA-032). | asset-node.md §2 and validation.md INV-DATA-032. |
 | SYN, EDIT | `GenNodeKey` canonical encoding as bytes; the bake closure rule (copy every generated descendant as `Baked`, asset-node.md §7) | identity.md §3 and REQ-DATA-035. |
-| ASE | `Sprite`, `Brush` (`spr`, `brs`), `Guide` (`gde`, a DATA row), and the sprite frame count | `Document::sprites`, `Libraries::brushes`, R14, INV-DATA-023. |
-| ASE | `FrameRange` is not a DATA type. ASE frame, tag and cel payloads must use REN's inclusive `FrameRange` or an ASE type with a stated bound (project-document.md §3, DEF-DATA-R1-400) | DEF-ASE-R2-130. |
+| PXL | `Sprite`, `Brush` (`spr`, `brs`), `Guide` (`gde`, a DATA row), and the sprite frame count | `Document::sprites`, `Libraries::brushes`, R14, INV-DATA-023. |
+| PXL | `FrameRange` is not a DATA type. PXL frame, tag and cel payloads must use REN's inclusive `FrameRange` or an PXL type with a stated bound (project-document.md §3, DEF-DATA-R1-400) | DEF-PXL-R2-130. |
 | RAS | `PixelSurface` (surface parameterization payload with an optional sprite id) | `Component::Surface`; R12. |
 | RAS | `LibraryPalette` entity (prefix `pal`; `Palette` is a value with no id, `raster/palette.md` §6.3) | `Libraries::palettes` holds `OrdMap<Id<LibraryPalette>, LibraryPalette>` (DEF-DATA-R7-750). |
 | ART | `ArtDirection` (defined, `rendering/art-direction/model.md`), `Material` entity (`mat`), `MaterialRef` payload struct (`material: Id<Material>`), `ColorRamp` (`crp`), `Pattern` (`pat`) | `Project::art_direction`, `Libraries`, `Component::MaterialRef`, R05, R22, R31. |
@@ -77,7 +77,7 @@ names in its own directory; when it does, nothing in DATA changes.
 
 0. **Duplicate or conflicting types in other areas (resolved).** `RenderBinding` and `FrameRange` are REN's; DATA defines
    neither. `SemanticKey` is SYN's (rulings-r1 R3.4). `ProjectState` gains `branches: BranchTable` (PER). The
-   `FrameRange` in ASE's payloads is a separate concept and must not reuse the name (DEF-DATA-R1-400).
+   `FrameRange` in PXL's payloads is a separate concept and must not reuse the name (DEF-DATA-R1-400).
 
 1. **Derived id construction (resolved by ADR-0214).** contracts §6.1 and rulings-r1 R3.1 state the BLAKE3 derive-key
    construction. identity.md §3.1 now uses `blake3::derive_key("eidovra.derived-id.v1", T::PREFIX || canonical key)`.

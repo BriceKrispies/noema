@@ -49,10 +49,10 @@
   status: resolved
   resolution_evidence: >-
     drivers.md section 5.1 states that it is the single table of sprite-tag sequences: the timeline (ADR-0488,
-    editor/pixel-editor/timeline/playback.md section 3.1), qry:frame.playback_at and the clip of clip.create_from_tag all play the
+    editor/pixel/timeline/playback.md section 3.1), qry:frame.playback_at and the clip of clip.create_from_tag all play the
     sequence S for repeat r >= 1. New acceptance criterion drivers.md AC-ANI-046.3 (sequence equals S for 1,000 random tags, all four
-    directions, repeat 0 to 4; sampled frame equals the frame of section 5.2) verifies AC-ASE-531.2 together with the clip side.
-    New test TEST-ANI-050 (Verifies AC-ASE-531.2 and AC-ANI-046.3) is added to tests.md.
+    directions, repeat 0 to 4; sampled frame equals the frame of section 5.2) verifies AC-PXL-531.2 together with the clip side.
+    New test TEST-ANI-050 (Verifies AC-PXL-531.2 and AC-ANI-046.3) is added to tests.md.
   resolved_by: conv-r3-ani
   reviewed_by: confirm-r3-ani
 - id: DEF-ANI-R2-761

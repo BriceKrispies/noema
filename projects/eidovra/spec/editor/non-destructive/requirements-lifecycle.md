@@ -103,7 +103,7 @@ statement := all(L, edit.layer_of_each_class,
 evidence := sampled(gen.LayerOfEachClass, 500).
 ```
 
-#### AC-EDIT-021.5 — Detach is one command over ASE functions
+#### AC-EDIT-021.5 — Detach is one command over PXL functions
 
 - **Criterion:** For 300 generated detaches in which `sprite_add_raster_layer` or `sprite_write_cel` fails with each of the codes listed in bake.md §6, `bake.raster_detach` returns that code unchanged and the project bytes equal those before; for 300 successful detaches `DetachedFrame` names the layer and the cel that the sprite then holds, and one undo restores the sprite, the binding and the pixel entries, in 100% of cases.
 - **Verification:** unit

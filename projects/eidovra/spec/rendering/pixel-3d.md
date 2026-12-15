@@ -132,7 +132,7 @@ pub struct MirrorPair { pub source: SmolStr, pub target: SmolStr }
 
 - **View yaw.** The heading of direction `i` is a rotation of the asset about world Y by `yaw_turns = (start + i * round_half_even(65536 / count)) mod 65536`. Counts that divide 65536 are exact; others report `step_rounded`. `RenderSource::Asset` and `BindingSource::Asset` gain the field `yaw_turns: u16` (default 0; owner question WG-6849-gen-4 for the saved form). The rotation is applied about the asset root's world origin after the node transforms and before projection; it enters the request hash, the gather stage (`pipeline.md` section 3) and the `view_hash` inputs. Yaw 0 is today's behaviour.
 - **Bindings.** A set owns one `RenderBinding` per rendered direction, each with `BindingSource::Asset { yaw_turns }`, the shared camera, `frame_range` covering that direction's slice of the sprite (`i * F .. (i + 1) * F - 1`, `F` frames per direction) and the same derived layer. Binding frame ranges of one sprite must be disjoint (`err:render.binding_overlap`, new rule of `camera.md` section 5.4).
-- **Tags.** Direction `i` has the sprite tag named by its direction name over its frame slice (ASE tags, `cmd:tag.create`).
+- **Tags.** Direction `i` has the sprite tag named by its direction name over its frame slice (PXL tags, `cmd:tag.create`).
 - **Mirroring.** Listed `mirror` targets are not rendered: their cels are the pixel-exact horizontal flip of the source direction's composed cel (overlays included), reported in the receipt as `mirrored`. It is opt-in; the artist asserts symmetry; nothing is mirrored unless listed.
 - **Corrections.** Pixel overlays (EDIT tier 4) anchor per binding and frame, so each rendered direction keeps its own corrections across regeneration. A mirrored cel has no overlay of its own: it follows its source, and editing it asks to detach it first (`cmd:bake.raster_detach`, EDIT).
 - **Rendering.** `cmd:render.directional_render` requests `cmd:render.canonical` for every rendered binding; the result is the union of the existing canonical results.
@@ -241,7 +241,7 @@ pub struct RenderReference {
 pub enum RefPlacement { Behind, AboveAll }   // behind the sprite's layers, or above every layer
 ```
 
-Its pixels are the canonical render of the request (derived store, not the document). The sprite size must equal the camera view size or `err:render.invalid_view`. Tracing is ordinary painting on a normal layer. A request to ASE asks that such a reference be excluded from export, flatten and `sprite.encode`.
+Its pixels are the canonical render of the request (derived store, not the document). The sprite size must equal the camera view size or `err:render.invalid_view`. Tracing is ordinary painting on a normal layer. A request to PXL asks that such a reference be excluded from export, flatten and `sprite.encode`.
 
 ### REQ-REN-1406 — Render references never reach output
 

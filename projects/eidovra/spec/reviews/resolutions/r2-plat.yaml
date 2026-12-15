@@ -96,11 +96,11 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R2-704
-  documents: [editor/pixel-editor/index.md, editor/pixel-editor/tools/stroke-model.md]
-  description: Rulings R5.4 and R5.5 make PointerSample the one pointer sample type, with phase, tilt (degrees) and eraser. ASE's stroke point, to be renamed StrokeSample, carries pressure and position only, so pen tilt and the eraser end cannot reach a stroke.
+- id: DEF-PXL-R2-704
+  documents: [editor/pixel/index.md, editor/pixel/tools/stroke-model.md]
+  description: Rulings R5.4 and R5.5 make PointerSample the one pointer sample type, with phase, tilt (degrees) and eraser. PXL's stroke point, to be renamed StrokeSample, carries pressure and position only, so pen tilt and the eraser end cannot reach a stroke.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: StrokeSample carries the PointerPhase, the tilt pair and the eraser flag from PointerSample (types.md section 5), and the stroke model uses the eraser end as the erase tool when eraser is true.
   raised_by: integ-r2-plat
   status: open

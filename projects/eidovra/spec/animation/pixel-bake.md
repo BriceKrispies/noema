@@ -1,8 +1,8 @@
 # Baking animation to pixel frames, and corrections that survive re-baking
 
 Owner: ANI. Subsystem index: [index.md](index.md). Render bindings and canonical rendering are REN ([../rendering/camera.md](../rendering/camera.md) §5, [../rendering/commands.md](../rendering/commands.md));
-pixel overrides, reconciliation, conflicts and detach are EDIT ([../editor/non-destructive/](../editor/non-destructive/index.md)); derived layers, frames and cels are ASE
-([../editor/pixel-editor/selection/derived-layers.md](../editor/pixel-editor/selection/derived-layers.md)). Key baking (`anim.bake`, procedural and recorded channels to keys) is [drivers.md](drivers.md) §3 and is a different operation.
+pixel overrides, reconciliation, conflicts and detach are EDIT ([../editor/non-destructive/](../editor/non-destructive/index.md)); derived layers, frames and cels are PXL
+([../editor/pixel/selection/derived-layers.md](../editor/pixel/selection/derived-layers.md)). Key baking (`anim.bake`, procedural and recorded channels to keys) is [drivers.md](drivers.md) §3 and is a different operation.
 The frame sources of a mixed timeline are [unified-timeline.md](unified-timeline.md) §3.
 
 **Shared model (WG-6849 integration, ADR-1513).** Frame identity by source time, drift as an advisory state of an applied correction, parked corrections and the re-bake cases are those of `architecture/derived-content.md` §6.2, §6.3 and §6.5. The rules C1 to C8 below are the animation-domain instance of that model (time map, accepted sources, frame mapping); where a rule here and `derived-content.md` differ, `derived-content.md` governs. `accepted_sources` is the per-frame record behind `Applied(Drifted)` and is reset by `cmd:override.accept_drift`.
@@ -250,7 +250,7 @@ composed pixel (AC-ANI-134.1). After promotion the pixels belong to the hand-dra
 
 #### AC-ANI-134.1 — Identical composition
 
-- **Criterion:** For 200 generated bakes with 1 to 4 corrections per frame (replace and clear patches), the composed sprite frame (layers composited by ASE) has zero differing pixels before and after promotion into a new layer above the derived layer, the entry count of the promoted frames is 0 afterwards, and one undo restores the entries and removes the layer.
+- **Criterion:** For 200 generated bakes with 1 to 4 corrections per frame (replace and clear patches), the composed sprite frame (layers composited by PXL) has zero differing pixels before and after promotion into a new layer above the derived layer, the entry count of the promoted frames is 0 afterwards, and one undo restores the entries and removes the layer.
 - **Verification:** property
 - **Class:** exact
 

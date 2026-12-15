@@ -100,7 +100,7 @@ Tab counts. A group of four tabs of 12-point text needs about 340 points at 1920
 | R-2 | `spec/frontend/application-shell/panel-registry.md` | Add registry rows for the proposed panel ids of section 1.1, with titles that fit a tab (`Channels`, `Light animation`, `Conditions`, `Bake`, `Tilemaps`, `Playback`, `Terrain rules`, `Collision`, `Collections`, `Tags`, `Filters`, `Dependencies`, `Batch`, `Variants`, `Health`, `Profiles`, `Pipelines`, `Loss report`, `Validation`, `Atlas packing`, `Naming`, `Engine sync`, `Capabilities`). | Tab fitting at 340 points. |
 | R-3 | `spec/frontend/mockups/index.md` | Add section 3 entries for the six `x-` files from section 1.2 and extend REQ-UI-780 to "one `x-` file per new workspace" without renaming the twelve. | The index lists callouts. |
 | R-4 | `spec/frontend/application-shell/menus-*.md` | Add Material, Asset and Export entries (or rows under Tools and File) that open the new workspaces; add the switcher strip to `window-and-chrome.md`. | Reachability. |
-| R-5 | `spec/editor/pixel-editor/shortcuts/index.md` | Add the `Workspace:<id>` and `Panel:<id>` contexts (OQ-6849-uib-3). | Keymap vocabulary. |
+| R-5 | `spec/editor/pixel/shortcuts/index.md` | Add the `Workspace:<id>` and `Panel:<id>` contexts (OQ-6849-uib-3). | Keymap vocabulary. |
 | R-6 | `spec/frontend/application-shell/command-palette.md` | Add scopes and typed result rows (OQ-6849-uib-2). | Global search. |
 
 ## 5. Suggestions for the conformance checklist (to `uia`)

@@ -68,12 +68,12 @@
     cited for ticks. index.md ADR range row updated.
   resolved_by: integ-r2-ani
   reviewed_by: ""
-- id: DEF-ASE-R2-580
-  documents: [editor/pixel-editor/structure/types.md, animation/_interfaces.md, animation/drivers.md]
-  description: ANI refers to the ASE enum TagDirection (Forward, Reverse, PingPong, PingPongReverse) by name only, because editor/pixel-editor/structure/types.md defines it as a Rust enum with no identifier heading for it. The validator cannot bind an identifier to it, and no type:TagDirection identifier can be cited from ANI or from the ASE tags.md file that uses it.
+- id: DEF-PXL-R2-580
+  documents: [editor/pixel/structure/types.md, animation/_interfaces.md, animation/drivers.md]
+  description: ANI refers to the PXL enum TagDirection (Forward, Reverse, PingPong, PingPongReverse) by name only, because editor/pixel/structure/types.md defines it as a Rust enum with no identifier heading for it. The validator cannot bind an identifier to it, and no type:TagDirection identifier can be cited from ANI or from the PXL tags.md file that uses it.
   severity: medium
-  subsystem: ASE
-  required_resolution: ASE adds a heading of the form type:TagDirection (owner ASE, Rust block with the four variants and the Tags chunk codes 0 to 3) in structure/types.md, and animation/_interfaces.md then cites the identifier. Confirm that specval --check --area ANI and --area ASE report no undefined type:TagDirection reference.
+  subsystem: PXL
+  required_resolution: PXL adds a heading of the form type:TagDirection (owner PXL, Rust block with the four variants and the Tags chunk codes 0 to 3) in structure/types.md, and animation/_interfaces.md then cites the identifier. Confirm that specval --check --area ANI and --area PXL report no undefined type:TagDirection reference.
   raised_by: integ-r2-ani
   status: open
   resolution_evidence: ""

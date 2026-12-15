@@ -23,7 +23,7 @@ redefined here.
 | PER | `history.undo`, `history.redo` commands; history grouping rule (one revision per successful top-level change) | Undo checks (AC-VER-014.3) and AC-VER-020.8 |
 | PER | Pack-file record reader with checksums | `store_pack` fuzz target and AC-VER-020.9 |
 | PER | Object record format | AC-VER-020.9 |
-| ASE | pixel editor reader and `Sprite` construction; its `err:` codes | `pixel-editor_read` fuzz target; AC-VER-021.16 |
+| PXL | pixel editor reader and `Sprite` construction; its `err:` codes | `pixel-editor_read` fuzz target; AC-VER-021.16 |
 | RAS | `BlendMode` variants and the integer blend formulas of raster/blend-modes.md (the oracle `blend_reference` is written by VER from those formulas, not from a table) | Exhaustive blend tests (AC-VER-004.2, AC-VER-021.1) |
 | RAS | `BlendMode` variants; palette type; OKLab nearest-colour function; quantisation function | AC-VER-004.2, AC-VER-004.3, AC-VER-011.3 |
 | RAS | Symmetry operations (flip, rotate) and selection invert | AC-VER-021.15 |
@@ -132,6 +132,6 @@ this area) or still open with its owner named.
 
 These are entries of `spec/reviews/resolutions/r2-ver.yaml`, with the full fields of identifiers.md §7:
 
-- **DEF-SEC-R2-820 (high).** SEC's untrusted-input.md §4 must name the targets of [fuzzing.md](fuzzing.md) §2 (contract issue 5), register the six format readers of editor/pixel-editor/formats (fuzzing.md rows 18 to 23) as untrusted entries of §1, register the stdio JSON-RPC frame as an entry point for `fuzz_mcp_frame`, and state the sanitizer as AddressSanitizer with no undefined-behaviour sanitizer (fuzzing.md §10).
+- **DEF-SEC-R2-820 (high).** SEC's untrusted-input.md §4 must name the targets of [fuzzing.md](fuzzing.md) §2 (contract issue 5), register the six format readers of editor/pixel/formats (fuzzing.md rows 18 to 23) as untrusted entries of §1, register the stdio JSON-RPC frame as an entry point for `fuzz_mcp_frame`, and state the sanitizer as AddressSanitizer with no undefined-behaviour sanitizer (fuzzing.md §10).
 - **DEF-AUTO-R2-821 (medium).** AC-AUTO-009.1 must compare decoded pixels of the headless PNG with the golden's pixels, keyed by render request (ADR-1112; contract issue 8).
 - **DEF-PLAT-R2-822 (medium).** Closed for the nightly row: `platforms/tool-pins.md` §1 pins `nightly-2026-12-07`. The state-hash reference to ADR-1109 (rulings R7.7) stays with PLAT.

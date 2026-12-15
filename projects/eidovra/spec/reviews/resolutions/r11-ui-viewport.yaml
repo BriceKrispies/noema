@@ -30,14 +30,14 @@
     frontend/viewport/commands.md section 2 sets the view size. No transition triggered by a panel resize is defined. The view size is needed for the view
     centre C = (W/2, H/2) (state.md section 3.3, keyboard-focus.md section 3.1), for fit (state.md section 3.5) and for `ViewportStatus::Hidden` (state.md
     section 8). Separately, state.md section 1.6 says `ViewportState.tiled` is "derived from that value for the bound sprite and from the visible
-    rectangle", while also saying "The setting is ASE's per-sprite session value and is not stored a second time". The field is stored, but no
+    rectangle", while also saying "The setting is PXL's per-sprite session value and is not stored a second time". The field is stored, but no
     transition is named that writes it when cmd:tool.set_tiled_mode changes the mode or when the visible rectangle changes, and commands.md section 2 has
     no tiled command.
   severity: high
   subsystem: UI
   required_resolution: >-
     Name the transition that writes the viewport size (for example a shell-owned command or a documented exception to REQ-UI-500) and state when it runs.
-    Either remove ViewportState.tiled and compute TiledDisplay in eidovra-view from the ASE setting and the viewport size, or name the transitions that
+    Either remove ViewportState.tiled and compute TiledDisplay in eidovra-view from the PXL setting and the viewport size, or name the transitions that
     write the field and add REQ-UI-500 exceptions for them. Add ACs and TESTs for both writers.
   raised_by: final-r11-ui-viewport
   status: resolved
