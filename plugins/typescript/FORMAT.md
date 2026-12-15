@@ -24,6 +24,10 @@ The native writer must reproduce every input before the source trees and cross-f
 query graph are committed together. A dynamic call with an unknown runtime target
 has an explicit unknown entry. A resolved TypeScript signature is independently
 available through the `signature` relation in Datalog.
+At each call or construction, `signature-count` gives the number of public
+signatures on the callee type and `signature-return-type` gives the selected
+signature's return type. A variable whose type names a class, interface or
+type alias links to that declaration via `type-declaration`.
 
 Follow `export-binding` from a module to its public name, then `binding-target`
 to the original declaration. The binding carries its `binding-name` and each
