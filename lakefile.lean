@@ -196,7 +196,7 @@ lean_exe noemastartuptest where
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
 /-- Incremental ingest equals full ingest on a git fixture (WG-7042, `docs/design/incremental-ingest.md`): runs
-`noema-dist` (built first) on fresh stores and compares the objects reachable from their heads. -/
+`noema` (built first) on fresh stores and compares the objects reachable from their heads. -/
 lean_exe noemaingesttest where
   exeName := "noema-ingest-test"
   root := `NoemaTests.IngestTest
