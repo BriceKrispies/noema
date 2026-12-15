@@ -96,6 +96,24 @@ The following rules operate on one source owner per transaction.
 - **Binary operators.** Change one operator within a supported precedence
   group, for example `>=` to `>`. The concrete compiler tree must differ
   only at the selected terminal.
+- **Typed reads (WG-7071).** Select a different data field on the same
+  receiver, or redirect a primitive value read to a visible parameter or
+  earlier local constant. Both dot access and literal string indices use the
+  same declaration check. The read can appear inside a call argument,
+  expression or return value. Multiple independent lexical reads can change
+  together, including two arguments that exchange places.
+
+For a typed read, `expressions` includes the use's structural identity,
+original declaration and alternate `choices`. These are compiler bindings,
+so a shadowed name cannot select a hidden declaration. The new read must
+have the same primitive type and resolve back to the original choice in
+reverse. The checker compares the flow types of untouched references,
+resolved call signatures, declarations and inferred computed keys. It follows
+local constant uses to exclude guard, receiver, callee and write positions.
+Dynamic receivers, getters, optional chains and unverified computed keys
+are outside this rule. A TypeScript interface alone cannot establish the
+runtime behavior of arbitrary objects. The behavior checks cover the
+specific recorded inputs.
 
 The `expressions` array lists possible source tokens. Equal literals may
 share `candidatePaths`. The inverse tries up to 24 distinct proposals,
@@ -142,6 +160,49 @@ answers and suffixing each ID with `.complete`. Stops are negative controls.
 The target also runs as a direct uninstrumented export selected by the
 compiler's source-to-output mapping. Unknown callers and untested inputs
 carry no behavioral guarantee.
+
+### Measuring verified edits (WG-7072)
+
+The coverage checker joins a fresh census with input and result recordings
+and successful forward and reverse transactions. It checks the compiler
+manifest and executable identity, call IDs, input hashes, declared changes,
+unchanged controls and paired outcome hashes. A linked edit receives credit
+only for the primary definition. The receipts come from trusted test runs
+that check the actual checkout and restoration. They are not signed proofs.
+
+To collect observations, point `NOEMA_TS_EVIDENCE` at a fresh JSONL file.
+Run each command separately from the repository root under the heavy queue.
+
+```sh
+python scripts/check-typescript-native.py
+python scripts/check-typescript-expressions.py quarry
+python scripts/check-typescript-expressions.py outputs
+python scripts/check-typescript-expressions.py replays
+python scripts/check-typescript-expressions.py controls
+python scripts/check-typescript-reads.py quarry
+```
+
+Use a store ingested from the same Git archive as the tests. Here `web.db`
+uses project name `web`. Multiple `--cases` and `--node` inputs pair in order.
+
+```sh
+python scripts/check-typescript-coverage.py --db web.db --repo web \
+  --cases plugins/typescript/agreement/web.cases.tsv --node plugins/typescript/agreement/web.node.tsv \
+  --cases plugins/typescript/adversarial/native/intervals.cases.tsv \
+  --node plugins/typescript/adversarial/native/intervals.node.tsv \
+  --evidence "$NOEMA_TS_EVIDENCE" --out coverage.json
+```
+
+Omit `--evidence` for an inventory with zero verified edits. The report
+distinguishes direct observations, recorded replay at the target and
+linked edits observed through another entry. A `noControl` row records
+a rejected proposal where every completed observation would change.
+This says nothing about a different proposal at the same site. A definition
+with two distinct completed inputs can still lack a suitable unchanged
+control, observable change or direct export. A missing recording at a key
+does not exclude indirect execution through other entries. Run
+`python scripts/check-typescript-reads.py fixtures` to exercise independent
+binding, capture and receiver counterexamples outside the corpus.
 
 ## Checked project ingestion and store edits
 

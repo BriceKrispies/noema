@@ -6,7 +6,8 @@ const {isDeepStrictEqual:equal} = require("node:util");
 const {span,spanAsync,count} = require("../export/telemetry.cjs");
 const {project,logical} = require("./compiler.cjs");
 const {exportProgram} = require("../export/tsexport.cjs");
-const {inspect,bindings} = require("./native-paths.cjs");
+const {inspect} = require("./native-paths.cjs");
+const reads = require("./native-reads.cjs");
 const expressions = require("./native-expressions.cjs");
 
 const read = file => fs.readFileSync(file,"utf8").replace(/^\uFEFF/,"");
@@ -49,6 +50,7 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
   if (cmd==="native-export")
     return span("ts.native.export",()=>original.invoke({exportProgram:true}));
   const checked = new Set(original.manifest.files.filter(f=>f.checked && !f.suppressed).map(f=>f.path));
+  const identity={compiler:hash(original.manifest),rules:createHash("sha256").update(fs.readFileSync(exe)).digest("hex")};
   function locations(source) {
     const sites = expressions.candidates(ts,before,source);
     const name = source.key.slice(source.file.length+1);
@@ -72,12 +74,12 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
     }));
     count("ts.native.definitions",rows.length);
     count("ts.native.candidates",rows.filter(r=>r.candidate).length);
-    return {summary:{objects,constructs,definitions:rows.length,equations,canonical:rows.length-equations,
+    return {identity,summary:{objects,constructs,definitions:rows.length,equations,canonical:rows.length-equations,
       parameterTrees:rows.filter(r=>r.parameters).length,
       candidates:rows.filter(r=>r.candidate).length,unchecked:rows.filter(r=>!r.checked).length},rows};
   }
   const revision = {repo:o.repo,store:fs.realpathSync(db),base:stored.base,snapshot:stored.snapshot,file,symbol,
-    key,compiler:hash(original.manifest),rules:createHash("sha256").update(fs.readFileSync(exe)).digest("hex")};
+    key,...identity};
   if (!reading) {
     if (typeof plan.definition !== "string" || !plan.definition.trim() ||
         (plan.witness!==undefined && typeof plan.witness!=="boolean") ||
@@ -148,7 +150,8 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
     if (match) throw Error("writer.typescript.lower.ambiguous " + key);
     match={edits,candidate,after,generated,actual};
   }
-  if (!match) throw Error("writer.typescript.lower.unsupported " + key + ": no exact inverse");
+  if (!match) throw Error("writer.typescript.lower.unsupported " + key + ": no exact inverse" +
+    (requested.delta?.some(d=>d.kind==="var") ? " for changed condition or unsupported binding" : ""));
   const {edits,candidate,after,generated,actual} = match;
   const site = edits[0];
   count("ts.native.terminals",edits.length);
@@ -164,10 +167,16 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
       shift+=p.value.length-p.old.length;
     }
   }
-  const oldLinks = bindings(ts,before), newLinks = bindings(ts,after);
-  if (oldLinks.length!==newLinks.length ||
-      oldLinks.filter((r,i)=>!equal(r,newLinks[i])).length!==(parameter ? edits.length : 0))
-    throw Error("native.binding: unrelated reference changes");
+  span("ts.native.bindings",()=>reads.verify(ts,before,after,edits,parameter,file));
+  if (edits.some(e=>e.reference)) {
+    const reversed=expressions.candidates(ts,after,actual.source);
+    for (const e of edits.filter(e=>e.reference)) {
+      const back=reversed.find(s=>s.reference===e.reference && s.kind===e.kind);
+      if (!back || back.type!==e.type || back.from!==e.to ||
+          !back.choices.some(c=>c.value===e.fromName && c.to===e.from))
+        throw Error("native.binding: no inverse at " + file + ":" + e.start);
+    }
+  }
   span("ts.native.declarations",()=>requireSame(expressions.surface(ts,before),
     expressions.surface(ts,after),"public TypeScript signatures"));
   const next = envelope(o.repo,stored.base,after,candidate,stored.snapshot);
