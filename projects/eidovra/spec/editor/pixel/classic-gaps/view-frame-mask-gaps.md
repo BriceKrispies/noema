@@ -1,9 +1,9 @@
 # Parity gaps: frame navigation by tag, Duplicate View, Full Screen Preview, selection files and the script debugger
 
 Owner: PXL (area PXL, parity gap files); the menu rows and the window behaviour are rendered by UI. Identifiers: REQ-PXL-1071 to REQ-PXL-1075 and TEST-PXL-1071 to TEST-PXL-1075. Decision: ADR-1251.
-These behaviours were found by comparing the pixel editor menu definitions and commands with the spec (WG-6836 sweep); none had a spec row.
+These behaviours were found by comparing the reference editor's menu definitions and commands with the spec (WG-6836 sweep); none had a spec row.
 
-Sources, read 2026-12-12 from https://github.com/pixel-editor/pixel-editor: `data/gui.xml` (the menus and default chords), `data/strings/en.ini`, `src/app/commands/cmd_goto_frame.cpp`, `cmd_duplicate_view.cpp`, `cmd_fullscreen_preview.cpp`, `cmd_load_mask.cpp`, `cmd_save_mask.cpp`, `src/app/util/msk_file.cpp`, `src/app/util/pic_file.cpp`, and the Debugger strings of `en.ini`. The official pages do not describe them; the behaviour is read from the source and described here in other words.
+Sources, read 2026-12-12 from the reference editor's source code: its menu definitions and default chords, its string table, and the commands for go-to-frame, duplicate view, fullscreen preview and the mask files, and the Debugger strings. The official pages do not describe them; the behaviour is read from the source and described here in other words.
 
 ## 1. Identifiers defined here
 
@@ -21,7 +21,7 @@ Sources, read 2026-12-12 from https://github.com/pixel-editor/pixel-editor: `dat
 
 ## 2. Frame navigation (REQ-PXL-1071)
 
-the pixel editor's Frame menu has "Jump to First Frame in Tag" and "Jump to Last Frame in Tag", the keys `,` and `.` go to the previous and next frame with the same tag, and `Alt+G` opens "Go to Frame". `,` and `.` do not collide with the clip step keys of the Animation menu: those apply with a clip selected, these with a sprite timeline focused. No new command is needed: each is a pure choice of a frame followed by `cmd:frame.seek` (REQ-PXL-533).
+The Frame menu has "Jump to First Frame in Tag" and "Jump to Last Frame in Tag", the keys `,` and `.` go to the previous and next frame with the same tag, and `Alt+G` opens "Go to Frame". `,` and `.` do not collide with the clip step keys of the Animation menu: those apply with a clip selected, these with a sprite timeline focused. No new command is needed: each is a pure choice of a frame followed by `cmd:frame.seek` (REQ-PXL-533).
 
 ### type:FrameGo
 
@@ -58,7 +58,7 @@ frame.go_from_text(Sprite, Cur, Text) :=
 
 - A frame number typed in Go to Frame is shown with the timeline's first-frame number (the document preference `timeline.first_frame`, default 1) and clamped to the sprite; text that is not exactly a decimal number is matched against the tag names by words (every word of the text is a prefix of a word of the name, case-insensitive; the first tag in sprite order that matches), and the result is that tag's first frame; no match keeps the current frame. The window has an entry with a drop-down of the tag names that match the text, OK and Cancel; Cancel changes nothing. The first-frame number of the sprite is `frame.first_number`; the clamp applies after subtracting it.
 - A `Go to Previous Frame` from frame 0 wraps to the last frame and `Next` from the last frame wraps to 0 (existing rule, REQ-PXL-533); the same-tag forms wrap within the span.
-- The chords: `,` previous frame with the same tag, `.` next frame with the same tag, `Alt+G` Go to Frame; the two jump commands have no default chord (pixel editor: none). Rows: `ui:menu.animation.first_in_tag`, `ui:menu.animation.last_in_tag`, `ui:menu.animation.go_to_frame` in the frame group of the Animation menu (`menus-animation-physics-scene.md`, where the three rows are defined); each row is enabled when a sprite is open.
+- The chords: `,` previous frame with the same tag, `.` next frame with the same tag, `Alt+G` Go to Frame; the two jump commands have no default chord. Rows: `ui:menu.animation.first_in_tag`, `ui:menu.animation.last_in_tag`, `ui:menu.animation.go_to_frame` in the frame group of the Animation menu (`menus-animation-physics-scene.md`, where the three rows are defined); each row is enabled when a sprite is open.
 
 ### REQ-PXL-1071 — Frame navigation by tag and Go to Frame
 
@@ -93,7 +93,7 @@ expect := [frame_after_ok == 4, frame_after_four_next == 4, frame_after_cancel =
 
 ## 3. Duplicate View (REQ-PXL-1072)
 
-the pixel editor's View menu and the tab menu have Duplicate View: a second tab that shows the same sprite (`DuplicateView` makes a new workspace view of the active one). Rules (Eidovra decisions where the source is silent):
+The View menu and the tab menu have Duplicate View: a second tab that shows the same sprite (`DuplicateView` makes a new workspace view of the active one). Rules (Eidovra decisions where the source is silent):
 
 - The new tab is bound to the same document: both views show and edit the one document, a change in either is shown in both at once, and the title is the document's name. There is one undo history (the document's).
 - The new view starts with the source view's zoom, scroll, grid, onion-skin, tiled-mode and pixel-grid state and the current frame; from then on each view has its own zoom, scroll and current frame (the viewport state of `frontend/viewport/state.md`), and the active layer is shared (it is a document selection).
@@ -147,15 +147,15 @@ expect := [reference_layers_drawn == false, onion_drawn == false, background_aft
 
 ## 5. Selection files (REQ-PXL-1074)
 
-Select > Load from MSK file and Select > Save to MSK file read and write the selection mask as a file of the pixel editor's mask format. The format is the Animator Pro picture format, little endian, and is read and written exactly as pixel editor does so that files interchange (source `src/app/util/msk_file.cpp`, `src/app/util/pic_file.cpp`).
+Select > Load from MSK file and Select > Save to MSK file read and write the selection mask as a file of the classic mask format. The format is the Animator Pro picture format, little endian, and is read and written exactly as the classic mask format defines it, so that files interchange.
 
-**Write** (`qry:mask.encode_file`): a selection exists (else `err:mask.file_empty_selection`; pixel editor writes nothing and shows an error). The file is a 64-byte header followed by one bit-per-pixel image block. Header: `size` as u32 (the whole file length); the magic `0x9500` as u16; `width` and `height` as u16 (the selection bounds); `x` and `y` as u16 (the bounds origin, a negative origin is written as its two's-complement u16); `0` as u32 (user id); the bits per pixel byte `1`; 45 zero bytes. Block: the block size as u32 (`4 + 2 + ceil(width / 8) · height`), the block type `2` as u16, then each row as `ceil(width / 8)` bytes with the leftmost pixel in the most significant bit, a bit set where the pixel is selected, unused bits 0. Width and height are at most 9,999 for the reader to accept the file, so a selection larger than 9,999 in either bounds extent is refused with `err:mask.file_invalid` rather than writing a file the reader refuses (pixel editor writes it and then cannot read it back; this is a difference that keeps the round trip).
+**Write** (`qry:mask.encode_file`): a selection exists (else `err:mask.file_empty_selection`; nothing is written and an error is shown). The file is a 64-byte header followed by one bit-per-pixel image block. Header: `size` as u32 (the whole file length); the magic `0x9500` as u16; `width` and `height` as u16 (the selection bounds); `x` and `y` as u16 (the bounds origin, a negative origin is written as its two's-complement u16); `0` as u32 (user id); the bits per pixel byte `1`; 45 zero bytes. Block: the block size as u32 (`4 + 2 + ceil(width / 8) · height`), the block type `2` as u16, then each row as `ceil(width / 8)` bytes with the leftmost pixel in the most significant bit, a bit set where the pixel is selected, unused bits 0. Width and height are at most 9,999 for the reader to accept the file, so a selection larger than 9,999 in either bounds extent is refused with `err:mask.file_invalid` rather than writing a file the reader refuses (the classic writer writes such a file and then cannot read it back; this refusal keeps the round trip).
 
-**Read** (`cmd:mask.load_file`): the bytes are classified as follows. (1) Animator Pro: the u32 at 0 equals the byte length and the u16 at 4 is `0x9500`: the header gives width, height (each 1 to 9,999), x and y (signed 16-bit as read; pixel editor reads these as unsigned 16-bit and a negative origin comes back positive, which is a defect that the spec does not copy: they are read as signed), the bits per pixel (1 or 8) and the 45 reserved bytes; then blocks to the end: block type 0 (palette: version u16 must be 0, then 256 RGB triples), type 1 (width × height bytes) and type 2 (bits). An image of 8 bits per pixel gives no mask (the reader requires a one-bit image: `err:mask.file_invalid`). (2) The 8,000-byte old Animator format: a 320 × 200 bitmap at the origin, most significant bit first, 8,000 bytes. Anything else, a truncated block, or a block size that does not reach the end exactly is `err:mask.file_invalid`. The result bitmap is shrunk to the bounds of its set pixels; a file with no set pixel gives an empty selection, which clears the selection (pixel editor sets an empty mask; Eidovra's invariant INV-PXL-200 forbids an empty current mask, so the selection becomes `None`).
+**Read** (`cmd:mask.load_file`): the bytes are classified as follows. (1) Animator Pro: the u32 at 0 equals the byte length and the u16 at 4 is `0x9500`: the header gives width, height (each 1 to 9,999), x and y (signed 16-bit as read; they are read as signed 16-bit, so that a negative origin comes back negative), the bits per pixel (1 or 8) and the 45 reserved bytes; then blocks to the end: block type 0 (palette: version u16 must be 0, then 256 RGB triples), type 1 (width × height bytes) and type 2 (bits). An image of 8 bits per pixel gives no mask (the reader requires a one-bit image: `err:mask.file_invalid`). (2) The 8,000-byte old Animator format: a 320 × 200 bitmap at the origin, most significant bit first, 8,000 bytes. Anything else, a truncated block, or a block size that does not reach the end exactly is `err:mask.file_invalid`. The result bitmap is shrunk to the bounds of its set pixels; a file with no set pixel gives an empty selection, which clears the selection (an empty mask is not kept; Eidovra's invariant INV-PXL-200 forbids an empty current mask, so the selection becomes `None`).
 
 The load replaces the current selection like Select All replaces it (the `previous` update of `selection/state.md` §3.1 applies), is one undo entry, does not modify the document's pixels, and applies to the active sprite. The file chooser is the host's (`eff:PickFile`/`ReadFile` stay outside the core: the surface reads the bytes and calls the command with them; the writer writes the query's bytes), with the extension `msk`.
 
-**Stored format (decided by the owner 2026-12-12 as recommended, ADR-1251).** The selection file is exactly the pixel editor's `.msk` file, so files interchange. The layout, all integers little endian (verified 2026-12-12 against `src/app/util/msk_file.cpp` and `src/app/util/pic_file.cpp`):
+**Stored format (decided by the owner 2026-12-12 as recommended, ADR-1251).** The selection file is the classic `.msk` mask file, so files interchange. The layout, all integers little endian (verified 2026-12-12 against `src/app/util/msk_file.cpp` and `src/app/util/pic_file.cpp`):
 
 | Offset | Size | Field | Value written |
 |---|---|---|---|
@@ -172,7 +172,7 @@ The load replaces the current selection like Select All replaces it (the `previo
 | 68 | 2 | block type | `2` (bit-per-pixel image) |
 | 70 | `ceil(width / 8) * height` | rows | row by row from the top; leftmost pixel in the most significant bit; bit set where selected; unused bits of a row 0 |
 
-The file length is `64 + 6 + ceil(width / 8) * height`. A written file has exactly one block, type 2. The reader accepts the other forms of the pixel editor's reader (a palette block type 0, a byte block type 1, an 8-bit image that is refused as a mask, the 8,000-byte old Animator layout) as stated above, and treats a block type other than 0, 1 and 2 as `err:mask.file_invalid`. The Animator picture signature `0x9119` is not a mask and is `err:mask.file_invalid`. Nothing about the project's own stores changes: the file is written only through `qry:mask.encode_file` and the host.
+The file length is `64 + 6 + ceil(width / 8) * height`. A written file has exactly one block, type 2. The reader accepts the other forms of the classic reader (a palette block type 0, a byte block type 1, an 8-bit image that is refused as a mask, the 8,000-byte old Animator layout) as stated above, and treats a block type other than 0, 1 and 2 as `err:mask.file_invalid`. The Animator picture signature `0x9119` is not a mask and is `err:mask.file_invalid`. Nothing about the project's own stores changes: the file is written only through `qry:mask.encode_file` and the host.
 
 ```rust
 // cmd:mask.load_file payload
@@ -259,7 +259,7 @@ evidence := [concrete, concrete, concrete, concrete].
 
 ## 6. The script debugger (REQ-PXL-1075)
 
-`File > Debugger` (the pixel editor's scripting debugger) opens a window with the buttons Start or Continue Debugging, Step Into, Step Over, Step Out, Toggle Breakpoint and Cancel, and the lists Stacktrace, Locals and a Console. The scripting engine is the Lua 5.4 module in WebAssembly of `classic-gaps/scripting.md` §1.1; the debugger uses the line, call and return hooks, the stack inspection and the local-variable reads that the module exports to the host for this purpose only (a script cannot reach them: the `debug` library is not present, `scripting.md` §1.1 item 4). The File > Debugger row is enabled on every build.
+`File > Debugger` (the scripting debugger) opens a window with the buttons Start or Continue Debugging, Step Into, Step Over, Step Out, Toggle Breakpoint and Cancel, and the lists Stacktrace, Locals and a Console. The scripting engine is the Lua 5.4 module in WebAssembly of `classic-gaps/scripting.md` §1.1; the debugger uses the line, call and return hooks, the stack inspection and the local-variable reads that the module exports to the host for this purpose only (a script cannot reach them: the `debug` library is not present, `scripting.md` §1.1 item 4). The File > Debugger row is enabled on every build.
 
 ### type:DebuggerState
 

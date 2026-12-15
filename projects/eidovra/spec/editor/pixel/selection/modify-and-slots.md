@@ -7,7 +7,7 @@ Owner: PXL (Part B). Commands: `cmd:mask.modify` (`commands.md` §5), `cmd:mask.
 ## 1. Scope
 
 This file defines the modification of a selection by border, expand and contract, and the persistence of saved
-selections. the pixel editor's documentation (pixel-editor.org/docs/selecting/) names the Select menu and the modifiers but does not
+selections. The reference editor's documentation names the Select menu and the modifiers but does not
 describe the modify dialog's morphology or any saved-selection feature (verified 2026-12-07). Both are decided here
 and recorded as ADR-0474 and ADR-0475.
 

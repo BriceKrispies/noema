@@ -123,13 +123,13 @@ file's scope.
 5. **Tileset resizing gap.** Sprites with tilesets or tilemap layers are refused by sprite size, flatten and mode conversion
    (`err:image.tileset_present`), as `canvas-and-size.md` §3.4 and `convert-replace.md` §3.4 state. The gap is recorded here,
    so ADR-0470's consequences refer to it.
-6. **Pointer modifiers.** the pixel editor's documented selection modifiers are Shift (add), Alt+Shift (subtract), Ctrl+Shift
-   (intersect) and right-button drag (subtract) (pixel-editor.org/docs/selecting/). Eidovra follows them: the boundary rule is
+6. **Pointer modifiers.** The documented selection modifiers are Shift (add), Alt+Shift (subtract), Ctrl+Shift
+   (intersect) and right-button drag (subtract). Eidovra follows them: the boundary rule is
    ADR-1194, recorded in `selection/state.md` §3.2 and `selection/drop-and-modifiers.md` §5 (ADR-0018 is superseded). A primary drag with Shift
    adds, with Alt and Shift subtracts, with Ctrl and Shift intersects, and a secondary drag subtracts (with Shift, intersects). The conflict with the
    press-phase switches of `tools/navigation-picking.md` §5.2 is resolved by the exact-chord rule for the selection tools: a switch applies only when its modifier
    is held alone. PLAT and UI own the actual key tables.
-7. **pixel editor pages not available.** Several API command pages returned 404 on 2026-12-07 (`classic/part-b.md` §3). The
+7. **Reference pages not available.** Several API command pages returned 404 on 2026-12-07 (`classic/part-b.md` §3). The
    clipboard behaviour rests on search-result text. If a later audit finds a different documented behaviour, the parity row
    is revised.
 8. **Canvas resizing (DEF-PXL-R1-409, DEF-PXL-R2-435).** `cmd:sprite.resize_canvas` (Part C) is the only command that changes

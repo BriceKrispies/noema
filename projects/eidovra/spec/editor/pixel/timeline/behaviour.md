@@ -4,7 +4,7 @@ Owner: PXL (part C) for the data rules and command mapping. The layout of the ti
 colours and its pointer handling belong to UI (`ui:panel.timeline`); this file states what each interaction does
 to the document, and which command carries it. A timeline interaction never has its own command namespace.
 
-Sources: the pixel editor Timeline page (`https://www.pixel-editor.org/docs/timeline/`): show or hide with View > Timeline or
+Sources: the reference editor's Timeline documentation (no address kept): show or hide with View > Timeline or
 Tab; appears automatically on new frames and layers; New Layer Shift+N; New Frame Alt+N; Configure Timeline; copy and
 paste of layers, frames and cels. Drag-to-move, drag-to-copy, loop sections and focus tags are on linked pages not
 readable on 2026-12-07; the rules below are decisions where the documentation is silent, and are marked.

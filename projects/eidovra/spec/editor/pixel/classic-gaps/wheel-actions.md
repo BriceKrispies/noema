@@ -3,7 +3,7 @@
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-1121 to REQ-PXL-1123 and TEST-PXL-1121 to TEST-PXL-1123. Decision: ADR-1271.
 The commands that the actions issue are those of `colour.md`, `brushes.md`, `structure/layers.md`, `structure/cels.md`, `timeline/playback.md`, `frontend/viewport/commands.md` and `editor-options-gaps.md` §4; this file adds no command. The keymap record of `shortcuts/index.md` §2.3 is unchanged by this file (section 7).
 
-Sources, fetched 2026-12-12. The pixel editor Mouse Wheel page (https://www.pixel-editor.org/docs/mouse-wheel/) lists the default wheel actions for the two states of the preference "Zoom with scroll wheel" and says that Edit > Keyboard Shortcuts > Mouse Wheel sets the action of the wheel with an extra key held. The Drag Value page (https://www.pixel-editor.org/docs/drag-value/, available since v1.3-beta12) says that a key held while the mouse moves changes a value, with a direction and a pixel distance per unit, and that Ctrl+Alt changes Brush Size at 4 pixels per unit by default. The Preferences page (https://www.pixel-editor.org/docs/preferences/) has the Editor options "Zoom with scroll wheel" (on by default), "Zoom from center with scroll wheel" and, for macOS only, "Zoom sliding two fingers up or down". The Keyboard Shortcuts page (https://www.pixel-editor.org/docs/keyboard-shortcuts/) only links the two pages above. The release notes (https://www.pixel-editor.org/release-notes/) say that v1.3-beta12 added simulating the wheel with a key shortcut and a mouse drag, that v1.3-beta7 fixed Alt+wheel scrolling through tiles, that v1.3.15 fixed wheel zoom with the quick Zoom tool and that v1.3.17-beta1 lets mouse buttons, X1 and X2 included, be assigned to drag values. The source (`src/app/ui/key.h`, `src/app/ui/editor/state_with_wheel_behavior.cpp` and `data/gui.xml`, read 2026-12-12; descriptions here are in the spec's own words) has 24 wheel actions, the same list for the wheel and for Drag Value, a default mapping chosen by modifiers when the user has no customised wheel binding, and one default drag row (`BrushSize`, Ctrl+Alt, vector 4,0). The default gui.xml has no customised wheel row. Rows below marked "source" are read from the code and are not on the documentation pages; where the code and the pages disagree the page is followed. pixel editor documents no drag gesture on numeric fields: the only drag that changes a value is Drag Value, and the numeric drag field of Eidovra is a different, UI-wide gesture (section 6.3). Where the pages and the code are silent, the behaviour below is an Eidovra decision (ADR-1271).
+Sources, fetched 2026-12-12. The reference editor's Mouse Wheel documentation lists the default wheel actions for the two states of the preference "Zoom with scroll wheel" and says that Edit > Keyboard Shortcuts > Mouse Wheel sets the action of the wheel with an extra key held. The Drag Value documentation says that a key held while the mouse moves changes a value, with a direction and a pixel distance per unit, and that Ctrl+Alt changes Brush Size at 4 pixels per unit by default. The Preferences documentation has the Editor options "Zoom with scroll wheel" (on by default), "Zoom from center with scroll wheel" and, for macOS only, "Zoom sliding two fingers up or down". The Keyboard Shortcuts documentation only links the two pages above. The release notes say that the wheel can be simulated with a key shortcut and a mouse drag, that Alt+wheel scrolling through tiles was fixed, that wheel zoom with the quick Zoom tool was fixed and that mouse buttons, X1 and X2 included, can be assigned to drag values. The reference editor's source code (read 2026-12-12; descriptions here are in the spec's own words) has 24 wheel actions, the same list for the wheel and for Drag Value, a default mapping chosen by modifiers when the user has no customised wheel binding, and one default drag row (`BrushSize`, Ctrl+Alt, vector 4,0). The default configuration has no customised wheel row. Rows below marked "source" are read from the code and are not on the documentation pages; where the code and the pages disagree the page is followed. The documentation describes no drag gesture on numeric fields: the only drag that changes a value is Drag Value, and the numeric drag field of Eidovra is a different, UI-wide gesture (section 6.3). Where the pages and the code are silent, the behaviour below is an Eidovra decision (ADR-1271).
 
 ## 1. Identifiers defined here
 
@@ -34,7 +34,7 @@ pub enum WheelAction {
 }
 ```
 
-The variants are the 25 values of the pixel editor action list (`None` and 24 actions). `None` does nothing and consumes the event.
+The variants are the 25 values of the action list (`None` and 24 actions). `None` does nothing and consumes the event.
 
 **Unit.** A wheel event over the sprite canvas carries a delta with unit `Line` or `Pixel` (`frontend/interactions/input-mapping.md` §2.2). The event is converted to a signed count `k` of notches, positive for Down notches and negative for Up notches, where an Up notch is the direction that gesture G-03 maps to `ZoomStep::In`. A `Line` delta is `k` notches as delivered. A `Pixel` delta is accumulated per surface and per gesture, and one notch is counted each time the accumulated absolute value reaches `WHEEL_LINE_PT` (40 logical points), which is then subtracted, the rule of G-31. `VScroll`, `HScroll` and a `Pixel` delta with a non-zero horizontal component are not converted: they use the rows G-30, G-06 and G-07 as they stand. The text of the Mouse Wheel page names macOS columns with the directions reversed; that is natural scrolling, which the platform removes before it delivers the delta, so one table holds on every host.
 
@@ -61,9 +61,9 @@ Rules:
 1. **Preferences.** `editor.zoom_with_wheel` (default on) selects the column. `editor.zoom_from_centre_wheel` (default off) selects the anchor of every zoom of this table: `ZoomAnchor::ViewCentre` when on, `ZoomAnchor::Screen` at the pointer when off. Both are the existing preference rows of `classic/part-d-preferences.md` §1.6; this file adds no preference. The macOS-only "zoom sliding two fingers" setting is the value `Zoom` of `ViewportPrefs.wheel` for `Pixel` deltas (G-31) and needs no row.
 2. **Layering over the viewport rows.** In the sprite canvas the table above takes the place of G-03, G-05, G-06 and G-30 of `input-mapping.md` §2.2: the column on gives G-03 for the unmodified wheel and G-06 for Shift, and the column off gives G-30 and G-06. Ctrl+wheel is zoom in both columns in the sprite canvas (the zoom of G-05 with the anchor of rule 1, owner decision 2026-12-13, WG-6866; the window applies it one table step per notch, `viewport/state.md` section 3.8), and G-05 as written in every other orthographic view. The `Pixel` delta rows G-07 and G-31 and `ViewportPrefs.wheel` are unchanged.
 3. **Consumed.** A wheel event over the sprite canvas is always consumed, including one whose action does nothing, so a browser page never scrolls under the editor.
-4. **Tilemap layers.** Rows 2 and 3 choose the tile action when the active layer is a tilemap layer and the colour action otherwise; pixel editor switches by the colour bar being in tile mode, which Eidovra derives from the active layer.
+4. **Tilemap layers.** Rows 2 and 3 choose the tile action when the active layer is a tilemap layer and the colour action otherwise; which of the two follows the active layer.
 5. **Other modifier sets.** Ctrl with Alt is row 3; any set with Alt is row 2 or 3. A row names no Mod+Shift+Alt combination beyond these.
-6. **Other actions.** `Alpha`, `HslHue`, `HslSaturation`, `HslLightness`, `HsvHue`, `HsvSaturation`, `HsvValue`, `InkType`, `InkOpacity`, `LayerOpacity`, `CelOpacity`, `Layer`, `BrushAngle`, `ToolSameGroup`, `ToolOtherGroup` and `Frame` for a modifier set other than row 4 have no default binding in pixel editor; they are reached by rebinding the wheel or by a Drag Value, which is the keymap question of section 7.
+6. **Other actions.** `Alpha`, `HslHue`, `HslSaturation`, `HslLightness`, `HsvHue`, `HsvSaturation`, `HsvValue`, `InkType`, `InkOpacity`, `LayerOpacity`, `CelOpacity`, `Layer`, `BrushAngle`, `ToolSameGroup`, `ToolOtherGroup` and `Frame` for a modifier set other than row 4 have no default binding; they are reached by rebinding the wheel or by a Drag Value, which is the keymap question of section 7.
 
 ## 4. The effect of each action (REQ-PXL-1122)
 
@@ -97,7 +97,7 @@ Rules:
 Rules:
 
 1. **Notches in one event.** An event of `c` notches changes the value by `c` steps of the table in one command, with the result computed from the value before the event and clamped or wrapped once. The sign is `+` for Increase notches and `-` for the others.
-2. **Opacity and alpha steps.** One notch is `trunc(255 * 1 / 10)` = 25 (pixel editor adds 25.5 and rounds; Eidovra keeps whole numbers so the value is exact): for `c` notches the change is `trunc(255 * c / 10)`.
+2. **Opacity and alpha steps.** One notch is `trunc(255 * 1 / 10)` = 25 (the value is rounded from 25.5; Eidovra keeps whole numbers so the value is exact): for `c` notches the change is `trunc(255 * c / 10)`.
 3. **Colour model values.** The hue, saturation, lightness and value are read from the 8-bit foreground by the functions of `classic-gaps/colour-ui.md` §3 (`colour.hsl_of_rgb`, `colour.hsv_of_rgb`), changed by the step and clamped, and written back by `colour.rgb_of_hsl` or `colour.rgb_of_hsv`; the alpha is kept. The hue is clamped to 0 to 360 (360 is the same hue as 0 and does not wrap).
 4. **The palette position of the foreground.** The position `p` of `FgColor` is the index of the first palette entry equal to the foreground colour in every channel. When no entry is equal, a Down notch selects entry 0 and an Up notch the last entry. The same holds for `BgColor` with the background.
 5. **History.** `Zoom`, scrolls, colour actions, tool, tile, frame, brush, ink and layer-selection actions change session state or the view and create no history entry. `LayerOpacity` and `CelOpacity` each create the history entry of their command, one per wheel event (so a held wheel turn creates one entry per event, as repeated key steps do).
@@ -110,7 +110,7 @@ Rules:
 - **Owner:** PXL
 
 ```rust
-/// The 12 groups of the pixel editor tool strip, in strip order (data/gui.xml, read 2026-12-12). A tool belongs to at most one group.
+/// The 12 groups of the tool strip, in strip order (read 2026-12-12). A tool belongs to at most one group.
 pub const TOOL_GROUPS: [&[ToolId]; 12] = [
     &[RectangularMarquee, EllipticalMarquee, Lasso, PolygonalLasso, MagicWand],
     &[Pencil, Spray],
@@ -127,28 +127,28 @@ pub const TOOL_GROUPS: [&[ToolId]; 12] = [
 ];
 ```
 
-`TileDraw` is in no group: pixel editor draws tiles by a tile mode and not by a tool, so the two group actions do nothing while it is the active tool. `ToolState` (`colour.md`) gains the session-only field `group_tool: [Option<ToolId>; 12]` (never saved, each entry `None` at the start of a session): `cmd:tool.select` stores the selected tool in its group's entry. `ToolSameGroup` selects the member `k` positions after the active tool in its group (wrapping); `ToolOtherGroup` selects, in the group `k` positions after the active tool's group (wrapping), the entry of `group_tool` when it is `Some` and the first member of the group otherwise. The field is raised for ARCH `state-model.md` §2.
+`TileDraw` is in no group: tiles are drawn by a tile mode and not by a tool, so the two group actions do nothing while it is the active tool. `ToolState` (`colour.md`) gains the session-only field `group_tool: [Option<ToolId>; 12]` (never saved, each entry `None` at the start of a session): `cmd:tool.select` stores the selected tool in its group's entry. `ToolSameGroup` selects the member `k` positions after the active tool in its group (wrapping); `ToolOtherGroup` selects, in the group `k` positions after the active tool's group (wrapping), the entry of `group_tool` when it is `Some` and the first member of the group otherwise. The field is raised for ARCH `state-model.md` §2.
 
 ## 6. Drag Value and numeric fields (REQ-PXL-1123)
 
 ### 6.1 Drag Value targets
 
-The Drag Value gesture of `classic-gaps/view.md` §2.2 (a `Hold:<chord>` with a `DragValueSetup { direction, points_per_unit }`) is generalised from the zoom target to every action of §4, as the pixel editor's drag uses the same action list as the wheel. For an action `A` with the setup `(direction, u)`:
+The Drag Value gesture of `classic-gaps/view.md` §2.2 (a `Hold:<chord>` with a `DragValueSetup { direction, points_per_unit }`) is generalised from the zoom target to every action of §4, as the drag uses the same action list as the wheel. For an action `A` with the setup `(direction, u)`:
 
 1. `p0` is the pointer position when the chord is pressed, and the values of the action at that moment are recorded as the start values.
 2. With `d` the displacement of the pointer from `p0` along `direction` (positive when it moves that way; the other axis is ignored) the unit count is `n = trunc(d / u)`, truncated toward zero, as for zoom.
 3. Whenever `n` changes, the action is applied as if `|n|` notches in the increase direction (`n > 0`) or in the opposite direction (`n < 0`) had been delivered to the start values, once, by the rule of §4. The result is computed from the start values and `n`, never from the previous drag value, so a drag that returns to `n = 0` restores the start value and a clamp at a bound does not remember the overshoot.
-4. The default setup of a target is `Up` and 24 for `Zoom` (ADR-1155) and `Right` and 4 for `BrushSize` (the pixel editor default); every other target uses `Right` and 4 until the user sets one (`points_per_unit` 4 to 200, `shortcuts/index.md` §2.1).
+4. The default setup of a target is `Up` and 24 for `Zoom` (ADR-1155) and `Right` and 4 for `BrushSize` (the default); every other target uses `Right` and 4 until the user sets one (`points_per_unit` 4 to 200, `shortcuts/index.md` §2.1).
 5. Releasing the chord ends the gesture and leaves the values where they are. No history entry is created by the gesture for any action but `LayerOpacity` and `CelOpacity`; for those two the gesture sends no command while it runs (the panels show the preview value, held in the interaction state as `PanelGesture::FieldScrub` holds it) and sends one command at the release, and Escape discards the gesture (the rule of `frontend/components/numeric-and-curves.md` §1.4). The release command is one history entry.
 6. Drag Value bindings beyond the zoom binding of `view.md` §2.2 are stored by the `action` field of `DragValueSetup` (section 7).
 
-### 6.2 the pixel editor's drag vector
+### 6.2 The drag vector
 
-pixel editor stores the drag as a vector (`4.0,0.0` for Brush Size) whose sign and component give the direction and the pixels per unit. The Eidovra pair `(direction, points_per_unit)` is the same information: `Right` and 4 for `4.0,0.0`, `Left` and 4 for `-4.0,0.0`, `Down` and 4 for `0.0,4.0`, `Up` and 4 for `0.0,-4.0`. A vector with both components non-zero has no Eidovra form; the dominant axis is not guessed and the import of such a row is refused by the key set rules (`classic-gaps/extensions.md` §5.2).
+The drag is stored as a vector (`4.0,0.0` for Brush Size) whose sign and component give the direction and the pixels per unit. The Eidovra pair `(direction, points_per_unit)` is the same information: `Right` and 4 for `4.0,0.0`, `Left` and 4 for `-4.0,0.0`, `Down` and 4 for `0.0,4.0`, `Up` and 4 for `0.0,-4.0`. A vector with both components non-zero has no Eidovra form; the dominant axis is not guessed and the import of such a row is refused by the key set rules (`classic-gaps/extensions.md` §5.2).
 
 ### 6.3 Numeric fields
 
-pixel editor documents no drag on a numeric field. Every numeric drag field and slider of Eidovra follows one gesture, defined by REQ-UI-207 and REQ-UI-208 (`frontend/components/numeric-and-curves.md` §1 and §2); this file adds nothing to it and records it so that the audit row has one place:
+The documentation describes no drag on a numeric field. Every numeric drag field and slider of Eidovra follows one gesture, defined by REQ-UI-207 and REQ-UI-208 (`frontend/components/numeric-and-curves.md` §1 and §2); this file adds nothing to it and records it so that the audit row has one place:
 
 | Aspect | Rule |
 |---|---|
@@ -169,7 +169,7 @@ pub struct WheelBinding { pub modifiers: HeldModifiers, pub action: WheelAction 
 
 - `wheel` holds only the overrides of the user, one record per modifier set of the Canvas context, sorted by the canonical text of the modifier set (`Shift`, `Alt`, `Mod` in that order) and then by the action name, like `modifiers` (`selection/drop-and-modifiers.md` §4A). An empty list (the default) means the table of §3. A record replaces the action of its modifier set for both values of `editor.zoom_with_wheel`; a record whose action is `None` makes that modifier set do nothing (the wheel is still consumed).
 - `DragValueSetup` (`shortcuts/index.md` §2.1) gains `action: Option<WheelAction>`; absent means zoom, so every existing record stays readable. A `Hold:<chord>` entry in the Canvas context whose setup has an action runs the Drag Value of §6.1 for that action.
-- The default table of `shortcuts/index.md` §5 gains the entry `Hold:Mod+Alt`, Canvas, drag value `BrushSize`, `Right`, 4 (the pixel editor default, §6.1 rule 4).
+- The default table of `shortcuts/index.md` §5 gains the entry `Hold:Mod+Alt`, Canvas, drag value `BrushSize`, `Right`, 4 (the default, §6.1 rule 4).
 - Conflict check, one action per modifier set in the Canvas context: a `wheel` record whose modifier set is empty or includes Space is refused with `err:keymap.modifier_invalid`; two records with the same set cannot exist (a new record replaces the old one). Bound by `cmd:prefs.keymap_bind` carrying the new fields; `cmd:prefs.reset` with scope `keymap` clears `wheel`.
 
 The background tile (decided as recommended, WG-6836-f33-2): the session state next to the tile picker selection gains `bg_tile: Option<TileIndex>` (session-only, never saved, cleared when the active tileset changes); the Draw Tiles tool paints it with the secondary button. `BgTile` of §4 changes `bg_tile` by one tile in the same range as `FgTile`.
@@ -284,14 +284,14 @@ expect := [history_entries_equal_rule == true, commands_during_drag_equal_rule =
 
 #### AC-PXL-1123.3 — Vector conversion
 
-- **Criterion:** The pixel editor vectors `4.0,0.0`, `-4.0,0.0`, `0.0,4.0` and `0.0,-4.0` convert to `(Right, 4)`, `(Left, 4)`, `(Down, 4)` and `(Up, 4)`, and a vector with two non-zero components is refused, in 4 of 4 and 100 of 100 generated cases. Zero differences.
+- **Criterion:** The vectors `4.0,0.0`, `-4.0,0.0`, `0.0,4.0` and `0.0,-4.0` convert to `(Right, 4)`, `(Left, 4)`, `(Down, 4)` and `(Up, 4)`, and a vector with two non-zero components is refused, in 4 of 4 and 100 of 100 generated cases. Zero differences.
 - **Verification:** integration
 - **Class:** exact
 
 ```test
 kind := integration.
 given := [generated(104, "drag vectors: the four axis vectors and 100 vectors with two non-zero components")].
-do := [convert_drag_vector("pixel editor key set row")].
+do := [convert_drag_vector("key set row")].
 expect := [axis_vectors_convert_to_setups == true, two_component_vectors_refused == true].
 ```
 

@@ -3,7 +3,7 @@
 Owner: PXL (part C). Defines `cmd:slice.*` and `qry:slice.*`, the key rules, the nine-slice centre and the pivot.
 The types `Slice`, `SliceKey`, `SliceBounds`, `NineSliceCentre` and `SliceName` are in `types.md` §9.
 
-Sources: the pixel editor Slices documentation (`https://www.pixel-editor.org/docs/slices/`): the slice tool (Shift+C), slice
+Sources: the reference editor's Slices documentation (no address kept): the slice tool (Shift+C), slice
 properties (bounds, 9-slice, pivot), and the JSON export with a `keys` array holding a frame, bounds and centre per key.
 Slice keys: a nine-patch flag,
 a pivot flag, a key per frame with origin, size (zero size hides the slice from that frame), centre and pivot. The
