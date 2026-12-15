@@ -83,7 +83,7 @@ command is at most `limit.image_work_per_cel_max`. The command runs inline in th
 `selection.*` keys. The boundary maps `fast` to `ResampleMethod::Nearest` and `rotsprite` to `ResampleMethod::RotSprite` in the `method` field of `cmd:transform.apply` and `qry:transform.preview`; the core has no state for the setting. The preference `selection.rotsprite_right_angles` (RotSprite also for multiples of 90 degrees) is read by the
 boundary the same way: when it is off and the total rotation is a multiple of 90 degrees, the boundary sends `Nearest`.
 
-**What changes in the core.** (1) `RotSprite` is valid for every operation list (`Rotate`, `Translate`, `Scale`, `Skew`), as the reference RotSprite handles the whole parallelogram; the error code `transform.not_pure_rotation` is retired. (2) The mask is transformed by the same method as the content, not always by Nearest. (3) RotSprite
+**What changes in the core.** (1) `RotSprite` is valid for every operation list (`Rotate`, `Translate`, `Scale`, `Skew`); it handles the whole parallelogram; the error code `transform.not_pure_rotation` is retired. (2) The mask is transformed by the same method as the content, not always by Nearest. (3) RotSprite
 has a general-matrix form (§3.1) for lists that contain a `Scale` or a `Skew`. A list of `Rotate` and `Translate` only keeps the RAS call and the placement of `transform/resampling.md` §3.2 to §3.4.
 
 ### 3.1 RotSprite of a general matrix

@@ -24,7 +24,7 @@ are part C's other directories. The classic-editing rows for part C are in `../c
 
 The twenty sections of `spec/README.md` are covered as follows. Each item names the file that holds the detail.
 
-1. **Purpose.** Provide the classic sprite model of contracts §3.1: frames, a layer tree, cels, tags, slices, tilesets, grid and guides, and the commands that change them.
+1. **Purpose.** Provide the sprite model of contracts §3.1: frames, a layer tree, cels, tags, slices, tilesets, grid and guides, and the commands that change them.
 2. **Scope.** Every sprite-structure operation in `../classic/part-c.md`. Out of scope: timeline layout and interaction (UI, with its data rules in `../timeline/`), drawing (part A), selection and transforms (part B), file encoding (part D).
 3. **Responsibilities.** Own `Sprite`, `Frame`, `Layer`, `LayerKind`, `Cel`, `Tag`, `Slice`, `Tilemap`, `Tileset` (with `TileCell`), `Grid`, `Guide` and `UserData`; their commands and queries; their invariants.
 4. **Explicit non-responsibilities.** Pixel compositing (RAS, `raster/compositing.md`); colour conversion (RAS); blend formulas (RAS, `raster/blend-modes.md`); draw commands (part A); selection masks (part B); file bytes (part D); export layouts (EXP).
@@ -60,15 +60,3 @@ Every command of this directory runs inside `transition` (contracts §4). Its pu
 rulings-r1 R2.8 (ADR-0471, ADR-1063, contracts §14) and is not a job: the cel and sprite limits (`cels.md` §11, `sprite.md` REQ-PXL-498 and REQ-PXL-499,
 `tilesets.md` §8) bound every loop. Flattening for a preview is a query of the timeline (`timeline/playback.md` §10), and sheet and file output belong to EXP
 and part D as jobs or effects.
-
-## References
-
-Verified on 2026-12-07 unless stated.
-
-- Reference editor Layers documentation (fetched; the move, copy and group pages it links were not readable).
-- Reference editor Timeline documentation (fetched; linked pages not readable).
-- Reference editor Tags documentation (fetched).
-- Reference editor Slices documentation (fetched).
-- Reference editor Cels documentation (returned HTTP 404 on 2026-12-07; not used).
-- Reference editor Onion Skinning documentation (fetched).
-- Reference editor Tilemap documentation (fetched).

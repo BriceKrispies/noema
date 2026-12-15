@@ -91,8 +91,7 @@ Spray scatters dots within a disk around each centre. Its result depends only on
 
 - Parameters: `settings.spray_density` (`1..=100`, dots per tick), `settings.ink`, `colour`, the stroke `seed`,
   and the spray diameter `D` below.
-- **Tick model (recorded in `classic/part-a.md`).** The documentation does not give the spray tick model
-  (S2 lists the tool only). Eidovra's model: one tick per element of the centre path of `stroke-model.md` §4 step 6
+- **Tick model (recorded in `classic/part-a.md`).** Eidovra's model: one tick per element of the centre path of `stroke-model.md` §4 step 6
   (so the number of ticks is the number of distinct consecutive centres of the stroke), in path order. A tick
   places `spray_density` dots. The dot count therefore depends on the centre cells, not on elapsed time or distance.
 - **Spray diameter `D`** (one rule for every brush shape, not a choice per shape): for a built-in brush `D` is its

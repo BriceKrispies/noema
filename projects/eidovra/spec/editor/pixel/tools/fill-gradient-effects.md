@@ -1331,7 +1331,6 @@ evidence := [concrete, concrete, concrete].
 
 ## 8. References
 
-- S2 (paint bucket is a painting tool that writes with the foreground colour on left click, background on right).
 - `ink-modes.md`, `stroke-model.md`, `colour.md`; RAS `raster/colour-modes.md`, `raster/compositing.md`; contracts.md §10, §12.
 
 ## 9. Generated cases of the criteria

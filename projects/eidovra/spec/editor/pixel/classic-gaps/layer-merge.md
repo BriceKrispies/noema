@@ -4,7 +4,7 @@ Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-821 to RE
 The command is in the `layer` namespace (contracts §9.1), whose owner is PXL; the layer tree, cels and lock table it uses are in `structure/layers.md`, `structure/cels.md` and `structure/types.md`.
 
 The behaviour below is an Eidovra decision (ADR-1157), and the chord is not bound by default (§2).
-Every Layer menu entry that the Layers page names already has a row in `traceability/pixel-editor.md` section 4.4; Merge Down is the only entry of the Layer menu that the specification lacked.
+Every other Layer menu entry has a row in `traceability/pixel-editor.md` section 4.4; Merge Down is the entry that gets its own file.
 
 ## 1. Identifiers defined here
 

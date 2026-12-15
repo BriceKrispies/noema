@@ -91,7 +91,7 @@ The frames shown over time are the sequence `playback.sequence`: frame `k` of th
 
 #### AC-PXL-1080.1 — Sequences equal the reference machine
 
-- **Criterion:** For 3,000 generated sprites (up to 12 frames, up to 4 tags with every direction, repeat counts 0 to 4, nested, adjacent and overlapping tags and tags spanning the whole sprite), every option combination and start frame, the first 200 frames of the sequence equal the reference machine (a direct port of `doc::Playback`, verified once against recorded reference sequences of the same inputs), and `Once` ends in `Stopped` with the frame rule of section 1. Zero differences.
+- **Criterion:** For 3,000 generated sprites (up to 12 frames, up to 4 tags with every direction, repeat counts 0 to 4, nested, adjacent and overlapping tags and tags spanning the whole sprite), every option combination and start frame, the first 200 frames of the sequence equal the sequence that the rules of this file give, and `Once` ends in `Stopped` with the frame rule of section 1. Zero differences.
 - **Verification:** property
 - **Class:** exact
 

@@ -572,10 +572,6 @@ scope. The tables of §4 and §6 are 256 entries each.
 
 ## 15. References
 
-- Reference editor documentation: Adjustments, Brightness/Contrast, Hue/Saturation, Color Curve
-  (channels, scope and dialog names; formulas and ranges not given there).
-- Reference editor API, command parameters: BrightnessContrast, HueSaturation and ColorCurve (parameter names,
-  ranges `-100..100`, `-180..180`, curve points as `{x, y}` tables).
 - Fritsch, F. N. and Carlson, R. E. (1980). Monotone Piecewise Cubic Interpolation. SIAM Journal on Numerical Analysis
   17(2), 238–246 (the sufficient condition `α² + β² ≤ 9` of §6 step 3).
 - Fritsch, F. N. and Butland, J. (1984). A Method for Constructing Local Monotone Piecewise Cubic Interpolants. SIAM Journal on

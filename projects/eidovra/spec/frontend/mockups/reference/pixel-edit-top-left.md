@@ -4,8 +4,8 @@
 workspace (WG-6898). It is a look reference, not a content or branding reference: the product
 name, document name and sprite art in it are sample content. Eidovra keeps its own name, its full
 menu set (classic editing) and every control the spec defines; where the reference omits a
-control the spec has (for example the layer lock), the control keeps the reference's visual
-language. Everything below is the semantic inventory of the image. Each entry must exist in the
+control the spec has (for example the layer lock), the control keeps the visual
+language of the image. Everything below is the semantic inventory of the image. Each entry must exist in the
 running app's view tree with the role, label, icon and grouping given, and the region must look
 like the image.
 
@@ -36,9 +36,9 @@ like the image.
   Classic editing (ADR-1648, 2026-12-14): the left dock's first group holds `Palettes` (drop icon) and
   `Tilesets` (grid icon), its second `Brushes`. The look of this section applies to that group: the
   active tab is the panel's surface with an accent bar on its top, 1 pt edges on top and sides, and
-  stands 2 pt above the others (ADR-1649 replaced the reference's blue fill and underline); inactive tabs
+  stands 2 pt above the others (ADR-1649 replaced the earlier blue fill and underline); inactive tabs
   are muted; tabs share one baseline.
-- The reference's layer elements keep their visual language in the timeline
+- The layer elements keep this visual language in the timeline
   (`panels/animation-timeline.md` section 7): New layer, New group (folder with `+`), Duplicate (two
   overlapping squares) and Delete (trash can) are icon buttons of the timeline toolbar, each with a
   tooltip and no text abbreviations; each layer row holds visibility (eye icon), lock, layer mode and

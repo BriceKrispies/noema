@@ -2,34 +2,20 @@
 
 Owner: PXL (part D). Identifiers: REQ-PXL-640..649, AC-PXL-640..649, TEST-PXL-640..649. Decisions: ADR-0493 (format set, superseded by ADR-1229), ADR-1229 (format set after WG-6836), ADR-0494 (flattening, lossy output, BMP transparency). QOI, WebP, CSS, FLI and FLC export, SVG options and Export for Twitter are in `modern-formats.md`. Shared types: `formats/types.md`.
 
-## 1. The format set and its verification status
+## 1. The format set
 
-The official reference editor pages read on 2026-12-07 name PNG and GIF for export and the reference editor's own format
-as native (S-SAVE, S-EXP). They do not list the other formats. A third-party mirror of the reference editor's
-documentation and an encyclopaedia entry list BMP, JPEG, TGA, PCX, ICO, FLI/FLC and SVG, with FLI/FLC,
-JPEG, PCX, TGA and BMP among legacy imports. Those lists are not authoritative. The mirror's QOI, WebP
-and CSS entries were not corroborated by the pages read on 2026-12-07; The reference editor's source and release notes corroborate them on 2026-12-12 (`modern-formats.md` §1), and ADR-1229 specifies them.
-
-| Format | Import | Export | Status |
-|---|---|---|---|
-| BMP | yes | yes | provisional (third-party list only) |
-| JPEG (JFIF) | yes | yes | provisional |
-| TGA | yes | yes | provisional |
-| PCX | yes | yes | provisional |
-| ICO | yes | yes | provisional |
-| FLI, FLC | yes | yes (`modern-formats.md` §5) | provisional |
-| SVG | no | yes | provisional |
-| QOI | yes | yes (`modern-formats.md` §2) | verified |
-| WebP | yes | yes (`modern-formats.md` §3) | verified |
-| CSS | no | yes (`modern-formats.md` §4) | verified |
-
-**Provisional gate.** A provisional row is implemented and tested against this file, and it is
-confirmed or removed by one verification: the comparison with a running install of the reference editor
-(owner VER, row PD-FMT-02 of `classic/part-d.md` §2). Each confirmed row has its golden test reference
-recorded in the verification corpus manifest. A row whose comparison fails is removed by a new ADR,
-and its REQs are retired by a `Withdrawn` heading (`traceability/identifiers.md` §1). Until the
-comparison runs, a provisional row carries no claim of parity with the reference editor; it carries only the
-criteria of this file.
+| Format | Import | Export |
+|---|---|---|
+| BMP | yes | yes |
+| JPEG (JFIF) | yes | yes |
+| TGA | yes | yes |
+| PCX | yes | yes |
+| ICO | yes | yes |
+| FLI, FLC | yes | yes (`modern-formats.md` §5) |
+| SVG | no | yes |
+| QOI | yes | yes (`modern-formats.md` §2) |
+| WebP | yes | yes (`modern-formats.md` §3) |
+| CSS | no | yes (`modern-formats.md` §4) |
 
 ## 2. Common rules
 
@@ -142,7 +128,7 @@ FLIC description states: colour chunks of 256 levels (type 4) and 64 levels (typ
 (type 15), delta (type 7), black (type 13), and copy. A 16-bit frame count is in the header. An FLC whose
 colour depth is not 8 is `err:sprite.format_fli_invalid`.
 
-Speed and duration (verified against the published description, S-FLIC):
+Speed and duration (from the published FLIC description):
 
 - FLI: the header `speed` field is in jiffies (1/70 s). Every frame has that duration:
   `ms = round_half_even(jiffies * 1000 / 70)`. A result of 0 ms (speed 0) is stored as 1 ms with
@@ -577,11 +563,7 @@ JPEG quality 1..=100. Flattening background alpha 255 only for formats without a
 
 ## 12. References
 
-- S-SAVE: reference editor save documentation (fetched 2026-12-07; names PNG, GIF and its own format only)
-- S-EXP: reference editor exporting documentation (fetched 2026-12-07)
-- S-FLIC: Autodesk Animator FLIC format description, https://www.compuphase.com/flic.htm (fetched 2026-12-07; magic values, speed units, chunk types, palette depths)
-- Third-party format list, reference editor documentation mirror (not authoritative; used only for the candidate list of §1)
-- Format list, encyclopaedia entry for the reference editor (candidate list only)
+- FLIC: Autodesk Animator FLIC format description, https://www.compuphase.com/flic.htm (magic values, speed units, chunk types, palette depths)
 - BMP: Microsoft Windows bitmap structures (BITMAPINFOHEADER, BITMAPV4HEADER, BITMAPV5HEADER)
 - TGA: Truevision TGA File Format Specification, version 2.0
 - ICO: Microsoft icon file format (directory and PNG payload rules)

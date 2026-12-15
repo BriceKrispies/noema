@@ -3,7 +3,7 @@
 Owner: PXL (part D). Identifiers: REQ-PXL-620..630, AC-PXL-620..630, TEST-PXL-620..630. Decisions: ADR-0491 (GIF timing), ADR-0492 (PNG and GIF colour mapping). Shared types: `formats/types.md`.
 
 Export writes PNG (one image per frame, numbered by file name) and GIF (animation)
-through File > Export (S-EXP). Everything below is an Eidovra decision unless a source is named.
+through File > Export. Everything below is an Eidovra decision unless a published specification is named.
 
 ## 1. Scope
 
@@ -754,12 +754,10 @@ evidence := sampled(gen.PixelRatioCase, 500).
 
 - Platform: all arithmetic of this file is integer (§6.3, ADR-0485); output is identical on native and wasm32.
 - Security: decoders observe the bounds of `commands.md` §2. A GIF LZW stream that produces more indices than the frame rectangle needs is an error.
-- Interaction: the export dialog exposes the options of `formats/types.md` §2 for the chosen format; Frames offers All, Range, Tag and Selected, as the official export dialog does. Apply pixel ratio is off by default.
+- Interaction: the export dialog exposes the options of `formats/types.md` §2 for the chosen format; Frames offers All, Range, Tag and Selected. Apply pixel ratio is off by default.
 
 ## 11. References
 
-- S-EXP: reference editor exporting documentation (formats, frame selection, numbering, direction, resize, pixel ratio; fetched 2026-12-07)
-- S-SAVE: reference editor save documentation (PNG and GIF export; fetched 2026-12-07)
 - PNG Specification, W3C Recommendation, https://www.w3.org/TR/PNG/ (colour types, tRNS, filters, Adam7, CRC)
 - GIF89a specification, CompuServe, 1989 (block structure, LZW, disposal methods; referenced, not copied)
 - The APNG extension is used only for Eidovra's own export (`export/raster-maps.md`).

@@ -398,7 +398,7 @@ gen.LayerMove(Seed, Case, Document, Sprite, Layer, Parent) :=
 - **Result:** `LayerReceipt` for the new group.
 - **Errors:** err:layer.not_found, err:layer.mixed_parents, err:layer.invalid_placement, err:layer.background_immovable, err:layer.invalid_name, err:layer.limit_exceeded, err:layer.locked, err:document.not_found, err:validate.id_exhausted
 - **Undo:** Undoable as one entry. Undo restores each member's position.
-- **Surfaces:** UI: `ui:menu.layer.new_group` (Ctrl+G, decision: Ctrl+G, which the documentation does not state); MCP `layer_group`; CLI `eidovra layer group`.
+- **Surfaces:** UI: `ui:menu.layer.new_group` (Ctrl+G, decision); MCP `layer_group`; CLI `eidovra layer group`.
 
 **Semantics.** All listed layers must have the same parent (`err:layer.mixed_parents` otherwise). The new group is placed where the
 lowest member was; members keep their relative order. A payload that lists the same id twice is refused with

@@ -5,7 +5,7 @@ the requirement column names the requirement that states the behaviour. Round 3 
 `--sheet-width`, `--sheet-height`, `--trim-sprite`, `--trim-by-grid`, `--slice`, `--filename-format`, `--tagname-format`, `--oneframe`, `--frame-tag`, `--split-grid`, `--inner-padding`,
 `--border-padding`, `--shape-padding`, `--merge-duplicates`, `--crop`) had no row of their own.
 
-| Option (reference CLI) | REQ-PXL | Status |
+| Option | REQ-PXL | Status |
 |---|---|---|
 | `-b, --batch` | REQ-PXL-680, REQ-PXL-681 | specified |
 | `-p, --preview` | REQ-PXL-692 | specified |
@@ -29,8 +29,8 @@ the requirement column names the requirement that states the behaviour. Round 3 
 | `--sheet-type` | REQ-PXL-651, REQ-PXL-653, REQ-PXL-682 | specified |
 | `--sheet-width` | REQ-PXL-654, REQ-PXL-682 | specified |
 | `--sheet-height` | REQ-PXL-654, REQ-PXL-682 | specified |
-| `--sheet-columns` | REQ-PXL-654, REQ-PXL-682 | specified (the page gives no description; the meaning is Eidovra's, `part-d.md` §3.2) |
-| `--sheet-rows` | REQ-PXL-654, REQ-PXL-682 | specified (the page gives no description; the meaning is Eidovra's, `part-d.md` §3.2) |
+| `--sheet-columns` | REQ-PXL-654, REQ-PXL-682 | specified (the meaning is Eidovra's, `part-d.md` §3.2) |
+| `--sheet-rows` | REQ-PXL-654, REQ-PXL-682 | specified (the meaning is Eidovra's, `part-d.md` §3.2) |
 | `--sheet-pack` | REQ-PXL-653, REQ-PXL-682 | specified |
 | `--split-layers` | REQ-PXL-662 | specified |
 | `--split-tags` | REQ-PXL-662 | specified |
@@ -53,7 +53,7 @@ the requirement column names the requirement that states the behaviour. Round 3 
 | `--crop` | REQ-PXL-820 | specified (new requirement, `classic-gaps/sequence-cli.md` §5) |
 | `--slice` | REQ-PXL-820 | specified (new requirement; crop to the first Rect key of the slice) |
 | `--filename-format` | REQ-PXL-690, REQ-PXL-666, REQ-PXL-672 | specified |
-| `--tagname-format` | REQ-PXL-690, REQ-PXL-670 | specified (the page gives no detail; the token grammar of the filename format is the decision, `part-d.md` §3.2) |
+| `--tagname-format` | REQ-PXL-690, REQ-PXL-670 | specified (the token grammar of the filename format is the decision, `part-d.md` §3.2) |
 | `--list-layers` | REQ-PXL-685 | specified |
 | `--list-layer-hierarchy` | REQ-PXL-685 | specified |
 | `--list-tags` | REQ-PXL-685 | specified |
@@ -61,4 +61,4 @@ the requirement column names the requirement that states the behaviour. Round 3 
 | `--oneframe` | REQ-PXL-688, REQ-PXL-819 | specified (an image sequence is loaded as one frame with this option) |
 | `--export-tileset` | REQ-PXL-680 | specified-with-difference: referenced to the tileset part (`part-d.md` §3.2) |
 
-Options not on the page, and named in `part-d.md` §3.2.1, are refused with exit 2 (REQ-PXL-686). Eidovra additions `--json`, `--continue` and `--dry-run` have their row in section 7 of `pixel-editor-tools.md`.
+Names that are not options, and named in `part-d.md` §3.2.1, are refused with exit 2 (REQ-PXL-686). Eidovra additions `--json`, `--continue` and `--dry-run` have their row in section 7 of `pixel-editor-tools.md`.

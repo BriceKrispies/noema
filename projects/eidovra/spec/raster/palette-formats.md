@@ -39,12 +39,12 @@ impl PaletteFileLimits {
 
 ## 7. Formats and what they store
 
-| Format | Stores RGB | Stores alpha | Stores names | Entries | Classic editing state |
-|---|---|---|---|---|---|
-| Gpl | yes | no (import: 255) | yes | 1..=256 | The parser skips a `Channels: RGBA` header line (§8.1). |
-| JascPal | yes | no (import: 255) | no | 1..=256 | |
-| Act | yes | no (import: 255) | no | 1..=256 (the count `C` is stored, §8.3) | |
-| Hex | yes | yes, when 8 digits | no | 1..=256 | |
+| Format | Stores RGB | Stores alpha | Stores names | Entries |
+|---|---|---|---|---|
+| Gpl | yes | no (import: 255) | yes | 1..=256 |
+| JascPal | yes | no (import: 255) | no | 1..=256 |
+| Act | yes | no (import: 255) | no | 1..=256 (the count `C` is stored, §8.3) |
+| Hex | yes | yes, when 8 digits | no | 1..=256 |
 
 Round-trip exactness (REQ-RAS-025): `import(export(p)) == p` holds for every palette whose entries all have
 alpha 255 and, for formats with names, whose names are valid `PaletteName` values. For Act, the export stores the count

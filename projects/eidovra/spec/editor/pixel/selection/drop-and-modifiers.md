@@ -4,11 +4,7 @@ Owner: PXL (Part B). Identifiers: REQ-PXL-858 to REQ-PXL-863 and TEST-PXL-856 to
 The commands are in the `tool` and `transform` namespaces (contracts §9.1). The settings value they read is `ToolState.drop` (`colour.md` §3), the transform write rule they change is
 `transform/transform.md` §4.2, the key meanings they extend are those of `tools/navigation-picking.md` §5, and the combine rule is `state.md` §3.2.
 
-Sources, fetched 2026-12-12. The reference editor's Context Bar documentation lists, for the selection tools, a transparent colour and a choice whether that colour is opaque or transparent. The reference editor's Move Selection documentation says that selected pixels are moved by dragging or with the arrow keys, that the area left behind is filled with the background colour when the pixels come from the Background layer and is transparent when they come from a transparent
-layer, and that the context bar then shows the position, size, rotation and skew; it does not describe the two modes. The reference editor's Preferences documentation (Selection section) lists "Adjust opaque/transparent mode automatically": when a selection
-is moved over a layer, the mode changes to suit that layer (a transparent layer gives the transparent mode). The reference editor's Selecting documentation gives the combine modifiers: Shift adds, Alt with Shift or a right-button drag subtracts, Ctrl with Shift
-intersects, and says that they can be changed under Edit, Keyboard Shortcuts, Action Modifiers. The reference editor's Keyboard Shortcuts documentation (Action Modifiers) lists the default keys of the translating, scaling and rotating of a selection and of
-Auto Select Layer (§4 below). Where these pages are silent, the file says so and records an Eidovra decision.
+The selection tools have a transparent colour and a choice whether that colour is opaque or transparent. Selected pixels are moved by dragging or with the arrow keys; the area left behind is filled with the background colour when the pixels come from the Background layer and is transparent when they come from a transparent layer. The preference "Adjust opaque/transparent mode automatically" changes the mode, when a selection is moved over a layer, to suit that layer (a transparent layer gives the transparent mode). The combine modifiers are: Shift adds, Alt with Shift or a right-button drag subtracts, Ctrl with Shift intersects; they can be changed under Edit, Keyboard Shortcuts, Action Modifiers, which also lists the default keys of the translating, scaling and rotating of a selection and of Auto Select Layer (§4 below). Where a behaviour is a choice, the file says so and records an Eidovra decision.
 
 ## 1. Identifiers defined here
 
@@ -269,7 +265,7 @@ The table maps every Action Modifier that concerns the selection and the Move to
 | `RotateAngleSnap` | `Shift` | drag | rotating a selection | §7 |
 | `LeftMouseButton`, `RightMouseButton` | none | press | every gesture | the key makes a press count as the primary or secondary button; unbound by default |
 
-The Action Modifiers page also lists the freehand modifiers (Straight Line from Last Point `Shift`, Angle Snap from Last Point `Ctrl`) and the shape modifiers (Square Aspect `Shift`, Draw From Center `Ctrl`, Rotate Shape `Alt`, Move Origin `Space`); they are not selection gestures and are mapped in `classic-gaps/action-modifiers.md` (ADR-1245 to ADR-1247), which also applies the shape modifiers to the marquees. The page states that the keys of the table can be changed. Eidovra offers that: the defaults above are the fixed starting values, and the user rebinding is a persisted map described in §4A.
+The Action Modifiers table also lists the freehand modifiers (Straight Line from Last Point `Shift`, Angle Snap from Last Point `Ctrl`) and the shape modifiers (Square Aspect `Shift`, Draw From Center `Ctrl`, Rotate Shape `Alt`, Move Origin `Space`); they are not selection gestures and are mapped in `classic-gaps/action-modifiers.md` (ADR-1245 to ADR-1247), which also applies the shape modifiers to the marquees. The keys of the table can be changed: the defaults above are the fixed starting values, and the user rebinding is a persisted map described in §4A.
 
 ### 4A. Rebinding the action modifiers (REQ-PXL-861)
 

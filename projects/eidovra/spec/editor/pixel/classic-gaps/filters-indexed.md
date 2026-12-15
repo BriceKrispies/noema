@@ -27,7 +27,7 @@ Where a rule below is not fixed elsewhere, it is marked as an Eidovra decision.
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.convolution_side_max` | `17` | cells per side of a matrix (the largest matrix of the reference stock) | `REQ-PXL-907` |
+| `limit.convolution_side_max` | `17` | cells per side of a matrix (the largest matrix of the stock) | `REQ-PXL-907` |
 | `limit.convolution_value_max` | `65535` | absolute value of a weight, a divisor or a bias | `REQ-PXL-907` |
 | `limit.convolution_text_bytes_max` | `262144` | bytes of matrix definition text | `REQ-PXL-908` |
 | `limit.convolution_library_max` | `64` | matrices in the per-user matrix library | `REQ-PXL-908` |
@@ -86,8 +86,7 @@ out  = clamp_0_255( round_half_even(s / d) )              (alpha: no bias)
 `round_half_even(s / d)` is the exact rational `s / d` rounded to the nearest integer with ties to the even integer, for either sign of `d`. A position outside the stored bounds of the cel reads 0 in every channel. The working region is the stored bounds `B` of the cel extended by the reach of the matrix:
 `width − 1 − cx` on the left, `cx` on the right, `height − 1 − cy` above and `cy` below (for a 3 by 3 matrix with its centre in the middle that is 1 on every side, the growth of `filters.md` §4.2); the stored bounds of the cel become that region. The zeroing rule of `filters.md` §4.2 and the mask clip apply unchanged.
 The rules of `Auto` take the sum of the weights as the divisor, with Eidovra's guard against a zero sum: a divisor of 0 is never used, and a zero-sum matrix gets the bias 128, as the Emboss preset does, so that its result stays visible (Eidovra decision).
-The five presets of `filters.md` §4.1 are the matrices of width 3, height 3, centre `(1, 1)`, `Value(d)` and `Value(offset)` of their table, so `cmd:image.convolution` with a preset and `cmd:image.convolution_matrix` with that matrix give the same result (AC-PXL-907.2). The transparent-neighbour renormalisation of the reference filter
-(a neighbour of alpha 0 does not count in the divisor) is not applied: Eidovra reads outside and transparent pixels as 0 and applies the zeroing rule, as for the presets (ADR-0468 item 1 stands).
+The five presets of `filters.md` §4.1 are the matrices of width 3, height 3, centre `(1, 1)`, `Value(d)` and `Value(offset)` of their table, so `cmd:image.convolution` with a preset and `cmd:image.convolution_matrix` with that matrix give the same result (AC-PXL-907.2). A transparent-neighbour renormalisation (a neighbour of alpha 0 not counting in the divisor) is not applied: Eidovra reads outside and transparent pixels as 0 and applies the zeroing rule, as for the presets (ADR-0468 item 1 stands).
 
 **Limits.** `width` and `height` are in `1..=17` (`limit.convolution_side_max`), the centre is inside the matrix, `weights` has `width · height` entries, and every weight, divisor and bias has an absolute value of at most `limit.convolution_value_max`; a violation is `err:image.invalid_matrix`.
 The sum `s` is at most `289 · 65535 · 255` in absolute value and fits `i64`.
@@ -121,15 +120,14 @@ the palette holds duplicate colours.
 
 ### 3.1 The palette form (REQ-PXL-910)
 
-For brightness and contrast, hue and saturation, and colour curves, on an Indexed sprite that has **no pixel selection** (`mask` is `None`), the command changes the palette and no pixel. This is the reference rule: its hue and saturation and its brightness and contrast filters leave the pixels alone when no selection is active, because the change has been
-made to the palette; the colour-curve source shows a pixel path only, and Eidovra gives it the same rule as the other two (a reversible decision, `ledger-WG-6836.md`).
+For brightness and contrast, hue and saturation, and colour curves, on an Indexed sprite that has **no pixel selection** (`mask` is `None`), the command changes the palette and no pixel. The pixels are left alone when no selection is active, because the change is made to the palette; colour curves follow the same rule as the other two (a reversible decision).
 
 - The entries changed are `entries` when it is `Some` (strictly increasing indices, each below the palette length, else `err:image.index_out_of_range`; an empty or non-increasing list is `err:image.invalid_parameter`), otherwise every entry of the palette.
 - Each changed entry becomes the result of the command's per-pixel rule (`adjustments.md` §4 to §6) applied to the entry's RGBA colour with the selected channels. The palette length and every index of every cel are unchanged. The change is RAS `palette.edit` of each entry (`raster/palette.md` §6.5), which never moves an index.
 - `scope` is not read: no cel is written, so the lock, paintable and derived checks of the decision table do not apply (`image.indexed_palette_mode`). The receipt is a `ScopeReceipt` with `changed_pixels` 0 and `skipped_cels` 0. The change is one history entry that restores the palette on undo.
 - With `entries` the palette form is the way to adjust a range of the palette.
 
-`cmd:image.invert`, convolution, despeckle, outline and replace colour have no palette form (the reference invert and median filters read the palette and write pixels only).
+`cmd:image.invert`, convolution, despeckle, outline and replace colour have no palette form.
 
 ### 3.2 The pixel form (REQ-PXL-911)
 
@@ -147,11 +145,11 @@ For invert the index form is `255 − i` clamped to the palette length; for a cu
 
 ## 4. Quantisation of a palette range (supersedes the whole-palette-only rule of ADR-0478)
 
-`cmd:image.quantize` gains the payload field `replace: Option<Vec<u8>>`, the reference's `useRange` (`convert-replace.md` §4.4). With `replace` `None` nothing changes. With `Some(entries)`:
+`cmd:image.quantize` gains the payload field `replace: Option<Vec<u8>>` (`convert-replace.md` §4.4). With `replace` `None` nothing changes. With `Some(entries)`:
 
 1. The input is the composite of the sprite as in §4.2 and §4.3 there. The number of colours produced is `k = min(max_colors, entries.len())`; the method (Octree, Rgb5a3 or Default) and its palette order are those of `convert-replace.md` §4.2 and §4.3 with `max_colors = k`, except that no entry is reserved for transparency: pixels of alpha below 128
    are left out of the octree, so `with_alpha` true with `max_colors` 1 is allowed in this form.
-2. The produced colours are written, in palette order, to `entries[0], entries[1], ...`. An entry of `entries` beyond the `k` produced colours keeps its colour. Entries not in `entries` are unchanged. This is the reference's replacement of the selected indices of a copy of the current palette by the quantised colours.
+2. The produced colours are written, in palette order, to `entries[0], entries[1], ...`. An entry of `entries` beyond the `k` produced colours keeps its colour. Entries not in `entries` are unchanged.
 3. The palette length, the colour mode and every pixel are unchanged. No conversion or remapping happens (`options` is not read): for an Indexed sprite the appearance changes with the palette.
 4. The change is one history entry that restores the palette on undo. Errors: an empty or non-increasing list is `err:image.invalid_parameter`; an entry not below the palette length is `err:image.index_out_of_range`; the derived-layer check does not apply (no cel is written).
 

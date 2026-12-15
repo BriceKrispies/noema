@@ -2,7 +2,7 @@
 
 Owner: PXL (part D), namespace `sheet`. Identifiers: REQ-PXL-650..674, TEST-PXL-650..674 (`sheets/requirements.md`). Decisions: ADR-0495 (layout rules of the non-packed arrangements; its `Packed` rules are superseded by ADR-0760), ADR-0496 (JSON data import rules and the editor's filename and layout options). The metadata key set is ADR-0757 (EXP). Shared types: `formats/types.md` (`FrameSelection`, `LayerSelection`, `TrimMode`, `SplitMode`, `PxlFormatWarning`, `RasterRect` of RAS).
 
-Official basis: the Sprite Sheet page (S-SHEET) states that the export is File > Export Sprite Sheet, with all visible layers or one chosen layer, and frames selected by tags. Its import section mentions padding and sheet type. The CLI page (S-CLI) lists the options, the output formats `json-hash` (default) and `json-array`, the sheet types `horizontal`, `vertical`, `rows`, `columns` and `packed`, and the padding, trim, split and filename options. The dialog's detailed defaults are not on the page; every default in this file is an Eidovra decision and is listed in §2.4.
+The export is File > Export Sprite Sheet, with all visible layers or one chosen layer, and frames selected by tags. The output formats are `json-hash` (default) and `json-array`, the sheet types are `horizontal`, `vertical`, `rows`, `columns` and `packed`, and there are padding, trim, split and filename options. Every default in this file is an Eidovra decision and is listed in §2.4.
 
 **Limits table.**
 
@@ -662,12 +662,10 @@ Filenames in the output follow the sanitisation of §6.1.
 ## 12. Interaction behaviour
 
 The Export Sprite Sheet dialog shows the layout of §2 as a live preview from `qry:sheet.plan` and lists the
-frames and layers selected. Tags select frames as on the official page. The Import dialog's Sheet mode
+frames and layers selected. Tags select frames. The Import dialog's Sheet mode
 shows the image, the data file and the grid fields of §7.3.
 
 ## 13. References
 
-- S-SHEET: reference editor sprite sheet documentation (fetched 2026-12-07; export location, layers, tag selection, import mention)
-- S-CLI: reference editor command-line documentation (fetched 2026-12-07; sheet types, JSON formats, padding and split flags, filename tokens)
 - Packing: EXP's placement (`export/atlas-sheet.md`, ADR-0484). The shelf construction is withdrawn from this part.
 - BLAKE3 for duplicate hashing (ADR-0006)

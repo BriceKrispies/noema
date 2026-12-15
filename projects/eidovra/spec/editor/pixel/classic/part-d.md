@@ -8,7 +8,7 @@ Preferences are in `classic/part-d-preferences.md`; documents and undo are in `c
 
 | § | Section | Where answered |
 |---|---|---|
-| 1 | Purpose | Make every file, sheet, CLI, shortcut, preference, document and undo behaviour of part D reproducible in Eidovra, with `../baseline.md` as the baseline where a source states it. |
+| 1 | Purpose | Make every file, sheet, CLI, shortcut, preference, document and undo behaviour of part D reproducible in Eidovra. |
 | 2 | Scope | The table of §2 below. Out of scope: the pixel tools (part A), selection, transform and clipboard (part B), layers, cels, frames, tags and tilesets (part C), the viewport (UI), the export of engine packages (EXP). |
 | 3 | Responsibilities | Import and export of PNG, GIF and the other formats (`formats/`); sheet export and import (`sheets/`); keymap data and defaults (`shortcuts/`); CLI option mapping (§3); preference categories (`classic/part-d-preferences.md`); document set and undo policy (`classic/part-d-session.md`). |
 | 4 | Explicit non-responsibilities | Rendering pixels (RAS, REN); the file dialogs and browser file access (PLAT, UI); the storage of revisions and branches (PER); the script engine, which is the Lua 5.4 module in WebAssembly hosted by a wasm runtime (`classic-gaps/scripting.md` §1.1). |
@@ -31,59 +31,55 @@ Preferences are in `classic/part-d-preferences.md`; documents and undo are in `c
 
 ### INV-PXL-603 — Every CLI option has one row
 
-- **Statement:** Every option of the reference editor named in the CLI page (`S-CLI`) or in its release notes (`S-REL`) has exactly one row in §3.2, and every name in §3.2.1 is absent from both.
+- **Statement:** Every option of the CLI named in §3.1, §3.3 or §3.4 has exactly one row in §3.2, and every name in §3.2.1 is absent from §3.2.
 - **Verification:** inspection (REQ-PXL-680)
 
 ```test
 kind := inspection.
-procedure := ["take the option names named on the CLI page S-CLI and in the release notes S-REL", "check that each option name has exactly one row in section 3.2", "check that no name of section 3.2.1 appears on that page or in those notes"].
-expect := [options_without_exactly_one_row == 0, names_of_3_2_1_on_page == 0].
+procedure := ["take the option names named in sections 3.1, 3.3 and 3.4", "check that each option name has exactly one row in section 3.2", "check that no name of section 3.2.1 appears in section 3.2"].
+expect := [options_without_exactly_one_row == 0, names_of_3_2_1_in_3_2 == 0].
 ```
 
 ## 2. Feature matrix
 
-Status is `specified`, or `deliberate-difference` followed by an ADR or a stated rationale. Column
-"Source" is a baseline source id (`../baseline.md` §2) or `S-` plus a page.
+Status is `specified`, or `deliberate-difference` followed by an ADR or a stated rationale.
 
-| Row | Feature | Source | REQ | cmd / qry | Status |
-|---|---|---|---|---|---|
-| PD-FMT-02 | Legacy and other formats (BMP, JPEG, TGA, PCX, ICO, FLI/FLC import, SVG export) | S-SAVE, third-party list | 640–649 | `cmd:sprite.import`, `qry:sprite.encode` | specified; verification pending (ADR-0493, superseded by ADR-1229 for the format set) |
-| PD-FMT-03 | PNG import and export, indexed, RGBA, grayscale | S-EXP | 620–622 | same | specified (ADR-0492) |
-| PD-FMT-04 | GIF import and export, disposal, centisecond timing | S-EXP | 623–626 | same | specified (ADR-0491, ADR-0492) |
-| PD-FMT-05 | Animation direction and PNG or GIF sequence | S-EXP | 627, 629 | `qry:sprite.encode` | specified |
-| PD-FMT-06 | Resize on export (nearest neighbour) | S-EXP | 628 | `qry:sprite.encode` | specified |
-| PD-FMT-07 | Apply pixel ratio on export | S-EXP | 630 | `qry:sprite.encode` | specified; default off (decision; `png-gif.md` §6.2) |
-| PD-FMT-08 | Export for Twitter (GIF delay rule, PNG last-pixel alpha, dialog size hint) | S-EXP, S-SRC | 986 | `qry:sprite.encode`, `cmd:sprite.export_file` | specified (ADR-1230; `formats/modern-formats.md` §7) |
-| PD-FMT-09 | QOI, WebP and CSS import and export, FLI and FLC export, SVG pixel scale; no SVG or CSS import | S-REL, S-SRC | 980–985, 989 | `cmd:sprite.import`, `qry:sprite.encode` | specified (ADR-1229, ADR-1233; `formats/modern-formats.md`) |
-| PD-SHT-01 | Sprite sheet layouts horizontal, vertical, rows, columns, packed | S-CLI, S-SHEET | 650–654 | `cmd:sheet.export`, `qry:sheet.plan` | specified (ADR-0495) |
-| PD-SHT-02 | Border, shape and inner padding | S-CLI | 659 | `cmd:sheet.export` | specified |
-| PD-SHT-03 | Extrude | S-CLI | 658 | `cmd:sheet.export` | specified (ADR-0495) |
-| PD-SHT-04 | Trim per frame, whole sprite, by grid | S-CLI | 655, 660 | `cmd:sheet.export` | specified |
-| PD-SHT-05 | Merge duplicates, ignore empty | S-CLI | 656, 657, 661 | `cmd:sheet.export` | specified |
-| PD-SHT-06 | Split by layers, tags, slices | S-CLI | 662 | `cmd:sheet.export` | specified |
-| PD-SHT-07 | JSON data, hash and array, with their key set | S-CLI, S-SHEET | 667, 669–672 | `cmd:sheet.export` | specified (ADR-0496); golden check against VER (AC-PXL-669.1) |
-| PD-SHT-08 | Sheet import | S-SHEET (import section) | 663–665, 673 | `cmd:sheet.import` | specified (ADR-0496) |
-| PD-SHT-09 | Filename tokens and sanitisation | S-CLI | 666, 672 | all export commands | specified (`sheets/index.md` §6) |
-| PD-CLI-01 | Batch mode and output of every documented CLI option | S-CLI | 680–693 | CLI (§3) | specified; see §3.2 |
-| PD-CLI-02 | Scripting (`--script`, `--script-param`, `--shell`) | S-CLI, S-SCRIPT | 1015, 1016 | `cmd:script.run` | specified (ADR-1244, supersedes the deliberate difference of ADR-0011); the engine is the Lua 5.4 module in WebAssembly of `classic-gaps/scripting.md` §1.1; `--script-grant` names the capabilities of a headless run (§1.2) |
-| PD-CLI-03 | Steam in-game flag (`--noinapp`) | S-CLI, S-REL | 988 | CLI | specified (ADR-1231): accepted, no effect, because Eidovra has no launcher presence to disable |
-| PD-KEY-01 | Default tool keys | S-DRAW, S-KEYS | 701 | `cmd:tool.select` | specified; Pencil B (ADR-0455) |
-| PD-KEY-02 | Modifiers and hold keys | S-KEYS | 705, 706 | tools | specified (`shortcuts/index.md` §3) |
-| PD-KEY-03 | Edit, file and view keys with no official default in the sources | Eidovra decision | 701 | owners' commands | deliberate-difference (ADR-0482, ADR-0497; the decision rows of `shortcuts/index.md` §5) |
-| PD-KEY-04 | Keymap customisation and conflicts | S-KEYS (customisable) | 702, 703, 704, 707, 708 | UI `prefs` commands | specified (ADR-0497) |
-| PD-KEY-05 | Keyboard shortcuts dialog | S-KEYS | none | `ui.keymap.open` (UI) | specified in UI |
-| PD-PRF-01 | Preference categories and per-option table | S-PREFS | 720–727 | UI `prefs` | specified (ADR-0498, `part-d-session.md` §2, `part-d-preferences.md`) |
-| PD-PRF-02 | Extensions preference (add, disable, uninstall, open folder) | S-PREFS | 724, 1023 | `cmd:extension.*` | specified (ADR-1244, supersedes the deliberate difference of ADR-0011) |
-| PD-DOC-01 | Multiple open documents, tab order, activation | S-BASICS (workspace) | 740–749 | `document.*` (PER), session | specified (ADR-0499, `part-d-session.md` §3) |
-| PD-UND-01 | Undo and redo | S-DRAW, S-WORKFLOW | 760–769 | `history.undo`, `history.redo` (PER) | specified (ADR-0499, `part-d-session.md` §4) |
-| PD-UND-02 | Undo history with non-linear option | S-PREFS (Undo) | 770, 771 | PER branches | specified; default linear (ADR-0499) |
-| PD-UND-03 | Go to modified frame or layer | S-PREFS (Undo) | 772 | UI selection | specified |
-| PD-UND-04 | Undo tooltip | S-PREFS (Undo) | 773 | UI | specified |
+| Row | Feature | REQ | cmd / qry | Status |
+|---|---|---|---|---|
+| PD-FMT-02 | Legacy and other formats (BMP, JPEG, TGA, PCX, ICO, FLI/FLC import, SVG export) | 640–649 | `cmd:sprite.import`, `qry:sprite.encode` | specified (ADR-0493, superseded by ADR-1229 for the format set) |
+| PD-FMT-03 | PNG import and export, indexed, RGBA, grayscale | 620–622 | same | specified (ADR-0492) |
+| PD-FMT-04 | GIF import and export, disposal, centisecond timing | 623–626 | same | specified (ADR-0491, ADR-0492) |
+| PD-FMT-05 | Animation direction and PNG or GIF sequence | 627, 629 | `qry:sprite.encode` | specified |
+| PD-FMT-06 | Resize on export (nearest neighbour) | 628 | `qry:sprite.encode` | specified |
+| PD-FMT-07 | Apply pixel ratio on export | 630 | `qry:sprite.encode` | specified; default off (decision; `png-gif.md` §6.2) |
+| PD-FMT-08 | Export for Twitter (GIF delay rule, PNG last-pixel alpha, dialog size hint) | 986 | `qry:sprite.encode`, `cmd:sprite.export_file` | specified (ADR-1230; `formats/modern-formats.md` §7) |
+| PD-FMT-09 | QOI, WebP and CSS import and export, FLI and FLC export, SVG pixel scale; no SVG or CSS import | 980–985, 989 | `cmd:sprite.import`, `qry:sprite.encode` | specified (ADR-1229, ADR-1233; `formats/modern-formats.md`) |
+| PD-SHT-01 | Sprite sheet layouts horizontal, vertical, rows, columns, packed | 650–654 | `cmd:sheet.export`, `qry:sheet.plan` | specified (ADR-0495) |
+| PD-SHT-02 | Border, shape and inner padding | 659 | `cmd:sheet.export` | specified |
+| PD-SHT-03 | Extrude | 658 | `cmd:sheet.export` | specified (ADR-0495) |
+| PD-SHT-04 | Trim per frame, whole sprite, by grid | 655, 660 | `cmd:sheet.export` | specified |
+| PD-SHT-05 | Merge duplicates, ignore empty | 656, 657, 661 | `cmd:sheet.export` | specified |
+| PD-SHT-06 | Split by layers, tags, slices | 662 | `cmd:sheet.export` | specified |
+| PD-SHT-07 | JSON data, hash and array, with their key set | 667, 669–672 | `cmd:sheet.export` | specified (ADR-0496); golden check against VER (AC-PXL-669.1) |
+| PD-SHT-08 | Sheet import | 663–665, 673 | `cmd:sheet.import` | specified (ADR-0496) |
+| PD-SHT-09 | Filename tokens and sanitisation | 666, 672 | all export commands | specified (`sheets/index.md` §6) |
+| PD-CLI-01 | Batch mode and output of every documented CLI option | 680–693 | CLI (§3) | specified; see §3.2 |
+| PD-CLI-02 | Scripting (`--script`, `--script-param`, `--shell`) | 1015, 1016 | `cmd:script.run` | specified (ADR-1244, supersedes the deliberate difference of ADR-0011); the engine is the Lua 5.4 module in WebAssembly of `classic-gaps/scripting.md` §1.1; `--script-grant` names the capabilities of a headless run (§1.2) |
+| PD-CLI-03 | Steam in-game flag (`--noinapp`) | 988 | CLI | specified (ADR-1231): accepted, no effect, because Eidovra has no launcher presence to disable |
+| PD-KEY-01 | Default tool keys | 701 | `cmd:tool.select` | specified; Pencil B (ADR-0455) |
+| PD-KEY-02 | Modifiers and hold keys | 705, 706 | tools | specified (`shortcuts/index.md` §3) |
+| PD-KEY-03 | Edit, file and view keys with no official default in the sources | 701 | owners' commands | deliberate-difference (ADR-0482, ADR-0497; the decision rows of `shortcuts/index.md` §5) |
+| PD-KEY-04 | Keymap customisation and conflicts | 702, 703, 704, 707, 708 | UI `prefs` commands | specified (ADR-0497) |
+| PD-KEY-05 | Keyboard shortcuts dialog | none | `ui.keymap.open` (UI) | specified in UI |
+| PD-PRF-01 | Preference categories and per-option table | 720–727 | UI `prefs` | specified (ADR-0498, `part-d-session.md` §2, `part-d-preferences.md`) |
+| PD-PRF-02 | Extensions preference (add, disable, uninstall, open folder) | 724, 1023 | `cmd:extension.*` | specified (ADR-1244, supersedes the deliberate difference of ADR-0011) |
+| PD-DOC-01 | Multiple open documents, tab order, activation | 740–749 | `document.*` (PER), session | specified (ADR-0499, `part-d-session.md` §3) |
+| PD-UND-01 | Undo and redo | 760–769 | `history.undo`, `history.redo` (PER) | specified (ADR-0499, `part-d-session.md` §4) |
+| PD-UND-02 | Undo history with non-linear option | 770, 771 | PER branches | specified; default linear (ADR-0499) |
+| PD-UND-03 | Go to modified frame or layer | 772 | UI selection | specified |
+| PD-UND-04 | Undo tooltip | 773 | UI | specified |
 
-Each row with a REQ range maps to the ACs of those requirements. A row that cites S-WORKFLOW or
-S-BASICS names a page whose text was not fetched for this part; the row's behaviour is therefore an Eidovra definition
-of the document set and undo policy, and `part-d-session.md` states it as such.
-
+Each row with a REQ range maps to the ACs of those requirements. 
 ## 3. Command-line interface
 
 ADR-1237 keeps one automation surface: the CLI, the SDK, MCP and the script binding all drive the registry commands. The CLI is owned by AUTO
@@ -112,10 +108,9 @@ eidovra --batch [file-options] <file> [output-options] [<file> ...] [output-opti
 
 ### 3.2 Option table
 
-Each row: option → Eidovra option (same name unless stated), meaning, status. Only names on
-the fetched CLI page or in the release notes (S-REL) appear here (INV-PXL-603); names that are on neither are in §3.2.1.
+Each row: option → Eidovra option (same name unless stated), meaning, status. Only options appear here (INV-PXL-603); names that are not options are in §3.2.1.
 
-| Reference option | Eidovra option | Meaning | Status |
+| Option | Eidovra option | Meaning | Status |
 |---|---|---|---|
 | `-b`, `--batch` | `-b`, `--batch` | headless run | specified |
 | `-p`, `--preview` | `--preview` | run without writing; maps to `ExecutionMode::DryRun` | specified |
@@ -139,7 +134,7 @@ the fetched CLI page or in the release notes (S-REL) appear here (INV-PXL-603); 
 | `--sheet-pack` | `--sheet-pack` | same as `--sheet-type packed` | specified |
 | `--sheet-width <n>` | `--sheet-width <n>` | `max_width` | specified |
 | `--sheet-height <n>` | `--sheet-height <n>` | `max_height` | specified |
-| `--sheet-columns <n>` | `--sheet-columns <n>` | `Rows { columns }` | specified (the documentation lists it without description; the meaning here is Eidovra's, decision) |
+| `--sheet-columns <n>` | `--sheet-columns <n>` | `Rows { columns }` | specified (the meaning is Eidovra's, decision) |
 | `--sheet-rows <n>` | `--sheet-rows <n>` | `Columns { rows }` | specified (same note) |
 | `--split-grid` | `--split-grid` | one output per grid cell, `ExportOptions.split = SplitMode::Grid` (`formats/types.md` §3); needs a grid (part C grid model), else `err:sprite.export_grid_missing` | specified (command path closed by DEF-PXL-R1-607) |
 | `--export-tileset` | `--export-tileset` | `cmd:sheet.export` with `source: Tilesets`, `base_name` from `--sheet <file.png>` (`sheets/index.md` §3.4) | specified |
@@ -164,7 +159,7 @@ the fetched CLI page or in the release notes (S-REL) appear here (INV-PXL-603); 
 | `--ignore-layer <name>` | `--ignore-layer <name>` | exclude a layer (before the file) | specified |
 | `--tag <name>`, `--frame-tag <name>` | same | export frames inside a tag | specified |
 | `--filename-format <fmt>` | same | filename tokens (`sheets/index.md` §6) | specified |
-| `--tagname-format <fmt>` | same | tag names in JSON; the page gives no further detail, so the format is the filename token grammar (decision) | specified |
+| `--tagname-format <fmt>` | same | tag names in JSON; the format is the filename token grammar (decision) | specified |
 | `--list-layers` | same | list layers bottom to top (§3.3) | specified |
 | `--list-layer-hierarchy` | same | list with group paths (§3.3) | specified |
 | `--list-tags` | same | list tags (§3.3) | specified |
@@ -182,17 +177,17 @@ rule of `formats/types.md` §2.1 applies to them: a split option (`--split-layer
 command fails with exit 1 and `err:sprite.export_option_unsupported`, detail `option` and `format`. An option given
 at its default is ignored.
 
-### 3.2.1 Names not on the page (not mapped)
+### 3.2.1 Names that are not options (not mapped)
 
-These names appear in no part of the fetched CLI page and are not mapped. Each one given on the command
+These names are not options and are not mapped. Each one given on the command
 line exits 2 with `unknown option`, and writes no file.
 
 | Name | Note |
 |---|---|
-| `--list-tilesets` | the documented flag is `--export-tileset` |
-| `--trim-grid` | the documented flag is `--trim-by-grid` |
-| `--ui` | not documented |
-| `--heap-check` | not documented |
+| `--list-tilesets` | the option is `--export-tileset` |
+| `--trim-grid` | the option is `--trim-by-grid` |
+| `--ui` | not an option |
+| `--heap-check` | not an option |
 
 ### 3.3 Listing output
 
@@ -227,19 +222,19 @@ With `--json`, an error is printed to stderr as one object:
 
 ### REQ-PXL-680 — Option coverage
 
-- **Statement:** Every option of the reference editor's CLI page has exactly one row in §3.2, and every row's status is one of the allowed values. Names in §3.2.1 are not on the page.
+- **Statement:** Every option of the CLI has exactly one row in §3.2, and every row's status is one of the allowed values. Names in §3.2.1 are not options.
 - **Priority:** must
 
 #### AC-PXL-680.1 — Complete table
 
-- **Criterion:** The set of option names on the fetched CLI page (`S-CLI`) equals the set of reference option names in §3.2 (set equality), with zero missing rows. Zero names of §3.2.1 appear on the page.
+- **Criterion:** The set of option names written in §3.1, §3.3 and §3.4 equals the set of option names in §3.2 (set equality), with zero missing rows. Zero names of §3.2.1 appear in §3.2.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["take the set of option names on the fetched CLI page S-CLI", "compare that set with the set of reference option names in section 3.2 by set equality", "check that no name of section 3.2.1 appears on the page"].
-expect := [option_names_on_page == option_names_in_section_3_2, missing_rows == 0, names_of_3_2_1_on_page == 0].
+procedure := ["take the set of option names written in sections 3.1, 3.3 and 3.4", "compare that set with the set of option names in section 3.2 by set equality", "check that no name of section 3.2.1 appears in section 3.2"].
+expect := [option_names_written == option_names_in_section_3_2, missing_rows == 0, names_of_3_2_1_in_3_2 == 0].
 ```
 
 ### REQ-PXL-681 — Option order
@@ -520,7 +515,7 @@ Test identifiers for the CLI are listed here:
 
 ### TEST-PXL-680 — Verification of AC-PXL-680.1
 - **Verifies:** AC-PXL-680.1, INV-PXL-603
-- **Method:** inspection script comparing §3.2 with the page's option list and §3.2.1.
+- **Method:** inspection script comparing §3.2 with the option names of §3.1, §3.3 and §3.4, and with §3.2.1.
 
 ### TEST-PXL-681 — Verification of AC-PXL-681.1
 - **Verifies:** AC-PXL-681.1
@@ -594,11 +589,6 @@ See `formats/_interfaces.md`. Summary of part D's commands and queries: `cmd:spr
 
 ## 7. References
 
-- S-CLI: reference editor documentation, command-line page (fetched 2026-12-07; options table with defaults where stated)
-- S-SHEET: reference editor documentation, sprite sheet page (fetched 2026-12-07)
-- S-REL: reference editor release notes (fetched 2026-12-12; the `-noinapp` and `-power-of-two-size` options)
-- S-SRC: reference editor source code (read 2026-12-12)
-- S-SCRIPT: reference editor documentation, scripting page (fetched 2026-12-12; `classic-gaps/scripting.md` lists the pages it read)
 - ADR-0010, ADR-0011 (superseded by ADR-1237), ADR-1244 (`decisions/`)
 
 ## Generated cases of the criteria

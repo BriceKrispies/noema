@@ -337,9 +337,7 @@ evidence := sampled(gen.KeymapReset, 200).
 
 ## 9. References
 
-- S-KEYS: reference editor keyboard shortcuts documentation (fetched 2026-12-07)
-- S-DRAW: reference editor drawing page (fetched 2026-12-07; tool keys)
-- ADR-1237 (scripting is a binding over the commands), ADR-0455 (Pencil B), ADR-0462 (cel move), ADR-0482 (keyboard rows without an official default are Eidovra decisions), ADR-0497 (default keymap)
+- ADR-1237 (scripting is a binding over the commands), ADR-0455 (Pencil B), ADR-0462 (cel move), ADR-0482 (keyboard rows without an owner-stated default are Eidovra decisions), ADR-0497 (default keymap)
 - `tools/navigation-picking.md` §5 (modifier meanings), §6 (tool keys); `tools/stroke-model.md` §2 (`ToolId`)
 - `editor/pixel/selection/state.md` (`MaskCombine`, the combine modifiers of §3.5)
 

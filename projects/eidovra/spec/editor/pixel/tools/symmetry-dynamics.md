@@ -26,7 +26,7 @@ stroke-model §2), so the core applies them from the payload alone (INV-PXL-002)
 
 ```rust
 pub struct SymmetrySettings {
-    pub horizontal: bool,        // mirror across a vertical axis (documented as the horizontal toggle, S7)
+    pub horizontal: bool,        // mirror across a vertical axis
     pub vertical: bool,          // mirror across a horizontal axis
     pub axis_x2: Option<i32>,    // vertical axis at x = axis_x2 / 2 in raster units; None = canvas centre
     pub axis_y2: Option<i32>,    // horizontal axis at y = axis_y2 / 2; None = canvas centre
@@ -35,11 +35,11 @@ pub struct SymmetrySettings {
 }
 ```
 
-The toggle naming follows S7 (the horizontal and vertical toggles). A toggle named `horizontal`
-mirrors **left to right**, that is it reflects x, matching the documented control. The two diagonal toggles are
+A toggle named `horizontal`
+mirrors **left to right**, that is it reflects x. The two diagonal toggles are
 the symmetry modes `right_diagonal` and `left_diagonal` (the geometry of §2.2.1 is an Eidovra decision, ADR-1197). The four toggles are independent and may all be on together.
 
-Axis positions are stored doubled so that the axis may sit in the middle of a pixel (S7). `None` means
+Axis positions are stored doubled so that the axis may sit in the middle of a pixel. `None` means
 the centre of the sprite's canvas at the moment the stroke is applied, `canvas.width / 2` or
 `canvas.height / 2`. A stored `Some` value is not moved when the canvas is resized; the canvas size is
 document state, so the payload stays self-contained because the boundary sends the resolved axis. [checks: AC-PXL-028.6, AC-PXL-028.7]
@@ -129,7 +129,7 @@ The stroke payload carries the symmetry snapshot in `StrokeInput.symmetry`; the 
 
 Symmetry is one session value, `ToolState.symmetry` (ADR-0472). It is not per tool, not per sprite and not saved in a
 document, and changing it is not undoable. It is changed by `cmd:tool.set_symmetry` and read by `qry:tool.state`. A
-tool change (`cmd:tool.select`, `cmd:tool.restore`) never changes it (AC-PXL-038.2). "Reset Symmetry to Center" (S7)
+tool change (`cmd:tool.select`, `cmd:tool.restore`) never changes it (AC-PXL-038.2). "Reset Symmetry to Center"
 is `cmd:tool.set_symmetry` with the `None` value of both axes; the drag of an axis handle on the canvas is the same command with one axis changed (§2.7). The baseline records the scope decision (`baseline.md`
 §2.2). [checks: AC-PXL-028.14, AC-PXL-1105.4, AC-PXL-028.15]
 
@@ -151,7 +151,7 @@ With a symmetry on, the axis is moved by dragging its handle on the canvas and c
 | Moving | Escape, or a host `Cancel` | Idle | send `cmd:tool.set_symmetry` restoring the axis value of the press (`None` stays `None`); this cancel is an Eidovra addition |
 [checks: AC-PXL-1105.7, AC-PXL-1105.8, AC-PXL-1105.9]
 
-The value moves in steps of half a pixel (`a2` is an integer), so the axis can sit in the middle of a pixel (S7), and it stays at least one pixel inside the canvas on both sides: a canvas of width or height 1 has no valid position, and the handles of that axis do not capture a press. The drag is relative: the axis moves by the distance the pointer moved, not to the pointer. Dragging the axis back to the centre stores `Some(D)`, which draws and mirrors the same as `None`; only Reset Symmetry to Center (§2.5) stores `None`. [checks: AC-PXL-1105.10, AC-PXL-028.16, AC-PXL-1105.1]
+The value moves in steps of half a pixel (`a2` is an integer), so the axis can sit in the middle of a pixel, and it stays at least one pixel inside the canvas on both sides: a canvas of width or height 1 has no valid position, and the handles of that axis do not capture a press. The drag is relative: the axis moves by the distance the pointer moved, not to the pointer. Dragging the axis back to the centre stores `Some(D)`, which draws and mirrors the same as `None`; only Reset Symmetry to Center (§2.5) stores `None`. [checks: AC-PXL-1105.10, AC-PXL-028.16, AC-PXL-1105.1]
 
 **History.** The drag issues only `cmd:tool.set_symmetry`, which is session state and not undoable (§2.5): no history entry, no document change, no dirty mark, and Undo does not move the axis back. The toggles are never changed by the drag. [checks: AC-PXL-1105.11]
 
@@ -209,7 +209,7 @@ pub struct Dynamic {
 pub struct DynamicsSettings {
     pub size: Dynamic,     // brush diameter for Round, Square and Line; not for Silhouette or Pattern (see §3.3)
     pub shape: Dynamic,    // brush angle in radians for Square and Line
-    pub ink_alpha: Dynamic,// ink alpha scale, 0.0..=1.0 (an Eidovra row; the classic Dynamics menu names size, shape and gradient as the targets, S6)
+    pub ink_alpha: Dynamic,// ink alpha scale, 0.0..=1.0 (an Eidovra row)
     pub gradient: Dynamic, // position between the stroke colour and the second colour, 0.0..=1.0 (the classic "Gradient" target, §3.7, ADR-1198)
 }
 ```
@@ -274,9 +274,8 @@ dynamics. [checks: AC-PXL-029.20, AC-PXL-029.21]
 
 ### 3.7 The gradient target (REQ-PXL-871)
 
-The classic Dynamics page lists three targets of a sensor, size, shape and gradient, and
-describes only size; The behaviour for a gradient target is reported by users as a blend between the foreground and the
-background colour, and the page is silent on the formula. The rule here is an Eidovra decision (ADR-1198).
+A sensor has three targets: size, shape and gradient. The gradient target is a blend between the foreground and the
+background colour. The formula is an Eidovra decision (ADR-1198).
 
 A stroke carries two colours, `colour` and `colour_end` (`stroke-model.md` §2): `colour` is the colour the stroke has without the
 dynamic (the foreground colour for a primary-button stroke, the background colour for a secondary-button stroke), and `colour_end` is the other one of the
