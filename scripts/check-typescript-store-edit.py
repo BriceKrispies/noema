@@ -1,0 +1,187 @@
+"""Drive the native query and transactional editor against an independently frozen Quarry trial.
+
+Run with Python 3.9+, the built noema-ts and noema-query in NOEMA_BIN_DIR
+(default .lake/build/bin), and the pinned compiler's lib directory in TSLIB.
+"""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import zipfile
+
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURE = REPO / "plugins/typescript/adversarial/edit"
+# Git objects for corpus/web/src and corpus/web/tsconfig.json in the frozen trial.
+SOURCE_TREE = "6df2227d2d3a2b5f5fc34f7ef653a7fdb72eb98c"
+CONFIG_BLOB = "e85bb97877a1d90957005c2468021ff0aca4266c"
+COMMITMENT = "3d7a9c0f14b82e752cd07113d966015db8b8d500edc441cc30803b0359388b67"
+SETTINGS = "src/settings.ts"
+OLD = "weekendDays"
+NEW = "parseWeekendDays"
+
+
+def run(*args, refusal=None, env=None, stdin=None):
+    result = subprocess.run(args, cwd=REPO, capture_output=True, encoding="utf-8", env=env, input=stdin, timeout=120)
+    if refusal is not None:
+        if result.returncode == 0 or refusal not in result.stderr:
+            raise ValueError(f"Expected refusal {refusal!r} for {args[:5]}, got {result.stderr}")
+    elif result.returncode:
+        raise ValueError(f"{args[:5]} failed ({result.returncode})\n{result.stderr}\n{result.stdout[-3000:]}")
+    return result.stdout
+
+
+def check_commitment():
+    manifest = (FIXTURE / "referee/commitment.sha256").read_bytes()
+    if hashlib.sha256(manifest).hexdigest() != COMMITMENT:
+        raise ValueError("Trial commitment differs from the frozen SHA-256")
+    for line in manifest.decode("ascii").splitlines():
+        expected, name = line.split("  ", 1)
+        if hashlib.sha256((FIXTURE / name).read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Frozen trial file changed: {name}")
+
+
+def materialize(root):
+    packed = subprocess.check_output(["git", "archive", "--format=zip", SOURCE_TREE], cwd=REPO)
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        archive.extractall(root / "src")
+    config = subprocess.check_output(["git", "cat-file", "blob", CONFIG_BLOB], cwd=REPO)
+    (root / "tsconfig.json").write_bytes(config)
+    overlay = FIXTURE / "referee/overlay"
+    for item in overlay.rglob("*"):
+        if item.is_file():
+            output = root / item.relative_to(overlay)
+            if output.exists():
+                raise ValueError(f"Overlay would replace corpus input: {output}")
+            output.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(item, output)
+
+
+def contents(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+class NativeProject:
+    def __init__(self, tmp, name, binaries, lib):
+        suffix = ".exe" if os.name == "nt" else ""
+        self.ts = binaries / ("noema-ts" + suffix)
+        self.query = binaries / ("noema-query" + suffix)
+        self.flags = ["--db", tmp / (name + ".db"), "--repo", name]
+        self.lib = lib
+        self.plan = tmp / (name + "-plan.json")
+
+    def project(self, command, *args, **kwargs):
+        return run(self.ts, "project", command, *self.flags, "--tslib", self.lib, *args, **kwargs)
+
+    def calls(self, symbol, file, *extra, **kwargs):
+        return run(self.query, *self.flags, "call-sites", symbol, "--file", file, *extra, **kwargs)
+
+    def edit(self, steps, *args, **kwargs):
+        self.plan.write_text(json.dumps(steps), encoding="utf-8")
+        return self.project("edit", "--plan", self.plan, *args, **kwargs)
+
+    def snapshot(self):
+        # Compare the public revision and every native writer result.
+        state = json.loads(run(self.ts, "project-read", *self.flags))
+        return state["base"], {row["path"]: row["rendered"] for row in state["files"]}
+
+
+def regression_queries_and_rollback(tmp, api, config):
+    source = tmp / "coordinates"
+    shutil.copytree(FIXTURE / "coordinates", source)
+    (source / "tsconfig.json").write_bytes(config)
+    old_base, _ = api.snapshot()
+    api.project("ingest", "--root", source)
+    baseline = api.snapshot()
+    decl, client = "src/library.ts", "src/client.ts"
+    source.rename(tmp / "detached-coordinates")
+    rows = json.loads(api.calls("measure", decl, "--also-prefix", "measure"))["calls"]
+    # The astral symbol takes two UTF-16 code units before either callee.
+    line = '  return ["🛠", read(1), measureCallback(2)];'
+    def position(token):
+        return 1 + len(line[:line.index(token)].encode("utf-16-le")) // 2
+    expected = [(client, 4, position("read"), "read", "target"),
+                (client, 4, position("measureCallback"), "measureCallback", "other")]
+    fields = ("file", "line", "column", "callee", "kind")
+    actual = [tuple(row[k] for k in fields) for row in rows]
+    if sorted(actual) != sorted(expected):
+        raise ValueError(f"Wrong aliased or callback call sites: {actual}")
+    api.calls("repeated", client, refusal="ambiguous declaration repeated")
+    api.calls("absent", client, refusal="no declaration named absent")
+
+    rename = {"op": "rename", "file": decl, "symbol": "measure", "name": "estimate"}
+    for symbol, count in [("repeated", 2), ("absent", 0)]:
+        api.edit([{**rename, "file": client, "symbol": symbol}], refusal=f"for {symbol}, found {count}")
+    failed_checkout = tmp / "failed-checkout"
+    missing_expression = {"op": "replace-expression", "file": decl, "symbol": "estimate",
+                          "old": "value + 77", "expression": "0"}
+    api.edit([rename, missing_expression], "--out", failed_checkout,
+             refusal="one matching expression inside estimate, found 0")
+    if failed_checkout.exists() or api.snapshot() != baseline:
+        raise ValueError("Rejected second edit changed project revision, sources or checkout")
+    api.edit([rename], "--base", str(old_base), refusal="stale project revision")
+    if api.snapshot() != baseline:
+        raise ValueError("Stale plan changed project revision or sources")
+
+
+def regression_frozen_trial(tmp, api, source):
+    start = time.perf_counter()
+    api.project("ingest", "--root", source)
+    ingested = time.perf_counter()
+    pristine = tmp / "detached-quarry"
+    source.rename(pristine)
+    query_start = time.perf_counter()
+    response = json.loads(api.calls(OLD, SETTINGS, "--also-prefix", "weekendDay"))
+    queried = time.perf_counter()
+    calls = []
+    for row in response["calls"]:
+        item = {k: row[k] for k in ("file", "line", "column", "callee")}
+        item["kind"] = {"target": "target", "other": "decoy"}[row["kind"]]
+        calls.append(item)
+
+    steps = [
+        {"op": "rename", "file": SETTINGS, "symbol": OLD, "name": NEW},
+        {"op": "replace-expression", "file": SETTINGS, "symbol": NEW,
+         "old": "Number(s.trim())",
+         "expression": "(/^[0-6]$/.test(s.trim()) ? Number(s.trim()) : NaN)"},
+    ]
+    checkout = tmp / "checkout"
+    edit_start = time.perf_counter()
+    api.project("edit", "--plan", "-", "--out", checkout, stdin=json.dumps(steps))
+    edited = time.perf_counter()
+    submitted = tmp / "separate-native-write"
+    api.project("write", "--out", submitted)
+    if contents(checkout) != contents(submitted):
+        raise ValueError("Batch checkout and separate native writer disagree")
+    (submitted / "report.json").write_text(json.dumps({"calls": calls}), encoding="utf-8")
+    env = {**os.environ, "TRIAL_TS": str(api.lib / "typescript.js")}
+    grade = json.loads(run("node", FIXTURE / "referee/grade.cjs", pristine, submitted, env=env))
+    if not grade["pass"]:
+        raise ValueError(grade)
+    print(json.dumps(grade, indent=2))
+    print(json.dumps({"wallSeconds": {"ingest": round(ingested - start, 3),
+                                      "callSites": round(queried - query_start, 3),
+                                      "checkedEditAndWrite": round(edited - edit_start, 3)}}))
+
+
+def main():
+    check_commitment()
+    binaries = Path(os.environ.get("NOEMA_BIN_DIR", REPO / ".lake/build/bin")).resolve()
+    lib = Path(os.environ.get("TSLIB", Path(os.environ.get("APPDATA", "")) / "npm/node_modules/typescript/lib")).resolve()
+    with tempfile.TemporaryDirectory(prefix="noema-store-edit-") as temp:
+        tmp = Path(temp)
+        source = tmp / "quarry"
+        materialize(source)
+        regression_queries_and_rollback(tmp, NativeProject(tmp, "coordinates", binaries, lib),
+                                        (source / "tsconfig.json").read_bytes())
+        regression_frozen_trial(tmp, NativeProject(tmp, "quarry", binaries, lib), source)
+    print("Verified UTF-16 call sites, ambiguous and missing selectors, failed-batch rollback and stale revision refusal.")
+
+
+if __name__ == "__main__":
+    main()
