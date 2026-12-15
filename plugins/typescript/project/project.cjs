@@ -7,6 +7,7 @@ const {parseArgs} = require("node:util");
 const {isDeepStrictEqual} = require("node:util");
 const {project,logical,readDirectory,toolchain} = require("./compiler.cjs");
 const {replaceTerminals} = require("./syntax.cjs");
+const {rename} = require("./rename.cjs");
 
 function native(exe,args) {
   return cp.execFileSync(exe,args,{encoding:"utf8",maxBuffer:128*1024*1024,windowsHide:true});
@@ -84,9 +85,9 @@ function scalarEdit(ts,before,texts,stored,file,symbol,value) {
 }
 function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
-    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base"].map(k=>[k,{type:"string"}]))});
-  if (!["ingest","write","set-constant","verify"].includes(cmd) || !o.db || !o.repo)
-    throw Error("usage: node project.cjs ingest|write|verify|set-constant --db DB --repo NAME [--root DIR|--out DIR|--file PATH --symbol NAME --value JSON]");
+    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name"].map(k=>[k,{type:"string"}]))});
+  if (!["ingest","write","set-constant","rename","verify"].includes(cmd) || !o.db || !o.repo)
+    throw Error("usage: node project.cjs ingest|write|verify|set-constant|rename --db DB --repo NAME");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
   const stored=JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo]));
@@ -110,9 +111,14 @@ function main(args) {
     let change;
     if (cmd!=="ingest" && !isDeepStrictEqual(result.files,stored.files.map(({rendered,...r})=>r)))
       throw Error("stored model differs from compiler re-ingestion");
-    if (cmd==="set-constant") {
-      if (!o.file || !o.symbol || o.value===undefined) throw Error("set-constant requires --file, --symbol and --value");
-      change=scalarEdit(tools.ts,result,texts,stored.files,o.file,o.symbol,JSON.parse(o.value));
+    if (cmd==="set-constant" || cmd==="rename") {
+      if(cmd==="set-constant") {
+        if (!o.file || !o.symbol || o.value===undefined) throw Error("set-constant requires --file, --symbol and --value");
+        change=scalarEdit(tools.ts,result,texts,stored.files,o.file,o.symbol,JSON.parse(o.value));
+      } else {
+        if(!o.file || !o.at || !o.name) throw Error("rename requires --file, --at LINE:COLUMN and --name");
+        change=rename(tools.ts,result,texts,stored.files,o.file,o.at,o.name);
+      }
       result=project(tools,texts);
       change.check(result);
     }

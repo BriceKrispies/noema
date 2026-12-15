@@ -93,6 +93,23 @@ def main():
         for build, expect in [("baseline-js", ["Plasma", "class 7"]), ("edited-js", ["class 3", "Plasma"])]:
             if json.loads(run("node", "--experimental-vm-modules", "-e", observe, tmp / build / "fees/flags.js")) != expect:
                 raise ValueError("runtime results differed for the selected enum edit")
+        decl_path = Path("src/availability.ts")
+        use_path = Path("src/pages/tool-page.ts")
+        lines = (edited / decl_path).read_text(encoding="utf8").splitlines()
+        location, = [f"{i}:{line.index('slotGrid')+1}" for i, line in enumerate(lines, 1)
+                     if "export function slotGrid(" in line]
+        use("rename", "--file", decl_path.as_posix(), "--at", location, "--name", "availabilityGrid")
+        use("verify")
+        renamed = tmp / "renamed"
+        use("write", "--out", renamed)
+        for f in files:
+            before = (edited / f).read_bytes()
+            exact = before.replace(b"slotGrid", b"availabilityGrid") if f in (decl_path, use_path) else before
+            if (renamed / f).read_bytes() != exact:
+                raise ValueError(f"cross-module rename changed unrelated source in {f}")
+        new_callers = run(query, "--db", db, "callers", "allSlots")
+        if "availabilityGrid" not in new_callers or ":slotGrid " in new_callers:
+            raise ValueError(("query returned stale graph after rename", new_callers))
         def read():
             return json.loads(run(prefix, "project-read", "--db", db, "--repo", "quarry-web"))
         prior = read()
@@ -101,7 +118,7 @@ def main():
         if prior != read():
             raise ValueError("rejected edit changed the database")
         print(f"{len(files)} exact compiler inputs, {len(original_js)} identical compiler outputs. "
-              "Caller lookup, two store edits, dependent emission, four runtime outcomes, and rollback passed.")
+              "Caller lookup, two scalar edits, a cross-file rename, dependent emission, four runtime outcomes, and rollback passed.")
 
 
 if __name__ == "__main__":

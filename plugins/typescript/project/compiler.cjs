@@ -107,6 +107,13 @@ function project(tools,files,configName = "tsconfig.json") {
       fileRows.push(model(ts,ts.parseJsonText(logical(n),files.get(n)),n));
   }
   fileRows.sort((a,b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  return {program,checked,files:fileRows,query:facts(ts,program,checked),products,options:parsed.options};
+  function languageService() {
+    return ts.createLanguageService({...compilerHost,
+      getCompilationSettings:()=>parsed.options,getScriptFileNames:()=>parsed.fileNames,
+      getScriptVersion:()=>"0",getScriptSnapshot:p=>{
+        const s=readFile(p); return s===undefined ? undefined : ts.ScriptSnapshot.fromString(s);
+      }});
+  }
+  return {program,checked,files:fileRows,query:facts(ts,program,checked),products,options:parsed.options,languageService};
 }
 module.exports = {readDirectory,project,toolchain,logical};
