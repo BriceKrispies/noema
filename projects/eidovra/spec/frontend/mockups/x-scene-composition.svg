@@ -21,21 +21,21 @@
 <text x="796" y="16" fill="#E6E8EB">Help</text>
 <rect x="0" y="24" width="1920" height="32" fill="#2A2E35"/>
 <rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
-<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
-<rect x="8" y="64" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="96" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="128" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="160" width="24" height="24" fill="#1F4470"/>
-<rect x="8" y="192" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="224" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="256" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="288" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="320" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="352" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="384" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="416" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="448" width="24" height="24" fill="#2F343C"/>
-<rect x="8" y="480" width="24" height="24" fill="#2F343C"/>
+<rect x="0" y="56" width="48" height="1000" fill="#16181C"/>
+<rect x="8" y="64" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="104" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="144" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="184" width="32" height="32" fill="#1F4470"/>
+<rect x="8" y="224" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="264" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="304" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="344" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="384" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="424" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="464" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="504" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="544" width="32" height="32" fill="#2F343C"/>
+<rect x="8" y="584" width="32" height="32" fill="#2F343C"/>
 <rect x="0" y="1056" width="1920" height="24" fill="#22252A"/>
 <text x="12" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">objects 38   instances 52 (shared 41)   members 220 (derived)   layers 5   scene 64 x 64 tiles   playhead 00:03.200</text>
 <text x="12" y="44" fill="#E6E8EB">Paint tiles</text>
@@ -61,205 +61,205 @@
 <text x="1710.0" y="44" fill="#E6E8EB" text-anchor="middle">Play scene</text>
 <rect x="1780" y="30" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
 <text x="1845.0" y="44" fill="#E6E8EB" text-anchor="middle">Render scene...</text>
-<rect x="40" y="56" width="300" height="460" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="57" width="298" height="23" fill="#2A2E35"/>
-<rect x="41" y="57" width="123" height="22" fill="#22252A"/>
-<rect x="41" y="77" width="123" height="2" fill="#3D8BD9"/>
-<text x="52" y="73" fill="#E6E8EB">Scene hierarchy</text>
-<text x="175" y="73" fill="#A3A9B3">Tile layers</text>
-<text x="271" y="73" fill="#A3A9B3">Document hierarchy</text>
-<text x="53" y="100" fill="#A3A9B3">Forest (scene)</text>
-<text x="67" y="124" fill="#A3A9B3">Camera: Main</text>
-<text x="327" y="124" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">animated</text>
-<text x="67" y="148" fill="#A3A9B3">Parallax: Far hills</text>
-<text x="327" y="148" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">depth -3</text>
-<text x="67" y="172" fill="#A3A9B3">Tilemap: Ground (iso)</text>
-<text x="327" y="172" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">grid A</text>
-<text x="67" y="196" fill="#A3A9B3">Tilemap: Water (iso)</text>
-<text x="327" y="196" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">grid A</text>
-<text x="67" y="220" fill="#A3A9B3">Tilemap: Walls (orthogonal)</text>
-<text x="327" y="220" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">grid B</text>
-<text x="67" y="244" fill="#A3A9B3">Objects</text>
-<text x="81" y="268" fill="#A3A9B3">Oak x14</text>
-<text x="327" y="268" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">shared</text>
-<rect x="45" y="277" width="290" height="22" fill="#1F4470"/>
-<text x="81" y="292" fill="#E6E8EB">Hero</text>
-<text x="327" y="292" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">3 overrides</text>
-<text x="81" y="316" fill="#A3A9B3">Village (nested scene)</text>
-<text x="327" y="316" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">template</text>
-<text x="81" y="340" fill="#A3A9B3">Scatter: Undergrowth</text>
-<text x="327" y="340" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">derived 220</text>
-<text x="67" y="364" fill="#A3A9B3">Lights</text>
-<text x="67" y="388" fill="#A3A9B3">Particles: Fireflies</text>
-<rect x="40" y="521" width="300" height="535" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="522" width="298" height="23" fill="#2A2E35"/>
-<rect x="41" y="522" width="109" height="22" fill="#22252A"/>
-<rect x="41" y="542" width="109" height="2" fill="#3D8BD9"/>
-<text x="52" y="538" fill="#E6E8EB">Asset browser</text>
-<text x="161" y="538" fill="#A3A9B3">Tilesets</text>
-<text x="237" y="538" fill="#A3A9B3">Biomes</text>
-<rect x="49" y="554" width="282" height="20" fill="#2F343C" stroke="#3A404A"/>
-<text x="55" y="568" fill="#A3A9B3">Search assets  tag:tree</text>
-<rect x="51" y="586" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
-<rect x="75" y="600" width="32" height="36" fill="#3E7B5C"/>
-<text x="91" y="664" fill="#A3A9B3" text-anchor="middle">Oak</text>
-<rect x="144" y="586" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
-<rect x="168" y="600" width="32" height="36" fill="#3E7B5C"/>
-<text x="184" y="664" fill="#A3A9B3" text-anchor="middle">Pine</text>
-<rect x="237" y="586" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
-<rect x="261" y="600" width="32" height="36" fill="#3E7B5C"/>
-<text x="277" y="664" fill="#A3A9B3" text-anchor="middle">Rock</text>
-<rect x="51" y="678" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
-<rect x="75" y="692" width="32" height="36" fill="#3E7B5C"/>
-<text x="91" y="756" fill="#A3A9B3" text-anchor="middle">Fern</text>
-<rect x="144" y="678" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
-<rect x="168" y="692" width="32" height="36" fill="#8A5A3B"/>
-<text x="184" y="756" fill="#A3A9B3" text-anchor="middle">Hut</text>
-<rect x="237" y="678" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
-<rect x="261" y="692" width="32" height="36" fill="#8A5A3B"/>
-<text x="277" y="756" fill="#A3A9B3" text-anchor="middle">Well</text>
-<rect x="345" y="56" width="1230" height="755" fill="#16181C" stroke="#3A404A"/>
-<rect x="346" y="57" width="1228" height="23" fill="#2A2E35"/>
-<rect x="346" y="57" width="76" height="22" fill="#22252A"/>
-<rect x="346" y="77" width="76" height="2" fill="#3D8BD9"/>
-<text x="357" y="73" fill="#E6E8EB">Viewport</text>
-<text x="1515" y="73" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">200%</text>
-<path d="M960 182 L1008 206 L960 230 L912 206 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1008 206 L1056 230 L1008 254 L960 230 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1056 230 L1104 254 L1056 278 L1008 254 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1104 254 L1152 278 L1104 302 L1056 278 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1152 278 L1200 302 L1152 326 L1104 302 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1200 302 L1248 326 L1200 350 L1152 326 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1248 326 L1296 350 L1248 374 L1200 350 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1296 350 L1344 374 L1296 398 L1248 374 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1344 374 L1392 398 L1344 422 L1296 398 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M912 206 L960 230 L912 254 L864 230 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M960 230 L1008 254 L960 278 L912 254 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1008 254 L1056 278 L1008 302 L960 278 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1056 278 L1104 302 L1056 326 L1008 302 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1104 302 L1152 326 L1104 350 L1056 326 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1152 326 L1200 350 L1152 374 L1104 350 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1200 350 L1248 374 L1200 398 L1152 374 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1248 374 L1296 398 L1248 422 L1200 398 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1296 398 L1344 422 L1296 446 L1248 422 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M864 230 L912 254 L864 278 L816 254 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M912 254 L960 278 L912 302 L864 278 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M960 278 L1008 302 L960 326 L912 302 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1008 302 L1056 326 L1008 350 L960 326 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1056 326 L1104 350 L1056 374 L1008 350 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1104 350 L1152 374 L1104 398 L1056 374 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1152 374 L1200 398 L1152 422 L1104 398 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1200 398 L1248 422 L1200 446 L1152 422 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1248 422 L1296 446 L1248 470 L1200 446 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M816 254 L864 278 L816 302 L768 278 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M864 278 L912 302 L864 326 L816 302 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M912 302 L960 326 L912 350 L864 326 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M960 326 L1008 350 L960 374 L912 350 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1008 350 L1056 374 L1008 398 L960 374 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1056 374 L1104 398 L1056 422 L1008 398 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1104 398 L1152 422 L1104 446 L1056 422 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1152 422 L1200 446 L1152 470 L1104 446 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1200 446 L1248 470 L1200 494 L1152 470 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M768 278 L816 302 L768 326 L720 302 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M816 302 L864 326 L816 350 L768 326 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M864 326 L912 350 L864 374 L816 350 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M912 350 L960 374 L912 398 L864 374 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M960 374 L1008 398 L960 422 L912 398 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1008 398 L1056 422 L1008 446 L960 422 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1056 422 L1104 446 L1056 470 L1008 446 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1104 446 L1152 470 L1104 494 L1056 470 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M1152 470 L1200 494 L1152 518 L1104 494 Z" fill="#8A5A3B" stroke="#16181C"/>
-<path d="M720 302 L768 326 L720 350 L672 326 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M768 326 L816 350 L768 374 L720 350 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M816 350 L864 374 L816 398 L768 374 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M864 374 L912 398 L864 422 L816 398 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M912 398 L960 422 L912 446 L864 422 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M960 422 L1008 446 L960 470 L912 446 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1008 446 L1056 470 L1008 494 L960 470 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1056 470 L1104 494 L1056 518 L1008 494 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1104 494 L1152 518 L1104 542 L1056 518 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M672 326 L720 350 L672 374 L624 350 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M720 350 L768 374 L720 398 L672 374 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M768 374 L816 398 L768 422 L720 398 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M816 398 L864 422 L816 446 L768 422 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M864 422 L912 446 L864 470 L816 446 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M912 446 L960 470 L912 494 L864 470 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M960 470 L1008 494 L960 518 L912 494 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M1008 494 L1056 518 L1008 542 L960 518 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1056 518 L1104 542 L1056 566 L1008 542 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M624 350 L672 374 L624 398 L576 374 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M672 374 L720 398 L672 422 L624 398 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M720 398 L768 422 L720 446 L672 422 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M768 422 L816 446 L768 470 L720 446 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M816 446 L864 470 L816 494 L768 470 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M864 470 L912 494 L864 518 L816 494 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M912 494 L960 518 L912 542 L864 518 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M960 518 L1008 542 L960 566 L912 542 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M1008 542 L1056 566 L1008 590 L960 566 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M576 374 L624 398 L576 422 L528 398 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M624 398 L672 422 L624 446 L576 422 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M672 422 L720 446 L672 470 L624 446 Z" fill="#2E4F6B" stroke="#16181C"/>
-<path d="M720 446 L768 470 L720 494 L672 470 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M768 470 L816 494 L768 518 L720 494 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M816 494 L864 518 L816 542 L768 518 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M864 518 L912 542 L864 566 L816 542 Z" fill="#6FA66B" stroke="#16181C"/>
-<path d="M912 542 L960 566 L912 590 L864 566 Z" fill="#3E7B5C" stroke="#16181C"/>
-<path d="M960 566 L1008 590 L960 614 L912 590 Z" fill="#6FA66B" stroke="#16181C"/>
-<circle cx="1152" cy="372" r="22" fill="#3E7B5C"/>
-<rect x="1149" y="392" width="6" height="14" fill="#5B3A29"/>
-<circle cx="960" cy="276" r="22" fill="#3E7B5C"/>
-<rect x="957" y="296" width="6" height="14" fill="#5B3A29"/>
-<circle cx="1008" cy="492" r="22" fill="#3E7B5C"/>
-<rect x="1005" y="512" width="6" height="14" fill="#5B3A29"/>
-<circle cx="816" cy="444" r="22" fill="#3E7B5C"/>
-<rect x="813" y="464" width="6" height="14" fill="#5B3A29"/>
-<rect x="1000" y="340" width="16" height="30" fill="#D65F5F"/>
-<rect x="982" y="328" width="52" height="56" fill="none" stroke="#3D8BD9" stroke-dasharray="6 4"/>
-<polygon points="1090,316 1170,356 1110,396 1050,356" fill="none" stroke="#F2766B" stroke-width="2" stroke-dasharray="4 3"/>
-<path d="M760 352 L808 376 L760 400 L712 376 Z" fill="none" stroke="#E6E8EB" stroke-width="2"/>
-<rect x="660" y="106" width="560" height="315" fill="none" stroke="#E0A23B" stroke-width="2"/>
-<text x="664" y="100" fill="#E0A23B" font-size="11">Camera: Main  320 x 180  frame 0.0 to 10.0 s</text>
-<text x="357" y="100" fill="#E6E8EB" font-size="11">Layer: Ground   brush: Grass auto-rule   tile 2 of 9 variants</text>
-<rect x="345" y="816" width="1230" height="240" fill="#22252A" stroke="#3A404A"/>
-<rect x="346" y="817" width="1228" height="23" fill="#2A2E35"/>
-<rect x="346" y="817" width="76" height="22" fill="#22252A"/>
-<rect x="346" y="837" width="76" height="2" fill="#3D8BD9"/>
-<text x="357" y="833" fill="#E6E8EB">Timeline</text>
-<text x="433" y="833" fill="#A3A9B3">Tile editor</text>
-<text x="529" y="833" fill="#A3A9B3">Scatter rules</text>
-<text x="638" y="833" fill="#A3A9B3">Log</text>
-<rect x="356" y="849" width="30" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="371.0" y="863" fill="#E6E8EB" text-anchor="middle">|&lt;</text>
-<rect x="390" y="849" width="30" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="405.0" y="863" fill="#E6E8EB" text-anchor="middle">&lt;</text>
-<rect x="424" y="849" width="30" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="439.0" y="863" fill="#E6E8EB" text-anchor="middle">Play</text>
-<rect x="458" y="849" width="30" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="473.0" y="863" fill="#E6E8EB" text-anchor="middle">&gt;</text>
-<rect x="492" y="849" width="30" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="507.0" y="863" fill="#E6E8EB" text-anchor="middle">&gt;|</text>
-<text x="536" y="863" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">00:03.200 / 00:10.000   loop   preview at 12 fps</text>
-<rect x="350" y="879" width="1220" height="30" fill="none" stroke="#3A404A"/>
-<text x="358" y="898" fill="#A3A9B3">Camera: Main</text>
+<rect x="48" y="56" width="300" height="460" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="57" width="298" height="23" fill="#2A2E35"/>
+<rect x="49" y="57" width="123" height="22" fill="#22252A"/>
+<rect x="49" y="77" width="123" height="2" fill="#3D8BD9"/>
+<text x="60" y="73" fill="#E6E8EB">Scene hierarchy</text>
+<text x="183" y="73" fill="#A3A9B3">Tile layers</text>
+<text x="279" y="73" fill="#A3A9B3">Document hierarchy</text>
+<text x="61" y="100" fill="#A3A9B3">Forest (scene)</text>
+<text x="75" y="124" fill="#A3A9B3">Camera: Main</text>
+<text x="335" y="124" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">animated</text>
+<text x="75" y="148" fill="#A3A9B3">Parallax: Far hills</text>
+<text x="335" y="148" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">depth -3</text>
+<text x="75" y="172" fill="#A3A9B3">Tilemap: Ground (iso)</text>
+<text x="335" y="172" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">grid A</text>
+<text x="75" y="196" fill="#A3A9B3">Tilemap: Water (iso)</text>
+<text x="335" y="196" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">grid A</text>
+<text x="75" y="220" fill="#A3A9B3">Tilemap: Walls (orthogonal)</text>
+<text x="335" y="220" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">grid B</text>
+<text x="75" y="244" fill="#A3A9B3">Objects</text>
+<text x="89" y="268" fill="#A3A9B3">Oak x14</text>
+<text x="335" y="268" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">shared</text>
+<rect x="53" y="277" width="290" height="22" fill="#1F4470"/>
+<text x="89" y="292" fill="#E6E8EB">Hero</text>
+<text x="335" y="292" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">3 overrides</text>
+<text x="89" y="316" fill="#A3A9B3">Village (nested scene)</text>
+<text x="335" y="316" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">template</text>
+<text x="89" y="340" fill="#A3A9B3">Scatter: Undergrowth</text>
+<text x="335" y="340" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">derived 220</text>
+<text x="75" y="364" fill="#A3A9B3">Lights</text>
+<text x="75" y="388" fill="#A3A9B3">Particles: Fireflies</text>
+<rect x="48" y="521" width="300" height="535" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="522" width="298" height="23" fill="#2A2E35"/>
+<rect x="49" y="522" width="109" height="22" fill="#22252A"/>
+<rect x="49" y="542" width="109" height="2" fill="#3D8BD9"/>
+<text x="60" y="538" fill="#E6E8EB">Asset browser</text>
+<text x="169" y="538" fill="#A3A9B3">Tilesets</text>
+<text x="245" y="538" fill="#A3A9B3">Biomes</text>
+<rect x="57" y="554" width="282" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="63" y="568" fill="#A3A9B3">Search assets  tag:tree</text>
+<rect x="59" y="586" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
+<rect x="83" y="600" width="32" height="36" fill="#3E7B5C"/>
+<text x="99" y="664" fill="#A3A9B3" text-anchor="middle">Oak</text>
+<rect x="152" y="586" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
+<rect x="176" y="600" width="32" height="36" fill="#3E7B5C"/>
+<text x="192" y="664" fill="#A3A9B3" text-anchor="middle">Pine</text>
+<rect x="245" y="586" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
+<rect x="269" y="600" width="32" height="36" fill="#3E7B5C"/>
+<text x="285" y="664" fill="#A3A9B3" text-anchor="middle">Rock</text>
+<rect x="59" y="678" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
+<rect x="83" y="692" width="32" height="36" fill="#3E7B5C"/>
+<text x="99" y="756" fill="#A3A9B3" text-anchor="middle">Fern</text>
+<rect x="152" y="678" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
+<rect x="176" y="692" width="32" height="36" fill="#8A5A3B"/>
+<text x="192" y="756" fill="#A3A9B3" text-anchor="middle">Hut</text>
+<rect x="245" y="678" width="80" height="64" fill="#16181C" stroke="#3A404A"/>
+<rect x="269" y="692" width="32" height="36" fill="#8A5A3B"/>
+<text x="285" y="756" fill="#A3A9B3" text-anchor="middle">Well</text>
+<rect x="353" y="56" width="1222" height="755" fill="#16181C" stroke="#3A404A"/>
+<rect x="354" y="57" width="1220" height="23" fill="#2A2E35"/>
+<rect x="354" y="57" width="75.5" height="22" fill="#22252A"/>
+<rect x="354" y="77" width="75.5" height="2" fill="#3D8BD9"/>
+<text x="364.9" y="73" fill="#E6E8EB">Viewport</text>
+<text x="1515.4" y="73" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">200%</text>
+<path d="M 964 182 L 1011.7 206 L 964 230 L 916.3 206 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1011.7 206 L 1059.4 230 L 1011.7 254 L 964 230 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1059.4 230 L 1107.1 254 L 1059.4 278 L 1011.7 254 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1107.1 254 L 1154.8 278 L 1107.1 302 L 1059.4 278 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1154.8 278 L 1202.4 302 L 1154.8 326 L 1107.1 302 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1202.4 302 L 1250.1 326 L 1202.4 350 L 1154.8 326 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1250.1 326 L 1297.8 350 L 1250.1 374 L 1202.4 350 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1297.8 350 L 1345.5 374 L 1297.8 398 L 1250.1 374 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1345.5 374 L 1393.2 398 L 1345.5 422 L 1297.8 398 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 916.3 206 L 964 230 L 916.3 254 L 868.6 230 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 964 230 L 1011.7 254 L 964 278 L 916.3 254 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1011.7 254 L 1059.4 278 L 1011.7 302 L 964 278 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1059.4 278 L 1107.1 302 L 1059.4 326 L 1011.7 302 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1107.1 302 L 1154.8 326 L 1107.1 350 L 1059.4 326 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1154.8 326 L 1202.4 350 L 1154.8 374 L 1107.1 350 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1202.4 350 L 1250.1 374 L 1202.4 398 L 1154.8 374 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1250.1 374 L 1297.8 398 L 1250.1 422 L 1202.4 398 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1297.8 398 L 1345.5 422 L 1297.8 446 L 1250.1 422 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 868.6 230 L 916.3 254 L 868.6 278 L 820.9 254 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 916.3 254 L 964 278 L 916.3 302 L 868.6 278 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 964 278 L 1011.7 302 L 964 326 L 916.3 302 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1011.7 302 L 1059.4 326 L 1011.7 350 L 964 326 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1059.4 326 L 1107.1 350 L 1059.4 374 L 1011.7 350 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1107.1 350 L 1154.8 374 L 1107.1 398 L 1059.4 374 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1154.8 374 L 1202.4 398 L 1154.8 422 L 1107.1 398 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1202.4 398 L 1250.1 422 L 1202.4 446 L 1154.8 422 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1250.1 422 L 1297.8 446 L 1250.1 470 L 1202.4 446 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 820.9 254 L 868.6 278 L 820.9 302 L 773.2 278 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 868.6 278 L 916.3 302 L 868.6 326 L 820.9 302 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 916.3 302 L 964 326 L 916.3 350 L 868.6 326 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 964 326 L 1011.7 350 L 964 374 L 916.3 350 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1011.7 350 L 1059.4 374 L 1011.7 398 L 964 374 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1059.4 374 L 1107.1 398 L 1059.4 422 L 1011.7 398 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1107.1 398 L 1154.8 422 L 1107.1 446 L 1059.4 422 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1154.8 422 L 1202.4 446 L 1154.8 470 L 1107.1 446 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1202.4 446 L 1250.1 470 L 1202.4 494 L 1154.8 470 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 773.2 278 L 820.9 302 L 773.2 326 L 725.6 302 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 820.9 302 L 868.6 326 L 820.9 350 L 773.2 326 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 868.6 326 L 916.3 350 L 868.6 374 L 820.9 350 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 916.3 350 L 964 374 L 916.3 398 L 868.6 374 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 964 374 L 1011.7 398 L 964 422 L 916.3 398 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1011.7 398 L 1059.4 422 L 1011.7 446 L 964 422 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1059.4 422 L 1107.1 446 L 1059.4 470 L 1011.7 446 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1107.1 446 L 1154.8 470 L 1107.1 494 L 1059.4 470 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 1154.8 470 L 1202.4 494 L 1154.8 518 L 1107.1 494 Z" fill="#8A5A3B" stroke="#16181C"/>
+<path d="M 725.6 302 L 773.2 326 L 725.6 350 L 677.9 326 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 773.2 326 L 820.9 350 L 773.2 374 L 725.6 350 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 820.9 350 L 868.6 374 L 820.9 398 L 773.2 374 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 868.6 374 L 916.3 398 L 868.6 422 L 820.9 398 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 916.3 398 L 964 422 L 916.3 446 L 868.6 422 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 964 422 L 1011.7 446 L 964 470 L 916.3 446 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1011.7 446 L 1059.4 470 L 1011.7 494 L 964 470 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1059.4 470 L 1107.1 494 L 1059.4 518 L 1011.7 494 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1107.1 494 L 1154.8 518 L 1107.1 542 L 1059.4 518 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 677.9 326 L 725.6 350 L 677.9 374 L 630.2 350 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 725.6 350 L 773.2 374 L 725.6 398 L 677.9 374 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 773.2 374 L 820.9 398 L 773.2 422 L 725.6 398 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 820.9 398 L 868.6 422 L 820.9 446 L 773.2 422 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 868.6 422 L 916.3 446 L 868.6 470 L 820.9 446 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 916.3 446 L 964 470 L 916.3 494 L 868.6 470 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 964 470 L 1011.7 494 L 964 518 L 916.3 494 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 1011.7 494 L 1059.4 518 L 1011.7 542 L 964 518 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1059.4 518 L 1107.1 542 L 1059.4 566 L 1011.7 542 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 630.2 350 L 677.9 374 L 630.2 398 L 582.5 374 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 677.9 374 L 725.6 398 L 677.9 422 L 630.2 398 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 725.6 398 L 773.2 422 L 725.6 446 L 677.9 422 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 773.2 422 L 820.9 446 L 773.2 470 L 725.6 446 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 820.9 446 L 868.6 470 L 820.9 494 L 773.2 470 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 868.6 470 L 916.3 494 L 868.6 518 L 820.9 494 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 916.3 494 L 964 518 L 916.3 542 L 868.6 518 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 964 518 L 1011.7 542 L 964 566 L 916.3 542 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 1011.7 542 L 1059.4 566 L 1011.7 590 L 964 566 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 582.5 374 L 630.2 398 L 582.5 422 L 534.8 398 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 630.2 398 L 677.9 422 L 630.2 446 L 582.5 422 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 677.9 422 L 725.6 446 L 677.9 470 L 630.2 446 Z" fill="#2E4F6B" stroke="#16181C"/>
+<path d="M 725.6 446 L 773.2 470 L 725.6 494 L 677.9 470 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 773.2 470 L 820.9 494 L 773.2 518 L 725.6 494 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 820.9 494 L 868.6 518 L 820.9 542 L 773.2 518 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 868.6 518 L 916.3 542 L 868.6 566 L 820.9 542 Z" fill="#6FA66B" stroke="#16181C"/>
+<path d="M 916.3 542 L 964 566 L 916.3 590 L 868.6 566 Z" fill="#3E7B5C" stroke="#16181C"/>
+<path d="M 964 566 L 1011.7 590 L 964 614 L 916.3 590 Z" fill="#6FA66B" stroke="#16181C"/>
+<circle cx="1154.8" cy="372" r="22" fill="#3E7B5C"/>
+<rect x="1151.8" y="392" width="6" height="14" fill="#5B3A29"/>
+<circle cx="964" cy="276" r="22" fill="#3E7B5C"/>
+<rect x="961" y="296" width="6" height="14" fill="#5B3A29"/>
+<circle cx="1011.7" cy="492" r="22" fill="#3E7B5C"/>
+<rect x="1008.7" y="512" width="6" height="14" fill="#5B3A29"/>
+<circle cx="820.9" cy="444" r="22" fill="#3E7B5C"/>
+<rect x="818" y="464" width="6" height="14" fill="#5B3A29"/>
+<rect x="1003.7" y="340" width="15.9" height="30" fill="#D65F5F"/>
+<rect x="985.9" y="328" width="51.7" height="56" fill="none" stroke="#3D8BD9" stroke-dasharray="6 4"/>
+<polygon points="1093.2,316 1172.6,356 1113,396 1053.4,356" fill="none" stroke="#F2766B" stroke-width="2" stroke-dasharray="4 3"/>
+<path d="M 765.3 352 L 813 376 L 765.3 400 L 717.6 376 Z" fill="none" stroke="#E6E8EB" stroke-width="2"/>
+<rect x="666" y="106" width="556.4" height="315" fill="none" stroke="#E0A23B" stroke-width="2"/>
+<text x="669.9" y="100" fill="#E0A23B" font-size="11">Camera: Main  320 x 180  frame 0.0 to 10.0 s</text>
+<text x="364.9" y="100" fill="#E6E8EB" font-size="11">Layer: Ground   brush: Grass auto-rule   tile 2 of 9 variants</text>
+<rect x="353" y="816" width="1222" height="240" fill="#22252A" stroke="#3A404A"/>
+<rect x="354" y="817" width="1220" height="23" fill="#2A2E35"/>
+<rect x="354" y="817" width="75.5" height="22" fill="#22252A"/>
+<rect x="354" y="837" width="75.5" height="2" fill="#3D8BD9"/>
+<text x="364.9" y="833" fill="#E6E8EB">Timeline</text>
+<text x="440.4" y="833" fill="#A3A9B3">Tile editor</text>
+<text x="535.8" y="833" fill="#A3A9B3">Scatter rules</text>
+<text x="644.1" y="833" fill="#A3A9B3">Log</text>
+<rect x="363.9" y="849" width="29.8" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="378.8" y="863" fill="#E6E8EB" text-anchor="middle">|&lt;</text>
+<rect x="397.7" y="849" width="29.8" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="412.6" y="863" fill="#E6E8EB" text-anchor="middle">&lt;</text>
+<rect x="431.5" y="849" width="29.8" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="446.4" y="863" fill="#E6E8EB" text-anchor="middle">Play</text>
+<rect x="465.3" y="849" width="29.8" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="480.2" y="863" fill="#E6E8EB" text-anchor="middle">&gt;</text>
+<rect x="499" y="849" width="29.8" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="513.9" y="863" fill="#E6E8EB" text-anchor="middle">&gt;|</text>
+<text x="542.8" y="863" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">00:03.200 / 00:10.000   loop   preview at 12 fps</text>
+<rect x="358" y="879" width="1212.1" height="30" fill="none" stroke="#3A404A"/>
+<text x="365.9" y="898" fill="#A3A9B3">Camera: Main</text>
 <path d="M536.0 887 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M888.8 887 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M1342.4 887 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
-<rect x="350" y="911" width="1220" height="30" fill="none" stroke="#3A404A"/>
-<text x="358" y="930" fill="#A3A9B3">Hero  clip Walk</text>
+<rect x="358" y="911" width="1212.1" height="30" fill="none" stroke="#3A404A"/>
+<text x="365.9" y="930" fill="#A3A9B3">Hero  clip Walk</text>
 <path d="M536.0 919 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M737.6 919 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M1140.8 919 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M1493.6 919 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
-<rect x="350" y="943" width="1220" height="30" fill="none" stroke="#3A404A"/>
-<text x="358" y="962" fill="#A3A9B3">Fireflies  emitter</text>
+<rect x="358" y="943" width="1212.1" height="30" fill="none" stroke="#3A404A"/>
+<text x="365.9" y="962" fill="#A3A9B3">Fireflies  emitter</text>
 <path d="M636.8 951 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M1443.2 951 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
-<rect x="350" y="975" width="1220" height="30" fill="none" stroke="#3A404A"/>
-<text x="358" y="994" fill="#A3A9B3">Torch intensity</text>
+<rect x="358" y="975" width="1212.1" height="30" fill="none" stroke="#3A404A"/>
+<text x="365.9" y="994" fill="#A3A9B3">Torch intensity</text>
 <path d="M536.0 983 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M1040.0 983 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
 <path d="M1544.0 983 l6 6 l-6 6 l-6 -6 z" fill="#E6E8EB"/>
-<line x1="858.56" y1="875" x2="858.56" y2="1007" stroke="#3D8BD9" stroke-width="2"/>
+<line x1="863.2" y1="875" x2="863.2" y2="1007" stroke="#3D8BD9" stroke-width="2"/>
 <rect x="1580" y="56" width="340" height="420" fill="#22252A" stroke="#3A404A"/>
 <rect x="1581" y="57" width="338" height="23" fill="#2A2E35"/>
 <rect x="1581" y="57" width="83" height="22" fill="#22252A"/>
@@ -292,9 +292,9 @@
 <text x="1859" y="321" fill="#E6E8EB" text-anchor="end">#8A5A3B</text>
 <text x="1905" y="321" fill="#3D8BD9" text-anchor="end" font-size="11">reset</text>
 <rect x="1593" y="351" width="150" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="1668.0" y="365" fill="#E6E8EB" text-anchor="middle">Open asset (isolate)</text>
+<text x="1668" y="365" fill="#E6E8EB" text-anchor="middle">Open asset (isolate)</text>
 <rect x="1753" y="351" width="120" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="1813.0" y="365" fill="#E6E8EB" text-anchor="middle">Revert all</text>
+<text x="1813" y="365" fill="#E6E8EB" text-anchor="middle">Revert all</text>
 <rect x="1580" y="481" width="340" height="575" fill="#22252A" stroke="#3A404A"/>
 <rect x="1581" y="482" width="338" height="23" fill="#2A2E35"/>
 <rect x="1581" y="482" width="169" height="22" fill="#22252A"/>
@@ -327,15 +327,15 @@
 <text x="1711" y="646" fill="#A3A9B3" font-size="11">Variants (weighted)</text>
 <text x="1711" y="668" fill="#E6E8EB">Plain</text>
 <rect x="1777" y="664" width="90" height="4" fill="#3A404A"/>
-<rect x="1777" y="664" width="90.0" height="4" fill="#3D8BD9"/>
+<rect x="1777" y="664" width="90" height="4" fill="#3D8BD9"/>
 <text x="1905" y="668" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">60</text>
 <text x="1711" y="692" fill="#E6E8EB">Flowers</text>
 <rect x="1777" y="688" width="90" height="4" fill="#3A404A"/>
-<rect x="1777" y="688" width="45.0" height="4" fill="#3D8BD9"/>
+<rect x="1777" y="688" width="45" height="4" fill="#3D8BD9"/>
 <text x="1905" y="692" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">30</text>
 <text x="1711" y="716" fill="#E6E8EB">Rocks</text>
 <rect x="1777" y="712" width="90" height="4" fill="#3A404A"/>
-<rect x="1777" y="712" width="15.0" height="4" fill="#3D8BD9"/>
+<rect x="1777" y="712" width="15" height="4" fill="#3D8BD9"/>
 <text x="1905" y="716" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">10</text>
 <text x="1593" y="756" fill="#A3A9B3" font-size="11">Seed 4821   adjacency resolved on paint   auto-reresolve on edit</text>
 <rect x="1593" y="774" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
@@ -344,19 +344,19 @@
 <rect x="1593" y="796" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
 <text x="1611" y="807" fill="#A3A9B3">Preview rule coverage</text>
 <rect x="1593" y="824" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="1658.0" y="838" fill="#E6E8EB" text-anchor="middle">Re-resolve layer</text>
+<text x="1658" y="838" fill="#E6E8EB" text-anchor="middle">Re-resolve layer</text>
 <rect x="1733" y="824" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
-<text x="1798.0" y="838" fill="#E6E8EB" text-anchor="middle">Bake layer tiles</text>
+<text x="1798" y="838" fill="#E6E8EB" text-anchor="middle">Bake layer tiles</text>
 <text x="1593" y="866" fill="#E0A23B" font-size="11">Unresolved cells: 2 (shown as warning in the viewport)</text>
 <g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
 <circle cx="1060" cy="44" r="10" fill="#E0A23B"/><text x="1060" y="48">1</text>
-<circle cx="322" cy="96" r="10" fill="#E0A23B"/><text x="322" y="100">2</text>
-<circle cx="270" cy="192" r="10" fill="#E0A23B"/><text x="270" y="196">3</text>
-<circle cx="770" cy="406" r="10" fill="#E0A23B"/><text x="770" y="410">4</text>
-<circle cx="1210" cy="126" r="10" fill="#E0A23B"/><text x="1210" y="130">5</text>
-<circle cx="1555" cy="886" r="10" fill="#E0A23B"/><text x="1555" y="890">6</text>
+<circle cx="330" cy="96" r="10" fill="#E0A23B"/><text x="330" y="100">2</text>
+<circle cx="278" cy="192" r="10" fill="#E0A23B"/><text x="278" y="196">3</text>
+<circle cx="775.2" cy="406" r="10" fill="#E0A23B"/><text x="775.2" y="410">4</text>
+<circle cx="1212.4" cy="126" r="10" fill="#E0A23B"/><text x="1212.4" y="130">5</text>
+<circle cx="1555.1" cy="886" r="10" fill="#E0A23B"/><text x="1555.1" y="890">6</text>
 <circle cx="1895" cy="541" r="10" fill="#E0A23B"/><text x="1895" y="545">7</text>
-<circle cx="1170" cy="356" r="10" fill="#E0A23B"/><text x="1170" y="360">8</text>
+<circle cx="1172.6" cy="356" r="10" fill="#E0A23B"/><text x="1172.6" y="360">8</text>
 <circle cx="1895" cy="493" r="10" fill="#E0A23B"/><text x="1895" y="497">9</text>
 <circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
 </g>

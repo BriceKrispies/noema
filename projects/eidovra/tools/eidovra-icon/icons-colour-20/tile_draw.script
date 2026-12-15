@@ -1,0 +1,68 @@
+size 20 20            # tile_draw, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+line 9 3 11 3
+line 9 4 11 4
+line 9 5 11 5
+line 9 6 10 6
+line 9 7 10 7
+line 9 8 10 8
+swatch 5
+line 9 9 10 9
+line 5 10 15 10
+line 5 11 15 11
+swatch 4
+line 3 14 6 14
+line 11 14 14 14
+line 3 15 6 15
+line 11 15 14 15
+line 3 16 6 16
+line 11 16 14 16
+swatch 6
+line 8 2 11 2
+pencil 8 3
+pencil 8 4
+pencil 8 5
+line 4 9 8 9
+line 11 9 15 9
+pencil 4 10
+pencil 4 11
+line 7 14 10 14
+line 7 15 10 15
+line 7 16 10 16
+swatch 1
+line 8 1 11 1
+pencil 7 2
+pencil 12 2
+pencil 7 3
+pencil 12 3
+pencil 7 4
+pencil 12 4
+pencil 7 5
+pencil 12 5
+pencil 8 6
+pencil 11 6
+pencil 8 7
+pencil 11 7
+line 4 8 8 8
+line 11 8 15 8
+pencil 3 9
+pencil 16 9
+pencil 3 10
+pencil 16 10
+pencil 3 11
+pencil 16 11
+line 4 12 15 12
+line 3 13 14 13
+pencil 2 14
+pencil 15 14
+pencil 2 15
+pencil 15 15
+pencil 2 16
+pencil 15 16
+line 3 17 14 17

@@ -14,21 +14,21 @@ Primary panel: `ui:panel.art_direction`.
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(art_direction)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(art_direction)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Art direction and projection | 40, 56, 340, 560 | 40, 56, 340, 560 | 64, 56, 200, 560 |
-| Palette and ramps | 40, 621, 340, 435 | 40, 621, 340, 123 | rail: 40, 56, 24, 560 |
-| DOC group | 385, 56, 1210, 715 | 385, 56, 656, 403 | 269, 56, 526, 435 |
-| Viewport | 385, 80, 1210, 691 | 385, 80, 656, 379 | 269, 80, 526, 411 |
-| Reference scenes and art metrics | 385, 776, 1210, 280 | 385, 464, 656, 280 | 269, 496, 526, 120 |
+| Art direction and projection | 48, 56, 340, 560 | 48, 56, 340, 560 | 72, 56, 200, 560 |
+| Palette and ramps | 48, 621, 340, 435 | 48, 621, 340, 123 | rail: 48, 56, 24, 560 |
+| DOC group | 393, 56, 1202, 715 | 393, 56, 648, 403 | 277, 56, 518, 435 |
+| Viewport | 393, 80, 1202, 691 | 393, 80, 648, 379 | 277, 80, 518, 411 |
+| Reference scenes and art metrics | 393, 776, 1202, 280 | 393, 464, 648, 280 | 277, 496, 518, 120 |
 | Properties and document overrides | 1600, 56, 320, 460 | 1046, 56, 320, 460 | 800, 56, 200, 560 |
 | Revision history and log | 1600, 521, 320, 535 | 1046, 521, 320, 223 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 340 − 320 = 1210`; DOC height `995 − 280 = 715`; left groups 560 and `995 − 560 = 435`; right groups 460 and `995 − 460 = 535`.
-- 1366×768: no collapse step. Centre width `1316 − 660 = 656`; DOC height `683 − 280 = 403`; left groups 560 and `683 − 560 = 123`; right groups 460 and `683 − 460 = 223`. No clamp applies.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters: x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the floor.
+- 1920×1080: centre width `1862 − 340 − 320 = 1202`; DOC height `995 − 280 = 715`; left groups 560 and `995 − 560 = 435`; right groups 460 and `995 − 460 = 535`.
+- 1366×768: no collapse step. Centre width `1308 − 660 = 648`; DOC height `683 − 280 = 403`; left groups 560 and `683 − 560 = 123`; right groups 460 and `683 − 460 = 223`. No clamp applies.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters: x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the floor.
 
 ## 3. Toolbar contents
 

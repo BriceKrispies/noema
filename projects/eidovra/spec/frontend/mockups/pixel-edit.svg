@@ -41,280 +41,280 @@
 <text x="572" y="44" fill="#A3A9B3">Auto-advance: off</text>
 <rect x="707" y="30" width="131" height="20" fill="#2F343C" stroke="#3A404A"/>
 <text x="713" y="44" fill="#A3A9B3">Pressure: curve 2</text>
-<!-- Left tool strip 40: 24 buttons in the order of ws.pixel_edit.strip_order (Text before Pan), one pitch of 32 -->
-<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
-<rect x="8" y="64" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="80" fill="#E6E8EB" font-size="10" text-anchor="middle">Mo</text>
-<rect x="8" y="96" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="112" fill="#E6E8EB" font-size="10" text-anchor="middle">Rm</text>
-<rect x="8" y="128" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="144" fill="#E6E8EB" font-size="10" text-anchor="middle">Em</text>
-<rect x="8" y="160" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="176" fill="#E6E8EB" font-size="10" text-anchor="middle">La</text>
-<rect x="8" y="192" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="208" fill="#E6E8EB" font-size="10" text-anchor="middle">Pl</text>
-<rect x="8" y="224" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="240" fill="#E6E8EB" font-size="10" text-anchor="middle">Mw</text>
-<rect x="8" y="256" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="272" fill="#E6E8EB" font-size="10" text-anchor="middle">Sc</text>
-<rect x="8" y="288" width="24" height="24" fill="#1F4470"/>
-<text x="20" y="304" fill="#E6E8EB" font-size="10" text-anchor="middle">Pc</text>
-<rect x="8" y="320" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="336" fill="#E6E8EB" font-size="10" text-anchor="middle">Er</text>
-<rect x="8" y="352" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="368" fill="#E6E8EB" font-size="10" text-anchor="middle">Br</text>
-<rect x="8" y="384" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="400" fill="#E6E8EB" font-size="10" text-anchor="middle">Sp</text>
-<rect x="8" y="416" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="432" fill="#E6E8EB" font-size="10" text-anchor="middle">Pb</text>
-<rect x="8" y="448" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="464" fill="#E6E8EB" font-size="10" text-anchor="middle">Gr</text>
-<rect x="8" y="480" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="496" fill="#E6E8EB" font-size="10" text-anchor="middle">Ln</text>
-<rect x="8" y="512" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="528" fill="#E6E8EB" font-size="10" text-anchor="middle">Rc</text>
-<rect x="8" y="544" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="560" fill="#E6E8EB" font-size="10" text-anchor="middle">El</text>
-<rect x="8" y="576" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="592" fill="#E6E8EB" font-size="10" text-anchor="middle">Bl</text>
-<rect x="8" y="608" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="624" fill="#E6E8EB" font-size="10" text-anchor="middle">Ju</text>
-<rect x="8" y="640" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="656" fill="#E6E8EB" font-size="10" text-anchor="middle">Ey</text>
-<rect x="8" y="672" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="688" fill="#E6E8EB" font-size="10" text-anchor="middle">Sl</text>
-<rect x="8" y="704" width="24" height="24" fill="#22252A" stroke="#3A404A"/>
-<text x="20" y="720" fill="#E6E8EB" font-size="10" text-anchor="middle" opacity="0.5">Td</text>
-<rect x="8" y="736" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="752" fill="#E6E8EB" font-size="10" text-anchor="middle">Tx</text>
-<rect x="8" y="768" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="784" fill="#E6E8EB" font-size="10" text-anchor="middle">Pn</text>
-<rect x="8" y="800" width="24" height="24" fill="#2F343C"/>
-<text x="20" y="816" fill="#E6E8EB" font-size="10" text-anchor="middle">Zo</text>
+<!-- Left tool strip 48: 24 buttons in the order of ws.pixel_edit.strip_order (Text before Pan), one pitch of 40 -->
+<rect x="0" y="56" width="48" height="1000" fill="#16181C"/>
+<rect x="8" y="64" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="84" fill="#E6E8EB" font-size="10" text-anchor="middle">Mo</text>
+<rect x="8" y="104" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="124" fill="#E6E8EB" font-size="10" text-anchor="middle">Rm</text>
+<rect x="8" y="144" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="164" fill="#E6E8EB" font-size="10" text-anchor="middle">Em</text>
+<rect x="8" y="184" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="204" fill="#E6E8EB" font-size="10" text-anchor="middle">La</text>
+<rect x="8" y="224" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="244" fill="#E6E8EB" font-size="10" text-anchor="middle">Pl</text>
+<rect x="8" y="264" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="284" fill="#E6E8EB" font-size="10" text-anchor="middle">Mw</text>
+<rect x="8" y="304" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="324" fill="#E6E8EB" font-size="10" text-anchor="middle">Sc</text>
+<rect x="8" y="344" width="32" height="32" fill="#1F4470"/>
+<text x="24" y="364" fill="#E6E8EB" font-size="10" text-anchor="middle">Pc</text>
+<rect x="8" y="384" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="404" fill="#E6E8EB" font-size="10" text-anchor="middle">Er</text>
+<rect x="8" y="424" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="444" fill="#E6E8EB" font-size="10" text-anchor="middle">Br</text>
+<rect x="8" y="464" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="484" fill="#E6E8EB" font-size="10" text-anchor="middle">Sp</text>
+<rect x="8" y="504" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="524" fill="#E6E8EB" font-size="10" text-anchor="middle">Pb</text>
+<rect x="8" y="544" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="564" fill="#E6E8EB" font-size="10" text-anchor="middle">Gr</text>
+<rect x="8" y="584" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="604" fill="#E6E8EB" font-size="10" text-anchor="middle">Ln</text>
+<rect x="8" y="624" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="644" fill="#E6E8EB" font-size="10" text-anchor="middle">Rc</text>
+<rect x="8" y="664" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="684" fill="#E6E8EB" font-size="10" text-anchor="middle">El</text>
+<rect x="8" y="704" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="724" fill="#E6E8EB" font-size="10" text-anchor="middle">Bl</text>
+<rect x="8" y="744" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="764" fill="#E6E8EB" font-size="10" text-anchor="middle">Ju</text>
+<rect x="8" y="784" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="804" fill="#E6E8EB" font-size="10" text-anchor="middle">Ey</text>
+<rect x="8" y="824" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="844" fill="#E6E8EB" font-size="10" text-anchor="middle">Sl</text>
+<rect x="8" y="864" width="32" height="32" fill="#22252A" stroke="#3A404A"/>
+<text x="24" y="884" fill="#E6E8EB" font-size="10" text-anchor="middle" opacity="0.5">Td</text>
+<rect x="8" y="904" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="924" fill="#E6E8EB" font-size="10" text-anchor="middle">Tx</text>
+<rect x="8" y="944" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="964" fill="#E6E8EB" font-size="10" text-anchor="middle">Pn</text>
+<rect x="8" y="984" width="32" height="32" fill="#2F343C"/>
+<text x="24" y="1004" fill="#E6E8EB" font-size="10" text-anchor="middle">Zo</text>
 <!-- Status bar 24 -->
 <rect x="0" y="1056" width="1920" height="24" fill="#22252A"/>
 <text x="12" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">x 512  y 296   sel 0 x 0   frame 1/4   Indexed 32   zoom 400%</text>
 <text x="1908" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">Effects: live   Timelapse: recording 00:12:40   Pen: pressure available</text>
-<rect x="40" y="56" width="320" height="600" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="57" width="318" height="24" fill="#2A2E35"/>
-<rect x="41" y="57" width="125" height="24" fill="#22252A"/>
-<rect x="41" y="79" width="125" height="2" fill="#3D8BD9"/>
-<text x="53" y="73" fill="#E6E8EB">Layer hierarchy</text>
-<text x="178" y="73" fill="#A3A9B3">Tilesets</text>
-<rect x="49" y="90" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="93" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="90" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="100" fill="#E6E8EB">Background</text>
-<rect x="49" y="112" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="115" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="112" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="122" fill="#E6E8EB">Ground</text>
-<rect x="329" y="111" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="122" fill="#A3A9B3" font-size="10" text-anchor="middle">M</text>
-<rect x="49" y="134" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="137" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="134" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="144" fill="#E6E8EB">v Trees</text>
-<rect x="329" y="133" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="144" fill="#A3A9B3" font-size="10" text-anchor="middle">M</text>
-<rect x="49" y="156" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="159" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="156" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="95" y="166" fill="#E6E8EB">Trunk</text>
-<rect x="329" y="155" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="166" fill="#A3A9B3" font-size="10" text-anchor="middle">C</text>
-<rect x="41" y="173" width="318" height="22" fill="#1F4470" opacity="0.6"/>
-<rect x="49" y="178" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="181" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="178" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="95" y="188" fill="#E6E8EB">Canopy</text>
-<rect x="329" y="177" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="188" fill="#A3A9B3" font-size="10" text-anchor="middle">fx</text>
-<rect x="49" y="200" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="203" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="200" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="210" fill="#E6E8EB">Trees (clone)</text>
-<rect x="329" y="199" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="210" fill="#A3A9B3" font-size="10" text-anchor="middle">L</text>
-<rect x="49" y="222" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="225" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="222" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="232" fill="#E6E8EB">Sign</text>
-<rect x="329" y="221" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="232" fill="#A3A9B3" font-size="10" text-anchor="middle">S</text>
-<rect x="49" y="244" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="247" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="244" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="254" fill="#E6E8EB">Label</text>
-<rect x="329" y="243" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="254" fill="#A3A9B3" font-size="10" text-anchor="middle">T</text>
-<rect x="49" y="266" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="269" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="266" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="276" fill="#E6E8EB">Border</text>
-<rect x="329" y="265" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="276" fill="#A3A9B3" font-size="10" text-anchor="middle">V</text>
-<rect x="49" y="288" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="291" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="288" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="298" fill="#E6E8EB">Tone</text>
-<rect x="329" y="287" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="298" fill="#A3A9B3" font-size="10" text-anchor="middle">A</text>
-<rect x="49" y="310" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<rect x="52" y="313" width="4" height="4" fill="#E6E8EB"/>
-<rect x="63" y="310" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
-<text x="81" y="320" fill="#E6E8EB">Outline</text>
-<rect x="329" y="309" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
-<text x="340" y="320" fill="#A3A9B3" font-size="10" text-anchor="middle">fx</text>
-<text x="49" y="343" fill="#A3A9B3" font-size="10">Badges: M mask  C clip  fx effects  L clone  S smart object  T text  V vector  A adjustment</text>
-<rect x="47" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
-<rect x="75" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
-<rect x="103" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
-<rect x="131" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
-<text x="161" y="641" fill="#A3A9B3" font-size="10">New  Mask  Group  Effect</text>
-<rect x="40" y="661" width="320" height="395" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="662" width="318" height="24" fill="#2A2E35"/>
-<rect x="41" y="662" width="78" height="24" fill="#22252A"/>
-<rect x="41" y="684" width="78" height="2" fill="#3D8BD9"/>
-<text x="53" y="678" fill="#E6E8EB">Palettes</text>
-<text x="131" y="678" fill="#A3A9B3">Brushes</text>
-<text x="49" y="702" fill="#E6E8EB">forest32</text>
-<text x="351" y="702" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">32 of 256</text>
-<rect x="49" y="714" width="20" height="20" fill="#2E4F6B"/>
-<rect x="73" y="714" width="20" height="20" fill="#3E7B5C"/>
-<rect x="97" y="714" width="20" height="20" fill="#6FA66B"/>
-<rect x="121" y="714" width="20" height="20" fill="#A9C27A"/>
-<rect x="145" y="714" width="20" height="20" fill="#8A5A3B"/>
-<rect x="169" y="714" width="20" height="20" fill="#C9A37A"/>
-<rect x="193" y="714" width="20" height="20" fill="#E0C27A"/>
-<rect x="217" y="714" width="20" height="20" fill="#1B1D21"/>
-<rect x="49" y="738" width="20" height="20" fill="#5B3A29"/>
-<rect x="73" y="738" width="20" height="20" fill="#7A4E7A"/>
-<rect x="97" y="738" width="20" height="20" fill="#D65F5F"/>
-<rect x="121" y="738" width="20" height="20" fill="#F2F2F2"/>
-<rect x="145" y="738" width="20" height="20" fill="#3D8BD9"/>
-<rect x="169" y="738" width="20" height="20" fill="#2A2E35"/>
-<rect x="193" y="738" width="20" height="20" fill="#B59AD6"/>
-<rect x="217" y="738" width="20" height="20" fill="#6E7E8C"/>
-<text x="49" y="780" fill="#A3A9B3">Ramp: forest greens, 5 steps</text>
-<rect x="49" y="786" width="32" height="14" fill="#2E4F6B"/>
-<rect x="85" y="786" width="32" height="14" fill="#3E7B5C"/>
-<rect x="121" y="786" width="32" height="14" fill="#6FA66B"/>
-<rect x="157" y="786" width="32" height="14" fill="#A9C27A"/>
-<rect x="193" y="786" width="32" height="14" fill="#E0C27A"/>
-<rect x="49" y="812" width="302" height="1" fill="#3A404A"/>
-<text x="49" y="832" fill="#E6E8EB">Compliance: 32 of 32 colours in palette</text>
-<text x="49" y="850" fill="#A3A9B3">Hardware profile: none</text>
-<rect x="49" y="862" width="112" height="20" fill="#2F343C" stroke="#3A404A"/>
-<text x="105" y="876" fill="#E6E8EB" text-anchor="middle">Analyse palette</text>
-<rect x="169" y="862" width="112" height="20" fill="#2F343C" stroke="#3A404A"/>
-<text x="285" y="876" fill="#E6E8EB" text-anchor="middle">Harmonise...</text>
-<rect x="365" y="56" width="1250" height="755" fill="#16181C" stroke="#3A404A"/>
-<rect x="366" y="57" width="1248" height="24" fill="#2A2E35"/>
-<rect x="366" y="57" width="90" height="24" fill="#22252A"/>
-<rect x="366" y="79" width="90" height="2" fill="#3D8BD9"/>
-<text x="378" y="73" fill="#E6E8EB">Viewport</text>
-<text x="472" y="73" fill="#A3A9B3">hero.eid</text>
-<text x="1350" y="73" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">400%</text>
-<rect x="1400" y="62" width="60" height="14" fill="#2F343C" stroke="#3A404A"/>
-<text x="1430" y="73" fill="#E6E8EB" font-size="10" text-anchor="middle">FX: live</text>
-<rect x="1468" y="62" width="74" height="14" fill="#2F343C" stroke="#3A404A"/>
-<text x="1505" y="73" fill="#E6E8EB" font-size="10" text-anchor="middle">Refs: 2</text>
-<rect x="580" y="140" width="640" height="480" fill="#2F343C"/>
-<rect x="600" y="200" width="32" height="32" fill="#3E7B5C"/>
-<rect x="632" y="200" width="32" height="32" fill="#6FA66B"/>
-<rect x="664" y="200" width="32" height="32" fill="#6FA66B"/>
-<rect x="696" y="200" width="32" height="32" fill="#3E7B5C"/>
-<rect x="728" y="200" width="32" height="32" fill="#2E4F6B"/>
-<rect x="600" y="232" width="32" height="32" fill="#6FA66B"/>
-<rect x="632" y="232" width="32" height="32" fill="#A9C27A"/>
-<rect x="664" y="232" width="32" height="32" fill="#A9C27A"/>
-<rect x="696" y="232" width="32" height="32" fill="#6FA66B"/>
-<rect x="728" y="232" width="32" height="32" fill="#3E7B5C"/>
-<rect x="600" y="264" width="16" height="16" fill="#6FA66B"/>
-<rect x="616" y="264" width="16" height="16" fill="#6FA66B"/>
-<rect x="632" y="264" width="16" height="16" fill="#A9C27A"/>
-<rect x="648" y="264" width="16" height="16" fill="#6FA66B"/>
-<rect x="664" y="264" width="16" height="16" fill="#A9C27A"/>
-<rect x="680" y="264" width="16" height="16" fill="#A9C27A"/>
-<rect x="696" y="264" width="16" height="16" fill="#A9C27A"/>
-<rect x="712" y="264" width="16" height="16" fill="#A9C27A"/>
-<rect x="728" y="264" width="16" height="16" fill="#A9C27A"/>
-<rect x="744" y="264" width="16" height="16" fill="#A9C27A"/>
-<rect x="600" y="280" width="16" height="16" fill="#6FA66B"/>
-<rect x="616" y="280" width="16" height="16" fill="#6FA66B"/>
-<rect x="632" y="280" width="16" height="16" fill="#6FA66B"/>
-<rect x="648" y="280" width="16" height="16" fill="#6FA66B"/>
-<rect x="664" y="280" width="16" height="16" fill="#6FA66B"/>
-<rect x="680" y="280" width="16" height="16" fill="#A9C27A"/>
-<rect x="696" y="280" width="16" height="16" fill="#6FA66B"/>
-<rect x="712" y="280" width="16" height="16" fill="#A9C27A"/>
-<rect x="728" y="280" width="16" height="16" fill="#A9C27A"/>
-<rect x="744" y="280" width="16" height="16" fill="#A9C27A"/>
-<rect x="600" y="296" width="16" height="16" fill="#6FA66B"/>
-<rect x="616" y="296" width="16" height="16" fill="#6FA66B"/>
-<rect x="632" y="296" width="16" height="16" fill="#A9C27A"/>
-<rect x="648" y="296" width="16" height="16" fill="#6FA66B"/>
-<rect x="664" y="296" width="16" height="16" fill="#A9C27A"/>
-<rect x="680" y="296" width="16" height="16" fill="#6FA66B"/>
-<rect x="696" y="296" width="16" height="16" fill="#A9C27A"/>
-<rect x="712" y="296" width="16" height="16" fill="#A9C27A"/>
-<rect x="728" y="296" width="16" height="16" fill="#A9C27A"/>
-<rect x="744" y="296" width="16" height="16" fill="#A9C27A"/>
-<rect x="600" y="312" width="16" height="16" fill="#6FA66B"/>
-<rect x="616" y="312" width="16" height="16" fill="#6FA66B"/>
-<rect x="632" y="312" width="16" height="16" fill="#6FA66B"/>
-<rect x="648" y="312" width="16" height="16" fill="#A9C27A"/>
-<rect x="664" y="312" width="16" height="16" fill="#6FA66B"/>
-<rect x="680" y="312" width="16" height="16" fill="#A9C27A"/>
-<rect x="696" y="312" width="16" height="16" fill="#6FA66B"/>
-<rect x="712" y="312" width="16" height="16" fill="#A9C27A"/>
-<rect x="728" y="312" width="16" height="16" fill="#6FA66B"/>
-<rect x="744" y="312" width="16" height="16" fill="#A9C27A"/>
-<rect x="632" y="336" width="64" height="96" fill="#8A5A3B"/>
-<rect x="600" y="432" width="160" height="32" fill="#E0C27A"/>
-<rect x="640" y="472" width="64" height="8" fill="#1B1D21" opacity="0.5"/>
-<rect x="600" y="200" width="160" height="160" fill="none" stroke="#3D8BD9" stroke-dasharray="4 3"/>
-<rect x="365" y="816" width="1250" height="240" fill="#22252A" stroke="#3A404A"/>
-<rect x="366" y="817" width="1248" height="24" fill="#2A2E35"/>
-<rect x="366" y="817" width="78" height="24" fill="#22252A"/>
-<rect x="366" y="839" width="78" height="2" fill="#3D8BD9"/>
-<text x="378" y="833" fill="#E6E8EB">Timeline</text>
-<rect x="480" y="850" width="40" height="22" fill="#2F343C" stroke="#3A404A"/>
-<text x="500" y="865" fill="#E6E8EB" text-anchor="middle">|&lt;</text>
-<rect x="520" y="850" width="40" height="22" fill="#1F4470" stroke="#3D8BD9"/>
-<text x="540" y="865" fill="#E6E8EB" text-anchor="middle">&gt;</text>
-<rect x="560" y="850" width="40" height="22" fill="#2F343C" stroke="#3A404A"/>
-<text x="580" y="865" fill="#E6E8EB" text-anchor="middle">||</text>
-<rect x="600" y="850" width="40" height="22" fill="#2F343C" stroke="#3A404A"/>
-<text x="620" y="865" fill="#E6E8EB" text-anchor="middle">&gt;|</text>
-<rect x="660" y="850" width="110" height="22" fill="#2F343C" stroke="#3A404A"/>
-<text x="715" y="865" fill="#E6E8EB" text-anchor="middle">Auto-advance: off</text>
-<text x="390" y="888" fill="#A3A9B3">Frame</text>
-<text x="390" y="914" fill="#A3A9B3">Outline</text>
-<text x="390" y="940" fill="#A3A9B3">Canopy</text>
-<text x="390" y="966" fill="#A3A9B3">Trees</text>
-<rect x="500" y="874" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<text x="522" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">1</text>
-<rect x="500" y="900" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="500" y="926" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="500" y="952" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="548" y="874" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<text x="570" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">2</text>
-<rect x="548" y="900" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="548" y="926" width="44" height="20" fill="#1F4470" stroke="#3D8BD9"/>
-<rect x="548" y="952" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="596" y="874" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<text x="618" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">3</text>
-<rect x="596" y="900" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="596" y="926" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="596" y="952" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="644" y="874" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<text x="666" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">4</text>
-<rect x="644" y="900" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="644" y="926" width="44" height="20" fill="#2F343C" stroke="#3A404A"/>
-<rect x="664" y="960" width="4" height="4" fill="#3A404A"/>
-<text x="700" y="962" fill="#A3A9B3" font-size="10">Cels of generated layers show a correction mark when pixels were painted over the source.</text>
+<rect x="48" y="56" width="320" height="600" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="57" width="318" height="24" fill="#2A2E35"/>
+<rect x="49" y="57" width="125" height="24" fill="#22252A"/>
+<rect x="49" y="79" width="125" height="2" fill="#3D8BD9"/>
+<text x="61" y="73" fill="#E6E8EB">Layer hierarchy</text>
+<text x="186" y="73" fill="#A3A9B3">Tilesets</text>
+<rect x="57" y="90" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="93" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="90" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="100" fill="#E6E8EB">Background</text>
+<rect x="57" y="112" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="115" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="112" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="122" fill="#E6E8EB">Ground</text>
+<rect x="337" y="111" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="122" fill="#A3A9B3" font-size="10" text-anchor="middle">M</text>
+<rect x="57" y="134" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="137" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="134" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="144" fill="#E6E8EB">v Trees</text>
+<rect x="337" y="133" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="144" fill="#A3A9B3" font-size="10" text-anchor="middle">M</text>
+<rect x="57" y="156" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="159" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="156" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="103" y="166" fill="#E6E8EB">Trunk</text>
+<rect x="337" y="155" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="166" fill="#A3A9B3" font-size="10" text-anchor="middle">C</text>
+<rect x="49" y="173" width="318" height="22" fill="#1F4470" opacity="0.6"/>
+<rect x="57" y="178" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="181" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="178" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="103" y="188" fill="#E6E8EB">Canopy</text>
+<rect x="337" y="177" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="188" fill="#A3A9B3" font-size="10" text-anchor="middle">fx</text>
+<rect x="57" y="200" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="203" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="200" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="210" fill="#E6E8EB">Trees (clone)</text>
+<rect x="337" y="199" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="210" fill="#A3A9B3" font-size="10" text-anchor="middle">L</text>
+<rect x="57" y="222" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="225" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="222" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="232" fill="#E6E8EB">Sign</text>
+<rect x="337" y="221" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="232" fill="#A3A9B3" font-size="10" text-anchor="middle">S</text>
+<rect x="57" y="244" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="247" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="244" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="254" fill="#E6E8EB">Label</text>
+<rect x="337" y="243" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="254" fill="#A3A9B3" font-size="10" text-anchor="middle">T</text>
+<rect x="57" y="266" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="269" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="266" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="276" fill="#E6E8EB">Border</text>
+<rect x="337" y="265" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="276" fill="#A3A9B3" font-size="10" text-anchor="middle">V</text>
+<rect x="57" y="288" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="291" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="288" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="298" fill="#E6E8EB">Tone</text>
+<rect x="337" y="287" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="298" fill="#A3A9B3" font-size="10" text-anchor="middle">A</text>
+<rect x="57" y="310" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<rect x="60" y="313" width="4" height="4" fill="#E6E8EB"/>
+<rect x="71" y="310" width="10" height="10" fill="#2F343C" stroke="#3A404A"/>
+<text x="89" y="320" fill="#E6E8EB">Outline</text>
+<rect x="337" y="309" width="22" height="14" fill="#2F343C" stroke="#3A404A" rx="2"/>
+<text x="348" y="320" fill="#A3A9B3" font-size="10" text-anchor="middle">fx</text>
+<text x="57" y="343" fill="#A3A9B3" font-size="10">Badges: M mask  C clip  fx effects  L clone  S smart object  T text  V vector  A adjustment</text>
+<rect x="55" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<rect x="83" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<rect x="111" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<rect x="139" y="625" width="22" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="169" y="641" fill="#A3A9B3" font-size="10">New  Mask  Group  Effect</text>
+<rect x="48" y="661" width="320" height="395" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="662" width="318" height="24" fill="#2A2E35"/>
+<rect x="49" y="662" width="78" height="24" fill="#22252A"/>
+<rect x="49" y="684" width="78" height="2" fill="#3D8BD9"/>
+<text x="61" y="678" fill="#E6E8EB">Palettes</text>
+<text x="139" y="678" fill="#A3A9B3">Brushes</text>
+<text x="57" y="702" fill="#E6E8EB">forest32</text>
+<text x="359" y="702" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">32 of 256</text>
+<rect x="57" y="714" width="20" height="20" fill="#2E4F6B"/>
+<rect x="81" y="714" width="20" height="20" fill="#3E7B5C"/>
+<rect x="105" y="714" width="20" height="20" fill="#6FA66B"/>
+<rect x="129" y="714" width="20" height="20" fill="#A9C27A"/>
+<rect x="153" y="714" width="20" height="20" fill="#8A5A3B"/>
+<rect x="177" y="714" width="20" height="20" fill="#C9A37A"/>
+<rect x="201" y="714" width="20" height="20" fill="#E0C27A"/>
+<rect x="225" y="714" width="20" height="20" fill="#1B1D21"/>
+<rect x="57" y="738" width="20" height="20" fill="#5B3A29"/>
+<rect x="81" y="738" width="20" height="20" fill="#7A4E7A"/>
+<rect x="105" y="738" width="20" height="20" fill="#D65F5F"/>
+<rect x="129" y="738" width="20" height="20" fill="#F2F2F2"/>
+<rect x="153" y="738" width="20" height="20" fill="#3D8BD9"/>
+<rect x="177" y="738" width="20" height="20" fill="#2A2E35"/>
+<rect x="201" y="738" width="20" height="20" fill="#B59AD6"/>
+<rect x="225" y="738" width="20" height="20" fill="#6E7E8C"/>
+<text x="57" y="780" fill="#A3A9B3">Ramp: forest greens, 5 steps</text>
+<rect x="57" y="786" width="32" height="14" fill="#2E4F6B"/>
+<rect x="93" y="786" width="32" height="14" fill="#3E7B5C"/>
+<rect x="129" y="786" width="32" height="14" fill="#6FA66B"/>
+<rect x="165" y="786" width="32" height="14" fill="#A9C27A"/>
+<rect x="201" y="786" width="32" height="14" fill="#E0C27A"/>
+<rect x="57" y="812" width="302" height="1" fill="#3A404A"/>
+<text x="57" y="832" fill="#E6E8EB">Compliance: 32 of 32 colours in palette</text>
+<text x="57" y="850" fill="#A3A9B3">Hardware profile: none</text>
+<rect x="57" y="862" width="112" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="113" y="876" fill="#E6E8EB" text-anchor="middle">Analyse palette</text>
+<rect x="177" y="862" width="112" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="293" y="876" fill="#E6E8EB" text-anchor="middle">Harmonise...</text>
+<rect x="373" y="56" width="1242" height="755" fill="#16181C" stroke="#3A404A"/>
+<rect x="374" y="57" width="1240" height="24" fill="#2A2E35"/>
+<rect x="374" y="57" width="89.4" height="24" fill="#22252A"/>
+<rect x="374" y="79" width="89.4" height="2" fill="#3D8BD9"/>
+<text x="385.9" y="73" fill="#E6E8EB">Viewport</text>
+<text x="479.3" y="73" fill="#A3A9B3">hero.eid</text>
+<text x="1351.7" y="73" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">400%</text>
+<rect x="1401.4" y="62" width="59.6" height="14" fill="#2F343C" stroke="#3A404A"/>
+<text x="1431.2" y="73" fill="#E6E8EB" font-size="10" text-anchor="middle">FX: live</text>
+<rect x="1468.9" y="62" width="73.5" height="14" fill="#2F343C" stroke="#3A404A"/>
+<text x="1505.7" y="73" fill="#E6E8EB" font-size="10" text-anchor="middle">Refs: 2</text>
+<rect x="586.6" y="140" width="635.9" height="480" fill="#2F343C"/>
+<rect x="606.5" y="200" width="31.8" height="32" fill="#3E7B5C"/>
+<rect x="638.3" y="200" width="31.8" height="32" fill="#6FA66B"/>
+<rect x="670.1" y="200" width="31.8" height="32" fill="#6FA66B"/>
+<rect x="701.9" y="200" width="31.8" height="32" fill="#3E7B5C"/>
+<rect x="733.7" y="200" width="31.8" height="32" fill="#2E4F6B"/>
+<rect x="606.5" y="232" width="31.8" height="32" fill="#6FA66B"/>
+<rect x="638.3" y="232" width="31.8" height="32" fill="#A9C27A"/>
+<rect x="670.1" y="232" width="31.8" height="32" fill="#A9C27A"/>
+<rect x="701.9" y="232" width="31.8" height="32" fill="#6FA66B"/>
+<rect x="733.7" y="232" width="31.8" height="32" fill="#3E7B5C"/>
+<rect x="606.5" y="264" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="622.4" y="264" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="638.3" y="264" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="654.2" y="264" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="670.1" y="264" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="686" y="264" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="701.9" y="264" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="717.8" y="264" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="733.7" y="264" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="749.6" y="264" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="606.5" y="280" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="622.4" y="280" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="638.3" y="280" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="654.2" y="280" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="670.1" y="280" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="686" y="280" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="701.9" y="280" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="717.8" y="280" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="733.7" y="280" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="749.6" y="280" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="606.5" y="296" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="622.4" y="296" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="638.3" y="296" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="654.2" y="296" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="670.1" y="296" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="686" y="296" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="701.9" y="296" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="717.8" y="296" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="733.7" y="296" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="749.6" y="296" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="606.5" y="312" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="622.4" y="312" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="638.3" y="312" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="654.2" y="312" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="670.1" y="312" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="686" y="312" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="701.9" y="312" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="717.8" y="312" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="733.7" y="312" width="15.9" height="16" fill="#6FA66B"/>
+<rect x="749.6" y="312" width="15.9" height="16" fill="#A9C27A"/>
+<rect x="638.3" y="336" width="63.6" height="96" fill="#8A5A3B"/>
+<rect x="606.5" y="432" width="159" height="32" fill="#E0C27A"/>
+<rect x="646.2" y="472" width="63.6" height="8" fill="#1B1D21" opacity="0.5"/>
+<rect x="606.5" y="200" width="159" height="160" fill="none" stroke="#3D8BD9" stroke-dasharray="4 3"/>
+<rect x="373" y="816" width="1242" height="240" fill="#22252A" stroke="#3A404A"/>
+<rect x="374" y="817" width="1240" height="24" fill="#2A2E35"/>
+<rect x="374" y="817" width="77.5" height="24" fill="#22252A"/>
+<rect x="374" y="839" width="77.5" height="2" fill="#3D8BD9"/>
+<text x="385.9" y="833" fill="#E6E8EB">Timeline</text>
+<rect x="487.3" y="850" width="39.7" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="507.1" y="865" fill="#E6E8EB" text-anchor="middle">|&lt;</text>
+<rect x="527" y="850" width="39.7" height="22" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="546.9" y="865" fill="#E6E8EB" text-anchor="middle">&gt;</text>
+<rect x="566.8" y="850" width="39.7" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="586.6" y="865" fill="#E6E8EB" text-anchor="middle">||</text>
+<rect x="606.5" y="850" width="39.7" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="626.4" y="865" fill="#E6E8EB" text-anchor="middle">&gt;|</text>
+<rect x="666.1" y="850" width="109.3" height="22" fill="#2F343C" stroke="#3A404A"/>
+<text x="720.8" y="865" fill="#E6E8EB" text-anchor="middle">Auto-advance: off</text>
+<text x="397.8" y="888" fill="#A3A9B3">Frame</text>
+<text x="397.8" y="914" fill="#A3A9B3">Outline</text>
+<text x="397.8" y="940" fill="#A3A9B3">Canopy</text>
+<text x="397.8" y="966" fill="#A3A9B3">Trees</text>
+<rect x="507.1" y="874" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="529" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">1</text>
+<rect x="507.1" y="900" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="507.1" y="926" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="507.1" y="952" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="554.8" y="874" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="576.7" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">2</text>
+<rect x="554.8" y="900" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="554.8" y="926" width="43.7" height="20" fill="#1F4470" stroke="#3D8BD9"/>
+<rect x="554.8" y="952" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="602.5" y="874" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="624.4" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">3</text>
+<rect x="602.5" y="900" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="602.5" y="926" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="602.5" y="952" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="650.2" y="874" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="672.1" y="888" fill="#A3A9B3" font-size="10" text-anchor="middle">4</text>
+<rect x="650.2" y="900" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="650.2" y="926" width="43.7" height="20" fill="#2F343C" stroke="#3A404A"/>
+<rect x="670.1" y="960" width="4" height="4" fill="#3A404A"/>
+<text x="705.9" y="962" fill="#A3A9B3" font-size="10">Cels of generated layers show a correction mark when pixels were painted over the source.</text>
 <rect x="1620" y="56" width="300" height="1000" fill="#22252A" stroke="#3A404A"/>
 <rect x="1621" y="57" width="298" height="24" fill="#2A2E35"/>
 <rect x="1621" y="57" width="92" height="24" fill="#22252A"/>
@@ -379,13 +379,13 @@
 <!-- Callouts -->
 <g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
 <circle cx="700" cy="44" r="10" fill="#E0A23B"/><text x="700" y="48">1</text>
-<circle cx="40" cy="330" r="10" fill="#E0A23B"/><text x="40" y="334">2</text>
-<circle cx="358" cy="100" r="10" fill="#E0A23B"/><text x="358" y="104">3</text>
-<circle cx="280" cy="674" r="10" fill="#E0A23B"/><text x="280" y="678">4</text>
-<circle cx="1560" cy="68" r="10" fill="#E0A23B"/><text x="1560" y="72">5</text>
+<circle cx="48" cy="330" r="10" fill="#E0A23B"/><text x="48" y="334">2</text>
+<circle cx="366" cy="100" r="10" fill="#E0A23B"/><text x="366" y="104">3</text>
+<circle cx="288" cy="674" r="10" fill="#E0A23B"/><text x="288" y="678">4</text>
+<circle cx="1560.4" cy="68" r="10" fill="#E0A23B"/><text x="1560.4" y="72">5</text>
 <circle cx="1700" cy="173" r="10" fill="#E0A23B"/><text x="1700" y="177">6</text>
 <circle cx="1700" cy="409" r="10" fill="#E0A23B"/><text x="1700" y="413">7</text>
-<circle cx="700" cy="830" r="10" fill="#E0A23B"/><text x="700" y="834">8</text>
+<circle cx="705.9" cy="830" r="10" fill="#E0A23B"/><text x="705.9" y="834">8</text>
 <circle cx="823" cy="12" r="10" fill="#E0A23B"/><text x="823" y="16">9</text>
 <circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
 </g>

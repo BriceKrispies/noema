@@ -14,21 +14,21 @@ Primary panel: `ui:panel.viewport`. The Diagnostics view is `ui:panel.log`.
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(skeletal_rigging)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(skeletal_rigging)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Skeleton hierarchy and document hierarchy | 40, 56, 300, 560 | 40, 56, 300, 560 | 64, 56, 200, 560 |
-| IK targets and joint constraints | 40, 621, 300, 435 | 40, 621, 300, 123 | rail: 40, 56, 24, 560 |
-| DOC group | 345, 56, 1230, 815 | 345, 56, 676, 503 | 269, 56, 526, 435 |
-| Viewport | 345, 80, 1230, 791 | 345, 80, 676, 479 | 269, 80, 526, 411 |
-| Diagnostics and log | 345, 876, 1230, 180 | 345, 564, 676, 180 | 269, 496, 526, 120 |
+| Skeleton hierarchy and document hierarchy | 48, 56, 300, 560 | 48, 56, 300, 560 | 72, 56, 200, 560 |
+| IK targets and joint constraints | 48, 621, 300, 435 | 48, 621, 300, 123 | rail: 48, 56, 24, 560 |
+| DOC group | 353, 56, 1222, 815 | 353, 56, 668, 503 | 277, 56, 518, 435 |
+| Viewport | 353, 80, 1222, 791 | 353, 80, 668, 479 | 277, 80, 518, 411 |
+| Diagnostics and log | 353, 876, 1222, 180 | 353, 564, 668, 180 | 277, 496, 518, 120 |
 | Properties and transform inspector | 1580, 56, 340, 340 | 1026, 56, 340, 340 | 800, 56, 200, 560 |
 | Skin weights | 1580, 401, 340, 655 | 1026, 401, 340, 343 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 300 − 340 = 1230`; DOC height `995 − 180 = 815`; left groups 560 and `995 − 560 = 435`; right groups 340 and `995 − 340 = 655`.
-- 1366×768: no collapse step. Centre width `1316 − 640 = 676`; DOC height `683 − 180 = 503`; left groups 560 and `683 − 560 = 123`; right groups 340 and `683 − 340 = 343`. No clamp applies (560 is below the 563 limit).
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters: x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the floor.
+- 1920×1080: centre width `1862 − 300 − 340 = 1222`; DOC height `995 − 180 = 815`; left groups 560 and `995 − 560 = 435`; right groups 340 and `995 − 340 = 655`.
+- 1366×768: no collapse step. Centre width `1308 − 640 = 668`; DOC height `683 − 180 = 503`; left groups 560 and `683 − 560 = 123`; right groups 340 and `683 − 340 = 343`. No clamp applies (560 is below the 563 limit).
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters: x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the floor.
 
 ## 3. Toolbar contents
 
@@ -156,7 +156,7 @@ Identical behaviour. Auto weights and auto rig run on the job pools (ADR-0908 in
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("skeletal_rigging")].
 do := [open_workspace("ws.skeletal_rigging")].
-expect := [region_rect("skeleton_hierarchy_and_document_hierarchy", 1920, 1080) == rect(40, 56, 300, 560), region_rect("skeleton_hierarchy_and_document_hierarchy", 1366, 768) == rect(40, 56, 300, 560), region_rect("skeleton_hierarchy_and_document_hierarchy", 1024, 640) == rect(64, 56, 200, 560), region_rect("ik_targets_and_joint_constraints", 1920, 1080) == rect(40, 621, 300, 435), region_rect("ik_targets_and_joint_constraints", 1366, 768) == rect(40, 621, 300, 123), region_rect("ik_targets_and_joint_constraints", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(345, 56, 1230, 815), region_rect("doc_group", 1366, 768) == rect(345, 56, 676, 503), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport", 1920, 1080) == rect(345, 80, 1230, 791), region_rect("viewport", 1366, 768) == rect(345, 80, 676, 479), region_rect("viewport", 1024, 640) == rect(269, 80, 526, 411), region_rect("diagnostics_and_log", 1920, 1080) == rect(345, 876, 1230, 180), region_rect("diagnostics_and_log", 1366, 768) == rect(345, 564, 676, 180), region_rect("diagnostics_and_log", 1024, 640) == rect(269, 496, 526, 120), region_rect("properties_and_transform_inspector", 1920, 1080) == rect(1580, 56, 340, 340), region_rect("properties_and_transform_inspector", 1366, 768) == rect(1026, 56, 340, 340), region_rect("properties_and_transform_inspector", 1024, 640) == rect(800, 56, 200, 560), region_rect("skin_weights", 1920, 1080) == rect(1580, 401, 340, 655), region_rect("skin_weights", 1366, 768) == rect(1026, 401, 340, 343), region_rect("skin_weights", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("skeleton_hierarchy_and_document_hierarchy", 1920, 1080) == rect(48, 56, 300, 560), region_rect("skeleton_hierarchy_and_document_hierarchy", 1366, 768) == rect(48, 56, 300, 560), region_rect("skeleton_hierarchy_and_document_hierarchy", 1024, 640) == rect(72, 56, 200, 560), region_rect("ik_targets_and_joint_constraints", 1920, 1080) == rect(48, 621, 300, 435), region_rect("ik_targets_and_joint_constraints", 1366, 768) == rect(48, 621, 300, 123), region_rect("ik_targets_and_joint_constraints", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(353, 56, 1222, 815), region_rect("doc_group", 1366, 768) == rect(353, 56, 668, 503), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport", 1920, 1080) == rect(353, 80, 1222, 791), region_rect("viewport", 1366, 768) == rect(353, 80, 668, 479), region_rect("viewport", 1024, 640) == rect(277, 80, 518, 411), region_rect("diagnostics_and_log", 1920, 1080) == rect(353, 876, 1222, 180), region_rect("diagnostics_and_log", 1366, 768) == rect(353, 564, 668, 180), region_rect("diagnostics_and_log", 1024, 640) == rect(277, 496, 518, 120), region_rect("properties_and_transform_inspector", 1920, 1080) == rect(1580, 56, 340, 340), region_rect("properties_and_transform_inspector", 1366, 768) == rect(1026, 56, 340, 340), region_rect("properties_and_transform_inspector", 1024, 640) == rect(800, 56, 200, 560), region_rect("skin_weights", 1920, 1080) == rect(1580, 401, 340, 655), region_rect("skin_weights", 1366, 768) == rect(1026, 401, 340, 343), region_rect("skin_weights", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-700.2 — Golden

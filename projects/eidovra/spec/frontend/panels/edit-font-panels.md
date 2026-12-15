@@ -6,16 +6,16 @@ Owner: UI (slice edit, WG-6849). Shared rules: `common.md`. Requirements: REQ-UI
 
 The four panels are shown together as the font editor: Bitmap fonts at the left, the glyph editor in the centre, metrics and kerning at the right. The set is opened by `cmd:panel.open` for each panel; a workspace preset that stores this tree is requested from the shell (request row 17), with the tree `H[a=280, b=*]( ui:panel.font_library, H[a=*, b=300]( ui:panel.font_glyph_editor, V[a=*, b=*]( ui:panel.font_metrics, ui:panel.font_kerning )))`.
 
-**Rectangles (points; x, y, width, height) of the set inside the work area 1880 by 1000 at (40, 56).**
+**Rectangles (points; x, y, width, height) of the set inside the work area 1872 by 1000 at (48, 56).**
 
 | Region | 1920 by 1080 | 1366 by 768 |
 |---|---|---|
-| Bitmap fonts | 40, 56, 280, 1000 | 40, 56, 280, 688 |
-| Glyph editor | 325, 56, 1290, 1000 | 325, 56, 736, 688 |
+| Bitmap fonts | 48, 56, 280, 1000 | 48, 56, 280, 688 |
+| Glyph editor | 333, 56, 1282, 1000 | 333, 56, 728, 688 |
 | Font metrics | 1620, 56, 300, 497 | 1066, 56, 300, 341 |
 | Kerning | 1620, 558, 300, 498 | 1066, 402, 300, 342 |
 
-Arithmetic (splitters are 5 points wide): the left split gives the Bitmap fonts panel `a` = 280 at x 40 and leaves x 325 to 1920 (1595 wide; 1041 wide at 1366 because the work area is 1326 wide, `types.md` section 9.1a). The right split gives the group `b` = 300 at x 1620 (1066), and the glyph editor the rest: 1620 - 5 - 325 = 1290 (1066 - 5 - 325 = 736). The right group splits vertically into two parts of (1000 - 5) / 2 = 497.5 (688: (688 - 5) / 2 = 341.5); the first part takes the floor and the second the remainder, so the metrics panel is 497 high (341) and the kerning panel starts at 56 + 497 + 5 = 558 (402) and is 498 (342) high. The viewport is not part of this set, so the 480 by 320 floor does not apply; every panel is above `PANEL_MIN_W` 180 and `PANEL_MIN_H` 120. At 1024 by 640 the set collapses by the steps of `workspaces/index.md` section 10: the Bitmap fonts panel becomes a rail and the right group a tab group.
+Arithmetic (splitters are 5 points wide): the left split gives the Bitmap fonts panel `a` = 280 at x 48 and leaves x 333 to 1920 (1587 wide; 1033 wide at 1366 because the work area is 1318 wide, `types.md` section 9.1a). The right split gives the group `b` = 300 at x 1620 (1066), and the glyph editor the rest: 1620 - 5 - 333 = 1282 (1066 - 5 - 333 = 728). The right group splits vertically into two parts of (1000 - 5) / 2 = 497.5 (688: (688 - 5) / 2 = 341.5); the first part takes the floor and the second the remainder, so the metrics panel is 497 high (341) and the kerning panel starts at 56 + 497 + 5 = 558 (402) and is 498 (342) high. The viewport is not part of this set, so the 480 by 320 floor does not apply; every panel is above `PANEL_MIN_W` 180 and `PANEL_MIN_H` 120. At 1024 by 640 the set collapses by the steps of `workspaces/index.md` section 10: the Bitmap fonts panel becomes a rail and the right group a tab group.
 
 ## Bitmap fonts (`ui:panel.font_library`)
 

@@ -1,0 +1,130 @@
+size 20 20            # jumble, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 5
+pencil 4 4
+pencil 5 5
+pencil 6 6
+pencil 7 7
+pencil 8 8
+pencil 9 9
+pencil 10 10
+pencil 11 11
+pencil 12 12
+pencil 16 12
+pencil 13 13
+line 15 13 16 13
+line 14 14 16 14
+line 13 15 16 15
+swatch 4
+line 14 4 16 4
+line 14 5 16 5
+line 13 6 16 6
+line 12 7 13 7
+pencil 12 8
+line 7 12 8 12
+line 6 13 7 13
+line 5 14 6 14
+line 4 15 5 15
+swatch 6
+pencil 4 3
+line 12 3 16 3
+pencil 3 4
+pencil 5 4
+pencil 13 4
+pencil 4 5
+pencil 6 5
+pencil 13 5
+pencil 5 6
+pencil 7 6
+pencil 12 6
+pencil 6 7
+pencil 8 7
+pencil 11 7
+pencil 16 7
+pencil 7 8
+pencil 9 8
+pencil 11 8
+pencil 8 9
+pencil 10 9
+pencil 9 10
+pencil 11 10
+line 7 11 8 11
+pencil 10 11
+pencil 12 11
+pencil 16 11
+pencil 6 12
+pencil 11 12
+pencil 13 12
+pencil 15 12
+pencil 5 13
+pencil 12 13
+pencil 14 13
+pencil 4 14
+pencil 13 14
+pencil 3 15
+pencil 12 15
+pencil 4 16
+swatch 1
+pencil 4 1
+line 3 2 5 2
+line 12 2 16 2
+line 2 3 3 3
+line 5 3 6 3
+pencil 11 3
+pencil 17 3
+line 1 4 2 4
+line 6 4 7 4
+pencil 12 4
+pencil 17 4
+line 2 5 3 5
+line 7 5 8 5
+pencil 12 5
+pencil 17 5
+line 3 6 4 6
+line 8 6 9 6
+pencil 11 6
+pencil 17 6
+line 4 7 5 7
+line 9 7 10 7
+line 14 7 15 7
+pencil 17 7
+line 5 8 6 8
+pencil 10 8
+pencil 13 8
+pencil 16 8
+line 6 9 7 9
+line 11 9 12 9
+pencil 16 9
+line 7 10 8 10
+line 12 10 13 10
+line 15 10 17 10
+pencil 6 11
+pencil 9 11
+line 13 11 15 11
+line 17 11 18 11
+pencil 5 12
+line 9 12 10 12
+pencil 14 12
+line 17 12 18 12
+pencil 4 13
+pencil 8 13
+line 10 13 11 13
+line 17 13 18 13
+pencil 3 14
+pencil 7 14
+line 11 14 12 14
+line 17 14 18 14
+pencil 2 15
+pencil 6 15
+line 10 15 11 15
+line 17 15 18 15
+pencil 3 16
+pencil 5 16
+line 11 16 17 16
+pencil 4 17
+line 12 17 16 17
