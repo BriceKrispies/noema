@@ -39,8 +39,9 @@ Nothing is silently approximated: every construct outside the subset becomes an 
 item (constant, offending head, reason).  Supported subset: `Nat`, `Int`, `Bool`, `String`,
 `Unit`, algebraic data types without indices (including `List`, `Option`, `Prod`, user
 inductives, recursive and nested), type-polymorphic functions (explicit type parameters only),
-structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`, `decide` of
-`Char` literals, scalar value and code point, equality/order on `Nat`/`Int`/`Bool`/`String`/`Char`, `&&`/`||`/`!`, the primitives listed in
+structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`,
+`Char` literals, `Char.ofNat`, scalar value and code point, `decide` of comparisons on
+`Nat`/`Int`/`Bool`/`String`/`Char`, `&&`/`||`/`!`, the primitives listed in
 `Noema.Ingest.primNames`, and `Array` (WG-6253) with `size`, `push`, `getD`, `a[i]?`, `a[i]`
 (the bound proof is erased), `set` (proof erased), `set!`/`setIfInBounds`, `replicate`,
 `List.toArray` (so `#[...]`), `Array.toList`, the constructor `Array.mk` and a `match` on an `Array`
@@ -48,7 +49,7 @@ structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`
 as an algebraic type), a `match` on an `Int`, `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
 (see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260), and `UInt8`/`UInt16`/`UInt32`/`UInt64` with
 the operations of `Noema.Ingest.uintOps` (WG-6416; Lean's `x / 0 = 0`, `x % 0 = x` and shift amounts taken modulo the width).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
-`dite`, dependent types, `Float`, signed `IntN`, `USize`, nonliteral `Char.ofNat`, other `Array` functions (`a[i]!`, `map`,
+`dite`, dependent types, `Float`, signed `IntN`, `USize`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
 definitions, mutual recursion through a recursor, partially applied constructors.
 -/
@@ -270,7 +271,16 @@ private partial def primitiveDecision? (c : Expr) : Option Expr := do
   if n == ``String && op == ``Eq then return mkApp2 (mkConst ``String.decEq) a b
   if n == ``String && method == "decLt" then return mkApp2 (mkConst ``String.decidableLT) a b
   guard ([``Nat,``Int,``UInt8,``UInt16,``UInt32,``UInt64].contains n)
-  if method == "decEq" then return mkApp2 (mkConst (.str .anonymous ("instDecidableEq" ++ n.toString))) a b
+  if method == "decEq" then
+    let proc ← match n with
+      | ``Nat => some ``instDecidableEqNat
+      | ``Int => some ``Int.decEq
+      | ``UInt8 => some ``instDecidableEqUInt8
+      | ``UInt16 => some ``instDecidableEqUInt16
+      | ``UInt32 => some ``instDecidableEqUInt32
+      | ``UInt64 => some ``instDecidableEqUInt64
+      | _ => none
+    return mkApp2 (mkConst proc) a b
   return mkApp2 (mkConst (.str n method)) a b
 
 /-- The `Decidable` instance of a proposition must be the canonical one. -/
@@ -364,10 +374,10 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   if n == ``Bool.true && args.isEmpty then return .boolLit true
   if n == ``Bool.false && args.isEmpty then return .boolLit false
   if (n == ``PUnit.unit || n == ``Unit.unit) && args.isEmpty then return .unitLit
-  if n == ``Char.ofNat then
-    let some c ← getCharValue? e | fail' "Char.ofNat" "expected a character literal"
-    unless ← isDefEq e (toExpr c) do fail' "Char.ofNat" "noncanonical character literal"
-    return .charLit c
+  if n == ``Char.ofNat && args.size == 1 then
+    if let some c ← getCharValue? e then
+      if ← isDefEq e (toExpr c) then return .charLit c
+    return .prim "Char.ofNat" [← tr tv args[0]!]
   if n == ``BEq.beq && args.size == 4 && args[0]!.isConstOf ``Char then
     let canon := mkApp2 (mkConst ``instBEqOfDecidableEq [.zero]) (mkConst ``Char) (mkConst ``instDecidableEqChar)
     unless ← isDefEq args[1]! canon do fail' "Char.eq" "noncanonical character equality"

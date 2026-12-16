@@ -80,6 +80,8 @@ def check(tmp):
                     "def count (s : String) := s.length\n"
                     "def mix (a b : UInt32) := a ^^^ b\n",
         "Shapes": "inductive Hue where | red | green | blue\n"
+                  "abbrev Count := Nat\n"
+                  "structure Grid where\n  rows : Array (Array Nat)\n  offsets : Array Int\n"
                   "structure Inner where\n  count : Nat\n  title : String\n"
                   "structure Box where\n  inner : Inner\n  enabled : Bool\n"
                   "structure Delta where\n  change : Int\n  size : Nat\n"
@@ -101,7 +103,16 @@ def check(tmp):
                   "def inRange (i : Nat) := if (2 ≤ i ∧ i < 50) ∨ i = 0 then i else 9\n"
                   "def codepoint (c : Char) := c.toNat\n"
                   "def scalar (c : Char) := c.val\n"
-                  "def snow : Char := '雪'\n",
+                  "def snow : Char := '雪'\n"
+                  "def signedEq (a b : Int) := decide (a = b)\n"
+                  "def fromCode (n : Nat) := Char.ofNat n\n"
+                  "def hexDigit (n : Nat) := if n < 10 then Char.ofNat (48 + n) else Char.ofNat (87 + n)\n",
+        "Carriers": "import Fixture.Shapes\n"
+                    "def asNats (x : Option Count) : Option Nat := x\n"
+                    "def asCounts (x : List (Option Nat)) : List (Option Count) := x\n"
+                    "def signed (x : Option Int) := x\n"
+                    "def gridRows (g : Grid) := g.rows\n"
+                    "def bundle (rows : Array (Array Nat)) (offsets : Array Int) : Grid := ⟨rows, offsets⟩\n",
         "Enum": "import Fixture.Shapes\n"
                 "def flipHue : Hue → Hue | .red => .blue | .green => .green | .blue => .red\n"
                 "def tagged (x : Hue) (b : Bool) : Option Hue := if b then some x else none\n"
@@ -170,7 +181,7 @@ def check(tmp):
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
-                 "Products", "Scalar"]:
+                 "Products", "Scalar", "Carriers"]:
         assert f"Fixture/{name}.lean" not in levels, levels
     for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Assumed", "Annotated",
                  "Rejected", "Shapes", "Tables"]:
@@ -317,6 +328,32 @@ def check(tmp):
     assert invoke("Scalar", "choose", [{"str": "a"}, {"str": "a"}]) == {"str": "a"}
     assert invoke("Scalar", "earlier", [{"str": "雪"}, {"str": "a"}]) == {"str": "a"}
     assert invoke("Scalar", "neq", [{"int": 3}, {"int": 4}]) == {"int": 3}
+    for a, b in [(-1, -1), (-1, 1), (0, 0)]:
+        assert invoke("Scalar", "signedEq", [{"int": a}, {"int": b}]) == {"bool": a == b}
+    for n in [0, 65, 0xd7ff, 0xd800, 0xdfff, 0xe000, 0x10ffff, 0x110000, 2**32 + 65]:
+        expected = 0 if n > 0x10ffff or 0xd800 <= n <= 0xdfff else n
+        assert invoke("Scalar", "fromCode", [{"int": n}]) == {"char": expected}
+    for n in [0, 9, 10, 15]:
+        assert invoke("Scalar", "hexDigit", [{"int": n}]) == {"char": ord(format(n, "x"))}
+    carriers = {r["name"]: r for r in evidence("Carriers")["checkedDefinitions"]}
+    assert set(carriers) == {"asNats", "asCounts", "signed", "gridRows", "bundle"}
+    assert all(r["agreement"] == "structuralKernelDefEq" for r in carriers.values())
+    def some(value):
+        ty = carriers["asNats"]["domains"][0]["adt"][0]
+        return {"con": {"type": ty, "ctor": 1, "args": [{"int": value}]}}
+    assert invoke("Carriers", "asNats", [some(5)]) == some(5)
+    invoke("Carriers", "asNats", [some(-1)], fail=True)
+    assert invoke("Carriers", "signed", [some(-1)]) == some(-1)
+    rows = {"array": [{"array": []}, {"array": [{"int": 0}, {"int": 11}]}]}
+    offsets = {"array": [{"int": -8}]}
+    grid = invoke("Carriers", "bundle", [rows, offsets])
+    assert grid["con"]["args"] == [rows, offsets]
+    assert invoke("Carriers", "gridRows", [grid]) == rows
+    for invalid in [{"int": 0}, {"array": [{"bool": False}]}, {"array": [{"int": -1}]}]:
+        bad_rows = {"array": [invalid]}
+        invoke("Carriers", "bundle", [bad_rows, offsets], fail=True)
+        grid["con"]["args"][0] = bad_rows
+        invoke("Carriers", "gridRows", [grid], fail=True)
     invoke("Structural", "countOf", by_name["flipHue"]["calls"][0]["args"], fail=True)
     choice, = evidence("Choice")["checkedDefinitions"]
     option = choice["domains"][0]["adt"][0]

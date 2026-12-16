@@ -7,7 +7,7 @@
       "NoemaShell.Ingest"
     ],
     "limitations": [
-      "Character literals require kernel equality with a valid Lean character. Dynamic character construction and custom comparisons are outside this primitive translation."
+      "Character literals require kernel equality with a valid Lean character. Custom comparison instances are outside this primitive translation."
     ]
   }
 ]

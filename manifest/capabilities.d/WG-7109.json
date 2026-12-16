@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Run checked structural functions on array arguments and return array results, including arrays nested in constructors. Check each element against the machine type and the stored Lean source type.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Finite",
+      "LeanElab.StructuralLayout"
+    ],
+    "limitations": [
+      "Array calls require a structural certificate with a checked type layout. Each argument and result is bounded to 128 levels and 16,384 value nodes."
+    ]
+  }
+]

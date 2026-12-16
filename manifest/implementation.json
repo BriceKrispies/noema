@@ -2891,9 +2891,30 @@
    "source": "WG-7108.json",
    "modules": ["Noema.Ingest.IR", "NoemaShell.Ingest"],
    "limitations":
-   ["Character literals require kernel equality with a valid Lean character. Dynamic character construction and custom comparisons are outside this primitive translation."],
+   ["Character literals require kernel equality with a valid Lean character. Custom comparison instances are outside this primitive translation."],
    "capability":
-   "Translate Lean Unicode scalar literals, comparisons, code points and canonical compound decision procedures into Noema operations. Verify primitive instances against the pinned Lean environment even when compiler extensions are disabled."}],
+   "Translate Lean Unicode scalar literals, comparisons, code points and canonical compound decision procedures into Noema operations. Verify primitive instances against the pinned Lean environment even when compiler extensions are disabled."},
+  {"status": "partial",
+   "source": "WG-7109.json",
+   "modules": ["LeanElab.Finite", "LeanElab.StructuralLayout"],
+   "limitations":
+   ["Array calls require a structural certificate with a checked type layout. Each argument and result is bounded to 128 levels and 16,384 value nodes."],
+   "capability":
+   "Run checked structural functions on array arguments and return array results, including arrays nested in constructors. Check each element against the machine type and the stored Lean source type."},
+  {"status": "partial",
+   "source": "WG-7110.json",
+   "modules": ["LeanElab.StructuralWorker"],
+   "limitations":
+   ["Only safe transparent abbreviations within the type traversal bounds qualify. Types with different source carriers remain distinct."],
+   "capability":
+   "Normalize transparent Lean type abbreviations under applied constructors when identifying structural argument and result types. Require kernel equality for every changed type."},
+  {"status": "partial",
+   "source": "WG-7111.json",
+   "modules": ["Noema.Ingest.IR", "NoemaShell.Ingest", "LeanElab.Symbolic"],
+   "limitations":
+   ["Unprotected narrowing and partial character conversion do not qualify for symbolic verification."],
+   "capability":
+   "Translate Lean Char.ofNat over arbitrary natural inputs, preserving the NUL fallback for invalid Unicode scalars. Reconstruct the conversion only for the complete checked range guard over the original input."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 449,
