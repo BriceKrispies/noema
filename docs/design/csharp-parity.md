@@ -526,7 +526,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `common/setting.dl`, `csharp/config-dotnet.dl`, `csharp/msbuild.dl` (as built) | `setting`, `reads_setting(Fn, Key, Site)`, `unread_setting`, `package_ref`, `restored_package`, `project_property` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
 | 14b | Runtime model oracle: an ORM's real mapping (pluralised names, implicit join tables) | `orm_entity`, `orm_column`, `orm_join`, `orm_join_column`, `orm_inherits`, `evidence` (base, from the oracle run; see "As built (NM-32)") | read by `csharp/orm-ef.dl` | `table_of` Source `runtime` | `orm.runtime_unavailable`, `orm.context_unconstructible`, `orm.model_failed`, `orm.manifest_token_unknown`, `orm.not_table` | NM-32 |
 | 15 | Change impact between two snapshots: changed members, split into logic, signature and mechanical; entry points whose sinks moved, with the changes that explain them | `decl`, `decl_hash`, `decl_part`, `call`, `guard`, `param`, `member_type`, `modifier`, `attribute`, `lambda`; `entry`, `sink`, `reaches`, `hop` of both snapshots' derives | `common/impact.dl`, `csharp/impact-binding.dl` (comparison files, run by `noema-query impact`; as built) | `changed(M, Class)`, `callee_moved`, `entry_moved`, `sinks_moved(Kind, Name, SinkKind, Target, Side)`, `explains` | `impact.unpaired`, `impact.unexplained` | NM-34 |
-| 16 | Parity gate | the `.expected` fixtures | `scripts/csharp-parity.sh` | none | a drift fails | NM-33 |
+| 16 | Parity gate: scenario checks, rule fixtures, load health, scenario oracles, two-store impact, capability checklist | the `.expected` fixtures; the `oracle` entries of `corpus/scenarios/dotnet-*.json`; `scripts/csharp-parity.json` | `scripts/csharp-parity.sh`, `scripts/csharp-impact.sh`, `corpus/tools/check_scenarios.py` (as built) | the checklist: each capability implemented, partial with its gap tasks, or missing | a drift, a frozen oracle row that moves, an uncovered fact or a missing capability fails | NM-33 |
 
 The generic corpus that exercises every line is NM-23 (`corpus/dotnet`, extended; invented app, offline restore).
 
@@ -1061,3 +1061,72 @@ The integration pass over the framework bindings (NM-26 to NM-31), which were bu
   mixed-case consumer key from another language does not link to a lowered C# provider: the engine compares edge
   names as written. The query examples (`plugins/query/expected/*`) all mix in Rust, TypeScript or Python answers and
   need the full cross-language store (NM-33); none was regenerated here.
+
+### As built (NM-33)
+
+The parity gate (catalogue row 16).
+
+* **One command.** `scripts/csharp-parity.sh [OUT] [--exports DIR] [--head-depot FILE]` (default `out/csharp-parity`)
+  runs six checks and fails on any of them: the scenario files validate; the fixture store
+  (`scripts/csharp-fixture-store.sh`, its second derive committed) passes `derive --check` on every rule fixture;
+  `noema-csharp check` of both exports reports no unloaded project, load problem, diagnostic or newer-compiler
+  analyzer; every scenario oracle gives its frozen rows on that store; the two-store change impact equals
+  `rules/common/impact.expected`; and the capability checklist has no missing capability. Without `--exports` the
+  store step runs the sandboxed exports, the model oracle and the agreement cases (`run-export.py --model-oracle`).
+* **Scenario oracles.** Each `corpus/scenarios/dotnet-*.json` has an `oracle` list (format in `corpus/CONTRACT.md`)
+  that covers each `expected` fact (fact 0 is the `whyHard` of the 19 Quarry scenarios, which have no `expected`): a
+  Datalog program defining `o` with its frozen rows (an empty answer marked `absent`), a gap with its task, a check the
+  gate runs another way (`impact`, `load-health`, `export`, `agreement`) or a note that the fact is run-time
+  behaviour. `corpus/tools/check_scenarios.py` validates the coverage (stdlib only), `--emit-oracle` writes all
+  queries as one program (each `o` and `o_*` renamed per entry), `--check-oracle` compares the answers and
+  `--freeze-oracle` rewrites the rows (line endings of each file kept). 283 queries over the 43 scenarios.
+* **Oracle rows are sources too.** Layer 1 ingests the scenario files, so a frozen row that is itself a literal some
+  rule matches changes that rule's fixture: route rows written as `/api/...` strings gave 21 new `api_path` rows. The
+  route oracles answer with entry names (`GET /api/assets/{}`), which no rule reads as a path.
+* **Checklist.** `scripts/csharp-parity.json` maps each capability to its rule fixtures and scenarios; a capability
+  is `missing` with neither, `partial` when an oracle entry of its scenarios names a gap task, else `implemented`.
+  Every `dotnet-*` scenario must belong to a capability.
+* **Change impact.** `scripts/csharp-impact.sh OUT --base-db DB --exports DIR [--head-depot FILE]`: a detached worktree
+  of `HEAD` with the patch applied and staged there (layer 1 reads the index), the head Depot export by
+  `run-export.py --depot-only --corpus <worktree>/corpus` (the tool still sees `corpus/...`), the head store by
+  `csharp-fixture-store.sh` with `CORPUS` (`scripts/quarry-layer1.sh` reads `CORPUS`, default `corpus`) and the base
+  Quarry export and model rows, then `impact --check`. The base is now the fixture store, which also holds the model
+  oracle's rows: the fixture is unchanged.
+* **Framework names.** `noemaaudit` refuses a framework namespace (web, mediator, bus, ORM, data access, DI, logging,
+  configuration, jobs: 25 names, matched as whole dotted names) in a tracked file under `plugins/csharp/exporter/`,
+  `plugins/csharp/CsharpExport/` or `plugins/csharp/CsharpMain.lean`; `plugins/csharp/oracle/` is the declared
+  exception (it runs the program's own ORM). `manifest/framework-names-allowlist.tsv` counts the lines per file, with
+  the blocking task; a stale row is refused. Three comments were reworded; the 22 remaining lines are layer 3 (the
+  translation's host-effect table, `Kernel.lean`'s library models, the agreement host in `Generic.cs` and
+  `Program.cs`, the exporter's package references), all under NM-40. `NoemaAuditFixture/framework-reference.cs` is the
+  refused case of `scripts/audit-fixture.sh`.
+* **Pinned toolchain.** SDK 10.0.204 and runtime 10.0.8 (with the ASP.NET Core and Windows Desktop runtimes) installed
+  by the official `dotnet-install.ps1` into the user's local toolchain folder, no admin. `run-export.py` on it: the
+  build, the Quarry and Depot exports and the model oracle each identical twice, all agreement cases (19 member cases
+  and the fixture cases) exit 0. Against the 10.0.403 exports of NM-39 the exports differ only in analyzer paths, the
+  build root and the oracle's runtime string, plus one more analyzer without generators under 10.0.204; no refused
+  analyzer. The sandbox's 64 MB output cap (`BUILD_LIM`) already holds the 19 MB compiler assembly. The store built
+  from these exports derives the same rows.
+* **Gaps found** (tasks under NM-18, tag `csharp`): NM-41 request and route values flowing into SQL text; NM-42
+  delegate call candidates; NM-43 registrations made inside library registration calls; NM-44 host conventions and
+  framework callbacks no binding names; NM-45 an open generic repository closed over the dispatched type; NM-46 the
+  ORM oracle's column types and delete behaviour; NM-47 configuration-driven reflection joins; NM-48 the conventional
+  route table and implicit API responses; NM-49 synthesized record members, property-targeted attributes, init
+  accessors, removed partial calls and with-expressions; NM-50 `nuget.config` sources; NM-51 the query examples below.
+* **Query examples not regenerated.** The full Quarry store (`scripts/quarry-store.sh`) cannot be built on this
+  machine, so `plugins/query/expected/*` and `quarry-gaps.txt` are unchanged. Missing: the Rust MIR exports (the
+  exporter needs toolchain `nightly-2026-04-16` with `rustc-dev` and `llvm-tools`; only stable, 1.96.0 and 1.97 MSVC
+  are installed, the exporter is not built and no `.nmrx` or `rs.nsyb` exists); the TypeScript checker export
+  (`TSLIB`: no global `typescript` 5.0.2 package; node is 26.14.0, pinned 24.15.0); the Python facts (the pinned
+  CPython 3.10.6 at `C:\python` is absent, so `out/pyrt` cannot be staged). Nothing was downloaded, as the corpus
+  contract requires. On a store of the other inputs (layer 1, both C# exports, SQL definitions and facts, settings
+  facts) the examples differ from the files in three ways. (1) Every Rust and TypeScript site's construct falls back
+  to its file (`file:server/src/db.rs` for `rust-mir:quarry_server::db::TOOLS_SQL`), and the six examples keyed by a
+  Rust or Python name find nothing: missing inputs only. (2) C# changes since the files were written:
+  `callers-run-maintenance` starts at `lambda:dotnet/Quarry.Service/Program.cs#962` instead of
+  `route:POST /maintenance/run` (NM-27 ids; the lambda provides `http:POST /maintenance/run`, so the TypeScript
+  fetch-wrapper link should return with the full store); seven more reflection and native-boundary sites of the
+  resolver (NM-21); `users-audit-events` gains the write of `MaintenanceRunner.AuditRunAsync` and
+  `users-sql-ddl-tools` three reads of `tools` from C# (NM-30's `common/sql.dl`). (3) The Depot export is in the
+  store, so the unresolved-site lists gain its 48 reflection and dynamic sites. Regenerating the files is left to a
+  machine with the pinned toolchains (NM-51).

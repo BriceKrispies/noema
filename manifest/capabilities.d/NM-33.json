@@ -1,0 +1,35 @@
+[
+ {
+  "capability": "The C# parity gate: scripts/csharp-parity.sh validates the scenarios, builds the fixture store (sandboxed exports, model oracle and agreement cases on the pinned SDK, or --exports DIR), runs derive --check on every rule fixture, checks load health of both exports, runs every scenario oracle, runs the two-store change-impact check and prints the capability checklist (scripts/csharp-parity.json: implemented, partial with named gap tasks, or missing); any drift fails it",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "A full run takes about 25 minutes (two layer-1 ingests, four derives, the head Depot export); --head-depot reuses a head export",
+   "Without --exports the agreement cases run inside the gate; with it they are taken from the earlier run and reported so",
+   "The cross-language query examples are not part of the gate: they need the full Quarry store and its toolchains (NM-51)"
+  ]
+ },
+ {
+  "capability": "Scenario oracles: every corpus/scenarios/dotnet-*.json maps each expected fact (or its whyHard) to Datalog queries with frozen rows, a named gap task, a gate check (impact, load-health, export, agreement) or an outside-the-store note; corpus/tools/check_scenarios.py validates the coverage, emits one program and compares the answers (format in corpus/CONTRACT.md)",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Rows are exact strings, so a change of ids or of a rule's output shows as drift and is refrozen with --freeze-oracle after review",
+   "Scenario files are layer-1 sources too: an oracle row that is itself a literal a rule matches (a string starting /api/) would change that rule's fixture, so route oracles answer with entry names"
+  ]
+ },
+ {
+  "capability": "Two-store change impact as a script: scripts/csharp-impact.sh applies corpus/dotnet-depot/changes/shortages-join-work-orders.patch in a detached worktree, exports the head Depot (run-export.py --depot-only --corpus), builds the head store (scripts/quarry-layer1.sh with CORPUS) and runs impact --check against rules/common/impact.expected",
+  "status": "implemented",
+  "modules": [],
+  "limitations": []
+ },
+ {
+  "capability": "Framework-name audit rule: noemaaudit refuses a framework namespace (a fixed list of web, mediator, bus, ORM, data, DI and logging namespaces) named in plugins/csharp/exporter, plugins/csharp/CsharpExport or CsharpMain.lean; plugins/csharp/oracle is the declared exception; per-file counts are allowlisted in manifest/framework-names-allowlist.tsv with a blocking task, stale rows are refused",
+  "status": "implemented",
+  "modules": ["NoemaShell.Audit"],
+  "limitations": [
+   "The layer-3 translation and agreement code still names its host libraries (allowlisted under NM-40)"
+  ]
+ }
+]
