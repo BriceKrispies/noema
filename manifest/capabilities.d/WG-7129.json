@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Check Lean section variables and named include and omit commands against ordered compiler parameters, including nested named scopes and declaration-local commands. Require source declarations to account for private auxiliaries by dependency.",
+    "status": "partial",
+    "modules": ["LeanElab.ProofWorker"],
+    "limitations": [
+      "Supports explicitly typed, named ordinary, implicit and strict implicit variables. Refuses ambiguous shadowing, binder annotation changes, instance binders and omission by type.",
+      "Checks the presence, order, binding modes and dependencies of section parameters. The pinned compiler supplies the elaborated types. This is a command coverage check, separate from kernel replay and executable agreement."
+    ]
+  }
+]
