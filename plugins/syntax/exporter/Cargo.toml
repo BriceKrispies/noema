@@ -20,5 +20,6 @@ tree-sitter-toml-ng = "=0.7.0"
 tree-sitter-md = "=0.3.2"
 tree-sitter-sequel = "=0.3.13"
 tree-sitter-bash = "=0.25.1"
+tree-sitter-xml = "=0.7.0"
 
 [workspace]

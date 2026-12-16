@@ -1,0 +1,144 @@
+{
+  "slug": "dotnet-depot-orm-runtime-oracle",
+  "title": "The EF Core model as built at run time",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/expected/depot-context.create.sql",
+    "dotnet-depot/Quarry.Depot.Data/DepotContext.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/WorkOrder.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "Some mapping facts exist only after EF builds its model: the implicit join table's name and column names, the TPT foreign keys and the default column types; the committed CREATE script is the oracle that rules reading source must agree with.",
+  "expected": [
+    "expected/depot-context.create.sql is DbContext.Database.GenerateCreateScript() of DepotContext built against EF Core 10.0.0 with the SQL Server provider.",
+    "The implicit join of WorkOrder.Parts is table PartWorkOrder with columns PartsId and WorkOrdersId (composite primary key).",
+    "technician_certifications has columns CertificationsId and TechniciansId.",
+    "powered_tools and hand_tools each have primary key Id that is also a foreign key to assets(Id).",
+    "assets.Name is nvarchar(120) (HasMaxLength); work_orders.Fault is nvarchar(400) ([MaxLength]); parts.PartNumber is nvarchar(450) because of the unique index.",
+    "work_orders.TechnicianId is nullable with no cascade; work_orders.AssetId cascades on delete.",
+    "parts_audit, cached_quotes and the stored procedures are not part of the EF model: they appear only in ADO.NET and Dapper SQL."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(C, S) :- evidence(C, \"oracle-run\", S0), split_at(S0, \" on \", S, _).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext",
+          "ef-core 10.0.0.0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext",
+          "ef6 6.0.0.0"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(Tb, A, NA, B, NB) :- orm_join(_, Tb, A, NA, B, NB), Tb = \"PartWorkOrder\".\no(Tb, E, C) :- orm_join_column(_, Tb, E, C), Tb = \"PartWorkOrder\".",
+      "rows": [
+        [
+          "PartWorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "WorkOrders",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "Parts"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(Tb, E, C) :- orm_join_column(_, Tb, E, C), Tb = \"technician_certifications\".",
+      "rows": [
+        [
+          "technician_certifications",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Certification",
+          "CertificationsId"
+        ],
+        [
+          "technician_certifications",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "TechniciansId"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(T, B, S) :- orm_inherits(C, T, B, S), contains(C, \".DepotContext\").\no(T, Tb, Col) :- orm_column(C, T, \"Id\", Tb, Col, _), contains(C, \".DepotContext\"), o_tpt(Tb).\no_tpt(\"powered_tools\").\no_tpt(\"hand_tools\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.HandTool",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "tpt"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.HandTool",
+          "hand_tools",
+          "Id"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.PoweredTool",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "tpt"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.PoweredTool",
+          "powered_tools",
+          "Id"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "gap": "NM-46",
+      "why": "column types and lengths (nvarchar(120), (400), (450)) are not oracle rows: orm_column records nullability only"
+    },
+    {
+      "fact": 5,
+      "query": "o(T, P, Tb, Col, N) :- orm_column(C, T, P, Tb, Col, N), contains(C, \".DepotContext\"), Tb = \"work_orders\", o_c(Col).\no_c(\"TechnicianId\").\no_c(\"AssetId\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "AssetId",
+          "work_orders",
+          "AssetId",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "TechnicianId",
+          "work_orders",
+          "TechnicianId",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "gap": "NM-46",
+      "why": "delete behaviour (cascade, none) is not an oracle row"
+    },
+    {
+      "fact": 6,
+      "query": "o(Tb) :- orm_entity(_, _, Tb, _), o_t(Tb).\no_t(\"parts_audit\").\no_t(\"cached_quotes\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 6,
+      "query": "o(Tb) :- table_write(_, Tb, _), o_t(Tb).\no_t(\"parts_audit\").\no_t(\"cached_quotes\").",
+      "rows": [
+        [
+          "cached_quotes"
+        ],
+        [
+          "parts_audit"
+        ]
+      ]
+    }
+  ]
+}

@@ -20,7 +20,7 @@ order, with `default` last), switch expressions over list patterns, literals, lo
 widenings, char to int), binary operators, the conditional expression, invocations and property reads of the library
 models (`Kernel.model`), `out` arguments and element stores of arrays, object creation of the models and of records
 with a positional constructor, `default` of a record and of the scalar types, anonymous objects, array creation,
-`await` (the sequential case of continuations), `using` declarations (scoped dispose), and the host effects: the Dapper
+`await` (the sequential case of continuations), `using` declarations (scoped dispose), and the host effects: the SQL library's
 statements and the opening and closing of a SQLite connection.
 -/
 namespace CsharpExport.Translate
@@ -655,6 +655,11 @@ def argExprs (c : Ctx) (keep : Bool) : Nat → List Node → Except String (List
           else do pure ((← tExpr c fuel v) :: tail)
         | _ => refuse "default argument shape"
       else pure tail
+    -- a params argument is the array the compiler builds from the call's trailing arguments (NM-20)
+    else if k == "ParamArray" && r == "None" then
+      match a.kids with
+      | [v] => do pure ((← tExpr c fuel v) :: tail)
+      | _ => refuse s!"argument {a.extra}"
     else if k != "Explicit" then refuse s!"argument {a.extra}"
     else match r, a.kids with
       | "None", [v] => do pure ((← tExpr c fuel v) :: tail)

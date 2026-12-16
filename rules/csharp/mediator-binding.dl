@@ -1,0 +1,84 @@
+% languages: csharp
+% task: NM-35, NM-29
+% MediatR 12 bound to the shared roles of rules/common (registry.dl, pipeline.dl). Role facts only: which members
+% register, scan, configure and dispatch, and what each contract is keyed by. Members are named by documentation id.
+
+% contracts: keyed by the request or notification type argument, and the member a dispatch runs
+keyed_contract("lib:MediatR:T:MediatR.IRequestHandler`2", 0, ":M:MediatR.IRequestHandler`2.Handle(").
+keyed_contract("lib:MediatR:T:MediatR.IRequestHandler`1", 0, ":M:MediatR.IRequestHandler`1.Handle(").
+keyed_contract("lib:MediatR:T:MediatR.INotificationHandler`1", 0, ":M:MediatR.INotificationHandler`1.Handle(").
+keyed_contract("lib:MediatR:T:MediatR.IPipelineBehavior`2", 0, ":M:MediatR.IPipelineBehavior`2.Handle(").
+keyed_contract("lib:MediatR:T:MediatR.Pipeline.IRequestPreProcessor`1", 0, ":M:MediatR.Pipeline.IRequestPreProcessor`1.Process(").
+keyed_contract("lib:MediatR:T:MediatR.Pipeline.IRequestPostProcessor`2", 0, ":M:MediatR.Pipeline.IRequestPostProcessor`2.Process(").
+keyed_contract("lib:MediatR:T:MediatR.Pipeline.IRequestExceptionHandler`3", 0, ":M:MediatR.Pipeline.IRequestExceptionHandler`3.Handle(").
+keyed_contract("lib:MediatR:T:MediatR.Pipeline.IRequestExceptionAction`2", 0, ":M:MediatR.Pipeline.IRequestExceptionAction`2.Execute(").
+keyless_contract("lib:MediatR:T:MediatR.INotificationPublisher", ":M:MediatR.INotificationPublisher.Publish(").
+
+% dispatch: Send runs the one handler of the request's run-time type, Publish every handler of the notification's
+% run-time type (no variance at resolution: the scan registers base and marker handlers under the derived type),
+% through the one notification publisher registered
+dispatch_role("lib:MediatR:M:MediatR.ISender.Send``1(MediatR.IRequest{``0},System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.IRequestHandler`2", "one", "exact").
+dispatch_role("lib:MediatR:M:MediatR.ISender.Send``1(``0,System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.IRequestHandler`1", "one", "exact").
+dispatch_role("lib:MediatR:M:MediatR.ISender.Send(System.Object,System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.IRequestHandler`2", "one", "exact").
+dispatch_role("lib:MediatR:M:MediatR.ISender.Send(System.Object,System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.IRequestHandler`1", "one", "exact").
+dispatch_role("lib:MediatR:M:MediatR.IPublisher.Publish``1(``0,System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.INotificationHandler`1", "all", "exact").
+dispatch_role("lib:MediatR:M:MediatR.IPublisher.Publish(System.Object,System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.INotificationHandler`1", "all", "exact").
+dispatch_role("lib:MediatR:M:MediatR.IPublisher.Publish``1(``0,System.Threading.CancellationToken)", "none", "lib:MediatR:T:MediatR.INotificationPublisher", "one", "exact").
+dispatch_role("lib:MediatR:M:MediatR.IPublisher.Publish(System.Object,System.Threading.CancellationToken)", "none", "lib:MediatR:T:MediatR.INotificationPublisher", "one", "exact").
+
+% pipeline: behaviors wrap every request, the first registered outermost, and go on through their delegate; the
+% built-in processor behaviors run the pre-processors, post-processors and exception handlers of the same request
+wrapper_role("lib:MediatR:T:MediatR.IPipelineBehavior`2", "lib:MediatR:T:MediatR.IRequestHandler`2", "first_outer").
+wrapper_role("lib:MediatR:T:MediatR.IPipelineBehavior`2", "lib:MediatR:T:MediatR.IRequestHandler`1", "first_outer").
+next_role("lib:MediatR:T:MediatR.IPipelineBehavior`2", 1).
+inner_dispatch_role("lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2", "lib:MediatR:T:MediatR.Pipeline.IRequestPreProcessor`1", "all", "before").
+inner_dispatch_role("lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2", "lib:MediatR:T:MediatR.Pipeline.IRequestPostProcessor`2", "all", "after").
+inner_dispatch_role("lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2", "lib:MediatR:T:MediatR.Pipeline.IRequestExceptionHandler`3", "all", "on_error").
+inner_dispatch_role("lib:MediatR:T:MediatR.Pipeline.RequestExceptionActionProcessorBehavior`2", "lib:MediatR:T:MediatR.Pipeline.IRequestExceptionAction`2", "all", "on_error").
+
+% AddMediatR configures through its lambda. Its phases: the assembly scan (0), then the exception processor
+% behaviors when any exception handler or action is registered (10, 11), the pre-processor behavior and the
+% pre-processors (20, 21), the post-processor behavior and post-processors (30, 31), the configured behaviors in
+% the order they were added (40), and the notification publisher (configured 50, else the default 51)
+config_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionExtensions.AddMediatR(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration})", 1).
+
+scan_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.RegisterServicesFromAssemblyContaining``1", "targ:0", "lib:MediatR:T:MediatR.IRequestHandler`2", "exact", "contract", "try_service", 0).
+scan_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.RegisterServicesFromAssemblyContaining``1", "targ:0", "lib:MediatR:T:MediatR.IRequestHandler`1", "exact", "contract", "try_service", 0).
+scan_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.RegisterServicesFromAssemblyContaining``1", "targ:0", "lib:MediatR:T:MediatR.INotificationHandler`1", "variance", "contract", "add", 0).
+scan_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.RegisterServicesFromAssemblyContaining``1", "targ:0", "lib:MediatR:T:MediatR.Pipeline.IRequestExceptionHandler`3", "variance", "contract", "add", 0).
+scan_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.RegisterServicesFromAssemblyContaining``1", "targ:0", "lib:MediatR:T:MediatR.Pipeline.IRequestExceptionAction`2", "variance", "contract", "add", 0).
+filter_role("lib:MediatR:P:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.TypeEvaluator", "assigned").
+
+implies_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionExtensions.AddMediatR(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration})", "lib:MediatR:T:MediatR.Pipeline.IRequestExceptionHandler`3", "lib:MediatR:T:MediatR.IPipelineBehavior`2", "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2", "try_pair", 10).
+implies_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionExtensions.AddMediatR(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration})", "lib:MediatR:T:MediatR.Pipeline.IRequestExceptionAction`2", "lib:MediatR:T:MediatR.IPipelineBehavior`2", "lib:MediatR:T:MediatR.Pipeline.RequestExceptionActionProcessorBehavior`2", "try_pair", 11).
+implies_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionExtensions.AddMediatR(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration})", "lib:MediatR:T:MediatR.Pipeline.IRequestPreProcessor`1", "lib:MediatR:T:MediatR.IPipelineBehavior`2", "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2", "try_pair", 20).
+implies_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionExtensions.AddMediatR(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration})", "lib:MediatR:T:MediatR.Pipeline.IRequestPostProcessor`2", "lib:MediatR:T:MediatR.IPipelineBehavior`2", "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2", "try_pair", 30).
+implies_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionExtensions.AddMediatR(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration})", "", "lib:MediatR:T:MediatR.INotificationPublisher", "lib:MediatR:T:MediatR.NotificationPublishers.ForeachAwaitPublisher", "try_service", 51).
+
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddOpenRequestPreProcessor(System.Type,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "lib:MediatR:T:MediatR.Pipeline.IRequestPreProcessor`1", "open", "arg:0", "try_pair", 21).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddRequestPreProcessor``2(Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "", "targ:0", "targ:1", "try_pair", 21).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddOpenRequestPostProcessor(System.Type,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "lib:MediatR:T:MediatR.Pipeline.IRequestPostProcessor`2", "open", "arg:0", "try_pair", 31).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddRequestPostProcessor``2(Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "", "targ:0", "targ:1", "try_pair", 31).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddOpenBehavior(System.Type,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "lib:MediatR:T:MediatR.IPipelineBehavior`2", "open", "arg:0", "try_pair", 40).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddBehavior``2(Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "", "targ:0", "targ:1", "try_pair", 40).
+registers_role("lib:MediatR:P:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.NotificationPublisherType", "lib:MediatR:T:MediatR.INotificationPublisher", "none", "assigned", "try_service", 50).
+
+% exception handlers and actions take the exception type their last type argument names (and its subtypes)
+error_key_role("lib:MediatR:T:MediatR.Pipeline.IRequestExceptionHandler`3", 2).
+error_key_role("lib:MediatR:T:MediatR.Pipeline.IRequestExceptionAction`2", 1).
+
+% behaviors registered by service and implementation type
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddBehavior(System.Type,System.Type,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "", "arg:0", "arg:1", "try_pair", 40).
+
+% stream requests: CreateStream runs the one stream handler of the request's run-time type, wrapped by the stream
+% behaviors (added after the request behaviors), each going on through its delegate
+keyed_contract("lib:MediatR:T:MediatR.IStreamRequestHandler`2", 0, ":M:MediatR.IStreamRequestHandler`2.Handle(").
+keyed_contract("lib:MediatR:T:MediatR.IStreamPipelineBehavior`2", 0, ":M:MediatR.IStreamPipelineBehavior`2.Handle(").
+dispatch_role("lib:MediatR:M:MediatR.ISender.CreateStream``1(MediatR.IStreamRequest{``0},System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.IStreamRequestHandler`2", "one", "exact").
+dispatch_role("lib:MediatR:M:MediatR.ISender.CreateStream(System.Object,System.Threading.CancellationToken)", "rtype:0", "lib:MediatR:T:MediatR.IStreamRequestHandler`2", "one", "exact").
+wrapper_role("lib:MediatR:T:MediatR.IStreamPipelineBehavior`2", "lib:MediatR:T:MediatR.IStreamRequestHandler`2", "first_outer").
+next_role("lib:MediatR:T:MediatR.IStreamPipelineBehavior`2", 1).
+scan_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.RegisterServicesFromAssemblyContaining``1", "targ:0", "lib:MediatR:T:MediatR.IStreamRequestHandler`2", "exact", "contract", "try_service", 0).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddOpenStreamBehavior(System.Type,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "lib:MediatR:T:MediatR.IStreamPipelineBehavior`2", "open", "arg:0", "try_pair", 45).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddStreamBehavior``2(Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "", "targ:0", "targ:1", "try_pair", 45).
+registers_role("lib:MediatR:M:Microsoft.Extensions.DependencyInjection.MediatRServiceConfiguration.AddStreamBehavior(System.Type,System.Type,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "", "arg:0", "arg:1", "try_pair", 45).

@@ -1,7 +1,8 @@
+import Noema.Query.Relations
 /-!
 # The C# semantic export, decoded (WG-6542)
 
-The exporter (`plugins/csharp/exporter`, Roslyn 4.11.0) writes one text file per run: `NSEM` version 1, one record per
+The exporter (`plugins/csharp/exporter`, built against the SDK's own Roslyn) writes one text file per run: `NSEM` version 4, one record per
 line, tab-separated fields.  This module decodes it into records, checks every field against the record's schema,
 and encodes the records back; a file is exact when encoding the decoded records gives its bytes.
 
@@ -20,7 +21,7 @@ Record shapes (the exporter writes them in this order; `schema` is the single li
 | tag | fields |
 |---|---|
 | `nsem` | version |
-| `project` | name (hex), number of files |
+| `project` | name (hex), number of files, assembly name (hex): the records up to the next `project` are that assembly's |
 | `file` | relative path (hex), bytes, SHA-256 (hex), kind (`src`, `sdk`, `gen`), generator (hex or `-`), generator input (hex or `-`) |
 | `type` | doc id (hex), TypeKind, display name (hex), base type (hex), file (hex), line, column, end line, end column, generated (0/1) |
 | `member` | doc id (hex), containing doc id (hex), kind (`method`, `ctor`, `property`), name (hex), return type (hex), extern (0/1), attributes (hex), file (hex), span, generated |
@@ -34,6 +35,18 @@ Record shapes (the exporter writes them in this order; `schema` is the single li
 | `startup` | static property doc id (hex), its type (hex), the constant assigned (hex, invariant text), file (hex), span: a top-level statement of the program that sets library state before anything runs |
 | `census` | key (hex), count |
 | `const` | doc id (hex), kind (`const`, `static-readonly`, `static-readonly-array`, `static-readonly-regex` (value: options, U+0001, pattern), `partial-no-impl` (a partial method with no implementation: its calls are removed)), type (hex), value (hex of the invariant text; read by type), file (hex), span, generated |
+| `load` | what was loaded (NM-20): entry kind (`sln`, `slnx`, `csproj`, ...), entry path (hex), configuration (hex) |
+| `unloaded` | a project the entry lists that is not loaded: path (hex), reason (`missing-file`, `not-msbuild`, `not-csharp`, `not-in-build`, `evaluation-failed`), detail (hex) |
+| `loaded` | how a project was loaded: project file (hex), target framework (hex), mode (`design-time`, `evaluation`), restore (`ok`, `failed`, `missing`, `stale`, `not-needed`, `skipped`), build (`ok`, `failed`, `skipped`) |
+| `analyzer` | an analyzer the project declares: file (hex), state (`generators`, `no-generators`, `newer-compiler`, `load-failed`, `missing`), its generators (hex, `;`-separated), detail (hex) |
+| `loadproblem` | something that did not load: kind (`restore-failed`, `build-failed`, `design-time-failed`, `reference-missing`, `source-missing`, `hintpath-missing`, `generator-failed`, `cmdline`, `entry-error`, `solution-parser`), subject (hex), detail (hex) |
+| `loaddiag` | a type or namespace the compilation cannot resolve: diagnostic id (`CS0246`, `CS0234`, `CS0012`, `CS0518`), file (hex), span, message (hex) |
+| `row` | a resolver row (NM-21): relation (a name of `Noema.Query.Relations.schema`, or `unknown`), file (hex), byte range (two nats), then one hex field per column of the relation; a node column is a byte range `bLO-HI` in the same file. `CsharpExport.Rows` checks the columns |
+
+Paths in the load records are relative to the export's root, or start with `{nuget}/` (the package folder) or `{dotnet}/`
+(the .NET installation). The load records are counted like the others: `unloaded.REASON`, `load.KIND`, `diag.ID`,
+`analyzer.STATE` and `load.mode.MODE`; the `unloaded` records and the entry's own problems come before the first project
+and are counted in a census of their own there.
 
 The `body` owner and the `effect`/`refusal` owners are the hex of the member's documentation id (`M:...`).
 -/
@@ -69,7 +82,7 @@ def clsOk : Cls → String → Bool
 /-- The field classes of each record tag, in order. -/
 def schema : String → Option (List Cls)
   | "nsem" => some [.nat]
-  | "project" => some [.hex, .nat]
+  | "project" => some [.hex, .nat, .hex]
   | "binding" => some [.hex, .nat, .hex, .hex, .hex, .hex, .hex, .hex]
   | "attribute" => some [.hex, .hex, .hex, .nat, .nat, .nat, .nat]
   | "file" => some [.hex, .nat, .hex, .word, .hexOrDash, .hexOrDash]
@@ -83,15 +96,39 @@ def schema : String → Option (List Cls)
   | "build" => some [.hex]
   | "startup" => some [.hex, .hex, .hex, .hex, .nat, .nat, .nat, .nat]
   | "census" => some [.hex, .nat]
+  | "load" => some [.word, .hex, .hex]
+  | "unloaded" => some [.hex, .word, .hex]
+  | "loaded" => some [.hex, .hex, .word, .word, .word]
+  | "analyzer" => some [.hex, .word, .hex, .hex]
+  | "loadproblem" => some [.word, .hex, .hex]
+  | "loaddiag" => some [.word, .hex, .nat, .nat, .nat, .nat, .hex]
   | _ => none
 
 /-- The tags, in the exporter's own order of first use. -/
-def tags : List String := ["nsem", "project", "file", "type", "member", "body", "binding", "attribute", "effect", "refusal", "const", "text", "build", "startup", "census"]
+def tags : List String := ["nsem", "project", "file", "type", "member", "body", "binding", "attribute", "effect", "refusal", "const", "text", "build", "startup", "census",
+  "load", "unloaded", "loaded", "analyzer", "loadproblem", "loaddiag", "row"]
 
-/-- Decodes one line.  The line must have the tag's schema exactly: every field of its class, no more, no less. -/
-def decodeLine (line : String) : Except String Rec :=
+/-- A relation name: letters, digits and `_`. -/
+def isRelName (s : String) : Bool := !s.isEmpty && s.all (fun c => c.isAlphanum || c == '_')
+
+/-- The field classes of a `row` record with `n` columns. -/
+def rowSchema (n : Nat) : List Cls := [.word, .hex, .nat, .nat] ++ List.replicate n .hex
+
+/-- Decodes one line.  The line must have the tag's schema exactly: every field of its class, no more, no less. A `row`
+record has its relation's columns, `arity` giving their number. -/
+def decodeLineWith (arity : String → Option Nat) (line : String) : Except String Rec :=
   match line.splitOn "\t" with
   | [] => .error "empty line"
+  | "row" :: rel :: toks =>
+    match arity rel with
+    | none => .error s!"row: unknown relation '{rel}'"
+    | some n =>
+      if !isRelName rel then .error s!"row: bad relation name '{rel}'"
+      else if toks.length != n + 3 then .error s!"row '{rel}' has {toks.length - min toks.length 3} columns, the relation has {n}"
+      else
+        match (List.zip ((rowSchema n).drop 1) toks).find? (fun p => !clsOk p.1 p.2) with
+        | some (c, t) => .error s!"row '{rel}': field '{t}' is not {repr c}"
+        | none => .ok ⟨"row", rel :: toks⟩
   | tag :: toks =>
     match schema tag with
     | none => .error s!"unknown record tag '{tag}'"
@@ -103,20 +140,30 @@ def decodeLine (line : String) : Except String Rec :=
         | some (c, t) => .error s!"record '{tag}': field '{t}' is not {repr c}"
         | none => .ok ⟨tag, toks⟩
 
+/-- The columns of a `row` record's relation: the resolver schema (`Noema.Query.Relations`), and `unknown` (relation,
+subject, node, reason), which the C# facts write as an `unknown` fact. -/
+def rowArity (rel : String) : Option Nat :=
+  if rel == "unknown" then some 4 else (Noema.Query.Relations.spec? rel).map (·.arity)
+
+def decodeLine : String → Except String Rec := decodeLineWith rowArity
+
 def encodeRec (r : Rec) : String := "\t".intercalate (r.tag :: r.toks)
 
-/-- Decodes a whole file.  The file is `NSEM 1` followed by records; every record is one line ending in a line feed,
-and the file must start with `nsem 1`. -/
-def decodeFile (s : String) : Except String (List Rec) := do
+/-- Decodes a whole file.  The file is `NSEM 4` followed by records; every record is one line ending in a line feed,
+and the file must start with `nsem 4` (version 2 added the load records, NM-20; version 3 the `row` records, NM-21;
+version 4 the assembly of each `project` and assembly-qualified repository ids, NM-38). -/
+def decodeFileWith (arity : String → Option Nat) (s : String) : Except String (List Rec) := do
   if s.any (fun c => c == '\r') then throw "carriage return in the export"
   if s.isEmpty || s.back != '\n' then throw "the export does not end with a line feed"
   let lines := (String.ofList s.toList.dropLast).splitOn "\n"
-  let recs ← lines.mapM decodeLine
+  let recs ← lines.mapM (decodeLineWith arity)
   match recs with
   | r :: _ =>
-    if r.tag == "nsem" && r.toks == ["1"] then pure recs
-    else throw "the export does not start with nsem 1"
+    if r.tag == "nsem" && r.toks == ["4"] then pure recs
+    else throw "the export does not start with nsem 4"
   | [] => throw "the export has no records"
+
+def decodeFile : String → Except String (List Rec) := decodeFileWith rowArity
 
 def encodeFile (recs : List Rec) : String :=
   String.join (recs.map fun r => encodeRec r ++ "\n")
@@ -160,6 +207,12 @@ def recount (recs : List Rec) : List (String × Nat) :=
     | "body" => (r.toks[3]?).map fun k => "op." ++ k
     | "effect" => (r.toks[1]?).map fun k => "effect." ++ k
     | "refusal" => (r.toks[1]?).map fun n => "refusal." ++ unhex n
+    | "unloaded" => (r.toks[1]?).map fun k => "unloaded." ++ k
+    | "loaded" => (r.toks[2]?).map fun k => "load.mode." ++ k
+    | "analyzer" => (r.toks[1]?).map fun k => "analyzer." ++ k
+    | "loadproblem" => (r.toks[0]?).map fun k => "load." ++ k
+    | "loaddiag" => (r.toks[0]?).map fun k => "diag." ++ k
+    | "row" => (r.toks[0]?).map fun k => "row." ++ k
     | _ => none
   let classKeys : List String := recs.filterMap fun r =>
     if r.tag == "body" then (r.toks[5]?).map fun c => "class." ++ c else none
@@ -179,10 +232,10 @@ def censusOf (recs : List Rec) : List (String × Nat) :=
 /-- The records of each project: a `project` record starts a segment (the exporter writes a project's census after
 its records, so a project's census is the census within its own segment). -/
 def projectSegments (recs : List Rec) : List (List Rec) :=
-  let (segs, cur) := recs.foldl (fun (acc : List (List Rec) × List Rec) r =>
-    if r.tag == "project" && !acc.2.isEmpty then (acc.1 ++ [acc.2], [r]) else (acc.1, acc.2 ++ [r]))
-    ([], [])
-  if cur.isEmpty then segs else segs ++ [cur]
+  let (segs, cur) := recs.foldl (fun (acc : Array (List Rec) × Array Rec) r =>
+    if r.tag == "project" && !acc.2.isEmpty then (acc.1.push acc.2.toList, #[r]) else (acc.1, acc.2.push r))
+    (#[], #[])
+  (if cur.isEmpty then segs else segs.push cur.toList).toList
 
 /-- Checks that every census record equals the recount of its project, and that the recount has no key the census
 lacks. -/

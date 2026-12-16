@@ -1,0 +1,159 @@
+% languages: csharp
+% task: NM-28
+% Microsoft dependency injection and Autofac bound to the shared roles of rules/common/registry.dl and di.dl. Role
+% facts only: which members register, under which service, with which implementation and lifetime; what Autofac's
+% chained calls, scans and modules add; which members resolve. Members are named by documentation id; an extension
+% method's arguments count its receiver as 0.
+
+% ---- Microsoft DI: Add{Transient,Scoped,Singleton}, their keyed and TryAdd forms ----
+% the member's name gives the lifetime and multiplicity, the rest of its id (the signature) where service,
+% implementation and key come from; every Add overload adds (a repeat registers twice)
+ms_di(M, Mult, Life, Kind, Sig) :- call(_, _, M, _), ms_di_name(P, Mult, Life, Kind), starts_with(M, P), strip_prefix(M, P, Sig).
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddTransient", "add", "transient", "plain").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped", "add", "scoped", "plain").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton", "add", "singleton", "plain").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddKeyedTransient", "add", "transient", "keyed").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddKeyedScoped", "add", "scoped", "keyed").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddKeyedSingleton", "add", "singleton", "keyed").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient", "try_service", "transient", "plain").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped", "try_service", "scoped", "plain").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton", "try_service", "singleton", "plain").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddKeyedTransient", "try_service", "transient", "keyed").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddKeyedScoped", "try_service", "scoped", "keyed").
+ms_di_name("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddKeyedSingleton", "try_service", "singleton", "keyed").
+
+% signature, service, implementation: type arguments, typeof pairs (open generics), a factory lambda or an instance
+ms_di_sig("``2(Microsoft.Extensions.DependencyInjection.IServiceCollection)", "targ:0", "targ:1").
+ms_di_sig("``1(Microsoft.Extensions.DependencyInjection.IServiceCollection)", "targ:0", "targ:0").
+ms_di_sig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type,System.Type)", "arg:1", "arg:2").
+ms_di_sig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type)", "arg:1", "arg:1").
+ms_di_sig("``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Func{System.IServiceProvider,``0})", "targ:0", "lambda:1").
+ms_di_sig("``2(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Func{System.IServiceProvider,``1})", "targ:0", "lambda:1").
+ms_di_sig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type,System.Func{System.IServiceProvider,System.Object})", "arg:1", "lambda:2").
+ms_di_sig("``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,``0)", "targ:0", "rtype:1").
+ms_di_sig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type,System.Object)", "arg:1", "rtype:2").
+% keyed: the same with the key's argument
+ms_di_ksig("``2(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Object)", "targ:0", "targ:1", 1).
+ms_di_ksig("``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Object)", "targ:0", "targ:0", 1).
+ms_di_ksig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type,System.Object,System.Type)", "arg:1", "arg:3", 2).
+ms_di_ksig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type,System.Object)", "arg:1", "arg:1", 2).
+ms_di_ksig("``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Object,System.Func{System.IServiceProvider,System.Object,``0})", "targ:0", "lambda:2", 1).
+ms_di_ksig("``2(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Object,System.Func{System.IServiceProvider,System.Object,``1})", "targ:0", "lambda:2", 1).
+ms_di_ksig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type,System.Object,System.Func{System.IServiceProvider,System.Object,System.Object})", "arg:1", "lambda:3", 2).
+ms_di_ksig("``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Object,``0)", "targ:0", "rtype:2", 1).
+ms_di_ksig("(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Type,System.Object,System.Object)", "arg:1", "rtype:3", 2).
+
+registers_role(M, "", Kf, If, Mult, 0) :- ms_di(M, Mult, _, "plain", Sig), ms_di_sig(Sig, Kf, If).
+registers_role(M, "", Kf, If, Mult, 0) :- ms_di(M, Mult, _, "keyed", Sig), ms_di_ksig(Sig, Kf, If, _).
+lifetime_role(M, L) :- ms_di(M, _, L, _, _).
+reg_key_role(M, N) :- ms_di(M, _, _, "keyed", Sig), ms_di_ksig(Sig, _, _, N).
+registers_role("lib:Microsoft.EntityFrameworkCore:M:Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.EntityFrameworkCore.DbContextOptionsBuilder},Microsoft.Extensions.DependencyInjection.ServiceLifetime,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "", "targ:0", "targ:0", "add", 0).
+% its default context lifetime; a lifetime argument other than the default is not read
+lifetime_role("lib:Microsoft.EntityFrameworkCore:M:Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext``1(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{Microsoft.EntityFrameworkCore.DbContextOptionsBuilder},Microsoft.Extensions.DependencyInjection.ServiceLifetime,Microsoft.Extensions.DependencyInjection.ServiceLifetime)", "scoped").
+
+% resolution from a service provider
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService``1(System.IServiceProvider)", "targ:0", "one").
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService``1(System.IServiceProvider)", "targ:0", "one").
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetServices``1(System.IServiceProvider)", "targ:0", "all").
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService(System.IServiceProvider,System.Type)", "arg:1", "one").
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetServices(System.IServiceProvider,System.Type)", "arg:1", "all").
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions.GetRequiredKeyedService``1(System.IServiceProvider,System.Object)", "targ:0", "one").
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions.GetKeyedService``1(System.IServiceProvider,System.Object)", "targ:0", "one").
+resolve_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions.GetKeyedServices``1(System.IServiceProvider,System.Object)", "targ:0", "all").
+resolve_key_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions.GetRequiredKeyedService``1(System.IServiceProvider,System.Object)", 1).
+resolve_key_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions.GetKeyedService``1(System.IServiceProvider,System.Object)", 1).
+resolve_key_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:M:Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions.GetKeyedServices``1(System.IServiceProvider,System.Object)", 1).
+param_key_role("lib:Microsoft.Extensions.DependencyInjection.Abstractions:T:Microsoft.Extensions.DependencyInjection.FromKeyedServicesAttribute", "#0").
+% an MVC service filter is resolved from the container per request
+resolve_role("lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Mvc.Filters.FilterCollection.AddService``1", "targ:0", "one").
+
+% a sequence of a service is every registration of it, in order
+inject_wrap_role("lib:System.Runtime:T:System.Collections.Generic.IEnumerable`1", "all").
+inject_wrap_role("lib:System.Private.CoreLib:T:System.Collections.Generic.IEnumerable`1", "all").
+inject_wrap_role("lib:netstandard:T:System.Collections.Generic.IEnumerable`1", "all").
+inject_wrap_role("lib:mscorlib:T:System.Collections.Generic.IEnumerable`1", "all").
+
+% ---- Autofac ----
+% a registration's services come from the calls chained on it (As, AsSelf, AsImplementedInterfaces, Keyed, Named);
+% with none, the implementation is its own service. A module's Load runs when the module is registered. Every
+% registration is per dependency unless a chained lifetime call says otherwise.
+registers_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterType``1(Autofac.ContainerBuilder)", "", "chain", "targ:0", "add", 0).
+registers_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterType(Autofac.ContainerBuilder,System.Type)", "", "chain", "arg:1", "add", 0).
+registers_role("lib:Autofac:M:Autofac.RegistrationExtensions.Register``1(Autofac.ContainerBuilder,System.Func{Autofac.IComponentContext,``0})", "", "chain", "lambda:1", "add", 0).
+registers_role("lib:Autofac:M:Autofac.RegistrationExtensions.Register``1(Autofac.ContainerBuilder,System.Func{Autofac.IComponentContext,System.Collections.Generic.IEnumerable{Autofac.Core.Parameter},``0})", "", "chain", "lambda:1", "add", 0).
+registers_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterGeneric(Autofac.ContainerBuilder,System.Type)", "", "chain", "arg:1", "add", 0).
+registers_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterInstance``1(Autofac.ContainerBuilder,``0)", "", "chain", "rtype:1", "add", 0).
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterType``1(Autofac.ContainerBuilder)", "transient").
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterType(Autofac.ContainerBuilder,System.Type)", "transient").
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.Register``1(Autofac.ContainerBuilder,System.Func{Autofac.IComponentContext,``0})", "transient").
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.Register``1(Autofac.ContainerBuilder,System.Func{Autofac.IComponentContext,System.Collections.Generic.IEnumerable{Autofac.Core.Parameter},``0})", "transient").
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterGeneric(Autofac.ContainerBuilder,System.Type)", "transient").
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterInstance``1(Autofac.ContainerBuilder,``0)", "singleton").
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterAssemblyTypes(Autofac.ContainerBuilder,System.Reflection.Assembly[])", "transient").
+lifetime_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.SingleInstance", "singleton").
+lifetime_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.InstancePerLifetimeScope", "scoped").
+lifetime_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.InstancePerDependency", "transient").
+lifetime_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.InstancePerMatchingLifetimeScope(System.Object[])", "scoped").
+lifetime_role("lib:Autofac:M:Autofac.RegistrationExtensions.InstancePerRequest``3(Autofac.Builder.IRegistrationBuilder{``0,``1,``2},System.Object[])", "scoped").
+lifetime_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.InstancePerOwned``1", "scoped").
+lifetime_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.InstancePerOwned(System.Type)", "scoped").
+
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.As``1", "service", "targ:0").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.As``2", "service", "targ:0").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.As``2", "service", "targ:1").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.As``3", "service", "targ:0").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.As``3", "service", "targ:1").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.As``3", "service", "targ:2").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.As(System.Type[])", "service", "arg:0").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsSelf``1(Autofac.Builder.IRegistrationBuilder{``0,Autofac.Builder.ReflectionActivatorData,Autofac.Builder.DynamicRegistrationStyle})", "service", "self").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsSelf``1(Autofac.Builder.IRegistrationBuilder{``0,Autofac.Features.Scanning.ScanningActivatorData,Autofac.Builder.DynamicRegistrationStyle})", "service", "self").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsSelf``1(Autofac.Builder.IRegistrationBuilder{``0,Autofac.Features.Scanning.OpenGenericScanningActivatorData,Autofac.Builder.DynamicRegistrationStyle})", "service", "self").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsSelf``2(Autofac.Builder.IRegistrationBuilder{``0,``1,Autofac.Builder.SingleRegistrationStyle})", "service", "self").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsSelf``3(Autofac.Builder.IRegistrationBuilder{``0,``1,``2})", "service", "self").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsImplementedInterfaces``1(Autofac.Builder.IRegistrationBuilder{``0,Autofac.Features.Scanning.ScanningActivatorData,Autofac.Builder.DynamicRegistrationStyle})", "service", "interfaces").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsImplementedInterfaces``1(Autofac.Builder.IRegistrationBuilder{``0,Autofac.Builder.ReflectionActivatorData,Autofac.Builder.DynamicRegistrationStyle})", "service", "interfaces").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsImplementedInterfaces``1(Autofac.Builder.IRegistrationBuilder{``0,Autofac.Features.Scanning.OpenGenericScanningActivatorData,Autofac.Builder.DynamicRegistrationStyle})", "service", "interfaces").
+chain_role("lib:Autofac:M:Autofac.RegistrationExtensions.AsImplementedInterfaces``2(Autofac.Builder.IRegistrationBuilder{``0,``1,Autofac.Builder.SingleRegistrationStyle})", "service", "interfaces").
+% keyed and named services: the service and its key
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Keyed``1(System.Object)", "service", "targ:0").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Named``1(System.String)", "service", "targ:0").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Keyed(System.Object,System.Type)", "service", "arg:1").
+chain_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Named(System.String,System.Type)", "service", "arg:1").
+reg_key_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Keyed``1(System.Object)", 0).
+reg_key_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Named``1(System.String)", 0).
+reg_key_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Keyed(System.Object,System.Type)", 0).
+reg_key_role("lib:Autofac:M:Autofac.Builder.IRegistrationBuilder`3.Named(System.String,System.Type)", 0).
+% AsImplementedInterfaces leaves out the disposal interfaces
+skip_iface_role("lib:System.Runtime:T:System.IDisposable").
+skip_iface_role("lib:System.Runtime:T:System.IAsyncDisposable").
+skip_iface_role("lib:System.Private.CoreLib:T:System.IDisposable").
+skip_iface_role("lib:System.Private.CoreLib:T:System.IAsyncDisposable").
+skip_iface_role("lib:netstandard:T:System.IDisposable").
+skip_iface_role("lib:mscorlib:T:System.IDisposable").
+
+scan_role("lib:Autofac:M:Autofac.RegistrationExtensions.RegisterAssemblyTypes(Autofac.ContainerBuilder,System.Reflection.Assembly[])", "arg:1", "", "exact", "chain", "add", 0).
+filter_role("lib:Autofac:M:Autofac.RegistrationExtensions.Where``3(Autofac.Builder.IRegistrationBuilder{``0,``1,``2},System.Func{System.Type,System.Boolean})", "arg:1").
+exclude_role("lib:Autofac:M:Autofac.RegistrationExtensions.Except``1(Autofac.Builder.IRegistrationBuilder{System.Object,Autofac.Features.Scanning.ScanningActivatorData,Autofac.Builder.DynamicRegistrationStyle})", "targ:0").
+exclude_role("lib:Autofac:M:Autofac.RegistrationExtensions.Except``1(Autofac.Builder.IRegistrationBuilder{System.Object,Autofac.Features.Scanning.ScanningActivatorData,Autofac.Builder.DynamicRegistrationStyle},System.Action{Autofac.Builder.IRegistrationBuilder{``0,Autofac.Builder.ConcreteReflectionActivatorData,Autofac.Builder.SingleRegistrationStyle}})", "targ:0").
+% Web API controllers are registered per request
+scan_role("lib:Autofac.Integration.WebApi:M:Autofac.Integration.WebApi.RegistrationExtensions.RegisterApiControllers(Autofac.ContainerBuilder,System.Reflection.Assembly[])", "arg:1", "lib:System.Web.Http:T:System.Web.Http.ApiController", "exact", "self", "add", 0).
+lifetime_role("lib:Autofac.Integration.WebApi:M:Autofac.Integration.WebApi.RegistrationExtensions.RegisterApiControllers(Autofac.ContainerBuilder,System.Reflection.Assembly[])", "scoped").
+callback_role("lib:Autofac:M:Autofac.ModuleRegistrationExtensions.RegisterModule``1(Autofac.ContainerBuilder)", "targ:0", ":M:Autofac.Module.Load(").
+callback_role("lib:Autofac:M:Autofac.ModuleRegistrationExtensions.RegisterModule(Autofac.ContainerBuilder,Autofac.Core.IModule)", "rtype:1", ":M:Autofac.Module.Load(").
+asm_role("lib:Autofac:P:Autofac.Module.ThisAssembly", "caller").
+asm_role("lib:System.Private.CoreLib:M:System.Reflection.Assembly.GetExecutingAssembly", "caller").
+asm_role("lib:mscorlib:M:System.Reflection.Assembly.GetExecutingAssembly", "caller").
+% the service collection a container builder takes in
+copy_role("lib:Autofac.Extensions.DependencyInjection:M:Autofac.Extensions.DependencyInjection.AutofacRegistration.Populate(Autofac.ContainerBuilder,System.Collections.Generic.IEnumerable{Microsoft.Extensions.DependencyInjection.ServiceDescriptor})", 1).
+
+% resolution from a component context
+resolve_role("lib:Autofac:M:Autofac.ResolutionExtensions.Resolve``1(Autofac.IComponentContext)", "targ:0", "one").
+resolve_role("lib:Autofac:M:Autofac.ResolutionExtensions.Resolve``1(Autofac.IComponentContext,Autofac.Core.Parameter[])", "targ:0", "one").
+resolve_role("lib:Autofac:M:Autofac.ResolutionExtensions.Resolve(Autofac.IComponentContext,System.Type)", "arg:1", "one").
+resolve_role("lib:Autofac:M:Autofac.ResolutionExtensions.ResolveOptional``1(Autofac.IComponentContext)", "targ:0", "one").
+resolve_role("lib:Autofac:M:Autofac.ResolutionExtensions.ResolveOptional(Autofac.IComponentContext,System.Type)", "arg:1", "one").
+resolve_role("lib:Autofac:M:Autofac.ResolutionExtensions.ResolveKeyed``1(Autofac.IComponentContext,System.Object)", "targ:0", "one").
+resolve_role("lib:Autofac:M:Autofac.ResolutionExtensions.ResolveNamed``1(Autofac.IComponentContext,System.String)", "targ:0", "one").
+resolve_key_role("lib:Autofac:M:Autofac.ResolutionExtensions.ResolveKeyed``1(Autofac.IComponentContext,System.Object)", 1).
+resolve_key_role("lib:Autofac:M:Autofac.ResolutionExtensions.ResolveNamed``1(Autofac.IComponentContext,System.String)", 1).
+param_key_role("lib:Autofac:T:Autofac.Features.AttributeFilters.KeyFilterAttribute", "#0").

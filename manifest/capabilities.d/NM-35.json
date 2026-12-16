@@ -1,0 +1,57 @@
+[
+ {
+  "capability": "Roles in derive: a rule file names under % roles: the relations other files fill; any file may add rules to a role, none may export one (derive.role_exported), and a relation filled by two files without the header stays refused (derive.helper_shared)",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive"],
+  "limitations": [
+   "A role is global to the rule set: two shared files naming the same role share it"
+  ]
+ },
+ {
+  "capability": "Shared registration and dispatch rules (rules/common/registry.dl): registrations by type argument, typeof pair, factory lambda, instance, chained service calls and assembly scans (filtered by t != typeof(X) or a constant name test), implied registrations of a configuration call, module callbacks; registries scoped to their build unit (the folder of the nearest project file); order by call nesting, phase and type declaration; try-add multiplicity; dispatch by run-time key with exact or subtype matching, open generics closed under their constraints, fan-out one or all; registered, dispatches_to and hop (registry) rows; unmatched keys, never-dispatched registrations, filtered scans, unchecked constraints and unordered pairs as unknowns",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+      "A scan filter other than the two shapes registers nothing and is an unknown",
+   "Constraints are checked over repository types only; new(), unmanaged and library-typed constraints are unknowns"
+  ]
+ },
+ {
+  "capability": "Shared wrapper chains (rules/common/pipeline.dl): wrappers of a dispatch in registration order (first or last outermost), their next call to the next wrapper or the terminal handler, inner dispatches of library wrappers (pre- and post-processors, exception handlers); wraps, next_of and hop (pipeline) rows",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Exception handlers are keyed by exception type but not ordered by the specificity of the thrown type (NM-29)"
+  ]
+ },
+ {
+  "capability": "Shared string keys (rules/common/keyed.dl): attribute- and type-provided keys matched to consumed keys exactly or as routes, with identity override attributes; key_match and hop (keyed) rows; unprovided, unconsumed and dynamic keys as unknowns",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "An address with more than one hole, or a hole no constant or configured setting fills, stays unevaluated (keyed.address_unevaluated)"
+  ]
+ },
+ {
+  "capability": "Run-time value types (rules/common/value-types.dl): creations and constants carried through locals, parameters (from every call of the member and of the member it implements or overrides), fields, properties, returns and the syntax a language names as passing a value; may_be rows for the nodes other files ask about, value-types.unnarrowed when nothing narrows a node whose static type is not exact",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Flow is insensitive to order and branches: every value ever assigned is a candidate"
+  ]
+ },
+ {
+  "capability": "Bindings: MediatR 12 (requests, notifications with the scan's variance closure, behaviours, pre- and post-processors, exception handlers, publisher strategy), Microsoft DI and Autofac (open generics, lambdas, instances, As/AsSelf/AsImplementedInterfaces, assembly scans, modules), and an in-house job relay and signal board, each as role facts only (rules/csharp/*-binding.dl, rules/csharp/syntax-roles.dl)",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Autofac's exclusion of IDisposable from AsImplementedInterfaces is not bound"
+  ]
+ },
+ {
+  "capability": "C# exporter rows for the shared rules: decl of kind parameter, resolves for every local and parameter reference, const_value for every typeof",
+  "status": "implemented",
+  "modules": [],
+  "limitations": []
+ }
+]

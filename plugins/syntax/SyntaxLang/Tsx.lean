@@ -11,6 +11,7 @@ namespace SyntaxLang.Tsx
 open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
-  { name := "tsx", languages := [("tsx", ["tsx"])], pin := "tree-sitter-typescript 0.23.2 (LANGUAGE_TSX)" }
+  { name := "tsx", languages := [("tsx", ["tsx"])], pin := "tree-sitter-typescript 0.23.2 (LANGUAGE_TSX)",
+    literals := { strings := ["string", "template_string"], content := ["string_fragment"], escapes := ["escape_sequence"], holes := ["template_substitution"] } }
 
 end SyntaxLang.Tsx

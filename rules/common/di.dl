@@ -1,0 +1,162 @@
+% exports: binds, hop, hop_within, captive
+% exports: unknown_never_resolved, unknown_unregistered, unknown_factory_opaque, unknown_resolve_untyped
+% exports: unknown_ctor_ambiguous, unknown_populated_late
+% schema: binds(Service: str, Impl: str, Lifetime: str, Site: node)
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% schema: hop_within(From: str, To: str, Kind: str, Ctx: str, Site: node)
+% roles: lifetime_role, resolve_role, resolve_key_role, reg_key_role, param_key_role, inject_wrap_role, copy_role
+% languages: csharp
+% task: NM-28, NM-39
+% Dependency injection over registry.dl's registrations: lifetimes, resolution by service and key, and constructor
+% injection. A container is a registry root; a binding file names the members by role:
+%   lifetime_role(Member, Lifetime): "singleton", "scoped" or "transient". A registration through Member has it, unless
+%     a call of a lifetime member chained on the registration sets another.
+%   resolve_role(Member, Spec, Fanout): a call of Member resolves the service the spec gives ("targ:N", "arg:N"), the
+%     last registration ("one") or every one in order ("all").
+%   resolve_key_role(Member, ArgIndex), reg_key_role(Member, ArgIndex): the constant argument is the service key of a
+%     resolution, or of a registration (on the registering call or a call chained on it). A keyed registration serves
+%     only a resolution with its key, an unkeyed one only an unkeyed resolution.
+%   param_key_role(AttrClass, ArgName): a constructor parameter carrying the attribute is resolved with its key.
+%   inject_wrap_role(TypeDef, Fanout): a service of this generic type resolves its type argument ("all" for a
+%     sequence of every registration).
+%   copy_role(Member, ArgIndex): a call of Member copies into a container what was registered on its argument so far.
+% A registration is activated by type (the container calls the implementation's constructor and resolves each of its
+% parameters in the same container), by factory (a lambda; the container runs what the lambda returns) or as an
+% instance (nothing is built). A type the container builds is a built_by row for liveness.dl and a "registry" hop from
+% the function that asked for it to its constructor. Asking happens at a resolution call, at a constructor parameter
+% of a type being built, and wherever a registry, pipeline or keyed hop runs a member of a registered type.
+% binds(Service, Impl, Lifetime, Site): a registration with a lifetime. captive(Singleton, Scoped, Site): a singleton
+% holds a scoped implementation through the constructor parameter at Site, directly or through transients.
+
+% ---- registrations: lifetime, activation, service key ----
+di_site(S) :- registered(_, _, _, _, _, S).
+di_reg_member(M) :- registers_role(M, _, _, _, _, _).
+di_reg_member(M) :- scan_role(M, _, _, _, _, _, _).
+di_own_life(S, L) :- di_site(S), call(S, _, M, _), lifetime_role(M, L).
+di_chain_life(S, L) :- di_site(S), chain_up(S, X), call(X, _, M, _), lifetime_role(M, L), !di_reg_member(M).
+di_has_chain_life(S) :- di_chain_life(S, _).
+di_life(S, L) :- di_chain_life(S, L).
+di_life(S, L) :- di_own_life(S, L), !di_has_chain_life(S).
+
+di_factory(S, L) :- reg_call(S, _, _, _, If, _, _), spec(If, "lambda", N), arg(S, N, _, L).
+di_factory_site(S) :- di_factory(S, _).
+di_instance(S) :- reg_call(S, _, _, _, If, _, _), spec(If, "rtype", _).
+di_typed(S) :- di_site(S), !di_factory_site(S), !di_instance(S).
+
+di_key_call(S, S, N) :- di_site(S), call(S, _, M, _), reg_key_role(M, N).
+di_key_call(S, X, N) :- di_site(S), chain_up(S, X), call(X, _, M, _), reg_key_role(M, N).
+di_keyed(S) :- di_key_call(S, _, _).
+di_reg_key(S, K) :- di_key_call(S, X, N), arg(X, N, _, V), const_value(V, K).
+di_reg_key(S, "") :- di_site(S), !di_keyed(S).
+
+binds(C, I, L, S) :- registered(_, C, _, I, _, S), di_life(S, L).
+
+% ---- what is asked for: resolution calls and constructor parameters ----
+di_rcall(S, F, Sp, Fan) :- resolve_role(M, Sp, Fan), call(S, F, M, _).
+di_rref(S, T) :- di_rcall(S, _, Sp, _), spec_type(S, Sp, T).
+di_rkeyed(M) :- resolve_key_role(M, _).
+di_rkey(S, K) :- di_rcall(S, _, _, _), call(S, _, M, _), resolve_key_role(M, N), arg(S, N, _, V), const_value(V, K).
+di_rkey(S, "") :- di_rcall(S, _, _, _), call(S, _, M, _), !di_rkeyed(M).
+di_root(S, R) :- di_rcall(S, _, _, _), site_unit(S, U), root_unit(R, U).
+
+di_wrap(T, X, W) :- type_ref(T, D), inject_wrap_role(D, W), type_ref_arg(T, 0, X).
+di_wrapped(T) :- di_wrap(T, _, _).
+
+% di_want(Point, Fn, Container, Service, Key, Fanout): Point is the resolution call or the parameter's node
+di_want(S, F, R, T, K, Fan) :- di_rcall(S, F, _, Fan), di_rref(S, T), !di_wrapped(T), di_rkey(S, K), di_root(S, R).
+di_want(S, F, R, X, K, W) :- di_rcall(S, F, _, _), di_rref(S, T), di_wrap(T, X, W), di_rkey(S, K), di_root(S, R).
+di_explicit(S) :- di_rcall(S, _, _, _).
+
+% the constructor a container calls: the type's only instance constructor
+di_ctor(I, C) :- decl(C, "ctor", _, I, _), !modifier(C, "static").
+di_nctor(I, N) :- di_ctor(I, _), N = count C : di_ctor(I, C).
+di_one_ctor(I, C) :- di_nctor(I, 1), di_ctor(I, C).
+di_tsite(R, I) :- registered(R, _, _, I, _, Se), di_typed(Se).
+di_pkeyed(P) :- decl(P, "parameter", _, _, _), attribute(P, A, _, Arg, _), param_key_role(A, Arg).
+di_pkey(P, K) :- decl(P, "parameter", _, _, _), attribute(P, A, _, Arg, K), param_key_role(A, Arg).
+di_pkey(P, "") :- decl(P, "parameter", _, _, _), !di_pkeyed(P).
+di_param(C, PN, T, K) :- di_one_ctor(_, C), decl(P, "parameter", Name, C, PN), param(C, _, Name, T), di_pkey(P, K).
+% di_pwant(Point, Ctor, Container, Impl, Service, Key, Fanout)
+di_pwant(PN, C, R, I, T, K, "one") :- di_tsite(R, I), di_one_ctor(I, C), di_param(C, PN, T, K), !di_wrapped(T).
+di_pwant(PN, C, R, I, X, K, W) :- di_tsite(R, I), di_one_ctor(I, C), di_param(C, PN, T, K), di_wrap(T, X, W).
+di_want(PN, C, R, T, K, Fan) :- di_pwant(PN, C, R, _, T, K, Fan).
+
+% ---- matching a service to the registrations of its container ----
+di_gen(T) :- type_ref_arg(T, _, _).
+di_cand(W, R, C, I, N, Se) :- di_want(W, _, R, T, K, _), !di_gen(T), type_ref(T, C), registered(R, C, "", I, N, Se),
+  di_reg_key(Se, K).
+di_cand(W, R, C, I, N, Se) :- di_want(W, _, R, T, K, _), di_gen(T), type_ref(T, C), registered(R, C, "", I, N, Se),
+  di_reg_key(Se, K), svc_ref(Se, T).
+di_cand(W, R, C, I, N, Se) :- di_want(W, _, R, T, K, _), di_gen(T), type_ref(T, C), registered(R, C, "", I, N, Se),
+  di_reg_key(Se, K), implements(I, T).
+di_cand(W, R, C, I, N, Se) :- di_want(W, _, R, T, K, _), di_gen(T), type_ref(T, C), registered(R, C, "open", I, N, Se),
+  di_reg_key(Se, K), !di_open_bad(I, T).
+di_cand(W, R, C, I, N, Se) :- di_want(W, _, R, T, K, _), type_ref(T, C), keyed_contract(C, A, _), type_ref_arg(T, A, X),
+  registered(R, C, X, I, N, Se), di_reg_key(Se, K).
+
+% an open implementation closes over the service's arguments unless one breaks a constraint of the type parameter it
+% fills (the implementation's own type parameters as the service's arguments name them)
+di_gen_want(T) :- di_want(_, _, _, T, _, _), di_gen(T).
+di_tp_of(I, T, J, P) :- di_gen_want(T), type_ref(T, C), registered(_, C, "open", I, _, _), implements(I, Ri),
+  type_ref(Ri, C), type_ref_arg(Ri, J, X), tp(P, X).
+di_arg_def(T, J, D) :- di_gen_want(T), type_ref_arg(T, J, A), type_ref(A, D), decl(D, "type", _, _, _).
+di_open_bad(I, T) :- di_tp_of(I, T, J, P), di_arg_def(T, J, D), type_param_constraint(I, P, "type", B), type_ref(B, BD),
+  !sub_def(D, BD).
+di_open_bad(I, T) :- di_tp_of(I, T, J, P), di_arg_def(T, J, D), type_param_constraint(I, P, "class", _), value_kind(D).
+di_open_bad(I, T) :- di_tp_of(I, T, J, P), di_arg_def(T, J, D), type_param_constraint(I, P, "struct", _), !value_kind(D).
+
+% one: the last registration; all: every one
+di_last(W, R, M) :- di_want(W, _, R, _, _, "one"), di_cand(W, R, _, _, _, _), M = max N : di_cand(W, R, _, _, N, _).
+di_chosen(W, R, C, I, Se) :- di_last(W, R, M), di_cand(W, R, C, I, M, Se).
+di_chosen(W, R, C, I, Se) :- di_want(W, _, R, _, _, "all"), di_cand(W, R, C, I, _, Se).
+
+% ---- what the container builds, and for whom ----
+% di_built(Container, Service, Impl, Registration, Fn, Site)
+di_built(R, C, I, Se, F, W) :- di_want(W, F, R, _, _, _), di_explicit(W), di_chosen(W, R, C, I, Se).
+di_built(R, C2, I2, Se2, Ct, W) :- di_built(R, _, I, Se, _, _), di_typed(Se), di_pwant(W, Ct, R, I, _, _, _),
+  di_chosen(W, R, C2, I2, Se2).
+di_built(R, C, I, Se, F, S) :- hop(F, M, Kd, S), di_run_kind(Kd), decl(M, Km, _, I, _), Km != "ctor",
+  registered(R, C, _, I, _, Se), di_typed(Se).
+di_run_kind("registry").
+di_run_kind("pipeline").
+di_run_kind("keyed").
+
+built_by(F, I, S) :- di_built(_, _, I, Se, F, S), di_typed(Se).
+hop(F, Ct, "registry", S) :- di_built(_, _, I, Se, F, S), di_typed(Se), di_one_ctor(I, Ct).
+% a build asked for by a hop of one chain (a wrapper's `next`, pipeline.dl) belongs to that chain
+built_by_in(F, I, C, S) :- hop_within(F, M, Kd, C, S), di_run_kind(Kd), decl(M, Km, _, I, _), Km != "ctor",
+  registered(R, _, _, I, _, Se), di_typed(Se), di_built(R, _, I, Se, F, S).
+hop_within(F, Ct, "registry", C, S) :- built_by_in(F, I, C, S), di_one_ctor(I, Ct).
+% a factory runs what its lambda returns
+hop(F, M, "registry", S) :- di_built(_, _, _, Se, F, S), di_factory(Se, L), lambda_value(L, V), call(V, _, M, "create").
+
+% a singleton's scoped dependency, directly or through transients
+di_cap(R, Top, PN, I2, Se2) :- di_built(R, _, Top, Se, _, _), di_typed(Se), di_life(Se, "singleton"),
+  di_pwant(PN, _, R, Top, _, _, _), di_chosen(PN, R, _, I2, Se2).
+di_cap(R, Top, PN, I3, Se3) :- di_cap(R, Top, _, I2, Se2), di_typed(Se2), di_life(Se2, "transient"),
+  di_pwant(PN, _, R, I2, _, _, _), di_chosen(PN, R, _, I3, Se3).
+captive(Top, I, PN) :- di_cap(_, Top, PN, I, Se), di_life(Se, "scoped").
+
+% ---- what does not line up ----
+di_hit(R, C, I, Se) :- di_built(R, C, I, Se, _, _).
+di_hit(R, C, I, Se) :- matched(R, _, C, _, I, Se, _, _, _).
+unknown_never_resolved(I, C, Se) :- registered(R, C, _, I, _, Se), di_life(Se, _), !di_hit(R, C, I, Se).
+
+di_has_cand(W) :- di_cand(W, _, _, _, _, _).
+di_asked(W, F, T, "one") :- di_want(W, F, _, T, _, "one"), di_explicit(W).
+di_asked(W, Ct, T, Fan) :- di_built(R, _, I, Se, _, _), di_typed(Se), di_pwant(W, Ct, R, I, T, _, Fan).
+% a service of the repository's own that nothing registers (a sequence may be empty)
+unknown_unregistered(F, T, W) :- di_asked(W, F, T, "one"), !di_has_cand(W), type_ref(T, D), decl(D, "type", _, _, _).
+
+di_has_impl(S) :- reg_impl(S, _).
+unknown_factory_opaque(F, T, S) :- reg_call(S, F, _, _, If, _, _), spec(If, "lambda", N), !di_has_impl(S), arg(S, N, _, L),
+  lambda_value(L, V), value_type(V, T).
+
+di_has_rref(S) :- di_rref(S, _).
+unknown_resolve_untyped(F, M, S) :- di_rcall(S, F, _, _), !di_has_rref(S), call(S, _, M, _).
+
+unknown_ctor_ambiguous(I, N, D) :- di_built(_, _, I, Se, _, _), di_typed(Se), di_nctor(I, N), N > 1, decl(I, _, _, _, D).
+
+% a registration on a collection after the collection was copied into its container
+unknown_populated_late(F, M, S) :- copy_role(Cm, N), call(P, F, Cm, _), arg(P, N, _, V1), resolves(V1, L), di_site(S),
+  call(S, F, M, _), arg(S, 0, _, V0), resolves(V0, L), node(P, _, Fi, _, PE), node(S, _, Fi, SS, _), PE < SS.

@@ -11,5 +11,56 @@
   "category": "config-driven",
   "runtimeOnly": false,
   "intentionalBadPractice": true,
-  "whyHard": "Minimal API answers are camelCase through System.Text.Json options while Newtonsoft uses PascalCase unless attributes force the names; mixing the two defaults silently changes response shapes."
+  "whyHard": "Minimal API answers are camelCase through System.Text.Json options while Newtonsoft uses PascalCase unless attributes force the names; mixing the two defaults silently changes response shapes.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, T) :- call(_, F, T, _), contains(F, \"Quarry.Service\"), o_t(P), contains(T, P).\no_t(\"JsonNamingPolicy.CamelCase\").\no_t(\"JsonConvert.SerializeObject\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Program.{Main}$(System.String[])",
+          "lib:System.Text.Json:P:System.Text.Json.JsonNamingPolicy.CamelCase"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)",
+          "lib:Newtonsoft.Json:M:Newtonsoft.Json.JsonConvert.SerializeObject(System.Object)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.UtilizationReport.RunAsync(System.String,Microsoft.AspNetCore.Http.IQueryCollection)",
+          "lib:Newtonsoft.Json:M:Newtonsoft.Json.JsonConvert.SerializeObject(System.Object,Newtonsoft.Json.JsonSerializerSettings)"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(V, P) :- route(F, V, P, _), contains(F, \"dotnet/Quarry.Service/\").",
+      "rows": [
+        [
+          "GET",
+          "/health"
+        ],
+        [
+          "GET",
+          "/quote"
+        ],
+        [
+          "GET",
+          "/reports/fees/{}"
+        ],
+        [
+          "GET",
+          "/reports/utilization"
+        ],
+        [
+          "POST",
+          "/maintenance/run"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "check": "agreement",
+      "why": "the response shapes are compared by the layer-3 agreement runs"
+    }
+  ]
 }

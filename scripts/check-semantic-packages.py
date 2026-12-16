@@ -169,7 +169,7 @@ def verify_capture(out, sources, installed, live):
     if live:
         for c in contracts:
             text = project["run"](project["QUERY"], "--db", out / "store.db",
-                                  "effects", "csharp-roslyn:" + c["owner"])
+                                  "effects", c["construct"])
             require(c["key"] in text and all(effect in text for effect in c["effects"]) and
                     all(a in text for a in c["assumptions"]), "query lost contract or assumptions")
         report = dict(index=index, sourceGraph=graph, proposals=frontend["proposals"](index),
@@ -247,7 +247,7 @@ def verify(out, live):
         changed = rename(sources, material[0], "minutes", "totalMinutes")
         edited_material, _, edited = verify_capture(out / "edited", changed, installed, live)
         require(rename(changed, edited_material[0], "totalMinutes", "minutes") == sources, "changed inverse bytes")
-        frontend["verify_attribute_edit"](material[0], edited_material[0], PROPERTY, ATTRIBUTE, "minutes", "totalMinutes")
+        frontend["verify_attribute_edit"](material[0], edited_material[0], PROPERTY, ATTRIBUTE, "minutes", "totalMinutes", sources)
         expect_failure(lambda: rename(changed, material[0], "minutes", "x"), "stale source")
         for name, (pkg, site, env, args, answers, evidence) in baseline.items():
             new_pkg, new_site, new_env, new_args, new_answers, new_e = edited[name]

@@ -1,0 +1,31 @@
+# MediatR 12.4.1 notification delivery observed at run time. Each container is built by the corpus code
+# (Web: AddDepotMediator on Microsoft DI; worker: WorkerHost.BuildContainer on Autofac), then notifications are
+# actually published. "resolved" is the handler list the container returns, in order. A run lists the handlers
+# that logged "notified", in order, then whether Publish completed or threw. Handler logger categories omit
+# generic arguments, so a run shows NotificationJournal where the resolved list shows NotificationJournal<T>.
+== Web container (Microsoft DI, AddDepotMediator)
+  publisher: ForeachAwaitPublisher
+  resolved INotificationHandler<AssetRetired>: [AssetRetiredHandler, RetirementPolicyHandler, AssetNotificationAuditHandler, AssetEventHandler, NotificationJournal<AssetRetired>, AssetEventJournal<AssetRetired>, NotificationJournal<AssetRetired>, AssetRetiredHandler]
+  resolved INotificationHandler<AssetNotification>: [AssetNotificationAuditHandler, AssetEventHandler, NotificationJournal<AssetNotification>, AssetEventJournal<AssetNotification>, NotificationJournal<AssetNotification>]
+  resolved INotificationHandler<IAssetEvent>: [AssetEventHandler, NotificationJournal<IAssetEvent>, AssetEventJournal<IAssetEvent>, NotificationJournal<IAssetEvent>]
+  resolved INotificationHandler<StockCounted>: [NotificationJournal<StockCounted>, NotificationJournal<StockCounted>]
+  resolved INotificationHandler<TechnicianCertified>: [TechnicianCertifiedHandler, NotificationJournal<TechnicianCertified>, NotificationJournal<TechnicianCertified>]
+  resolved INotificationHandler<WorkOrderOpened>: [PublishRepairRequest, CacheOpeningQuote, NotificationJournal<WorkOrderOpened>, NotificationJournal<WorkOrderOpened>]
+  OpenWorkOrderHandler: Publish(WorkOrderOpened) static WorkOrderOpened: [PublishRepairRequest -> CacheOpeningQuote -> NotificationJournal -> NotificationJournal] completed
+  AssetEvents.Retired: Publish(AssetRetired) static AssetRetired: [AssetRetiredHandler -> RetirementPolicyHandler -> AssetNotificationAuditHandler -> AssetEventHandler -> NotificationJournal -> AssetEventJournal -> NotificationJournal -> AssetRetiredHandler] completed
+  AssetEvents.Retired with empty reason (RetirementPolicyHandler throws): [AssetRetiredHandler -> RetirementPolicyHandler] threw InvalidOperationException
+  AssetEvents.Relay: Publish(INotification) runtime AssetNotification: [AssetNotificationAuditHandler -> AssetEventHandler -> NotificationJournal -> AssetEventJournal -> NotificationJournal] completed
+  AssetEvents.RelayUntyped: Publish(object) runtime StockCounted: [NotificationJournal -> NotificationJournal] completed
+  check: Publish(object) runtime AssetRetired: [AssetRetiredHandler -> RetirementPolicyHandler -> AssetNotificationAuditHandler -> AssetEventHandler -> NotificationJournal -> AssetEventJournal -> NotificationJournal -> AssetRetiredHandler] completed
+  check: Publish(INotification) runtime AssetRetired: [AssetRetiredHandler -> RetirementPolicyHandler -> AssetNotificationAuditHandler -> AssetEventHandler -> NotificationJournal -> AssetEventJournal -> NotificationJournal -> AssetRetiredHandler] completed
+  check: Publish(object) of a non-notification: [] threw ArgumentException
+== Web container with TaskWhenAllPublisher swapped in (reference only, not corpus code)
+  publisher: TaskWhenAllPublisher
+  AssetEvents.Retired with empty reason (RetirementPolicyHandler throws): [AssetRetiredHandler -> RetirementPolicyHandler] threw InvalidOperationException
+== Worker container (Autofac, WorkerHost.BuildContainer)
+  publisher: ContinueOnErrorPublisher
+  resolved INotificationHandler<BayAssigned>: [BayAssignedLogHandler, BayAssignedGuardHandler, BayAssignedPagerHandler]
+  resolved INotificationHandler<BayIdle>: []
+  ScheduleRepairHandler: Send(ScheduleRepair) then Publish(BayAssigned): [BayAssignedLogHandler -> BayAssignedGuardHandler -> BayAssignedPagerHandler] completed
+  Publish(BayAssigned) with empty bay (BayAssignedGuardHandler throws): [BayAssignedLogHandler -> BayAssignedGuardHandler -> BayAssignedPagerHandler] threw AggregateException(InvalidOperationException)
+  DepotDispatcher: Publish(BayIdle): [] completed

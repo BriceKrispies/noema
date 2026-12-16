@@ -19,11 +19,42 @@ A claimed file whose tree cannot be trusted is not dropped: it stays exact bytes
 -/
 namespace Noema.Layer1
 
+/-- How a grammar's string literals are cooked into values (the `literal` relation, `docs/design/extractors-as-rules.md`).
+Data only: the node kinds are the grammar's own names, and one escape cooker serves every grammar. -/
+structure LiteralForm where
+  /-- branch kinds that are string literals -/
+  strings : List String := []
+  /-- kinds (token or branch) whose bytes are the literal's text as written -/
+  content : List String := []
+  /-- token kinds that are escape sequences (`\n`, `\u{41}`, `{{`) -/
+  escapes : List String := []
+  /-- kinds that make a literal a template with holes: such a literal has no value -/
+  holes : List String := []
+  /-- the value is the resolver's constant (`const_value`), not cooked from the tree -/
+  fromResolver : Bool := false
+  deriving Repr, Inhabited
+
+/-- How a data grammar (JSON, XML, ...) nests keyed values: what the `data_key` built-in walks to give a node its key
+path (NM-26). Data only, in the grammar's own kind names; what a path means is rules. -/
+structure DataForm where
+  /-- branch kinds that are a keyed member: the child-index path from the member to its key node, and a prefix of the
+  key (`@` for an XML attribute). The key is the key node's literal, else the text of its tokens. -/
+  members : List (String × List Nat × String) := []
+  /-- branch kinds that are an ordered sequence, with the kinds of their children that are not items (brackets,
+  separators, comments): an item's key is its position among the items, from 0 -/
+  sequences : List (String × List String) := []
+  /-- kinds that are a scalar value (a string, a number, an attribute value, element text): with the members, the
+  nodes `data_key` answers for; a member's key node is not a value and has no key path -/
+  scalars : List String := []
+  deriving Repr, Inhabited
+
 structure SyntaxPlugin where
   name : String
   /-- Each language the grammar parses, with its file extensions (lower case, no dot). -/
   languages : List (String × List String)
   pin : String
+  literals : LiteralForm := {}
+  data : DataForm := {}
   deriving Repr, Inhabited
 
 /-- The extension of a path: the text after the last `.` of its last component, lower-cased. -/

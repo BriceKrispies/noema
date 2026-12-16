@@ -1,0 +1,45 @@
+% languages: csharp
+% task: NM-35, NM-39
+% The C# grammar's shapes the shared rules in rules/common read (node kinds and child positions of tree-sitter-c-sharp,
+% gaps not counted). Language knowledge only: no framework is named here.
+
+% value-types.dl: syntax that passes a value on, and returns
+value_passes("conditional_expression", 2).
+value_passes("conditional_expression", 4).
+value_passes("parenthesized_expression", 1).
+value_passes("cast_expression", 3).
+value_passes_op("binary_expression", 1, "??", 0).
+value_passes_op("binary_expression", 1, "??", 2).
+value_returns("return_statement", 1).
+value_returns("arrow_expression_clause", 1).
+
+% keyed.dl: a hole of an interpolated string, `{expr}`, `{expr,align}`, `{expr:format}`
+value_hole("interpolation", 1).
+
+% registry.dl: a project file makes its folder one assembly
+unit_file(".csproj").
+
+% registry.dl: a call's receiver expression (`a.M()`: the invocation's callee is a member access whose first child is
+% the receiver), and the inequality a scan filter is written with (`t => t != typeof(X)`)
+receiver_of("invocation_expression", 0, "member_access_expression", 0).
+member_receiver("member_access_expression", 0).
+compare_op("binary_expression", 1, "!=").
+
+% the base library's tests of a type's name, as a scan filter writes them
+type_name_member("lib:System.Runtime:P:System.Reflection.MemberInfo.Name").
+type_name_member("lib:mscorlib:P:System.Reflection.MemberInfo.Name").
+name_filter_role("lib:System.Runtime:M:System.String.EndsWith(System.String)", "suffix", 0).
+name_filter_role("lib:System.Runtime:M:System.String.EndsWith(System.String,System.StringComparison)", "suffix", 0).
+name_filter_role("lib:System.Runtime:M:System.String.StartsWith(System.String)", "prefix", 0).
+name_filter_role("lib:System.Runtime:M:System.String.StartsWith(System.String,System.StringComparison)", "prefix", 0).
+name_filter_role("lib:System.Runtime:M:System.String.Contains(System.String)", "contains", 0).
+name_filter_role("lib:System.Runtime:M:System.String.Contains(System.String,System.StringComparison)", "contains", 0).
+name_filter_role("lib:System.Runtime:M:System.String.Equals(System.String)", "equals", 0).
+name_filter_role("lib:System.Runtime:M:System.String.Equals(System.String,System.StringComparison)", "equals", 0).
+name_filter_role("lib:mscorlib:M:System.String.EndsWith(System.String)", "suffix", 0).
+name_filter_role("lib:mscorlib:M:System.String.EndsWith(System.String,System.StringComparison)", "suffix", 0).
+name_filter_role("lib:mscorlib:M:System.String.StartsWith(System.String)", "prefix", 0).
+name_filter_role("lib:mscorlib:M:System.String.StartsWith(System.String,System.StringComparison)", "prefix", 0).
+name_filter_role("lib:mscorlib:M:System.String.Contains(System.String)", "contains", 0).
+name_filter_role("lib:mscorlib:M:System.String.Equals(System.String)", "equals", 0).
+name_filter_role("lib:mscorlib:M:System.String.Equals(System.String,System.StringComparison)", "equals", 0).

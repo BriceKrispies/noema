@@ -11,6 +11,7 @@ namespace SyntaxLang.Go
 open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
-  { name := "go", languages := [("go", ["go"])], pin := "tree-sitter-go 0.25.0" }
+  { name := "go", languages := [("go", ["go"])], pin := "tree-sitter-go 0.25.0",
+    literals := { strings := ["interpreted_string_literal", "raw_string_literal"], content := ["interpreted_string_literal_content", "raw_string_literal_content"], escapes := ["escape_sequence"] } }
 
 end SyntaxLang.Go

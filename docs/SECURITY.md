@@ -942,6 +942,8 @@ Evidence class per row; the rows follow the components the tier and the native p
 | Shift lowering: `NynPlugin.Lower` shift and guard, against nyn's guard and the kernel | the golden programs' shift behaviour | tested + trusted | `NynPlugin.ShiftCheck` (build-time differential). Assumption: the guard precedes every non-literal shift in nyn's MIR. |
 | The Noema shell: `NoemaShell.*` (process launch, file I/O, hashing of run files) | I/O and the file checks of every gate | tested | Not in the audited set. Its file and process behaviour is checked by its executables. |
 | `noema-audit` itself | enforces the rules above | tested | `NoemaAuditFixture` (deliberate violations) and the clean run on the repository. |
+| C# runtime model oracle (`plugins/csharp/oracle`, NM-32) and the ORM it runs | `orm_*` rows: an ORM's mapping as the program's own built model gives it | trusted (oracle run) | Opt-in per ingest; runs the program's code in the export tool's AppContainer (`execWork`), connections never opened. Each context's rows carry `evidence(Ctx, oracle-run, SOURCE)` naming the adapter, the ORM version and the runtime. Two runs must give the same bytes. The ORM's model building is not checked. |
+| .NET Framework runtime of the host OS (for `NoemaModelOracle.Fx.exe`) | builds the model of a .NET Framework program on its own runtime | trusted | Not staged in the toolchain tree: the system's installed runtime. Exercised only by the Depot's EF6 context. |
 
 ## File and stream executor (WG-6308)
 

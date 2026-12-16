@@ -50,6 +50,7 @@ fn lang_toml() -> Language { tree_sitter_toml_ng::LANGUAGE.into() }
 fn lang_markdown() -> Language { tree_sitter_md::LANGUAGE.into() }
 fn lang_sql() -> Language { tree_sitter_sequel::LANGUAGE.into() }
 fn lang_bash() -> Language { tree_sitter_bash::LANGUAGE.into() }
+fn lang_xml() -> Language { tree_sitter_xml::LANGUAGE_XML.into() }
 
 /// The plugins. Each `name` is the grammar tag written into NSYN blobs.
 pub const PLUGINS: &[Plugin] = &[
@@ -68,6 +69,7 @@ pub const PLUGINS: &[Plugin] = &[
     Plugin { name: "markdown", language: lang_markdown, languages: &[("markdown", &["md", "markdown"])], crate_pin: "tree-sitter-md 0.3.2" },
     Plugin { name: "sql", language: lang_sql, languages: &[("sql", &["sql"])], crate_pin: "tree-sitter-sequel 0.3.13" },
     Plugin { name: "bash", language: lang_bash, languages: &[("shell", &["sh", "bash"])], crate_pin: "tree-sitter-bash 0.25.1" },
+    Plugin { name: "xml", language: lang_xml, languages: &[("xml", &["xml", "csproj", "vbproj", "fsproj", "props", "targets", "config", "slnx", "nuspec", "resx"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
 ];
 
 /// The plugin that claims a path by its extension.

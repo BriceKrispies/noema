@@ -109,7 +109,7 @@ echo "files: $(wc -l < "$OUT/files.txt") tracked under ${REL:-the root} of $REPO
 tb kinds
 # every grammar's table in one launch
 NOEMA_LAUNCHER_TELEMETRY="" bash "$S" nsyn --rw "$OUT/kinds" -- kinds --out-dir "$(m "$OUT/kinds")" \
-  $(for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript yaml; do echo --grammar $g; done) >/dev/null
+  $(for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript xml yaml; do echo --grammar $g; done) >/dev/null
 te
 # the compiler the repository declares (WG-6726, plugins/typescript/TOOLCHAIN.md): from the verified store, fetched
 # once on a miss; the pinned TSLIB when the repository declares none. Not sandboxed: a miss reaches the npm registry.
