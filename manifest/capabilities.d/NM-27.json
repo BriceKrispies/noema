@@ -1,0 +1,43 @@
+[
+ {
+  "capability": "HTTP routes as rules over shared logic (rules/common/routes.dl): controller actions with attribute routes, class prefixes, ~ overrides, [controller]/[action]/[area] tokens and route names; conventional route tables with inline and object defaults, optional segments, areas (by attribute, by area table, by an area registration's namespace) and verb choice by attribute, by method name or by default; minimal-API endpoints with lambda or method-group handlers under nested group prefixes; handlers registered in an XML configuration file. Each route is a declared row route(Handler, Verb, Path, Site) lowered to `provides Handler http:VERB /path` in the compared path form, plus route_template with the raw template and name, and an entry point (entry_role \"route\") so reach starts from it. Bindings for ASP.NET Core MVC and Web API, ASP.NET Web API 2, ASP.NET MVC 5, minimal APIs and IIS handlers are role facts only (rules/csharp/aspnet-mvc.dl, rules/csharp/aspnet-minimal.dl)",
+  "status": "implemented",
+  "modules": ["rules/common/routes.dl", "rules/csharp/aspnet-mvc.dl", "rules/csharp/aspnet-minimal.dl", "Noema.Query.Datalog.Eval"],
+  "limitations": [
+   "Paths keep the declared case of controller and action names (ASP.NET matches paths case-insensitively); a consumer must use the same case to link",
+   "A conventional route emits every droppable trailing prefix of its filled template (/Home, /Home/Index, /Home/Index/{}); route constraints are erased to {} and not checked, so {area:exists} matches every area holder",
+   "Group prefixes are followed four MapGroup levels deep (unknown_group_too_deep past that); templates that are not constant strings are unknown_template_dynamic",
+   "MVC 5 attribute routes (MapMvcAttributeRoutes) and Razor Pages are not bound; a configured handler's verb list is read up to its first two entries"
+  ]
+ },
+ {
+  "capability": "Anonymous functions as first-class handlers (rules/common/anon-fn.dl): a lambda a role names becomes `lambda:<node>` with its own calls (anon_call, lowered to calls) and hops, accepted as an entry point; the query engine continues callers through `lambda:` pseudo sources like `route:` ones",
+  "status": "implemented",
+  "modules": ["rules/common/anon-fn.dl", "rules/common/entry.dl", "Noema.Query.Engine"],
+  "limitations": ["Calls inside a lambda stay attributed to the enclosing member as well (the resolver's attribution), so the enclosing member keeps them"]
+ },
+ {
+  "capability": "Framework wrappers around host-invoked handlers (rules/common/pipeline.dl, hosted wrappers): global filter registrations (by type argument or by the run-time type of the argument), filter attributes on a holder or a handler, and endpoint-filter lambdas on a route group and its nested groups wrap the handlers routes.dl hands over (wraps with order: global, holder, handler, group); hop pipeline from the handler to each hook and from the hook's next-delegate call back to the handler. Bindings for ASP.NET Core action and result filters, Web API 2 and MVC 5 action filters and minimal-API endpoint filters (rules/csharp/aspnet-filters.dl)",
+  "status": "implemented",
+  "modules": ["rules/common/pipeline.dl", "rules/csharp/aspnet-filters.dl"],
+  "limitations": ["Filter order inside one scope follows registration site or attribute index; the Order property of a filter is not read", "Filters added through options callbacks other than the bound registration members are not seen"]
+ },
+ {
+  "capability": "Model binding and validation: binds_model(Handler, Type, Source) for a routed action's class parameter (source from its binding attribute, else default), validates(Type, Property, Attribute) for the checked property attributes, and hop callback from the action to the bound type's IValidatableObject.Validate",
+  "status": "implemented",
+  "modules": ["rules/common/routes.dl", "rules/csharp/aspnet-mvc.dl"],
+  "limitations": ["Validation of nested members and collections is not followed; [ApiController]'s automatic 400 response is not modelled"]
+ },
+ {
+  "capability": "Datalog builtins strip_suffix/3, split_at/4 and route_norm/2 (route form `/a/{}`); route_fill also replaces parameter tokens with constraints, defaults and the optional marker ({action=Index}, {id:int?})",
+  "status": "implemented",
+  "modules": ["Noema.Query.Datalog.Eval"],
+  "limitations": ["split_at splits at the first occurrence only"]
+ },
+ {
+  "capability": "The hand-coded minimal-API route extractor (CsharpExport.Routes, noema-csharp route-facts) is retired; scripts/quarry-store.sh runs noema-query derive instead",
+  "status": "implemented",
+  "modules": ["scripts/quarry-store.sh", "plugins/csharp/CsharpMain.lean"],
+  "limitations": []
+ }
+]

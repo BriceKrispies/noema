@@ -1,0 +1,110 @@
+% languages: csharp xml
+% task: NM-27
+% ASP.NET Core MVC and Web API controllers, ASP.NET Web API 2 and ASP.NET MVC 5 controllers, bound to the shared roles
+% of rules/common/routes.dl: which base types hold actions, what each routing attribute means, how a verb is chosen,
+% which calls add conventional routes, and what model binding reads. Role facts only. Families: "mvc" (ASP.NET Core),
+% "webapi" (Web API 2), "mvc5" (MVC 5).
+
+controller_base("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.ControllerBase", "mvc").
+controller_base("lib:Microsoft.AspNetCore.Mvc.ViewFeatures:T:Microsoft.AspNetCore.Mvc.Controller", "mvc").
+controller_base("lib:System.Web.Http:T:System.Web.Http.ApiController", "webapi").
+controller_base("lib:System.Web.Mvc:T:System.Web.Mvc.Controller", "mvc5").
+name_suffix("mvc", "Controller").
+name_suffix("webapi", "Controller").
+name_suffix("mvc5", "Controller").
+
+% ASP.NET Core: [HttpGet("t")] and the like carry a template; [Route] on a controller is a prefix that also routes
+% its untemplated actions; [AcceptVerbs("GET", "HEAD", Route = "t")]
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpGetAttribute", "verb", "GET", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpPostAttribute", "verb", "POST", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpPutAttribute", "verb", "PUT", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpDeleteAttribute", "verb", "DELETE", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpPatchAttribute", "verb", "PATCH", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpHeadAttribute", "verb", "HEAD", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpOptionsAttribute", "verb", "OPTIONS", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.AcceptVerbsAttribute", "verbs", "", "Route").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.RouteAttribute", "route", "", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.AreaAttribute", "area", "", "#0").
+action_attr("mvc", "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.NonActionAttribute", "non_action", "", "").
+
+% Web API 2: verb attributes carry no template; [RoutePrefix] is a prefix only
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.HttpGetAttribute", "verb", "GET", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.HttpPostAttribute", "verb", "POST", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.HttpPutAttribute", "verb", "PUT", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.HttpDeleteAttribute", "verb", "DELETE", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.HttpPatchAttribute", "verb", "PATCH", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.HttpHeadAttribute", "verb", "HEAD", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.HttpOptionsAttribute", "verb", "OPTIONS", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.AcceptVerbsAttribute", "verbs", "", "").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.RouteAttribute", "route", "", "#0").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.RoutePrefixAttribute", "prefix", "", "#0").
+action_attr("webapi", "lib:System.Web.Http:T:System.Web.Http.NonActionAttribute", "non_action", "", "").
+verb_by_name("webapi", "Get", "GET").
+verb_by_name("webapi", "Post", "POST").
+verb_by_name("webapi", "Put", "PUT").
+verb_by_name("webapi", "Delete", "DELETE").
+verb_by_name("webapi", "Patch", "PATCH").
+verb_by_name("webapi", "Head", "HEAD").
+verb_by_name("webapi", "Options", "OPTIONS").
+verb_default("webapi", "POST").
+param_select("webapi").
+
+% MVC 5: verb attributes only (attribute routes need MapMvcAttributeRoutes, not bound here)
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.HttpGetAttribute", "verb", "GET", "").
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.HttpPostAttribute", "verb", "POST", "").
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.HttpPutAttribute", "verb", "PUT", "").
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.HttpDeleteAttribute", "verb", "DELETE", "").
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.HttpPatchAttribute", "verb", "PATCH", "").
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.HttpHeadAttribute", "verb", "HEAD", "").
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.HttpOptionsAttribute", "verb", "OPTIONS", "").
+action_attr("mvc5", "lib:System.Web.Mvc:T:System.Web.Mvc.NonActionAttribute", "non_action", "", "").
+verb_default("mvc", "*").
+verb_default("mvc5", "*").
+
+% conventional route tables: (member, family, name argument, template argument, defaults argument)
+table_role("lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Builder.ControllerEndpointRouteBuilderExtensions.MapControllerRoute(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder,System.String,System.String,System.Object,System.Object,System.Object)", "mvc", 1, 2, 3).
+table_role("lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Builder.ControllerEndpointRouteBuilderExtensions.MapAreaControllerRoute(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder,System.String,System.String,System.String,System.Object,System.Object,System.Object)", "mvc", 1, 3, 4).
+table_area_arg("lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Builder.ControllerEndpointRouteBuilderExtensions.MapAreaControllerRoute(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder,System.String,System.String,System.String,System.Object,System.Object,System.Object)", 2).
+table_role("lib:System.Web.Http:M:System.Web.Http.HttpRouteCollectionExtensions.MapHttpRoute(System.Web.Http.HttpRouteCollection,System.String,System.String)", "webapi", 1, 2, 3).
+table_role("lib:System.Web.Http:M:System.Web.Http.HttpRouteCollectionExtensions.MapHttpRoute(System.Web.Http.HttpRouteCollection,System.String,System.String,System.Object)", "webapi", 1, 2, 3).
+table_role("lib:System.Web.Http:M:System.Web.Http.HttpRouteCollectionExtensions.MapHttpRoute(System.Web.Http.HttpRouteCollection,System.String,System.String,System.Object,System.Object)", "webapi", 1, 2, 3).
+table_role("lib:System.Web.Mvc:M:System.Web.Mvc.RouteCollectionExtensions.MapRoute(System.Web.Routing.RouteCollection,System.String,System.String)", "mvc5", 1, 2, 3).
+table_role("lib:System.Web.Mvc:M:System.Web.Mvc.RouteCollectionExtensions.MapRoute(System.Web.Routing.RouteCollection,System.String,System.String,System.Object)", "mvc5", 1, 2, 3).
+table_role("lib:System.Web.Mvc:M:System.Web.Mvc.RouteCollectionExtensions.MapRoute(System.Web.Routing.RouteCollection,System.String,System.String,System.Object,System.Object)", "mvc5", 1, 2, 3).
+table_role("lib:System.Web.Mvc:M:System.Web.Mvc.AreaRegistrationContext.MapRoute(System.String,System.String)", "mvc5", 0, 1, 2).
+table_role("lib:System.Web.Mvc:M:System.Web.Mvc.AreaRegistrationContext.MapRoute(System.String,System.String,System.Object)", "mvc5", 0, 1, 2).
+table_role("lib:System.Web.Mvc:M:System.Web.Mvc.AreaRegistrationContext.MapRoute(System.String,System.String,System.Object,System.Object)", "mvc5", 0, 1, 2).
+table_ns_scope("lib:System.Web.Mvc:M:System.Web.Mvc.AreaRegistrationContext.MapRoute(System.String,System.String)").
+table_ns_scope("lib:System.Web.Mvc:M:System.Web.Mvc.AreaRegistrationContext.MapRoute(System.String,System.String,System.Object)").
+table_ns_scope("lib:System.Web.Mvc:M:System.Web.Mvc.AreaRegistrationContext.MapRoute(System.String,System.String,System.Object,System.Object)").
+area_scope_base("lib:System.Web.Mvc:T:System.Web.Mvc.AreaRegistration").
+optional_marker("lib:System.Web.Mvc:F:System.Web.Mvc.UrlParameter.Optional").
+optional_marker("lib:System.Web.Http:F:System.Web.Http.RouteParameter.Optional").
+
+% model binding: where a parameter is read from, the validation callback and the checked attributes
+bind_source("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.FromBodyAttribute", "body").
+bind_source("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.FromFormAttribute", "form").
+bind_source("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.FromQueryAttribute", "query").
+bind_source("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.FromRouteAttribute", "route").
+bind_source("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.FromHeaderAttribute", "header").
+bind_source("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.FromServicesAttribute", "services").
+bind_source("lib:System.Web.Http:T:System.Web.Http.FromBodyAttribute", "body").
+bind_source("lib:System.Web.Http:T:System.Web.Http.FromUriAttribute", "query").
+validation_contract(":M:System.ComponentModel.DataAnnotations.IValidatableObject.Validate(").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.RangeAttribute").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.RequiredAttribute").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.StringLengthAttribute").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.MinLengthAttribute").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.MaxLengthAttribute").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.RegularExpressionAttribute").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.EmailAddressAttribute").
+validation_attr("lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.CompareAttribute").
+validation_attr("lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.RangeAttribute").
+validation_attr("lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.RequiredAttribute").
+validation_attr("lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.StringLengthAttribute").
+validation_attr("lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.MinLengthAttribute").
+validation_attr("lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.MaxLengthAttribute").
+validation_attr("lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.RegularExpressionAttribute").
+
+% IIS handlers registered in Web.config: <handlers><add path="x.ashx" verb="GET" type="T, Asm" /></handlers>
+config_handler_role("handlers", "path", "verb", "type", ":M:System.Web.IHttpHandler.ProcessRequest(").

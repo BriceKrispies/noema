@@ -508,7 +508,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 7 | Message bus: consumers by consumer interface; payload static type (ternary branches, object locals followed to their assignments); polymorphic match over bases and interfaces; identity override attribute; generic forwarders | `implements`, `type_ref_arg`, `call`, `call_type_arg`, `arg`, `value_type`, `assign`, `attribute` | `csharp/bus.dl` | `consumes_msg(Consumer, Msg)`, `publishes(Site, Msg)`, `forwarder(M, I)`, `delivers(Site, Consumer)` | `bus.no_consumer`, `bus.payload_not_concrete`, `bus.unpublished_consumer` | NM-29 |
 | 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, `Include` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `member_type`, `type_ref_arg`, `attribute`, `call`, `arg`, `eval_string`; runtime rows (14b) | `csharp/orm-ef.dl` | `entity(T, Ctx)`, `table_of(T, Table, Source)`, `navigation(T, P, Target)`, `orm_read(Site, T)`, `orm_write(Site, T)`, `flush(Site)` | `orm.table_by_convention` (the CLR name, without a runtime row), `orm.include_unresolved` | NM-30 |
 | 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `eval_string`, `sql_touch` | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Site, Text)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed` | NM-30 |
-| 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `call`, `arg`, `const_value`, `route_join`, `route_fill` | `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)`, `filter_of(Action, Filter)`, `binds_model(Action, Type)` | `route.template_dynamic`, `route.handler_unresolved` | NM-27 |
+| 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, configured handlers, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `param`, `call`, `arg`, `assign`, `resolves`, `lambda`, `const_value`, XML elements; `route_join`, `route_fill`, `route_norm`, `segments`, `split_at` | `common/routes.dl`, `common/anon-fn.dl`, `common/pipeline.dl` (hosted wrappers); bindings `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)` lowered to `provides`, `route_template`, `entry_role` "route", `wraps(Filter, Handler, Order)`, `hop` pipeline and callback, `binds_model(Handler, Type, Source)`, `validates(Type, Member, Attribute)`, `anon_fn`, `anon_call` | `route.template_dynamic`, `route.handler_unresolved`, `route.group_too_deep` | NM-27 |
 | 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `receiver`, `catch`, `throw`, `inside` | `csharp/logging.dl` (a table of logging members and levels, as facts of the file), `common/catches.dl` | `log_call(Site, Fn, Level)`, `catch_logs(C)`, `catch_rethrows(C)`, `silent_catch(C)` | `log.unknown_level` | NM-31 |
 | 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Fn, Alt, Cond, Polarity, Site)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
 | 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name, Site)`, `reaches(E, Fn, Depth, Bus, Site)` (Bus < 8), `reach_step`, `sink(E, Kind, Target, Fn, Site)` | `reach.truncated` | NM-25 |
@@ -641,3 +641,60 @@ All seven questions raised with this design were decided as recommended:
 | SQL text to touches (`sql_touch`) | two passes: `derive` yields the candidate SQL texts, the shell parses them with the pinned SQL tooling of `plugins/sql`, and the resulting `sql_touch` rows feed a second pass (NM-30) |
 | Folding `string.Concat`, `string.Format` and the like in `eval_string` | a rule file declares the concatenating and formatting members as facts and `eval_string` reads them; no member names in the evaluator (NM-37) |
 | `q.Rows` as the row-object type; the other choices listed under "As built (NM-22)" | accepted |
+
+## As built (NM-27)
+
+Web routes are rules over shared logic. `rules/common/routes.dl` holds every matching, joining and filling step;
+the framework files bind roles only: `csharp/aspnet-mvc.dl` (ASP.NET Core MVC and Web API, Web API 2, MVC 5, IIS
+handlers in `Web.config`, model binding), `csharp/aspnet-minimal.dl` (map, group and pass-through calls) and
+`csharp/aspnet-filters.dl` (filter contracts, global registrations, endpoint filters, next delegates).
+
+- `route(Handler, Verb, Path, Site)` is lowered to `provides Handler http:VERB /path`. `Path` is in the compared form
+  (`route_norm`: leading `/`, no empty or `~` segments, every parameter `{}`), because the engine links `consumes` to
+  `provides` by equal strings; the raw template and the route name are in `route_template`. Verb `*` is any verb
+  (MVC conventional routes without a verb attribute). Controller and action names keep their declared case.
+- Attribute routes: class prefixes (`[Route]`, `[RoutePrefix]`), `~/` overrides, `[controller]`, `[action]`, `[area]`
+  tokens, verb attributes with or without templates, `AcceptVerbs` (positional verbs, named `Route`), `[NonAction]`.
+- Conventional tables (`MapControllerRoute`, `MapAreaControllerRoute`, `MapHttpRoute`, `MapRoute`, an area
+  registration's `MapRoute`): the template is cut into segments; defaults come from the anonymous object's member
+  assignments, optional segments from `UrlParameter.Optional`/`RouteParameter.Optional` and `{x?}`. A table is matched
+  to the holders of its family in the same build unit (`site_unit`/`sym_unit` of registry.dl), by area: a table with an
+  area argument serves that area, `{area}` serves every holder with an area attribute, any other table only
+  holders without one; an area registration's table serves the holders in its namespace. Each action fills
+  `{controller}`, `{action}` and `{area}`; every trailing run of segments that is optional or defaulted (and, for
+  Web API, a parameter the action has no parameter for) may be left off, so `/`, `/Home`, `/Home/Index` and
+  `/Home/Index/{}` are all routes of `HomeController.Index`. Web API verbs come from the attribute, else the name prefix.
+- Minimal APIs: a `Map{Get,Post,...}` call's handler is a method group (`resolves`) or a lambda, which becomes the
+  function `lambda:<node>` (`common/anon-fn.dl`, with `anon_call` lowered to `calls` and the lambda's own hops). The
+  builder is followed through locals, `MapGroup` and pass-through calls (`AddEndpointFilter`); prefixes join over at
+  most four nested groups (string building may not recurse), deeper ones are `unknown_group_too_deep`.
+- Configured handlers: an `<add path verb type>` element in a `handlers` element routes to the method of the named type
+  that implements `IHttpHandler.ProcessRequest` (`GET /queue.ashx` in the Kiosk).
+- Each route is an entry point (`entry_role(H, "route", "VERB /path", Site)`); `entry.dl` accepts `lambda:` functions.
+  The query engine treats `lambda:` like `route:` and `file:` as a pseudo source, so callers continue through it.
+- Filters (`pipeline.dl`, hosted wrappers): routes.dl hands over `hosted_role(Handler, Family, Holder, Site)`,
+  `hosted_group` and `hosted_builder`; global registrations (type argument of `AddService<T>`, run-time type of an
+  `Add(new T())` argument through `asks_type`) attach to every handler of the family in the unit, filter attributes on
+  a holder or an action attach to it, group endpoint-filter lambdas to every endpoint under the group. `wraps` orders
+  them global, holder, handler, group; `hop pipeline` runs from the handler to each hook and from a hook's
+  next-delegate call back to the handler.
+- Model binding: `binds_model` for a routed action's class parameter with its source, `validates` for the checked
+  property attributes, and `hop callback` from the action to `IValidatableObject.Validate`.
+- New built-ins: `strip_suffix`, `split_at`, `route_norm`; `route_fill` also replaces `{name:constraint}`,
+  `{name=default}` and `{name?}`.
+
+On the Depot every route of `dotnet-depot-web-routes` and `dotnet-depot-web-routes-legacy` is derived, with the
+filters and validation those scenarios name; `reach "POST /work-orders"` walks from `WorkOrdersController.Open`
+through the global audit filter, `OpenWorkOrderForm.Validate` and the MediatR send into the behaviours, the
+pre-processor, `OpenWorkOrderHandler` and the notification handlers.
+
+`CsharpExport/Routes.lean` and `noema-csharp route-facts` are gone. Against its output on Quarry: its 7 `calls` rows
+are among the 15 `anon_call` rows (the other 8 are property reads in the `/quote` lambda and the three `/api/parts`
+lambdas it had no rows for); its 11 `provides` rows have the same `http:` keys for the 6 Quarry.Service routes and the
+Depot `/health`, and its 5 `PartsEndpoints` rows (`/{}`, `/stock/{}`, `/`, `/`, `/check`, the group prefix missing)
+are now `/api/parts/{}`, `/api/parts/stock/{}`, `/api/parts`, `/api/parts/shortages`, `/api/parts/shortages/check`.
+The provider is the lambda (`lambda:<node>`) or the method, not `route:VERB /path`. `scripts/quarry-store.sh` runs
+`noema-query derive` after committing the facts.
+
+Not done: MVC 5 attribute routes and Razor Pages; route constraints are not checked; `liveness.dead_override` is still
+reported for `OpenWorkOrderForm.Validate` (model binding does not count as construction in liveness.dl).

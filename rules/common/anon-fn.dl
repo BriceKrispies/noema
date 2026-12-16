@@ -1,0 +1,18 @@
+% exports: anon_fn, anon_call, hop
+% schema: anon_call(Fn: str, Target: str, Site: node)
+% lower: anon_call(F, T, S) -> calls F T
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% roles: anon_fn_role
+% languages: csharp
+% task: NM-27
+% Anonymous functions a framework runs on its own: a lambda passed as an endpoint handler or a filter. The resolver
+% gives a lambda no symbol (its calls belong to the member that writes it), so a lambda some rule names in
+% anon_fn_role(Node) becomes a function of its own, `lambda:<node>`.
+%   anon_fn(Fn, Node): the function and its lambda.
+%   hop: every hop whose site lies in the lambda is also a hop of the lambda's function.
+%   anon_call(Fn, Target, Site): its resolved calls of repository members, lowered to `calls`, so callers walk from
+%   the target to the function and on to what provides or consumes it.
+
+anon_fn(F, L) :- anon_fn_role(L), lambda(L, _, _), concat("lambda:", L, F).
+hop(F, T, K, S) :- anon_fn(F, L), hop(O, T, K, S), O != F, inside(S, L).
+anon_call(F, T, S) :- anon_fn(F, L), hop(_, T, "call", S), inside(S, L).
