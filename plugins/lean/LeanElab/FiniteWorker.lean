@@ -113,10 +113,7 @@ private def lower (env : Environment) (d : DefinitionVal) (dom : List String)
     else do
       let some (.defn body) := snap.get? id | return none
       let result := resultTy.constName!.toString
-      let some term := reflectBody body dom result snap | return none
-      let .ok ty := Lean.Kernel.check env {} term | return none
-      unless Lean.Kernel.isDefEqGuarded env {} ty d.type &&
-          Lean.Kernel.isDefEqGuarded env {} term d.value do return none
+      unless Symbolic.checkedBody env d body dom result snap do return none
       pure (DataVal.con symbolicTy 0 [strD n.toString,strD id,SourceSeq.pack ((result :: dom).toArray.map strD),
         strD (Hash.contentIdOfBA (.defn body)).hex])
   return some (packProgram table objects)

@@ -37,6 +37,7 @@ private def scalar : Name → Option Ty
   | ``Bool => some .bool
   | ``Unit | ``PUnit => some .unit
   | ``String => some .str
+  | ``Char => some .char
   | ``UInt8 => some .u8
   | ``UInt16 => some .u16
   | ``UInt32 => some .u32
@@ -96,26 +97,41 @@ private def constructor (ctx : Context) (ty : Lean.Expr) (k : Nat) : Option Cons
   guard (sig == ty)
   return ⟨n,head,fields⟩
 
-/-- Validate the entire data representation of every input and the result,
-including fields not inspected by the function. Repeated recursive instances
-are visited only once. An expanding instantiation must hit the bound. -/
-private def validate (ctx : Context) (roots : List Lean.Expr) : Option Unit := do
-  let mut pending := roots
-  let mut seen : Std.HashSet Lean.Expr := {}
-  for _ in [:512] do
-    let x :: rest := pending | return ()
-    pending := rest
-    let ty ← expose ctx.env 16 x
-    if seen.contains ty then continue
-    seen := seen.insert ty
-    let t ← carrier ctx 32 ty
-    pending := ty.getAppArgs.toList ++ pending
+private structure Builder where
+  seen : Std.HashMap Lean.Expr Nat := {}
+  nodes : Array Shape := #[]
+  edges : Nat := 0
+
+/-- Retain the source carrier even for fields the function never reads.
+Register the node before its children, so an occurrence of List α in the
+tail of a cons cell reuses the same concrete carrier. -/
+private def intern (ctx : Context) : Nat → Lean.Expr → StateT Builder Option Nat
+  | 0,_ => failure
+  | depth+1,x => do
+    let some ty := expose ctx.env 16 x | failure
+    modify fun b => {b with edges := b.edges + 1}
+    let state ← get
+    guard (state.edges ≤ 4096)
+    if let some i := state.seen[ty]? then return i
+    let some t := carrier ctx 32 ty | failure
+    let i := state.nodes.size
+    guard (i < 512)
+    set {state with seen := state.seen.insert ty i, nodes := state.nodes.push default}
+    let params ← ty.getAppArgs.toList.mapM (intern ctx depth)
+    let mut branches := #[]
+    let mut tag := ty.getAppFn.constName!.toString
     if let .adt id _ := t then
-      let td ← ctx.prog.type? id
+      tag := id
+      let some td := ctx.prog.type? id | failure
       for k in [:td.ctors.length] do
-        let c ← constructor ctx ty k
-        pending := c.fields.toList ++ pending
-  failure
+        let some c := constructor ctx ty k | failure
+        branches := branches.push (← c.fields.toList.mapM (intern ctx depth))
+    modify fun b => {b with nodes := b.nodes.set! i ⟨tag,params,branches.toList⟩}
+    return i
+
+private def layout (ctx : Context) (roots : List Lean.Expr) : Option Layout := do
+  let (ids,state) ← (roots.mapM (intern ctx 96)).run {}
+  return ⟨ids,state.nodes⟩
 
 /-- After symbolic reduction, projections are rooted only in an input.
 Their Lean types are inferred from that input, independently of the requested
@@ -138,6 +154,21 @@ private def pathTerm (ctx : Context) : Nat → Symbol → Option (Lean.Expr × L
 
 private def lambdas (domains : Array Lean.Expr) (body : Lean.Expr) :=
   domains.foldr (fun t b => mkLambda `x .default t b) body
+
+private def scalarTerm (ctx : Context) (split : Lean.Expr → Symbol → Option Lean.Expr) :
+    Nat → Symbol → Option Symbolic.Scalar
+  | 0,_ => none
+  | _+1,.lit l => Symbolic.literal l
+  | depth+1,.compute op args name t => do
+    let out ← op.apply (← args.mapM (scalarTerm ctx split depth))
+    guard (out.ty == name && Symbolic.carrier name.toString == some (name,t))
+    return out
+  | _+1,x@(.split _ _ _ (some name)) => do
+    Symbolic.ofTerm name (← split (mkConst name) x)
+  | _+1,x => do
+    let (term,actual) ← pathTerm ctx 96 x
+    let .const ty _ ← expose ctx.env 16 actual | none
+    Symbolic.ofTerm ty term
 
 /-- Check the eliminator equations on *arbitrary* handlers and fields.
 The type and the equality of each closed lambda are checked by the kernel.
@@ -171,12 +202,26 @@ private def reflect (ctx : Context) : Nat → Lean.Expr → Symbol → Option Le
   | depth+1,expected,x => do
     let ty ← expose ctx.env 16 expected
     guard (carrier ctx 32 ty == some x.ty)
+    let evalScalar := scalarTerm ctx (reflect ctx depth) 96
     match x with
     | .lit l => dataTerm ctx.env ctx.pre 2 ty (.lit l)
     | .arg .. | .field .. =>
       let (term,actual) ← pathTerm ctx 96 x
-      guard (Lean.Kernel.isDefEqGuarded ctx.env {} actual ty)
-      return term
+      if Lean.Kernel.isDefEqGuarded ctx.env {} actual ty then return term
+      let .const name _ := ty | none
+      Symbolic.asType name (← evalScalar x)
+    | .compute .. =>
+      let .const name _ := ty | none
+      Symbolic.asType name (← evalScalar x)
+    | .branch cond yes no =>
+      let c ← evalScalar cond
+      guard (c.ty == ``Bool)
+      let t ← reflect ctx depth ty yes
+      let f ← reflect ctx depth ty no
+      let .ok (.sort u) := Lean.Kernel.check ctx.env {} ty | none
+      if let some (prop,dec) := c.decision then
+        return mkApp5 (mkConst ``ite [u]) ty prop dec t f
+      return mkApp4 (mkConst ``cond [u]) ty c.term t f
     | .ctor _ _ k args =>
       let c ← constructor ctx ty k
       guard (args.length == c.fields.size)
@@ -184,7 +229,7 @@ private def reflect (ctx : Context) : Nat → Lean.Expr → Symbol → Option Le
       for a in args, field in c.fields do
         out := mkApp out (← reflect ctx depth field a)
       return out
-    | .split major arms _ =>
+    | .split major arms .. =>
       let (scrut,subject) ← pathTerm ctx 96 major
       let shapes ← (Array.range arms.length).mapM (constructor ctx subject)
       let f ← eliminator ctx subject ty shapes
@@ -261,10 +306,11 @@ def lower? (env : Environment) (d : DefinitionVal) (pre : String) : IO (Option D
   let (some decls,_) ← (collect d.name).run'.toIO core {env} | return none
   let .ok objects := Noema.Ingest.translate pre decls | return none
   let id := obj pre d.name
-  let some (table,result) := certificate d.name.toString id objects | return none
   let ctx : Context := ⟨env,pre,(Snapshot.ofList objects).toProgram,domains⟩
+  let some graph := layout ctx (range :: domains.toList) | return none
+  let some (table,result) := certificate d.name.toString id objects (some graph) | return none
   unless domains.toList.mapM (carrier ctx 32) == some result.domains &&
-      carrier ctx 32 range == some result.result && (validate ctx (range :: domains.toList)).isSome do
+      carrier ctx 32 range == some result.result do
     return none
   let some body := reflect ctx 96 range result.body | return none
   let term := lambdas domains body

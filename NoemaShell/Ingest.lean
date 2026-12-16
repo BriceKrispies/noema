@@ -40,7 +40,7 @@ item (constant, offending head, reason).  Supported subset: `Nat`, `Int`, `Bool`
 `Unit`, algebraic data types without indices (including `List`, `Option`, `Prod`, user
 inductives, recursive and nested), type-polymorphic functions (explicit type parameters only),
 structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`, `decide` of
-equality/order on `Nat`/`Int`/`Bool`/`String`, `&&`/`||`/`!`, the primitives listed in
+`Char` literals, scalar value and code point, equality/order on `Nat`/`Int`/`Bool`/`String`/`Char`, `&&`/`||`/`!`, the primitives listed in
 `Noema.Ingest.primNames`, and `Array` (WG-6253) with `size`, `push`, `getD`, `a[i]?`, `a[i]`
 (the bound proof is erased), `set` (proof erased), `set!`/`setIfInBounds`, `replicate`,
 `List.toArray` (so `#[...]`), `Array.toList`, the constructor `Array.mk` and a `match` on an `Array`
@@ -48,7 +48,7 @@ equality/order on `Nat`/`Int`/`Bool`/`String`, `&&`/`||`/`!`, the primitives lis
 as an algebraic type), a `match` on an `Int`, `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
 (see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260), and `UInt8`/`UInt16`/`UInt32`/`UInt64` with
 the operations of `Noema.Ingest.uintOps` (WG-6416; Lean's `x / 0 = 0`, `x % 0 = x` and shift amounts taken modulo the width).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
-`dite`, dependent types, `Float`, signed `IntN`, `USize`, `Char`, other `Array` functions (`a[i]!`, `map`,
+`dite`, dependent types, `Float`, signed `IntN`, `USize`, nonliteral `Char.ofNat`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
 definitions, mutual recursion through a recursor, partially applied constructors.
 -/
@@ -113,6 +113,7 @@ partial def trTy (tv : TV) (e : Expr) : M IngestTy := do
       else if args.isEmpty && n == ``Int then return .int
       else if args.isEmpty && n == ``Bool then return .bool
       else if args.isEmpty && n == ``String then return .str
+      else if args.isEmpty && n == ``Char then return .char
       else if args.isEmpty && (n == ``Unit || n == ``PUnit) then return .unit
       else if args.isEmpty && n == ``UInt8 then return .u8
       else if args.isEmpty && n == ``UInt16 then return .u16
@@ -178,6 +179,7 @@ def primOf : Name → Option String
   | ``Int.ofNat => some "Int.ofNat" | ``Int.negSucc => some "Int.negSucc"
   | ``Int.toNat => some "Int.toNat" | ``Int.natAbs => some "Int.natAbs" | ``Int.repr => some "Int.repr"
   | ``not => some "Bool.not" | ``and => some "Bool.and" | ``or => some "Bool.or"
+  | ``Char.val => some "Char.val" | ``Char.toNat => some "Char.toNat"
   | ``String.append => some "String.append" | ``String.length => some "String.length"
   | n => libraryPrim? n <|> uintPrimOf n
 
@@ -207,7 +209,7 @@ their Lean constructors, projections and `casesOn` must not be read as an ingest
 and `Unit` have their own `casesOn` lowering, `Array` and `Int` are lowered in `trCases`, `.proj`
 and the constructor case of `trConst`; the others are refused. -/
 def builtinRepr (n : Name) : Bool :=
-  n == ``Nat || n == ``Int || n == ``Bool || n == ``String || n == ``Unit || n == ``PUnit ||
+  n == ``Char || n == ``Nat || n == ``Int || n == ``Bool || n == ``String || n == ``Unit || n == ``PUnit ||
     n == ``UInt8 || n == ``UInt16 || n == ``UInt32 || n == ``UInt64 || n == ``ByteArray || n == ``Array
 
 /-- `Array _` indexed by `Nat` (the collection and index arguments of a `GetElem` projection). -/
@@ -215,7 +217,7 @@ def isArrayNatIndex (coll idx : Expr) : Bool :=
   coll.consumeMData.getAppFn.isConstOf ``Array && idx.consumeMData.isConstOf ``Nat
 
 def primArity0 : String → Nat
-  | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
+  | "Char.val" | "Char.toNat" | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
   | "Int.natAbs" | "Int.repr" | "Bool.not" | "String.length" | "String.byteLen" | "String.ofBytes"
   | "Bytes.zeros" | "Bytes.len" | "Lean.bytesZeros" | "Lean.strOfBytes" => 1
   | "String.slice" | "Bytes.set" | "Lean.bytesSet" | "Lean.strSlice" => 3
@@ -240,9 +242,18 @@ def hasInstBinder : Expr → Bool
 /-- A data-only environment has no assembled instance search index. For
 primitive comparisons we can build the same decision procedure from
 the pinned library, then compare the *actual* instance to it. -/
-private def primitiveDecision? (c : Expr) : Option Expr := do
+private partial def primitiveDecision? (c : Expr) : Option Expr := do
   let c := c.consumeMData
-  let .const op _ := c.getAppFn | none
+  let .const op us := c.getAppFn | none
+  match op, c.getAppArgs.toList with
+  | ``Ne, [t,a,b] =>
+    let p := mkApp3 (mkConst ``Eq us) t a b
+    return mkApp2 (mkConst ``instDecidableNot) p (← primitiveDecision? p)
+  | ``Not, [p] => return mkApp2 (mkConst ``instDecidableNot) p (← primitiveDecision? p)
+  | ``And, [p,q] | ``Or, [p,q] =>
+    let proc := if op == ``And then ``instDecidableAnd else ``instDecidableOr
+    return mkApp4 (mkConst proc) p q (← primitiveDecision? p) (← primitiveDecision? q)
+  | _,_ => pure ()
   let (ty,a,b,method) ← match op, c.getAppArgs.toList with
     | ``Eq, [t,a,b] => some (t,a,b,"decEq")
     | ``LT.lt, [t,_,a,b] => some (t,a,b,"decLt")
@@ -252,7 +263,14 @@ private def primitiveDecision? (c : Expr) : Option Expr := do
     | _,_ => none
   let .const n [] := ty | none
   if n == ``Bool && op == ``Eq then return mkApp2 (mkConst ``instDecidableEqBool) a b
+  if n == ``Char then
+    let f := if method == "decEq" then ``instDecidableEqChar else
+      if method == "decLt" then ``Char.instDecidableLt else ``Char.instDecidableLe
+    return mkApp2 (mkConst f) a b
+  if n == ``String && op == ``Eq then return mkApp2 (mkConst ``String.decEq) a b
+  if n == ``String && method == "decLt" then return mkApp2 (mkConst ``String.decidableLT) a b
   guard ([``Nat,``Int,``UInt8,``UInt16,``UInt32,``UInt64].contains n)
+  if method == "decEq" then return mkApp2 (mkConst (.str .anonymous ("instDecidableEq" ++ n.toString))) a b
   return mkApp2 (mkConst (.str n method)) a b
 
 /-- The `Decidable` instance of a proposition must be the canonical one. -/
@@ -291,6 +309,7 @@ partial def trCond (tv : TV) (c : Expr) : M IngestTerm := do
       | .int => return .prim "Int.eq" [a, b]
       | .bool => return .prim "Bool.eq" [a, b]
       | .str => return .prim "String.eq" [a, b]
+      | .char => return .prim "Char.eq" [a, b]
       | .u8 => return .prim "UInt8.eq" [a, b]
       | .u16 => return .prim "UInt16.eq" [a, b]
       | .u32 => return .prim "UInt32.eq" [a, b]
@@ -305,11 +324,16 @@ partial def trCond (tv : TV) (c : Expr) : M IngestTerm := do
     | ``False, 0 => return .boolLit false
     | ``GT.gt, 4 => trCond tv (mkAppN (mkConst ``LT.lt us) #[args[0]!, args[1]!, args[3]!, args[2]!])
     | ``GE.ge, 4 => trCond tv (mkAppN (mkConst ``LE.le us) #[args[0]!, args[1]!, args[3]!, args[2]!])
+    | ``Char.lt, 2 => return .prim "Char.lt" [← tr tv args[0]!, ← tr tv args[1]!]
+    | ``Char.le, 2 => return .prim "Char.le" [← tr tv args[0]!, ← tr tv args[1]!]
     | ``Nat.lt, 2 => return .prim "Nat.lt" [← tr tv args[0]!, ← tr tv args[1]!]
     | ``Nat.le, 2 => return .prim "Nat.le" [← tr tv args[0]!, ← tr tv args[1]!]
     | ``Int.lt, 2 => return .prim "Int.lt" [← tr tv args[0]!, ← tr tv args[1]!]
     | ``Int.le, 2 => return .prim "Int.le" [← tr tv args[0]!, ← tr tv args[1]!]
     | ``LT.lt, 4 | ``LE.le, 4 =>
+      if n == ``LT.lt && args[0]!.isConstOf ``String &&
+          (← isDefEq args[1]! (mkConst ``String.instLT)) then
+        return .prim "String.lt" [← tr tv args[2]!, ← tr tv args[3]!]
       match ← unfoldProjInst? c with
       | some c' => trCond tv c'
       | none => fail' n.toString "order on a type with no known primitive order"
@@ -340,6 +364,14 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   if n == ``Bool.true && args.isEmpty then return .boolLit true
   if n == ``Bool.false && args.isEmpty then return .boolLit false
   if (n == ``PUnit.unit || n == ``Unit.unit) && args.isEmpty then return .unitLit
+  if n == ``Char.ofNat then
+    let some c ← getCharValue? e | fail' "Char.ofNat" "expected a character literal"
+    unless ← isDefEq e (toExpr c) do fail' "Char.ofNat" "noncanonical character literal"
+    return .charLit c
+  if n == ``BEq.beq && args.size == 4 && args[0]!.isConstOf ``Char then
+    let canon := mkApp2 (mkConst ``instBEqOfDecidableEq [.zero]) (mkConst ``Char) (mkConst ``instDecidableEqChar)
+    unless ← isDefEq args[1]! canon do fail' "Char.eq" "noncanonical character equality"
+    return .prim "Char.eq" [← tr tv args[2]!, ← tr tv args[3]!]
   -- control forms
   if n == ``ite && args.size == 5 then
     checkDecidable args[1]! args[2]!
@@ -494,6 +526,7 @@ partial def tr (tv : TV) (e : Expr) : M IngestTerm := do
       return .lam (← varName x.fvarId!) dom cod (← tr tv b)
   | .proj sn i s =>
     let env ← getEnv
+    if sn == ``Char && i == 0 then return .prim "Char.val" [← tr tv s]
     if sn == ``Array then
       -- `Array` is a structure over a `List`, but its values are kernel arrays: field 0 is `toList`
       let some elemTy := (← inferType s).consumeMData.getAppArgs[0]? | fail' "proj" "array element type"

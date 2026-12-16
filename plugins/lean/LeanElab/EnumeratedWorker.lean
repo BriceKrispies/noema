@@ -11,18 +11,24 @@ open LeanElab.DataReflection
 private structure Domain where
   source : Lean.Expr
   target : Ty
-  constructors : List String
-  size : Nat
+  declarations : List (String × TypeDecl)
+  values : List DataVal
 
-/-- Match the entire first-order result type, even type arguments which a
-particular constructor (such as an empty list) never exhibits at run time. -/
-private def resultType? (env : Environment) (pre : String) : Nat → Lean.Expr → Option Ty
+/-- Translate a first-order type independently, including the *generic*
+constructor fields. The field at position i sees i previous field binders
+above its parameters. References to these fields would be dependent types. -/
+private def carrier? (env : Environment) (pre : String) (arity previous : Nat) :
+    Nat → Lean.Expr → Option Ty
   | 0,_ => none
   | fuel+1,t => do
-    let t := t.consumeMData
+    let t := headType env t
+    if let .bvar i := t then
+      guard (previous <= i && i < previous+arity)
+      return .tvar (previous+arity-i-1)
     if t.isConstOf ``Nat || t.isConstOf ``Int then return .int
     if t.isConstOf ``Bool then return .bool
     if t.isConstOf ``Unit then return .unit
+    if t.isConstOf ``Char then return .char
     if t.isConstOf ``String then return .str
     if t.isConstOf ``UInt8 then return .u8
     if t.isConstOf ``UInt16 then return .u16
@@ -32,43 +38,97 @@ private def resultType? (env : Environment) (pre : String) : Nat → Lean.Expr �
     guard (!NoemaShell.Ingest.builtinRepr n)
     let some (.inductInfo ind) := env.find? n | none
     guard (!ind.isUnsafe && !ind.type.isProp && ind.numIndices == 0 && ind.numParams == t.getAppNumArgs)
-    let args ← t.getAppArgs.toList.mapM (resultType? env pre fuel)
+    let args ← t.getAppArgs.toList.mapM (carrier? env pre arity previous fuel)
     return .adt (Noema.Ingest.objId pre (NoemaShell.Ingest.irName n)) args
 
-private def domain? (env : Environment) (pre : String) (t : Lean.Expr) : Option Domain := do
-  if t.isConstOf ``Bool then return ⟨t,.bool,[],2⟩
-  if t.isConstOf ``Unit then return ⟨t,.unit,[],1⟩
-  let .const name levels := t | none
-  guard (!NoemaShell.Ingest.builtinRepr name)
-  let some (.inductInfo ind) := env.find? name | none
-  guard (!ind.isUnsafe && !ind.type.isProp && ind.numParams == 0 && ind.numIndices == 0 &&
-    !ind.ctors.isEmpty && ind.ctors.length <= maxCases && ind.levelParams.length == levels.length)
-  for ctor in ind.ctors, k in [:ind.ctors.length] do
-    let some (.ctorInfo c) := env.find? ctor | none
-    guard (!c.isUnsafe && c.induct == name && c.cidx == k && c.numParams == 0 && c.numFields == 0 &&
-      c.levelParams.length == levels.length && c.type.instantiateLevelParams c.levelParams levels == t)
-  let id := Noema.Ingest.objId pre (NoemaShell.Ingest.irName name)
-  return ⟨t,.adt id [],ind.ctors.map Name.toString,ind.ctors.length⟩
+/-- The worker builds the product left to right from Lean constructors.
+Replay independently folds the Noema fields in the opposite direction. -/
+private def extend (cases : Array (List DataVal)) (values : List DataVal) :
+    Option (Array (List DataVal)) := do
+  guard (!values.isEmpty && cases.size * values.length <= maxCases)
+  let mut next := #[]
+  for xs in cases do
+    for v in values do next := next.push (xs ++ [v])
+  return next
+
+private def domain? (env : Environment) (pre : String) :
+    Nat → Nat → Lean.Expr → Option (Domain × Nat)
+  | 0,_,_ | _,0,_ => none
+  | depth+1,n+1,ty => do
+    let t := headType env ty
+    if t.isConstOf ``Bool then return (⟨t,.bool,[],[.lit (.bool false),.lit (.bool true)]⟩,n)
+    if t.isConstOf ``Unit then return (⟨t,.unit,[],[.lit .unit]⟩,n)
+    let .const name levels := t.getAppFn | none
+    guard (!NoemaShell.Ingest.builtinRepr name)
+    let some (.inductInfo ind) := env.find? name | none
+    let params := t.getAppArgs
+    guard (!ind.isUnsafe && !ind.isRec && !ind.type.isProp && ind.numIndices == 0 &&
+      ind.numParams == params.size && params.size <= maxArity && !ind.ctors.isEmpty &&
+      ind.ctors.length <= maxCases && ind.levelParams.length == levels.length)
+    let id := Noema.Ingest.objId pre (NoemaShell.Ingest.irName name)
+    let mut remaining := n
+    let mut decls := #[]
+    let mut args := #[]
+    for param in params do
+      let (a,left) ← domain? env pre depth remaining param
+      remaining := left
+      args := args.push a.target
+      decls := decls ++ a.declarations.toArray
+    let mut ctors := #[]
+    let mut values := #[]
+    for ctor in ind.ctors, k in [:ind.ctors.length] do
+      let some (.ctorInfo c) := env.find? ctor | none
+      guard (!c.isUnsafe && c.induct == name && c.cidx == k && c.numParams == ind.numParams &&
+        c.numFields <= maxArity && c.levelParams.length == levels.length)
+      let mut raw := c.type.instantiateLevelParams c.levelParams levels
+      let mut sig := raw
+      for param in params do
+        let .forallE _ sort body _ := sig | none
+        let .forallE _ _ template _ := raw | none
+        guard sort.isSort
+        sig := body.instantiate1 param
+        raw := template
+      let mut templates := #[]
+      let mut tuples := #[[]]
+      for i in [:c.numFields] do
+        let .forallE _ field body bi := sig | none
+        let .forallE _ scheme other _ := raw | none
+        guard (!bi.isInstImplicit && !body.hasLooseBVars)
+        let template ← carrier? env pre ind.numParams i maxDomainDepth scheme
+        let (child,left) ← domain? env pre depth remaining field
+        guard (template.subst args.toList == child.target)
+        remaining := left
+        templates := templates.push template
+        decls := decls ++ child.declarations.toArray
+        tuples ← extend tuples child.values
+        sig := body
+        raw := other
+      guard (sig == t && values.size + tuples.size <= maxCases)
+      ctors := ctors.push (CtorDecl.mk ctor.toString templates.toList)
+      for fields in tuples do values := values.push (DataVal.con id k fields)
+    let td := TypeDecl.mk ind.numParams ctors.toList
+    return (⟨t,.adt id args.toList,(id,td) :: decls.toList,values.toList⟩,remaining)
 
 /-- Reject irrelevant signatures before traversing any definition body.
 Instantiated data results are allowed, dependent binders are not. -/
 private def signature? (env : Environment) (d : DefinitionVal) (pre : String) :
-    Option (List Domain × Lean.Expr × Ty × Nat) := do
+    Option (List Domain × Lean.Expr × Ty × List (List DataVal)) := do
   guard (d.safety == .safe && d.levelParams.isEmpty && d.type.isForall)
   let mut ty := d.type
-  let mut count := 1
+  let mut cases := #[[]]
+  let mut budget := maxDomainNodes
   let mut args := #[]
   for _ in [:maxArity] do
     let .forallE _ dom body bi := ty | break
     guard (!bi.isInstImplicit && !body.hasLooseBVars)
-    let a ← domain? env pre dom.consumeMData
-    count := count * a.size
-    guard (count <= maxCases)
+    let (a,left) ← domain? env pre maxDomainDepth budget dom
+    cases ← extend cases a.values
+    budget := left
     args := args.push a
     ty := body.consumeMData
-  let result ← resultType? env pre 64 ty
-  guard ((result matches .adt ..) || args.any (fun a => !a.constructors.isEmpty))
-  return (args.toList,ty,result,count)
+  let result ← carrier? env pre 0 0 64 ty
+  guard ((result matches .adt ..) || args.any (fun a => !a.declarations.isEmpty))
+  return (args.toList,ty,result,cases.toList)
 
 /-- Follow the normal ingestion worklist up to a fixed closure bound. No
 unsafe recursion twin, unresolved dependency or unsupported declaration can
@@ -98,7 +158,7 @@ private def agrees (env : Environment) (pre : String) (d : DefinitionVal)
   unless args.length == domains.length do return false
   let mut source := mkConst d.name
   for dom in domains, arg in args do
-    let some reflected := dataTerm env pre 2 dom.source arg | return false
+    let some reflected := dataTerm env pre maxDomainDepth dom.source arg | return false
     source := mkApp source reflected
   let some expected := dataTerm env pre 128 resultTy result | return false
   let .ok actualTy := Lean.Kernel.check env {} source | return false
@@ -108,18 +168,17 @@ private def agrees (env : Environment) (pre : String) (d : DefinitionVal)
     Lean.Kernel.isDefEqGuarded env {} source expected
 
 def lower? (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : IO (Option DataVal) := do
-  let some (domains,resultTy,target,count) := signature? env d pre | return none
+  let some (domains,resultTy,target,cases) := signature? env d pre | return none
   unless env.find? d.name == some (.defnInfo d) && (Proof.axiomDependencies env d.name).isEmpty do return none
   let ctx : Lean.Core.Context := {fileName := d.name.toString,fileMap := FileMap.ofString ""}
   let (some decls,_) ← (decls? d.name).run'.toIO ctx {env} | return none
   let .ok objects := Noema.Ingest.translate pre decls | return none
   let id := Noema.Ingest.objId pre (NoemaShell.Ingest.irName d.name)
   let .ok p := plan (Snapshot.ofList objects) d.name.toString id | return none
-  unless p.domains == domains.map (·.target) && p.result == target && p.cases.length == count do return none
+  unless p.domains == domains.map (·.target) && p.result == target && p.cases == cases do return none
   for dom in domains do
-    if let .adt name [] := dom.target then
-      let some (.type t) := p.program.get? name | return none
-      unless t.ctors.map (·.name) == dom.constructors do return none
+    for (name,td) in dom.declarations do
+      unless p.program.get? name == some (.type td) do return none
   let mut calls := #[]
   for args in p.cases do
     let .ok result := evaluate p args | return none

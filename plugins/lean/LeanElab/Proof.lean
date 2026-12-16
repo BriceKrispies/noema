@@ -51,7 +51,7 @@ private def executable (snap : Snapshot) (digest name : String) (links : List Da
   unless (members.map Prod.fst).eraseDups.length == members.length do throw "duplicate executable member"
   let (key,.value ⟨_,table⟩) :: defs := members | throw "missing call table"
   let .con ty _ [.lit (.str n),.lit (.str id),_,_] := table | throw "invalid call table"
-  unless [Finite.tableTy,Finite.symbolicTy,Finite.dataTy,Enumerated.tableTy,Structural.tableTy].contains ty && key == Finite.tableKey table && n == name &&
+  unless ([Finite.tableTy,Finite.symbolicTy,Finite.dataTy,Enumerated.tableTy].contains ty || Structural.isTable ty) && key == Finite.tableKey table && n == name &&
       id.startsWith ("lean.eval." ++ digest ++ ".") do throw "call table belongs to another declaration"
   let localSnap := Snapshot.ofList defs
   if let .error _ := Check.checkSnapshot localSnap then throw "invalid checked program"

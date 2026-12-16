@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Translate Lean Unicode scalar literals, comparisons, code points and canonical compound decision procedures into Noema operations. Verify primitive instances against the pinned Lean environment even when compiler extensions are disabled.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.IR",
+      "NoemaShell.Ingest"
+    ],
+    "limitations": [
+      "Character literals require kernel equality with a valid Lean character. Dynamic character construction and custom comparisons are outside this primitive translation."
+    ]
+  }
+]
