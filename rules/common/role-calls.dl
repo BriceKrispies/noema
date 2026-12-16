@@ -5,7 +5,9 @@
 % task: NM-29
 % The steps registry.dl and pipeline.dl find (a dispatch to each handler it runs, a dispatch to its outermost wrapper,
 % each wrapper's `next` to what it goes on to) as `calls` edges, so `callers` and `effects` see a send run its
-% wrappers and its handler. Keyed hops are not calls: each key space lowers its own edges (keyed.dl).
-role_call(F, T, K, S) :- hop(F, T, K, S), call_kind(K).
+% wrappers and its handler, and a container build its constructors. Keyed hops are not calls, nor is a container
+% build at a keyed site (it happens in the consumer's process): each key space lowers its own edges (keyed.dl).
+rc_keyed_site(S) :- hop(_, _, "keyed", S).
+role_call(F, T, K, S) :- hop(F, T, K, S), call_kind(K), !rc_keyed_site(S).
 call_kind("registry").
 call_kind("pipeline").

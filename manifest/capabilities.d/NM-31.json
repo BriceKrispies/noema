@@ -1,0 +1,30 @@
+[
+ {
+  "capability": "Shared log-call rules (rules/common/log.dl): calls of the members a binding names as logging, at a level fixed by the member, taken from a constant level argument, or fixed by the call's receiver (a write on the error stream); the exception argument, the message template folded by eval_string, and flush calls; log_call(Fn, Level, Member, Site) lowered to effect Fn log:<level>, so reach lists every reached log call as a sink; a non-constant level argument is the unknown log.unknown_level",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Levels are one vocabulary across libraries (trace, debug, information, warning, error, critical): Serilog Verbose and Fatal and log4net Fatal are mapped onto it",
+   "Members generated from logging attributes (source-generated log methods) and logger wrappers in the repository are not recognised unless they call a bound member themselves",
+   "A level argument is read only as a compile-time constant; a writer for the error stream held in a variable is not followed"
+  ]
+ },
+ {
+  "capability": "Logging bindings (rules/csharp/logging-binding.dl): Microsoft.Extensions.Logging extension methods and Log(LogLevel, ...), Serilog static Log and contextual ILogger (Write with LogEventLevel), log4net ILog plain and Format members, System.Diagnostics Trace and Debug, Console.Error writes; exception and template parameters per library; role data only",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "On the corpora no call takes its level from an argument, so the level-value tables and log.unknown_level are not exercised by a fixture"
+  ]
+ },
+ {
+  "capability": "Shared catch rules (rules/common/catches.dl): catch sites with caught type and variable; logs directly or within max_log_hops non-keyed hops; logs the caught exception; throws by rethrow, wrap (the caught exception passed to the new one) or replace, innermost catch first; empty bodies (syntax roles); exception filters; swallowing catches; silent_catch (no log, no throw); catches that keep the exception in a value or call through a delegate are the unknowns catches.exception_kept and catches.opaque_call instead of silent",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Logging through a helper reached by hops is not exercised by a corpus case; every corpus catch logs directly or not at all",
+   "A caught exception passed to a helper that logs it counts as logging but not as logging the exception",
+   "Calls inside a lambda written in the catch count as the catch's own"
+  ]
+ }
+]

@@ -62,3 +62,9 @@ hop(F, M, "callback", S) :- creates(F, T, S), callback(T, M, _).
 % a parameter is a declaration too (NM-35), but naming one is a read, not a method group
 named(R, M) :- resolves(R, M), !call(R, _, M, _), decl(M, K, _, _, _), K != "parameter".
 hop(F, M, "callback", R) :- named(R, M), decl(F, K, _, _, N), K != "type", K != "namespace", inside(R, N).
+
+% ---- types built without a creation in source (NM-28) ----
+% roles: built_by
+% built_by(F, T, Site): another file says F has T built at Site (a container constructing a resolved service); that
+% builds T as a creation does.
+creates(F, T, S) :- built_by(F, T, S), lv_type(T).

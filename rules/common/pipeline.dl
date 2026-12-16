@@ -58,7 +58,9 @@ err_site(S) :- on_error(_, _, _, S).
 chain_fn(S, H) :- err_site(S), rw(S, _, _, _, H).
 chain_fn(S, H) :- err_site(S), wrapper_role(W, D, _), dpoint(S, _, W, K, _, _), dispatches_to(_, D, K, T, _, S),
   handler_member(T, D, H).
-chain_fn(S, G) :- chain_fn(S, F), hop(F, G, Kind, _), Kind != "keyed".
+% a keyed hop leaves the process, and so does any hop at its site
+keyed_site(S) :- hop(_, _, "keyed", S).
+chain_fn(S, G) :- chain_fn(S, F), hop(F, G, _, S2), !keyed_site(S2).
 thrown(S, R) :- chain_fn(S, F), throw(_, F, R), R != "".
 exc_sub(R, R) :- thrown(_, R).
 exc_sub(R, B) :- exc_sub(R, X), type_ref(X, D), inherits(D, B).
