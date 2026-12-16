@@ -1,7 +1,7 @@
 % exports: may_be, unknown_unnarrowed
-% roles: value_passes, value_passes_op, value_returns, asks_type, run_type, lambda_value
+% roles: value_passes, value_passes_op, value_returns, asks_type, run_type, lambda_value, run_targ
 % languages: csharp
-% task: NM-35
+% task: NM-35, NM-29
 % The run-time types an expression may hold. A type starts at a creation or a constant and flows through locals,
 % parameters (from the arguments of every call of the member, and of the interface or base member it implements),
 % fields and properties assigned, returned values, and the syntax a grammar passes a value through (conditional
@@ -13,7 +13,8 @@
 % rows; when nothing narrows it, its static type stands only if that type is a concrete repository class that nothing
 % derives from. Otherwise (object, an interface, an abstract or derived-from class, a type parameter, a library type)
 % the node gets one `unnarrowed` unknown with its static type, never every type. Other shared files read run_type(N, T)
-% (the same answer as may_be) and lambda_value(Lambda, ValueNode).
+% (the same answer as may_be), lambda_value(Lambda, ValueNode) and run_targ(Site, N, Type): the N-th type argument of a
+% call, a type parameter of the calling method followed to the type arguments of its own calls (a generic forwarder).
 
 % where a type starts
 mb(N, T) :- call(N, _, _, "create"), value_type(N, T).
@@ -64,3 +65,14 @@ derived_from(D) :- inherits(_, R), type_ref(R, D).
 
 may_be(N, T, N) :- run_type(N, T).
 unknown_unnarrowed(N, T, N) :- asks_type(N), !has_mb(N), value_type(N, T), !exact(T).
+
+% type arguments at run time: a method type parameter takes every type argument its callers pass, to a fixed point
+mtparam("tref:!!0", 0).
+mtparam("tref:!!1", 1).
+mtparam("tref:!!2", 2).
+mtparam("tref:!!3", 3).
+is_mtparam(R) :- mtparam(R, _).
+targ_in(M, K, T) :- call(S, _, M, _), call_type_arg(S, K, T), !is_mtparam(T).
+targ_in(M, K, T) :- call(S, C, M, _), call_type_arg(S, K, R), mtparam(R, J), targ_in(C, J, T).
+run_targ(S, N, T) :- call_type_arg(S, N, T), !is_mtparam(T).
+run_targ(S, N, T) :- call_type_arg(S, N, R), mtparam(R, J), call(S, C, _, _), targ_in(C, J, T).

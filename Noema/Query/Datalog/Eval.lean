@@ -708,6 +708,8 @@ private def keyed : List (String × Rel) :=
 #guard (runText keyed "k(N, K) :- n(N), data_key(N, \":\", K). ? k(N, K).").toOption == some [["r\t", "v\tDepot:Plugins:Formatter"]]
 #guard (runText edges "c(R) :- e(X, Y), concat(X, Y, R), strip_prefix(R, \"a\", T), T = \"b\". ? c(R).").toOption == some [["ab"]]
 #guard (runText edges "c(H, T, N) :- e(X, _), X = \"a\", concat(X, \"/{id:int}\", R), split_at(R, \"/\", H, T), strip_suffix(R, \"/{id:int}\", X), route_norm(R, N). ? c(H, T, N).").toOption == some [["a\t{id:int}\t/a/{}"]]
+-- strip_suffix (NM-29): the text before a suffix, nothing when it does not end so
+#guard (runText edges "c(T) :- e(X, Y), concat(X, Y, R), strip_suffix(R, \"b\", T). ? c(T).").toOption == some [["a", "x"]]
 #guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), concat(X, \"z\", R)." with
   | .error e => e.startsWith "datalog.constructs_in_recursion" | .ok _ => false)
 -- folding: calls `k` (concat of `c1`, `l1`) and `m` (format of `fm` with `c1`); nothing folds unless a rule file

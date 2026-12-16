@@ -508,6 +508,11 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 7 | Message bus: consumers by consumer interface; payload static type (ternary branches, object locals followed to their assignments); polymorphic match over bases and interfaces; identity override attribute; generic forwarders | `implements`, `type_ref_arg`, `call`, `call_type_arg`, `arg`, `value_type`, `assign`, `attribute` | `csharp/bus.dl` | `consumes_msg(Consumer, Msg)`, `publishes(Site, Msg)`, `forwarder(M, I)`, `delivers(Site, Consumer)` | `bus.no_consumer`, `bus.payload_not_concrete`, `bus.unpublished_consumer` | NM-29 |
 | 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, foreign keys, `Include`/`ThenInclude` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `inherits`, `decl`, `member_type`, `type_ref`, `type_ref_arg`, `attribute`, `call`, `call_type_arg`, `arg`, `receiver`, `lambda`, `overrides`, `implements_member`, `eval_string`; runtime rows (14b) | `common/orm.dl` (matching, ordering of the table sources), `csharp/orm-ef.dl` (EF Core and EF6 roles) | `entity(Ctx, T, Set, Site)`, `table_of(T, Table, Source, Site)`, `entity_key`, `navigation(T, P, Target, Many, Site)`, `foreign_key`, `join_table`, `include_path(Fn, Root, Path, Site)`, `orm_read(Fn, T, Table, Site)`, `orm_write(Fn, T, Table, Site)`, `flush(Fn, Ctx, Site)` | `orm.convention_name`, `orm.key_by_convention`, `orm.include_unresolved`, `orm.entity_open`, `orm.flush_tracked`, `orm.table_mismatch` | NM-30 |
 | 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `child`, `resolves`, `eval_string`, `sql_touch` (base rows of `plugins/sql/touch.sh`) | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Fn, Text, Mode, Site)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `table_define(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed`, `sql.partial`, `sql.not_parsed`, `sql.text_unknown` | NM-30 |
+
+| 6 | Mediator: request to handler by type argument; send and publish sites by the run-time type of the argument; notifications fan out; pipeline behaviours, pre- and post-processors and exception handlers wrapping each send (closed or open generic, applied when the request meets the behaviour's constraints, ordered by registration); exception handlers keyed by exception type; stream requests | `implements`, `type_ref_arg`, `type_param_constraint`, `implements_member`, `call`, `call_type_arg`, `arg`, `value_type`, `throw` | `csharp/mediator-binding.dl` over `common/registry.dl`, `common/pipeline.dl`, `common/role-calls.dl` (as built) | `registered`, `dispatches_to`, `wraps`, `next_of`, `on_error(Handler, Key, Exception, Site)`, `hop`, `role_call` (lowered to `calls`) | `registry.unmatched` (unhandled request), `registry.never_dispatched`, `registry.never_registered` (behaviour implemented, never registered), `registry.order_ambiguous`, `registry.constraint_unchecked`, `registry.key_unnarrowed`, `pipeline.error_unthrown` | NM-35, NM-29 |
+| 7 | Message bus: consumers by consumer interface; publish, send and respond sites with the message type from the type argument, the run-time type of an object argument (ternary branches, object locals followed to their assignments) or a `Type` argument; delivery over bases and interfaces; identity override attribute; generic forwarders by fixed point; send endpoint addresses; consumers as entry points | `implements`, `type_ref_arg`, `call`, `call_type_arg`, `arg`, `value_type`, `assign`, `attribute`, `decl` | `csharp/bus-binding.dl` over `common/keyed.dl`, `common/registry.dl`, `common/value-types.dl` (as built) | `key_match`, `keyed_provides` and `keyed_consumes` (lowered to `provides`/`consumes msg:<urn>`), `keyed_address`, `entry_role` (consumer), `hop` (keyed), `registered` (consumers) | `keyed.unprovided` (a message no consumer takes), `keyed.unconsumed` (a consumer nothing publishes), `keyed.address_unevaluated`, `value-types.unnarrowed` (payload not concrete) | NM-29 |
+| 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, `Include` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `member_type`, `type_ref_arg`, `attribute`, `call`, `arg`, `eval_string`; runtime rows (14b) | `csharp/orm-ef.dl` | `entity(T, Ctx)`, `table_of(T, Table, Source)`, `navigation(T, P, Target)`, `orm_read(Site, T)`, `orm_write(Site, T)`, `flush(Site)` | `orm.table_by_convention` (the CLR name, without a runtime row), `orm.include_unresolved` | NM-30 |
+| 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `eval_string`, `sql_touch` | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Site, Text)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed` | NM-30 |
 | 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `call`, `arg`, `const_value`, `route_join`, `route_fill` | `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)`, `filter_of(Action, Filter)`, `binds_model(Action, Type)` | `route.template_dynamic`, `route.handler_unresolved` | NM-27 |
 | 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `arg`, `const_value`, `catch`, `catch_filter`, `throw`, `resolves`, `inside`, `hop`, `eval_string` | `common/log.dl`, `common/catches.dl`, `csharp/logging-binding.dl` (the logging members, levels and parameters, as role facts) | `log_call(Fn, Level, Member, Site)`, `log_exception`, `log_template`, `log_flush`, `catch_site`, `catch_logs`, `catch_logs_exception`, `catch_throws`, `catch_empty`, `catch_filtered`, `catch_swallows`, `silent_catch(Fn, Type, Site)` | `log.unknown_level`, `catches.exception_kept`, `catches.opaque_call` | NM-31 |
 
@@ -856,3 +861,70 @@ The provider is the lambda (`lambda:<node>`) or the method, not `route:VERB /pat
 
 Not done: MVC 5 attribute routes and Razor Pages; route constraints are not checked; `liveness.dead_override` is still
 reported for `OpenWorkOrderForm.Validate` (model binding does not count as construction in liveness.dl).
+
+### As built (NM-29)
+
+The mediator binding is finished and the message bus is a binding file, `rules/csharp/bus-binding.dl` (MassTransit 8),
+over generic additions to `common/keyed.dl`, `common/registry.dl`, `common/pipeline.dl` and `common/value-types.dl`, and
+one new shared file, `common/role-calls.dl`. On the fixture store (the NM-35 store with the NM-38 ids) the bus rows
+agree with every expectation of `dotnet-depot-bus-consumers` except the queue name of the one send (below); the MediatR
+rows are unchanged from NM-35, so they still agree with `expected/mediator-*.txt`. Choices taken, each open to the owner:
+
+* **Message identity is the wire URN.** `urn:message:<namespace>:<name>` (`key_identity_form`), or the `[MessageUrn]`
+  value with `urn:` (`useDefaultPrefix: false`) or `urn:message:` before it (`key_identity_prefix`). The namespace is the
+  type's display name without `.<name>`, which needed one built-in: `strip_suffix(S, Suffix, Rest)` (the evaluator,
+  `Noema/Query/Datalog/Eval.lean`; not a string constructor, so allowed in recursion). Nested and generic message types
+  fall back to the display name, which is not MassTransit's form for them.
+* **Delivery is keyed, not registered.** A publish, send or respond site names the identity of its message type and of
+  each repository base class and interface of it (`key_supertypes`), and a consumer's `Consume` takes the identity of
+  its `IConsumer<T>` argument (`key_member_provider`); `key_match` joins them across processes, so the Web program's
+  publish reaches the worker's consumers. The hop is "keyed" and counts toward the bus bound. Whether the consumer is
+  registered in the receiving process is not a condition of delivery; consumer registrations are `registered` rows of
+  their own (`AddConsumers` with its predicate as a scan filter, `AddConsumer<T>`, each consumer as itself).
+* **Message type at a site.** A generic overload takes its type argument; a type argument that is a type parameter of
+  the calling method takes every type argument the method's own callers pass, to a fixed point
+  (`value-types.dl`'s `run_targ`), which is how `Forward<T>` publishes `InventoryCounted` and `RepairCancelled`. An
+  `object` overload takes the run-time types of its argument (`may_be`), a `Type` overload the `typeof` constant.
+* **Lowering.** Every name a site publishes is a `provides P msg:<urn>` edge, the message's own and its bases' and
+  interfaces' (MassTransit publishes to each), and every consumer a `consumes C msg:<urn>` edge, through two declared
+  heads `keyed_provides` and `keyed_consumes` that any key space may lower with `key_lower`. `reach` lists them as sinks.
+* **Consumers are entry points.** `keyed.dl` exports `entry_role` (same schema as `csharp/entry.dl`) for each member
+  provider of a key space bound with `key_entry`; the name is the identity it consumes.
+* **Send endpoints.** `keyed_address(Fn, Key, Address, Site)` gives the address a send's endpoint was obtained for
+  (`GetSendEndpoint`, a `Uri` made from a string folded as that string). The Depot's address is `queue:{}`: its hole
+  is `WorkerSettings.ReorderQueue`, a property assigned from the setting `Depot.ReorderQueue`, and no rule yet joins a
+  member's value to the setting it is assigned from. It is `keyed.address_unevaluated`, and the consumer endpoint's
+  name (`e.Name = settings.ReorderQueue`) is not read, so a send is delivered by identity like a publish.
+* **Unknowns.** A site whose message no consumer takes under any of its names is `keyed.unprovided`
+  (`InventoryCounted`); a consumer no site reaches is `keyed.unconsumed` (`ToolRetiredConsumer`). A signal topic keeps
+  its NM-35 unknowns.
+* **Exception handlers by exception type.** `error_key_role(Contract, ArgIndex)` names the exception type argument;
+  `on_error(Handler, Key, Exception, Site)` gives it per send (`CloseWorkOrderMissingHandler` for `CloseWorkOrder` and
+  `InvalidOperationException`, as the oracle has it). Which exception escapes is decided at run time, so the hop stays;
+  when no throw in the repository code the chain reaches (over every hop except those at a keyed site, which run in another process) is of that type or a subtype,
+  the handler runs only on a library exception and is `pipeline.error_unthrown` (the Depot's one handler is: no
+  repository code of the close chain throws). Handlers are not ordered by the specificity of the thrown type.
+* **Calls rows.** `common/role-calls.dl` lowers every "registry" and "pipeline" hop to `calls` (`role_call`), so a send
+  is a `calls` edge to its outermost repository wrapper and its handler, and each wrapper's `next` a `calls` edge to the
+  next wrapper or the handler, and a container build (`di.dl`) a `calls` edge to the constructor, except at a keyed site;
+  `callers` and `effects` read them.
+* **Registry additions.** A scan's own predicate argument filters it (`AddConsumers(filter, assembly)`); `asm_role`
+  "receiver" reads `typeof(X).Assembly`; `registry.never_registered` names a concrete type implementing a dispatched contract
+  that nothing registers (`CachingBehavior<,>`, and the worker's `ArchiveRunner`, as the job-relay scenario says).
+* **Consumers and DI.** Each consumer is a `registered` row of its process's container, so `di.dl` (NM-28) builds it
+  when a keyed hop runs its `Consume` and injects its constructor: `IEnumerable<INotifier>` in `RepairEscalatedConsumer`
+  is built from both notifiers (`built` rows); `PagerNotifier` declares no constructor, so it has no constructor hop.
+* **Stream requests and the rest of MediatR.** `CreateStream` (generic and `object`) dispatches to the one
+  `IStreamRequestHandler<,>` of the request's run-time type, wrapped by `IStreamPipelineBehavior<,>` registrations
+  (`AddStreamBehavior`, `AddOpenStreamBehavior`, phase 45, after the request behaviors), and the scan registers stream
+  handlers; `AddBehavior(Type, Type)` is bound. `Send(object)` was already bound by NM-35. The Depot has no stream
+  request, so these rows are bound but not exercised by a fixture.
+* **Rows on the fixture store.** `keyed.dl` 83 (5 before), `registry.dl` 185 (177), `pipeline.dl` 65 (63),
+  `value-types.dl` 27 (25), `role-calls.dl` 204. Fixtures of other files that change only because of the new hops and
+  entries were not rewritten: `common/entry.expected` (+6 consumer entries), `common/di.expected` (consumer constructors
+  built through the scanned registrations, so the three `di.never_resolved` of the worker go), `common/liveness.expected` (5 fewer
+  `dead_override`: the reached consumers; built rows of the consumers and their services), `common/reach.expected`.
+* **Not modelled.** Consumer definitions (`ConsumerDefinition<T>`) beyond `AddConsumer<T, TDefinition>`, endpoint
+  names and the queue a send reaches, request/response clients, sagas and routing slips, a consumer type implementing
+  `IConsumer<T>` for two messages (each `Consume` takes both identities), and a consumer whose `Consume` is inherited
+  from an abstract base.
