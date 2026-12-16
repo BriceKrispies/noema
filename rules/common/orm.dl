@@ -1,0 +1,220 @@
+% exports: entity, table_of, entity_key, navigation, foreign_key, join_table, include_path, orm_read, orm_write, flush
+% exports: unknown_convention_name, unknown_key_by_convention, unknown_include_unresolved, unknown_entity_open
+% exports: unknown_flush_tracked, unknown_table_mismatch
+% schema: entity(Ctx: str, Type: str, Set: str, Site: node)
+% schema: table_of(Type: str, Table: str, Source: str, Site: node)
+% schema: entity_key(Type: str, Prop: str, Source: str, Site: node)
+% schema: navigation(Type: str, Prop: str, Target: str, Many: str, Site: node)
+% schema: foreign_key(Type: str, Nav: str, Key: str, Site: node)
+% schema: join_table(Table: str, TypeA: str, NavA: str, TypeB: str, NavB: str, Source: str, Site: node)
+% schema: include_path(Fn: str, Root: str, Path: str, Site: node)
+% schema: orm_read(Fn: str, Type: str, Table: str, Site: node)
+% schema: orm_write(Fn: str, Type: str, Table: str, Site: node)
+% schema: flush(Fn: str, Ctx: str, Site: node)
+% lower: orm_read(F, T, Tb, S) -> reads F sql.table:Tb
+% lower: orm_write(F, T, Tb, S) -> writes F sql.table:Tb
+% roles: orm_context_base, orm_set_type, orm_set_member, orm_entity_role, orm_table_role, orm_table_attr
+% roles: orm_key_attr, orm_key_role, orm_strategy_role, orm_join_role, orm_nav_start, orm_fk_role, orm_collection
+% roles: orm_write_role, orm_flush_role, orm_config_member, orm_include_role
+% languages: csharp
+% task: NM-30
+% Object-relational mappers: which types a context maps, to which tables, and which code reads and writes them. The
+% matching is here, the same for every mapper; a binding file (rules/csharp/orm-ef.dl) names the roles:
+%   orm_context_base(Id)               a library type (documentation id suffix) every context derives from
+%   orm_set_type(Id)                   the generic set type a context property exposes, its argument the entity
+%   orm_set_member(Id)                 a generic member giving the set of its type argument (id prefix)
+%   orm_entity_role(Id)                a model-configuration call naming an entity by its type argument
+%   orm_table_role(Id, Param, From)    a call whose argument Param names the table of the entity From gives:
+%                                      "targ:0" (the call's type argument) or "recv:0" (the receiver type's argument)
+%   orm_table_attr(Id), orm_key_attr(Id)   the attributes naming a type's table (first argument) and a key property
+%   orm_key_role(Id)                   a call whose lambda names the key property
+%   orm_strategy_role(Id, Strategy)    a call on an entity builder setting the inheritance mapping (tph, tpt, tpc) of
+%                                      the call's type argument
+%   orm_join_role(Id, Param, How)      a call naming a many-to-many join table: How "chain" (called on the WithMany
+%                                      that follows HasMany) or "lambda" (inside a lambda passed to a call on it)
+%   orm_nav_start(Id), orm_fk_role(Id) the call naming a navigation, and the call naming its foreign key, in a chain
+%   orm_collection(Id)                 a collection type a many-navigation is declared with
+%   orm_write_role(Id)                 a call on a set that writes its entity (add, remove, update)
+%   orm_flush_role(Id)                 a call on a context that sends the pending writes
+%   orm_config_member(Id)              a library member whose overrides or implementations configure the model:
+%                                      nothing in them reads or writes rows
+%   orm_include_role(Id, Param, Kind)  a call loading a navigation with the query: Kind "lambda", "path" (a dotted
+%                                      string) or "then" (a lambda from the navigation the call is chained on)
+% A table name comes from the runtime oracle (orm_entity, orm_join; NM-32) where it has a row, else from a fluent
+% call, else from an attribute; with none, the name is the mapper's convention, which is an unknown, never a fact
+% (owner decision 3). A read or a write of a type touches its own table and the tables of the types it derives from
+% (table per type), and a read also those of the types derived from it.
+
+% --- contexts and their entities
+
+om_context(C) :- inherits(C, R), type_ref(R, D), orm_context_base(Id), ends_with(D, Id).
+om_context(C) :- inherits(C, R), type_ref(R, B), om_context(B).
+om_set_prop(P, C, T, N) :- om_context(C), decl(P, "property", N, C, _), member_type(P, R), type_ref(R, D),
+  orm_set_type(Id), ends_with(D, Id), type_ref_arg(R, 0, A), type_ref(A, T).
+om_config(F) :- overrides(F, B), orm_config_member(Id), contains(B, Id).
+om_config(F) :- implements_member(F, B), orm_config_member(Id), contains(B, Id).
+om_owner(F, C) :- decl(F, _, _, C, _).
+
+entity(C, T, N, S) :- om_set_prop(P, C, T, N), decl(P, _, _, _, S).
+om_configured(C, T, S) :- call(S, F, M, _), orm_entity_role(Id), contains(M, Id), call_type_arg(S, 0, A), type_ref(A, T),
+  om_owner(F, C), om_context(C).
+om_has_set(C, T) :- om_set_prop(_, C, T, _).
+entity(C, T, "", S) :- om_configured(C, T, S), !om_has_set(C, T).
+om_entity(T) :- entity(_, T, _, _).
+om_entity(T) :- orm_entity(_, T, _, _).
+
+% --- tables
+
+om_src_table(T, Tb, "fluent") :- call(S, _, M, _), orm_table_role(Id, P, "targ:0"), contains(M, Id), arg(S, _, P, N),
+  eval_string(N, Tb), call_type_arg(S, 0, A), type_ref(A, T).
+om_src_table(T, Tb, "fluent") :- call(S, _, M, _), orm_table_role(Id, P, "recv:0"), contains(M, Id), arg(S, _, P, N),
+  eval_string(N, Tb), receiver(S, R), type_ref_arg(R, 0, A), type_ref(A, T).
+om_src_table(T, Tb, "attribute") :- attribute(T, C, _, "#0", Tb), orm_table_attr(Id), ends_with(C, Id), om_entity(T).
+om_fluent(T) :- om_src_table(T, _, "fluent").
+om_runtime(T) :- orm_entity(_, T, _, _).
+table_of(T, Tb, "runtime", S) :- orm_entity(_, T, Tb, _), decl(T, _, _, _, S).
+table_of(T, Tb, "fluent", S) :- om_src_table(T, Tb, "fluent"), !om_runtime(T), decl(T, _, _, _, S).
+table_of(T, Tb, "attribute", S) :- om_src_table(T, Tb, "attribute"), !om_runtime(T), !om_fluent(T), decl(T, _, _, _, S).
+unknown_table_mismatch(T, H, S) :- orm_entity(_, T, Tb, _), om_src_table(T, X, Src), X != Tb, concat(Src, " says ", H1),
+  concat(H1, X, H2), concat(H2, ", the runtime model ", H3), concat(H3, Tb, H), decl(T, _, _, _, S).
+
+% inheritance between mapped types, and the mapping strategy of each derived type
+om_base(T, B) :- om_entity(T), inherits(T, R), type_ref(R, B), om_entity(B).
+om_sub(D, T) :- om_base(D, T).
+om_sub(D, T) :- om_base(D, X), om_sub(X, T).
+om_src_strategy(T, St) :- call(S, _, M, _), orm_strategy_role(Id, St), contains(M, Id), call_type_arg(S, 0, A),
+  type_ref(A, T).
+om_tpc(D) :- orm_inherits(_, D, _, "tpc").
+om_tpc(D) :- om_sub(D, T), om_src_strategy(T, "tpc"), !om_runtime(D).
+om_named(T) :- table_of(T, _, _, _).
+om_spans(T, Tb) :- table_of(T, Tb, _, _).
+om_spans(T, Tb) :- om_base(T, B), om_spans(B, Tb), !om_tpc(T).
+om_reads(T, Tb) :- om_spans(T, Tb).
+om_reads(T, Tb) :- om_sub(D, T), om_spans(D, Tb).
+% a type with no name from any source: the convention names it (the set's name, else the class's)
+om_root(T) :- om_entity(T), !om_based(T).
+om_based(T) :- om_base(T, _).
+unknown_convention_name(T, N, S) :- entity(_, T, N, S), N != "", om_root(T), !om_named(T).
+unknown_convention_name(T, N, S) :- entity(_, T, "", S), om_root(T), !om_named(T), decl(T, _, N, _, _).
+
+% --- keys
+
+entity_key(T, P, "attribute", S) :- attribute(P, C, _, _, _), orm_key_attr(Id), ends_with(C, Id),
+  decl(P, "property", _, T, S), om_entity(T).
+om_lambda_prop(C, P) :- arg(C, _, _, L), lambda(L, _, _), child(L, 2, B), call(B, _, P, "get").
+entity_key(T, P, "fluent", S) :- call(S, _, M, _), orm_key_role(Id), contains(M, Id), om_lambda_prop(S, P),
+  decl(P, "property", _, T, _).
+om_keyed(T) :- entity_key(T, _, _, _).
+unknown_key_by_convention(T, "Id", S) :- om_root(T), !om_keyed(T), decl(P, "property", "Id", T, _), decl(T, _, _, _, S).
+unknown_key_by_convention(T, K, S) :- om_root(T), !om_keyed(T), decl(T, _, N, _, S), concat(N, "Id", K),
+  decl(_, "property", K, T, _).
+
+% --- navigations: a property whose type is a mapped type, or a collection of one
+
+om_prop_of(T, P, N) :- om_entity(T), decl(P, "property", N, T, _).
+navigation(T, P, U, "one", S) :- om_prop_of(T, P, _), member_type(P, R), type_ref(R, U), om_entity(U), decl(P, _, _, _, S).
+navigation(T, P, U, "many", S) :- om_prop_of(T, P, _), member_type(P, R), type_ref(R, D), orm_collection(Id),
+  ends_with(D, Id), type_ref_arg(R, 0, A), type_ref(A, U), om_entity(U), decl(P, _, _, _, S).
+om_nav_name(P, N) :- navigation(T, P, _, _, _), decl(P, _, N, T, _).
+% navigations are inherited
+om_anc(T, T) :- om_entity(T).
+om_anc(T, A) :- om_base(T, B), om_anc(B, A).
+om_nav_of(T, P, U) :- om_anc(T, A), navigation(A, P, U, _, _).
+
+% the receiver of a call, and the calls a chain is built on
+om_recv(C, R) :- call(C, _, _, _), node(C, K1, _, _, _), receiver_of(K1, I1, K2, I2), child(C, I1, X),
+  node(X, K2, _, _, _), child(X, I2, R).
+om_recv(C, R) :- call(C, _, _, "get"), node(C, K, _, _, _), member_receiver(K, I), child(C, I, R).
+om_chain(C, R) :- om_recv(C, R).
+om_chain(C, X) :- om_recv(C, R), om_chain(R, X).
+
+% Has*(nav).With*(...).HasForeignKey(fk)
+om_starts(H, P) :- call(H, _, M, _), orm_nav_start(Id), contains(M, Id), om_lambda_prop(H, P).
+foreign_key(T, P, K, S) :- call(S, _, M, _), orm_fk_role(Id), contains(M, Id), om_lambda_prop(S, K), om_recv(S, W),
+  om_recv(W, H), om_starts(H, P), decl(P, _, _, T, _).
+
+% many-to-many: two collection navigations of each other's type
+om_m2m(T, P, U, Q) :- navigation(T, P, U, "many", _), navigation(U, Q, T, "many", _).
+join_table(Tb, A, NA, B, NB, "runtime", S) :- orm_join(_, Tb, A, NA, B, NB), decl(A, _, _, _, S).
+om_src_join(P, Q, Tb) :- call(S, _, M, _), orm_join_role(Id, Par, "chain"), contains(M, Id), arg(S, _, Par, N),
+  eval_string(N, Tb), om_recv(S, W), om_lambda_prop(W, Q), om_recv(W, H), om_starts(H, P).
+om_src_join(P, Q, Tb) :- call(S, _, M, _), orm_join_role(Id, Par, "lambda"), contains(M, Id), arg(S, _, Par, N),
+  eval_string(N, Tb), lambda(L, _, _), inside(S, L), arg(Mp, _, _, L), om_recv(Mp, W), om_lambda_prop(W, Q),
+  om_recv(W, H), om_starts(H, P).
+om_rt_joined(T) :- orm_join(_, _, T, _, _, _).
+join_table(Tb, T, NP, U, NQ, "fluent", S) :- om_src_join(P, Q, Tb), om_m2m(T, P, U, Q), !om_rt_joined(T),
+  !om_rt_joined(U), om_nav_name(P, NP), om_nav_name(Q, NQ), decl(T, _, _, _, S).
+% the join table of a many-navigation, either side
+om_join_of(P, Tb) :- join_table(Tb, A, NA, _, _, _, _), om_prop_of(A, P, NA).
+om_join_of(P, Tb) :- join_table(Tb, _, _, B, NB, _, _), om_prop_of(B, P, NB).
+om_joined(P) :- om_join_of(P, _).
+unknown_convention_name(T, H, S) :- om_m2m(T, P, U, Q), !om_joined(P), om_nav_name(P, NP), om_nav_name(Q, NQ),
+  concat("join table of ", NP, H1), concat(H1, " and ", H2), concat(H2, NQ, H), decl(P, _, _, _, S), T != U.
+
+% --- reads and writes
+
+% a use of a set: a set property of a context, or the generic set member, outside model configuration and the set
+% properties' own bodies
+om_excluded(F) :- om_config(F).
+om_excluded(F) :- om_set_prop(F, _, _, _).
+om_use(N, F, T) :- call(N, F, P, "get"), om_set_prop(P, _, T, _), !om_excluded(F).
+om_use(N, F, T) :- call(N, F, M, _), orm_set_member(Id), contains(M, Id), call_type_arg(N, 0, A), type_ref(A, T),
+  !om_excluded(F).
+om_open_use(N, F, A) :- call(N, F, M, _), orm_set_member(Id), contains(M, Id), call_type_arg(N, 0, A), !type_ref(A, _),
+  !om_excluded(F).
+om_written(N) :- om_use(N, _, _), om_recv(C, N), call(C, _, M, _), orm_write_role(Id), contains(M, Id).
+om_written(N) :- om_open_use(N, _, _), om_recv(C, N), call(C, _, M, _), orm_write_role(Id), contains(M, Id).
+orm_read(F, T, Tb, N) :- om_use(N, F, T), !om_written(N), om_reads(T, Tb).
+orm_write(F, T, Tb, C) :- om_use(N, F, T), om_written(N), om_recv(C, N), om_spans(T, Tb).
+om_tabled(T) :- om_spans(T, _).
+unknown_convention_name(F, N, S) :- om_use(S, F, T), !om_tabled(T), decl(T, _, N, _, _).
+unknown_entity_open(F, A, N) :- om_open_use(N, F, A).
+
+% include paths: the navigations a query loads with its root set
+om_root_of(C, T) :- call(C, _, M, _), orm_include_role(Id, _, _), contains(M, Id), om_chain(C, N), om_use(N, _, T).
+om_inc(C, F, P, Kind) :- call(C, F, M, _), orm_include_role(Id, P, Kind), contains(M, Id), !om_excluded(F).
+% a lambda's navigations: the last, and the one before it (`x => x.A.B`)
+om_lam_last(C, P) :- om_lambda_prop(C, P).
+om_lam_prev(C, P0) :- arg(C, _, _, L), lambda(L, _, _), child(L, 2, B), call(B, _, _, "get"), child(B, 0, X),
+  call(X, _, P0, "get").
+om_path1(C, F, R, U, Pa) :- om_inc(C, F, _, "lambda"), om_root_of(C, R), om_lam_last(C, P), !om_has_prev(C),
+  om_nav_of(R, P, U), om_nav_name(P, Pa).
+om_has_prev(C) :- om_lam_prev(C, _).
+om_path1(C, F, R, U, Pa) :- om_inc(C, F, _, "lambda"), om_root_of(C, R), om_lam_prev(C, P0), om_nav_of(R, P0, U0),
+  om_lam_last(C, P), om_nav_of(U0, P, U), om_nav_name(P0, N0), om_nav_name(P, N), concat(N0, ".", X), concat(X, N, Pa).
+om_path1(C, F, R, U, Pa) :- om_inc(C, F, Par, "path"), om_root_of(C, R), arg(C, _, Par, N), eval_string(N, Pa),
+  om_nav_of(R, P, U), om_nav_name(P, Pa).
+om_path1(C, F, R, U, Pa) :- om_inc(C, F, Par, "path"), om_root_of(C, R), arg(C, _, Par, N), eval_string(N, Pa),
+  om_nav_of(R, P0, U0), om_nav_name(P0, N0), concat(N0, ".", X), strip_prefix(Pa, X, Rest), om_nav_of(U0, P, U),
+  om_nav_name(P, Rest).
+% ThenInclude: from the navigation the chained call loaded, two levels deep
+om_path2(C, F, R, U, Pa) :- om_inc(C, F, _, "then"), om_recv(C, C1), om_path1(C1, _, R, U1, Pa1), om_lam_last(C, P),
+  om_nav_of(U1, P, U), om_nav_name(P, N), concat(Pa1, ".", X), concat(X, N, Pa).
+om_path3(C, F, R, U, Pa) :- om_inc(C, F, _, "then"), om_recv(C, C1), om_path2(C1, _, R, U1, Pa1), om_lam_last(C, P),
+  om_nav_of(U1, P, U), om_nav_name(P, N), concat(Pa1, ".", X), concat(X, N, Pa).
+om_path(C, F, R, U, Pa) :- om_path1(C, F, R, U, Pa).
+om_path(C, F, R, U, Pa) :- om_path2(C, F, R, U, Pa).
+om_path(C, F, R, U, Pa) :- om_path3(C, F, R, U, Pa).
+include_path(F, R, Pa, C) :- om_path(C, F, R, _, Pa).
+om_resolved(C) :- om_path(C, _, _, _, _).
+unknown_include_unresolved(F, M, C) :- om_inc(C, F, _, _), !om_resolved(C), call(C, _, M, _).
+% an include reads the target's tables, and the join table of a many-to-many step
+orm_read(F, U, Tb, C) :- om_path(C, F, _, U, _), om_reads(U, Tb).
+om_step(C, F, P) :- om_inc(C, F, _, "lambda"), om_lam_last(C, P).
+om_step(C, F, P) :- om_inc(C, F, _, "lambda"), om_lam_prev(C, P).
+om_step(C, F, P) :- om_inc(C, F, _, "then"), om_lam_last(C, P).
+om_step(C, F, P) :- om_inc(C, F, Par, "path"), arg(C, _, Par, N), eval_string(N, Pa), om_root_of(C, R), om_nav_of(R, P, _),
+  om_nav_name(P, Pa).
+om_step(C, F, P) :- om_inc(C, F, Par, "path"), arg(C, _, Par, N), eval_string(N, Pa), om_root_of(C, R),
+  om_nav_of(R, P0, U0), om_nav_name(P0, N0), concat(N0, ".", X), strip_prefix(Pa, X, Rest), om_nav_of(U0, P, _),
+  om_nav_name(P, Rest).
+orm_read(F, U, Tb, C) :- om_step(C, F, P), om_join_of(P, Tb), navigation(_, P, U, _, _).
+
+% --- flushes
+
+flush(F, Ctx, S) :- call(S, F, M, _), orm_flush_role(Id), contains(M, Id), receiver(S, R), type_ref(R, Ctx),
+  !om_excluded(F).
+om_wrote(F, Tb) :- orm_write(F, _, Tb, _).
+% a flush also sends the changes made to what the same member read; which rows changed is not known
+unknown_flush_tracked(F, H, S) :- flush(F, _, S), orm_read(F, _, Tb, _), !om_wrote(F, Tb),
+  concat("may write ", Tb, H1), concat(H1, " (read before the flush in the same member)", H).

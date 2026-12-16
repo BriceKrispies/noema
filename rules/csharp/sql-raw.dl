@@ -1,0 +1,34 @@
+% languages: csharp
+% task: NM-30
+% Raw-SQL APIs of EF Core and EF6 bound to the roles of rules/common/sql.dl. A `...Raw` member and EF6's string
+% overloads take the text as written: a hole the program builds makes the statement dynamic, and their `{0}`
+% placeholders are parameters. An interpolated or FormattableString member turns every hole into a parameter
+% ("params"), so its text is constant.
+
+% EF Core: DbSet queries
+sql_member(":M:Microsoft.EntityFrameworkCore.RelationalQueryableExtensions.FromSqlRaw``1(", "sql", "text").
+sql_member(":M:Microsoft.EntityFrameworkCore.RelationalQueryableExtensions.FromSqlInterpolated``1(", "sql", "params").
+sql_member(":M:Microsoft.EntityFrameworkCore.RelationalQueryableExtensions.FromSql``1(Microsoft.EntityFrameworkCore.DbSet{``0},System.FormattableString)", "sql", "params").
+% EF Core: the database facade
+ef_raw("ExecuteSqlRaw(").
+ef_raw("ExecuteSqlRawAsync(").
+ef_raw("SqlQueryRaw``1(").
+ef_raw("ExecuteSqlCommand(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade,Microsoft.EntityFrameworkCore.RawSqlString").
+ef_raw("ExecuteSqlCommandAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade,Microsoft.EntityFrameworkCore.RawSqlString").
+ef_interpolated("ExecuteSqlInterpolated(").
+ef_interpolated("ExecuteSqlInterpolatedAsync(").
+ef_interpolated("ExecuteSql(").
+ef_interpolated("ExecuteSqlAsync(").
+ef_interpolated("SqlQuery``1(").
+ef_interpolated("ExecuteSqlCommand(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade,System.FormattableString").
+ef_interpolated("ExecuteSqlCommandAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade,System.FormattableString").
+sql_member(Id, "sql", "text") :- ef_raw(N),
+  concat(":M:Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.", N, Id).
+sql_member(Id, "sql", "params") :- ef_interpolated(N),
+  concat(":M:Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.", N, Id).
+
+% EF6: Database.SqlQuery, Database.ExecuteSqlCommand(Async), DbSet.SqlQuery
+sql_member(":M:System.Data.Entity.Database.SqlQuery", "sql", "text").
+sql_member(":M:System.Data.Entity.Database.ExecuteSqlCommand", "sql", "text").
+sql_member(":M:System.Data.Entity.DbSet`1.SqlQuery(", "sql", "text").
+sql_member(":M:System.Data.Entity.DbSet.SqlQuery(", "sql", "text").

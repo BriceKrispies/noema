@@ -1,0 +1,67 @@
+% languages: csharp
+% task: NM-29
+% MassTransit 8 bound to the shared roles of rules/common (keyed.dl, registry.dl, value-types.dl). Role facts only:
+% which members publish and send and where the message type comes from, which interface makes a consumer, how a
+% message type is named on the wire, and which members register consumers. Members are named by documentation id;
+% an extension method's arguments count its receiver as 0.
+
+% a message is delivered by identity: its URN, `urn:message:<namespace>:<name>`, unless [MessageUrn] names it
+% (`urn:<value>` with useDefaultPrefix false, else `urn:message:<value>`); a message is also delivered as each of its
+% repository base classes and interfaces, so a consumer of an interface receives every message implementing it
+key_space("bus", "exact").
+key_identity("bus", "lib:MassTransit.Abstractions:T:MassTransit.MessageUrnAttribute", "#0").
+key_identity_prefix("bus", "lib:MassTransit.Abstractions:T:MassTransit.MessageUrnAttribute", "#1", "false", "urn:").
+key_identity_prefix("bus", "lib:MassTransit.Abstractions:T:MassTransit.MessageUrnAttribute", "", "", "urn:message:").
+key_identity_form("bus", "urn:message:", ":").
+key_supertypes("bus").
+key_lower("bus", "msg:", "consumes", "provides").
+
+% consumers: Consume of a concrete IConsumer<T> receives T; each is where a run of the program starts
+key_member_provider("bus", "lib:MassTransit.Abstractions:T:MassTransit.IConsumer`1", 0, ":M:MassTransit.IConsumer`1.Consume(").
+key_entry("bus", "consumer").
+
+% publish, send and respond: the message type is the type argument of a generic overload, the run-time type of an
+% object-typed message, or the Type argument that names it
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish``1(``0,System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish``1(``0,MassTransit.IPipe{MassTransit.PublishContext{``0}},System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish``1(``0,MassTransit.IPipe{MassTransit.PublishContext},System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish``1(System.Object,System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish``1(System.Object,MassTransit.IPipe{MassTransit.PublishContext{``0}},System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish``1(System.Object,MassTransit.IPipe{MassTransit.PublishContext},System.Threading.CancellationToken)", 0).
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish(System.Object,System.Threading.CancellationToken)", "rtype:0").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish(System.Object,MassTransit.IPipe{MassTransit.PublishContext},System.Threading.CancellationToken)", "rtype:0").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish(System.Object,System.Type,System.Threading.CancellationToken)", "arg:1").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish(System.Object,System.Type,MassTransit.IPipe{MassTransit.PublishContext},System.Threading.CancellationToken)", "arg:1").
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send``1(``0,System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send``1(``0,MassTransit.IPipe{MassTransit.SendContext{``0}},System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send``1(``0,MassTransit.IPipe{MassTransit.SendContext},System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send``1(System.Object,System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send``1(System.Object,MassTransit.IPipe{MassTransit.SendContext{``0}},System.Threading.CancellationToken)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send``1(System.Object,MassTransit.IPipe{MassTransit.SendContext},System.Threading.CancellationToken)", 0).
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send(System.Object,System.Threading.CancellationToken)", "rtype:0").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send(System.Object,MassTransit.IPipe{MassTransit.SendContext},System.Threading.CancellationToken)", "rtype:0").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send(System.Object,System.Type,System.Threading.CancellationToken)", "arg:1").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpoint.Send(System.Object,System.Type,MassTransit.IPipe{MassTransit.SendContext},System.Threading.CancellationToken)", "arg:1").
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ConsumeContext.RespondAsync``1(``0)", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ConsumeContext.RespondAsync``1(``0,MassTransit.IPipe{MassTransit.SendContext{``0}})", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ConsumeContext.RespondAsync``1(``0,MassTransit.IPipe{MassTransit.SendContext})", 0).
+key_type_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ConsumeContext.RespondAsync``1(System.Object)", 0).
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ConsumeContext.RespondAsync(System.Object)", "rtype:0").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ConsumeContext.RespondAsync(System.Object,MassTransit.IPipe{MassTransit.SendContext})", "rtype:0").
+key_value_consumer("bus", "lib:MassTransit.Abstractions:M:MassTransit.ConsumeContext.RespondAsync(System.Object,System.Type)", "arg:1").
+
+% registration: AddMassTransit configures through its lambda; AddConsumers scans an assembly for consumers (its
+% predicate filters the scan), AddConsumer<T> adds one; each consumer is registered as itself
+config_role("lib:MassTransit:M:MassTransit.DependencyInjectionRegistrationExtensions.AddMassTransit(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{MassTransit.IBusRegistrationConfigurator})", 1).
+scan_role("lib:MassTransit:M:MassTransit.RegistrationExtensions.AddConsumers(MassTransit.IRegistrationConfigurator,System.Func{System.Type,System.Boolean},System.Reflection.Assembly[])", "arg:2", "lib:MassTransit.Abstractions:T:MassTransit.IConsumer", "exact", "self", "add", 0).
+filter_role("lib:MassTransit:M:MassTransit.RegistrationExtensions.AddConsumers(MassTransit.IRegistrationConfigurator,System.Func{System.Type,System.Boolean},System.Reflection.Assembly[])", "arg:1").
+scan_role("lib:MassTransit:M:MassTransit.RegistrationExtensions.AddConsumers(MassTransit.IRegistrationConfigurator,System.Reflection.Assembly[])", "arg:1", "lib:MassTransit.Abstractions:T:MassTransit.IConsumer", "exact", "self", "add", 0).
+registers_role("lib:MassTransit:M:MassTransit.IRegistrationConfigurator.AddConsumer``1(System.Action{MassTransit.IRegistrationContext,MassTransit.IConsumerConfigurator{``0}})", "", "chain", "targ:0", "add", 0).
+registers_role("lib:MassTransit:M:MassTransit.RegistrationConfiguratorExtensions.AddConsumer``1(MassTransit.IRegistrationConfigurator,System.Action{MassTransit.IConsumerConfigurator{``0}})", "", "chain", "targ:0", "add", 0).
+registers_role("lib:MassTransit:M:MassTransit.RegistrationExtensions.AddConsumer``2(MassTransit.IRegistrationConfigurator,System.Action{MassTransit.IConsumerConfigurator{``0}})", "", "chain", "targ:0", "add", 0).
+% the base library: `typeof(X).Assembly` is X's assembly
+asm_role("lib:System.Runtime:P:System.Type.Assembly", "receiver").
+asm_role("lib:mscorlib:P:System.Type.Assembly", "receiver").
+% sends to an endpoint: GetSendEndpoint's address, as its text (a Uri made from a string is that string)
+key_address("bus", "lib:MassTransit.Abstractions:M:MassTransit.ISendEndpointProvider.GetSendEndpoint(System.Uri)", 0).
+fold_member(M, "concat") :- call(_, _, M, _), contains(M, ":M:System.Uri.#ctor(System.String)").

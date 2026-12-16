@@ -28,7 +28,7 @@ record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 | `sql` | sql | sql | tree-sitter-sequel 0.3.13 |
 | `bash` | shell | sh bash | tree-sitter-bash 0.25.1 |
 | `c` | C | c h inc | tree-sitter-c 0.24.2 |
-| `xml` | XML | xml svg csproj fsproj vbproj props targets config | tree-sitter-xml 0.7.0 (LANGUAGE_XML) |
+| `xml` | XML | xml svg csproj vbproj fsproj props targets config slnx nuspec resx | tree-sitter-xml 0.7.0 (LANGUAGE_XML) |
 | `java` | Java | java | tree-sitter-java 0.23.5 |
 | `powershell` | PowerShell | ps1 psm1 | tree-sitter-powershell 0.26.6 |
 | `gfm-table` | GFM table | regions only | pulldown-cmark 0.12.2 + pipe cells 1 |

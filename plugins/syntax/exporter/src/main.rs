@@ -12,6 +12,7 @@
 //!                                                            tree has ERROR or MISSING nodes is left out and named in <f>
 //! nsyn-export kinds --grammar <name>                         the grammar's node-kind table (code, named, name)
 //! nsyn-export kinds --out-dir <dir> --grammar <name>...      each table to <dir>/<name>.tsv, in one process
+//! nsyn-export kinds --out-dir <dir> --all                    every registered table, including region grammars
 //! nsyn-export check --base <dir> <path>...                   encode, decode and print each file; compare bytes
 //! nsyn-export region --grammar <name> --file <f> --lo <n> --hi <n> --out <f>
 //!                                                            a nested region (a byte range of a host file)
@@ -82,7 +83,7 @@ pub const PLUGINS: &[Plugin] = &[
     Plugin { name: "sql", grammar: Grammar::Tree(lang_sql), languages: &[("sql", &["sql"])], crate_pin: "tree-sitter-sequel 0.3.13" },
     Plugin { name: "bash", grammar: Grammar::Tree(lang_bash), languages: &[("shell", &["sh", "bash"])], crate_pin: "tree-sitter-bash 0.25.1" },
     Plugin { name: "c", grammar: Grammar::Tree(lang_c), languages: &[("c", &["c", "h", "inc"])], crate_pin: "tree-sitter-c 0.24.2" },
-    Plugin { name: "xml", grammar: Grammar::Tree(lang_xml), languages: &[("xml", &["xml", "svg", "csproj", "fsproj", "vbproj", "props", "targets", "config"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
+    Plugin { name: "xml", grammar: Grammar::Tree(lang_xml), languages: &[("xml", &["xml", "svg", "csproj", "vbproj", "fsproj", "props", "targets", "config", "slnx", "nuspec", "resx"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
     Plugin { name: "powershell", grammar: Grammar::Tree(lang_powershell), languages: &[("powershell", &["ps1", "psm1"])], crate_pin: "tree-sitter-powershell 0.26.6" },
     Plugin { name: "java", grammar: Grammar::Tree(lang_java), languages: &[("java", &["java"])], crate_pin: "tree-sitter-java 0.23.5" },
     Plugin { name: "command-lines", grammar: Grammar::Native(embedded::Grammar::Commands), languages: &[("command-lines", &["script", "batch", "trace", "transcript"])], crate_pin: "command-lines 2" },
@@ -1128,15 +1129,19 @@ fn run(args: &[String]) -> i32 {
         }
         "kinds" => {
             // the grammar's node-kind table: code, named (1) or anonymous (0), name; one row per line, tab separated
-            // with --out-dir, every --grammar given is written to DIR/<grammar>.tsv in this one process
+            // With --out-dir, write either the requested grammars or the entire registry.
             let table = |name: &str| -> String {
                 kind_table(plugin_by_name(name).unwrap_or_else(|| panic!("no plugin {name}")))
             };
             match arg_value(rest, "--out-dir") {
                 Some(dir) => {
-                    let names: Vec<&String> =
-                        rest.windows(2).filter(|w| w[0] == "--grammar").map(|w| &w[1]).collect();
-                    assert!(!names.is_empty(), "--grammar");
+                    let mut names: Vec<&str> =
+                        rest.windows(2).filter(|w| w[0] == "--grammar").map(|w| w[1].as_str()).collect();
+                    if rest.iter().any(|arg| arg == "--all") {
+                        assert!(names.is_empty(), "choose either --all or --grammar");
+                        names.extend(PLUGINS.iter().map(|plugin| plugin.name));
+                    }
+                    assert!(!names.is_empty(), "--all or --grammar");
                     for name in names {
                         fs::write(Path::new(&dir).join(format!("{name}.tsv")), table(name)).expect("write kinds");
                     }

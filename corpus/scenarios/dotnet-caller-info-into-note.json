@@ -11,5 +11,26 @@
   "category": "reflection",
   "runtimeOnly": false,
   "intentionalBadPractice": true,
-  "whyHard": "Compiler-captured source positions become stored database text; an ingestor that rebuilds the code in another location produces different note bytes."
+  "whyHard": "Compiler-captured source positions become stored database text; an ingestor that rebuilds the code in another location produces different note bytes.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(P, C) :- attribute(P, C, _, _, _), contains(P, \"MaintenanceNote.\"), contains(C, \"Caller\").",
+      "rows": [
+        [
+          "local:csharp-roslyn:Quarry.Abstractions:M:Quarry.Abstractions.MaintenanceNote.At(System.String,System.String,System.Int32)#file@396",
+          "lib:System.Runtime:T:System.Runtime.CompilerServices.CallerFilePathAttribute"
+        ],
+        [
+          "local:csharp-roslyn:Quarry.Abstractions:M:Quarry.Abstractions.MaintenanceNote.At(System.String,System.String,System.Int32)#line@430",
+          "lib:System.Runtime:T:System.Runtime.CompilerServices.CallerLineNumberAttribute"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "check": "agreement",
+      "why": "the note text a run stores is compared by the layer-3 agreement runs"
+    }
+  ]
 }

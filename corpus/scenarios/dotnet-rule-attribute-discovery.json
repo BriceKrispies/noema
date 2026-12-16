@@ -11,5 +11,63 @@
   "category": "reflection",
   "runtimeOnly": true,
   "intentionalBadPractice": false,
-  "whyHard": "A rule runs only when the settings name it and the type carries the attribute; neither check alone shows whether it runs."
+  "whyHard": "A rule runs only when the settings name it and the type carries the attribute; neither check alone shows whether it runs.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T, C, V) :- attribute(T, C, _, _, V), contains(C, \"Abstractions.RuleAttribute\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Rules:T:Quarry.Rules.LaserHoursRule",
+          "csharp-roslyn:Quarry.Abstractions:T:Quarry.Abstractions.RuleAttribute",
+          "laser-hours"
+        ],
+        [
+          "csharp-roslyn:Quarry.Rules:T:Quarry.Rules.RetiredToolRule",
+          "csharp-roslyn:Quarry.Abstractions:T:Quarry.Abstractions.RuleAttribute",
+          "retired-tools"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(F, H) :- unknown(\"calls\", F, _, H, _, _), contains(F, \".MaintenanceRunner.\"), contains(H, \"reflection\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.ResolveFromRulesDir(System.Runtime.Loader.AssemblyLoadContext,System.Reflection.AssemblyName)",
+          "reflection: M:System.Runtime.Loader.AssemblyLoadContext.LoadFromAssemblyPath(System.String), the target is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.ResolveFromRulesDir(System.Runtime.Loader.AssemblyLoadContext,System.Reflection.AssemblyName)",
+          "reflection: P:System.Reflection.AssemblyName.Name, the target is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.ResolveRule(System.String)",
+          "reflection: M:System.Type.GetType(System.String), the target is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)",
+          "reflection: M:System.Activator.CreateInstance(System.Type), the target is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)",
+          "reflection: M:System.Reflection.CustomAttributeExtensions.GetCustomAttribute``1(System.Reflection.MemberInfo), the target is chosen at run time"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(T) :- table_read(F, T, _), contains(F, \".MaintenanceRunner.RunAsync(\").",
+      "rows": [
+        [
+          "settings"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "gap": "NM-47",
+      "why": "the join of the settings row, the attribute and CreateInstance (which rule types run) is not a rule"
+    }
+  ]
 }

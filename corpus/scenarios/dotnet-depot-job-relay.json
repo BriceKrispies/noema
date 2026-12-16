@@ -1,0 +1,225 @@
+{
+  "slug": "dotnet-depot-job-relay",
+  "title": "An in-house job relay and signal board: runners by job type, filters in order, topics as routes",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Worker/Jobs/JobRelay.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Jobs/NightlyJobs.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The relay is the repository's own code, not a known library: runners are registered by generic method type arguments or by an open generic typeof, matched to the submitted job's run-time type by reflection (an open runner only when the job meets its constraint), and run in registration order, a repeat twice, inside filters chained in the order they were added. Signals reach methods marked with a topic attribute whose template matches the raised topic segment by segment.",
+  "expected": [
+    "Program.Main runs NightlyJobs.RunAsync when given --nightly.",
+    "NightlyJobs.RunAsync registers filters TimingFilter then QuietHoursFilter, and runners RecountBin -> RecountBinRunner, PurgeOutbox -> PurgeOutboxRunner, StockAuditRunner<> (open, TJob : IStockJob), RecountBin -> RecountBinRunner again.",
+    "SubmitAsync(new RecountBin(bin)) runs TimingFilter -> QuietHoursFilter -> RecountBinRunner, StockAuditRunner<RecountBin>, RecountBinRunner (the duplicate runs twice). QuietHoursFilter calls next only outside quiet hours.",
+    "SubmitAsync(purge), where purge is declared IJob and holds a PurgeOutbox, runs the filters then PurgeOutboxRunner only: PurgeOutbox is not an IStockJob, so StockAuditRunner<> does not close over it.",
+    "SubmitAsync(new RotateLogs()) runs the filters and no runner: RotateLogs has no runner.",
+    "ArchiveRunner is never registered.",
+    "Raise(\"SIGNAL /bins/{bin}/recounted\") runs BinSignals.Recounted; Raise(\"SIGNAL /outbox/purged\") runs BinSignals.Purged; BinSignals.Emptied is never raised."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F) :- reaches(E, F, _, _, _), contains(E, \"Quarry.Depot.Worker.Program.Main\"), contains(F, \".NightlyJobs.RunAsync(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.NightlyJobs.RunAsync(System.String[],System.Int32,System.Threading.CancellationToken)"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \"Quarry.Depot.Worker.Program.Main\"), call(S, G, T, _), contains(T, \"NightlyJobs.RunAsync\"), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.NightlyJobs.RunAsync(System.String[],System.Int32,System.Threading.CancellationToken)",
+          "1",
+          "args.Contains(\"--nightly\")"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(C, K, I, N) :- registered(R, C, K, I, N, _), contains(R, \"Quarry.Depot.Worker.Program.Main\"), contains(C, \"Quarry.Depot.Worker.Jobs.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobFilter",
+          "",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.QuietHoursFilter",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobFilter",
+          "",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.TimingFilter",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1",
+          "open",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.StockAuditRunner`1",
+          "2"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1",
+          "tref:global::Quarry.Depot.Worker.Jobs.PurgeOutbox",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.PurgeOutboxRunner",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1",
+          "tref:global::Quarry.Depot.Worker.Jobs.RecountBin",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.RecountBinRunner",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1",
+          "tref:global::Quarry.Depot.Worker.Jobs.RecountBin",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.RecountBinRunner",
+          "3"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(W, I, N) :- dispatches_to(_, _, K, I, N, S), call(S, F, _, _), contains(F, \"NightlyJobs.RunAsync\"), contains(K, \"RecountBin\"), W = \"runner\".\no(W, I, N) :- wraps(I, K, N, _), contains(K, \"RecountBin\"), W = \"filter\".",
+      "rows": [
+        [
+          "filter",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.QuietHoursFilter",
+          "1"
+        ],
+        [
+          "filter",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.TimingFilter",
+          "0"
+        ],
+        [
+          "runner",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.QuietHoursFilter",
+          "1"
+        ],
+        [
+          "runner",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.RecountBinRunner",
+          "0"
+        ],
+        [
+          "runner",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.RecountBinRunner",
+          "2"
+        ],
+        [
+          "runner",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.StockAuditRunner`1",
+          "1"
+        ],
+        [
+          "runner",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.TimingFilter",
+          "0"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".QuietHoursFilter.RunAsync(\"), call(S, G, T, _), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "lib:System.Runtime:M:System.Func`1.Invoke",
+          "0",
+          "_hour is >= 1 and < 5 ? Task.CompletedTask : next()"
+        ],
+        [
+          "lib:System.Runtime:P:System.Threading.Tasks.Task.CompletedTask",
+          "1",
+          "_hour is >= 1 and < 5 ? Task.CompletedTask : next()"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(I) :- dispatches_to(_, _, K, I, _, _), contains(K, \"PurgeOutbox\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.PurgeOutboxRunner"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.QuietHoursFilter"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.TimingFilter"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"registry.unmatched\", _, _), contains(H, \"RotateLogs\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.NightlyJobs.RunAsync(System.String[],System.Int32,System.Threading.CancellationToken)",
+          "tref:global::Quarry.Depot.Worker.Jobs.RotateLogs"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(W) :- wraps(W, K, _, _), contains(K, \"RotateLogs\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.QuietHoursFilter"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.TimingFilter"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F) :- derived_unknown(_, F, _, \"registry.never_registered\", _, _), contains(F, \"ArchiveRunner\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.ArchiveRunner"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(C, K) :- key_match(C, P, K, _), contains(K, \"SIGNAL\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.BinSignals.Purged",
+          "SIGNAL /outbox/purged"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.BinSignals.Recounted",
+          "SIGNAL /bins/{}/recounted"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(C, K) :- derived_unknown(_, C, K, \"keyed.unconsumed\", _, _), contains(K, \"SIGNAL\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.BinSignals.Emptied",
+          "SIGNAL /bins/{bin}/emptied"
+        ]
+      ]
+    }
+  ]
+}

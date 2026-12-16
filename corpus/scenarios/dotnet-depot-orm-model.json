@@ -1,0 +1,498 @@
+{
+  "slug": "dotnet-depot-orm-model",
+  "title": "EF Core and EF6 model inventory: tables, keys, navigations, many-to-many, TPT",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Data/DepotContext.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/Assets.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/WorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/Technician.cs",
+    "dotnet-depot/Quarry.Depot.Data/WorkOrderQueries.cs",
+    "dotnet-depot/Quarry.Depot.Data/Repositories.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/AssetsController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/TechniciansController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/LegacyDepotContext.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/LegacyEntities.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/CounterRepository.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Table names come from three places (a [Table] attribute, a fluent ToTable call, a convention), a many-to-many join table may have no name in source at all, and table-per-type spreads one entity over two tables; OnModelCreating is configuration, so none of its calls are data access.",
+  "expected": [
+    "DepotContext DbSets: Assets (Asset), PoweredTools (PoweredTool), HandTools (HandTool), WorkOrders (WorkOrder), Parts (Part), Technicians (Technician), Certifications (Certification).",
+    "Tables by [Table]: PoweredTool -> powered_tools, WorkOrder -> work_orders, Part -> parts. By fluent ToTable: Asset -> assets, HandTool -> hand_tools, Technician -> technicians, Certification -> certifications.",
+    "Asset uses table-per-type (UseTptMappingStrategy): PoweredTool rows span assets + powered_tools, HandTool rows span assets + hand_tools, joined on Id.",
+    "Keys: Asset.Id (HasKey), Technician.Id (HasKey), WorkOrder.Id ([Key]), Part.Id and Certification.Id by convention; unique index on Part.PartNumber.",
+    "Navigations: WorkOrder.Asset -> Asset (FK AssetId, required), WorkOrder.Technician -> Technician (FK TechnicianId, optional), inverses Asset.WorkOrders and Technician.WorkOrders.",
+    "Many-to-many: Technician.Certifications <-> Certification.Technicians through technician_certifications (named by UsingEntity); WorkOrder.Parts <-> Part.WorkOrders through a join table with no name in source (the runtime model calls it PartWorkOrder).",
+    "Include paths: WorkOrderQueries.LoadAsync includes Asset, Parts, Technician and Technician.Certifications (ThenInclude); TechniciansController.Index includes Certifications.",
+    "SaveChanges flushes: EfRepository<T>.AddAsync, WorkOrderQueries.CloseAsync, AssetsController.Retire (all SaveChangesAsync).",
+    "DepotContext.OnModelCreating is model configuration: no call in it is a read or write sink.",
+    "EF6 LegacyDepotContext DbSets: Items (CounterItem), Members, Skills, Loans; connection string name LegacyDepot.",
+    "EF6 tables: CounterItem -> counter_items, LoanableTool -> loanable_tools, Consumable -> consumables (TPT by ToTable on each type); members, skills, loans by [Table]; Member.Skills <-> Skill.Members through member_skills (MemberId, SkillId) by Map.",
+    "EF6 Loan key is LoanId ([Key]); Loan.Tool -> LoanableTool (FK ToolId), Loan.Member -> Member (FK MemberId).",
+    "EF6 include paths: CounterRepository.OpenLoans includes Tool (string path) and Member.Skills (lambda); SaveChanges flushes in CheckOut, Return and CatalogController.Restock."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T, S) :- entity(C, T, S, _), contains(C, \".DepotContext\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "Assets"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Certification",
+          "Certifications"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.HandTool",
+          "HandTools"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "Parts"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.PoweredTool",
+          "PoweredTools"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "Technicians"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "WorkOrders"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T, Tb, Src) :- table_of(T, Tb, Src, _), contains(T, \"Quarry.Depot.Data.Model.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "assets",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Certification",
+          "certifications",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.HandTool",
+          "hand_tools",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "parts",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.PoweredTool",
+          "powered_tools",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "technicians",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "work_orders",
+          "runtime"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T, V) :- attribute(T, C, _, _, V), contains(T, \"Quarry.Depot.Data.Model.\"), contains(C, \"TableAttribute\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "parts"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.PoweredTool",
+          "powered_tools"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "work_orders"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(C, T, B, S) :- orm_inherits(C, T, B, S).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.HandTool",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "tpt"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.PoweredTool",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "tpt"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Consumable",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.CounterItem",
+          "tpt"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LoanableTool",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.CounterItem",
+          "tpt"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(T, P, S) :- entity_key(T, P, S, _), contains(T, \"Quarry.Depot.Data.Model.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.Asset.Id",
+          "fluent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.Technician.Id",
+          "fluent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.Id",
+          "attribute"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(T, P) :- derived_unknown(_, T, P, \"orm.key_by_convention\", _, _), contains(T, \"Quarry.Depot.Data.Model.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Certification",
+          "Id"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "Id"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(T, N, K) :- foreign_key(T, N, K, _), contains(T, \"Quarry.Depot.Data.Model.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.Asset",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.AssetId"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.Technician",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.TechnicianId"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(T, P, X, M) :- navigation(T, P, X, M, _), contains(T, \"Quarry.Depot.Data.Model.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.Asset.WorkOrders",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "many"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Certification",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.Certification.Technicians",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "many"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.Part.WorkOrders",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "many"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.Technician.Certifications",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Certification",
+          "many"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.Technician.WorkOrders",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "many"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.Asset",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Asset",
+          "one"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.Parts",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "many"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.Model.WorkOrder.Technician",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "one"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(Tb, A, NA, B, NB, S) :- join_table(Tb, A, NA, B, NB, S, _), contains(A, \"Quarry.Depot.Data.Model.\").",
+      "rows": [
+        [
+          "PartWorkOrder",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Part",
+          "WorkOrders",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "Parts",
+          "runtime"
+        ],
+        [
+          "technician_certifications",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Certification",
+          "Technicians",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "Certifications",
+          "runtime"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(F, R, P) :- include_path(F, R, P, _), contains(F, \"Quarry.Depot.Web\").\no(F, R, P) :- include_path(F, R, P, _), contains(F, \"Quarry.Depot.Data\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.LoadAsync(System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "Asset"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.LoadAsync(System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "Parts"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.LoadAsync(System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "Technician"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.LoadAsync(System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.WorkOrder",
+          "Technician.Certifications"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Model.Technician",
+          "Certifications"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(F, C) :- flush(F, C, _), contains(C, \".DepotContext\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.EfRepository`1.AddAsync(`0,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.CloseAsync(System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Retire(System.Int32,System.String,Quarry.Depot.Web.Services.IClock,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(F) :- table_read(F, _, _), contains(F, \"OnModelCreating\").\no(F) :- table_write(F, _, _), contains(F, \"OnModelCreating\").\no(F) :- derived(\"reads\", F, _, _, _, _), contains(F, \"OnModelCreating\").\no(F) :- derived(\"writes\", F, _, _, _, _), contains(F, \"OnModelCreating\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 9,
+      "query": "o(T, S) :- entity(C, T, S, _), contains(C, \".LegacyDepotContext\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Consumable",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.CounterItem",
+          "Items"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Loan",
+          "Loans"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LoanableTool",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Member",
+          "Members"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Skill",
+          "Skills"
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(F, K) :- reads_setting(F, K, _), contains(F, \"LegacyDepotContext\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LegacyDepotContext.#ctor",
+          "connectionstrings:legacydepot"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(T, Tb, Src) :- table_of(T, Tb, Src, _), contains(T, \"Quarry.Depot.Legacy.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Consumable",
+          "consumables",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.CounterItem",
+          "counter_items",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Loan",
+          "loans",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LoanableTool",
+          "loanable_tools",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Member",
+          "members",
+          "runtime"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Skill",
+          "skills",
+          "runtime"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(Tb, A, NA, B, NB, S) :- join_table(Tb, A, NA, B, NB, S, _), contains(A, \"Quarry.Depot.Legacy.\").",
+      "rows": [
+        [
+          "member_skills",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Member",
+          "Skills",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Skill",
+          "Members",
+          "runtime"
+        ]
+      ]
+    },
+    {
+      "fact": 11,
+      "query": "o(T, P, S) :- entity_key(T, P, S, _), contains(T, \"Quarry.Depot.Legacy.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Loan",
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Data.Loan.LoanId",
+          "attribute"
+        ]
+      ]
+    },
+    {
+      "fact": 11,
+      "query": "o(T, N, K) :- foreign_key(T, N, K, _), contains(T, \"Quarry.Depot.Legacy.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Loan",
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Data.Loan.Member",
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Data.Loan.MemberId"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Loan",
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Data.Loan.Tool",
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Data.Loan.ToolId"
+        ]
+      ]
+    },
+    {
+      "fact": 12,
+      "query": "o(F, R, P) :- include_path(F, R, P, _), contains(F, \"Quarry.Depot.Legacy\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.CounterRepository.OpenLoans",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Loan",
+          "Member.Skills"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.CounterRepository.OpenLoans",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.Loan",
+          "Tool"
+        ]
+      ]
+    },
+    {
+      "fact": 12,
+      "query": "o(F, C) :- flush(F, C, _), contains(C, \".LegacyDepotContext\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Restock(System.Int32,System.Int32)",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.CounterRepository.CheckOut(System.Int32,System.Int32)",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.CounterRepository.Return(System.Int32)",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext"
+        ]
+      ]
+    }
+  ]
+}

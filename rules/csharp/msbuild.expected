@@ -1,0 +1,259 @@
+derived	assembly_ref	Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed, processorArchitecture=MSIL	..\packages\Newtonsoft.Json.13.0.3\lib\net45\Newtonsoft.Json.dll	rule:csharp/msbuild.dl:48	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:38
+derived	assembly_ref	System		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:34
+derived	assembly_ref	System.ComponentModel.DataAnnotations		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:28
+derived	assembly_ref	System.Configuration		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:35
+derived	assembly_ref	System.Configuration		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:27
+derived	assembly_ref	System.Core		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:36
+derived	assembly_ref	System.Data		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:29
+derived	assembly_ref	System.Web		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:37
+derived	assembly_ref	System.Web		rule:csharp/msbuild.dl:49	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:30
+derived	package_ref	Autofac	4.8.1	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:17
+derived	package_ref	Autofac	8.1.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:11
+derived	package_ref	Autofac.Extensions.DependencyInjection	10.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:12
+derived	package_ref	Autofac.WebApi2	4.3.1	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:18
+derived	package_ref	Dapper	2.1.66	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:9
+derived	package_ref	Dapper	2.1.66	rule:csharp/msbuild.dl:39	dotnet/Quarry.Service/Quarry.Service.csproj:12
+derived	package_ref	EntityFramework	6.4.4	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:19
+derived	package_ref	MSBuild.Microsoft.VisualStudio.Web.targets	14.0.0.3	rule:csharp/msbuild.dl:41	dotnet-depot/Quarry.Depot.Kiosk/packages.config:4
+derived	package_ref	MassTransit	8.4.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:10
+derived	package_ref	MassTransit	8.4.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:13
+derived	package_ref	MassTransit.Abstractions	8.4.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj:9
+derived	package_ref	MediatR	12.4.1	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:11
+derived	package_ref	MediatR	12.4.1	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:14
+derived	package_ref	Microsoft.AspNet.Mvc	5.2.6	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:21
+derived	package_ref	Microsoft.AspNet.WebApi.WebHost	5.2.6	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:22
+derived	package_ref	Microsoft.CodeAnalysis.Analyzers	3.3.4	rule:csharp/msbuild.dl:39	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:15
+derived	package_ref	Microsoft.CodeAnalysis.CSharp	4.11.0	rule:csharp/msbuild.dl:39	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:14
+derived	package_ref	Microsoft.Data.Sqlite	10.0.6	rule:csharp/msbuild.dl:39	dotnet/Quarry.Service/Quarry.Service.csproj:13
+derived	package_ref	Microsoft.Data.Sqlite	8.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:10
+derived	package_ref	Microsoft.EntityFrameworkCore.Relational	10.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:11
+derived	package_ref	Microsoft.EntityFrameworkCore.SqlServer	10.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:12
+derived	package_ref	Microsoft.Extensions.Logging	10.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:15
+derived	package_ref	Microsoft.Extensions.Logging.Abstractions	10.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:13
+derived	package_ref	Microsoft.NETFramework.ReferenceAssemblies	1.0.3	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:16
+derived	package_ref	Microsoft.NETFramework.ReferenceAssemblies.net48	1.0.3	rule:csharp/msbuild.dl:41	dotnet-depot/Quarry.Depot.Kiosk/packages.config:3
+derived	package_ref	Newtonsoft.Json	13.0.3	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:23
+derived	package_ref	Newtonsoft.Json	13.0.3	rule:csharp/msbuild.dl:39	dotnet/Quarry.Service/Quarry.Service.csproj:14
+derived	package_ref	Newtonsoft.Json	13.0.3	rule:csharp/msbuild.dl:41	dotnet-depot/Quarry.Depot.Kiosk/packages.config:5
+derived	package_ref	Serilog	4.2.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:12
+derived	package_ref	Serilog	4.2.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:16
+derived	package_ref	Serilog.Extensions.Logging	9.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:13
+derived	package_ref	Serilog.Extensions.Logging	9.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:17
+derived	package_ref	Serilog.Sinks.Console	6.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:14
+derived	package_ref	Serilog.Sinks.Console	6.0.0	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:18
+derived	package_ref	System.Configuration.ConfigurationManager	9.0.4	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:19
+derived	package_ref	log4net	2.0.15	rule:csharp/msbuild.dl:39	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:20
+derived	project_property	AllowUnsafeBlocks	true	rule:csharp/msbuild.dl:24	dotnet/Quarry.Service/Quarry.Service.csproj:7
+derived	project_property	AssemblyName	Quarry.Abstractions	rule:csharp/msbuild.dl:24	dotnet/Quarry.Abstractions/Quarry.Abstractions.csproj:6
+derived	project_property	AssemblyName	Quarry.Depot.Kiosk	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:14
+derived	project_property	AssemblyName	Quarry.Rules	rule:csharp/msbuild.dl:24	dotnet/Quarry.Rules/Quarry.Rules.csproj:6
+derived	project_property	AssemblyName	Quarry.SchemaGen	rule:csharp/msbuild.dl:24	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:6
+derived	project_property	AssemblyName	Quarry.Service	rule:csharp/msbuild.dl:24	dotnet/Quarry.Service/Quarry.Service.csproj:6
+derived	project_property	Authors	Quarry makerspace	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:8
+derived	project_property	Authors	Quarry makerspace	rule:csharp/msbuild.dl:24	dotnet/Directory.Build.props:9
+derived	project_property	Company	Quarry	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:7
+derived	project_property	Company	Quarry	rule:csharp/msbuild.dl:24	dotnet/Directory.Build.props:8
+derived	project_property	DepotProductVersion	2.3.0	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:5
+derived	project_property	EnforceExtendedAnalyzerRules	true	rule:csharp/msbuild.dl:24	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:8
+derived	project_property	GenerateAssemblyInfo	false	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:10
+derived	project_property	ImplicitUsings	disable	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:18
+derived	project_property	ImplicitUsings	disable	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:12
+derived	project_property	ImplicitUsings	disable	rule:csharp/msbuild.dl:24	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:9
+derived	project_property	ImplicitUsings	enable	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:14
+derived	project_property	ImplicitUsings	enable	rule:csharp/msbuild.dl:24	dotnet/Directory.Build.props:6
+derived	project_property	IsPackable	false	rule:csharp/msbuild.dl:24	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:10
+derived	project_property	IsRoslynComponent	true	rule:csharp/msbuild.dl:24	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:7
+derived	project_property	LangVersion	7.3	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:16
+derived	project_property	LangVersion	7.3	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:9
+derived	project_property	LangVersion	latest	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:9
+derived	project_property	LangVersion	latest	rule:csharp/msbuild.dl:24	dotnet/Directory.Build.props:5
+derived	project_property	NuGetAudit	false	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:11
+derived	project_property	Nullable	disable	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:17
+derived	project_property	Nullable	disable	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:11
+derived	project_property	Nullable	enable	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:13
+derived	project_property	Nullable	enable	rule:csharp/msbuild.dl:24	dotnet/Directory.Build.props:4
+derived	project_property	OutputType	Exe	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:6
+derived	project_property	OutputType	Exe	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:5
+derived	project_property	OutputType	Exe	rule:csharp/msbuild.dl:24	dotnet/Quarry.Service/Quarry.Service.csproj:8
+derived	project_property	OutputType	Library	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:12
+derived	project_property	OutputType	Library	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:7
+derived	project_property	ProjectGuid	{8E4B2D61-3C7A-4F15-9B0E-6A2D4C8F1E37}	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:10
+derived	project_property	ProjectTypeGuids	{349c5851-65df-11da-9384-00065b846f21};{fae04ec0-301f-11d3-bf4b-00c04f79efbc}	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:11
+derived	project_property	RootNamespace	Quarry.Abstractions	rule:csharp/msbuild.dl:24	dotnet/Quarry.Abstractions/Quarry.Abstractions.csproj:5
+derived	project_property	RootNamespace	Quarry.Depot.Contracts	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj:5
+derived	project_property	RootNamespace	Quarry.Depot.Data	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:5
+derived	project_property	RootNamespace	Quarry.Depot.Kiosk	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:13
+derived	project_property	RootNamespace	Quarry.Depot.Legacy	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:8
+derived	project_property	RootNamespace	Quarry.Depot.Web	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:5
+derived	project_property	RootNamespace	Quarry.Depot.Worker	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:6
+derived	project_property	RootNamespace	Quarry.Rules	rule:csharp/msbuild.dl:24	dotnet/Quarry.Rules/Quarry.Rules.csproj:5
+derived	project_property	RootNamespace	Quarry.SchemaGen	rule:csharp/msbuild.dl:24	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:5
+derived	project_property	RootNamespace	Quarry.Service	rule:csharp/msbuild.dl:24	dotnet/Quarry.Service/Quarry.Service.csproj:5
+derived	project_property	StartupObject	Quarry.Depot.Worker.Program	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:7
+derived	project_property	TargetFramework	net10.0	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj:4
+derived	project_property	TargetFramework	net10.0	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:4
+derived	project_property	TargetFramework	net10.0	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:4
+derived	project_property	TargetFramework	net10.0	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:4
+derived	project_property	TargetFramework	net10.0	rule:csharp/msbuild.dl:24	dotnet/Quarry.Abstractions/Quarry.Abstractions.csproj:4
+derived	project_property	TargetFramework	net10.0	rule:csharp/msbuild.dl:24	dotnet/Quarry.Rules/Quarry.Rules.csproj:4
+derived	project_property	TargetFramework	net10.0	rule:csharp/msbuild.dl:24	dotnet/Quarry.Service/Quarry.Service.csproj:4
+derived	project_property	TargetFramework	net48	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:6
+derived	project_property	TargetFramework	netstandard2.0	rule:csharp/msbuild.dl:24	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:4
+derived	project_property	TargetFrameworkVersion	v4.8	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:15
+derived	project_property	TreatWarningsAsErrors	false	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:10
+derived	project_property	TreatWarningsAsErrors	false	rule:csharp/msbuild.dl:24	dotnet/Directory.Build.props:7
+derived	project_property	VSToolsPath	$(MSBuildThisFileDirectory)..\packages\MSBuild.Microsoft.VisualStudio.Web.targets.14.0.0.3\tools\VSToolsPath	rule:csharp/msbuild.dl:24	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:19
+derived	project_property	Version	$(DepotProductVersion)	rule:csharp/msbuild.dl:24	dotnet-depot/Directory.Build.props:6
+derived	project_ref	..\Quarry.Abstractions\Quarry.Abstractions.csproj		rule:csharp/msbuild.dl:45	dotnet/Quarry.Rules/Quarry.Rules.csproj:10
+derived	project_ref	..\Quarry.Abstractions\Quarry.Abstractions.csproj		rule:csharp/msbuild.dl:45	dotnet/Quarry.Service/Quarry.Service.csproj:18
+derived	project_ref	..\Quarry.Depot.Contracts\Quarry.Depot.Contracts.csproj		rule:csharp/msbuild.dl:45	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:18
+derived	project_ref	..\Quarry.Depot.Contracts\Quarry.Depot.Contracts.csproj		rule:csharp/msbuild.dl:45	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:23
+derived	project_ref	..\Quarry.Depot.Data\Quarry.Depot.Data.csproj		rule:csharp/msbuild.dl:45	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:19
+derived	project_ref	..\Quarry.SchemaGen\Quarry.SchemaGen.csproj		rule:csharp/msbuild.dl:45	dotnet/Quarry.Service/Quarry.Service.csproj:20
+derived	project_sdk	Microsoft.NET.Sdk		rule:csharp/msbuild.dl:18	dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk		rule:csharp/msbuild.dl:18	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk		rule:csharp/msbuild.dl:18	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk		rule:csharp/msbuild.dl:18	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk		rule:csharp/msbuild.dl:18	dotnet/Quarry.Abstractions/Quarry.Abstractions.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk		rule:csharp/msbuild.dl:18	dotnet/Quarry.Rules/Quarry.Rules.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk		rule:csharp/msbuild.dl:18	dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk.Web		rule:csharp/msbuild.dl:18	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	project_sdk	Microsoft.NET.Sdk.Web		rule:csharp/msbuild.dl:18	dotnet/Quarry.Service/Quarry.Service.csproj:1
+derived	restored_package	Autofac	4.8.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Autofac	8.1.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Autofac.Extensions.DependencyInjection	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Autofac.WebApi2	4.3.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Azure.Core	1.47.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Azure.Core	1.47.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Azure.Identity	1.14.2	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Azure.Identity	1.14.2	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Dapper	2.1.66	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Dapper	2.1.66	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	EntityFramework	6.4.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	MassTransit	8.4.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	MassTransit	8.4.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	MassTransit.Abstractions	8.4.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj:1
+derived	restored_package	MassTransit.Abstractions	8.4.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	MassTransit.Abstractions	8.4.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	MediatR	12.4.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	MediatR	12.4.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	MediatR.Contracts	2.0.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	MediatR.Contracts	2.0.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.AspNet.Mvc	5.2.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.AspNet.Razor	3.2.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.AspNet.WebApi.Client	5.2.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.AspNet.WebApi.Core	5.2.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.AspNet.WebApi.WebHost	5.2.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.AspNet.WebPages	3.2.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.Bcl.AsyncInterfaces	8.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Bcl.AsyncInterfaces	8.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Bcl.Cryptography	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Bcl.Cryptography	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Data.SqlClient	6.1.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Data.SqlClient	6.1.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Data.SqlClient.SNI.runtime	6.0.2	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Data.SqlClient.SNI.runtime	6.0.2	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Data.Sqlite	8.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Data.Sqlite	8.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Data.Sqlite.Core	8.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Data.Sqlite.Core	8.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.Analyzers	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.Analyzers	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.Relational	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.Relational	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.SqlServer	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.EntityFrameworkCore.SqlServer	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Extensions.Caching.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.Caching.Memory	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.Configuration.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.Configuration.Abstractions	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.DependencyInjection	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.DependencyInjection	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.DependencyInjection.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.DependencyInjection.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Diagnostics.Abstractions	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Diagnostics.HealthChecks	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.FileProviders.Abstractions	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Hosting.Abstractions	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Logging	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.Logging	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Logging.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.Logging.Abstractions	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Options	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.Options	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Extensions.Primitives	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Extensions.Primitives	10.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Microsoft.Identity.Client	4.73.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Identity.Client	4.73.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Identity.Client.Extensions.Msal	4.73.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.Identity.Client.Extensions.Msal	4.73.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Abstractions	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Abstractions	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.IdentityModel.JsonWebTokens	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.IdentityModel.JsonWebTokens	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Logging	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Logging	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Protocols	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Protocols	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Protocols.OpenIdConnect	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Protocols.OpenIdConnect	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Tokens	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.IdentityModel.Tokens	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.NETFramework.ReferenceAssemblies	1.0.3	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.NETFramework.ReferenceAssemblies.net48	1.0.3	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Microsoft.SqlServer.Server	1.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	Microsoft.SqlServer.Server	1.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Microsoft.Web.Infrastructure	1.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	Newtonsoft.Json	13.0.3	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	restored_package	SQLitePCLRaw.bundle_e_sqlite3	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	SQLitePCLRaw.bundle_e_sqlite3	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	SQLitePCLRaw.core	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	SQLitePCLRaw.core	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	SQLitePCLRaw.lib.e_sqlite3	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	SQLitePCLRaw.lib.e_sqlite3	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	SQLitePCLRaw.provider.e_sqlite3	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	SQLitePCLRaw.provider.e_sqlite3	2.1.6	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Serilog	4.2.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Serilog	4.2.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Serilog.Extensions.Logging	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Serilog.Extensions.Logging	9.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	Serilog.Sinks.Console	6.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	Serilog.Sinks.Console	6.0.0	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	System.ClientModel	1.5.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	System.ClientModel	1.5.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	System.Configuration.ConfigurationManager	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	System.Configuration.ConfigurationManager	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	System.Configuration.ConfigurationManager	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	System.Diagnostics.EventLog	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	System.Diagnostics.EventLog	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	System.IdentityModel.Tokens.Jwt	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	System.IdentityModel.Tokens.Jwt	7.7.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	System.Memory.Data	8.0.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	System.Memory.Data	8.0.1	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	System.Security.Cryptography.Pkcs	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	System.Security.Cryptography.Pkcs	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	System.Security.Cryptography.ProtectedData	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj:1
+derived	restored_package	System.Security.Cryptography.ProtectedData	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj:1
+derived	restored_package	System.Security.Cryptography.ProtectedData	9.0.4	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj:1
+derived	restored_package	log4net	2.0.15	rule:csharp/msbuild.dl:61	dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj:1
+derived	solution_project	Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj	/src/	rule:csharp/msbuild.dl:53	dotnet-depot/Quarry.Depot.slnx:3
+derived	solution_project	Quarry.Depot.Data/Quarry.Depot.Data.csproj	/src/	rule:csharp/msbuild.dl:53	dotnet-depot/Quarry.Depot.slnx:4
+derived	solution_project	Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj	/src/	rule:csharp/msbuild.dl:53	dotnet-depot/Quarry.Depot.slnx:8
+derived	solution_project	Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj	/src/	rule:csharp/msbuild.dl:53	dotnet-depot/Quarry.Depot.slnx:7
+derived	solution_project	Quarry.Depot.Web/Quarry.Depot.Web.csproj	/src/	rule:csharp/msbuild.dl:53	dotnet-depot/Quarry.Depot.slnx:5
+derived	solution_project	Quarry.Depot.Worker/Quarry.Depot.Worker.csproj	/src/	rule:csharp/msbuild.dl:53	dotnet-depot/Quarry.Depot.slnx:6
+derived_unknown	property_conditional	Configuration	 '$(Configuration)' == '' 	msbuild.property_conditional	rule:csharp/msbuild.dl:28	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:8
+derived_unknown	property_conditional	DebugSymbols	 '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:22
+derived_unknown	property_conditional	DebugType	 '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:23
+derived_unknown	property_conditional	DebugType	 '$(Configuration)|$(Platform)' == 'Release|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:28
+derived_unknown	property_conditional	DefineConstants	 '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:25
+derived_unknown	property_conditional	DefineConstants	 '$(Configuration)|$(Platform)' == 'Release|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:31
+derived_unknown	property_conditional	Optimize	 '$(Configuration)|$(Platform)' == 'Release|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:29
+derived_unknown	property_conditional	OutputPath	 '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:24
+derived_unknown	property_conditional	OutputPath	 '$(Configuration)|$(Platform)' == 'Release|AnyCPU' 	msbuild.property_conditional	rule:csharp/msbuild.dl:27	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:30
+derived_unknown	property_conditional	Platform	 '$(Platform)' == '' 	msbuild.property_conditional	rule:csharp/msbuild.dl:28	dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj:9

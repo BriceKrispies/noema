@@ -251,3 +251,17 @@ Every hard case is registered as one JSON file in `scenarios/`, named `<area>-<s
 `category` is one of `codegen`, `runtime-resolution`, `ffi`, `embedding`, `macro`, `reflection`, `dynamic-eval`,
 `bytes`, `config-driven`, `build`, `bad-practice`, `concurrency`, `numeric`, `third-party`, `cross-language`.
 `files` are paths relative to `corpus/`, and every one must exist.
+
+A scenario may list `expected`: the facts an ingestor must recover, one sentence each. A `dotnet-*` scenario also has an
+`oracle` (checked by `tools/check_scenarios.py` and run by `scripts/csharp-parity.sh`) that maps each expected fact, by
+its index (fact 0 is the `whyHard` of a scenario without `expected`), to at least one entry:
+
+* `{"fact": i, "query": "o(...) :- ...", "rows": [[...]]}`: a Noema Datalog program defining `o` (helpers are named
+  `o_*`) run on the C# fixture store; its answer must be exactly `rows`. `"source": [f, a, b]` shows the columns file,
+  start and end as the source text they span. An empty answer needs `"absent": true`.
+* `{"fact": i, "gap": "NM-n", "why": "..."}`: what the store does not yet give, with the task that adds it.
+* `{"fact": i, "check": "impact" | "load-health" | "export" | "agreement", "why": "..."}`: a fact the gate checks
+  another way (the two-store impact check, `noema-csharp check`, the sandboxed export, the layer-3 agreement runs).
+* `{"fact": i, "outside": "..."}`: run-time behaviour or a note that no static row can hold.
+
+`check_scenarios.py --freeze-oracle` rewrites the rows from a run; review the diff before committing it.

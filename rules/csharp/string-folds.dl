@@ -1,0 +1,8 @@
+% languages: csharp
+% task: NM-37
+% The string members eval_string folds: a call of one evaluates to its arguments' values concatenated, joined by the
+% first argument, or placed into the format text of the first argument. Members are matched by documentation id,
+% whatever assembly the reference names. Format overloads taking a format provider first are not folded.
+fold_member(M, "concat") :- call(_, _, M, _), contains(M, ":M:System.String.Concat(").
+fold_member(M, "join") :- call(_, _, M, _), contains(M, ":M:System.String.Join(").
+fold_member(M, "format") :- call(_, _, M, _), contains(M, ":M:System.String.Format(System.String,").

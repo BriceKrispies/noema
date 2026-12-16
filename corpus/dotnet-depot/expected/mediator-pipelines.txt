@@ -1,0 +1,30 @@
+# MediatR 12.4.1 pipelines as the containers build them at run time (Web: AddDepotMediator on Microsoft DI; worker:
+# WorkerHost.BuildContainer on Autofac). Behaviors are listed outermost first; the handler runs inside the last one.
+== OpenWorkOrder
+  behaviors (outermost first): RequestExceptionProcessorBehavior<OpenWorkOrder,Int32> -> RequestPreProcessorBehavior<OpenWorkOrder,Int32> -> RequestPostProcessorBehavior<OpenWorkOrder,Int32> -> LoggingBehavior<OpenWorkOrder,Int32> -> ValidationBehavior<OpenWorkOrder,Int32> -> OpenWorkOrderThrottleBehavior -> TransactionBehavior<OpenWorkOrder,Int32>
+  pre: StampRequestPreProcessor<OpenWorkOrder>
+  post: 
+  exception handlers(InvalidOperationException): 
+  handler: OpenWorkOrderHandler
+== GetWorkOrder
+  behaviors (outermost first): RequestExceptionProcessorBehavior<GetWorkOrder,WorkOrderView> -> RequestPreProcessorBehavior<GetWorkOrder,WorkOrderView> -> RequestPostProcessorBehavior<GetWorkOrder,WorkOrderView> -> LoggingBehavior<GetWorkOrder,WorkOrderView> -> ValidationBehavior<GetWorkOrder,WorkOrderView>
+  pre: StampRequestPreProcessor<GetWorkOrder>
+  post: 
+  exception handlers(InvalidOperationException): 
+  handler: GetWorkOrderHandler
+== CloseWorkOrder
+  behaviors (outermost first): RequestExceptionProcessorBehavior<CloseWorkOrder,Boolean> -> RequestPreProcessorBehavior<CloseWorkOrder,Boolean> -> RequestPostProcessorBehavior<CloseWorkOrder,Boolean> -> LoggingBehavior<CloseWorkOrder,Boolean> -> ValidationBehavior<CloseWorkOrder,Boolean> -> TransactionBehavior<CloseWorkOrder,Boolean>
+  pre: StampRequestPreProcessor<CloseWorkOrder>
+  post: CloseWorkOrderPostProcessor
+  exception handlers(InvalidOperationException): CloseWorkOrderMissingHandler
+  handler: CloseWorkOrderHandler
+== ArchiveWorkOrder
+  behaviors (outermost first): RequestExceptionProcessorBehavior<ArchiveWorkOrder,Unit> -> RequestPreProcessorBehavior<ArchiveWorkOrder,Unit> -> RequestPostProcessorBehavior<ArchiveWorkOrder,Unit> -> LoggingBehavior<ArchiveWorkOrder,Unit> -> ValidationBehavior<ArchiveWorkOrder,Unit> -> TransactionBehavior<ArchiveWorkOrder,Unit>
+  pre: StampRequestPreProcessor<ArchiveWorkOrder>
+  post: 
+  exception handlers(InvalidOperationException): 
+  handler: (IRequest without response)
+  archive handler (IRequestHandler<ArchiveWorkOrder>): 0
+== ScheduleRepair (worker, Autofac)
+  behaviors (outermost first): ConsumerTimingBehavior<ScheduleRepair,String>
+  pre: 

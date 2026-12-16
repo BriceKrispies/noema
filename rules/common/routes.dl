@@ -1,0 +1,296 @@
+% exports: route, route_template, entry_role, binds_model, validates, hop
+% exports: unknown_template_dynamic, unknown_handler_unresolved, unknown_group_too_deep
+% schema: route(Handler: str, Verb: str, Path: str, Site: node)
+% lower: route(H, V, P, S) -> provides H http:V P
+% schema: route_template(Handler: str, Verb: str, Template: str, Name: str, Site: node)
+% schema: entry_role(Fn: str, Kind: str, Name: str, Site: node)
+% schema: binds_model(Handler: str, Type: str, Source: str, Site: node)
+% schema: validates(Type: str, Member: str, Rule: str, Site: node)
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% roles: controller_base, name_suffix, action_attr, verb_by_name, verb_default, param_select, table_role
+% roles: table_area_arg, table_ns_scope, area_scope_base, optional_marker, map_role, group_role, builder_pass
+% roles: bind_source, validation_contract, validation_attr
+% roles: hosted_role, hosted_group, hosted_builder, config_handler_role, key_case
+% languages: csharp xml
+% task: NM-27, NM-39
+% HTTP routes, for every web framework a binding file describes: handler classes whose methods are actions (attribute
+% routes, prefixes, tokens, verbs), conventional route tables matched against those actions (defaults, optional and
+% area segments), and endpoints mapped by a call with a template and a handler (nested group prefixes). Binding files
+% only fill the roles below; templates are joined, filled and matched here.
+%
+% Handler classes. controller_base(Base, Family): a concrete type deriving from Base holds actions of Family.
+% name_suffix(Family, Suffix): a holder's route name is its type name without Suffix. An action is a public, non-static,
+% non-abstract, non-override method declared in the holder.
+% action_attr(Family, AttrClass, Role, Verb, Arg): what an attribute means. Role "verb": the action answers Verb, and
+% the attribute's argument named Arg (`#0`, or "" for none) is a template; "verbs": the verbs are its positional
+% arguments and Arg names its template; "route": Arg is a template (on a holder: a prefix that also routes every action
+% without a template of its own); "prefix": on a holder, a prefix only; "area": Arg is the holder's area;
+% "non_action": the method is not an action.
+% verb_by_name(Family, Prefix, Verb): an action whose name starts with Prefix answers Verb when no attribute says;
+% verb_default(Family, Verb) otherwise ("*": any verb). param_select(Family): a table's parameter segment is taken only
+% by an action with a parameter of that name, and dropped for one without.
+%
+% Route tables. table_role(Member, Family, NameArg, TemplateArg, DefaultsArg): a call of Member adds a conventional
+% route of Family; DefaultsArg is an anonymous object whose members are default values (or optional_marker(Member)
+% reads, which make the segment optional). table_area_arg(Member, Arg): the route serves only holders of that area.
+% table_ns_scope(Member): only holders in the namespace of the calling type, or below it. area_scope_base(Base): the
+% namespace of a type deriving from Base holds an area (its holders are left to its own tables).
+%
+% Endpoints. map_role(Member, Verb, BuilderArg, TemplateArg, HandlerArg): a call of Member maps a handler (a lambda or a
+% method group); group_role(Member, BuilderArg, PrefixArg): a call of Member makes a builder whose endpoints are under
+% its prefix; builder_pass(Member, Arg): a call of Member returns the builder it gets as argument Arg.
+%
+% Configured handlers. config_handler_role(Container, PathAttr, VerbAttr, TypeAttr, MemberPrefix): an XML element in a
+% Container element names a path, its verbs (comma-separated, "*" any) and a type ("Type, Assembly"); the type's method
+% implementing a member whose id contains MemberPrefix handles the path.
+%
+% Binding. bind_source(AttrClass, Source): a parameter carrying the attribute is bound from Source ("services" is not
+% a model). validation_contract(MemberPrefix): a bound type's member implementing it runs before the action.
+% validation_attr(AttrClass): a property attribute the binder checks.
+%
+% Case. key_case(Family, "insensitive"): the family's paths compare without case; its compared form is in lower case
+% (the family of a mapped endpoint is "endpoint", of a configured handler "handler").
+%
+% route(Handler, Verb, Path, Site): Path in the compared form (`/a/{}`), Verb "*" for any. route_template keeps the
+% template and the route's name. A route is an entry point (entry_role "route", named `VERB /path`). pipeline.dl reads
+% hosted_role(Handler, Family, Holder, Site), hosted_group(Handler, Builder) and hosted_builder(Node, Builder).
+
+% ---- holders and actions ----
+rt_holder_any(T, F) :- inherits(T, R), type_ref(R, B), controller_base(B, F).
+rt_holder_any(T, F) :- inherits(T, R), type_ref(R, B), rt_holder_any(B, F).
+rt_holder(T, F) :- rt_holder_any(T, F), decl(T, "type", _, _, _), !modifier(T, "abstract").
+rt_hname(T, N) :- rt_holder(T, F), decl(T, "type", TN, _, _), name_suffix(F, X), strip_suffix(TN, X, N), N != "".
+rt_hname(T, TN) :- rt_holder(T, F), decl(T, "type", TN, _, _), name_suffix(F, X), !ends_with(TN, X).
+
+rt_non_action(M) :- attribute(M, C, _, _, _), action_attr(_, C, "non_action", _, _).
+rt_act(T, M, N, F) :- rt_holder(T, F), decl(M, "method", N, T, _), modifier(M, "public"), !modifier(M, "static"),
+  !modifier(M, "abstract"), !modifier(M, "override"), !rt_non_action(M).
+
+% areas: an attribute, or the namespace of an area's registration type (the holder's namespace or one below it)
+rt_area(T, A) :- rt_holder(T, F), action_attr(F, C, "area", _, Arg), attribute(T, C, _, Arg, A).
+rt_area_ns(NS) :- inherits(X, R), type_ref(R, B), area_scope_base(B), decl(X, "type", _, NS, _).
+rt_ns_under(T, NS) :- rt_holder(T, _), decl(T, "type", _, NS, _).
+rt_ns_under(T, NS) :- rt_holder(T, _), decl(T, "type", _, TNS, _), decl(NS, "namespace", _, _, _), concat(NS, ".", P),
+  strip_prefix(TNS, P, _).
+rt_in_area_ns(T) :- rt_area_ns(NS), rt_ns_under(T, NS).
+rt_has_area(T) :- rt_area(T, _).
+rt_has_area(T) :- rt_in_area_ns(T).
+
+% ---- verbs ----
+rt_by_name(M, V) :- rt_act(_, M, N, F), verb_by_name(F, P, V), starts_with(N, P).
+rt_has_by_name(M) :- rt_by_name(M, _).
+rt_name_verb(M, V) :- rt_by_name(M, V).
+rt_name_verb(M, V) :- rt_act(_, M, _, F), !rt_has_by_name(M), verb_default(F, V).
+
+% verbs of one attribute instance (M, I)
+rt_inst_verb(M, I, V) :- rt_act(_, M, _, F), action_attr(F, C, "verb", V, _), attribute(M, C, I, _, _).
+rt_inst_verb(M, I, V) :- rt_act(_, M, _, F), action_attr(F, C, "verbs", _, _), attribute(M, C, I, N, V), starts_with(N, "#").
+% templates of the method: (M, Kind, Template, Instance)
+rt_mtmpl(M, "verb", Tp, I) :- rt_act(_, M, _, F), action_attr(F, C, "verb", _, A), A != "", attribute(M, C, I, A, Tp).
+rt_mtmpl(M, "verbs", Tp, I) :- rt_act(_, M, _, F), action_attr(F, C, "verbs", _, A), A != "", attribute(M, C, I, A, Tp).
+rt_mtmpl(M, "route", Tp, I) :- rt_act(_, M, _, F), action_attr(F, C, "route", _, A), attribute(M, C, I, A, Tp).
+rt_has_tmpl_at(M, I) :- rt_mtmpl(M, _, _, I).
+rt_has_mtmpl(M) :- rt_mtmpl(M, _, _, _).
+% verbs stated without a template
+rt_free_verb(M, V) :- rt_inst_verb(M, I, V), !rt_has_tmpl_at(M, I).
+rt_has_free_verb(M) :- rt_free_verb(M, _).
+rt_any_verb(M, V) :- rt_free_verb(M, V).
+rt_any_verb(M, V) :- rt_act(_, M, _, _), !rt_has_free_verb(M), rt_name_verb(M, V).
+rt_tverb(M, I, V) :- rt_mtmpl(M, "verb", _, I), rt_inst_verb(M, I, V).
+rt_tverb(M, I, V) :- rt_mtmpl(M, "verbs", _, I), rt_inst_verb(M, I, V).
+rt_tverb(M, I, V) :- rt_mtmpl(M, "route", _, I), rt_any_verb(M, V).
+
+% ---- attribute routes ----
+rt_prefix(T, P, "route") :- rt_holder(T, F), action_attr(F, C, "route", _, A), attribute(T, C, _, A, P).
+rt_prefix(T, P, "prefix") :- rt_holder(T, F), action_attr(F, C, "prefix", _, A), attribute(T, C, _, A, P).
+rt_has_prefix(T) :- rt_prefix(T, _, _).
+rt_raw(M, V, R, I) :- rt_act(T, M, _, _), rt_mtmpl(M, _, Tp, I), rt_tverb(M, I, V), rt_prefix(T, P, _), route_join(P, Tp, R).
+rt_raw(M, V, R, I) :- rt_act(T, M, _, _), rt_mtmpl(M, _, Tp, I), rt_tverb(M, I, V), !rt_has_prefix(T), route_join("", Tp, R).
+rt_raw(M, V, R, 9999) :- rt_act(T, M, _, _), !rt_has_mtmpl(M), rt_prefix(T, P, "route"), route_join(P, "", R),
+  rt_any_verb(M, V).
+rt_attr_routed(M) :- rt_raw(M, _, _, _).
+rt_fill1(M, V, X, I) :- rt_raw(M, V, R, I), rt_act(T, M, N, _), rt_hname(T, H), route_fill(R, "controller", H, X1),
+  route_fill(X1, "action", N, X).
+rt_filled(M, V, X, I) :- rt_fill1(M, V, X1, I), rt_act(T, M, _, _), rt_area(T, A), route_fill(X1, "area", A, X).
+rt_filled(M, V, X, I) :- rt_fill1(M, V, X, I), rt_act(T, M, _, _), !rt_has_core_area(T).
+rt_has_core_area(T) :- rt_area(T, _).
+rt_rname(M, I, Nm) :- rt_raw(M, _, _, I), attribute(M, _, I, "Name", Nm).
+rt_has_rname(M, I) :- rt_rname(M, I, _).
+rt_attr_route(M, V, X, Nm) :- rt_filled(M, V, X, I), rt_rname(M, I, Nm).
+rt_attr_route(M, V, X, "") :- rt_filled(M, V, X, I), !rt_has_rname(M, I).
+
+% ---- conventional route tables ----
+rt_tbl(S, F, Nm, Tp) :- table_role(Mb, F, NA, TA, _), call(S, _, Mb, _), arg(S, NA, _, NN), eval_string(NN, Nm),
+  arg(S, TA, _, TN), eval_string(TN, Tp), !contains(Tp, "{}").
+unknown_template_dynamic(C, Tp, S) :- table_role(Mb, _, _, TA, _), call(S, C, Mb, _), arg(S, TA, _, TN),
+  eval_string(TN, Tp), contains(Tp, "{}").
+rt_n(0). rt_n(1). rt_n(2). rt_n(3). rt_n(4). rt_n(5). rt_n(6). rt_n(7). rt_n(8). rt_n(9). rt_n(10).
+rt_tmpl(Tp) :- rt_tbl(_, _, _, Tp).
+rt_seg(Tp, 1, X) :- rt_tmpl(Tp), segments(Tp, 1, X), X != "".
+rt_seg(Tp, K, X) :- rt_tmpl(Tp), rt_n(K), K > 1, segments(Tp, K, A), J = K - 1, segments(Tp, J, B), A != B,
+  concat(B, "/", B2), strip_prefix(A, B2, X).
+rt_nseg(Tp, N) :- rt_tmpl(Tp), N = max K : rt_seg(Tp, K, _).
+% a parameter segment `{body}`: its name, inline default and optional mark
+rt_pbody(X, B) :- rt_seg(_, _, X), starts_with(X, "{"), ends_with(X, "}"), strip_prefix(X, "{", B1), strip_suffix(B1, "}", B).
+rt_cut1(B, H) :- rt_pbody(_, B), split_at(B, ":", H, _).
+rt_cut1(B, B) :- rt_pbody(_, B), !contains(B, ":").
+rt_cut2(B, H) :- rt_cut1(B, H1), split_at(H1, "=", H, _).
+rt_cut2(B, H) :- rt_cut1(B, H), !contains(H, "=").
+rt_cut3(B, H) :- rt_cut2(B, H1), strip_suffix(H1, "?", H).
+rt_cut3(B, H) :- rt_cut2(B, H), !ends_with(H, "?").
+rt_pname(B, N) :- rt_cut3(B, H), strip_prefix(H, "**", N).
+rt_pname(B, N) :- rt_cut3(B, H), !starts_with(H, "**"), strip_prefix(H, "*", N).
+rt_pname(B, H) :- rt_cut3(B, H), !starts_with(H, "*").
+% the table's parameters by segment: (Site, K, Name)
+rt_tparam(S, K, N) :- rt_tbl(S, _, _, Tp), rt_seg(Tp, K, X), rt_pbody(X, B), rt_pname(B, N).
+rt_has_tok(S, N) :- rt_tparam(S, _, N).
+% defaults: inline (`{x=v}`) or a member of the defaults object; optional: `?`, a catch-all, or the marker
+rt_def(S, N, D) :- rt_tbl(S, _, _, Tp), rt_seg(Tp, _, X), rt_pbody(X, B), rt_pname(B, N), split_at(B, "=", _, D).
+rt_dname(S, N) :- rt_tparam(S, _, N).
+rt_dname(S, "controller") :- rt_tbl(S, _, _, _).
+rt_dname(S, "action") :- rt_tbl(S, _, _, _).
+rt_dobj(S, N, V) :- rt_dname(S, N), call(S, _, Mb, _), table_role(Mb, _, _, _, DA), arg(S, DA, _, A), assign(A, Tg, V),
+  concat(":P:.", N, X), ends_with(Tg, X).
+rt_def(S, N, D) :- rt_dobj(S, N, V), const_value(V, D).
+rt_opt(S, N) :- rt_dobj(S, N, V), call(V, _, Mk, _), optional_marker(Mk).
+rt_opt(S, N) :- rt_tbl(S, _, _, Tp), rt_seg(Tp, _, X), rt_pbody(X, B), rt_pname(B, N), ends_with(B, "?").
+rt_opt(S, N) :- rt_tbl(S, _, _, Tp), rt_seg(Tp, _, X), rt_pbody(X, B), rt_pname(B, N), starts_with(B, "*").
+rt_has_def(S, N) :- rt_def(S, N, _).
+
+% which holders a table serves: its family and build unit, then its area rule
+rt_tunit(S, T) :- rt_tbl(S, F, _, _), site_unit(S, U), rt_holder(T, F), sym_unit(T, U).
+rt_tarea(S, A) :- rt_tbl(S, _, _, _), call(S, _, Mb, _), table_area_arg(Mb, I), arg(S, I, _, N), eval_string(N, A).
+rt_tscoped(S) :- rt_tbl(S, _, _, _), call(S, _, Mb, _), table_ns_scope(Mb).
+rt_tns(S, NS) :- rt_tscoped(S), call(S, C, _, _), decl(C, _, _, CT, _), decl(CT, "type", _, NS, _).
+rt_has_tarea(S) :- rt_tarea(S, _).
+rt_tctl(S, T) :- rt_tunit(S, T), rt_has_tok(S, "area"), rt_has_core_area(T).
+rt_tctl(S, T) :- rt_tunit(S, T), rt_tarea(S, A), rt_area(T, A).
+rt_tctl(S, T) :- rt_tunit(S, T), rt_tns(S, NS), rt_ns_under(T, NS).
+rt_tctl(S, T) :- rt_tunit(S, T), !rt_has_tok(S, "area"), !rt_has_tarea(S), !rt_tscoped(S), !rt_has_area(T).
+% which holder and action: by token, else by the default the table names; an attribute-routed action is never matched
+rt_cctl(S, T) :- rt_tctl(S, T), rt_has_tok(S, "controller").
+rt_cctl(S, T) :- rt_tctl(S, T), !rt_has_tok(S, "controller"), rt_def(S, "controller", H), rt_hname(T, H).
+rt_cact(S, T, M) :- rt_cctl(S, T), rt_act(T, M, _, _), !rt_attr_routed(M), rt_has_tok(S, "action").
+rt_cact(S, T, M) :- rt_cctl(S, T), rt_act(T, M, N, _), !rt_attr_routed(M), !rt_has_tok(S, "action"),
+  rt_def(S, "action", N).
+rt_has_adef(S) :- rt_def(S, "action", _).
+rt_cact(S, T, M) :- rt_cctl(S, T), rt_act(T, M, _, _), !rt_attr_routed(M), !rt_has_tok(S, "action"), !rt_has_adef(S).
+
+% the template filled for one action, and which of its segments may be left off the end
+rt_cfill0(S, T, M, X) :- rt_cact(S, T, M), rt_tbl(S, _, _, Tp), rt_hname(T, H), rt_act(T, M, N, _),
+  route_fill(Tp, "controller", H, X1), route_fill(X1, "action", N, X).
+rt_cfill(S, M, X) :- rt_cfill0(S, T, M, X1), rt_area(T, A), route_fill(X1, "area", A, X).
+rt_cfill(S, M, X) :- rt_cfill0(S, T, M, X), !rt_has_core_area(T).
+% a segment is droppable when it is optional or has a default; the holder and action segments only when the
+% default is the matched one; with param_select, a parameter the action has is required and one it lacks is dropped
+rt_mparam(M, N) :- rt_act(_, M, _, _), param(M, _, N, _).
+rt_drop(S, M, K) :- rt_cact(S, T, M), rt_tparam(S, K, "controller"), rt_hname(T, H), rt_def(S, "controller", H).
+rt_drop(S, M, K) :- rt_cact(S, _, M), rt_tparam(S, K, "action"), rt_act(_, M, N, _), rt_def(S, "action", N).
+rt_drop(S, M, K) :- rt_cact(S, T, M), rt_tparam(S, K, P), P != "controller", P != "action", P != "area",
+  rt_holder(T, F), !param_select(F), rt_opt(S, P).
+rt_drop(S, M, K) :- rt_cact(S, T, M), rt_tparam(S, K, P), P != "controller", P != "action", P != "area",
+  rt_holder(T, F), !param_select(F), rt_has_def(S, P).
+rt_drop(S, M, K) :- rt_cact(S, T, M), rt_tparam(S, K, P), P != "controller", P != "action", P != "area",
+  rt_holder(T, F), param_select(F), !rt_mparam(M, P).
+rt_req(S, M, K) :- rt_cact(S, _, M), rt_tbl(S, _, _, Tp), rt_seg(Tp, K, _), !rt_drop(S, M, K).
+rt_has_req(S, M) :- rt_req(S, M, _).
+rt_lmin(S, M, L) :- rt_has_req(S, M), L = max K : rt_req(S, M, K).
+rt_lmin(S, M, 0) :- rt_cact(S, _, M), !rt_has_req(S, M).
+% with param_select a segment the action has no parameter for must be left off: the route stops before it
+rt_cut(S, M, K) :- rt_cact(S, T, M), rt_holder(T, F), param_select(F), rt_tparam(S, K, P), P != "controller",
+  P != "action", P != "area", !rt_mparam(M, P).
+rt_has_cut(S, M) :- rt_cut(S, M, _).
+rt_first_cut(S, M, C) :- rt_has_cut(S, M), C = min K : rt_cut(S, M, K).
+rt_lmax(S, M, L) :- rt_first_cut(S, M, C), L = C - 1.
+rt_lmax(S, M, L) :- rt_cact(S, _, M), !rt_has_cut(S, M), rt_tbl(S, _, _, Tp), rt_nseg(Tp, L).
+rt_conv(S, M, L, P) :- rt_cfill(S, M, X), rt_lmin(S, M, A), rt_lmax(S, M, B), rt_n(L), L >= A, L <= B, segments(X, L, P0),
+  route_norm(P0, P).
+rt_conv_route(M, V, P, Nm) :- rt_conv(S, M, _, P), rt_tbl(S, _, Nm, _), rt_any_verb(M, V).
+rt_conv_tmpl(M, V, X, Nm) :- rt_cfill(S, M, X), rt_tbl(S, _, Nm, _), rt_any_verb(M, V).
+
+% ---- mapped endpoints and their builders ----
+rt_map(S, C, V, Tp, H) :- map_role(Mb, V, _, TA, HA), call(S, C, Mb, _), arg(S, TA, _, TN), eval_string(TN, Tp),
+  arg(S, HA, _, H), !contains(Tp, "{}").
+unknown_template_dynamic(C, Tp, S) :- map_role(Mb, _, _, TA, _), call(S, C, Mb, _), arg(S, TA, _, TN),
+  eval_string(TN, Tp), contains(Tp, "{}").
+anon_fn_role(H) :- rt_map(_, _, _, _, H), lambda(H, _, _).
+rt_handler(S, F) :- rt_map(S, _, _, _, H), anon_fn(F, H).
+rt_handler(S, M) :- rt_map(S, _, _, _, H), resolves(H, M), decl(M, "method", _, _, _).
+rt_has_handler(S) :- rt_handler(S, _).
+unknown_handler_unresolved(C, Tp, S) :- rt_map(S, C, _, Tp, _), !rt_has_handler(S).
+
+% a builder expression: a group or map call, a call passing its builder on, a local assigned one of these
+rt_bld(N, N) :- call(N, _, Mb, _), group_role(Mb, _, _).
+rt_bld(N, N) :- call(N, _, Mb, _), map_role(Mb, _, _, _, _).
+rt_bld(N, G) :- rt_bld(A, G), arg(N, I, _, A), call(N, _, Mb, _), builder_pass(Mb, I).
+rt_bld(N, G) :- rt_bld(V, G), assign(_, L, V), resolves(N, L).
+rt_up(G, P) :- rt_bld(G, G), call(G, _, Mb, _), group_role(Mb, I, _), arg(G, I, _, R), rt_bld(R, P).
+rt_up(G, P) :- rt_bld(G, G), call(G, _, Mb, _), map_role(Mb, _, I, _, _), arg(G, I, _, R), rt_bld(R, P).
+rt_anc(G, G) :- rt_bld(G, G).
+rt_anc(G, A) :- rt_up(G, P), rt_anc(P, A).
+rt_gown(G, X) :- rt_bld(G, G), call(G, _, Mb, _), group_role(Mb, _, I), arg(G, I, _, N), eval_string(N, X).
+rt_isgroup(G) :- rt_gown(G, _).
+rt_gparent(G, P) :- rt_isgroup(G), rt_up(G, P).
+rt_has_gparent(G) :- rt_gparent(G, _).
+rt_gp1(G, X) :- rt_gown(G, X), !rt_has_gparent(G).
+rt_gp2(G, X) :- rt_gown(G, O), rt_gparent(G, P), rt_gp1(P, Q), route_join(Q, O, X).
+rt_gp3(G, X) :- rt_gown(G, O), rt_gparent(G, P), rt_gp2(P, Q), route_join(Q, O, X).
+rt_gp4(G, X) :- rt_gown(G, O), rt_gparent(G, P), rt_gp3(P, Q), route_join(Q, O, X).
+rt_gp(G, X) :- rt_gp1(G, X).
+rt_gp(G, X) :- rt_gp2(G, X).
+rt_gp(G, X) :- rt_gp3(G, X).
+rt_gp(G, X) :- rt_gp4(G, X).
+rt_gdeep(G) :- rt_gown(G, _), rt_gparent(G, P), rt_gparent(P, P2), rt_gparent(P2, P3), rt_gparent(P3, _).
+unknown_group_too_deep(C, X, G) :- rt_gdeep(G), call(G, C, _, _), rt_gown(G, X).
+rt_mgroup(S, G) :- rt_map(S, _, _, _, _), rt_up(S, G).
+rt_has_mgroup(S) :- rt_mgroup(S, _).
+rt_mraw(S, R) :- rt_map(S, _, _, Tp, _), rt_mgroup(S, G), rt_gp(G, X), route_join(X, Tp, R).
+rt_mraw(S, R) :- rt_map(S, _, _, Tp, _), !rt_has_mgroup(S), route_join("", Tp, R).
+
+% ---- the routes ----
+% rt_route(Handler, Verb, Path, Site, Family): the path as declared; route gives its compared form
+rt_route(M, V, P, D, F) :- rt_attr_route(M, V, X, _), route_norm(X, P), decl(M, _, _, _, D), rt_act(_, M, _, F).
+route_template(M, V, X, Nm, D) :- rt_attr_route(M, V, X, Nm), decl(M, _, _, _, D).
+rt_route(M, V, P, D, F) :- rt_conv_route(M, V, P, _), decl(M, _, _, _, D), rt_act(_, M, _, F).
+route_template(M, V, X, Nm, D) :- rt_conv_tmpl(M, V, X, Nm), decl(M, _, _, _, D).
+rt_route(H, V, P, S, "endpoint") :- rt_map(S, _, V, _, _), rt_handler(S, H), rt_mraw(S, R), route_norm(R, P).
+route_template(H, V, R, "", S) :- rt_map(S, _, V, _, _), rt_handler(S, H), rt_mraw(S, R).
+% a handler registered in an XML configuration file (reads xml.dl's element helpers)
+rt_cfg(E, P, V, T, X) :- config_handler_role(C, PA, VA, TA, X), xml_parent(E, Pa), xml_name(Pa, C), xml_attr(E, PA, P),
+  xml_attr(E, VA, V), xml_attr(E, TA, T).
+rt_cfg_type(E, Ty) :- rt_cfg(E, _, _, T, _), split_at(T, ",", N, _), concat(":T:", N, Z), decl(Ty, "type", _, _, _),
+  ends_with(Ty, Z).
+rt_cfg_type(E, Ty) :- rt_cfg(E, _, _, T, _), !contains(T, ","), concat(":T:", T, Z), decl(Ty, "type", _, _, _),
+  ends_with(Ty, Z).
+rt_cfg_verb(E, V) :- rt_cfg(E, _, V, _, _), !contains(V, ",").
+rt_cfg_verb(E, V) :- rt_cfg(E, _, Vs, _, _), split_at(Vs, ",", V, _).
+rt_cfg_verb(E, V) :- rt_cfg(E, _, Vs, _, _), split_at(Vs, ",", _, R), split_at(R, ",", V, _).
+rt_cfg_verb(E, V) :- rt_cfg(E, _, Vs, _, _), split_at(Vs, ",", _, R), !contains(R, ","), V = R.
+rt_route(H, V, P, E, "handler") :- rt_cfg(E, X0, _, _, X), rt_cfg_type(E, Ty), decl(H, "method", _, Ty, _), rt_impl(H, B),
+  contains(B, X), rt_cfg_verb(E, V), route_norm(X0, P).
+rt_nocase(F) :- key_case(F, "insensitive").
+route(H, V, P, S) :- rt_route(H, V, X, S, F), rt_nocase(F), lower(X, P).
+route(H, V, P, S) :- rt_route(H, V, P, S, F), !rt_nocase(F).
+entry_role(H, "route", N, S) :- route(H, V, P, S), concat(V, " ", X), concat(X, P, N).
+
+% handed to pipeline.dl: every routed handler, its family and holder; the builders of mapped ones
+hosted_role(M, F, T, D) :- rt_act(T, M, _, F), route(M, _, _, D).
+hosted_role(H, "endpoint", "", S) :- rt_handler(S, H).
+hosted_group(H, A) :- rt_handler(S, H), rt_anc(S, A).
+hosted_builder(N, G) :- rt_bld(N, G).
+
+% ---- model binding ----
+rt_psrc(M, Nm, Src) :- rt_act(_, M, _, _), decl(L, "parameter", Nm, M, _), attribute(L, C, _, _, _), bind_source(C, Src).
+rt_has_psrc(M, Nm) :- rt_psrc(M, Nm, _).
+rt_bound(M, Ty, Src, Nm) :- rt_act(_, M, _, _), param(M, _, Nm, R), type_ref(R, Ty), type_kind(Ty, "class"),
+  rt_psrc(M, Nm, Src), Src != "services".
+rt_bound(M, Ty, "default", Nm) :- rt_act(_, M, _, _), param(M, _, Nm, R), type_ref(R, Ty), type_kind(Ty, "class"),
+  !rt_has_psrc(M, Nm).
+binds_model(M, Ty, Src, D) :- rt_bound(M, Ty, Src, Nm), route(M, _, _, _), decl(L, "parameter", Nm, M, D),
+  starts_with(L, "local:").
+rt_impl(H, B) :- implements_member(H, B).
+rt_impl(H, B) :- overrides(H, B).
+hop(M, H, "callback", D) :- binds_model(M, Ty, _, D), decl(H, "method", _, Ty, _), rt_impl(H, B), validation_contract(P),
+  contains(B, P).
+validates(Ty, P, C, D) :- binds_model(_, Ty, _, _), decl(P, "property", _, Ty, D), attribute(P, C, _, _, _),
+  validation_attr(C).

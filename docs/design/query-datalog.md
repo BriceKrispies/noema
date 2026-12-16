@@ -28,10 +28,28 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
     strings, and give no row for an empty set. Without parentheses the inner literals run to the end of the rule;
     `N = count X : (lit, ...), more` ends them at `)`;
   * built-in tests on strings: `starts_with(S, P)`, `ends_with(S, P)`, `contains(S, P)`, and `segments(Path, N, P)`
-    (`P` is the first `N` segments of a `/` path);
+    (`P` is the first `N` segments of a `/` path); `strip_suffix(S, X, R)` (`R` is `S` without the suffix `X`) and
+    `split_at(S, Sep, H, T)` (`S` split at the first `Sep`) bind their last arguments (NM-27);
   * `route_match(R1, R2)`: two routes `[prefix:]VERB /path` agree: the same prefix, the same verb or `*`, the same
     number of segments, each equal or `{}` on either side (a route template against a concrete path).
     `route_tail(R, N, T)`: `T` is `R` without its first `N` path segments (what a gateway that strips a prefix forwards).
+  * `inside(Node, Ancestor)`: both bound; `Node` lies within `Ancestor`'s byte range in the same file.
+  * value built-ins (NM-22), each binding its last argument from the others: `eval_string(Node, S)` (the string an
+    expression evaluates to, depth 12: its `const_value`, its `literal`, a template's text with `{}` for each hole, the
+    parts of `+` and of parentheses, a call of a member the program declares in `fold_member(Member, Kind)` folded over
+    its `arg` values (Kind `concat`, `join` with the separator first, `format` with the format text first and `{k}`,
+    `{k,align}`, `{k:spec}` replaced), the single value assigned to what it `resolves` to; any other part is `{}`;
+    a rule naming `eval_string` reads the whole of `fold_member`, so it sits in a later stratum (NM-37)),
+    `route_join(A, B, R)` (`B` under the prefix `A`; `~/` drops the prefix), `route_fill(T, Name, Value, R)` (every
+    `[Name]` and `{Name}` of `T` replaced, and every parameter `{Name:constraint}`, `{Name=default}`, `{Name?}`),
+    `route_norm(T, P)` (the compared form of a route path: a leading `/`, no empty or `~` segment, each `{...}` as `{}`;
+    NM-27), `display(Ref, S)` (a `tref:` without the prefix and `global::`). `lower(S, L)` (`L` is `S` in lower case, the compared
+    form of a key a binding declares case-insensitive; NM-39) is idempotent, so it builds no new strings in recursion.
+    `eval_string`, `route_join`, `route_fill`, `route_norm` and `display` build strings: a rule naming one may not be in a recursive
+    component (`datalog.constructs_in_recursion`), so the strings a program can make stay finite
+    (`Noema.Query.Datalog.evaluate_no_constructs_in_recursion`). `sql_touch(Text, Kind, Name)` is not a built-in:
+    the pure evaluator cannot run the SQL plugin's parser, so it is a base relation of rows that
+    `plugins/sql/touch.sh` commits between two `derive` passes (NM-30).
 * **Query**: `? p(t, ...) [order by V [desc], ...] [limit N].` Rows are printed tab-separated, sorted by every column
   unless `order by` says otherwise.
 * Comments run from `%` to the end of the line.
@@ -55,18 +73,42 @@ Base relations, from the index (the predicates are reserved and cannot be heads)
 | `fact_span(Rel, Src, Target, Evidence, Status, File, SL, SC, EL, EC)` | each resolved or unknown fact with its complete source span. Status is `resolved` or `unknown`. The latter carries the target hint and reason. Coordinates use one-based lines and UTF-8 byte columns with an exclusive end. |
 | `body(Name, Hash)` | the SHA-256 of a construct's tokens, comments and layout left out, and every token equal to its own short name left out, so two copies under different names agree |
 | `file(Path)` | every layer-1 file |
+| `node(Id, Kind, File, Start, End)`, `child(Parent, Index, Child)`, `text(Id, Token)`, `literal(Id, Value)`, `region(Host, Lang, Child)`, `encloses(Construct, Node)` | the syntax relations of layer 1 (`Noema.Query.SynRel`, `docs/design/extractors-as-rules.md`); a node id is `<path>#<pre-order index>` |
+| the resolver relations: `decl`, `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_ref`, `type_ref_arg`, `type_param`, `overrides`, `implements_member`, `member_type`, `param`, `attribute`, `call`, `call_type_arg`, `receiver`, `arg`, `value_type`, `const_value`, `assign`, `lambda`, `catch`, `catch_filter`, `throw`, `guard`, `metric`, `resolves`, `manifest` | the `row` lines exporters commit (`Noema.Query.Relations`, `docs/design/csharp-parity.md`); `resolves` also holds every `call` site and target |
+| `decl_hash(Sym, Tokens, Text)`, `decl_part(Sym, Index, Kind, Tokens)` | the hashes of each `decl` row's node: the SHA-256 of its tokens (layout and comments left out) and of its exact bytes, and the token hash of each syntax child (comments left out) with its kind (NM-34, change impact) |
+| `derived(Rel, Src, Dst, How, File, Line)`, `derived_unknown(Rel, Src, Hint, Reason, File, Line)` | the rows of the last `derive` (`Noema.Query.Derive`) |
+| `fired(Rule, N)` | each rule's row count in the last `derive`, the rule named `<file>:<line>` |
+| a declared head of the last `derive`, under its own name and columns (`route(Handler, Verb, Path, Site)`) | the typed rows a rule file declares with `% schema:` (`q.DRows`, NM-37); read by query programs, never by `derive` |
+
+Relations are made on demand: a program gets the rows of the relations it names and those its built-ins read. When
+every `node` literal names its kind, only nodes of those kinds are made.
 
 The anonymous function a test registrar (`test`, `it`, `describe` and their modifiers) or a route registration takes is a construct, named `test(title)` or `GET /path`, so tests and handlers can be sources of facts.
 
 A prelude of rules names the common relations: `calls(A, B)`, `effect(A, E)`, `consumes(A, E)`, `provides(A, E)`,
-`reads(A, X)`, `writes(A, X)`, `lines(F, L)`.
+`reads(A, X)`, `writes(A, X)`, `lines(F, L)`. Each of the six relations unions the link steps' `fact` rows and the
+`derived` rows of the same name, which include the edges a declared head is lowered to (`% lower:`). `derive` itself
+runs without the prelude, so rules never read derived rows. Inside one `derive`, the edges its own declared heads are
+lowered to are the reserved relation `lowered(Rel, Src, Dst, Site)` (NM-25): the rules that read it run in a second
+pass over the first pass's relations, and a lowered head that reads `lowered` is refused (`derive.lowered_cycle`).
 
 ## Where it lives
 
 The language, its evaluation and the base relations are pure core (`Noema/Query/Datalog/Syntax.lean`, `Eval.lean`,
 `Base.lean`): nothing in them knows a language, and their checks are `#guard`s that run in `lake build`.
 `noema-query --db DB [--repo R] datalog FILE...` (or `-e TEXT`) loads the index once and answers every query of the
-programs, each answer after a `### line N: relation` header and followed by its row count.
+programs, each answer after a `### line N: relation` header and followed by its row count; `--stats` prints the size
+of each base relation and the load and answer times. `noema-query --db DB derive --repo R [--rules DIR]` evaluates
+every rule file under `rules/` as one program and commits the derived rows (`docs/design/extractors-as-rules.md`);
+`--check` compares each file's rows with its `.expected` fixture instead, `--write-expected` writes them. A helper
+belongs to its file, except the relations a file names under `% roles:`: any file may add rules to a role and none
+exports one, so framework binding files fill the roles the shared files in `rules/common` read (NM-35).
+
+`noema-query --db DB [--repo R] impact --base REV --head REV [--rules DIR] [--check | --write-expected]` compares two
+revisions of the store (a number or a branch name; `branch.create` names one). It evaluates the comparison files under
+`rules/` (header `% compare: base head`, which `derive` leaves out) over both snapshots at once: every base relation and
+declared head of a snapshot is read under its side's prefix (`base_decl`, `head_sink`), and the exported heads are printed
+one row per line (`Noema.Query.Impact`, `rules/common/impact.dl`, `docs/design/csharp-parity.md`, "As built (NM-34)").
 
 `plugins/query/datalog/callers-cents.dl` states `callers` (calls, and calls through HTTP endpoints) as rules;
 `plugins/query/examples.sh` checks that it gives the engine's resolved rows one for one.

@@ -1,0 +1,30 @@
+[
+ {
+  "capability": "C# exporter writes the resolver relations as NSEM 3 row records: decl, type_kind, modifier, inherits, implements, implements_direct, type_ref, type_ref_arg, type_param, type_param_constraint, overrides, implements_member (Roslyn's interface mapping), member_type, param, attribute (typed constant arguments on types, members, parameters, return values and the assembly), call (library targets as lib: ids), call_type_arg, receiver, arg, value_type, const_value (typeof as its tref, open generics as their definition), assign, lambda (delegate or expression_tree), catch, catch_filter, throw, metric (loc, complexity) and guard (control dependence from Roslyn's control-flow graph, capped at 8 conditions and 6 alternatives)",
+  "status": "implemented",
+  "modules": [
+   "plugins/csharp/exporter/NoemaCsExport/Relations.cs",
+   "CsharpExport.Rows",
+   "CsharpExport.Model"
+  ],
+  "limitations": [
+   "Rows of SDK-generated and source-generated files are exported but not written as facts: those files are not in layer 1",
+   "Name references that are not calls (method groups, type names) are not exported as resolves rows",
+   "A local function has no documentation id; its id is the member's id, its name and the byte offset of its name",
+   "A file-scoped namespace's range runs to the end of the file in Roslyn, so its decl node is inexact against layer 1"
+  ]
+ },
+ {
+  "capability": "noema-csharp facts writes the resolver rows as row lines for noema-query commit-facts, and noema-csharp check decodes and re-encodes them byte for byte and checks every column against Noema.Query.Relations.schema",
+  "status": "implemented",
+  "modules": [
+   "CsharpExport.Query",
+   "CsharpMain",
+   "Noema.Query.Relations"
+  ],
+  "limitations": [
+   "consumes ffi: names the import attribute's entry point in the Lean fact step; the rule file over attribute rows (rules/csharp/ffi.dl) is not written",
+   "Interface dispatch is left to rules over implements_member (NM-25); the fact step only marks interface calls as unknown"
+  ]
+ }
+]

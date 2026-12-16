@@ -1,0 +1,16 @@
+% exports: ffi_import
+% schema: ffi_import(Fn: str, Library: str, Entry: str, Site: node)
+% lower: ffi_import(F, L, E, S) -> consumes F ffi:E
+% languages: csharp
+% task: NM-25
+% A method imported from a native library (DllImport, LibraryImport) consumes the C symbol its attribute names: the
+% EntryPoint argument, else the method's own name. Matched by documentation id, whatever assembly the reference names.
+import_class(C) :- attribute(_, C, _, _, _), ends_with(C, ":T:System.Runtime.InteropServices.DllImportAttribute").
+import_class(C) :- attribute(_, C, _, _, _), ends_with(C, ":T:System.Runtime.InteropServices.LibraryImportAttribute").
+named_entry(F, C, I) :- attribute(F, C, I, "EntryPoint", _).
+ffi_import(F, L, E, N) :- attribute(F, C, I, "#0", L), import_class(C), attribute(F, C, I, "EntryPoint", E),
+  decl(F, "method", _, _, N).
+ffi_import(F, L, E, N) :- attribute(F, C, I, "#0", L), import_class(C), !named_entry(F, C, I), decl(F, "method", E, _, N).
+% an extern method with no import attribute is bound by its own name
+imported(F) :- attribute(F, C, _, _, _), import_class(C).
+ffi_import(F, "", E, N) :- modifier(F, "extern"), !imported(F), decl(F, "method", E, _, N).

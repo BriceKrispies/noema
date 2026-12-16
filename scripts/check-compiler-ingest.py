@@ -22,6 +22,19 @@ def run(*args, rc=0):
     return p.stdout
 
 
+def check_kind_tables(tmp):
+    exporter = BIN / "nsyn-export.exe"
+    plugins = [json.loads(line)["plugin"] for line in run(exporter, "describe").splitlines()]
+    assert plugins and len(plugins) == len(set(plugins))
+    out = tmp / "kinds"
+    out.mkdir()
+    run(exporter, "kinds", "--out-dir", out, "--all")
+    assert {p.stem for p in out.glob("*.tsv")} == set(plugins)
+    for name in plugins:
+        table = (out / (name + ".tsv")).read_bytes()
+        assert table and table == run(exporter, "kinds", "--grammar", name), name
+
+
 def check_tree(tmp):
     root = tmp / "input"
     root.mkdir()
@@ -151,6 +164,7 @@ def check_compiler(tmp):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
+        check_kind_tables(Path(folder))
         check_tree(Path(folder))
         check_compiler(Path(folder))
     print("PASS: syntax writers, refusals, worker identity, proof dependencies and checked definitions")

@@ -268,11 +268,10 @@ private def fitsParameter (ty tok : String) : Bool :=
   | "System.Collections.Immutable.ImmutableArray<string>" => tag == "d:" || tag == "V:"
   | "Microsoft.CodeAnalysis.IncrementalGeneratorInitializationContext" => tag == "G:"
   | "Microsoft.CodeAnalysis.SourceProductionContext" => tag == "g:"
-  | "Microsoft.AspNetCore.Http.IQueryCollection" => tag == "q:"
   | "Quarry.Abstractions.IMaintenanceStore" => tag == "S:"
   | "System.Collections.Generic.IReadOnlyList<Quarry.SchemaGen.SqlColumn>" => tag == "L:"
   | "System.Collections.Generic.IReadOnlyList<Quarry.SchemaGen.SqlTable>" => tag == "T:"
-  | _ => false
+  | _ => ty == queryCollectionType && tag == "q:"
 
 private def exactCase (ctx : Ctx) (fn : Fn) (defs : List (String × FnDef)) (ctor captured : Bool)
     (startup : List (String × V)) (adapter : String) (toks : List String) : Except String String := do

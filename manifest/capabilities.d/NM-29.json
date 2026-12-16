@@ -1,0 +1,46 @@
+[
+ {
+  "capability": "Message bus binding (rules/csharp/bus-binding.dl, MassTransit 8): consumers of IConsumer<T> as keyed providers and entry points; publish, send and respond sites keyed by the type argument (followed through generic forwarders to a fixed point), the run-time type of an object argument, or a Type argument; delivery over repository base classes and interfaces; wire identities urn:message:<namespace>:<name> with [MessageUrn] overrides; consumer registrations by assembly scan with a predicate and by AddConsumer<T>; send endpoint addresses; lowered to provides P msg:<urn> and consumes C msg:<urn>; unconsumed messages and unpublished consumers as unknowns",
+  "status": "partial",
+  "modules": [],
+  "limitations": [
+   "Delivery is by identity only: the queue a send addresses and a consumer's endpoint name are not matched, and an address with a hole is keyed.address_unevaluated",
+   "A member's value is not joined to the setting it is assigned from, so the Depot's queue address stays queue:{}",
+   "Nested and generic message types are named by their display name, not MassTransit's form",
+   "Consumer definitions beyond AddConsumer<T, TDefinition>, request clients, sagas and routing slips are not bound",
+   "A type consuming two messages gives each Consume both identities; a Consume inherited from an abstract base is not found",
+   "Delivery does not require the consumer to be registered in the receiving process"
+  ]
+ },
+ {
+  "capability": "Shared keyed rules (rules/common/keyed.dl) extended for type-keyed spaces: member providers, value- and type-argument consumers, identity forms and attribute prefixes, delivery by supertypes, key-space lowering to provides/consumes (keyed_provides, keyed_consumes), entry roles for providers, endpoint addresses (keyed_address), unknowns per site over every name it is delivered as",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Supertypes are the repository's own base classes and interfaces; library ones are not names"
+  ]
+ },
+ {
+  "capability": "Mediator completion: exception handlers and actions keyed by exception type (on_error rows, pipeline.error_unthrown when no repository throw in the chain matches), stream requests (CreateStream, stream handlers, stream behaviors), AddBehavior(Type, Type), behaviours implemented but never registered (registry.never_registered), and every registry and pipeline hop lowered to calls (rules/common/role-calls.dl)",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Exception handlers are not ordered by the specificity of the thrown exception type; the hop to each stays, as the thrown type is decided at run time",
+   "Stream requests are bound but the corpus has none, so no fixture exercises them"
+  ]
+ },
+ {
+  "capability": "Run-time type arguments (rules/common/value-types.dl run_targ): a method type parameter at a call takes every type argument the method's callers pass, to a fixed point",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "A type argument constructed over a method type parameter (List<T>) is not substituted"
+  ]
+ },
+ {
+  "capability": "strip_suffix(S, Suffix, Rest) built-in of the Datalog evaluator (not a string constructor)",
+  "status": "implemented",
+  "modules": ["Noema.Query.Datalog.Eval"],
+  "limitations": []
+ }
+]

@@ -1,0 +1,567 @@
+{
+  "slug": "dotnet-depot-entry-reachability",
+  "title": "Entry points and what each reaches, across a bus hop",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/WorkOrdersController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/WorkOrderOpened.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/StockController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/HomeController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Dispatch/DepotDispatcher.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/PartsConsumers.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The effects of a request continue in another process: a route publishes a message that a worker consumer handles, which publishes another; reachability must follow DI, mediator and bus edges with a hop count to give each entry point its sink set.",
+  "expected": [
+    "Entry points: every route in dotnet-depot-web-routes and dotnet-depot-web-routes-legacy; the Web top-level program; Quarry.Depot.Worker.Program.Main (static Main, StartupObject); every bus consumer; CounterApplication.Application_Start.",
+    "POST work-orders: reads assets (FindAsync), writes work_orders (SaveChangesAsync), writes cached_quotes (QuoteCache.Put), publishes RepairRequested or RepairEscalated, logs at Debug, Information, Warning and Error.",
+    "Before the handler, POST work-orders runs the OpenWorkOrder pipeline (dotnet-depot-mediator-pipelines), including TransactionBehavior's transaction on the DepotContext.",
+    "Across one bus hop from POST work-orders: RepairRequestedConsumer (which sends ScheduleRepair through ConsumerTimingBehavior to ScheduleRepairHandler), RepairEscalatedConsumer and DepotEventAuditConsumer. Across two hops: PartsReorderedConsumer (via PartsReordered) and DepotEventAuditConsumer again (via RepairCompleted and PartsReordered).",
+    "GET admin/stock/sorted/{column}: dynamic SQL reading parts. POST admin/stock/reorder/{partNumber}: calls dbo.usp_reorder_parts. POST admin/stock/withdraw/{partNumber}: writes parts and parts_audit, reads work_orders.",
+    "GET Home/Shortages: reads parts (Dapper); continues into CsvReportFormatter.Render only through reflection.",
+    "Worker Main: publishes InventoryCounted and RepairCancelled, sends ReorderParts; one hop: ReorderPartsConsumer and DepotEventAuditConsumer; two hops: PartsReorderedConsumer.",
+    "Worker Main with --nightly runs NightlyJobs.RunAsync: through the job relay to TimingFilter, QuietHoursFilter and the runners (dotnet-depot-job-relay), and through the signal board to BinSignals.Recounted and BinSignals.Purged.",
+    "ToolRetiredConsumer is an entry point with no producer; no route or Main reaches it."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(K, N) :- entry(E, K, N, _), contains(E, \"Quarry.Depot.\"), K != \"route\".",
+      "rows": [
+        [
+          "consumer",
+          "urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "consumer",
+          "urn:message:Quarry.Depot.Contracts:IToolRetired"
+        ],
+        [
+          "consumer",
+          "urn:message:Quarry.Depot.Contracts:ReorderParts"
+        ],
+        [
+          "consumer",
+          "urn:message:Quarry.Depot.Contracts:RepairEscalated"
+        ],
+        [
+          "consumer",
+          "urn:message:Quarry.Depot.Contracts:RepairRequested"
+        ],
+        [
+          "consumer",
+          "urn:quarry-depot:parts-reordered"
+        ],
+        [
+          "main",
+          "csharp-roslyn:Quarry.Depot.Web:T:Program"
+        ],
+        [
+          "main",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Program"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(N) :- entry(E, \"route\", N, Site), node(Site, _, F, _, _), starts_with(F, \"dotnet-depot/\").",
+      "rows": [
+        [
+          "* /"
+        ],
+        [
+          "* /admin/staff"
+        ],
+        [
+          "* /admin/staff/index"
+        ],
+        [
+          "* /admin/staff/index/{}"
+        ],
+        [
+          "* /admin/technicians"
+        ],
+        [
+          "* /admin/technicians/index"
+        ],
+        [
+          "* /admin/technicians/index/{}"
+        ],
+        [
+          "* /bay/{}"
+        ],
+        [
+          "* /catalog"
+        ],
+        [
+          "* /catalog/bay"
+        ],
+        [
+          "* /catalog/bay/{}"
+        ],
+        [
+          "* /catalog/index"
+        ],
+        [
+          "* /catalog/index/{}"
+        ],
+        [
+          "* /home"
+        ],
+        [
+          "* /home/index"
+        ],
+        [
+          "* /home/index/{}"
+        ],
+        [
+          "* /home/shortages"
+        ],
+        [
+          "* /home/shortages/{}"
+        ],
+        [
+          "* /reports"
+        ],
+        [
+          "* /reports/summary"
+        ],
+        [
+          "* /reports/summary/index"
+        ],
+        [
+          "* /reports/summary/index/{}"
+        ],
+        [
+          "GET /admin/stock/sorted/{}"
+        ],
+        [
+          "GET /api/assets/{}"
+        ],
+        [
+          "GET /api/assets/{}/exists"
+        ],
+        [
+          "GET /api/counters"
+        ],
+        [
+          "GET /api/counters/{}"
+        ],
+        [
+          "GET /api/parts/shortages"
+        ],
+        [
+          "GET /api/parts/stock/{}"
+        ],
+        [
+          "GET /api/parts/{}"
+        ],
+        [
+          "GET /api/service-due"
+        ],
+        [
+          "GET /api/v1/loans"
+        ],
+        [
+          "GET /api/v1/loans/{}"
+        ],
+        [
+          "GET /health"
+        ],
+        [
+          "GET /queue.ashx"
+        ],
+        [
+          "GET /work-orders/overdue/{}"
+        ],
+        [
+          "GET /work-orders/{}"
+        ],
+        [
+          "HEAD /api/assets/{}/exists"
+        ],
+        [
+          "PATCH /api/counters"
+        ],
+        [
+          "POST /admin/staff/archiveorder"
+        ],
+        [
+          "POST /admin/staff/archiveorder/{}"
+        ],
+        [
+          "POST /admin/stock/reorder/{}"
+        ],
+        [
+          "POST /admin/stock/withdraw/{}"
+        ],
+        [
+          "POST /admin/technicians/archiveorder"
+        ],
+        [
+          "POST /admin/technicians/archiveorder/{}"
+        ],
+        [
+          "POST /api/assets/powered"
+        ],
+        [
+          "POST /api/parts"
+        ],
+        [
+          "POST /api/parts/shortages/check"
+        ],
+        [
+          "POST /api/v1/loans"
+        ],
+        [
+          "POST /api/v1/loans/{}/return"
+        ],
+        [
+          "POST /api/v1/maintenance/close-overdue/{}"
+        ],
+        [
+          "POST /catalog/restock"
+        ],
+        [
+          "POST /catalog/restock/{}"
+        ],
+        [
+          "POST /work-orders"
+        ],
+        [
+          "POST /work-orders/{}/assign"
+        ],
+        [
+          "POST /work-orders/{}/close"
+        ],
+        [
+          "PUT /api/assets/{}/inspect"
+        ],
+        [
+          "PUT /api/assets/{}/retire"
+        ],
+        [
+          "PUT /api/counters/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "gap": "NM-44",
+      "why": "CounterApplication.Application_Start (and Application_Error) is a host entry by naming convention; no binding names the HttpApplication convention"
+    },
+    {
+      "fact": 1,
+      "query": "o(K, T) :- entry(E, \"route\", \"POST /work-orders\", _), sink(E, K, T, _, _), K != \"effect\", K != \"consumes\", !starts_with(T, \"http:\").",
+      "rows": [
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:DepotMessage"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:RepairCompleted"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:RepairEscalated"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:RepairRequested"
+        ],
+        [
+          "provides",
+          "msg:urn:quarry-depot:parts-reordered"
+        ],
+        [
+          "writes",
+          "sql.table:cached_quotes"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T) :- entry(E, \"route\", \"POST /work-orders\", _), sink(E, \"effect\", T, F, _), !contains(F, \"Consumer\"), !contains(F, \"BayAssigned\"), !contains(F, \"Notifier\").",
+      "rows": [
+        [
+          "log:debug"
+        ],
+        [
+          "log:error"
+        ],
+        [
+          "log:information"
+        ],
+        [
+          "log:warning"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "gap": "NM-45",
+      "why": "POST work-orders' table sinks: FindAsync and AddAsync go through EfRepository<T> (orm.entity_open: the open set is not closed over the dispatched T), so assets and work_orders are not sinks of the route"
+    },
+    {
+      "fact": 2,
+      "query": "o(W, N) :- entry(E, \"route\", \"POST /work-orders\", _), reach_step(E, _, W, \"pipeline\", N, _), o_w(Pw), contains(W, Pw).\no_w(\"Behavior\").\no_w(\"PreProcessor\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.LoggingBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.OpenWorkOrderThrottleBehavior.Handle(Quarry.Depot.Web.Mediator.OpenWorkOrder,MediatR.RequestHandlerDelegate{System.Int32},System.Threading.CancellationToken)",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.TransactionBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)",
+          "4"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.ValidationBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)",
+          "2"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.ConsumerTimingBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)",
+          "4"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(F, T) :- entry(E, \"route\", \"POST /work-orders\", _), reach_step(E, F, T, \"keyed\", _, _).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.PublishRepairRequest.Handle(Quarry.Depot.Web.Mediator.WorkOrderOpened,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IDepotEvent})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.PublishRepairRequest.Handle(Quarry.Depot.Web.Mediator.WorkOrderOpened,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairEscalatedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairEscalated})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.PublishRepairRequest.Handle(Quarry.Depot.Web.Mediator.WorkOrderOpened,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.PartsReorderedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.PartsReordered})"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(F) :- entry(E, \"route\", \"POST /work-orders\", _), reaches(E, F, _, _, _), contains(F, \"ScheduleRepairHandler.Handle(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.ScheduleRepairHandler.Handle(Quarry.Depot.Worker.Scheduling.ScheduleRepair,System.Threading.CancellationToken)"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(N, K, T) :- entry(E, \"route\", N, _), contains(N, \"/admin/stock/\"), sink(E, K, T, _, _), starts_with(T, \"sql.\").",
+      "rows": [
+        [
+          "POST /admin/stock/reorder/{}",
+          "calls",
+          "sql.proc:dbo.usp_reorder_parts"
+        ],
+        [
+          "POST /admin/stock/withdraw/{}",
+          "reads",
+          "sql.table:parts"
+        ],
+        [
+          "POST /admin/stock/withdraw/{}",
+          "reads",
+          "sql.table:work_orders"
+        ],
+        [
+          "POST /admin/stock/withdraw/{}",
+          "writes",
+          "sql.table:parts"
+        ],
+        [
+          "POST /admin/stock/withdraw/{}",
+          "writes",
+          "sql.table:parts_audit"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(N, H) :- entry(E, \"route\", N, _), contains(N, \"/admin/stock/sorted\"), reaches(E, F, _, _, _), derived_unknown(_, F, H, \"sql.dynamic\", _, _).",
+      "rows": [
+        [
+          "GET /admin/stock/sorted/{}",
+          "read parts in: SELECT PartNumber FROM parts ORDER BY {}"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(N, K, T) :- entry(E, \"route\", N, _), N = \"* /home/shortages\", sink(E, K, T, _, _), starts_with(T, \"sql.\").",
+      "rows": [
+        [
+          "* /home/shortages",
+          "reads",
+          "sql.table:parts"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T) :- entry(E, \"route\", \"* /home/shortages\", _), reaches(E, F, _, _, _), derived_unknown(_, F, T, \"call.reflection\", _, _).",
+      "rows": [
+        [
+          "lib:System.Runtime:M:System.Activator.CreateInstance(System.Type)"
+        ],
+        [
+          "lib:System.Runtime:M:System.Reflection.MethodBase.Invoke(System.Object,System.Object[])"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F) :- entry(E, \"route\", \"* /home/shortages\", _), reaches(E, F, _, _, _), contains(F, \"CsvReportFormatter\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 6,
+      "query": "o(K, T) :- entry(E, \"main\", _, _), contains(E, \"Quarry.Depot.Worker.Program\"), sink(E, K, T, _, _), starts_with(T, \"msg:\").",
+      "rows": [
+        [
+          "consumes",
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "consumes",
+          "msg:urn:message:Quarry.Depot.Contracts:ReorderParts"
+        ],
+        [
+          "consumes",
+          "msg:urn:quarry-depot:parts-reordered"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:DepotMessage"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:InventoryCounted"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:ReorderParts"
+        ],
+        [
+          "provides",
+          "msg:urn:message:Quarry.Depot.Contracts:RepairCancelled"
+        ],
+        [
+          "provides",
+          "msg:urn:quarry-depot:parts-reordered"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(F, T) :- entry(E, \"main\", _, _), contains(E, \"Quarry.Depot.Worker.Program\"), reach_step(E, F, T, \"keyed\", _, _).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IDepotEvent})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.PartsReorderedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.PartsReordered})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.Forward``1(``0,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IDepotEvent})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.RunOnceAsync(System.Boolean,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.NightlyJobs.RunAsync(System.String[],System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.BinSignals.Purged"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.NightlyJobs.RunAsync(System.String[],System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.BinSignals.Recounted"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(F) :- entry(E, \"main\", _, _), contains(E, \"Quarry.Depot.Worker.Program.Main\"), reaches(E, F, _, _, _), o_f(Pf), contains(F, Pf).\no_f(\"Filter.RunAsync(\").\no_f(\"Runner.RunAsync(\").\no_f(\"Runner`1.RunAsync(\").\no_f(\".BinSignals.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.BinSignals.Purged"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.BinSignals.Recounted"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.IJobFilter.RunAsync(Quarry.Depot.Worker.Jobs.IJob,System.Func{System.Threading.Tasks.Task},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.PurgeOutboxRunner.RunAsync(Quarry.Depot.Worker.Jobs.PurgeOutbox,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.QuietHoursFilter.RunAsync(Quarry.Depot.Worker.Jobs.IJob,System.Func{System.Threading.Tasks.Task},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.RecountBinRunner.RunAsync(Quarry.Depot.Worker.Jobs.RecountBin,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.StockAuditRunner`1.RunAsync(`0,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.TimingFilter.RunAsync(Quarry.Depot.Worker.Jobs.IJob,System.Func{System.Threading.Tasks.Task},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:P:Quarry.Depot.Worker.Jobs.BinSignals.Recounts"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(K, N) :- entry(E, K, N, _), contains(E, \"ToolRetiredConsumer\").",
+      "rows": [
+        [
+          "consumer",
+          "urn:message:Quarry.Depot.Contracts:IToolRetired"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(E2) :- entry(E2, _, _, _), reaches(E2, F, _, _, _), contains(F, \"ToolRetiredConsumer.Consume(\"), !contains(E2, \"ToolRetiredConsumer\").",
+      "absent": true,
+      "rows": []
+    }
+  ]
+}

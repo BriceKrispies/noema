@@ -1,0 +1,39 @@
+[
+ {
+  "capability": "Resolver rows: `row` lines of fact files checked against the schema of Noema.Query.Relations (relation, arity, number columns, sites against layer 1, node columns mapped to layer-1 node ids with an unknown site.inexact for a range no node has), committed as one q.Rows object per relation and file and read by the Datalog as reserved base relations",
+  "status": "implemented",
+  "modules": ["Noema.Query.Relations", "Noema.Query.Facts", "Noema.Query.Datalog.Base", "NoemaShell.QuerySource", "NoemaShell.QueryMain"],
+  "limitations": [
+   "The type is q.Rows, not q.Row as the design wrote: q.Row is the stored report row",
+   "No exporter writes row lines yet (the C# exporter is NM-21); tested with hand-written rows on the Quarry layer-1 store"
+  ]
+ },
+ {
+  "capability": "Syntax relations of layer 1 for every language: node, child, text, literal (cooked per grammar from each syntax plugin's LiteralForm; C# from const_value), region, encloses, materialised on demand (only the relations a program names, only the node kinds it names, only the grammars of the rule files' languages), indexed on the bound positions when first asked for",
+  "status": "implemented",
+  "modules": ["Noema.Query.SynRel", "Noema.Layer1.Plugin", "Noema.Query.Datalog.Base", "SyntaxLang"],
+  "limitations": [
+   "Region trees have node ids <host node id>/<j> with offsets in the decoded text",
+   "manifest has no reader yet: configuration readers (NM-26) write it as row lines",
+   "Measured on the Quarry layer-1 store: 4.0 M rows and 413 MB of text for all six relations, built in 3.4 s, peak 1.8 GB"
+  ]
+ },
+ {
+  "capability": "noema-query derive: every rule file under rules/ evaluated as one stratified program, exported heads committed as q.Derived rows with rule:<file>:<line>@<object id> provenance and the rule set's id, sorted and deduplicated, a run replacing the last one whole; the derivation record with input id and digest; fired counts and the zero-rows report as stored report rows and the fired base relation; .expected fixtures checked by derive --check and written by --write-expected; the prelude unions fact and derived",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive", "Noema.Query.Derived", "NoemaShell.QuerySource"],
+  "limitations": [
+   "Exported heads have two or three columns (Src, [Dst,] Site); wider heads are refused until their storage is decided",
+   "A helper relation defined in two rule files is refused; exported relations may be derived by several files"
+  ]
+ },
+ {
+  "capability": "Value built-ins inside, eval_string (depth 12), route_join, route_fill, display, lower (NM-39, idempotent, allowed in recursion); string-building built-ins refused in recursive components (datalog.constructs_in_recursion)",
+  "status": "partial",
+  "modules": ["Noema.Query.Datalog.Eval"],
+  "limitations": [
+   "sql_touch is a base relation committed by the SQL parse pass between two derives (plugins/sql/touch.sh, NM-30), not a built-in",
+   "eval_string does not fold string.Concat/Format of constants; template holes are {}"
+  ]
+ }
+]

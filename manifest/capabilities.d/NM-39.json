@@ -1,0 +1,37 @@
+[
+ {
+  "capability": "One reproducible C# fixture store: scripts/csharp-fixture-store.sh builds layer 1 of the corpus with the XML grammar, the sandboxed C# exports of Quarry and the Depot and the Depot's model oracle, commits constructs, facts, resolver and model rows once, and runs the two derives around the SQL parse (plugins/sql/touch.sh, which fails on a failed or drifting second derive); every rules/**/*.expected is derived on it and derive --check passes",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "The exports take about six minutes and need the offline package feed (NUPKG_DIR) and a staged .NET SDK; --exports DIR reuses an earlier run's exports",
+   "The store holds C# only: the query examples of plugins/query/expected mix in Rust, TypeScript and Python answers and are not derived on it"
+  ]
+ },
+ {
+  "capability": "Wrapper chains per dispatch site: hop_enter and hop_within (pipeline.dl, di.dl, liveness.dl, anon-fn.dl) carry the dispatch site or hosted handler a chain was entered from, and reach.dl continues a step inside a chain only in the context it was entered with, so an open-generic wrapper's next call reaches only the handler of the request dispatched at that site; plain hop rows stay for calls and liveness",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "A keyed site inside a generic forwarder is one site for every caller of the forwarder",
+   "Open-generic constructor parameters (IEnumerable<IValidator<TRequest>>) match no registration"
+  ]
+ },
+ {
+  "capability": "Addresses filled from settings and constants (keyed.dl): a one-hole address template takes the strings its hole may hold, through constants, configured setting values (setting.dl's setting_read_value), coalesce and conditional roles, locals, fields and properties, dropping a member initialiser every creation overrides",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "An address with two or more holes stays unevaluated (keyed.address_unevaluated)",
+   "The flow is insensitive to order: every value assigned to a member is a candidate"
+  ]
+ },
+ {
+  "capability": "Case-insensitive key spaces: key_case(Space, \"insensitive\") is declared by a binding (ASP.NET route families, .NET configuration keys); routes.dl, setting.dl and keyed.dl compare the lower-case form given by the lower built-in (Noema.Query.Datalog.Eval, idempotent, allowed in recursion)",
+  "status": "implemented",
+  "modules": ["Noema.Query.Datalog.Eval"],
+  "limitations": [
+   "Lowered http: and setting: edges do not link to a mixed-case consumer key of another language: the engine compares edge names as written"
+  ]
+ }
+]

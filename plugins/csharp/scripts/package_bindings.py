@@ -32,7 +32,7 @@ def edit_attribute(sources, data, prop, attribute, old, new):
     return lower(sources, dec(members[0][8]), attrs[0][4:], old, new)
 
 
-def verify_attribute_edit(before, after, prop, attribute, old, new):
+def verify_attribute_edit(before, after, prop, attribute, old, new, sources):
     """Require a single changed literal and file, refusing secondary compiler changes."""
     records = lambda data: [r.split("\t") for r in data.decode().splitlines()]
     original, actual = records(before), records(after)
@@ -40,7 +40,9 @@ def verify_attribute_edit(before, after, prop, attribute, old, new):
     member, = [r for r in original if r[0] == "member" and r[3] == "property" and dec(r[1]) == prop]
     site, = [r for r in original if r[0] == "attribute" and dec(r[1]) == prop and dec(r[2]) == attribute]
     require(dec(site[3]) == old and old != new and int(site[4]) > 0, "stale attribute")
-    token = runpy.run_path(str(HERE / "checked_project.py"))["token"]
+    checked = runpy.run_path(str(HERE / "checked_project.py"))
+    token = checked["token"]
+    edit = checked["resolver_edit"](sources[dec(member[8])], site[4:], old, new)
     width = (len(token(new).encode("utf-16le")) - len(token(old).encode("utf-16le"))) // 2
     for row, got in zip(original, actual):
         expected = row.copy()
@@ -50,6 +52,8 @@ def verify_attribute_edit(before, after, prop, attribute, old, new):
         if row[0] == "file" and row[1] == member[8]:
             # Both manifests must separately match the full reconstructed source inventories.
             expected[2:4] = got[2:4]
+        if row[0] == "row" and row[2] == member[8]:
+            expected = checked["shifted_row"](row, edit, old, new, prop)
         if row == site:
             expected[3] = new.encode().hex()
             expected[7] = str(int(row[7]) + width)
@@ -126,6 +130,7 @@ def link(data, graph, build, tool_files, installed):
     require(len(files) == len(tool_files), "ambiguous runtime file")
     rows = [line.split("\t") for line in data.decode().splitlines()]
     ops, bindings, shape = metadata(rows)
+    keys = runpy.run_path(str(HERE / "checked_project.py"))["member_keys"](data)
     projects = {}
     for path, project in graph["projects"].items():
         for src in project["sources"]:
@@ -183,6 +188,8 @@ def link(data, graph, build, tool_files, installed):
             request["refusal"] = "ambiguous package sources"
         result = packages["resolve"](request, installed)
         sites.append(dict(result, owner=owner, ordinal=int(op[2]), **b))
+    for site in sites:
+        site["construct"] = "csharp-roslyn:" + keys[site["owner"]]
     return dict(sites=sites, calls={k: sorted(v) for k, v in calls.items()},
                 sourceGraph=graph["sha256"], export=build["export"], toolchain=build["toolchain"])
 
@@ -219,7 +226,7 @@ def commit_facts(out, index):
 
     for site in index["sites"]:
         row = ops[site["owner"], site["ordinal"]]
-        owner = "csharp-roslyn:" + site["owner"]
+        owner = site["construct"]
         path = "dotnet/" + dec(row[7])
         span = f"{row[8]}:{row[9]}-{row[10]}:{row[11]}"
 

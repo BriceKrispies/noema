@@ -1,0 +1,4 @@
+derived	config_file	dotnet-depot/Quarry.Depot.Kiosk/Web.config	xml	rule:csharp/config-dotnet.dl:26	dotnet-depot/Quarry.Depot.Kiosk/Web.config:2
+derived	config_file	dotnet-depot/Quarry.Depot.Legacy/Web.config	xml	rule:csharp/config-dotnet.dl:26	dotnet-depot/Quarry.Depot.Legacy/Web.config:2
+derived	config_file	dotnet-depot/Quarry.Depot.Web/appsettings.json	tree	rule:csharp/config-dotnet.dl:25	dotnet-depot/Quarry.Depot.Web/appsettings.json:1
+derived	config_file	dotnet-depot/Quarry.Depot.Worker/App.config	xml	rule:csharp/config-dotnet.dl:26	dotnet-depot/Quarry.Depot.Worker/App.config:2

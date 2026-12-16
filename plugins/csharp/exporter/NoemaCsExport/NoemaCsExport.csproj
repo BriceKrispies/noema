@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The semantic exporter of the C# layer-2 dialect (WG-6542). It is built together with the Quarry solution, whose
-    projects it references, so that one run builds the solution (the SDK's own outputs: the built assemblies, the
-    global usings and the other files the SDK generates) and exports the bound model of every project.
-    Pinned: Microsoft.CodeAnalysis.CSharp 4.11.0 (corpus/CONTRACT.md).
+    The semantic exporter of the C# layer-2 dialect (WG-6542). It loads any solution or project through the SDK's
+    MSBuild, hosted in its own process (NM-20), so it references no project of what it exports.
+    The compiler is the one the selected SDK ships (NM-36), so the SDK's own source generators load.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -18,26 +17,67 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- the SDK's own compiler assemblies (Roslyn/bincore), copied beside the exporter: a generator built for the SDK's
+       compiler is never newer than the exporter's -->
+  <PropertyGroup>
+    <NoemaRoslynDir>$([MSBuild]::NormalizeDirectory($(MSBuildToolsPath), 'Roslyn', 'bincore'))</NoemaRoslynDir>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(NoemaRoslynDir)Microsoft.CodeAnalysis.dll" Private="true" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(NoemaRoslynDir)Microsoft.CodeAnalysis.CSharp.dll" Private="true" />
+  </ItemGroup>
+  <Target Name="NoemaRoslynCheck" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(NoemaRoslynDir)Microsoft.CodeAnalysis.CSharp.dll')" Text="the SDK's compiler is not at $(NoemaRoslynDir)" />
+  </Target>
+
+  <ItemGroup>
+    <!-- MSBuild comes from the SDK at run time (Microsoft.Build.Locator); these are compile references only -->
+    <PackageReference Include="Microsoft.Build" Version="17.11.31" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.Framework" Version="17.11.31" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.Locator" Version="1.7.8" />
+    <!-- the agreement oracle's own dependencies (Generic.cs): the SQLite engine and the ASP.NET Core query types -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.6" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <!--
-    Publish step for the sandbox (WG-6542). The build (msbuild -t:Build) copies the files the export needs
-    into the paths named by NoemaPublishOut (semicolon-separated, in the order of NoemaPublish below). The export
-    is a second tool run that loads them: it is not started from this build.
+    The runtime model oracle (NM-32, the model option): a plugin project of its own, so that no ORM is named here. Its
+    .NET Framework host is built beside it and copied next to the exporter.
   -->
   <ItemGroup>
-    <NoemaPublish Include="Dapper.dll;Microsoft.CodeAnalysis.CSharp.dll;Microsoft.CodeAnalysis.dll;Microsoft.Data.Sqlite.dll;Newtonsoft.Json.dll;NoemaCsExport.dll;NoemaCsExport.runtimeconfig.json;Quarry.Abstractions.dll;Quarry.Rules.dll;Quarry.SchemaGen.dll;Quarry.Service.dll;Semantics.dll;SQLitePCLRaw.batteries_v2.dll;SQLitePCLRaw.core.dll;SQLitePCLRaw.provider.e_sqlite3.dll;runtimes/win-x64/native/e_sqlite3.dll;buildroot.txt" />
+    <ProjectReference Include="../../oracle/NoemaModelOracle/NoemaModelOracle.csproj" SetTargetFramework="TargetFramework=net10.0" />
+  </ItemGroup>
+  <Target Name="NoemaModelOracleFx" AfterTargets="Build" BeforeTargets="NoemaPublish">
+    <MSBuild Projects="../../oracle/NoemaModelOracle/NoemaModelOracle.csproj" Targets="Build" Properties="TargetFramework=net48;Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="NoemaFxHost" />
+    </MSBuild>
+    <Copy SourceFiles="@(NoemaFxHost);@(NoemaFxHost->'%(FullPath).config')" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="false" />
+  </Target>
+
+  <!--
+    The agreement oracle runs members of the projects named by NoemaOracleProjects (semicolon-separated project
+    files, given by the caller) by reflection, so those are built with the exporter and copied beside it.
+  -->
+  <ItemGroup Condition="'$(NoemaOracleProjects)' != ''">
+    <ProjectReference Include="$(NoemaOracleProjects)" />
   </ItemGroup>
 
   <!--
-    The build's source path, stated (WG-6542): the folder of the corpus projects as this build saw it. The compiler
+    Publish step for the sandbox (WG-6542). The build (msbuild -t:Build) copies the files named by NoemaPublishFiles
+    (paths below the output folder) into the paths named by NoemaPublishOut, in the same order. The export is a
+    second tool run that loads them: it is not started from this build.
+  -->
+  <ItemGroup Condition="'$(NoemaPublishOut)' != ''">
+    <NoemaPublish Include="$(NoemaPublishFiles)" />
+  </ItemGroup>
+
+  <!--
+    The build's source path, stated (WG-6542): the folder named by NoemaBuildRoot, as this build saw it. The compiler
     writes a source file's absolute path into the program where a parameter is [CallerFilePath]; the export records
-    this folder, and the translation takes the value from it. The corpus is built as it is, with no path map.
+    this folder, and the translation takes the value from it. NoemaBuildRoot is relative to the repository root.
   -->
-  <Target Name="NoemaBuildRoot" BeforeTargets="NoemaPublish" Condition="'$(NoemaPublishOut)' != ''">
-    <WriteLinesToFile File="$(TargetDir)buildroot.txt" Lines="$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  <Target Name="NoemaBuildRoot" BeforeTargets="NoemaPublish" Condition="'$(NoemaPublishOut)' != '' and '$(NoemaBuildRoot)' != ''">
+    <WriteLinesToFile File="$(TargetDir)buildroot.txt" Lines="$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', $(NoemaBuildRoot)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
   <Target Name="NoemaPublish" AfterTargets="Build" Condition="'$(NoemaPublishOut)' != ''">
@@ -46,36 +86,6 @@
       <NoemaPublishDst Include="$(NoemaPublishOut)" />
     </ItemGroup>
     <Copy SourceFiles="@(NoemaPublishSrc)" DestinationFiles="@(NoemaPublishDst)" SkipUnchangedFiles="false" />
-  </Target>
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Abstractions\Quarry.Abstractions.csproj" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Rules\Quarry.Rules.csproj" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" />
-    <ProjectReference Include="..\..\fixture\Semantics\Semantics.csproj" />
-    <ProjectReference Update="@(ProjectReference)">
-      <AdditionalProperties>EmitCompilerGeneratedFiles=true;CompilerGeneratedFilesOutputPath=$(MSBuildProjectDirectory)\obj\sdk\%(Filename);CustomAfterMicrosoftCommonTargets=$(MSBuildProjectDirectory)\NoemaCapture.targets</AdditionalProperties>
-    </ProjectReference>
-  </ItemGroup>
-
-  <!-- Use the implementation produced by the actual SDK compiler. Its analyzers
-       can require a newer Roslyn ABI than the pinned semantic exporter. -->
-  <Target Name="NoemaGeneratedSources" AfterTargets="ResolveProjectReferences" BeforeTargets="PrepareResourceNames">
-    <ItemGroup>
-      <CapturedDefines Include="obj\defines\*.txt" />
-      <EmbeddedResource Include="@(CapturedDefines)">
-        <LogicalName>noema-defines/%(CapturedDefines.Filename)</LogicalName>
-        <WithCulture>false</WithCulture>
-        <Type>Non-Resx</Type>
-      </EmbeddedResource>
-      <SdkGenerated Include="obj\sdk\**\*.cs" />
-      <EmbeddedResource Include="@(SdkGenerated)">
-        <LogicalName>noema-sdk/%(SdkGenerated.RecursiveDir)%(SdkGenerated.Filename)%(SdkGenerated.Extension)</LogicalName>
-        <WithCulture>false</WithCulture>
-        <Type>Non-Resx</Type>
-      </EmbeddedResource>
-    </ItemGroup>
   </Target>
 
 </Project>

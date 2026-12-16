@@ -86,7 +86,8 @@
       "repository": "https://github.com/tree-sitter-grammars/tree-sitter-xml",
       "license": "MIT",
       "verified": "2026-12-16",
-      "defender": "4.18.26110.10-0"
+      "defender": "4.18.26110.10-0",
+      "note": "LANGUAGE_XML (the crate also ships LANGUAGE_DTD, unused). Verified 2026-12-15 (NM-26) with Defender MpCmdRun 4.18.26110.10, scan type 3, no threats in the .crate file or the extracted sources; tree-sitter ^0.24 is a dev-dependency only"
     },
     {
       "plugin": "powershell",
