@@ -18,6 +18,10 @@ def kernel(batch, records, extraction=False):
 def Probe.polynomial (x : Nat) := x * x + 1
 def Probe.restricted (x : Int) := x.toNat * x.toNat + 1
 def Probe.bump (x : Nat) := x + 2
+structure Probe.Frame where
+  offset : Nat
+  tag : UInt8
+  size : Nat
 def Probe.nested (x : Nat) := let y := Probe.bump x; Probe.bump y + x
 def Probe.total : List Nat -> Nat
   | [] => 0
@@ -30,6 +34,44 @@ open Noema Noema.Ingest""")
         raise ValueError((p.stdout + p.stderr).decode("utf8", "replace")[:1000])
     tr.audit(p.stdout.decode().splitlines(), names)
     return source
+
+
+class RecordExtraction(unittest.TestCase):
+    def setUp(self):
+        sha = "d" * 64
+        self.tid = "lean.eval." + sha + ".Probe.Frame"
+        domain = dict(record="Probe.Frame", fields=["Nat", "UInt8", "Nat"])
+        self.batch = dict(tasks=[])
+        self.ctor = dict(name="Probe.Frame.mk", fields=["int", "u8", "int"])
+        self.records = {self.tid: {"type": dict(arity=0, ctors=[self.ctor])}}
+        dom = {"adt": [self.tid, []]}
+        for i, (field, ty) in enumerate(zip(["offset", "tag", "size"], self.ctor["fields"])):
+            self.batch["tasks"].append(dict(id=field, module="Init", name="Probe.Frame." + field,
+                                            sha256=sha, domain=domain, result=domain["fields"][i]))
+            fn = dict(dom=dom, eff=[], cod=ty, body={"case": [{"var": 0}, [{"var": 2-i}]]})
+            self.records[self.tid + "." + field] = {
+                "defn": dict(params=0, ty={"arrow": [dom, [], ty]}, body={"fn": fn})}
+
+    def test_share_layout_and_compose(self):
+        proof = kernel(self.batch, self.records, True)
+        self.assertEqual(proof.count(b"theorem faithful"), 1)
+        self.assertEqual(proof.count(b"theorem nested"), 3)
+        self.assertEqual(proof.count(b"theorem linked"), 3)
+
+    def test_reject_wrong_position_and_stale_layout(self):
+        self.batch["tasks"] = self.batch["tasks"][:1]
+        bad = deepcopy(self.records)
+        bad[self.tid + ".offset"]["defn"]["body"]["fn"]["body"]["case"][1][0]["var"] = 0
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, bad, True)
+        for key, value in [("name", "Probe.Frame.other"), ("fields", ["int", "int", "u8"])]:
+            bad = deepcopy(self.records)
+            bad[self.tid]["type"]["ctors"][0][key] = value
+            with self.assertRaisesRegex(ValueError, "error:"):
+                kernel(self.batch, bad, True)
+        del self.records[self.tid]
+        with self.assertRaises(KeyError):
+            tr.generate(self.batch, self.records, True)
 
 
 class Extraction(unittest.TestCase):

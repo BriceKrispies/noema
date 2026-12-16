@@ -148,7 +148,7 @@ private def firstOrder (t : Ty) : Bool := Id.run do
     let x :: rest := work | return true
     match x with
     | .adt _ ts =>
-      if ts.length > 32 then return false
+      if ts.length > maxLayoutParams then return false
       work := ts ++ rest
     | .array a => work := a :: rest
     | .arrow .. => return false
@@ -279,7 +279,7 @@ private def reduce (prog : Program) : Nat → Option Scope → Nat → List ObjI
       let x ← reduce prog depth scope base path slots src []
       let .adt id ts := x.ty | failure
       let some td := prog.type? id | failure
-      guard (alts.length == td.ctors.length && !alts.isEmpty && alts.length ≤ 32)
+      guard (alts.length == td.ctors.length && !alts.isEmpty && alts.length ≤ maxCaseArms)
       if let .ctor _ _ k values := x then
         let some alt := alts[k]? | failure
         let some c := td.ctors[k]? | failure
@@ -290,7 +290,7 @@ private def reduce (prog : Program) : Nat → Option Scope → Nat → List ObjI
       for c in td.ctors, alt in alts, k in [:alts.length] do
         spend
         let fields := c.inst ts
-        guard (fields.length ≤ 64 && base + fields.length ≤ 128 && fields.all firstOrder)
+        guard (fields.length ≤ maxLayoutFields && base + fields.length ≤ 128 && fields.all firstOrder)
         let values := fields.zipIdx.map fun (t,i) =>
           if alts.length == 1 then Symbol.field x i t else Symbol.arg (base+i) t
         let locals := (values.reverse.map some) ++ slots
@@ -348,15 +348,22 @@ def certificate (name id : String) (objects : List (ObjId × SemObject)) (layout
     Option (DataVal × Result) := do
   let ids := objects.map Prod.fst
   guard (ids.length ≤ 64 && ids.eraseDups == ids && ids.contains id)
+  let mut used := 0
   for (_,obj) in objects do
     match obj with
     | .type t =>
-      guard (t.arity ≤ 32 && t.ctors.length ≤ 64 &&
-        t.ctors.all fun c => c.fields.length ≤ 64 && c.fields.all firstOrder)
+      used := used + t.arity
+      guard (t.arity ≤ maxLayoutParams && used ≤ maxLayoutWork)
+      let mut names : Std.HashSet String := {}
+      for c in t.ctors do
+        used ← chargeConstructor used c.fields.length
+        guard (!names.contains c.name && c.fields.all firstOrder)
+        names := names.insert c.name
     | .defn _ => pure ()
     | _ => failure
   let scope := Snapshot.ofList objects
   let .ok _ := Check.checkSnapshot scope | none
+  guard (Check.wfSnapshot scope).isEmpty
   let result ← symbolic scope.toProgram id layout
   let ds := objects.toArray.map fun (k,o) =>
     DataVal.con "Member" 0 [strD k,strD (Hash.contentIdOfBA o).hex]

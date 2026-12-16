@@ -1,0 +1,27 @@
+[
+  {
+    "capability": "Type and evaluate a record projection at any valid constructor position. Compose the resulting call with arbitrary argument expressions evaluated in the caller's environment.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.FieldSemantics", "Noema.Ingest.CallComposition"],
+    "limitations": [
+      "The call rule requires the matching monomorphic, single-constructor type and accessor lookups, field count and a proof relating the selected field to the source on every input. The value typing rule requires closed, fieldwise typed encodings."
+    ]
+  },
+  {
+    "capability": "Generate kernel-checked certificates for Lean record projections with scripts/prove-lean-translations.py --extraction. Share a constructor-ordered injective encoding across accessors and check both stored objects, exact frontend lowering, typing, nested calls, linked reference execution and accepted bounded results.",
+    "status": "partial",
+    "modules": ["LeanElab.ExtractField", "Noema.Ingest.FieldSemantics", "LeanElab.BoundedEval"],
+    "limitations": [
+      "Generation supports ordinary safe monomorphic structures with a default constructor and explicit Nat or UInt8 fields. The review protocol accepts up to 64 fields. An unsupported or unsuccessful derivation leaves the claim unverified.",
+      "The trusted checkout, Lean toolchain, metaprogram quotation of frontend output and RPC readback are outside the proof. A certificate applies to the specified source and matching stored objects. Bounded evaluation may refuse."
+    ]
+  },
+  {
+    "capability": "Check wide declaration layouts and instantiated carrier graphs using separate aggregate budgets for constructor, field and parameter work. Validate ordered constructors against the source and reject inconsistent stored layouts.",
+    "status": "partial",
+    "modules": ["LeanElab.StructuralLayout", "LeanElab.Structural", "LeanElab.StructuralWorker"],
+    "limitations": [
+      "Each layout budget is 4096 units. Independent bounds on symbolic splitting, expression size, members, parameters and fields remain. A structural agreement alone gives no source-to-machine theorem."
+    ]
+  }
+]

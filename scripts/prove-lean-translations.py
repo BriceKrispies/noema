@@ -4,7 +4,9 @@ Run from a clean, trusted checkout after building noemacli. Pass a check-blind-l
 batch, its SQLite store and a new output directory. The proof uses NO sampled inputs.
 Example: python scripts/prove-lean-translations.py batch.json --db project.db --out proofs --allow-build
 
-Add --extraction for a closed, acyclic graph of natural arithmetic functions.
+Add --extraction for a closed, acyclic graph of natural arithmetic functions
+or for projections from monomorphic records of Nat and UInt8. Projections
+share an injective, constructor-ordered encoding and a checked type object.
 The pinned frontend runs during elaboration. For each entry and its dependencies
 the kernel checks the actual source type and evaluates the resulting IR on
 symbolic inputs. The entire closure must lower to the exact retrieved objects.
@@ -89,20 +91,23 @@ def retrieve(batch, db):
                 key = "lean.eval." + task["sha256"] + "." + task["name"]
                 require(row["id"] == key and row["module"] == task["module"] and row["name"] == task["name"],
                         "wrong executable binding")
-                pending = [key]
+                pending = [(key, "defn")]
+                if type(task["domain"]) is dict:
+                    pending.append(("lean.eval." + task["sha256"] + "." + task["domain"]["record"], "type"))
                 while pending:
-                    oid = pending.pop()
+                    oid, kind = pending.pop()
                     if oid in records:
+                        require(set(records[oid]) == {kind}, "conflicting dependency kind")
                         continue
                     record = rpc("object.get", id=oid)
                     if revision is None:
                         revision = record["rev"]
-                    require(record["rev"] == revision and record["id"] == oid and record["kind"] == "defn",
+                    require(record["rev"] == revision and record["id"] == oid and record["kind"] == kind,
                             "mixed revisions or invalid reference")
                     obj = record["object"]
-                    require(set(obj) == {"defn"}, "unexpected stored object")
+                    require(set(obj) == {kind}, "unexpected stored object")
                     records[oid] = obj
-                    pending.extend(references(obj))
+                    pending.extend((ref, "defn") for ref in references(obj))
             return records, revision
         finally:
             proc.stdin.close()
@@ -363,9 +368,121 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
+def scalar(ty):
+    return {"Nat": (".int", "natValue"), "UInt8": (".u8", "(fun n : UInt8 => Value.lit (.u8 n))")}[ty]
+
+
+def record_layout(t, records, ns):
+    """Share a single checked layout and faithful source encoding between projections."""
+    domain = t["domain"]
+    record, fields = domain["record"], domain["fields"]
+    key = "lean.eval." + t["sha256"] + "." + record
+    obj = records[key]
+    types = ", ".join(scalar(f)[0] for f in fields)
+    enc = ", ".join(f"{scalar(f)[1]} x.{i+1}" for i, f in enumerate(fields))
+    args = " ".join(f"(a{i} : {f})" for i, f in enumerate(fields))
+    xs = " ".join(f"a{i}" for i in range(len(fields)))
+    values = ", ".join(f"{scalar(f)[1]} a{i}" for i, f in enumerate(fields))
+    typed = ".nil"
+    for _ in fields:
+        typed = f"(.cons .lit {typed})"
+    src = "_root_." + record
+    sig = " → ".join([*fields, src])
+    lines = [f"""namespace {ns}
+def tid : String := {string(key)}
+def ctor : String := {string(record + ".mk")}
+def types : List Ty := [{types}]
+def wire : Json.J := {quote(obj)}
+def layout : TypeDecl := ⟨0, [⟨ctor, types⟩]⟩
+theorem decoded : Api.decObject wire = .ok (.type layout) := rfl
+theorem encoded : Api.encObject (.type layout) = wire := rfl
+theorem signature : (fun {{α : Type}} (_ : α) => α) (@{src}.mk) = ({sig}) := rfl
+def fields (x : {src}) : List Value := [{enc}]
+def pack (x : {src}) : Value := .con tid 0 (fields x)
+theorem constructorOrder {args} :
+    pack (@{src}.mk {xs}) = .con tid 0 [{values}] := rfl
+theorem faithful : Function.Injective pack := by
+  intro x y
+  cases x
+  cases y
+  simp [pack, fields{", natValue, Int.ofNat_inj" if "Nat" in fields else ""}]
+theorem wellTyped (P : Program) (x : {src}) : Forall2 (ValTy P) (fields x) types :=
+  {typed}"""]
+    return finish(ns, lines, ["decoded", "encoded", "signature", "constructorOrder", "faithful", "wellTyped"])
+
+
+def finish(ns, lines, checks):
+    lines.extend("#print axioms " + name for name in checks)
+    lines.append("end " + ns)
+    return "\n".join(lines), [ns + "." + name for name in checks]
+
+
+def field_task(t, records, shared):
+    ns = "Certificate_" + t["id"]
+    prefix = "lean.eval." + t["sha256"] + "."
+    key = prefix + t["name"]
+    obj = records[key]
+    record, fields = t["domain"]["record"], t["domain"]["fields"]
+    fn = obj["defn"]["body"]["fn"]
+    scrutinee, (arm,) = fn["body"]["case"]
+    require(scrutinee == {"var": 0} and set(arm) == {"var"} and type(arm["var"]) is int and
+            0 <= arm["var"] < len(fields), "invalid record field binding")
+    i = len(fields) - 1 - arm["var"]
+    require(fields[i] == t["result"], "wrong field carrier")
+    result, out = scalar(t["result"])
+    src, typ = "_root_." + t["name"], "_root_." + record
+    cfg = "(callConfig key [pack x])"
+    lines = [f"""namespace {ns}
+open {shared}
+def key : String := {string(key)}
+def defWire : Json.J := {quote(obj)}
+def decl : DefDecl := match Api.decObject defWire with | .ok (.defn d) => d | _ => default
+theorem defDecoded : Api.decObject defWire = .ok (.defn decl) := rfl
+theorem defEncoded : Api.encObject (.defn decl) = defWire := rfl
+theorem sourceType : {base.source_signature(t)} := rfl
+theorem position : (record_fields% {typ}.mk)[{i}]? = some {string(t["name"])} := rfl
+def extracted : List IngestDecl := extract_field% {src}
+def objects : List (ObjId × SemObject) := [(tid, .type layout), (key, .defn decl)]
+theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := rfl
+theorem values (P : Program) (ht : P.type? tid = some layout) (x : {typ}) :
+    ValTy P (pack x) (.adt tid []) ∧ ValTy P ({out} ({src} x)) {result} :=
+  field_typed (i := {i}) (types := types) (ctor := ctor) ht rfl rfl (wellTyped P x) rfl
+theorem checked (P : Program) (ht : P.type? tid = some layout) (hd : P.def? key = some decl) :
+    HasType P [] [] decl.body decl.ty ∧ UnaryCall P key pack {out} {src} :=
+  field_checked (i := {i}) (types := types) (ctor := ctor) (result := {result})
+    fields {out} {src} ht hd rfl (fun _ => rfl) (fun _ => rfl)
+theorem nested (P : Program) (ht : P.type? tid = some layout) (hd : P.def? key = some decl)
+    (env : List Value) (arg : Expr) (x : {typ}) (h : Ev P env arg (pack x)) :
+    Ev P env (.app (.ref key []) arg) ({out} ({src} x)) :=
+  (checked P ht hd).2.app x h
+theorem stored (x : {typ}) :
+    ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel {cfg}).1 =
+      .value ({out} ({src} x)) :=
+  (checked (Snapshot.ofList objects).toProgram rfl rfl).2.run x
+theorem linked :
+    ∃ es, translate {string(prefix[:-1])} extracted = .ok es ∧
+      ∀ x : {typ}, ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel {cfg}).1 =
+        .value ({out} ({src} x)) :=
+  ⟨objects, lowered, stored⟩
+theorem bounded (P : Program) (ht : P.type? tid = some layout) (hd : P.def? key = some decl)
+    (x : {typ}) (v : Value) (accepted : LeanElab.BoundedEval.run P {cfg} = some v) :
+    v = {out} ({src} x) := by
+  obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
+  exact call_unique ((checked P ht hd).2.run x) hv"""]
+    return finish(ns, lines, ["defDecoded", "defEncoded", "sourceType", "position", "lowered",
+                              "values", "checked", "nested", "stored", "linked", "bounded"])
+
+
+def has_records(batch):
+    return any(type(t["domain"]) is dict for t in batch["tasks"])
+
+
 def generate(batch, records, extraction=False):
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
              "LeanElab.ExtractNat"} if extraction else set()
+    if has_records(batch):
+        require(extraction, "record projections require --extraction")
+        extra.update({"Noema.Ingest.FieldSemantics", "LeanElab.ExtractField"})
     modules = sorted({t["module"] for t in batch["tasks"]} | extra | {
         "Noema.Api.Codec", "Noema.Ingest.Translation", "Noema.Ingest.MapSemantics",
         "Noema.Ingest.PrimitiveSemantics", "LeanElab.BoundedEval"})
@@ -373,8 +490,21 @@ def generate(batch, records, extraction=False):
     lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
               "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000"]
     names = []
+    layouts = {}
     for t in batch["tasks"]:
-        source, expected = (extraction_task if extraction else proof_task)(t, records)
+        if type(t["domain"]) is dict:
+            key = (t["sha256"], t["domain"]["record"])
+            if key not in layouts:
+                ns = "Layout_" + t["id"]
+                source, expected = record_layout(t, records, ns)
+                layouts[key] = ns, t["domain"]
+                lines.append(source)
+                names.extend(expected)
+            ns, domain = layouts[key]
+            require(domain == t["domain"], "conflicting record layouts")
+            source, expected = field_task(t, records, ns)
+        else:
+            source, expected = (extraction_task if extraction else proof_task)(t, records)
         lines.append(source)
         names.extend(expected)
     return ("\n".join(lines) + "\n").encode(), names
@@ -424,6 +554,9 @@ def verify(batch, records, extraction=False):
         library.update({"NoemaShell.Ingest", "Noema.Core.Arr"})
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
+    if has_records(batch):
+        library.add("Noema.Core.Safety")
+        paths += ("Noema/Ingest/FieldSemantics.lean", "plugins/lean/LeanElab/ExtractField.lean")
     rules = {}
     with base.clean_build(batch, sorted(modules | library)) as (root, lean, env, version):
         for path in paths:
@@ -456,7 +589,7 @@ def main():
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--extraction", action="store_true",
-                        help="prove the pinned frontend's natural arithmetic IR and its linked call closure")
+                        help="prove the pinned frontend's arithmetic or record IR and linked execution")
     parser.add_argument("--allow-build", action="store_true", required=True,
                         help="authorize building the trusted pinned checkout and verification modules")
     args = parser.parse_args()

@@ -3678,9 +3678,37 @@
     "Proof search supports selected acyclic, monomorphic natural arithmetic bodies with unary and binary entries, calls to zero-, one- and two-argument helpers, and local let bindings. An unsupported shape, unsafe definition, ambiguous name, missing dependency or failed kernel check leaves the entry unverified.",
     "The IR interpreter bounds call depth by the size of the extracted closure. Reference evaluation proves existence of sufficient fuel on every input. Bounded runs can refuse. Later edits require fresh certification."],
    "capability":
-   "With --extraction, scripts/prove-lean-translations.py invokes the pinned Lean frontend during elaboration. For each selected natural arithmetic function and its helpers, Lean checks the source type and equality with evaluation of the quoted ingestion IR on arbitrary inputs. It checks that translation produces the exact decoded definitions read from one store revision, and proves source agreement for the linked snapshot and for every program with matching lookups."}],
+   "With --extraction, scripts/prove-lean-translations.py invokes the pinned Lean frontend during elaboration. For each selected natural arithmetic function and its helpers, Lean checks the source type and equality with evaluation of the quoted ingestion IR on arbitrary inputs. It checks that translation produces the exact decoded definitions read from one store revision, and proves source agreement for the linked snapshot and for every program with matching lookups."},
+  {"status": "implemented",
+   "source": "WG-7126.json",
+   "modules": ["Noema.Ingest.FieldSemantics", "Noema.Ingest.CallComposition"],
+   "limitations":
+   ["The call rule requires the matching monomorphic, single-constructor type and accessor lookups, field count and a proof relating the selected field to the source on every input. The value typing rule requires closed, fieldwise typed encodings."],
+   "capability":
+   "Type and evaluate a record projection at any valid constructor position. Compose the resulting call with arbitrary argument expressions evaluated in the caller's environment."},
+  {"status": "partial",
+   "source": "WG-7126.json",
+   "modules":
+   ["LeanElab.ExtractField",
+    "Noema.Ingest.FieldSemantics",
+    "LeanElab.BoundedEval"],
+   "limitations":
+   ["Generation supports ordinary safe monomorphic structures with a default constructor and explicit Nat or UInt8 fields. The review protocol accepts up to 64 fields. An unsupported or unsuccessful derivation leaves the claim unverified.",
+    "The trusted checkout, Lean toolchain, metaprogram quotation of frontend output and RPC readback are outside the proof. A certificate applies to the specified source and matching stored objects. Bounded evaluation may refuse."],
+   "capability":
+   "Generate kernel-checked certificates for Lean record projections with scripts/prove-lean-translations.py --extraction. Share a constructor-ordered injective encoding across accessors and check both stored objects, exact frontend lowering, typing, nested calls, linked reference execution and accepted bounded results."},
+  {"status": "partial",
+   "source": "WG-7126.json",
+   "modules":
+   ["LeanElab.StructuralLayout",
+    "LeanElab.Structural",
+    "LeanElab.StructuralWorker"],
+   "limitations":
+   ["Each layout budget is 4096 units. Independent bounds on symbolic splitting, expression size, members, parameters and fields remain. A structural agreement alone gives no source-to-machine theorem."],
+   "capability":
+   "Check wide declaration layouts and instantiated carrier graphs using separate aggregate budgets for constructor, field and parameter work. Validate ordered constructors against the source and reject inconsistent stored layouts."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 468,
-  "exported_theorems": 2281,
-  "constants_audited": 66271}}
+  "modules_audited": 469,
+  "exported_theorems": 2285,
+  "constants_audited": 66278}}

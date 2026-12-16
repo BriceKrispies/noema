@@ -1,4 +1,4 @@
-r"""Double-blind challenges for Lean functions on Nat, UInt8 and their lists.
+r"""Double-blind challenges for Lean functions on Nat, UInt8, lists and records.
 
 Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
 {"commit": ..., "root": ..., "tasks": [{"id": ..., "spec": ..., "inputs": [...],
@@ -6,6 +6,8 @@ Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
 A string domain takes one value per input, including a whole list for "List Nat".
 A nonempty array of domains takes one argument array per input, in curried order.
 For example, "domain": ["Nat", "UInt8"], "inputs": [[12, 255], [7, 0]].
+A single {"record":"M.R","fields":["Nat","UInt8"]} domain takes one array
+of constructor fields per input. The source constructor is M.R.mk.
 Keep the batch and both sealed files outside the project. Record its digest BEFORE
 running either role. Record both sealed digests externally BEFORE opening either.
 This tool checks commitments, not the identities or isolation of the participants.
@@ -82,6 +84,15 @@ def git(cwd, *args):
 
 
 def check_value(ty, v):
+    if type(ty) is dict:
+        require(set(ty) == {"record", "fields"} and type(ty["record"]) is str and
+                re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", ty["record"]) and
+                type(ty["fields"]) is list and 0 < len(ty["fields"]) <= 64 and
+                all(f in ("Nat", "UInt8") for f in ty["fields"]), "invalid record domain")
+        require(type(v) is list and len(v) == len(ty["fields"]), "wrong field count")
+        for field, item in zip(ty["fields"], v):
+            check_value(field, item)
+        return
     require(type(ty) is str and ty in TYPES, "unsupported type")
     if ty.startswith("List "):
         require(type(v) is list and len(v) <= 100, "invalid list")
@@ -94,7 +105,7 @@ def check_value(ty, v):
 
 def typed_arguments(domain, value):
     """Use the domain, never the shape of a value, to distinguish list inputs from argument rows."""
-    if type(domain) is str:
+    if type(domain) in (str, dict):
         domain, value = [domain], [value]
     require(type(domain) is list and domain, "expected a type or nonempty domain list")
     require(type(value) is list and len(value) == len(domain), "incorrect argument count")
@@ -161,6 +172,10 @@ def reveal(data, role, batch, batch_hash):
 
 
 def wire(ty, value, prefix):
+    if type(ty) is dict:
+        check_value(ty, value)
+        return {"con": {"type": prefix + ty["record"], "ctor": 0, "args": [
+            wire(field, item, prefix) for field, item in zip(ty["fields"], value)]}}
     if ty.startswith("List "):
         out = {"con": {"type": prefix + "List", "ctor": 0, "args": []}}
         for x in reversed(value):
@@ -225,9 +240,17 @@ def source_signature(task):
     # Infer the type from the unapplied constant before introducing any argument
     # or expected result. Otherwise Lean can silently insert a coercion.
     domain = task["domain"]
-    inputs = [domain] if type(domain) is str else domain
+    inputs = domain if type(domain) is list else [domain]
+    inputs = ["_root_." + d["record"] if type(d) is dict else d for d in inputs]
     sig = " → ".join([*inputs, task["result"]])
     return f"(fun {{α : Type}} (_ : α) => α) (@_root_.{task['name']}) = ({sig})"
+
+
+def source_arg(ty, arg):
+    if type(ty) is dict:
+        fields = " ".join(source_arg(f, v) for f, v in zip(ty["fields"], arg))
+        return f"(@_root_.{ty['record']}.mk {fields})"
+    return f"({arg} : {ty})"
 
 
 def obligations(batch, answers):
@@ -236,11 +259,18 @@ def obligations(batch, answers):
     names = []
     for t in batch["tasks"]:
         lines.append(f"example : {source_signature(t)} := rfl")
+        for ty, _ in typed_arguments(t["domain"], t["inputs"][0]):
+            if type(ty) is dict:
+                # Check the unapplied constructor too. Coercions could otherwise
+                # silently restrict the claimed input domain.
+                sig = " → ".join([*ty["fields"], "_root_." + ty["record"]])
+                lines.append(f"example : (fun {{α : Type}} (_ : α) => α) "
+                             f"(@_root_.{ty['record']}.mk) = ({sig}) := rfl")
         for i, v in enumerate(t["inputs"]):
             name = f"blindCheck_{t['id']}_{i}"
             names.append(name)
             out = answers[t["id"]][i]
-            args = " ".join(f"({arg} : {ty})" for ty, arg in typed_arguments(t["domain"], v))
+            args = " ".join(source_arg(ty, arg) for ty, arg in typed_arguments(t["domain"], v))
             lines.append(f"theorem {name} : _root_.{t['name']} {args} = "
                          f"({out} : {t['result']}) := rfl")
             lines.append(f"#print axioms {name}")
