@@ -7,6 +7,20 @@ shapes are the `schema` list in `Model.lean`.
 
 ## Census
 
+Two optional records carry information used by [semantic packages](../packages/README.md).
+Like `startup`, they do not add operations to the project census.
+
+* `binding` records the owner's documentation ID, operation ordinal, target ID,
+  assembly name, assembly identity, PE filename, SHA-256 of the exact Roslyn
+  reference bytes and the original declaration ID before generic substitution or
+  receiver reduction. The ordinal is decimal. Other fields are lowercase hex,
+  with UTF-8 for strings. Each binding must name exactly one invocation in its
+  own project and have the same target. A missing binding confers no library evidence.
+* `attribute` gives the property documentation ID, attribute class and first
+  positional string value in UTF-8 hex, followed by four decimal literal coordinates
+  in the property's file. Four zeroes mean there is no supported literal inverse.
+  The writer also checks the original bytes and the complete project source hashes.
+
 The exporter counts per project (keys `type.*`, `member.*`, `op.*`, `class.*`, `effect.*`, `refusal.*`) and writes the
 counts after the records of that project. `censusProblems` therefore recounts each project's own segment (a `project`
 record starts a segment) and compares it with that segment's census records.

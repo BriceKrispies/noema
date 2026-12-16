@@ -83,6 +83,7 @@ class Runner:
         config = json.loads((directory / "tools.jsonl").read_bytes())
         self.tools = dict(op["put"] for op in config["params"]["ops"])
         tree = json.loads((directory / "dotnet-tree.json").read_bytes())
+        self.tool_files = tree["files"]
         entries = {p: h for p, _, h in tree["files"]}
         require(tree["exe"] == "dotnet.exe" and tree["execWork"] and
                 "feed/microsoft.codeanalysis.csharp.4.11.0.nupkg" in entries, "expected staged Roslyn 4.11.0")
@@ -197,7 +198,7 @@ def case_ids(cases):
     return ids
 
 
-def run_project(sources: dict[str, bytes], cases: dict[str, bytes]) -> tuple[bytes, dict[str, bytes]]:
+def run_project(sources: dict[str, bytes], cases: dict[str, bytes], *, on_export=None) -> tuple[bytes, dict[str, bytes]]:
     """Build the complete corpus/dotnet source inventory and run the named TSV suites."""
     files = snapshot(sources)
     require({p.removeprefix("corpus/dotnet/"): b for p, b in files.items()
@@ -215,6 +216,8 @@ def run_project(sources: dict[str, bytes], cases: dict[str, bytes]) -> tuple[byt
         runner = Runner(work)
         runner.build(files)
         export = runner.export(files)
+        if on_export is not None:
+            on_export(files, export, runner)
         return export, {name: runner.agree(name, batch) for name, batch in cases.items()}
 
 

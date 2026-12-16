@@ -11,6 +11,10 @@ noemaaudit` builds and audits the core alone (`noema-core`, the shell with no pl
 
 ## What a plugin contributes
 
+An existing language plugin can accept library semantics as data. See
+[semantic packages](../plugins/packages/README.md) for the native model, compiler
+binding, query facts and independent observation protocol.
+
 1. **Lean modules.** A plugin adds a `lean_lib` whose `srcDir` is the plugin directory, for example
    `lean_lib NynPlugin where srcDir := "plugins/nyn"; globs := #[.submodules `NynPlugin]`. Its modules
    import the core's modules (and other libraries of the package) freely. Its names live under its own

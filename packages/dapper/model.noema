@@ -1,0 +1,112 @@
+module dapper.
+
+type $Cell :: Text(key: str, value: str) | Null(key: str) | Number(key: str, value: int).
+type $Slot :: Missing | Present(value: str).
+type $Row :: Row(toolId: adt($Slot, []), name: adt($Slot, []),
+                 reservations: adt($Slot, []), minutes: adt($Slot, [])).
+
+def $byte :: arrow(str, [], arrow(int, [], int)).
+$byte(S, I) := prim(iToInt(u8), [prim(strByteAt, [S, I])]).
+
+def $between :: arrow(int, [], arrow(int, [], arrow(int, [], bool))).
+$between(X, Lo, Hi) := prim(boolAnd, [prim(intLe, [Lo, X]), prim(intLe, [X, Hi])]).
+
+def $normalize :: arrow(str, [], str).
+$normalize(Key) :=
+    Limit is prim(strByteLen, [Key]),
+    Scan is fn(Next, I, int, [], arrow(str, [], str),
+        fn(_, Acc, str, [], str,
+            ( prim(intEq, [I, Limit]) -> Acc
+            ; B is app(ref($byte), Key, I),
+              Ch is ( prim(intEq, [B, lit(int(95))]) -> lit(str(""))
+                    ; app(ref($between), B, lit(int(65)), lit(int(90))) ->
+                        prim(strSlice, [lit(str("abcdefghijklmnopqrstuvwxyz")), prim(intSub, [B, lit(int(65))]), lit(int(1))])
+                    ; app(ref($between), B, lit(int(97)), lit(int(122))) -> prim(strSlice, [Key, I, lit(int(1))])
+                    ; fail(str, "unsupported column name") ),
+              app(Next, prim(intAdd, [I, lit(int(1))]), prim(strAppend, [Acc, Ch])) ))),
+    app(Scan, lit(int(0)), lit(str(""))).
+
+def $digit :: arrow(int, [], int).
+$digit(B) :=
+    ( app(ref($between), B, lit(int(48)), lit(int(57))) -> prim(intSub, [B, lit(int(48))])
+    ; app(ref($between), B, lit(int(97)), lit(int(102))) -> prim(intSub, [B, lit(int(87))])
+    ; fail(int, "expected lowercase hex in Name") ).
+
+def $nameHex :: arrow(str, [], str).
+$nameHex(S) :=
+    N is prim(strByteLen, [S]),
+    Size is prim(intDiv, [N, lit(int(2))]),
+    Decode is fn(Next, I, int, [], arrow(bytes, [], bytes),
+        fn(_, Buf, bytes, [], bytes,
+            ( prim(intEq, [I, Size]) -> Buf
+            ; J is prim(intMul, [I, lit(int(2))]),
+              Hi is app(ref($digit), app(ref($byte), S, J)),
+              Lo is app(ref($digit), app(ref($byte), S, prim(intAdd, [J, lit(int(1))]))),
+              B is prim(iOfInt(u8), [prim(intAdd, [prim(intMul, [Hi, lit(int(16))]), Lo])]),
+              app(Next, prim(intAdd, [I, lit(int(1))]), prim(bytesSet(int(u8)), [Buf, I, B])) ))),
+    ( prim(intEq, [prim(intMod, [N, lit(int(2))]), lit(int(1))]) -> fail(str, "odd hex length in Name")
+    ; Raw is app(Decode, lit(int(0)), prim(bytesMake, [Size, lit(u8(0))])),
+      Decoded is prim(strOfBytes, [Raw]),
+      ( prim(intEq, [prim(strByteLen, [Decoded]), Size]) -> S
+      ; fail(str, "invalid UTF-8 in Name") ) ).
+
+def $column :: arrow(adt($Cell, []), [], str).
+$column(Text(Key, _)) := app(ref($normalize), Key).
+$column(Null(Key)) := app(ref($normalize), Key).
+$column(Number(Key, _)) := app(ref($normalize), Key).
+
+def $readName :: arrow(adt($Cell, []), [], str).
+$readName(Text(_, Value)) := app(ref($nameHex), Value).
+$readName(Null(_)) := lit(str("")).
+$readName(Number(_, _)) := fail(str, "Name requires text or null").
+
+def $readInt64 :: arrow(adt($Cell, []), [], str).
+$readInt64(Text(_, _)) := fail(str, "expected an Int64 column").
+$readInt64(Null(_)) := fail(str, "expected a non-null Int64 column").
+$readInt64(Number(_, Value)) :=
+    ( app(ref($between), Value, lit(int(-9223372036854775808)), lit(int(9223372036854775807)))
+      -> prim(strOfInt, [Value])
+    ; fail(str, "column outside Int64 range") ).
+
+def $set :: arrow(adt($Slot, []), [], arrow(str, [], adt($Slot, []))).
+$set(Missing(), Value) := con($Slot, [], 'Present', [Value]).
+$set(Present(_), _) := fail(adt($Slot, []), "duplicate utilization column").
+
+def $bind :: arrow(adt($Row, []), [], arrow(adt($Cell, []), [], adt($Row, []))).
+$bind(Row(Id, Label, Count, Duration), Cell) :=
+    Key is app(ref($column), Cell),
+    ( prim(strEq, [Key, lit(str("toolid"))]) ->
+        con($Row, [], 'Row', [app(ref($set), Id, app(ref($readInt64), Cell)), Label, Count, Duration])
+    ; prim(strEq, [Key, lit(str("name"))]) ->
+        con($Row, [], 'Row', [Id, app(ref($set), Label, app(ref($readName), Cell)), Count, Duration])
+    ; prim(strEq, [Key, lit(str("reservations"))]) ->
+        con($Row, [], 'Row', [Id, Label, app(ref($set), Count, app(ref($readInt64), Cell)), Duration])
+    ; prim(strEq, [Key, lit(str("minutes"))]) ->
+        con($Row, [], 'Row', [Id, Label, Count, app(ref($set), Duration, app(ref($readInt64), Cell))])
+    ; fail(adt($Row, []), "unknown utilization column") ).
+
+def $get :: arrow(adt($Slot, []), [], str).
+$get(Missing()) := fail(str, "missing utilization column").
+$get(Present(Value)) := Value.
+
+def $render :: arrow(adt($Row, []), [], str).
+$render(Row(Id, Label, Count, Duration)) :=
+    Comma is lit(str(",")),
+    Tool is prim(strAppend, [app(ref($get), Id), prim(strAppend, [Comma, app(ref($get), Label)])]),
+    Totals is prim(strAppend, [app(ref($get), Count), prim(strAppend, [Comma, app(ref($get), Duration)])]),
+    prim(strAppend, [Tool, prim(strAppend, [Comma, Totals])]).
+
+def $appendRow :: arrow(str, [], arrow(array(adt($Cell, [])), [], str)).
+$appendRow(Acc, Cells) :=
+    Empty is con($Slot, [], 'Missing', []),
+    Initial is con($Row, [], 'Row', [Empty, Empty, Empty, Empty]),
+    Bound is prim(arrFold(adt($Cell, []), adt($Row, [])), [Cells, Initial, ref($bind)]),
+    Line is app(ref($render), Bound),
+    ( prim(strEq, [Acc, lit(str(""))]) -> Line
+    ; prim(strAppend, [prim(strAppend, [Acc, lit(str(";"))]), Line]) ).
+
+def $materialize :: arrow(array(array(adt($Cell, []))), [], str).
+$materialize(Rows) :=
+    prim(arrFold(array(adt($Cell, [])), str), [Rows, lit(str("")), ref($appendRow)]).
+
+note $materialize :: doc("Quarry UtilizationRow mapping with MatchNamesWithUnderscores enabled. Each row supplies exactly one ToolId, Name, Reservations and Minutes in any order. Keys ignore ASCII case and underscores. Numeric cells are signed Int64. Name carries lowercase UTF-8 hex or null, which leaves its empty initializer. Rows retain input order. This model begins after SQL execution and excludes other conversions, member types and mapping settings.").

@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "language": "csharp",
+  "namespace": "aspnet",
+  "entry": "aspnet.status",
+  "dependency": {
+    "kind": "framework",
+    "id": "Microsoft.AspNetCore.App",
+    "version": "10.0.8"
+  },
+  "binding": {
+    "assembly": "Microsoft.AspNetCore.Http.Results",
+    "identity": "Microsoft.AspNetCore.Http.Results, Version=10.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60",
+    "file": "Microsoft.AspNetCore.Http.Results.dll",
+    "referenceSha256": "ffc496b228f2677d7ab7b8703157dcf911ad10dffac9c32c4e34729c30755d63",
+    "runtimeSha256": "6831084c209b800cd457adf4f93f5db1faffdff5aa987f803cd6f1a2e8022478",
+    "symbol": "M:Microsoft.AspNetCore.Http.Results.StatusCode(System.Int32)",
+    "declaration": "M:Microsoft.AspNetCore.Http.Results.StatusCode(System.Int32)"
+  },
+  "guard": {
+    "result": "Microsoft.AspNetCore.Http.IResult"
+  },
+  "domain": "Status code observed on the result object for integers from 100 through 599.",
+  "effects": [
+    "http.response.deferred"
+  ],
+  "assumptions": [
+    "Only the status property is observed",
+    "Response execution and middleware remain external"
+  ]
+}

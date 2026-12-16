@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "language": "csharp",
+  "namespace": "dapper",
+  "entry": "dapper.materialize",
+  "dependency": {
+    "kind": "nuget",
+    "id": "Dapper",
+    "version": "2.1.66",
+    "archiveSha256": "7b99ffc2700518f0d27b7d28410d1f6a75ebbc565861afaa0834931ed7d098fc"
+  },
+  "binding": {
+    "assembly": "Dapper",
+    "identity": "Dapper, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null",
+    "file": "Dapper.dll",
+    "referenceSha256": "784d15ba9fc95cdf049c927416486b15eb4ffca707195ef1ab32413b7f22f97c",
+    "runtimeSha256": "784d15ba9fc95cdf049c927416486b15eb4ffca707195ef1ab32413b7f22f97c",
+    "symbol": "M:Dapper.SqlMapper.QueryAsync``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})",
+    "declaration": "M:Dapper.SqlMapper.QueryAsync``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+  },
+  "guard": {
+    "result": "System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Quarry.Service.Reports.UtilizationRow>>",
+    "record": "Quarry.Service.Reports.UtilizationRow",
+    "fields": [
+      [
+        "ToolId",
+        "long"
+      ],
+      [
+        "Name",
+        "string"
+      ],
+      [
+        "Reservations",
+        "long"
+      ],
+      [
+        "Minutes",
+        "long"
+      ]
+    ],
+    "startup": {
+      "P:Dapper.DefaultTypeMap.MatchNamesWithUnderscores": "True"
+    }
+  },
+  "domain": "Ordered UtilizationRow materialization from Int64 and nullable text cells with four distinct mapped columns.",
+  "effects": [
+    "database.read",
+    "async",
+    "mayThrow"
+  ],
+  "assumptions": [
+    "Rows are supplied after successful SQL execution",
+    "Default string initializer and underscore mapping are in effect"
+  ]
+}

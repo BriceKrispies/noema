@@ -719,6 +719,16 @@ lean_exe noemacsharp where
   root := `CsharpMain
   srcDir := "plugins/csharp"
 
+/-- Data-only invocation of native definitions installed by semantic packages (WG-7085). -/
+lean_lib SemanticPackage where
+  srcDir := "plugins/packages"
+  globs := #[.submodules `SemanticPackage]
+
+lean_exe noemapackages where
+  exeName := "noema-packages"
+  root := `PackageMain
+  srcDir := "plugins/packages"
+
 /-- Scoped threads of Rust programs (WG-6544): thread programs, the interleaving semantics with the schedule as an
 explicit input, the synchronisation primitives, and the schedule-independence of nyn's pool (`plugins/rust/threads`).
 Plugin material, never imported by `Noema`; depends on `Init` only.  Audited. -/

@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "language": "csharp",
+  "namespace": "newtonsoft",
+  "entry": "newtonsoft.serialize",
+  "dependency": {
+    "kind": "nuget",
+    "id": "Newtonsoft.Json",
+    "version": "13.0.3",
+    "archiveSha256": "872fc189e638ab1056555b03aaa38f68bcb54286e221aa646eb1129babf63c77"
+  },
+  "binding": {
+    "assembly": "Newtonsoft.Json",
+    "identity": "Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed",
+    "file": "Newtonsoft.Json.dll",
+    "referenceSha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07",
+    "runtimeSha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07",
+    "symbol": "M:Newtonsoft.Json.JsonConvert.SerializeObject(System.Object,Newtonsoft.Json.JsonSerializerSettings)",
+    "declaration": "M:Newtonsoft.Json.JsonConvert.SerializeObject(System.Object,Newtonsoft.Json.JsonSerializerSettings)"
+  },
+  "guard": {
+    "result": "string",
+    "record": "Quarry.Service.Reports.UtilizationRow",
+    "fields": [
+      [
+        "ToolId",
+        "long"
+      ],
+      [
+        "Name",
+        "string"
+      ],
+      [
+        "Reservations",
+        "long"
+      ],
+      [
+        "Minutes",
+        "long"
+      ]
+    ],
+    "arguments": [
+      "System.Collections.Generic.List<Quarry.Service.Reports.UtilizationRow>",
+      "Newtonsoft.Json.JsonSerializerSettings"
+    ],
+    "fieldsFrom": [
+      "Newtonsoft.Json.JsonPropertyAttribute"
+    ],
+    "fieldReferences": [
+      "F:Quarry.Service.Reports.UtilizationReport.Settings"
+    ]
+  },
+  "domain": "Ordered UtilizationRow list, signed Int64 fields and nullable Unicode names.",
+  "effects": [
+    "mayThrow"
+  ],
+  "assumptions": [
+    "Compact report settings with nulls included",
+    "No custom converter or reference cycles"
+  ]
+}

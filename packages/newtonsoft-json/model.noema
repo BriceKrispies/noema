@@ -1,0 +1,89 @@
+module newtonsoft.
+
+type $Field :: Text(key: str, value: str) | Null(key: str) | Number(key: str, value: int).
+
+def $hexDigit :: arrow(int, [], str).
+$hexDigit(N) := prim(strSlice, [lit(str("0123456789abcdef")), N, lit(int(1))]).
+
+def $control :: arrow(int, [], str).
+$control(B) :=
+    ( prim(intEq, [B, lit(int(8))]) -> lit(str("\\b"))
+    ; prim(intEq, [B, lit(int(9))]) -> lit(str("\\t"))
+    ; prim(intEq, [B, lit(int(10))]) -> lit(str("\\n"))
+    ; prim(intEq, [B, lit(int(12))]) -> lit(str("\\f"))
+    ; prim(intEq, [B, lit(int(13))]) -> lit(str("\\r"))
+    ; Hi is app(ref($hexDigit), prim(intDiv, [B, lit(int(16))])),
+      Lo is app(ref($hexDigit), prim(intMod, [B, lit(int(16))])),
+      prim(strAppend, [lit(str("\\u00")), prim(strAppend, [Hi, Lo])]) ).
+
+def $byte :: arrow(str, [], arrow(int, [], int)).
+$byte(S, I) := prim(iToInt(u8), [prim(strByteAt, [S, I])]).
+
+def $escape :: arrow(str, [], arrow(int, [], arrow(int, [], str))).
+$escape(S, I, B) :=
+    ( prim(intLt, [B, lit(int(32))]) -> app(ref($control), B)
+    ; prim(intEq, [B, lit(int(34))]) -> lit(str("\\\""))
+    ; prim(intEq, [B, lit(int(92))]) -> lit(str("\\\\"))
+    ; prim(intEq, [B, lit(int(194))]) ->
+        ( prim(intEq, [app(ref($byte), S, prim(intAdd, [I, lit(int(1))])), lit(int(133))])
+          -> lit(str("\\u0085"))
+        ; lit(str("")) )
+    ; prim(intEq, [B, lit(int(226))]) ->
+        Mid is app(ref($byte), S, prim(intAdd, [I, lit(int(1))])),
+        End is app(ref($byte), S, prim(intAdd, [I, lit(int(2))])),
+        ( prim(boolNot, [prim(intEq, [Mid, lit(int(128))])]) -> lit(str(""))
+        ; prim(intEq, [End, lit(int(168))]) -> lit(str("\\u2028"))
+        ; prim(intEq, [End, lit(int(169))]) -> lit(str("\\u2029"))
+        ; lit(str("")) )
+    ; lit(str("")) ).
+
+def $span :: arrow(str, [], arrow(int, [], arrow(int, [], str))).
+$span(S, Start, End) := prim(strSlice, [S, Start, prim(intSub, [End, Start])]).
+
+def $quote :: arrow(str, [], str).
+$quote(S) :=
+    Limit is prim(strByteLen, [S]),
+    Scan is fn(Next, I, int, [], arrow(int, [], arrow(str, [], str)),
+        fn(_, Start, int, [], arrow(str, [], str),
+        fn(_, Out, str, [], str,
+            ( prim(intEq, [I, Limit]) ->
+                prim(strAppend, [prim(strAppend, [Out, app(ref($span), S, Start, I)]), lit(str("\""))])
+            ; B is app(ref($byte), S, I),
+              Esc is app(ref($escape), S, I, B),
+              ( prim(strEq, [Esc, lit(str(""))]) ->
+                  app(Next, prim(intAdd, [I, lit(int(1))]), Start, Out)
+              ; Width is ( prim(intEq, [B, lit(int(194))]) -> lit(int(2))
+                         ; prim(intEq, [B, lit(int(226))]) -> lit(int(3))
+                         ; lit(int(1)) ),
+                J is prim(intAdd, [I, Width]),
+                Prefix is prim(strAppend, [Out, app(ref($span), S, Start, I)]),
+                app(Next, J, J, prim(strAppend, [Prefix, Esc])) ) )))),
+    app(Scan, lit(int(0)), lit(int(0)), lit(str("\""))).
+
+def $pair :: arrow(str, [], arrow(str, [], str)).
+$pair(Key, Value) :=
+    prim(strAppend, [app(ref($quote), Key), prim(strAppend, [lit(str(":")), Value])]).
+
+def $field :: arrow(adt($Field, []), [], str).
+$field(Text(Key, Value)) := app(ref($pair), Key, app(ref($quote), Value)).
+$field(Null(Key)) := app(ref($pair), Key, lit(str("null"))).
+$field(Number(Key, Value)) := app(ref($pair), Key, prim(strOfInt, [Value])).
+
+def $append :: arrow(str, [], arrow(str, [], str)).
+$append(Acc, Item) :=
+    ( prim(strEq, [Acc, lit(str(""))]) -> Item
+    ; prim(strAppend, [prim(strAppend, [Acc, lit(str(","))]), Item]) ).
+
+def $addField :: arrow(str, [], arrow(adt($Field, []), [], str)).
+$addField(Acc, Field) := app(ref($append), Acc, app(ref($field), Field)).
+
+def $addRow :: arrow(str, [], arrow(array(adt($Field, [])), [], str)).
+$addRow(Acc, Row) :=
+    Body is prim(arrFold(adt($Field, []), str), [Row, lit(str("")), ref($addField)]),
+    Object is prim(strAppend, [lit(str("{")), prim(strAppend, [Body, lit(str("}"))])]),
+    app(ref($append), Acc, Object).
+
+def $serialize :: arrow(array(array(adt($Field, []))), [], str).
+$serialize(Rows) :=
+    Body is prim(arrFold(array(adt($Field, [])), str), [Rows, lit(str("")), ref($addRow)]),
+    prim(strAppend, [lit(str("[")), prim(strAppend, [Body, lit(str("]"))])]).

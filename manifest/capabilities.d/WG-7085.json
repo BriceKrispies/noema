@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Install isolated native Noema definitions for compiler-bound library calls. Record their required assumptions and effects as query facts. Compare exact observations with the pinned library and check a reversible property-attribute edit across two compiled projects.",
+    "status": "partial",
+    "modules": ["SemanticPackage.Model", "CsharpExport.Model", "PackageMain"],
+    "limitations": [
+      "The C# adapter uses the Quarry build, literal project declarations, explicit source mappings and pinned Windows tool images. A source candidate is not a verified implementation.",
+      "The native input wire supports a single pure monomorphic function returning a string. The examples cover a report serializer, row materialization and status observation. The caller's other code and effects remain separate obligations.",
+      "Differential evidence is specific to the recorded inputs and outputs. Bounded evidence requires an exhaustive declared integer interval. Neither establishes a general proof."
+    ]
+  }
+]
