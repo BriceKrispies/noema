@@ -3,6 +3,7 @@
 Only the explicit fixture build compiles source. Repository ingestion consumes
 its installed catalog and must discard stale evidence in a populated store.
 """
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -76,6 +77,11 @@ def strict : Bool := Id.run do
 
 
 def check(tmp):
+    with ExitStack() as sessions:
+        check_fixture(tmp, sessions)
+
+
+def check_fixture(tmp, sessions):
     project = tmp / "example"
     package = project / "Fixture"
     package.mkdir(parents=True)
@@ -297,10 +303,28 @@ def check(tmp):
                  "Rejected", "Shapes", "Tables", "Combinators"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
 
+    # One RPC stream for the immutable initial snapshot. Reopen the store
+    # after every mutation so invalidation still exercises persisted evidence.
+    reader = sessions.enter_context(subprocess.Popen(
+        [*cli, "rpc"], cwd=project, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    serial = 0
+
+    def declarations(params):
+        nonlocal serial
+        if reader.stdin.closed:
+            return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))
+        serial += 1
+        request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
+        reader.stdin.write(json.dumps(request).encode() + b"\n")
+        reader.stdin.flush()
+        reply = json.loads(reader.stdout.readline())
+        assert reply["id"] == serial, reply
+        return reply
+
     def query(snapshot):
         params = dict(root=snapshot, path="Fixture/Evidence.lean", name="Fixture.equal",
                       module="Fixture.Evidence", termsFrom=0)
-        return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))
+        return declarations(params)
 
     proof, = query(initial)["result"]["proofs"]
     assert proof["checked"] == 1 and proof["matches"][0]["axioms"] == [], proof
@@ -309,7 +333,7 @@ def check(tmp):
     assert 0 < len(proof["terms"]) <= 64 and proof["termCount"] >= len(proof["terms"])
     assert any("thm" in row and "value" in row["thm"] for row in proof["terms"]), proof
     params = dict(root=initial, path="Fixture/Seed.lean")
-    checked = json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))["result"]
+    checked = declarations(params)["result"]
     tables = {row["name"]: row["calls"] for row in checked["checkedDefinitions"]}
     assert tables["Fixture.n"] == [{"args": [], "result": {"int": 3}}], tables
     assert tables["Fixture.flip"] == [
@@ -318,7 +342,7 @@ def check(tmp):
 
     def evidence(module):
         params = dict(root=initial, path=f"Fixture/{module}.lean", module=f"Fixture.{module}", termsFrom=0)
-        return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))["result"]
+        return declarations(params)["result"]
 
     complete = evidence("Checked")
     mixed, = complete["kernelBodies"]
@@ -386,7 +410,7 @@ def check(tmp):
 
     def invoke(module, name, args, snapshot=initial, fail=False):
         params = dict(root=snapshot, path=f"Fixture/{module}.lean", name=name, arguments=args)
-        reply = json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))
+        reply = declarations(params)
         if fail:
             assert "error" in reply, reply
             return
@@ -572,7 +596,7 @@ def check(tmp):
 
     def impact(symbol, **kwargs):
         params = dict(root=initial, impact=symbol, **kwargs)
-        return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))
+        return declarations(params)
 
     reached = impact("Fixture.n")["result"]["affectedProofs"]
     assert {"module": "Fixture.LeftUser", "name": "LeftLaw"} in reached, reached
@@ -583,6 +607,8 @@ def check(tmp):
     assert selected["affectedTheorems"] == ["RightLaw"]
     assert not selected["proofs"]
     assert all(row["module"] == "Fixture.Right" for row in selected["checkedDefinitions"])
+    sessions.close()
+    assert reader.returncode == 0, reader.returncode
     # The Lean sources are unchanged. A binary input must preserve even CRLF.
     (project / "message.txt").write_bytes(b"original\r\n")
     run(*git, "commit", "-qam", "Change embedded bytes")

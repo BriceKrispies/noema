@@ -40,7 +40,7 @@ class Challenges(unittest.TestCase):
         self.assertIn(b"(0 : Nat) (0 : UInt8) ([1, 2] : List Nat)", proof)
 
     def test_reject_invalid_domains_and_argument_rows(self):
-        for domain in [[], {}, None, "Int", ["Nat", "Int"], ["Nat", ["UInt8"]], ["Nat", True]]:
+        for domain in [[], {}, None, "Float", ["Nat", "Float"], ["Nat", ["UInt8"]], ["Nat", True]]:
             with self.subTest(domain=domain), self.assertRaises(ValueError):
                 self.validate_inputs(domain, [[]] if domain == [] else [[0, 1]])
         for row in [0, [], [0], [1, 2, 3], [True, 1], [1, False], [1, 256], [[1], 2], [1, [2]]]:
@@ -66,6 +66,52 @@ class Challenges(unittest.TestCase):
                 self.validate_inputs(domain, [row])
         with self.assertRaises(ValueError):
             self.validate_inputs(dict(domain, record="X)\n#eval 0"), [[1, 2]])
+
+    def test_nested_record_input_output_and_literal_safety(self):
+        inner = dict(record="Box", fields=["String", "Bool", "Int"])
+        outer = dict(record="Pair", fields=[inner, inner, "Nat"])
+        left = ['"\n#eval 1\n\x00λ😀', True, -42]
+        right = ["", False, 0]
+        row = [left, right, 1]
+        self.task.update(name="Pair.first", result=inner)
+        self.validate_inputs(outer, [row])
+        self.assertEqual(blind.record_types(outer), [inner, outer])
+        wire = blind.wire(outer, row, "q.")
+        self.assertEqual(blind.unpack(outer, wire, "q."), row)
+        wire["con"]["args"][1]["con"]["type"] = "q.Other"
+        with self.assertRaises(ValueError):
+            blind.unpack(outer, wire, "q.")
+        prelude = b"""structure Box where
+  text : String
+  flag : Bool
+  signed : Int
+structure Pair where
+  first : Box
+  second : Box
+  count : Nat
+"""
+        for value, valid in [(left, True), (right, False)]:
+            _, _, source = blind.obligations(self.batch, {"z": [value]})
+            self.assertNotIn(b"#eval", source)
+            p = subprocess.run(["lean", "-t0", "--stdin"], capture_output=True,
+                               input=source.replace(b"set_option", prelude + b"set_option", 1))
+            self.assertEqual(p.returncode == 0, valid, p.stdout + p.stderr)
+        for bad in [[["", True, -1], ["", 1, 0], 0], [left, right, -1], [left, right, False]]:
+            with self.assertRaises(ValueError):
+                self.validate_inputs(outer, [bad])
+        with self.assertRaises(ValueError):
+            blind.check_value("String", "\ud800")
+
+    def test_layout_conflicts_and_cycles(self):
+        a = dict(record="A", fields=["Int"])
+        b = dict(a, fields=["Nat"])
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            blind.record_types(dict(record="B", fields=[a, b]))
+        with self.assertRaisesRegex(ValueError, "cyclic"):
+            blind.record_types(dict(record="A", fields=[a]))
+        self.task.update(result=b)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            self.validate_inputs(a, [[3]])
 
     def test_curried_rpc_preserves_argument_order_and_list_boundaries(self):
         self.validate_inputs(["UInt8", "List Nat", "Nat"], [[255, [7], 300]])
