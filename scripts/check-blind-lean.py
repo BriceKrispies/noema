@@ -346,6 +346,16 @@ def check_owners(batch):
     return ("\n".join(lines) + "\n").encode()
 
 
+def check_origin(out, source):
+    """Lake can map a module name to a different directory in the same checkout."""
+    trace = out.with_suffix(".trace")
+    require(trace.is_file() and trace.resolve() == trace, "missing Lake input trace")
+    info = parse(trace.read_bytes())
+    inputs = [Path(k) for k, _ in info["inputs"] if k.endswith(".lean")]
+    require(info.get("synthetic") is False and inputs == [source] and source.resolve() == source,
+            "Lake source does not match pinned import")
+
+
 @contextmanager
 def clean_build(batch, modules):
     # Rebuild trusted sources without reusing the plugin's catalog, worker or object files.
@@ -375,11 +385,12 @@ def clean_build(batch, modules):
                     "build source mismatch")
             module = t["module"]
             require(checked.setdefault(module, path) == path, "ambiguous module source")
-        # Force each selected module to come from the reviewed blob, even if
-        # Lake maps the same module name to a different source directory.
+        # Recheck each selected module from its reviewed blob. Refuse an
+        # alternate mapping before it can change a transitive dependency.
         for module, path in checked.items():
             out = lib / (module.replace(".", "/") + ".olean")
             require(out.is_file() and out.resolve() == out, "missing rebuilt module")
+            check_origin(out, path)
             base = path.parents[module.count(".")]
             run(root, lean, "-t0", "-DwarningAsError=true", "-R", base, "-o", out, path, env=env)
         run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=check_owners(batch))
