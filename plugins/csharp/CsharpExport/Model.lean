@@ -2,7 +2,7 @@ import Noema.Query.Relations
 /-!
 # The C# semantic export, decoded (WG-6542)
 
-The exporter (`plugins/csharp/exporter`, built against the SDK's own Roslyn) writes one text file per run: `NSEM` version 3, one record per
+The exporter (`plugins/csharp/exporter`, built against the SDK's own Roslyn) writes one text file per run: `NSEM` version 4, one record per
 line, tab-separated fields.  This module decodes it into records, checks every field against the record's schema,
 and encodes the records back; a file is exact when encoding the decoded records gives its bytes.
 
@@ -21,7 +21,7 @@ Record shapes (the exporter writes them in this order; `schema` is the single li
 | tag | fields |
 |---|---|
 | `nsem` | version |
-| `project` | name (hex), number of files |
+| `project` | name (hex), number of files, assembly name (hex): the records up to the next `project` are that assembly's |
 | `file` | relative path (hex), bytes, SHA-256 (hex), kind (`src`, `sdk`, `gen`), generator (hex or `-`), generator input (hex or `-`) |
 | `type` | doc id (hex), TypeKind, display name (hex), base type (hex), file (hex), line, column, end line, end column, generated (0/1) |
 | `member` | doc id (hex), containing doc id (hex), kind (`method`, `ctor`, `property`), name (hex), return type (hex), extern (0/1), attributes (hex), file (hex), span, generated |
@@ -80,7 +80,7 @@ def clsOk : Cls → String → Bool
 /-- The field classes of each record tag, in order. -/
 def schema : String → Option (List Cls)
   | "nsem" => some [.nat]
-  | "project" => some [.hex, .nat]
+  | "project" => some [.hex, .nat, .hex]
   | "file" => some [.hex, .nat, .hex, .word, .hexOrDash, .hexOrDash]
   | "type" => some [.hex, .word, .hex, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
   | "member" => some [.hex, .hex, .word, .hex, .hex, .nat, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
@@ -145,8 +145,9 @@ def decodeLine : String → Except String Rec := decodeLineWith rowArity
 
 def encodeRec (r : Rec) : String := "\t".intercalate (r.tag :: r.toks)
 
-/-- Decodes a whole file.  The file is `NSEM 3` followed by records; every record is one line ending in a line feed,
-and the file must start with `nsem 3` (version 2 added the load records, NM-20; version 3 the `row` records, NM-21). -/
+/-- Decodes a whole file.  The file is `NSEM 4` followed by records; every record is one line ending in a line feed,
+and the file must start with `nsem 4` (version 2 added the load records, NM-20; version 3 the `row` records, NM-21;
+version 4 the assembly of each `project` and assembly-qualified repository ids, NM-38). -/
 def decodeFileWith (arity : String → Option Nat) (s : String) : Except String (List Rec) := do
   if s.any (fun c => c == '\r') then throw "carriage return in the export"
   if s.isEmpty || s.back != '\n' then throw "the export does not end with a line feed"
@@ -154,8 +155,8 @@ def decodeFileWith (arity : String → Option Nat) (s : String) : Except String 
   let recs ← lines.mapM (decodeLineWith arity)
   match recs with
   | r :: _ =>
-    if r.tag == "nsem" && r.toks == ["3"] then pure recs
-    else throw "the export does not start with nsem 3"
+    if r.tag == "nsem" && r.toks == ["4"] then pure recs
+    else throw "the export does not start with nsem 4"
   | [] => throw "the export has no records"
 
 def decodeFile : String → Except String (List Rec) := decodeFileWith rowArity

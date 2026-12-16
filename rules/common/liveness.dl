@@ -36,8 +36,13 @@ external(M) :- lv_impl_of(M, L), !decl(L, _, _, _, _).
 shadowed(T, M) :- lv_is_a(T, B), lv_member(B, M2), lv_impl_of(M2, M).
 callback(T, M, N) :- built(T, _), lv_is_a(T, B), lv_member(B, M), external(M), !shadowed(T, M), decl(M, _, _, _, N).
 
-% an external contract implemented by a concrete type nobody here builds: called by the library, if anything builds it
+% an external contract implemented by a concrete type nobody here builds: called by the library, if anything builds it.
+% A type whose member a registry, pipeline or keyed hop runs is built by that registry.
 live_type(T) :- built(C, _), lv_is_a(C, T).
+live_type(T) :- hop(_, M, K, _), lv_registry_hop(K), lv_member(C, M), lv_is_a(C, T).
+lv_registry_hop("registry").
+lv_registry_hop("pipeline").
+lv_registry_hop("keyed").
 unknown_dead_override(M, L, N) :- lv_member(T, M), lv_impl_of(M, L), !decl(L, _, _, _, _), !modifier(T, "abstract"),
   !live_type(T), decl(M, _, _, _, N).
 

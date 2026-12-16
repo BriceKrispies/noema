@@ -15,17 +15,14 @@
   "modules": ["Noema.Query.Derive"],
   "limitations": [
    "Implicit base-constructor chaining is not modelled",
-   "Types built by a container are dead_override near misses until DI rules (NM-28) derive built"
+   "A type a container registers but no registry, pipeline or keyed hop reaches (never dispatched, or a framework callback the bindings do not name) is still a dead_override near miss"
   ]
  },
  {
   "capability": "Guards, entries and bounded reachability (rules/common/guards.dl, entry.dl, reach.dl; rules/csharp/entry.dl): guarded(Fn, Alt, Cond, Polarity, Site); entry(Fn, Kind, Name, Site) from entry_role rows a binding file exports (C#: static Main and the top-level entry point); reaches(E, Fn, Depth, Bus, Site), reach_step and sink(E, Kind, Target, Fn, Site) over hop alone, depth bound 32 and keyed-hop bound 8 (reach.truncated); a sink is any reads, writes, consumes or provides edge a rule lowers in a reached function, or a call of a sql.proc",
   "status": "implemented",
   "modules": ["Noema.Query.Derive"],
-  "limitations": [
-   "Top-level entry points of two projects share one documentation id, so their walks merge",
-   "Rows use resolver ids (csharp.method:...), constructs use csharp-roslyn:..., so derived edges do not join the link steps' facts by name"
-  ]
+  "limitations": []
  },
  {
   "capability": "lowered(Rel, Src, Dst, Site) inside derive: the edges the run's own declared heads lower to, read by rules in a second pass over the first pass's relations; a lowered head that reads lowered is refused (derive.lowered_cycle), and defining lowered is refused as reserved",

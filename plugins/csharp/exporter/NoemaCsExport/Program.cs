@@ -145,7 +145,7 @@ namespace NoemaCsExport
                     ? cn : lp.Name);
 
             var sb = new StringBuilder();
-            sb.Append("nsem\t3\n");
+            sb.Append("nsem\t4\n");
             sb.Append("load\t").Append(load.EntryKind.Length == 0 ? "file" : load.EntryKind).Append('\t').Append(Hex(Anchors.Of(opts.Entry)))
               .Append('\t').Append(Hex(opts.Configuration)).Append('\n');
             // the build's source path, as the build of this program stated it (buildroot.txt beside it)
@@ -607,7 +607,8 @@ namespace NoemaCsExport
             foreach (var e in compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Take(20))
                 Console.Error.WriteLine(lp.Name + ": " + e);
 
-            sb.Append("project\t").Append(Hex(lp.Name)).Append('\t').Append(sources.Count + generatedFiles.Count).Append('\n');
+            sb.Append("project\t").Append(Hex(lp.Name)).Append('\t').Append(sources.Count + generatedFiles.Count).Append('\t')
+              .Append(Hex(compilation.AssemblyName ?? "")).Append('\n');
             Count("load.mode." + lp.Mode);
             sb.Append("loaded\t").Append(Hex(Anchors.Of(lp.File))).Append('\t').Append(Hex(lp.Tfm)).Append('\t').Append(lp.Mode)
               .Append('\t').Append(lp.Restore).Append('\t').Append(lp.Build).Append('\n');

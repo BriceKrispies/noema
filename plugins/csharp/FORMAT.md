@@ -1,9 +1,17 @@
 # NSEM: the C# semantic export (WG-6542)
 
-The exporter (`plugins/csharp/exporter/NoemaCsExport`, compiled against the selected SDK's own Roslyn) writes one text file per run: `nsem 3`, then one
+The exporter (`plugins/csharp/exporter/NoemaCsExport`, compiled against the selected SDK's own Roslyn) writes one text file per run: `nsem 4`, then one
 record per line, tab-separated fields. `plugins/csharp/CsharpExport/Model.lean` decodes it (every field checked against
 its class) and encodes it back; a file is exact when its records encode to its bytes (`noema-csharp check`). The record
 shapes are the `schema` list in `Model.lean`.
+
+## Projects and assemblies
+
+A `project` record (name, number of files, assembly name) starts the records of one compilation. Documentation ids
+are unique only within an assembly, so every repository id is qualified by the assembly of the segment that holds it
+(NM-38, "Ids" below): `noema-csharp l2` keys a construct `<assembly>:<doc id>`, and `facts` names it
+`csharp-roslyn:<assembly>:<doc id>`. The `type`, `member`, `body`, `const` and `text` records keep the bare
+documentation id, which the layer-3 translation and the agreement oracle look members up by.
 
 ## Census
 
@@ -195,7 +203,7 @@ The layer-3 kernel gained a heap: `ref n` values point at cells (a captured loca
   engine (`CsharpExport.Regex`) with them. A pattern the dialect refuses is reported `REFUSED id name`, never as
   agreeing; the mutant exchanges greedy and lazy quantifiers and must disagree.
 
-## Resolver rows (NM-21, NSEM 3)
+## Resolver rows (NM-21, NSEM 3; assembly-qualified ids NSEM 4)
 
 Version 3 adds the `row` record: the resolver relations of `docs/design/csharp-parity.md` ("The resolver relations"),
 with the names and columns of `Noema/Query/Relations.lean`. A record is `row`, the relation, the file (hex), the byte
@@ -214,12 +222,13 @@ writes them for the loaded project files and prefixes `File` like the row's path
 
 Ids:
 
-* a repository symbol is `csharp.<object>:<documentation id>`, where the object is `type`, `method` (methods,
-  operators, destructors and the synthesized entry point of top-level statements), `ctor`, `property` (indexers too),
-  `field`, `event` or `namespace`; the documentation id is the original definition's (a constructed member's
-  definition; an extension method's static form). A symbol is in the repository when its assembly is one the entry
-  loads; every other symbol is `lib:<assembly>:<documentation id>`;
-* a local function is `csharp.method:<documentation id of its member>#<name>@<byte offset of its name>`;
+* a repository symbol is `csharp-roslyn:<assembly>:<documentation id>`, the name of its layer-2 construct (the
+  dialect, then the construct key): `csharp-roslyn:Quarry.Service:M:Program.{Main}$(System.String[])`. The documentation
+  id is the original definition's (a constructed member's definition; an extension method's static form) and says
+  the kind (`T:`, `M:`, `P:`, `F:`, `E:`, `N:`). A symbol is in the repository when its assembly is one the entry
+  loads; every other symbol is `lib:<assembly>:<documentation id>`, the same shape. A namespace spans assemblies: it
+  is written as the compilation's own (`csharp-roslyn:<this assembly>:N:...`), since only declared namespaces have ids;
+* a local function is `<id of its member>#<name>@<byte offset of its name>`;
 * a local or parameter is `local:<owner id>#<name>@<byte offset of its name>` (`@-` when it has no place in the
   sources); the owner is the member whose body declares it (an anonymous function's enclosing member, an accessor's
   property or event, a local function itself);
