@@ -5,5 +5,9 @@
 % Entry points: where a run of the program starts. Binding files name them as roles (entry_role: a static main, a route
 % handler, a message consumer, with a kind and a name); an entry is a role on a function the resolver declares.
 entry(F, K, N, S) :- entry_role(F, K, N, S), decl(F, _, _, _, _).
+% an anonymous function a rule names (common/anon-fn.dl), such as a lambda endpoint handler
+entry(F, K, N, S) :- entry_role(F, K, N, S), anon_fn(F, _).
 % a role on something the resolver does not declare as a function of the repository
-unknown_entry_unresolved(F, K, S) :- entry_role(F, K, _, S), !decl(F, _, _, _, _).
+known_fn(F) :- decl(F, _, _, _, _).
+known_fn(F) :- anon_fn(F, _).
+unknown_entry_unresolved(F, K, S) :- entry_role(F, K, _, S), !known_fn(F).

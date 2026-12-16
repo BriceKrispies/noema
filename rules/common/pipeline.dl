@@ -1,7 +1,7 @@
 % exports: wraps, next_of, hop
 % schema: wraps(Wrapper: str, Key: str, Order: nat, Site: node)
 % schema: hop(From: str, To: str, Kind: str, Site: node)
-% roles: wrapper_role, next_role, inner_dispatch_role
+% roles: wrapper_role, next_role, inner_dispatch_role, wrapper_type_role, global_wrapper_role, group_wrapper_role, next_member_role
 % languages: csharp
 % task: NM-35
 % Chains of wrappers around a dispatch: send, then each applicable wrapper in order, each going on through its `next`,
@@ -43,3 +43,42 @@ next_call(H, NS) :- rw(_, _, _, _, H), wrapper_role(W, _, _), next_role(W, P), p
 next_of(H, H2, NS) :- rw(S, K, I, _, H), next_target(S, K, I, H2), next_call(H, NS).
 hop(H, H2, "pipeline", NS) :- next_of(H, H2, NS).
 hop(Caller, H, "pipeline", S) :- rw(S, K, I, _, H), !earlier(S, K, I), wrapper_role(W, _, _), dpoint(S, Caller, W, K, _, _).
+
+% ---- wrappers a host runs around the handlers it calls itself (NM-27) ----
+% A web host runs its handlers with no dispatch site in the repository (routes.dl hands them over: hosted_role,
+% hosted_group, hosted_builder), and runs wrappers around them that a binding file names by role:
+%   wrapper_type_role(Contract, HookPrefix): a type implementing or deriving from Contract is a wrapper; its members
+%     that implement or override a member whose id contains HookPrefix are its hooks.
+%   global_wrapper_role(Member, Spec, Family): a call of Member attaches the wrapper Spec gives ("targ:N", or "rtype:N"
+%     the run-time types of argument N) to every handler of Family in its build unit.
+%   group_wrapper_role(Member, BuilderArg, WrapperArg): a call of Member attaches its lambda argument (an anonymous
+%     function, anon-fn.dl) to every handler of the builder its BuilderArg is, nested builders included.
+%   next_member_role(Member): a call of Member inside a hook goes on to the handler.
+% A wrapper type used as an attribute of a handler or of its holder is attached to it. Order (wraps), outermost
+% first: global wrappers by registration, then the holder's attributes, the handler's attributes, the builders'
+% wrappers. hop "pipeline": the handler to each hook, and each hook's `next` back to the handler.
+pw_sub(T, C) :- implements(T, R), type_ref(R, C).
+pw_sub(T, C) :- inherits(T, R), type_ref(R, C).
+pw_sub(T, C) :- inherits(T, R), type_ref(R, B), pw_sub(B, C).
+pw_type(W) :- wrapper_type_role(C, _), pw_sub(W, C), decl(W, "type", _, _, _).
+pw_impl(H, B) :- implements_member(H, B).
+pw_impl(H, B) :- overrides(H, B).
+pw_hook(W, H) :- pw_type(W), decl(H, "method", _, W, _), pw_impl(H, B), wrapper_type_role(_, P), contains(B, P).
+
+asks_type(V) :- global_wrapper_role(Mb, Sp, _), spec(Sp, "rtype", N), call(S, _, Mb, _), arg(S, N, _, V).
+pw_global(S, W, F) :- global_wrapper_role(Mb, Sp, F), call(S, _, Mb, _), spec_type(S, Sp, T), type_ref(T, W), pw_type(W).
+% attachments: (Handler, Wrapper, Scope, Position, Site)
+pw_att(H, W, 0, E, S) :- pw_global(S, W, F), hosted_role(H, F, _, _), site_unit(S, U), sym_unit(H, U), node(S, _, _, _, E).
+pw_att(H, W, 1, I, D) :- hosted_role(H, _, T, _), attribute(T, W, I, _, _), pw_type(W), decl(T, _, _, _, D).
+pw_att(H, W, 2, I, D) :- hosted_role(H, _, _, _), attribute(H, W, I, _, _), pw_type(W), decl(H, _, _, _, D).
+pw_gwrap(S, L, G) :- group_wrapper_role(Mb, BA, WA), call(S, _, Mb, _), arg(S, BA, _, R), hosted_builder(R, G),
+  arg(S, WA, _, L), lambda(L, _, _).
+anon_fn_role(L) :- pw_gwrap(_, L, _).
+pw_att(H, F, 3, E, S) :- pw_gwrap(S, L, G), anon_fn(F, L), hosted_group(H, G), node(S, _, _, _, E).
+pw_before(H, W2, C2, P2, W, C, P) :- pw_att(H, W, C, P, _), pw_att(H, W2, C2, P2, _), C2 < C.
+pw_before(H, W2, C, P2, W, C, P) :- pw_att(H, W, C, P, _), pw_att(H, W2, C, P2, _), P2 < P.
+wraps(W, H, N, S) :- pw_att(H, W, C, P, S), N = count W2, C2, P2 : pw_before(H, W2, C2, P2, W, C, P).
+hop(H, K, "pipeline", S) :- pw_att(H, W, _, _, S), pw_hook(W, K).
+hop(H, F, "pipeline", S) :- pw_att(H, F, 3, _, S), anon_fn(F, _).
+hop(K, H, "pipeline", NS) :- pw_att(H, W, _, _, _), pw_hook(W, K), call(NS, K, Nm, _), next_member_role(Nm).
+hop(F, H, "pipeline", NS) :- pw_att(H, F, 3, _, _), anon_fn(F, L), call(NS, _, Nm, _), next_member_role(Nm), inside(NS, L).
