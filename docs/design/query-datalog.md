@@ -43,7 +43,8 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
     `route_join(A, B, R)` (`B` under the prefix `A`; `~/` drops the prefix), `route_fill(T, Name, Value, R)` (every
     `[Name]` and `{Name}` of `T` replaced, and every parameter `{Name:constraint}`, `{Name=default}`, `{Name?}`),
     `route_norm(T, P)` (the compared form of a route path: a leading `/`, no empty or `~` segment, each `{...}` as `{}`;
-    NM-27), `display(Ref, S)` (a `tref:` without the prefix and `global::`).
+    NM-27), `display(Ref, S)` (a `tref:` without the prefix and `global::`). `lower(S, L)` (`L` is `S` in lower case, the compared
+    form of a key a binding declares case-insensitive; NM-39) is idempotent, so it builds no new strings in recursion.
     `eval_string`, `route_join`, `route_fill`, `route_norm` and `display` build strings: a rule naming one may not be in a recursive
     component (`datalog.constructs_in_recursion`), so the strings a program can make stay finite
     (`Noema.Query.Datalog.evaluate_no_constructs_in_recursion`). `sql_touch(Text, Kind, Name)` is not a built-in:

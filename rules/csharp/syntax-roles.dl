@@ -1,5 +1,5 @@
 % languages: csharp
-% task: NM-35
+% task: NM-35, NM-39
 % The C# grammar's shapes the shared rules in rules/common read (node kinds and child positions of tree-sitter-c-sharp,
 % gaps not counted). Language knowledge only: no framework is named here.
 
@@ -12,6 +12,9 @@ value_passes_op("binary_expression", 1, "??", 0).
 value_passes_op("binary_expression", 1, "??", 2).
 value_returns("return_statement", 1).
 value_returns("arrow_expression_clause", 1).
+
+% keyed.dl: a hole of an interpolated string, `{expr}`, `{expr,align}`, `{expr:format}`
+value_hole("interpolation", 1).
 
 % registry.dl: a project file makes its folder one assembly
 unit_file(".csproj").

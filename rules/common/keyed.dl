@@ -10,13 +10,14 @@
 % lower: keyed_consumes(F, K, S) -> consumes F K
 % roles: key_space, key_attr_provider, key_type_provider, key_member_provider, key_consumer, key_type_consumer
 % roles: key_value_consumer, key_identity, key_identity_prefix, key_identity_form, key_supertypes, key_entry, key_lower
-% roles: key_address
+% roles: key_address, value_hole, key_case
 % languages: csharp
-% task: NM-35, NM-29
+% task: NM-35, NM-29, NM-39
 % String keys: a provider declares a key in a key space and a consumer names one (route templates, message identities,
 % setting keys, topics). Binding files fill the roles; the matching is here.
 %   key_space(Space, Match): "route" (templates `VERB /a/{x}` matched with route_match, a hole on either side matches
 %     one segment) or "exact" (equal strings; a consumer key with an unevaluated part is an unknown).
+%   key_case(Space, "insensitive"): keys of Space match whatever their case (compared in lower case).
 %   key_attr_provider(Space, AttrClass, ArgName): a symbol carrying the attribute provides the argument's value.
 %   key_type_provider(Space, Contract, KeyArg): a type implementing Contract<..> provides the identity of its KeyArg-th
 %     type argument.
@@ -93,8 +94,15 @@ consumes_key(Sp, Caller, K, S, Root) :- consumes_type(Sp, Caller, T, S), type_id
   type_identity(Sp, R, K).
 
 % ---- matching ----
-key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "exact"), provides_key(Sp, P, K), !contains(K, "{}").
-key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "route"), provides_key(Sp, P, PK), route_match(PK, K).
+key_nocase(Sp) :- key_case(Sp, "insensitive").
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "exact"), !key_nocase(Sp), provides_key(Sp, P, K),
+  !contains(K, "{}").
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "route"), !key_nocase(Sp), provides_key(Sp, P, PK),
+  route_match(PK, K).
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "exact"), key_nocase(Sp), !contains(K, "{}"),
+  lower(K, L), provides_key(Sp, P, PK), lower(PK, L).
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "route"), key_nocase(Sp), lower(K, L),
+  provides_key(Sp, P, PK), lower(PK, PL), route_match(PL, L).
 hop(C, P, "keyed", S) :- key_match(P, C, _, S), decl(P, "method", _, _, _).
 
 % ---- entries and edges ----
@@ -117,8 +125,44 @@ consumed(P) :- key_match(P, _, _, _).
 unknown_unconsumed(P, K, D) :- provides_key(Sp, P, K), consumes_key(Sp, _, _, _, _), !consumed(P), decl(P, _, _, _, D).
 
 % ---- addresses: a consumer call on an endpoint a call of an address member gave ----
-addressed(S, Sp, A) :- consumes_type(Sp, _, _, S), node(S, CK, _, _, _), receiver_of(CK, FI, AK, RI), child(S, FI, F),
+addr_arg(S, Sp, X) :- consumes_type(Sp, _, _, S), node(S, CK, _, _, _), receiver_of(CK, FI, AK, RI), child(S, FI, F),
   node(F, AK, _, _, _), child(F, RI, R), resolves(R, L), assign(_, L, V), key_address(Sp, M, I), call(E, _, M, _),
-  inside(E, V), arg(E, I, _, X), eval_string(X, A).
+  inside(E, V), arg(E, I, _, X).
+addr_text(X, T) :- addr_arg(_, _, X), eval_string(X, T).
+% an address with one hole whose expression reads a value (below): the text with the hole filled
+kv_hole(X, H, E) :- addr_arg(_, _, X), value_hole(K, I), node(H, K, _, _, _), inside(H, X), child(H, I, E).
+kv_holes(X, N) :- kv_hole(X, _, _), N = count H : kv_hole(X, H, _).
+addr_fill(X, A) :- addr_text(X, T), kv_holes(X, 1), kv_hole(X, _, E), split_at(T, "{}", P, Q), !contains(Q, "{}"), kv(E, V),
+  concat(P, V, P2), concat(P2, Q, A).
+has_fill(X) :- addr_fill(X, _).
+addr_value(X, A) :- addr_fill(X, A).
+addr_value(X, T) :- addr_text(X, T), !has_fill(X).
+addressed(S, Sp, A) :- addr_arg(S, Sp, X), addr_value(X, A).
 keyed_address(C, K, A, S) :- addressed(S, Sp, A), consumes_key(Sp, C, K, S, K).
 unknown_address_unevaluated(C, A, S) :- addressed(S, _, A), consumes_type(_, C, _, S), contains(A, "{}").
+
+% ---- the strings a hole may hold (NM-39) ----
+% value_hole(Kind, I): a node of Kind is a hole of a template text, its value the I-th child (the language's syntax).
+% kv(Node, Value), asked only for the holes above: a constant; the value of the setting a read names (setting.dl's
+% setting_read_value); through the syntax value-types.dl's roles name (`??`, conditional branches, parentheses);
+% through a local, field or property, every value assigned to it, except an initialiser that every creation of its
+% type overrides in its object initialiser (a type a container builds keeps it).
+kv_ask(E) :- kv_hole(_, _, E).
+kv_ask(C) :- kv_ask(N), node(N, K, _, _, _), value_passes(K, I), child(N, I, C).
+kv_ask(C) :- kv_ask(N), node(N, K, _, _, _), value_passes_op(K, J, Op, I), child(N, J, O), text(O, Op), child(N, I, C).
+kv_ask(X) :- kv_ask(N), resolves(N, L), assign(_, L, X).
+kv(N, V) :- kv_ask(N), literal(N, V).
+kv(N, V) :- kv_ask(N), const_value(N, V).
+kv(N, V) :- kv_ask(N), setting_read_value(N, V).
+kv(N, V) :- kv_ask(N), node(N, K, _, _, _), value_passes(K, I), child(N, I, C), kv(C, V).
+kv(N, V) :- kv_ask(N), node(N, K, _, _, _), value_passes_op(K, J, Op, I), child(N, J, O), text(O, Op), child(N, I, C),
+  kv(C, V).
+kv(N, V) :- kv_ask(N), resolves(N, L), assign(A, L, X), !kv_dead_init(L, A), kv(X, V).
+% an initialiser (the assignment at the member's declaration) that no creation of the type keeps
+kv_member(L, T, D) :- kv_ask(N), resolves(N, L), decl(L, _, _, T, D), assign(D, L, _).
+kv_new(T, C) :- kv_member(_, T, _), call(C, _, _, "create"), value_type(C, R), type_ref(R, T).
+kv_sets(C, L) :- kv_member(L, T, D), kv_new(T, C), assign(A, L, _), A != D, inside(A, C).
+kv_keeps(L) :- kv_member(L, T, _), kv_new(T, C), !kv_sets(C, L).
+kv_keeps(L) :- kv_member(L, T, _), built_by(_, T, _).
+kv_built(T) :- kv_new(T, _).
+kv_dead_init(L, D) :- kv_member(L, T, D), kv_built(T), !kv_keeps(L).

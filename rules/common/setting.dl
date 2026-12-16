@@ -2,7 +2,8 @@
 % schema: reads_setting(Fn: str, Key: str, Site: node)
 % lower: reads_setting(Fn, K, S) -> reads Fn setting:K
 % languages: json xml csharp
-% task: NM-26
+% task: NM-26, NM-39
+% roles: key_case
 % Configuration keys, defined by data files and read by code, joined by the key's text. The matching is here, the same
 % for every language and configuration library; a binding file (rules/csharp/config-dotnet.dl) only names the roles:
 %   config_tree(File, Sep)                      a data file whose every scalar is a setting, its key the data path
@@ -22,6 +23,8 @@
 %                                               the section is the receiver)
 %   receiver_expr(Site, Node)                   the receiver expression of a call site (the language's syntax)
 %   framework_reads(Prefix)                     keys under Prefix are read by the framework, not by project code
+%   key_case("setting", "insensitive")          keys compare whatever their case: the compared form, which reads
+%                                               and the lowered `setting:` edges carry, is in lower case
 % A member that passes one of its own parameters on as a key is a forwarder: calls of it read the key they pass.
 % A read lowers to the edge `reads Fn setting:<key>`, the settings plugin's, so `readers` and `users` answer from it.
 
@@ -35,7 +38,7 @@ setting(K, V, N) :- config_tree(F, Sep), concat(F, "#", Pre), text(N, V), starts
 setting(K, V, E) :- config_pair(F, Path, KA, VA, Pre), node(E, "element", F, _, _), data_key(E, "/", Path),
   xml_attr(E, KA, K0), xml_attr(E, VA, V), concat(Pre, K0, K).
 
-setting_defined(K) :- setting(K, _, _).
+setting_defined(F) :- setting(K, _, _), st_form(K, F).
 
 % --- reads
 
@@ -62,7 +65,7 @@ setting_read_key(S, Fn, K) :- setting_key_text(S, Fn, K), !in_config_section(S).
 setting_read_key(S, Fn, K) :- setting_key_text(S, Fn, K0), receiver_expr(S, R), config_section(R, N), section_sep(Sep), concat(N, Sep, A),
   concat(A, K0, K).
 
-reads_setting(Fn, K, S) :- setting_read_key(S, Fn, K).
+st_read(Fn, K, S) :- setting_read_key(S, Fn, K).
 
 % the properties of a type bound to a section are keys under it
 setting_bound_section(T, N) :- binds_type(Id, "type_arg", P), P != "", call(S, _, Tg, _), ends_with(Tg, Id),
@@ -71,16 +74,29 @@ setting_bound_section(T, N) :- binds_type(Id, "type_arg", ""), call(S, _, Tg, _)
   type_ref(Ref, T), receiver_expr(S, X), config_section(X, N).
 setting_bound_section(T, N) :- binds_type(Id, "value", P), call(S, _, Tg, _), ends_with(Tg, Id), arg(S, _, P, X),
   value_type(X, Ref), type_ref(Ref, T), receiver_expr(S, R), config_section(R, N).
-reads_setting(Fn, K, S) :- setting_bound_section(T, N), decl(Pr, "property", Name, T, _), call(S, Fn, Pr, "get"),
+st_read(Fn, K, S) :- setting_bound_section(T, N), decl(Pr, "property", Name, T, _), call(S, Fn, Pr, "get"),
   section_sep(Sep), concat(N, Sep, A), concat(A, Name, K).
 
-setting_read(K) :- reads_setting(_, K, _).
+% the compared form of a key
+st_key(K) :- st_read(_, K, _).
+st_key(K) :- setting(K, _, _).
+st_key(P) :- framework_reads(P).
+st_nocase(Sp) :- key_case(Sp, "insensitive").
+st_form(K, F) :- st_key(K), st_nocase("setting"), lower(K, F).
+st_form(K, K) :- st_key(K), !st_nocase("setting").
+
+reads_setting(Fn, F, S) :- st_read(Fn, K, S), st_form(K, F).
+
+setting_read(F) :- reads_setting(_, F, _).
+
+% the value a read yields where the configuration defines its key (keyed.dl reads it to fill an address)
+setting_read_value(S, V) :- reads_setting(_, F, S), setting(K, V, _), st_form(K, F).
 
 % --- findings and near misses
 
 % defined, never read by the code of the repository
-unread_setting(K, V, N) :- setting(K, V, N), !setting_read(K), !setting_framework_read(K).
-setting_framework_read(K) :- framework_reads(P), setting(K, _, _), starts_with(K, P).
+unread_setting(K, V, N) :- setting(K, V, N), st_form(K, F), !setting_read(F), !setting_framework_read(K).
+setting_framework_read(K) :- framework_reads(P), st_form(P, PF), setting(K, _, _), st_form(K, F), starts_with(F, PF).
 
 % the key is not a constant (and not a forwarder passing its parameter on)
 unknown_key_dynamic(Fn, V, S) :- setting_key_site(S, Fn, X, _, _), eval_string(X, V), contains(V, "{}"), !setting_forwarded(S).
