@@ -506,8 +506,8 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 5 | DI registrations (Microsoft DI, Autofac, including lambda registrations and assembly scanning) | `call`, `call_type_arg`, `arg`, `lambda`, `value_type` | `csharp/di-microsoft.dl`, `csharp/di-autofac.dl` | `binds(Service, Impl, Lifetime, Site)`; feeds `built` | `di.scan_filtered` (a scan with a predicate lambda), `di.factory_opaque` | NM-28 |
 | 6 | Mediator: request to handler by type argument; send and publish sites by argument static type; notifications; pipeline behaviours, pre- and post-processors and exception handlers wrapping each send, closed or open generic, applied when the request satisfies the behaviour's type-parameter constraints, ordered by registration | `implements`, `type_ref_arg`, `type_param_constraint`, `implements_member`, `call`, `arg`, `value_type`, DI `binds` (NM-28) | `csharp/mediator.dl` | `handles(Request, Handler)`, `sends(Site, Request)`, `wraps(Request, Behaviour, Order)`, `calls` from the send to each wrapper and from a behaviour's `next` call to the next wrapper or the handler | `mediator.not_concrete`, `mediator.no_handler`, `mediator.unhandled_request`, `mediator.behaviour_unregistered`, `mediator.behaviour_order_unknown` | NM-29 |
 | 7 | Message bus: consumers by consumer interface; payload static type (ternary branches, object locals followed to their assignments); polymorphic match over bases and interfaces; identity override attribute; generic forwarders | `implements`, `type_ref_arg`, `call`, `call_type_arg`, `arg`, `value_type`, `assign`, `attribute` | `csharp/bus.dl` | `consumes_msg(Consumer, Msg)`, `publishes(Site, Msg)`, `forwarder(M, I)`, `delivers(Site, Consumer)` | `bus.no_consumer`, `bus.payload_not_concrete`, `bus.unpublished_consumer` | NM-29 |
-| 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, `Include` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `member_type`, `type_ref_arg`, `attribute`, `call`, `arg`, `eval_string`; runtime rows (14b) | `csharp/orm-ef.dl` | `entity(T, Ctx)`, `table_of(T, Table, Source)`, `navigation(T, P, Target)`, `orm_read(Site, T)`, `orm_write(Site, T)`, `flush(Site)` | `orm.table_by_convention` (the CLR name, without a runtime row), `orm.include_unresolved` | NM-30 |
-| 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `eval_string`, `sql_touch` | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Site, Text)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed` | NM-30 |
+| 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, foreign keys, `Include`/`ThenInclude` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `inherits`, `decl`, `member_type`, `type_ref`, `type_ref_arg`, `attribute`, `call`, `call_type_arg`, `arg`, `receiver`, `lambda`, `overrides`, `implements_member`, `eval_string`; runtime rows (14b) | `common/orm.dl` (matching, ordering of the table sources), `csharp/orm-ef.dl` (EF Core and EF6 roles) | `entity(Ctx, T, Set, Site)`, `table_of(T, Table, Source, Site)`, `entity_key`, `navigation(T, P, Target, Many, Site)`, `foreign_key`, `join_table`, `include_path(Fn, Root, Path, Site)`, `orm_read(Fn, T, Table, Site)`, `orm_write(Fn, T, Table, Site)`, `flush(Fn, Ctx, Site)` | `orm.convention_name`, `orm.key_by_convention`, `orm.include_unresolved`, `orm.entity_open`, `orm.flush_tracked`, `orm.table_mismatch` | NM-30 |
+| 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `child`, `resolves`, `eval_string`, `sql_touch` (base rows of `plugins/sql/touch.sh`) | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Fn, Text, Mode, Site)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `table_define(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed`, `sql.partial`, `sql.not_parsed`, `sql.text_unknown` | NM-30 |
 | 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `call`, `arg`, `const_value`, `route_join`, `route_fill` | `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)`, `filter_of(Action, Filter)`, `binds_model(Action, Type)` | `route.template_dynamic`, `route.handler_unresolved` | NM-27 |
 | 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `receiver`, `catch`, `throw`, `inside` | `csharp/logging.dl` (a table of logging members and levels, as facts of the file), `common/catches.dl` | `log_call(Site, Fn, Level)`, `catch_logs(C)`, `catch_rethrows(C)`, `silent_catch(C)` | `log.unknown_level` | NM-31 |
 | 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Fn, Alt, Cond, Polarity, Site)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
@@ -641,3 +641,58 @@ All seven questions raised with this design were decided as recommended:
 | SQL text to touches (`sql_touch`) | two passes: `derive` yields the candidate SQL texts, the shell parses them with the pinned SQL tooling of `plugins/sql`, and the resulting `sql_touch` rows feed a second pass (NM-30) |
 | Folding `string.Concat`, `string.Format` and the like in `eval_string` | a rule file declares the concatenating and formatting members as facts and `eval_string` reads them; no member names in the evaluator (NM-37) |
 | `q.Rows` as the row-object type; the other choices listed under "As built (NM-22)" | accepted |
+
+### As built (NM-30)
+
+**SQL.** `rules/common/sql.dl` is the matching; three binding files name the roles. `sql_member(Id, Param, Mode)`
+says which argument of a call is SQL (`text`, `params` for interpolated strings, whose holes are parameters),
+`sql_setter` a property whose assignment sets a command's text, `sql_proc_arg` and `sql_proc_setter` the argument or
+property whose constant marks the text as a procedure name (`CommandType.StoredProcedure` folds to `4`). A setter is
+matched to the command it sets through the receiver of the assignment and the creation the holder was assigned
+from, so `new SqlCommand { CommandText = ..., CommandType = ... }` and `cmd.CommandType = ...` both count.
+`sql_text(Fn, Text, Mode, Site)` is the folded text; `table_read`, `table_write`, `table_define` (DDL) and
+`proc_call` come from `sql_touch` and lower to `reads`/`writes`/`defines Fn sql.table:<name>` and
+`calls Fn sql.proc:<name>`, which `reach.dl` already counts as sinks.
+
+**Two passes.** `sql_touch(Text, Kind, Name)` is no longer a refused built-in: it is a base relation in the schema
+(`Relations.lean`) whose rows `plugins/sql/touch.sh DB REPO [DERIVE-ARGS]` commits between two derives. The script
+derives, reads `sql_text` with the new `noema-query rows REL` command, parses each distinct text once with the
+pinned grammar (`nsyn-export tree --grammar sql`, tree-sitter-sequel 0.3.13), and writes rows: `read`, `write`,
+`define`, `proc`, `statement` (the statement kind), `error` (a partial parse, Name the count) or `unparsed`. All
+programs run in the sandbox. Grammar gaps handled in the script, not the rules: `EXEC`/`EXECUTE` by its first two
+words; `$name` read as `@name`; holes become a placeholder name and come back as `{}`; CTE names, `#temp` and `@table`
+variables are not tables.
+
+**Unknowns.** `sql.dynamic` (holes left; the hint names what the known part touches, for example
+`read parts in: SELECT PartNumber FROM parts ORDER BY {}`), `sql.partial`, `sql.unparsed`, `sql.not_parsed` (the
+first pass, before the parse), `sql.text_unknown` (no fold).
+
+**ORM.** `rules/common/orm.dl` holds the matching and the order of the table sources: a runtime oracle row
+(`orm_entity`, `orm_join`, NM-32) wins, then a fluent `ToTable`, then `[Table]`; with none the name is
+`orm.convention_name`, as is an unnamed join table (owner decision 3). A fluent or attribute name that disagrees
+with the runtime row is `orm.table_mismatch`. `rules/csharp/orm-ef.dl` binds EF Core and EF6: context bases, set
+types, `Set<T>`, `Entity<T>`, `ToTable`, `[Table]`, `[Key]`, `HasKey`, the TPT/TPC/TPH strategy calls,
+`HasOne`/`HasMany`/`HasRequired`/`HasOptional` then `HasForeignKey`, `UsingEntity(name)`, EF6 `Map(m => m.ToTable)`,
+the set writes (`Add`, `Remove`, `Update` and their range forms), `SaveChanges*`, `Include` (lambda and string path),
+`ThenInclude`, and `OnModelCreating` / `IEntityTypeConfiguration<T>.Configure` as configuration. A use of a set reads
+its type's tables (its own, its bases' unless TPC, and its derived types'); a use that is the receiver of a write
+role writes its own and its bases' tables; an include reads the target's tables and the join table of a
+many-to-many step. `flush` rows have no table: a member that reads and then flushes gets `orm.flush_tracked` per
+table it read. Other unknowns: `orm.key_by_convention`, `orm.include_unresolved`, `orm.entity_open` (`Set<T>` with
+`T` a type parameter, as in `EfRepository<T>`).
+
+**Retirement.** `noema-csharp sql` and the link step of `SqlLinks.lean` are gone. Its last output on Quarry (12
+links, 1 refusal) is reproduced row for row by `table_read`/`table_write`; the refusal, `UtilizationReport`, now
+folds and reads `reservations` and `tools`; the 4 Depot refusals ("no table in the schema") are rows. `TextRec`,
+`decodeText`, `tokens` and `refsOf` stay for layer 3.
+
+**Fixtures.** `rules/common/sql.expected` and `orm.expected` are of a store with both corpora, the oracle's model
+rows (`noema-csharp model-facts`) and one run of `touch.sh`; without the model rows `table_of` falls back to
+fluent and attribute names and `PartWorkOrder` becomes `orm.convention_name`. `rules/common/reach.expected` gains
+16 sink rows (SQL tables reached from the two `Main` entries) and is left for its owner to regenerate. A
+fixture line now writes a line break inside a column as `\n` or `\r` (`Derive.fixtureLines`): multi-line SQL texts
+would otherwise split a row over several lines and be rewritten by the repository's end-of-line rule.
+
+**Open.** The injection path from a route value to a dynamic text is not a row here. Indexes, required/optional,
+cascade and join-table columns are not modelled. Controller actions are not entries yet, so most ORM sinks are
+reached only once routing lands.

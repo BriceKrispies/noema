@@ -1,0 +1,10 @@
+% languages: csharp
+% task: NM-30
+% Dapper bound to the roles of rules/common/sql.dl: every SqlMapper extension (Query*, Execute*, QueryMultiple...)
+% takes its statement as `sql`, and a CommandDefinition as `commandText`; `commandType: CommandType.StoredProcedure`
+% (the enum's constant 4) makes the text a procedure name.
+
+sql_member(":M:Dapper.SqlMapper.", "sql", "text").
+sql_member(":M:Dapper.CommandDefinition.#ctor(", "commandText", "text").
+sql_proc_arg(":M:Dapper.SqlMapper.", "commandType", "4").
+sql_proc_arg(":M:Dapper.CommandDefinition.#ctor(", "commandType", "4").
