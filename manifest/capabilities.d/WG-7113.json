@@ -1,0 +1,17 @@
+[
+  {
+    "capability": "Specialize pure higher-order helpers at statically known callbacks, retaining strict argument evaluation and lexical captures. Recheck the residual machine type and compare its first-order behavior with the original Lean definition. Recompute specialization on readback.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Specialize",
+      "LeanElab.Symbolic",
+      "LeanElab.Finite",
+      "LeanElab.FiniteWorker",
+      "LeanElab.Structural",
+      "NoemaShell.Ingest"
+    ],
+    "limitations": [
+      "First-order entry points only. Unknown callbacks, dynamic selection of functions, effects and unbounded expansion do not qualify."
+    ]
+  }
+]

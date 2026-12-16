@@ -1,0 +1,16 @@
+[
+  {
+    "capability": "Bound reference evaluation during executable agreement checks and replay. Account for machine steps, bulk allocations and expanded result size, and refuse computations that exceed a limit.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.BoundedEval",
+      "LeanElab.Finite",
+      "LeanElab.DataReflection",
+      "LeanElab.DefinitionWorker",
+      "LeanElab.Enumerated"
+    ],
+    "limitations": [
+      "Evaluation can refuse terminating programs. The limits bound selected resources and do not guarantee a process memory ceiling."
+    ]
+  }
+]

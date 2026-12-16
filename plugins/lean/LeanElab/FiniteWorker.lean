@@ -1,4 +1,5 @@
 import LeanElab.Finite
+import LeanElab.Proof
 import LeanElab.DataReflection
 import LeanElab.EnumeratedWorker
 import LeanElab.StructuralWorker
@@ -19,71 +20,107 @@ private def domains (d : DefinitionVal) : Option (List String) := do
   guard ([``Bool,``Unit,``Nat,``Int,``String,``Char,``UInt8,``UInt16,``UInt32,``UInt64].any ty.isConstOf)
   return dom.toList
 
-/-- Preserve compiler let bindings (including shared tails of long lists)
-and composition of closed data values. Only a completely evaluated, typed
-tree that rechecks against the original Lean definition can qualify. -/
-private def constructorData (env : Environment) (d : DefinitionVal) : Bool := Id.run do
+/-- The result carrier selects candidates. A constructor tree can come from
+an application, a lambda passed to a fold, or a shared compiler let. -/
+private def closedData (env : Environment) (d : DefinitionVal) : Bool := Id.run do
   unless d.safety == .safe && d.levelParams.isEmpty do return false
-  let .const ty _ := (headType env d.type).getAppFn | return false
+  let t := headType env d.type
+  let .const ty _ := t.getAppFn | return false
   if NoemaShell.Ingest.builtinRepr ty then return false
   let some (.inductInfo ind) := env.find? ty | return false
-  if ind.isUnsafe || ind.numIndices != 0 || ind.type.isProp then return false
-  let v := d.value.consumeMData
-  if v.isLet then return true
-  let .const n _ := v.getAppFn | return false
-  if n == ``HAppend.hAppend || n == ``List.append then return ty == ``List
-  match env.find? n with
-  | some (.ctorInfo c) => return c.induct == ty
-  | some (.defnInfo _) => return v.isConst
+  return !ind.isUnsafe && ind.numIndices == 0 && !ind.type.isProp && t.getAppNumArgs == ind.numParams
+
+private def bounded (e : Lean.Expr) : Bool := Id.run do
+  if e.approxDepth > 1024 then return false
+  let mut work := [e]
+  for _ in [:16384] do
+    let v :: rest := work | return true
+    work := match v with
+      | .app a b | .lam _ a b _ | .forallE _ a b _ => a :: b :: rest
+      | .letE _ t x b _ => t :: x :: b :: rest
+      | .mdata _ b | .proj _ _ b => b :: rest
+      | _ => rest
+  return work.isEmpty
+
+private def supported (env : Environment) (d : DefinitionVal) (finite : Bool) : Bool := Id.run do
+  unless d.safety == .safe && !NoemaShell.Ingest.isMachinery d.name &&
+      !NoemaShell.Ingest.hasInstBinder d.type && bounded d.type && bounded d.value &&
+      (Proof.axiomDependencies env d.name).all Proof.allowed.contains do return false
+  -- The frontend can recover recursive equations from a compiler companion.
+  -- This only supplies a candidate for bounded, exhaustive evaluation.
+  let twin := d.name ++ `_unsafe_rec
+  match env.find? twin with
+  | none => return true
+  | some (.defnInfo f) =>
+    let some owner := env.getModuleIdxFor? d.name | return false
+    return finite && env.getModuleIdxFor? twin == some owner && f.safety == .partial &&
+      f.type == d.type && f.levelParams == d.levelParams && bounded f.value
   | _ => return false
 
-private def dataDecls (root : Name) : MetaM (Option (List Noema.Ingest.IngestDecl)) := do
+/-- Symbolic specialization must be acyclic even when a recursive edge is
+hidden in an unused function argument. Type declarations are not calls. -/
+private def acyclic (ds : Array Noema.Ingest.IngestDecl) : Bool := Id.run do
+  let mut done : Std.HashSet String := {}
+  for d in ds do
+    if d matches .type .. then done := done.insert d.name
+  for _ in [:ds.size] do
+    let before := done.size
+    for d in ds do
+      if !done.contains d.name && d.refs.all done.contains then done := done.insert d.name
+    if done.size == before then break
+  return done.size == ds.size
+
+/-- Only a closed call or a complete finite table can use recursive
+equations. All other functions must specialize to a bounded symbolic
+program. Each helper is translated with its own type parameters. -/
+private def declarations (root : Name) (finite : Bool) : MetaM (Option (List Noema.Ingest.IngestDecl)) := do
   let env ← getEnv
   let mut st : NoemaShell.Ingest.St := {pending := [root],seen := {root}}
+  let mut names : Std.HashSet String := {}
   for _ in [:128] do
-    let n :: rest := st.pending | return some st.decls.toList
+    let n :: rest := st.pending | break
+    let ir := NoemaShell.Ingest.irName n
+    if names.contains ir || NoemaShell.Ingest.baseName n != n then return none
+    names := names.insert ir
     match env.find? n with
-    | some (.inductInfo _) => pure ()
+    | some (.inductInfo ind) =>
+      if ind.isUnsafe || ind.numIndices != 0 || ind.numParams > 32 || ind.ctors.length > 512 then return none
+      for ctor in ind.ctors do
+        let some (.ctorInfo c) := env.find? ctor | return none
+        if c.isUnsafe || c.numFields > 128 || !bounded c.type then return none
     | some (.defnInfo d) =>
-      unless d.safety == .safe && (n == ``List.append || env.isProjectionFn n || constructorData env d ||
-          (!d.type.isForall && (domains d).isSome && d.value.consumeMData.isLit)) do return none
+      unless supported env d finite do return none
     | _ => return none
     let (.ok (),next) ← (NoemaShell.Ingest.ingestOne n).run.run {st with pending := rest} | return none
+    if next.seen.size > 128 || !next.unsupported.isEmpty then return none
     st := next
-  return none
+  unless st.pending.isEmpty && (finite || acyclic st.decls) do return none
+  return some st.decls.toList
 
 private def lowerData (env : Environment) (d : DefinitionVal) (pre : String) : IO (Option DataVal) := do
   let ctx : Lean.Core.Context := {fileName := d.name.toString,fileMap := FileMap.ofString ""}
-  let (some decls,_) ← (dataDecls d.name).run'.toIO ctx {env} | return none
+  let (some decls,_) ← (declarations d.name true).run'.toIO ctx {env} | return none
   let .ok objects := Noema.Ingest.translate pre decls | return none
   let snap := Snapshot.ofList objects
   if let .error _ := Check.checkSnapshot snap then return none
+  unless (Check.wfSnapshot snap).isEmpty do return none
   let id := Noema.Ingest.objId pre (NoemaShell.Ingest.irName d.name)
   let some (.defn body) := snap.get? id | return none
-  let some result := dataResult snap id | return none
-  let some term := dataTerm env pre 512 d.type result | return none
-  let .ok ty := Lean.Kernel.check env {} term | return none
-  unless Lean.Kernel.isDefEqGuarded env {} ty d.type &&
-      Lean.Kernel.isDefEqGuarded env {} term d.value do return none
+  unless body.params == 0 && (body.ty matches .adt ..) do return none
+  let some result := closedResult snap.toProgram id body.ty | return none
+  unless checkedClosed env d pre result do return none
   let table := DataVal.con dataTy 0 [strD d.name.toString,strD id,
     strD (Hash.contentIdOfBA (.defn body)).hex,bytesD (Fast.encodeDataBA result)]
   return some (packProgram table objects)
 
-/-- Bound the worklist before following dependencies. Symbolic composition
-can only use monomorphic scalar definitions. Finite evaluation can use
-additional data types, but its closed program must fit the same bound. -/
+/-- Only the entry point needs a monomorphic first-order signature.
+Symbolic reflection checks every specialized application of a helper. -/
 private def scalarDecls (root : Name) (finite : Bool) :
     MetaM (Option (List Noema.Ingest.IngestDecl)) := do
   let env ← getEnv
-  let mut st : NoemaShell.Ingest.St := {pending := [root], seen := {root}}
-  for _ in [:128] do
-    let n :: rest := st.pending | return some st.decls.toList
-    if !finite then
-      let some (.defnInfo d) := env.find? n | return none
-      unless (domains d).isSome do return none
-    let (.ok (),next) ← (NoemaShell.Ingest.ingestOne n).run.run {st with pending := rest} | return none
-    st := next
-  return none
+  let some (.defnInfo d) := env.find? root | return none
+  unless (domains d).isSome do return none
+  declarations root finite
 
 private def lower (env : Environment) (d : DefinitionVal) (dom : List String)
     (pre : String) : IO (Option DataVal) := do
@@ -99,13 +136,21 @@ private def lower (env : Environment) (d : DefinitionVal) (dom : List String)
   let .ok objects := Noema.Ingest.translate pre decls | return none
   let snap := Snapshot.ofList objects
   if let .error _ := Check.checkSnapshot snap then return none
+  unless (Check.wfSnapshot snap).isEmpty do return none
   let id := pre ++ "." ++ ir
   let prog := snap.toProgram
   let mut calls := #[]
   for args in finite.getD [] do
     let lits := args.map Api.encLit
-    let .ok reply := Definition.compareCall env d prog id lits | return none
-    let some result := reply.get? "result" | return none
+    let result ← if args.isEmpty then do
+        let some body := prog.def? id | return none
+        let some (.lit l) := closedResult prog id body.ty | return none
+        unless checkedClosed env d pre (.lit l) do return none
+        pure (Api.encLit l)
+      else do
+        let .ok reply := Definition.compareCall env d prog id lits | return none
+        let some result := reply.get? "result" | return none
+        pure result
     calls := calls.push (.con callTy 0 [SourceSeq.pack (lits.toArray.map (strD ∘ J.render)),strD result.render])
   let table ← if finite.isSome then
       pure (DataVal.con tableTy 0 [strD n.toString,strD id,SourceSeq.pack (dom.toArray.map strD),
@@ -136,7 +181,7 @@ def verified (env : Environment) (defs : Array ConstantInfo) (digest : String) :
       unless env.getModuleIdxFor? d.name == env.getModuleIdxFor? owner.name &&
           (rangeOf env owner).isSome do continue
     let dom := domains d
-    unless dom.isSome || d.type.isForall || constructorData env d do continue
+    unless dom.isSome || d.type.isForall || closedData env d do continue
     if verbose then IO.eprintln s!"  translating {d.name}"
     try
       let pre := "lean.eval." ++ digest
@@ -148,8 +193,7 @@ def verified (env : Environment) (defs : Array ConstantInfo) (digest : String) :
       if checked.isNone && d.type.isForall then
         checked ← Structural.lower? env d pre
       if let some v := checked then
-        unless (Proof.axiomDependencies env d.name).all
-            (fun n => [``propext,``Classical.choice,``Quot.sound].contains n) do continue
+        unless (Proof.axiomDependencies env d.name).all Proof.allowed.contains do continue
         tables := tables.push v
     catch e =>
       if verbose then IO.eprintln s!"  unsupported {d.name}: {e}"

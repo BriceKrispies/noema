@@ -1,3 +1,4 @@
+import LeanElab.BoundedEval
 import LeanElab.Index
 import LeanElab.Symbolic
 import LeanElab.Enumerated
@@ -51,7 +52,7 @@ def dataResult (snap : Snapshot) (id : String) : Option DataVal := do
   let some (.defn d) := snap.get? id | none
   guard (d.params == 0 && (d.ty matches .adt ..))
   let prog := snap.toProgram
-  let .value v := (Noema.run prog 20000 (Config.start (.ref id []))).1 | none
+  let some v := BoundedEval.run prog (Config.start (.ref id [])) | none
   let data ← DataVal.ofValue? v
   guard (DataVal.check prog d.ty data)
   return data
@@ -75,8 +76,9 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
     let .lit (.str digest) := checks | throw "missing symbolic digest"
     unless (Hash.contentIdOfBA (.defn d)).hex == digest && (reflectBody d domains result snap).isSome do
       throw "symbolic lowering differs from checked body"
-    return .obj [("name",.str name),("id",.str id),("calls",.arr []),
-      ("domains", .arr (domains.map J.str)), ("returns", .str result), ("agreement",.str "kernelDefEq")]
+    return .obj <| [("name",.str name),("id",.str id),("calls",.arr []),
+      ("domains", .arr (domains.map J.str)), ("returns", .str result), ("agreement",.str "kernelDefEq")] ++
+      (if Symbolic.needsSpecialization d domains result snap then [("specialized",.bool true)] else [])
   unless ty == tableTy do throw "unknown agreement type"
   let cases ← inputs (← strings dom)
   let some rows := SourceSeq.unpack checks | throw "invalid scalar calls"
@@ -88,7 +90,7 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
     let lits := args.map Api.encLit
     unless (← strings xs) == lits.map J.render do throw "scalar input changed"
     let call := args.foldl (fun f a => Expr.app f (.lit a)) (.ref id [])
-    let .value (.lit result) := (Noema.run prog 20000 (Config.start call)).1
+    let some (.lit result) := BoundedEval.run prog (Config.start call)
       | throw s!"failed to evaluate {name}"
     unless (Api.encLit result).render == expected do throw s!"scalar agreement changed for {name}"
     checked := checked.push (J.obj [("args",.arr lits),("result",Api.encLit result)])
@@ -135,7 +137,7 @@ def invoke (snap : Snapshot) (table : DataVal) (args : List J) : Except String J
     ty := rest
   if ty matches .arrow .. then throw "missing argument"
   let call := Config.eval (.ref id []) [] (inputs.toList.map fun v => .appArg [v] (.var 0))
-  let .value result := (Noema.run prog 20000 call).1 | throw "checked call exceeded the execution bound"
+  let some result := BoundedEval.run prog call | throw "checked call exceeded the execution bound"
   if let some g := layout then
     unless g.validValue prog 0 ty result do throw "invalid structural result"
   else

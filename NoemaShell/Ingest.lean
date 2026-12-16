@@ -51,7 +51,7 @@ as an algebraic type), a `match` on an `Int`, `#[]`/`Array.empty`/`mkEmpty`/`emp
 the operations of `Noema.Ingest.uintOps` (WG-6416; Lean's `x / 0 = 0`, `x % 0 = x` and shift amounts taken modulo the width).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
 `dite`, dependent types, `Float`, signed `IntN`, `USize`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
-definitions, mutual recursion through a recursor, partially applied constructors.
+definitions, mutual recursion through a recursor, and unapplied type parameters.
 -/
 
 open Lean Meta Noema.Ingest
@@ -180,7 +180,7 @@ def primOf : Name → Option String
   | ``Int.ofNat => some "Int.ofNat" | ``Int.negSucc => some "Int.negSucc"
   | ``Int.toNat => some "Int.toNat" | ``Int.natAbs => some "Int.natAbs" | ``Int.repr => some "Int.repr"
   | ``not => some "Bool.not" | ``and => some "Bool.and" | ``or => some "Bool.or"
-  | ``Char.val => some "Char.val" | ``Char.toNat => some "Char.toNat"
+  | ``Char.val => some "Char.val" | ``Char.toNat => some "Char.toNat" | ``Char.ofNat => some "Char.ofNat"
   | ``String.append => some "String.append" | ``String.length => some "String.length"
   | n => libraryPrim? n <|> uintPrimOf n
 
@@ -218,7 +218,7 @@ def isArrayNatIndex (coll idx : Expr) : Bool :=
   coll.consumeMData.getAppFn.isConstOf ``Array && idx.consumeMData.isConstOf ``Nat
 
 def primArity0 : String → Nat
-  | "Char.val" | "Char.toNat" | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
+  | "Char.val" | "Char.toNat" | "Char.ofNat" | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
   | "Int.natAbs" | "Int.repr" | "Bool.not" | "String.length" | "String.byteLen" | "String.ofBytes"
   | "Bytes.zeros" | "Bytes.len" | "Lean.bytesZeros" | "Lean.strOfBytes" => 1
   | "String.slice" | "Bytes.set" | "Lean.bytesSet" | "Lean.strSlice" => 3
@@ -366,6 +366,20 @@ partial def trApp (tv : TV) (e : Expr) : M IngestTerm := do
   | .const n us => trConst tv e n us args
   | f => fail' f.ctorName "unsupported application head"
 
+/-- Capture already supplied value arguments once, before forming the closure.
+The ordinary saturated translation checks the constructor or primitive itself. -/
+partial def trPartial (tv : TV) (f : Expr) (captured : List Expr) (missing : Nat) : M IngestTerm := do
+  match captured with
+  | a :: rest =>
+    let v ← tr tv a
+    withLocalDeclD `capture (← inferType a) fun x => do
+      return .letE (← varName x.fvarId!) v (← trPartial tv (mkApp f x) rest missing)
+  | [] =>
+    forallBoundedTelescope (← inferType f) (some missing) fun xs _ => do
+      unless xs.size == missing && missing > 0 do fail' "callback" "missing value parameters"
+      let closure ← mkLambdaFVars xs (mkAppN f xs)
+      tr tv closure
+
 partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Array Expr) :
     M IngestTerm := do
   let env ← getEnv
@@ -404,7 +418,9 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   -- primitives
   if let some p := primOf n then
     if args.size == primArity p then return .prim p (← args.toList.mapM (tr tv))
-    else fail' n.toString "partially applied primitive"
+    if args.size < primArity p then
+      return ← trPartial tv e.getAppFn args.toList (primArity p - args.size)
+    fail' n.toString "over-applied primitive"
   if registeredMatcher env n then
     let some (.defnInfo ci) := env.find? n | fail' n.toString "unknown matcher"
     unless ci.safety == .safe do fail' n.toString "unsafe or partial matcher"
@@ -418,7 +434,10 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
     fail' n.toString "recursor or recursion machinery (structural recursion was not recovered)"
   match env.find? n with
   | some (.ctorInfo cv) =>
-    if args.size < cv.numParams + cv.numFields then fail' n.toString "partially applied constructor"
+    if args.size < cv.numParams then fail' n.toString "missing constructor type parameters"
+    else if args.size < cv.numParams + cv.numFields then
+      return ← trPartial tv (mkAppN e.getAppFn (args.extract 0 cv.numParams))
+        (args.toList.drop cv.numParams) (cv.numParams + cv.numFields - args.size)
     else if cv.induct == ``Array then
       -- `Array.mk l` is `List.toArray l`
       if args.size != 2 then fail' n.toString "over-applied constructor"

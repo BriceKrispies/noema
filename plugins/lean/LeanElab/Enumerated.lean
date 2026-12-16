@@ -1,3 +1,4 @@
+import LeanElab.BoundedEval
 import LeanElab.Index
 import Noema.Graph.DataEval
 import Std.Data.HashSet
@@ -174,7 +175,7 @@ def evaluate (p : Plan) (args : List DataVal) : Except String DataVal := do
   for x in args,ty in p.domains do
     unless DataVal.check prog ty x do throw "ill-typed enumerated input"
     call := .app call (← term prog maxDomainDepth ty x)
-  let .value v := (Noema.run prog 20000 (Config.start call)).1
+  let some v := BoundedEval.run prog (Config.start call)
     | throw "enumerated program did not terminate within the evaluation bound"
   let some (d,_) := data 128 4096 v | throw "oversized or non-data enumerated result"
   unless DataVal.check prog p.result d do throw "ill-typed enumerated result"

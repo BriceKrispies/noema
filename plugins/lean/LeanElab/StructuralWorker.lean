@@ -2,18 +2,23 @@ import LeanElab.Structural
 import LeanElab.DataReflection
 
 /-! Invert a checked Noema structural program at its Lean domain and range.
-The only use of the original body in the comparison is the final kernel
-definitional equality. Neither the spelling of an accessor nor a test input
-determines which field is selected. -/
+Compare the result against the original safe kernel declaration, either as
+a whole or by all its constructor equations at the decreasing parameter. -/
 namespace LeanElab.Structural
 open Lean Noema Noema.Layer1
 open LeanElab.DataReflection
+
+private structure Root where
+  name : Name
+  domains : Array Lean.Expr
+  range : Lean.Expr
 
 private structure Context where
   env : Environment
   pre : String
   prog : Noema.Program
   domains : Array Lean.Expr
+  recursiveRoot : Option Root := none
 
 private def obj (pre : String) (n : Name) := Noema.Ingest.objId pre (NoemaShell.Ingest.irName n)
 
@@ -169,16 +174,54 @@ private def pathTerm (ctx : Context) : Nat → Symbol → Option (Lean.Expr × L
 private def lambdas (domains : Array Lean.Expr) (body : Lean.Expr) :=
   domains.foldr (fun t b => mkLambda `x .default t b) body
 
-private def scalarTerm (ctx : Context) (split : Lean.Expr → Symbol → Option Lean.Expr) :
+private def arrows (domains : Array Lean.Expr) (result : Lean.Expr) :=
+  domains.foldr (fun t b => mkForall `x .default t b) result
+
+private def within (depth nodes : Nat) (e : Lean.Expr) : Bool := Id.run do
+  if e.approxDepth.toNat > depth then return false
+  let mut work := [e]
+  for _ in [:nodes] do
+    let x :: rest := work | return true
+    work := match x with
+      | .app a b | .lam _ a b _ | .forallE _ a b _ => a :: b :: rest
+      | .letE _ t v b _ => t :: v :: b :: rest
+      | .mdata _ b | .proj _ _ b => b :: rest
+      | _ => rest
+  return work.isEmpty
+
+/-- Ask the kernel to check a closed term at an explicit type. Use a
+temporary declaration so that kernel reduction itself has heartbeat and
+stack limits. The resulting environment is discarded on every call. -/
+private def checked (env : Environment) (levels : List Name) (ty value : Lean.Expr) :
+    Option Unit := do
+  guard (within 384 32768 ty && within 384 32768 value)
+  let decl := Declaration.defnDecl {
+    name := `LeanElab.Structural._check, levelParams := levels, type := ty, value,
+    hints := .opaque, safety := .safe }
+  guard (checkTemporary env 2000000 512 decl)
+
+/-- The kernel accepts reflexivity at this equality precisely when both
+terms have the required type and are definitionally equal. The type is a
+closed function space over checked data, with no recursive computations. -/
+private def equality (env : Environment) (ty lhs rhs : Lean.Expr) : Option Unit := do
+  guard (within 256 8192 ty)
+  let .ok (.sort u) := Lean.Kernel.check env {} ty | none
+  checked env [] (mkApp3 (mkConst ``Eq [u]) ty lhs rhs) (mkApp2 (mkConst ``Eq.refl [u]) ty lhs)
+
+private def scalarTerm (ctx : Context) (reify : Lean.Expr → Symbol → Option Lean.Expr) :
     Nat → Symbol → Option Symbolic.Scalar
   | 0,_ => none
   | _+1,.lit l => Symbolic.literal l
   | depth+1,.compute op args name t => do
-    let out ← op.apply (← args.mapM (scalarTerm ctx split depth))
+    let out ← op.apply (← args.mapM (scalarTerm ctx reify depth))
     guard (out.ty == name && Symbolic.carrier name.toString == some (name,t))
     return out
   | _+1,x@(.split _ _ _ (some name)) => do
-    Symbolic.ofTerm name (← split (mkConst name) x)
+    Symbolic.ofTerm name (← reify (mkConst name) x)
+  | _+1,x@(.recur ..) => do
+    let root ← ctx.recursiveRoot
+    let .const name _ ← expose ctx.env 16 root.range | none
+    Symbolic.ofTerm name (← reify root.range x)
   | _+1,x => do
     let (term,actual) ← pathTerm ctx 96 x
     let .const ty _ ← expose ctx.env 16 actual | none
@@ -197,7 +240,8 @@ private def eliminator (ctx : Context) (subject result : Lean.Expr) (shapes : Ar
   let .ok (.sort u) := Lean.Kernel.check ctx.env {} result | none
   let motive := mkLambda `x .default ty result
   let elim := mkApp (mkAppN (mkConst n (u :: us)) ty.getAppArgs) motive
-  let minors := shapes.map fun c => c.fields.foldr (fun t b => mkForall `x .default t b) result
+  guard (!shapes.isEmpty && shapes.size ≤ 32)
+  let minors := shapes.map fun c => arrows c.fields result
   for c in shapes, k in [:shapes.size] do
     let count := c.fields.size
     let fieldVars := (Array.range count).map fun i => mkBVar (count - 1 - i)
@@ -206,9 +250,7 @@ private def eliminator (ctx : Context) (subject result : Lean.Expr) (shapes : Ar
     let scope := minors ++ c.fields
     let lhs := lambdas scope (mkAppN (mkApp elim (mkAppN c.head fieldVars)) handlers)
     let rhs := lambdas scope (mkAppN branch fieldVars)
-    let .ok a := Lean.Kernel.check ctx.env {} lhs | none
-    let .ok b := Lean.Kernel.check ctx.env {} rhs | none
-    guard (Lean.Kernel.isDefEqGuarded ctx.env {} a b && Lean.Kernel.isDefEqGuarded ctx.env {} lhs rhs)
+    equality ctx.env (arrows scope result) lhs rhs
   return elim
 
 private def reflect (ctx : Context) : Nat → Lean.Expr → Symbol → Option Lean.Expr
@@ -227,6 +269,16 @@ private def reflect (ctx : Context) : Nat → Lean.Expr → Symbol → Option Le
     | .compute .. =>
       let .const name _ := ty | none
       Symbolic.asType name (← evalScalar x)
+    | .recur args _ =>
+      let root ← ctx.recursiveRoot
+      guard (args.length == root.domains.size)
+      let mut call := mkConst root.name
+      for a in args, domain in root.domains do
+        call := mkApp call (← reflect ctx depth domain a)
+      if Lean.Kernel.isDefEqGuarded ctx.env {} root.range ty then return call
+      let .const source _ ← expose ctx.env 16 root.range | none
+      let .const target _ := ty | none
+      Symbolic.asType target (← Symbolic.ofTerm source call)
     | .branch cond yes no =>
       let c ← evalScalar cond
       guard (c.ty == ``Bool)
@@ -254,6 +306,31 @@ private def reflect (ctx : Context) : Nat → Lean.Expr → Symbol → Option Le
         out := mkApp out (lambdas shape.fields term)
       return out
 
+/-- The symbolic checker proved that recursive calls decrease at this
+position. Assume the original function at those smaller inputs. Kernel
+equality of every constructor equation then establishes agreement by
+structural induction, even when the original body uses course-of-values
+recursion. Quantify over every other argument, including accumulators. -/
+private def equations (ctx : Context) (d : DefinitionVal) (term : Lean.Expr) (axis : Nat) :
+    Option Unit := do
+  let subject ← ctx.domains[axis]?
+  let .adt id _ ← carrier ctx 32 subject | none
+  let td ← ctx.prog.type? id
+  guard (!td.ctors.isEmpty && td.ctors.length ≤ 32)
+  let root ← ctx.recursiveRoot
+  let before := ctx.domains.extract 0 axis
+  let after := ctx.domains.extract (axis+1) ctx.domains.size
+  for k in [:td.ctors.length] do
+    let c ← constructor ctx subject k
+    let binders := before ++ c.fields ++ after
+    let vars := (Array.range binders.size).map fun i => mkBVar (binders.size - 1 - i)
+    let endFields := axis + c.fields.size
+    let major := mkAppN c.head (vars.extract axis endFields)
+    let args := (vars.extract 0 axis).push major ++ vars.extract endFields vars.size
+    let lhs := lambdas binders (mkAppN d.value args)
+    let rhs := lambdas binders (mkAppN term args)
+    equality ctx.env (arrows binders root.range) lhs rhs
+
 private def signature (env : Environment) (d : DefinitionVal) :
     Option (Array Lean.Expr × Lean.Expr) := do
   guard (d.safety == .safe && d.levelParams.isEmpty && !d.type.hasLooseBVars)
@@ -272,25 +349,19 @@ private def signature (env : Environment) (d : DefinitionVal) :
   guard hasData
   return (dom,ty)
 
-private def bounded (e : Lean.Expr) : Bool := Id.run do
-  if e.approxDepth > 96 then return false
-  let mut work := [e]
-  for _ in [:1024] do
-    let x :: rest := work | return true
-    work := match x with
-      | .app a b | .lam _ a b _ | .forallE _ a b _ => a :: b :: rest
-      | .letE _ t v b _ => t :: v :: b :: rest
-      | .mdata _ b | .proj _ _ b => b :: rest
-      | _ => rest
-  return work.isEmpty
+private def bounded := within 96 1024
 
 /-- Bound both the size of an individual declaration and the number of
-declarations the translator may visit. Do not ingest recursor machinery or
-accept an executable twin in place of the kernel definition. -/
+declarations the translator may visit. Lean emits a partial executable
+twin for recursive definitions. Permit one such helper in addition to the
+root, each at the safe declaration's polymorphic type. The reducer must
+eliminate the helper or establish structural descent after specialization.
+All kernel equations use the original safe root. -/
 private def collect (root : Name) : MetaM (Option (List Noema.Ingest.IngestDecl)) := do
   let env ← getEnv
   let mut st : NoemaShell.Ingest.St := {pending := [root],seen := {root}}
   let mut names : Std.HashSet String := {}
+  let mut recursiveHelper := false
   for _ in [:65] do
     let n :: rest := st.pending | return some st.decls.toList
     let ir := NoemaShell.Ingest.irName n
@@ -305,8 +376,17 @@ private def collect (root : Name) : MetaM (Option (List Noema.Ingest.IngestDecl)
         unless !c.isUnsafe && c.numFields ≤ 64 && bounded c.type do return none
     | some (.defnInfo fn) =>
       unless fn.safety == .safe && bounded fn.value && bounded fn.type &&
-          !NoemaShell.Ingest.hasInstBinder fn.type && !NoemaShell.Ingest.isMachinery n &&
-          (env.find? (n ++ `_unsafe_rec)).isNone do return none
+          !NoemaShell.Ingest.hasInstBinder fn.type && !NoemaShell.Ingest.isMachinery n do return none
+      if let some ci := env.find? (n ++ `_unsafe_rec) then
+        let .defnInfo twin := ci | return none
+        if n != root then
+          if recursiveHelper then return none
+          recursiveHelper := true
+        unless twin.safety == .partial && twin.all == [twin.name] &&
+            twin.levelParams.length == fn.levelParams.length && twin.levelParams.length ≤ 32 &&
+            bounded twin.type && bounded twin.value do return none
+        let original := mkConst n (twin.levelParams.map Level.param)
+        unless (checked env twin.levelParams twin.type original).isSome do return none
     | _ => return none
     let (.ok (),next) ← (NoemaShell.Ingest.ingestOne n).run.run {st with pending := rest} | return none
     unless next.seen.size ≤ 64 && next.unsupported.isEmpty do return none
@@ -320,17 +400,20 @@ def lower? (env : Environment) (d : DefinitionVal) (pre : String) : IO (Option D
   let (some decls,_) ← (collect d.name).run'.toIO core {env} | return none
   let .ok objects := Noema.Ingest.translate pre decls | return none
   let id := obj pre d.name
-  let ctx : Context := ⟨env,pre,(Snapshot.ofList objects).toProgram,domains⟩
+  let ctx : Context := {env,pre,prog := (Snapshot.ofList objects).toProgram,domains}
   let some graph := layout ctx (range :: domains.toList) | return none
   let some (table,result) := certificate d.name.toString id objects (some graph) | return none
   unless domains.toList.mapM (carrier ctx 32) == some result.domains &&
       carrier ctx 32 range == some result.result do
     return none
+  let ctx := {ctx with recursiveRoot := result.recArg.map fun _ => ⟨d.name,domains,range⟩}
   let some body := reflect ctx 96 range result.body | return none
   let term := lambdas domains body
-  let .ok ty := Lean.Kernel.check env {} term | return none
-  unless Lean.Kernel.isDefEqGuarded env {} ty d.type &&
-      Lean.Kernel.isDefEqGuarded env {} term d.value do return none
+  if let some axis := result.recArg then
+    unless (checked env [] d.type term).isSome do return none
+    unless (equations ctx d term axis).isSome do return none
+  else
+    unless (equality env d.type term d.value).isSome do return none
   return some (packProgram table objects)
 
 end LeanElab.Structural

@@ -7,7 +7,7 @@
       "LeanElab.StructuralWorker"
     ],
     "limitations": [
-      "Bounded, monomorphic first-order programs only. Recursive calls, dependent fields, effects and branches that cannot be reflected are refused."
+      "Bounded, monomorphic first-order programs only. Recursion without checked structural descent, dependent fields, effects and branches that cannot be reflected are refused."
     ]
   }
 ]
