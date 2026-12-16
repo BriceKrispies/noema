@@ -12,7 +12,7 @@ tr = module_from_spec(spec)
 spec.loader.exec_module(tr)
 
 
-def kernel(batch, records, extraction=False):
+def kernel(batch, records, extraction=False, extra=b""):
     source, names = tr.generate(batch, records, extraction)
     source = source.replace(b"open Noema Noema.Ingest", b"""
 def Probe.polynomial (x : Nat) := x * x + 1
@@ -22,16 +22,27 @@ structure Probe.Frame where
   offset : Nat
   tag : UInt8
   size : Nat
+structure Probe.Index where
+  label : String
+  active : Bool
+  delta : Int
+  frame : Probe.Frame
+structure Probe.Archive where
+  head : Probe.Index
+  last : Probe.Index
+  closed : Bool
 def Probe.nested (x : Nat) := let y := Probe.bump x; Probe.bump y + x
 def Probe.total : List Nat -> Nat
   | [] => 0
   | n :: rest => n + total rest
-open Noema Noema.Ingest""")
+open Noema Noema.Ingest""") + extra
     env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
     p = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
                        env=env, input=source, capture_output=True)
     if p.returncode:
-        raise ValueError((p.stdout + p.stderr).decode("utf8", "replace")[:1000])
+        detail = (p.stdout + p.stderr).decode("utf8", "replace")
+        # Earlier layouts can emit a long axiom audit before a later layout fails.
+        raise ValueError(detail[max(0, detail.find("error:") - 50):][:1000])
     tr.audit(p.stdout.decode().splitlines(), names)
     return source
 
@@ -72,6 +83,68 @@ class RecordExtraction(unittest.TestCase):
         del self.records[self.tid]
         with self.assertRaises(KeyError):
             tr.generate(self.batch, self.records, True)
+
+    def nested_archive(self):
+        sha = self.batch["tasks"][0]["sha256"]
+        frame = self.batch["tasks"][0]["domain"]
+        index = dict(record="Probe.Index", fields=["String", "Bool", "Int", frame])
+        archive = dict(record="Probe.Archive", fields=[index, index, "Bool"])
+        prefix = "lean.eval." + sha + "."
+        self.batch["tasks"] = []
+        for domain, types, projections in [
+                (archive, [{"adt": [prefix + "Probe.Index", []]}] * 2 + ["bool"], [(2, "closed"), (0, "head")]),
+                (index, ["str", "bool", "int", {"adt": [self.tid, []]}], [(0, "label"), (2, "delta")])]:
+            name = domain["record"]
+            dom = {"adt": [prefix + name, []]}
+            ctor = dict(name=name + ".mk", fields=types)
+            self.records[prefix + name] = {"type": dict(arity=0, ctors=[ctor])}
+            for i, field in projections:
+                proj = name + "." + field
+                self.batch["tasks"].append(dict(id=field, module="Init", name=proj, sha256=sha,
+                                                domain=domain, result=domain["fields"][i]))
+                arm = {"var": len(types) - 1 - i}
+                fn = dict(dom=dom, eff=[], cod=types[i], body={"case": [{"var": 0}, [arm]]})
+                self.records[prefix + proj] = {
+                    "defn": dict(params=0, ty={"arrow": [dom, [], types[i]]}, body={"fn": fn})}
+
+    def test_nested_values_and_calls(self):
+        self.nested_archive()
+        # The parent and child projections must really compose in one stored program.
+        proof = kernel(self.batch, self.records, True, b"""
+example (P : Program) (h : Layout_2.Links P)
+    (head : P.def? Certificate_head.key = some Certificate_head.decl)
+    (label : P.def? Certificate_label.key = some Certificate_label.decl) (x : Probe.Archive) :
+    Ev P [Layout_2.pack x]
+      (.app (.ref Certificate_label.key []) (.app (.ref Certificate_head.key []) (.var 0)))
+      (.lit (.str x.head.label)) :=
+  Certificate_label.nested P h.hLayout_1 label _ _ x.head
+    (Certificate_head.nested P h head _ _ x (ev_var rfl))
+""")
+        self.assertEqual(proof.count(b"theorem faithful"), 3)
+        self.assertEqual(proof.count(b"theorem storedValues"), 4)
+
+    def test_unobserved_child_is_checked(self):
+        self.nested_archive()
+        # Only project the outer Boolean. No call observes the index or frame.
+        self.batch["tasks"] = self.batch["tasks"][:1]
+        bad = deepcopy(self.records)
+        bad[self.tid]["type"]["ctors"][0]["fields"][1] = "int"
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, bad, True)
+        del bad[self.tid]
+        with self.assertRaises(KeyError):
+            tr.generate(self.batch, bad, True)
+        # The machine uses int for both Nat and Int. Only the source type rules this out.
+        self.batch["tasks"][0]["domain"]["fields"][0]["fields"][2] = "Nat"
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, self.records, True)
+
+    def test_inconsistent_shared_layout(self):
+        self.nested_archive()
+        other = deepcopy(self.batch["tasks"][2])
+        other["domain"]["fields"][2] = "Nat"
+        with self.assertRaisesRegex(ValueError, "conflicting record layouts"):
+            tr.generate(dict(tasks=[self.batch["tasks"][0], other]), self.records, True)
 
 
 class Extraction(unittest.TestCase):
