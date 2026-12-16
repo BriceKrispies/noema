@@ -1,5 +1,6 @@
 import NoemaShell.FactStore
 import Noema.Query.Derive
+import Noema.Query.Impact
 import Noema.Query.Nodes
 import Noema.Layer1.Query
 import SyntaxLang.All
@@ -166,7 +167,8 @@ def inputId (sv : Api.Server) : String :=
     "snapshot-input:" ++ Hash.sha256HexBA ("\n".intercalate lines).toUTF8
 
 def derive (c : DeriveCfg) : IO UInt32 := do
-  let files ← ruleFiles c.rules
+  -- comparison files (`% compare:`) read two snapshots and are run by `impact`, not here
+  let files := (← ruleFiles c.rules).filter (!Impact.isCompare ·.text)
   if files.isEmpty then do IO.eprintln s!"derive: no rule files under {c.rules}"; return 2
   let loaded ← match Derive.load files with
     | .ok l => pure l
@@ -259,5 +261,78 @@ def derive (c : DeriveCfg) : IO UInt32 := do
   IO.println s!"committed {rows.length} rows and {wide.length} declared-head rows in {wideSets.length} row sets, removed {removes.length} objects of the last derivation"
   Sqlite.close db
   return if refused.isEmpty then 0 else 1
+
+
+/-! ## `impact` (NM-34) -/
+
+/-- The snapshot of a revision, named by its number or by a branch. -/
+def snapAt (sv : Api.Server) (spec : String) : Option Snapshot := do
+  let r ← match spec.toNat? with
+    | some n => some n
+    | none => sv.api.store.head spec
+  let rv ← sv.api.store.getRev r
+  some rv.snapshot
+
+structure ImpactCfg where
+  db : String
+  repo : String
+  rules : String
+  base : String
+  head : String
+  /-- the store of each side, when it is not `db` -/
+  baseDb : String := ""
+  headDb : String := ""
+  check : Bool := false
+  write : Bool := false
+
+/-- One side's prefixed base relations: the snapshot of a revision of a store. -/
+def impactSide (c : ImpactCfg) (prog : Impact.Cmp) (dbPath spec name : String) :
+    IO (Option (List (String × Datalog.Rel) × List String)) := do
+  let (db, sv) ← openServer dbPath
+  let r := (snapAt sv spec).map fun snap =>
+    let es := snap.entries
+    let ix := (Index.ofEntries es).widened fun p => (valueOf? snap (fileId c.repo p)).bind dataToTree
+    Impact.sideBase (sourceOf snap es ix c.repo (wide := true)) prog name
+  Sqlite.close db
+  return r
+
+/-- Evaluate the comparison files (`% compare:`) over two revisions, of one store or of two, and print their rows, or
+check them against each file's `.expected` fixture. -/
+def impact (c : ImpactCfg) : IO UInt32 := do
+  let files := (← ruleFiles c.rules).filter (Impact.isCompare ·.text)
+  if files.isEmpty then do IO.eprintln s!"impact: no comparison files (% compare:) under {c.rules}"; return 2
+  let prog ← match Impact.load files with
+    | .ok p => pure p
+    | .error e => do IO.eprintln e; return 1
+  let bdb := if c.baseDb.isEmpty then c.db else c.baseDb
+  let hdb := if c.headDb.isEmpty then c.db else c.headDb
+  let some (bb, bad1) ← impactSide c prog bdb c.base "base" | do IO.eprintln s!"impact: no revision {c.base} in {bdb}"; return 1
+  let some (hb, bad2) ← impactSide c prog hdb c.head "head" | do IO.eprintln s!"impact: no revision {c.head} in {hdb}"; return 1
+  for b in bad1 ++ bad2 do IO.eprintln s!"TREE {b}"
+  let outs ← match Impact.run (bb ++ hb) prog with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; return 1
+  if !c.check && !c.write then
+    for (_, ls) in outs do
+      for l in ls do IO.println l
+    return 0
+  let mut drift := 0
+  for (f, got) in outs do
+    let exp := System.FilePath.mk c.rules / ((f.path.dropEnd 3).toString ++ ".expected")
+    if c.write then
+      IO.FS.writeFile exp ("\n".intercalate got ++ (if got.isEmpty then "" else "\n"))
+      IO.println s!"wrote {exp} ({got.length} rows)"
+    else if ← exp.pathExists then
+      let want := ((← IO.FS.readFile exp).splitOn "\n").map fun l => (l.dropEndWhile (· == '\r')).toString
+      let diff := Derive.diffFixture want got
+      if diff.isEmpty then IO.println s!"ok {f.path} ({got.length} rows)"
+      else
+        drift := drift + 1
+        IO.println s!"DRIFT {f.path}"
+        for l in diff do IO.println s!"  {l}"
+    else
+      drift := drift + 1
+      IO.println s!"MISSING {exp}"
+  return if drift == 0 then 0 else 1
 
 end NoemaShell.QuerySource

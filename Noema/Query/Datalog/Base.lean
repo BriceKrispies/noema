@@ -42,10 +42,70 @@ def s (x : String) : Val := .str x
 /-- The syntax relations, each made from the layer-1 trees. -/
 def syntaxNames : List String := ["node", "child", "text", "literal", "region", "encloses"]
 
+/-- The hashes of declarations (NM-34), made from the `decl` rows' nodes and their trees. -/
+def hashNames : List String := ["decl_hash", "decl_part"]
+
 /-- Every reserved base relation. -/
 def reservedNames : List String :=
   ["construct", "fact", "unknown", "body", "file", "derived", "derived_unknown", "fired"] ++ syntaxNames ++
-    Relations.names
+    hashNames ++ Relations.names
+
+/-- A leaf a grammar marks as a comment. -/
+def isCommentKind (k : String) : Bool := (k.splitOn "comment").length > 1
+
+/-- The SHA-256 of the tokens of node `i`'s subtree (layout and comments left out, one token per line) and of its exact
+bytes. -/
+def nodeHashes (t : SynRel.STree) (i : Nat) : String × String := Id.run do
+  let n := t.ns.getD i default
+  let mut toks : Array String := #[]
+  let mut bytes : ByteArray := ByteArray.empty
+  for j in [i:n.last] do
+    let m := t.ns.getD j default
+    if m.form == 0 && !isCommentKind m.kind then toks := toks.push ((String.fromUTF8? m.text).getD "")
+    bytes := bytes ++ m.text
+  return (sha256HexBA ("\n".intercalate toks.toList).toUTF8, sha256HexBA bytes)
+
+/-- `decl_hash(Sym, Tokens, Text)` and `decl_part(Sym, Index, Kind, Tokens)` of the `decl` rows: the hashes of each
+declaration's node, and the token hash of each of its syntax children (comments left out) with its kind. A declaration
+whose node is in no tree has no row. -/
+def declHashes (treesOf : String → Except String (List SynRel.STree)) (decls : Rel) : Rel × Rel := Id.run do
+  let byFile : Std.HashMap String (Array (String × String)) := decls.foldl (fun m t => match t with
+    | [.str sym, _, _, _, .str node] =>
+      let path := (node.splitOn "#").headD node
+      m.insert path ((m.getD path #[]).push (sym, node))
+    | _ => m) {}
+  let mut hs : Rel := #[]
+  let mut ps : Rel := #[]
+  for (path, ds) in byFile.toArray.qsort (fun a b => a.1 < b.1) do
+    match treesOf path with
+    | .error _ => pure ()
+    | .ok ts =>
+      for (sym, node) in ds do
+        match ts.findSome? (fun t => if node.startsWith t.pre then ((node.drop t.pre.length).toString.toNat?).map (t, ·) else none) with
+        | none => pure ()
+        | some (t, i) =>
+          let (tk, tx) := nodeHashes t i
+          hs := hs.push [s sym, s tk, s tx]
+          let n := t.ns.getD i default
+          let mut k := 0
+          for j in [i + 1:n.last] do
+            let c := t.ns.getD j default
+            if c.parent == some i && c.isSyntax && !isCommentKind c.kind then
+              ps := ps.push [s sym, .nat k, s c.kind, s (nodeHashes t j).1]
+              k := k + 1
+  return (hs, ps)
+
+private def hashTree (gap : String) : SynRel.STree := ⟨"a.cs#", "a.cs", "csharp", #[
+  ⟨"method_declaration", 1, none, 5, 0, 0, 0, 0, 0, 0, ByteArray.empty, none⟩,
+  ⟨"identifier", 0, some 0, 2, 0, 0, 0, 0, 0, 0, "f".toUTF8, none⟩,
+  ⟨"", 2, some 0, 3, 0, 0, 0, 0, 0, 0, gap.toUTF8, none⟩,
+  ⟨"comment", 0, some 0, 4, 0, 0, 0, 0, 0, 0, "// x".toUTF8, none⟩,
+  ⟨"block", 0, some 0, 5, 0, 0, 0, 0, 0, 0, "{}".toUTF8, none⟩]⟩
+private def hashOf (gap : String) : Rel × Rel :=
+  declHashes (fun _ => .ok [hashTree gap]) #[[s "M", s "method", s "f", s "", s "a.cs#0"]]
+-- layout and comments change the text hash only; the parts are the identifier and the block
+#guard (hashOf " ").1.map (·.take 2) == (hashOf "\n  ").1.map (·.take 2) && (hashOf " ").1 != (hashOf "\n  ").1
+#guard (hashOf " ").2.map (·.take 3) == #[[s "M", .nat 0, s "identifier"], [s "M", .nat 1, s "block"]]
 
 /-- Where the base relations come from. -/
 structure Source where
@@ -169,6 +229,9 @@ def baseFor (src : Source) (rules : List Rule) : List (String × Rel) × List St
   if has "resolves" then
     let calls := (rowsOf "call").filterMap fun t => match t with | [site, _, target, _] => some [site, target] | _ => none
     out := out ++ [("resolves", rowsOf "resolves" ++ calls)]
+  if hashNames.any has then
+    let (hs, ps) := declHashes src.treesOf (rowsOf "decl")
+    out := out ++ [("decl_hash", hs), ("decl_part", ps)]
   -- syntax rows
   -- literals the resolver cooks need the kinds of the nodes its constants sit on
   let fromResolver := has "literal" && src.rowSets.any (·.rel == "const_value")

@@ -1,0 +1,137 @@
+% compare: base head
+% exports: changed, callee_moved, entry_moved, sinks_moved, explains, unknown_unpaired, unknown_unexplained
+% roles: body_kind, body_after
+% languages: csharp
+% task: NM-34
+% Change impact between two snapshots of a repository, run by `noema-query impact --base REV --head REV`. Every base
+% relation and every declared head of each snapshot's last derive is read under its side's prefix (base_decl,
+% head_sink). Members are paired by their id, which names the same symbol in both snapshots; entry points by their kind
+% and name (a lambda's id names a node, which an edit above it moves).
+%   changed(M, Class): added, deleted, logic (a body part's tokens, the callees or the guards differ), signature (only
+%     the signature differs: parameters, type, modifiers, attributes, or a part that is not the body), mechanical (the
+%     text differs, the tokens do not: layout and comments).
+%   callee_moved(M, Target, Kind, Side): a call target M gained or lost.
+%   entry_moved(Kind, Name, Side): an entry point only one snapshot has (added, deleted).
+%   sinks_moved(Kind, Name, SinkKind, Target, Side): a sink a paired entry point gained or lost.
+%   explains(Kind, Name, SinkKind, Target, M): a changed member the entry reaches the moved sink through.
+% A language binds body_kind(K), the syntax kinds of a declaration's children that hold its body, and body_after(K),
+% a child after which every child is body (an initialiser's `=`).
+
+member_kind("method"). member_kind("ctor"). member_kind("property"). member_kind("field").
+member_kind("event"). member_kind("indexer"). member_kind("operator").
+
+b_member(M, K, N, C) :- base_decl(M, K, N, C, _), member_kind(K).
+h_member(M, K, N, C) :- head_decl(M, K, N, C, _), member_kind(K).
+b_id(M) :- b_member(M, _, _, _).
+h_id(M) :- h_member(M, _, _, _).
+paired(M) :- b_id(M), h_id(M).
+
+% the signature rows
+sig_rows(M) :- paired(M), base_param(M, I, N, R), !head_param(M, I, N, R).
+sig_rows(M) :- paired(M), head_param(M, I, N, R), !base_param(M, I, N, R).
+sig_rows(M) :- paired(M), base_member_type(M, R), !head_member_type(M, R).
+sig_rows(M) :- paired(M), head_member_type(M, R), !base_member_type(M, R).
+sig_rows(M) :- paired(M), base_modifier(M, X), !head_modifier(M, X).
+sig_rows(M) :- paired(M), head_modifier(M, X), !base_modifier(M, X).
+sig_rows(M) :- paired(M), base_attribute(M, C, I, N, V), !head_attribute(M, C, I, N, V).
+sig_rows(M) :- paired(M), head_attribute(M, C, I, N, V), !base_attribute(M, C, I, N, V).
+sig_rows(M) :- paired(M), base_type_param(M, I, N), !head_type_param(M, I, N).
+sig_rows(M) :- paired(M), head_type_param(M, I, N), !base_type_param(M, I, N).
+
+% the declaration's hashes: its tokens, its text, and the tokens of each child part
+b_tok(M, T) :- base_decl_hash(M, T, _).
+h_tok(M, T) :- head_decl_hash(M, T, _).
+b_text(M, X) :- base_decl_hash(M, _, X).
+h_text(M, X) :- head_decl_hash(M, _, X).
+tok_diff(M) :- paired(M), b_tok(M, T), !h_tok(M, T).
+tok_diff(M) :- paired(M), h_tok(M, T), !b_tok(M, T).
+text_diff(M) :- paired(M), b_text(M, X), !h_text(M, X).
+text_diff(M) :- paired(M), h_text(M, X), !b_text(M, X).
+
+b_part(M, I, K, H) :- base_decl_part(M, I, K, H).
+h_part(M, I, K, H) :- head_decl_part(M, I, K, H).
+b_is_body(M, I) :- b_part(M, I, K, _), body_kind(K).
+b_is_body(M, I) :- b_part(M, I, _, _), b_part(M, J, K, _), body_after(K), J < I.
+h_is_body(M, I) :- h_part(M, I, K, _), body_kind(K).
+h_is_body(M, I) :- h_part(M, I, _, _), h_part(M, J, K, _), body_after(K), J < I.
+b_body(M, H) :- b_part(M, I, _, H), b_is_body(M, I).
+h_body(M, H) :- h_part(M, I, _, H), h_is_body(M, I).
+b_sig(M, K, H) :- b_part(M, I, K, H), !b_is_body(M, I).
+h_sig(M, K, H) :- h_part(M, I, K, H), !h_is_body(M, I).
+has_body(M) :- b_body(M, _).
+has_body(M) :- h_body(M, _).
+body_diff(M) :- paired(M), b_body(M, H), !h_body(M, H).
+body_diff(M) :- paired(M), h_body(M, H), !b_body(M, H).
+sig_part(M) :- paired(M), b_sig(M, K, H), !h_sig(M, K, H).
+sig_part(M) :- paired(M), h_sig(M, K, H), !b_sig(M, K, H).
+
+% the callees and the guards of their call sites
+b_callee(M, T, K) :- base_call(_, M, T, K).
+h_callee(M, T, K) :- head_call(_, M, T, K).
+callee_moved(M, T, K, "gained") :- paired(M), h_callee(M, T, K), !b_callee(M, T, K).
+callee_moved(M, T, K, "lost") :- paired(M), b_callee(M, T, K), !h_callee(M, T, K).
+b_guards(M, T, N) :- b_callee(M, T, _), N = count S, A, C, P : (base_call(S, M, T, _), base_guard(S, A, C, P)).
+h_guards(M, T, N) :- h_callee(M, T, _), N = count S, A, C, P : (head_call(S, M, T, _), head_guard(S, A, C, P)).
+guard_diff(M) :- paired(M), b_guards(M, T, N), h_guards(M, T, N2), N != N2.
+
+logic(M) :- body_diff(M).
+logic(M) :- callee_moved(M, _, _, _).
+logic(M) :- guard_diff(M).
+% a declaration with no body part: a token change the signature rows do not account for
+logic(M) :- tok_diff(M), !has_body(M), !sig_rows(M).
+signature(M) :- sig_rows(M).
+signature(M) :- has_body(M), sig_part(M).
+
+changed(M, "added") :- h_id(M), !b_id(M).
+changed(M, "deleted") :- b_id(M), !h_id(M).
+changed(M, "logic") :- logic(M).
+changed(M, "signature") :- signature(M), !logic(M).
+changed(M, "mechanical") :- text_diff(M), !logic(M), !signature(M).
+moved(M) :- changed(M, C), C != "mechanical".
+
+% a deleted and an added member of one container, kind and name: a changed signature moves the id, so the two may be
+% one member; that is a guess, not a pairing
+unknown_unpaired(H, B) :- changed(H, "added"), changed(B, "deleted"), h_member(H, K, N, C), b_member(B, K, N, C).
+
+% entry points, paired by kind, name and function; or by kind and name alone when each snapshot has one (a lambda's
+% function names its node, which an edit above it moves)
+b_entry(K, N, E) :- base_entry(E, K, N, _).
+h_entry(K, N, E) :- head_entry(E, K, N, _).
+b_named(K, N) :- b_entry(K, N, _).
+h_named(K, N) :- h_entry(K, N, _).
+b_entries(K, N, X) :- b_named(K, N), X = count E : b_entry(K, N, E).
+h_entries(K, N, X) :- h_named(K, N), X = count E : h_entry(K, N, E).
+e_pair(K, N, E, E) :- b_entry(K, N, E), h_entry(K, N, E).
+e_pair(K, N, B, H) :- b_entries(K, N, 1), h_entries(K, N, 1), b_entry(K, N, B), h_entry(K, N, H), B != H.
+b_paired(K, N, B) :- e_pair(K, N, B, _).
+h_paired(K, N, H) :- e_pair(K, N, _, H).
+entry_moved(K, N, "added") :- h_named(K, N), !b_named(K, N).
+entry_moved(K, N, "deleted") :- b_named(K, N), !h_named(K, N).
+unknown_unpaired(E, S) :- b_entry(K, N, E), h_named(K, N), !b_paired(K, N, E), concat(K, " ", P), concat(P, N, S).
+unknown_unpaired(E, S) :- h_entry(K, N, E), b_named(K, N), !h_paired(K, N, E), concat(K, " ", P), concat(P, N, S).
+
+b_sink(E, SK, T) :- base_sink(E, SK, T, _, _).
+h_sink(E, SK, T) :- head_sink(E, SK, T, _, _).
+gained(K, N, H, SK, T) :- e_pair(K, N, B, H), h_sink(H, SK, T), !b_sink(B, SK, T).
+lost(K, N, B, SK, T) :- e_pair(K, N, B, H), b_sink(B, SK, T), !h_sink(H, SK, T).
+sinks_moved(K, N, SK, T, "gained") :- gained(K, N, _, SK, T).
+sinks_moved(K, N, SK, T, "lost") :- lost(K, N, _, SK, T).
+
+% the functions an entry reaches a moved sink through: the sink's function, and back over hops within the entry's reach
+h_way(E, F, F) :- gained(_, _, E, SK, T), head_sink(E, SK, T, F, _).
+h_way(E, F, A) :- h_way(E, F, X), head_hop(A, X, _, _), head_reaches(E, A, _, _, _).
+b_way(E, F, F) :- lost(_, _, E, SK, T), base_sink(E, SK, T, F, _).
+b_way(E, F, A) :- b_way(E, F, X), base_hop(A, X, _, _), base_reaches(E, A, _, _, _).
+% a function's member: itself, the member a lambda is written in, the member a local function is declared in
+h_owner(A, A) :- h_way(_, _, A).
+h_owner(A, M) :- h_way(_, _, A), strip_prefix(A, "lambda:", L), head_lambda(L, M, _).
+h_owner(A, M) :- h_way(_, _, A), head_decl(A, "local_function", _, M, _).
+b_owner(A, A) :- b_way(_, _, A).
+b_owner(A, M) :- b_way(_, _, A), strip_prefix(A, "lambda:", L), base_lambda(L, M, _).
+b_owner(A, M) :- b_way(_, _, A), base_decl(A, "local_function", _, M, _).
+
+explains(K, N, SK, T, M) :- gained(K, N, E, SK, T), head_sink(E, SK, T, F, _), h_way(E, F, A), h_owner(A, M), moved(M).
+explains(K, N, SK, T, M) :- lost(K, N, E, SK, T), base_sink(E, SK, T, F, _), b_way(E, F, A), b_owner(A, M), moved(M).
+explained(K, N, SK, T) :- explains(K, N, SK, T, _).
+unknown_unexplained(S, X) :- sinks_moved(K, N, SK, T, _), !explained(K, N, SK, T), concat(K, " ", P), concat(P, N, S),
+  concat(SK, " ", Q), concat(Q, T, X).
