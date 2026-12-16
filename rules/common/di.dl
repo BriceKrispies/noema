@@ -1,11 +1,12 @@
-% exports: binds, hop, captive
+% exports: binds, hop, hop_within, captive
 % exports: unknown_never_resolved, unknown_unregistered, unknown_factory_opaque, unknown_resolve_untyped
 % exports: unknown_ctor_ambiguous, unknown_populated_late
 % schema: binds(Service: str, Impl: str, Lifetime: str, Site: node)
 % schema: hop(From: str, To: str, Kind: str, Site: node)
+% schema: hop_within(From: str, To: str, Kind: str, Ctx: str, Site: node)
 % roles: lifetime_role, resolve_role, resolve_key_role, reg_key_role, param_key_role, inject_wrap_role, copy_role
 % languages: csharp
-% task: NM-28
+% task: NM-28, NM-39
 % Dependency injection over registry.dl's registrations: lifetimes, resolution by service and key, and constructor
 % injection. A container is a registry root; a binding file names the members by role:
 %   lifetime_role(Member, Lifetime): "singleton", "scoped" or "transient". A registration through Member has it, unless
@@ -122,6 +123,10 @@ di_run_kind("keyed").
 
 built_by(F, I, S) :- di_built(_, _, I, Se, F, S), di_typed(Se).
 hop(F, Ct, "registry", S) :- di_built(_, _, I, Se, F, S), di_typed(Se), di_one_ctor(I, Ct).
+% a build asked for by a hop of one chain (a wrapper's `next`, pipeline.dl) belongs to that chain
+built_by_in(F, I, C, S) :- hop_within(F, M, Kd, C, S), di_run_kind(Kd), decl(M, Km, _, I, _), Km != "ctor",
+  registered(R, _, _, I, _, Se), di_typed(Se), di_built(R, _, I, Se, F, S).
+hop_within(F, Ct, "registry", C, S) :- built_by_in(F, I, C, S), di_one_ctor(I, Ct).
 % a factory runs what its lambda returns
 hop(F, M, "registry", S) :- di_built(_, _, _, Se, F, S), di_factory(Se, L), lambda_value(L, V), call(V, _, M, "create").
 

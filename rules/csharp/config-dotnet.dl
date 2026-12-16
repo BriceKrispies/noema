@@ -1,10 +1,10 @@
 % exports: config_file
 % languages: json xml csharp
-% task: NM-26
+% task: NM-26, NM-39
 % .NET configuration, as role bindings of rules/common/setting.dl: which files hold settings and how their keys are
 % written, and which members read a key. Members are named by the suffix of their id (`:` and the documentation id), so
 % the assembly that ships them does not matter. Keys join sections with `:`, the configuration key convention of the
-% hosting libraries; an appSettings key is taken as written. Keys compare exactly, although the libraries ignore case.
+% hosting libraries; an appSettings key is taken as written. Keys compare without case, as the libraries do.
 
 % --- files
 
@@ -26,6 +26,7 @@ config_file(F, "tree", N) :- config_tree(F, _), node(D, "document", F, _, _), ch
 config_file(F, "xml", N) :- xml_config(F), xml_root(N, F).
 
 section_sep(":").
+key_case("setting", "insensitive").
 
 % sections the hosting libraries read themselves
 framework_reads("Logging:").

@@ -1,9 +1,11 @@
 % languages: csharp
-% task: NM-27
+% task: NM-27, NM-39
 % ASP.NET Core minimal APIs bound to the shared roles of rules/common/routes.dl: the calls that map an endpoint (verb,
 % builder, template and handler arguments), that make a group with a prefix, and that return the builder they get.
 % Role facts only.
 
+% endpoint routing ignores case
+key_case("endpoint", "insensitive").
 map_role("lib:Microsoft.AspNetCore.Routing:M:Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapGet(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder,System.String,System.Delegate)", "GET", 0, 1, 2).
 map_role("lib:Microsoft.AspNetCore.Routing:M:Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapPost(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder,System.String,System.Delegate)", "POST", 0, 1, 2).
 map_role("lib:Microsoft.AspNetCore.Routing:M:Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapPut(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder,System.String,System.Delegate)", "PUT", 0, 1, 2).

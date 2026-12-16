@@ -58,6 +58,8 @@ TREEJSON="$(cat "$TREE")"
 
 ENV='[["DOTNET_CLI_HOME","{work}\\home"],["USERPROFILE","{work}\\home"],["APPDATA","{work}\\appdata"],["DOTNET_NOLOGO","1"],["DOTNET_CLI_TELEMETRY_OPTOUT","1"],["DOTNET_ROOT","{tree}"],["DOTNET_MULTILEVEL_LOOKUP","0"],["NUGET_PACKAGES","{work}\\nuget"],["RestoreSources","{tree}\\feed"],["MSBUILDDISABLENODEREUSE","1"],["DOTNET_SKIP_FIRST_TIME_EXPERIENCE","1"],["DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK","1"],["DOTNET_ADD_GLOBAL_TOOLS_TO_PATH","0"],["DOTNET_CLI_UI_LANGUAGE","en"],["ProgramData","{work}\\pd"],["ProgramFiles","{work}\\pf"],["ProgramFiles(x86)","{work}\\pf86"],["HOMEDRIVE","C:"],["HOMEPATH","\\\\"]]'
 LIM='{"memoryMb":8192,"cpuMs":1800000,"wallMs":600000,"maxOutputBytes":16777216}'
+# the cap is per output file; the build publishes the SDK's compiler assembly (19 MB in SDK 10.0.403)
+BUILD_LIM='{"memoryMb":8192,"cpuMs":1800000,"wallMs":600000,"maxOutputBytes":67108864}'
 # Tool objects on the same staged tree (WG-6542 coordinator):
 #  1. tool.dotnet-quarry-build: `msbuild -restore -t:Build` of the exporter, with the projects whose members the agreement
 #     oracle runs (NoemaOracleProjects). Its output holes are the files the export and the oracle load (NoemaPublishFiles),
@@ -93,7 +95,7 @@ OUT=out/csharp/tools.jsonl
 {
   printf '{"jsonrpc":"2.0","id":1,"method":"txn.commit","params":{"message":"C# export as data","ops":['
   printf '{"put":["tool.dotnet-quarry-build",{"tool":{"name":"dotnet-quarry-build","sha256":"%s","paths":[],"args":%s,"inputs":["plugins","corpus"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]},' \
-    "$SHA" "$BUILD_ARGS" "$ENV" "$LIM" "$TREEJSON"
+    "$SHA" "$BUILD_ARGS" "$ENV" "$BUILD_LIM" "$TREEJSON"
   printf '{"put":["tool.dotnet-csharp-export",{"tool":{"name":"dotnet-csharp-export","sha256":"%s","paths":[],"args":%s,"inputs":["corpus","plugins/csharp/fixture","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
     "$SHA" "$RUN_ARGS" "$ENV" "$LIM" "$TREEJSON"
   # 3. tool.dotnet-quarry-agree: the same built program in its agreement mode (WG-6542): members run on the recorded cases

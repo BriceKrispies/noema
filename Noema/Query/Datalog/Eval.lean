@@ -20,7 +20,7 @@ def builtinSigs : List (String × Nat × List Nat) :=
    ("segments", 3, [0, 1]), ("route_tail", 3, [0, 1]), ("inside", 2, [0, 1]),
    ("eval_string", 2, [0]), ("route_join", 3, [0, 1]), ("route_fill", 4, [0, 1, 2]), ("display", 2, [0]),
    ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("data_key", 3, [0, 1]),
-   ("strip_suffix", 3, [0, 1]), ("split_at", 4, [0, 1]), ("route_norm", 2, [0])]
+   ("strip_suffix", 3, [0, 1]), ("split_at", 4, [0, 1]), ("route_norm", 2, [0]), ("lower", 2, [0])]
 
 def builtins : List String := builtinSigs.map (·.1)
 
@@ -506,6 +506,8 @@ def matchAtom (d : Db) (a : Atom) (b : Binding) (out : Array Binding) (delta : O
       | none => out)
   | "route_norm", [some (.str t), _] =>
     (d, match unify b a.args [.str t, .str (routeNorm t)] with | some b' => out.push b' | none => out)
+  | "lower", [some (.str t), _] =>
+    (d, match unify b a.args [.str t, .str t.toLower] with | some b' => out.push b' | none => out)
   | "strip_prefix", [some (.str x), some (.str p), _] =>
     if !x.startsWith p then (d, out) else
     (d, match unify b a.args [.str x, .str p, .str (x.drop p.length).toString] with | some b' => out.push b' | none => out)
@@ -708,6 +710,8 @@ private def keyed : List (String × Rel) :=
 #guard (runText keyed "k(N, K) :- n(N), data_key(N, \":\", K). ? k(N, K).").toOption == some [["r\t", "v\tDepot:Plugins:Formatter"]]
 #guard (runText edges "c(R) :- e(X, Y), concat(X, Y, R), strip_prefix(R, \"a\", T), T = \"b\". ? c(R).").toOption == some [["ab"]]
 #guard (runText edges "c(H, T, N) :- e(X, _), X = \"a\", concat(X, \"/{id:int}\", R), split_at(R, \"/\", H, T), strip_suffix(R, \"/{id:int}\", X), route_norm(R, N). ? c(H, T, N).").toOption == some [["a\t{id:int}\t/a/{}"]]
+-- lower (NM-39): the lower-case form, idempotent, so allowed in recursion
+#guard (runText edges "c(L) :- e(X, Y), concat(X, \"/Home\", R), lower(R, L). p(X) :- e(X, _). p(L) :- p(X), lower(X, L). ? c(L).").toOption == some [["a/home", "b/home", "c/home", "x/home"]]
 -- strip_suffix (NM-29): the text before a suffix, nothing when it does not end so
 #guard (runText edges "c(T) :- e(X, Y), concat(X, Y, R), strip_suffix(R, \"b\", T). ? c(T).").toOption == some [["a", "x"]]
 #guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), concat(X, \"z\", R)." with

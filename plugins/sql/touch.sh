@@ -110,4 +110,8 @@ echo "$(wc -l < "$WORK/sql-touch.tsv" | tr -d ' ') sql_touch rows"
 q commit-facts --repo "$R" "$(cygpath -w "$WORK/sql-touch.tsv")" | tail -1
 
 echo "== pass 2: derive $*"
-q derive --repo "$R" --rules "$RULES" "$@"
+# the launcher reports the exit code as a line, so a failure or a drift under --check is read from the output
+RG=--ro; for a in "$@"; do [ "$a" = --write-expected ] && RG=--rw; done
+P2="$(bash "$S" noema-query --rw "$DBDIR" --ro "$WORK" "$RG" rules -- --db "$DBW" derive --repo "$R" --rules "$RULES" "$@" 2>&1 || true)"
+grep -v '^EXIT' <<< "$P2" || true
+if grep -q '^DRIFT' <<< "$P2" || grep -qP '^EXIT (?!0 )' <<< "$P2"; then echo "touch.sh: pass 2 failed or drifted" >&2; exit 1; fi

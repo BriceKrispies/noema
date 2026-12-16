@@ -139,10 +139,11 @@ the byte-identical double-derive fixture. What C# changes:
 |---|---|---|
 | `eval_string(Node, Value)` | Node | the string an expression evaluates to: constants, `+`, interpolation, `string.Concat`/`Format` of constants, locals followed to a single assignment, depth 12. Unknown parts are `{}`. |
 | `inside(Node, Ancestor)` | both | Node lies within Ancestor's byte range in the same file |
-| `sql_touch(Text, Kind, Name)` | Text | the tables read and written, procedures executed and functions called by an SQL text, parsed by the SQL plugin's grammar (Kind `read write proc function`). Text the parser refuses gives `Kind = "unparsed"`. CTE names, table variables and temp tables are not tables. |
+| `sql_touch(Text, Kind, Name)` | Text | (since NM-30 a base relation the parse pass of `plugins/sql/touch.sh` commits, not a built-in) the tables read and written, procedures executed and functions called by an SQL text, parsed by the SQL plugin's grammar (Kind `read write proc function`). Text the parser refuses gives `Kind = "unparsed"`. CTE names, table variables and temp tables are not tables. |
 | `route_join(A, B, R)` | A, B | a route template joined to a prefix (`~/` resets it) |
 | `route_fill(T, Name, Value, R)` | all but R | a template with the token `[Name]` or `{Name}` replaced |
 | `display(Ref, S)` | Ref | a `tref:` without `global::`, generic arguments as written |
+| `lower(S, L)` | S | S in lower case, the compared form of a key space a binding declares case-insensitive (NM-39) |
 
 String-building built-ins (`eval_string`, `route_join`, `route_fill`, `display`) may not appear in a recursive
 component: the checker refuses that (`datalog.constructs_in_recursion`). That keeps the set of strings finite, the
@@ -329,7 +330,7 @@ owner:
 * **Heads.** `reads_setting(Fn, Key, Site)` is a declared head (NM-37) lowered to `reads Fn setting:<key>`, the edge
   the settings plugin's links already write, so `readers` and `users` answer from it. The lowering table said
   `consumes` and is corrected (owner decision, 2026-12-15).
-* **Keys compare exactly.** .NET configuration keys ignore case, so a read in another case is `setting.undeclared`.
+* **Keys compare exactly** (until NM-39, which compares .NET configuration keys without case: `key_case`).
 * **Fixtures** are made on a store that has the Depot's C# rows (`scripts/quarry-store.sh` with `cs/depot.nsem`);
   `rules/common/api-paths.expected` gains the Depot's two endpoints there.
 
@@ -581,12 +582,12 @@ deleted.
 
 | Code | Replaced by | Comparison | Key |
 |---|---|---|---|
-| `CsharpExport/Routes.lean` (minimal-API routes from layer-1 text) | `csharp/aspnet-minimal.dl` | the `provides` and `calls` rows of `noema-csharp route-facts` against the derived rows; `plugins/query/expected/callers-run-maintenance.txt` unchanged | NM-27 |
-| The route branch of `CsharpExport/Query.lean` (the `Map...` invocation check, which cuts 70 characters where the prefix is 65 and is never reached) | deleted with the above | none: it gives no rows today, which the comparison shows | NM-27 |
+| `CsharpExport/Routes.lean` (minimal-API routes from layer-1 text) | `csharp/aspnet-minimal.dl` | done (NM-27): its 7 `calls` rows are among the `anon_call` rows, its 11 `provides` keys are derived, the 5 `PartsEndpoints` ones with the group prefix it missed; `Routes.lean` and `route-facts` are gone | NM-27 |
+| The route branch of `CsharpExport/Query.lean` (the `Map...` invocation check, which cuts 70 characters where the prefix is 65 and is never reached) | deleted with the above | done (NM-21): it gave no rows | NM-27 |
 | The `ffi:` branch of `Query.lean` (names the method rather than the entry point) | `csharp/ffi.dl`, over `attribute` rows of the import attributes (`EntryPoint` named argument, else the method name) | done (NM-25): the same three imports on Quarry | NM-21, NM-25 |
 | Interface-implementor guessing by documentation-id suffix, then the virtual-dispatch unknown | `common/dispatch.dl` over `implements_member` | done (NM-21, NM-25): every one of the 27 sites of the old unknown has `dispatches` rows or a near miss | NM-25 |
-| `CsharpExport/SqlLinks.lean` and the `text` record | `csharp/sql-*.dl` plus `sql_touch`; the `text` record is kept for layer 3 (agreement) only | `noema-csharp sql` output against `table_read`/`table_write`/`proc_call` | NM-30 |
-| The exporter's corpus project list and SchemaGen special case | NM-20 loading; source generators run through the compilation's own generator drivers from the project's analyzer references | the corpus export's census unchanged | NM-20 |
+| `CsharpExport/SqlLinks.lean` and the `text` record | `csharp/sql-*.dl` plus `sql_touch` (the parse pass of `plugins/sql/touch.sh`); the `text` record is kept for layer 3 (agreement) only | done (NM-30): its last output (12 links, 1 refusal) is reproduced by `table_read`/`table_write`; `noema-csharp sql` and the link step are gone | NM-30 |
+| The exporter's corpus project list and SchemaGen special case | NM-20 loading; source generators run through the compilation's own generator drivers from the project's analyzer references | done (NM-20): any `.sln`, `.slnx` or `.csproj` loads; the generators run from the analyzer references. The layer-3 oracle still loads the SchemaGen assembly by name | NM-20 |
 
 The layer-3 work (translation, agreement, coverage) is untouched. It reads the `body` operation records, which stay.
 
@@ -928,3 +929,64 @@ rows are unchanged from NM-35, so they still agree with `expected/mediator-*.txt
   names and the queue a send reaches, request/response clients, sagas and routing slips, a consumer type implementing
   `IConsumer<T>` for two messages (each `Consume` takes both identities), and a consumer whose `Consume` is inherited
   from an abstract base.
+
+### As built (NM-39)
+
+The integration pass over the framework bindings (NM-26 to NM-31), which were built on separate stores.
+
+* **One fixture store.** `scripts/csharp-fixture-store.sh OUT [--exports DIR] [--check | --write-expected]` builds
+  the store every `rules/**/*.expected` is derived on: layer 1 of `corpus/` with the XML grammar, the sandboxed C#
+  exports of Quarry and the Depot and the Depot's model oracle (`export-quarry.sh`, `run-export.py --model-oracle`,
+  with `NUPKG_DIR`, `SDK_VERSION`, `RUNTIME_VERSION`), the constructs, facts, resolver rows and model rows committed
+  once, then the two derives around the SQL parse (`plugins/sql/touch.sh`). `touch.sh` now fails when its second
+  derive fails or reports a drift, and grants `rules/` writable only for `--write-expected`. Three runs (two with
+  `--exports`, one from the sources) give the same digest.
+* **The 125 refused rows** of NM-29's store came from an exporter built before the XML grammar: layer 1 had no
+  `.csproj` trees, so every restore-inventory row keyed by a project file was refused ("not a file of layer 1"). With
+  the rebuilt `nsyn-export` the commit refuses 0 rows. The script checks the grammar first.
+* **The tool output cap** is per output file; the build step's tool now has a 64 MB cap (`BUILD_LIM` in
+  `export-quarry.sh`), since SDK 10.0.403 publishes a 19 MB compiler assembly. The other tools keep 16 MB.
+* **Chains per dispatch site** (`common/pipeline.dl`, `registry.dl`, `di.dl`, `liveness.dl`, `anon-fn.dl`,
+  `reach.dl`). An open-generic wrapper has one `next` call, so the plain `hop` from it reached every handler of every
+  chain it wraps: `POST /work-orders` reached `GetWorkOrderHandler` and `CloseWorkOrderHandler`. Two context-carrying
+  relations now sit beside `hop`: `hop_enter(From, To, Kind, Ctx, Site)` enters a chain (a send to its outermost
+  wrapper, a hosted handler to its hook or group lambda) and names the chain by its dispatch site (or the hosted
+  handler); `hop_within(...)` is a step inside one chain (a `next` call, the constructor of the handler that
+  step builds (`built_by_in`), and that type's initialisers and callbacks). `reach.dl` walks `at(Entry, Fn, Ctx,
+  Depth, Bus)`: a free hop (a `hop` with no context row) clears the context, `hop_enter` sets it and `hop_within`
+  continues only within the context it was entered with. `hop` rows are kept, so `role-calls`, `liveness` and the
+  `calls` edges are unchanged. A DI constructor hop into an open-generic type has one target (the type's one
+  constructor), so it needs no context; its open-generic parameters (`IEnumerable<IValidator<TRequest>>`) match no
+  registration, an under-approximation that is not a leak.
+* **Addresses from settings** (`common/keyed.dl`, `setting.dl`; `value_hole` in `csharp/syntax-roles.dl`). An
+  address with one hole (`$"queue:{_settings.ReorderQueue}"`) is filled with the strings the hole's expression may
+  hold: constants, the configured value of a setting read (`setting_read_value`), through the `??` and conditional
+  roles of `value-types.dl`, and through locals, fields and properties to every value assigned. A member initialiser
+  is dropped when every creation of its type assigns the member in its object initialiser and no container builds the
+  type. The Depot's reorder send is `queue:parts-reorder`; `keyed.address_unevaluated` is gone from the fixture.
+* **Case-insensitive keys.** `key_case(Space, "insensitive")` is a role a binding declares: the route families
+  (`mvc`, `webapi`, `mvc5`, `handler` in `aspnet-mvc.dl`, `endpoint` in `aspnet-minimal.dl`) and `setting`
+  (`config-dotnet.dl`). The shared rules compare the lower-case form (the built-in `lower`, idempotent and allowed in
+  recursion): `route` and the `http:` provides carry the lowered path (`route_template` keeps the declared case),
+  `reads_setting` and the `setting:` edges the lowered key, and `keyed.dl` matches lowered keys of a declared space.
+  Other languages declare nothing and compare as before.
+* **Fixture changes** against the per-task fixtures, all from the other tasks' sinks, hops and entries or from the
+  above: `entry` 3 to 74 (65 routes of NM-27, 9 of them lambdas; 6 consumers of NM-29); `di` +23 registry hops into
+  controllers and consumers, +1 factory hop, +7 `hop_within`, 3 fewer `never_resolved` (the worker's notifiers and
+  supplier client, NM-29); `liveness` 10 fewer `dead_override` (the `OnModelCreating` and audit filter hooks of NM-28,
+  the `RequireDepotKey` hooks of NM-27, the five `Consume` of NM-29), built, used, callback and hop rows of those, +13
+  `hop_within`; `pipeline` +73 `hop_enter`, +29 `hop_within`, +1 `on_error` and +1 `error_unthrown` of
+  `CloseWorkOrderMissingHandler` (NM-29); `role-calls` +94 calls of the new hops; `value-types` +1 `may_be` of the
+  global audit filter (NM-27); `keyed` the filled address; `routes` and `setting` the lowered keys; `anon-fn` rule
+  lines only; `reach` the entries above, the old three entries gaining only sinks and reaches (SQL tables of NM-30,
+  log effects of NM-31, bus and `/api/parts` keys of NM-27 and NM-29).
+* **Reach per route**, functions reached on the store before and after the chain contexts: `WorkOrdersController.Open`
+  126 to 110 (the rest is the bus hop into the worker), `Close` 124 to 26, `Details` 121 to 30, `ArchiveOrder` 121 to
+  16, `AssetsController.Retire` 40 to 26, `Inspect` 40 to 16, `AddPowered` 40 to 9, `Get`, `Exists`, `ServiceDue` 40 to
+  8, `PartsEndpoints.CheckShortages` 24 to 13, `CreatePart` 24 to 4, its lambdas 24 to 3 or 4; the three `Main`
+  entries, the consumers and the other routes are unchanged. No function was gained; every lost one was a handler or
+  wrapper of another request (global filters' `next` reached every handler).
+* **Open points.** A keyed site inside a generic forwarder is still one site for every caller of the forwarder. A
+  mixed-case consumer key from another language does not link to a lowered C# provider: the engine compares edge
+  names as written. The query examples (`plugins/query/expected/*`) all mix in Rust, TypeScript or Python answers and
+  need the full cross-language store (NM-33); none was regenerated here.

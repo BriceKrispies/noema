@@ -12,8 +12,7 @@
   "status": "implemented",
   "modules": [],
   "limitations": [
-   "Lifetimes and constructor injection are not modelled (NM-28)",
-   "A scan filter other than the two shapes registers nothing and is an unknown",
+      "A scan filter other than the two shapes registers nothing and is an unknown",
    "Constraints are checked over repository types only; new(), unmanaged and library-typed constraints are unknowns"
   ]
  },
@@ -22,7 +21,7 @@
   "status": "implemented",
   "modules": [],
   "limitations": [
-   "Exception handlers are not filtered by exception type (NM-29)"
+   "Exception handlers are keyed by exception type but not ordered by the specificity of the thrown type (NM-29)"
   ]
  },
  {
@@ -30,7 +29,7 @@
   "status": "implemented",
   "modules": [],
   "limitations": [
-   "Only the in-house signal board binds it on the corpus; bus and setting bindings are NM-29 and NM-26"
+   "An address with more than one hole, or a hole no constant or configured setting fills, stays unevaluated (keyed.address_unevaluated)"
   ]
  },
  {

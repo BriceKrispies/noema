@@ -28,11 +28,11 @@
   ]
  },
  {
-  "capability": "Value built-ins inside, eval_string (depth 12), route_join, route_fill, display; string-building built-ins refused in recursive components (datalog.constructs_in_recursion)",
+  "capability": "Value built-ins inside, eval_string (depth 12), route_join, route_fill, display, lower (NM-39, idempotent, allowed in recursion); string-building built-ins refused in recursive components (datalog.constructs_in_recursion)",
   "status": "partial",
   "modules": ["Noema.Query.Datalog.Eval"],
   "limitations": [
-   "sql_touch is refused by name (datalog.builtin_unavailable): it needs the SQL plugin's grammar, which the pure evaluator cannot run",
+   "sql_touch is a base relation committed by the SQL parse pass between two derives (plugins/sql/touch.sh, NM-30), not a built-in",
    "eval_string does not fold string.Concat/Format of constants; template holes are {}"
   ]
  }

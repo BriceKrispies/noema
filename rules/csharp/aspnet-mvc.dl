@@ -1,5 +1,5 @@
 % languages: csharp xml
-% task: NM-27
+% task: NM-27, NM-39
 % ASP.NET Core MVC and Web API controllers, ASP.NET Web API 2 and ASP.NET MVC 5 controllers, bound to the shared roles
 % of rules/common/routes.dl: which base types hold actions, what each routing attribute means, how a verb is chosen,
 % which calls add conventional routes, and what model binding reads. Role facts only. Families: "mvc" (ASP.NET Core),
@@ -9,6 +9,11 @@ controller_base("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.Co
 controller_base("lib:Microsoft.AspNetCore.Mvc.ViewFeatures:T:Microsoft.AspNetCore.Mvc.Controller", "mvc").
 controller_base("lib:System.Web.Http:T:System.Web.Http.ApiController", "webapi").
 controller_base("lib:System.Web.Mvc:T:System.Web.Mvc.Controller", "mvc5").
+% the routing of all three, and of IIS handler paths, ignores case
+key_case("mvc", "insensitive").
+key_case("webapi", "insensitive").
+key_case("mvc5", "insensitive").
+key_case("handler", "insensitive").
 name_suffix("mvc", "Controller").
 name_suffix("webapi", "Controller").
 name_suffix("mvc5", "Controller").
