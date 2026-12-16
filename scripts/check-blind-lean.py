@@ -152,12 +152,24 @@ def typed_arguments(domain, value):
     return args
 
 
+def pinned_scope(commit, root):
+    """Match Repo.treeKeyOf: the whole source tree plus an optional path."""
+    require(re.fullmatch("[0-9a-f]{40}", commit), "expected a pinned Git revision")
+    tree = git(REPO, "rev-parse", commit + "^{tree}").decode().strip()
+    match = re.fullmatch(r"ingest\.root:[^:]+:" + re.escape(tree) +
+                         r"(?::([^:\\\0]+))?:[a-f0-9]{64}", root)
+    require(match, "root does not name the pinned tree")
+    scope = match[1] or ""
+    if scope:
+        path = PurePosixPath(scope)
+        require(path.parts and path.as_posix() == scope and not path.is_absolute() and
+                ".." not in path.parts, "invalid root path")
+    return scope
+
+
 def validate(batch):
-    require(set(batch) == {"commit", "root", "tasks"} and re.fullmatch("[0-9a-f]{40}", batch["commit"]),
-            "expected a pinned Git revision")
-    tree = git(REPO, "rev-parse", batch["commit"] + "^{tree}").decode().strip()
-    require(re.fullmatch(r"ingest\.root:[^:]+:" + tree + ":[a-f0-9]{64}", batch["root"]),
-            "root does not name the pinned tree")
+    require(set(batch) == {"commit", "root", "tasks"}, "invalid batch")
+    scope = pinned_scope(batch["commit"], batch["root"])
     ids = set()
     require(type(batch["tasks"]) is list and batch["tasks"], "no challenges")
     for t in batch["tasks"]:
@@ -170,6 +182,8 @@ def validate(batch):
             require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", t[k]),
                     "unsupported Lean identifier")
         path = PurePosixPath(t["path"])
+        require(not scope or path == PurePosixPath(scope) or PurePosixPath(scope) in path.parents,
+                "module is outside the pinned subtree")
         suffix = t["module"].replace(".", "/") + ".lean"
         require(path.as_posix() == t["path"] and not path.is_absolute() and ".." not in path.parts
                 and not any(c in t["path"] for c in "\\:\0") and

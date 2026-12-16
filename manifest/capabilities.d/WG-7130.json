@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Prepare deterministic blind-review batches for record projections from checked Lean definition identities and the compiled source declarations. Identify field positions independently of the stored program and record omissions within the selected catalog scope.",
+    "status": "partial",
+    "modules": ["LeanElab.ExtractField", "LeanElab.Catalog"],
+    "limitations": [
+      "scripts/plan-lean-projections.py requires a trusted built checkout. Candidate discovery checks source ownership, the selected Git blobs and the local Lake input paths. Only reviewed batches that pass separate live replay and proof checks supply evidence.",
+      "The inventory covers checked definitions in the selected modules. Unsupported declarations, source files absent from the catalog, and other repository content receive no new verification credit."
+    ]
+  }
+]
