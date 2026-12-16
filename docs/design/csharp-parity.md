@@ -1052,6 +1052,11 @@ The integration pass over the framework bindings (NM-26 to NM-31), which were bu
   8, `PartsEndpoints.CheckShortages` 24 to 13, `CreatePart` 24 to 4, its lambdas 24 to 3 or 4; the three `Main`
   entries, the consumers and the other routes are unchanged. No function was gained; every lost one was a handler or
   wrapper of another request (global filters' `next` reached every handler).
+* **Change impact** (NM-34, merged into this pass). The group filter's `next` is a `hop_within` of the route being
+  walked, so on the two NM-34 stores re-derived with these rules `rules/common/impact.expected` moves only for
+  `GET /api/parts/shortages`, `POST /api/parts/shortages/check`, `* /home/shortages` and `* /home/shortages/{}` (paths
+  now lower-case), and the Web program's `Main`, which reaches the shortages lambda itself. `GET /api/parts/{}`,
+  `GET /api/parts/stock/{}` and `POST /api/parts` no longer reach `BelowReorderLevel`.
 * **Open points.** A keyed site inside a generic forwarder is still one site for every caller of the forwarder. A
   mixed-case consumer key from another language does not link to a lowered C# provider: the engine compares edge
   names as written. The query examples (`plugins/query/expected/*`) all mix in Rust, TypeScript or Python answers and
