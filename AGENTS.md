@@ -34,6 +34,35 @@ Workgraph task for the decision).
 
 Workgraph holds the status of all work; refer to work only by its Workgraph key.
 
+## Independent review of self-ingestion claims
+
+For each stack changing self-ingestion or executable evidence, run a double-blind review
+before reporting new behavior as independently verified. The coordinator owns the following steps.
+
+1. Freeze the Git revision, ingest root, claim, independent specification, inputs and rejection
+   criteria in advance. Include boundaries, negative controls and cases exercising the changed
+   behavior. Record the batch SHA-256 in Workgraph before either side answers.
+2. Use a built-in subagent with a fresh context (no history fork). Never delegate this review
+   to an external CLI or service. Give it only anonymous specifications and inputs. Allow
+   arithmetic and hashing only, with no access to shared files or previous results. Send the producer only the
+   pinned calls. Neither side sees the other's answers, reasoning or identity. Keep both
+   responses private until each salted commitment has been recorded in Workgraph. Ask the
+   reviewer for its hash first and request its original sealed JSON only after both hashes are recorded.
+3. Reveal both responses and replay the calls. Independently check exact Lean equalities against
+   the original trusted Git sources in a clean build. Use `scripts/check-blind-lean.py --help`
+   for supported first-order inputs. Keep private batches and answers outside the repository.
+   Record the revision, scope, commitments, proof results, assumptions and disagreements.
+4. A mismatch, missing case, refusal, invalid commitment or failed proof blocks the claim.
+   Keep the failed batch. Investigate before starting a new round with a fresh reviewer.
+   For unsupported cases mark independent verification outstanding. Never discard or replace
+   a case to obtain agreement.
+
+Report pointwise tests, source theorems, translation proofs and coverage measurements separately.
+For a universal claim require a kernel-checked theorem quantifying over its stated domain and,
+for translated behavior, a proof relating the actual stored program to the source. Audit axioms.
+For an edit, check the original obligations and live dependencies as well as the new result.
+An agreeing reviewer, unchanged closed value or higher coverage cannot authorize an edit.
+
 ## Run journal: where to look when something goes wrong
 
 Every Noema run is recorded by default in the run journal (`docs/telemetry.md`, WG-6760).
