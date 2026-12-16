@@ -37,8 +37,9 @@ def names (fn arg : String) : Bool :=
   let bare := (fn.splitOn "(").headD fn
   fn == arg || bare == arg || bare.endsWith ("." ++ arg) || bare.endsWith (":" ++ arg)
 
-#guard names "csharp.method:M:Shop.Program.Main(System.String[])" "Shop.Program.Main"
-#guard names "csharp.method:M:Shop.Program.Main(System.String[])" "Main" && !names "csharp.method:M:Shop.Domain" "Main"
+#guard names "csharp-roslyn:Shop:M:Shop.Program.Main(System.String[])" "Shop.Program.Main"
+#guard names "csharp-roslyn:Shop:M:Shop.Program.Main(System.String[])" "Main" && !names "csharp-roslyn:Shop:M:Shop.Domain" "Main"
+#guard names "csharp-roslyn:Shop.Web:M:Program.{Main}$(System.String[])" "Shop.Web:M:Program.{Main}$"
 
 /-- Source text on one line: every run of layout one space. -/
 def collapse (s : String) : String :=

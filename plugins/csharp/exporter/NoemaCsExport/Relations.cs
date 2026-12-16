@@ -150,21 +150,13 @@ namespace NoemaCsExport
                 if (d is INamedTypeSymbol dn && dn.IsTupleType && dn.TupleUnderlyingType != null) d = dn.TupleUnderlyingType.OriginalDefinition;
                 var doc = d.GetDocumentationCommentId();
                 if (doc == null) return null;
-                if (d is INamespaceSymbol) return "csharp.namespace:" + doc;
-                var asm = d.ContainingAssembly?.Name;
-                if (asm != null && !RepoAssemblies.Contains(asm)) return "lib:" + asm + ":" + doc;
-                return "csharp." + Prefix(d) + ":" + doc;
+                // a namespace spans assemblies; the ones written here are those this compilation declares
+                var asm = d is INamespaceSymbol ? _comp.AssemblyName ?? "" : d.ContainingAssembly?.Name ?? _comp.AssemblyName ?? "";
+                return (RepoAssemblies.Contains(asm) ? RepoPrefix : "lib:") + asm + ":" + doc;
             }
 
-            private static string Prefix(ISymbol d) => d switch
-            {
-                INamedTypeSymbol => "type",
-                IMethodSymbol m => m.MethodKind == MethodKind.Constructor || m.MethodKind == MethodKind.StaticConstructor ? "ctor" : "method",
-                IPropertySymbol => "property",
-                IFieldSymbol => "field",
-                IEventSymbol => "event",
-                _ => "symbol",
-            };
+            /// <summary>A repository symbol is its construct name: the dialect, its assembly and its documentation id.</summary>
+            internal const string RepoPrefix = "csharp-roslyn:";
 
             /// <summary>The member a body belongs to: an anonymous function's enclosing member, an accessor's property or event.</summary>
             private static ISymbol Norm(ISymbol s)
@@ -186,14 +178,7 @@ namespace NoemaCsExport
 
             private string LocalId(ISymbol s) => "local:" + (SymId(Norm(s.ContainingSymbol)) ?? "?") + "#" + s.Name + "@" + Offset(s);
 
-            private string LocalFnId(IMethodSymbol m) => "csharp.method:" + (StripPrefix(SymId(Norm(m.ContainingSymbol))) ?? "?") + "#" + m.Name + "@" + Offset(m);
-
-            private static string StripPrefix(string id)
-            {
-                if (id == null || !id.StartsWith("csharp.", StringComparison.Ordinal)) return id;
-                var i = id.IndexOf(':');
-                return i < 0 ? id : id.Substring(i + 1);
-            }
+            private string LocalFnId(IMethodSymbol m) => (SymId(Norm(m.ContainingSymbol)) ?? "?") + "#" + m.Name + "@" + Offset(m);
 
             private string CallerId(SyntaxNode n) => SymId(Norm(_model.GetEnclosingSymbol(n.SpanStart))) ?? "";
 

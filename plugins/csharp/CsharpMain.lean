@@ -46,7 +46,12 @@ def l2 (path db repo prefix_ : String) : IO UInt32 := do
   let (dbh, sv) ← openServer db
   let some snap := head? sv | do IO.eprintln "no head revision"; return 1
   let fetch (id : ObjId) : Option DataVal := match snap.get? id with | some (.value vd) => some vd.val | _ => none
-  let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) (CsharpExport.Query.specs recs prefix_)
+  let pos (path : String) (lo hi : Nat) : Option (Nat × Nat × Nat × Nat) :=
+    ((fetch (Noema.Layer1.fileId repo path)).bind Noema.Layer1.dataToTree).map fun t =>
+      let (sl, sc) := CsharpExport.Query.bytePos t lo
+      let (el, ec) := CsharpExport.Query.bytePos t hi
+      (sl, sc, el, ec)
+  let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) (CsharpExport.Query.specs recs prefix_ pos)
   let all := Noema.Layer2.typeObjects ++ CsharpExport.Query.typeObjects ++ objs
   match ← commitObjects (dbHooks dbh) sv all "WG-6596: C# constructs and links" with
   | .error e => do IO.eprintln e; Sqlite.close dbh; return 1

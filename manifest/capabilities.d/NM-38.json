@@ -1,0 +1,28 @@
+[
+ {
+  "capability": "One id for every C# symbol: a repository symbol is csharp-roslyn:<assembly>:<documentation id> in the layer-2 constructs, the link-step facts and unknowns, the resolver rows, the runtime model oracle's rows, the derived rows and their lowered edges, as a library symbol is lib:<assembly>:<documentation id>; NSEM 4 names each project's assembly, so two assemblies with one documentation id (two top-level programs) give two ids",
+  "status": "implemented",
+  "modules": ["CsharpExport.Model", "CsharpExport.Layer2", "CsharpExport.Query", "Noema.Query.Reach"],
+  "limitations": [
+   "A call target in a body record is a bare documentation id: the caller's own assembly is taken when it declares the id, else the one assembly of the export that does; several are an unknown calls fact",
+   "Fields, events and namespaces have no construct kind in the dialect, so their decl rows have no construct",
+   "A tref: is assembly-free: two repository types of one full name share their type uses"
+  ]
+ },
+ {
+  "capability": "Constructs from decl rows for declared symbols the export has no type or member record for (the synthesized entry point of top-level statements, primary constructors, indexers, operators), placed by the row's byte range in the stored layer-1 tree",
+  "status": "implemented",
+  "modules": ["CsharpExport.Query"],
+  "limitations": [
+   "A file whose stored form is not a plain tree gives such a symbol no construct"
+  ]
+ },
+ {
+  "capability": "liveness.dead_override leaves out members of a type whose member a registry, pipeline or keyed hop runs (and of its bases): the registry builds the type",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive"],
+  "limitations": [
+   "A type a container registers but nothing dispatches, or a framework callback no binding names, is still a near miss"
+  ]
+ }
+]

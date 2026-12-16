@@ -3,20 +3,20 @@
 % The depot worker's own job relay and signal board, bound to the shared roles of rules/common (registry.dl,
 % pipeline.dl, keyed.dl). A second registry beside the library ones: it needs this file only, no rule of its own.
 
-keyed_contract("csharp.type:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", 0, ":M:Quarry.Depot.Worker.Jobs.IJobRunner`1.RunAsync(").
-keyless_contract("csharp.type:T:Quarry.Depot.Worker.Jobs.IJobFilter", ":M:Quarry.Depot.Worker.Jobs.IJobFilter.RunAsync(").
+keyed_contract("csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", 0, ":M:Quarry.Depot.Worker.Jobs.IJobRunner`1.RunAsync(").
+keyless_contract("csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobFilter", ":M:Quarry.Depot.Worker.Jobs.IJobFilter.RunAsync(").
 
-registers_role("csharp.method:M:Quarry.Depot.Worker.Jobs.JobRelay.Runner``2", "csharp.type:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "targ:0", "targ:1", "add", 0).
-registers_role("csharp.method:M:Quarry.Depot.Worker.Jobs.JobRelay.OpenRunner(System.Type)", "csharp.type:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "open", "arg:0", "add", 0).
-registers_role("csharp.method:M:Quarry.Depot.Worker.Jobs.JobRelay.Filter(Quarry.Depot.Worker.Jobs.IJobFilter)", "csharp.type:T:Quarry.Depot.Worker.Jobs.IJobFilter", "none", "rtype:0", "add", 0).
+registers_role("csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.JobRelay.Runner``2", "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "targ:0", "targ:1", "add", 0).
+registers_role("csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.JobRelay.OpenRunner(System.Type)", "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "open", "arg:0", "add", 0).
+registers_role("csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.JobRelay.Filter(Quarry.Depot.Worker.Jobs.IJobFilter)", "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobFilter", "none", "rtype:0", "add", 0).
 
 % a submitted job runs every runner registered for its exact run-time type, in order, a repeat twice; the filters
 % wrap it, the first added outermost, each going on through its delegate
-dispatch_role("csharp.method:M:Quarry.Depot.Worker.Jobs.JobRelay.SubmitAsync(Quarry.Depot.Worker.Jobs.IJob,System.Threading.CancellationToken)", "rtype:0", "csharp.type:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "all", "exact").
-wrapper_role("csharp.type:T:Quarry.Depot.Worker.Jobs.IJobFilter", "csharp.type:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "first_outer").
-next_role("csharp.type:T:Quarry.Depot.Worker.Jobs.IJobFilter", 1).
+dispatch_role("csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.JobRelay.SubmitAsync(Quarry.Depot.Worker.Jobs.IJob,System.Threading.CancellationToken)", "rtype:0", "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "all", "exact").
+wrapper_role("csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobFilter", "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobRunner`1", "first_outer").
+next_role("csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.IJobFilter", 1).
 
 % signals: a method marked [OnSignal(topic)] runs when a matching topic is raised; topics match as routes
 key_space("signal", "route").
-key_attr_provider("signal", "csharp.type:T:Quarry.Depot.Worker.Jobs.OnSignalAttribute", "#0").
-key_consumer("signal", "csharp.method:M:Quarry.Depot.Worker.Jobs.SignalBoard.Raise(System.String)", 0).
+key_attr_provider("signal", "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Jobs.OnSignalAttribute", "#0").
+key_consumer("signal", "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Jobs.SignalBoard.Raise(System.String)", 0).

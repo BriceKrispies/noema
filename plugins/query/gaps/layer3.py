@@ -10,7 +10,6 @@
 * Rust: every body of the crates that `noema-rust-translate refused <name>` does not list under any refusal name.
 """
 import os
-import re
 import sys
 
 
@@ -18,6 +17,8 @@ def main():
     out, agree = sys.argv[1], sys.argv[2]
     names = set()
     refused = set()
+    # a C# construct is csharp-roslyn:<assembly>:<doc id>; coverage names members by documentation id
+    cs_by_doc = {}
     for line in open(os.path.join(out, "rust-refused.txt"), encoding="utf8"):
         refused.add(line.split("\t")[0].strip())
     for line in open(os.path.join(out, "constructs.tsv"), encoding="utf8"):
@@ -26,12 +27,9 @@ def main():
             key = p[0][len("rust-mir:"):]
             if key not in refused:
                 names.add(p[0])
-    for line in open(os.path.join(out, "cs-coverage.txt"), encoding="utf8"):
-        m = re.match(r"^  (M:\S.*)$", line.rstrip("\n"))
-        if m and "translated members" not in line:
-            names.add("csharp-roslyn:" + m.group(1))
+        if p[0].startswith("csharp-roslyn:") and p[0].count(":") >= 3:
+            cs_by_doc.setdefault(p[0].split(":", 2)[2], []).append(p[0])
     # the member list ends where the effects begin; the refused members are listed with a reason first, so keep the translated block only
-    keep = set()
     inblock = False
     for line in open(os.path.join(out, "cs-coverage.txt"), encoding="utf8"):
         if line.startswith("translated members"):
@@ -40,8 +38,7 @@ def main():
         if inblock and not line.startswith("  "):
             break
         if inblock:
-            keep.add("csharp-roslyn:" + line.strip())
-    names = {n for n in names if not n.startswith("csharp-roslyn:")} | keep
+            names.update(cs_by_doc.get(line.strip(), []))
     names.add("python-ast:tools/seed.py:fee_quote")
     ts = set()
     for fn in os.listdir(agree):

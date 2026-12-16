@@ -30,19 +30,29 @@ next to `construct`, `fact`, `unknown`, `body` and `file`.
 
 ### Ids
 
+One id scheme names a C# symbol everywhere: the layer-2 construct, the link steps' facts and unknowns, the resolver
+rows, the derived rows and their lowered edges (NM-38).
+
 | Id | Form | Example |
 |---|---|---|
-| symbol in the repository | the construct name, `<dialect object>:<Roslyn documentation id>` | `csharp.method:M:Shop.Orders.OrderService.Place(Shop.Orders.Order)` |
+| symbol in the repository | the construct name: the dialect, the assembly simple name and the Roslyn documentation id, `csharp-roslyn:<assembly>:<documentation id>` | `csharp-roslyn:Shop.Orders:M:Shop.Orders.OrderService.Place(Shop.Orders.Order)` |
 | symbol outside it | `lib:<assembly simple name>:<documentation id>` | `lib:System.Data:M:System.Data.IDbCommand.ExecuteNonQuery` |
 | type reference (constructed, array, pointer, type parameter) | `tref:` and Roslyn's fully qualified display form, assembly-free | `tref:global::Shop.Bus.IConsumer<global::Shop.Orders.OrderPlaced>` |
 | type parameter | `tref:!<n>` (of the type) or `tref:!!<n>` (of the method), within its declaring symbol | `tref:!!0` |
-| local or parameter | `local:<owner symbol>#<name>@<byte offset of the declarator>` | `local:csharp.method:M:...Place(...)#msg@4120` |
+| local function | `<member id>#<name>@<byte offset of its name>` | `csharp-roslyn:Shop.Orders:M:...Place(...)#Check@4088` |
+| local or parameter | `local:<owner symbol>#<name>@<byte offset of the declarator>` | `local:csharp-roslyn:Shop.Orders:M:...Place(...)#msg@4120` |
 | syntax node | `<path>#<pre-order index>` of the layer-1 tree (as `extractors-as-rules.md`) | `src/Orders/OrderService.cs#812` |
 
 Rules join a symbol with `construct`, `fact` and `unknown` with no mapping, because a repository symbol id is its
-construct name. A `tref:` names a use of a type, not the type itself; `type_ref` gives its definition. Every
-documentation id is the compiler's own (`ISymbol.GetDocumentationCommentId`, or the original definition's for a
-constructed member). Library assemblies are named by simple name only. Their version is a manifest row (NM-26).
+construct name (`<dialect>:<key>`, the key being `<assembly>:<documentation id>`). The assembly is part of every symbol
+id, repository and library alike, because a documentation id is unique only within an assembly: two projects'
+top-level statements both give `M:Program.{Main}$(System.String[])`, and a type may be
+declared with one full name in two projects. The documentation id already says the kind of symbol (`T:`, `M:`, `P:`,
+`F:`, `E:`, `N:`), so the id carries no other kind tag. A namespace has no assembly of its own; one is written as the
+declaring compilation's (`csharp-roslyn:<assembly>:N:...`), as only declared namespaces get ids. A `tref:` names a use
+of a type, not the type itself; `type_ref` gives its definition. Every documentation id is the compiler's own
+(`ISymbol.GetDocumentationCommentId`, or the original definition's for a constructed member). Assemblies are named by
+simple name only. A library's version is a manifest row (NM-26).
 
 **Sites.** The exporter gives sites as `path` plus a byte range, as `commit-facts` takes them. The commit maps the range
 to the layer-1 node with exactly that range. If no node has it, the commit takes the smallest node that holds the range
@@ -267,10 +277,9 @@ The exporter writes the rows as NSEM 3 `row` records (`plugins/csharp/FORMAT.md`
 
 * **Schema.** `type_param_constraint(Sym, I, Kind, Ref)` was missing from `Noema/Query/Relations.lean` and is added.
   The exporter's `unknown guard.capped` is written as an `unknown` fact (relation `guard`), not as a row.
-* **Ids.** A repository symbol's object follows its construct type: operators, destructors and the top-level entry
-  point are `csharp.method:`, indexers `csharp.property:`; `csharp.field:`, `csharp.event:` and `csharp.namespace:`
-  have no construct yet. A local function is `csharp.method:<member doc id>#<name>@<offset>` (Roslyn gives it no
-  documentation id). Local and parameter offsets are those of the name, which is the declarator's start for a local.
+* **Ids.** Replaced by NM-38 ("Ids" above): a repository symbol is `csharp-roslyn:<assembly>:<doc id>`, the construct
+  name. A local function is its member's id, `#<name>@<offset>` (Roslyn gives it no documentation id). Local and
+  parameter offsets are those of the name, which is the declarator's start for a local.
 * **`tref:`.** A tuple is written as its `ValueTuple`, a nullable value type as `T?` (Roslyn's display); arrays and
   pointers have no `type_ref`.
 * **`arg` Param** is the parameter's name, not a `local:` id: a library method's parameter has no place in the sources.
@@ -336,7 +345,7 @@ was rewritten on it (two Depot minimal-API rows, which need the C# rows). Choice
   naming every sink relation. `derive` now offers the edges its own declared heads lower to as the reserved relation
   `lowered(Rel, Src, Dst, Site)`: the rules that read it, directly or through their dependencies, run in a second
   pass over the first pass's relations (`Derive.evaluateLowered`); a lowered head that reads it is refused
-  (`derive.lowered_cycle`). Ids in it are the rows' (`csharp.method:...`), not the constructs' (`csharp-roslyn:...`).
+  (`derive.lowered_cycle`). Ids in it are the rows', which since NM-38 are the constructs' names.
 * **`hop(From, To, Kind, Site)`** is the one traversal relation (the interface agreed with NM-35): `dispatch.dl` derives
   `call` (a resolved call to a repository member, not a create, delegate or expression-tree call) and `dispatch`;
   `liveness.dl` derives `create` (constructor, instance initialisers of the type and its bases, static constructor and
@@ -363,8 +372,8 @@ was rewritten on it (two Depot minimal-API rows, which need the C# rows). Choice
 * **Entries.** `entry(Fn, Kind, Name, Site)` from `entry_role` rows, which binding files export (helpers cannot be
   shared across files, so `entry_role` is a declared head of its own); `csharp/entry.dl` gives static `Main` and the
   synthesized entry point of top-level statements (the exporter now writes its `decl`). Two projects with top-level
-  statements give one id, `csharp.method:M:Program.{Main}$(System.String[])`: documentation ids are unique per
-  assembly only, so their walks merge.
+  statements gave one id here; since NM-38 each is its assembly's (`csharp-roslyn:Quarry.Service:M:Program.{Main}$(...)`
+  and `csharp-roslyn:Quarry.Depot.Web:M:Program.{Main}$(...)`), and their walks are separate.
 * **Reach.** `reaches(E, Fn, Depth, Bus, Site)` with the least depth and least keyed-hop count, `reach_step` for the
   hops of the shortest walks, and `sink(E, Kind, Target, Fn, Site)` for every `reads`, `writes`, `consumes` or
   `provides` edge in `lowered` of a reached function and every call of a `sql.proc:`. Depth stops at 32 and keyed hops
@@ -406,8 +415,8 @@ open to the owner:
   declarations added here would otherwise make every parameter read a callback.
 * **Fixture store.** The NM-25 recipe (layer 1, `noema-csharp l2` and `facts` of both corpora), with the Quarry
   export's restore inventory left out, as on the store the NM-26 fixtures were made on.
-* **Top-level programs** of two projects share the id `Program.{Main}$`, so they are one registry root; registries
-  are still matched by build unit, and no Quarry registration is a contract the Depot dispatches.
+* **Top-level programs** of two projects shared the id `Program.{Main}$`, so they were one registry root; since NM-38
+  each assembly's is its own root. Registries are matched by build unit as before.
 * **Exporter rows added.** `decl` of kind `parameter` (a member's parameters, at their syntax); `resolves` for every
   read or write of a local or parameter; and `const_value` for every `typeof`. The first two carry
   values through locals and parameters, the third reads a scan filter `t != typeof(X)`.
@@ -435,6 +444,42 @@ open to the owner:
   runners under their constraint, filters in order with their `next`, topics as routes. It needs no rule of its own.
 * **api-paths.expected** gained the two rows of `Quarry.Depot.Web/Endpoints/PartsEndpoints.cs`, which the store of
   the whole corpus now holds.
+
+### As built (NM-38)
+
+The id scheme of "Ids" above, in every place a C# symbol is named. Choices taken, each open to the owner:
+
+* **Format.** `csharp-roslyn:<assembly>:<doc id>` for a repository symbol, the same shape as `lib:<assembly>:<doc id>`.
+  `csharp-roslyn` is the dialect's name, so the id is the construct's name with no mapping; the dialect keeps its name
+  (the other dialects are `<language>-<front end>` too). The kind prefixes `csharp.method:`, `csharp.type:` ... stay
+  only as the store's object ids of constructs, which no rule or query sees.
+* **NSEM 4.** A `project` record names its assembly. `noema-csharp l2` keys each construct `<assembly>:<doc id>` from
+  its segment; the `type`, `member`, `body`, `const` and `text` records keep bare documentation ids, which the
+  layer-3 translation and the agreement oracle look members up by, so layer 3 is unchanged.
+* **Link-step facts.** A `body` record names a call's target by documentation id only. `noema-csharp facts` takes the
+  caller's own assembly when it declares that id (the compiler binds a name to its own source first), else the one
+  assembly of the export that does; several are an `unknown calls` naming them. On Quarry and the Depot no call is
+  ambiguous, and every Lean `calls` edge (102 between repository members) is a `call` row's caller and target.
+* **Constructs from rows.** A declared symbol of a construct kind that has no `type` or `member` record (the
+  synthesized entry point of top-level statements, a primary constructor, an indexer, an operator) is a construct
+  made from its `decl` row, placed by the row's bytes in the stored tree. Adding `member` records instead would change
+  layer 3: the translation reads a missing constructor record as a positional record. On the fixture store every
+  construct has a `decl` row of the same id, and every `decl` of kind type, method, ctor, property, indexer or
+  operator has a construct (35 did not before: 32 primary constructors, one indexer, the two top-level programs).
+  Fields (110), events (1) and namespaces (57) have no construct kind in the dialect and stay row-only.
+* **Liveness.** `live_type` also holds for a type whose member a `registry`, `pipeline` or `keyed` hop runs (and its
+  bases): the registry builds it. `liveness.dead_override` falls from 44 to 19 on the fixture store; the rest are
+  framework callbacks no binding names (filters, HTTP handlers, area registrations, bus consumers, a source
+  generator, the model builder) and two registered handlers nothing dispatches.
+* **What did not change.** On the fixture store every rule file derives the same rows as before once ids are
+  normalised, except `liveness.dl` (25 fewer `dead_override`) and the construct names `api-paths.dl` reads through
+  `encloses`. The two top-level programs reach 63 and 35 functions, each only in its own solution's assemblies;
+  their registries are separate roots (41 registrations of the Depot web program, 19 of the worker, 6 of the legacy
+  application).
+* **Open.** A `tref:` is still assembly-free, so two repository types of one full name would share their type uses
+  (a `type_ref` to each). On the fixture store the only such `tref:` is an anonymous type (documentation id `T:`) of
+  two assemblies; no `tref:global::Program` is written. Library types already share theirs across runtimes
+  (`tref:int` names the type in each core library).
 
 ## The capabilities
 

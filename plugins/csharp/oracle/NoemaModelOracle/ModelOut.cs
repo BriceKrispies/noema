@@ -60,7 +60,7 @@ namespace NoemaModelOracle
     }
 
     /// <summary>Symbol ids as the exporter writes them (plugins/csharp/FORMAT.md): a repository type is
-    /// `csharp.type:T:<doc id>`, any other `lib:<assembly>:T:<doc id>`.</summary>
+    /// `csharp-roslyn:<assembly>:T:<doc id>`, any other `lib:<assembly>:T:<doc id>`.</summary>
     public sealed class Ids
     {
         private readonly HashSet<string> _repo;
@@ -79,7 +79,7 @@ namespace NoemaModelOracle
         public string Type(Type t)
         {
             var asm = t.Assembly.GetName().Name;
-            return _repo.Contains(asm) ? "csharp.type:" + DocId(t) : "lib:" + asm + ":" + DocId(t);
+            return (_repo.Contains(asm) ? "csharp-roslyn:" : "lib:") + asm + ":" + DocId(t);
         }
 
         public string Assembly(string name) => "asm:" + name;
