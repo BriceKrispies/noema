@@ -782,7 +782,7 @@ namespace NoemaCsExport
                 }
             }
 
-            // SQL text (WG-6542): the string arguments of calls to SQL sinks (Dapper's Query and Execute families, and
+            // SQL text (WG-6542): the string arguments of calls to SQL sinks (a SQL library's Query and Execute families, and
             // SqliteCommand's constructor). A constant string is its value; an interpolated string is its text with the
             // constant holes filled in, and each other hole is named (`{?}`, unresolved). A string that is not a
             // constant is recorded as dynamic, with its expression.

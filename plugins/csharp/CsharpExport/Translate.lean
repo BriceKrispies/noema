@@ -20,7 +20,7 @@ order, with `default` last), switch expressions over list patterns, literals, lo
 widenings, char to int), binary operators, the conditional expression, invocations and property reads of the library
 models (`Kernel.model`), `out` arguments and element stores of arrays, object creation of the models and of records
 with a positional constructor, `default` of a record and of the scalar types, anonymous objects, array creation,
-`await` (the sequential case of continuations), `using` declarations (scoped dispose), and the host effects: the Dapper
+`await` (the sequential case of continuations), `using` declarations (scoped dispose), and the host effects: the SQL library's
 statements and the opening and closing of a SQLite connection.
 -/
 namespace CsharpExport.Translate

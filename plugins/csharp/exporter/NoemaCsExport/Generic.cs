@@ -212,7 +212,7 @@ namespace NoemaCsExport
         private static bool _startupDone;
 
         /// <summary>The program's start-up state: the `startup` records of the export (top-level statements of the
-        /// service that set library state, such as Dapper's name matching), applied before a member runs, as the
+        /// service that set library state, such as a SQL library's name matching), applied before a member runs, as the
         /// service's own start-up does. The export sits beside this program.</summary>
         private static void ApplyStartup()
         {
