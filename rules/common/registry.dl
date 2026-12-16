@@ -1,6 +1,6 @@
 % exports: registered, dispatches_to, hop
 % exports: unknown_unmatched, unknown_never_dispatched, unknown_key_unnarrowed, unknown_scan_filtered
-% exports: unknown_constraint_unchecked, unknown_order_ambiguous
+% exports: unknown_constraint_unchecked, unknown_order_ambiguous, unknown_scan_unresolved
 % schema: registered(Reg: str, Contract: str, Key: str, Impl: str, Order: nat, Site: node)
 % schema: dispatches_to(Reg: str, Contract: str, Key: str, Impl: str, Order: nat, Site: node)
 % schema: hop(From: str, To: str, Kind: str, Site: node)
@@ -128,7 +128,7 @@ svc_ref(S, T) :- reg_call(S, _, "", Kf, _, _, _), Kf != "chain", spec_type(S, Kf
 svc_ref(S, T) :- reg_call(S, _, "", "chain", _, _, _), chain_up(S, X), chain_role(M, "service", Sp), call(X, _, M, _),
   spec_type(X, Sp, T).
 svc_ref(S, T) :- reg_call(S, _, "", "chain", _, _, _), chain_up(S, X), chain_role(M, "service", "interfaces"),
-  call(X, _, M, _), reg_impl(S, I), implements(I, T).
+  call(X, _, M, _), reg_impl(S, I), implements(I, T), !skipped_iface(T).
 svc(S, C, K) :- svc_ref(S, T), type_ref(T, C), svc_key(C, T, K).
 svc(S, I, "") :- reg_call(S, _, "", "chain", _, _, _), chain_up(S, X), chain_role(M, "service", "self"), call(X, _, M, _),
   reg_impl(S, I).
@@ -210,7 +210,7 @@ scan_entry(S, C, C, "open", I, 1) :- cand_open(S, I, C).
 scan_entry(S, C, C, "", I, 0) :- cand(S, C, I), scan_call(S, _, C, _, "contract", _, _, _), is_keyless(C).
 scan_entry(S, SC, I, "", I, 0) :- cand(S, SC, I), scan_call(S, _, SC, _, "self", _, _, _).
 scan_entry(S, SC, C2, K, I, 0) :- cand(S, SC, I), scan_call(S, _, SC, _, "chain", _, _, _), chain_up(S, X),
-  chain_role(M, "service", "interfaces"), call(X, _, M, _), implements(I, T), type_ref(T, C2), svc_key(C2, T, K).
+  chain_role(M, "service", "interfaces"), call(X, _, M, _), implements(I, T), !skipped_iface(T), type_ref(T, C2), svc_key(C2, T, K).
 
 % ---- implied registrations ----
 raw_contract(S, C) :- head_entry(S, C, _, _, _, _).
@@ -336,3 +336,28 @@ unknown_never_dispatched(I, C, Se) :- eff(R, C, Se, "", I, _, _), dispatched_con
 has_key_type(V) :- run_type(V, _).
 unknown_key_unnarrowed(Caller, T, S) :- dispatch_role(M, Sp, _, _, _), spec(Sp, "rtype", N), call(S, Caller, M, _),
   arg(S, N, _, V), value_type(V, T), !has_key_type(V).
+
+% ---- container scans and services (NM-28) ----
+% roles: exclude_role, skip_iface_role, spec, reg_call, reg_impl, svc_ref, chain_up, site_unit, root_unit, sub_def
+% roles: value_kind
+%   exclude_role(Member, Spec): a call of Member chained on a scan leaves out the type the spec gives.
+%   skip_iface_role(TypeDef): an "interfaces" service never names this interface.
+% A "chain" scan registers each type as the chained calls say: as itself ("self", or no service call at all), under
+% each interface, or under the service a spec names when the type is one. di.dl reads spec, reg_call, reg_impl,
+% svc_ref, chain_up, site_unit, root_unit, sub_def and value_kind.
+spec("arg:4", "arg", 4).
+spec("rtype:3", "rtype", 3).
+spec("lambda:3", "lambda", 3).
+asks_type(V) :- callback_role(M, Sp, _), spec(Sp, "rtype", N), call(S, _, M, _), arg(S, N, _, V).
+skipped_iface(T) :- skip_iface_role(D), type_ref(T, D).
+excluded(S, I) :- scan_role(SM, _, _, _, _, _, _), call(S, _, SM, _), chain_up(S, X), exclude_role(M, Sp), call(X, _, M, _),
+  spec_type(X, Sp, T), type_ref(T, I).
+scan_entry(S, SC, I, "", I, 0) :- cand(S, SC, I), scan_call(S, _, SC, _, "chain", _, _, _), chain_up(S, X),
+  chain_role(M, "service", "self"), call(X, _, M, _).
+scan_entry(S, SC, I, "", I, 0) :- cand(S, SC, I), scan_call(S, _, SC, _, "chain", _, _, _), !has_service_call(S).
+scan_entry(S, SC, C2, K, I, 0) :- cand(S, SC, I), scan_call(S, _, SC, _, "chain", _, _, _), chain_up(S, X),
+  chain_role(M, "service", Sp), spec(Sp, _, _), call(X, _, M, _), spec_type(X, Sp, T), type_ref(T, C2), sub_def(I, C2),
+  svc_key(C2, T, K).
+% a scan of an assembly the rules cannot name registers nothing
+has_scan_unit(S) :- scan_unit(S, _, _).
+unknown_scan_unresolved(Caller, M, S) :- scan_role(M, _, _, _, _, _, _), call(S, Caller, M, _), !has_scan_unit(S).

@@ -1,0 +1,36 @@
+[
+ {
+  "capability": "Shared dependency injection rules (rules/common/di.dl): lifetimes from the registering member or a chained lifetime call; activation by type, factory or instance; service keys on registrations, resolutions and constructor parameters; resolution of a service in its container by exact type, closed generic or open generic closed under the implementation's constraints, last registration for one service and every registration for a sequence; constructor injection of every type a container builds (at a resolution call, at a parameter of a type being built, wherever a registry, pipeline or keyed hop runs a member of a registered type) as registry hops to the constructor and built_by rows for liveness; binds(Service, Impl, Lifetime, Site) and captive (a singleton holding a scoped service, directly or through transients); never-resolved registrations, unregistered services of the repository, opaque factories, untyped resolutions, ambiguous constructors and registrations after a collection was copied as unknowns",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "A container is a registry root; every registry that registers by type is taken to build and inject (an in-house registry with parameterless constructors is unaffected)",
+   "Only a type with exactly one instance constructor is injected; more than one is di.ctor_ambiguous",
+   "Services of library types (loggers, buses, options) are not reported as unregistered: the library's own registration calls are not expanded",
+   "A closed generic service registered closed matches by its exact type use; a lifetime given as an argument (AddDbContext's contextLifetime) is not read",
+   "Keyed services, Except, AsSelf and spec services on scans, and Populate's late registrations have rules but no corpus case",
+   "Types built by a framework outside a registry (MVC controllers, bus consumers) are injected once another binding gives a registry, pipeline or keyed hop into them (NM-27, NM-29)"
+  ]
+ },
+ {
+  "capability": "Liveness of container-built types: rules/common/liveness.dl takes built_by rows as creations, so a resolved type's initialisers, static constructor and library callbacks are hops and it is never a dead override",
+  "status": "implemented",
+  "modules": [],
+  "limitations": []
+ },
+ {
+  "capability": "Registry scans (rules/common/registry.dl): exclude_role (a chained exclusion), skip_iface_role (interfaces an implemented-interfaces service leaves out), a chain scan as itself or under a spec service, module callbacks by instance, and registry.scan_unresolved for a scan of an assembly the rules cannot name",
+  "status": "implemented",
+  "modules": [],
+  "limitations": []
+ },
+ {
+  "capability": "Microsoft DI and Autofac bindings (rules/csharp/di-binding.dl): Add, AddKeyed, TryAdd and TryAddKeyed in every overload shape with their lifetimes, AddDbContext; Autofac RegisterType, Register, RegisterGeneric, RegisterInstance, RegisterAssemblyTypes with Where, Except, As, AsSelf, AsImplementedInterfaces, Keyed and Named, lifetime calls, RegisterModule by type and instance, RegisterApiControllers per request, Populate; resolution through GetService, GetRequiredService, GetServices, keyed getters, Resolve, ResolveOptional, ResolveKeyed, ResolveNamed and an MVC service filter; IEnumerable<T> as every registration; FromKeyedServices and KeyFilter parameter keys",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "InstancePerRequest and InstancePerMatchingLifetimeScope are read as scoped",
+   "RegisterAssemblyModules, Lazy<T>, Func<T> and Owned<T> are not bound"
+  ]
+ }
+]
