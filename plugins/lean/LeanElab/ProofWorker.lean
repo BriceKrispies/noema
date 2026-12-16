@@ -89,7 +89,11 @@ Check source references as well so a missing parameter cannot disappear
 along with all its occurrences in a mismatched compiler signature. -/
 private def bindersMatch (s : Scope) (decl : Syntax) (ci : ConstantInfo) : Bool := Id.run do
   if s.vars.isEmpty then return true
-  let isThm := ci matches .thmInfo _
+  -- Unlike theorems, definitions also abstract variables used only in
+  -- the body. A binder of an inferred function type can look identical
+  -- to one of those parameters, even when the body shadows the variable.
+  -- Without elaborator binding identities the telescope cannot decide.
+  unless ci matches .thmInfo _ do return false
   let sig := decl[1][2]
   let shadow := fun id => Syntax.isIdent id && s.vars.any (·.name == id.getId)
   if sig[0].getArgs.any shadow || (sig.find? fun b =>
@@ -99,14 +103,20 @@ private def bindersMatch (s : Scope) (decl : Syntax) (ci : ConstantInfo) : Bool 
     return false
   let mut ty := ci.type
   let mut skipped := #[]
+  let mut matched := #[]
   for v in s.vars do
-    if let .forallE n _ body bi := ty then
+    if let .forallE n domain body bi := ty then
       if n == v.name then
-        unless bi == v.info && (!isThm || (!v.omitted && (v.forced || body.hasLooseBVar 0))) &&
+        unless bi == v.info && !v.omitted && (v.forced || body.hasLooseBVar 0) &&
             !skipped.any (mentions v.type) do return false
+        -- Only parameters actually abstracted by the compiler occupy
+        -- de Bruijn slots. The most recent one is index zero in this domain.
+        for previous in matched.reverse, index in [:matched.size] do
+          if mentions v.type previous && !domain.hasLooseBVar index then return false
+        matched := matched.push n
         ty := body
         continue
-    if (isThm && v.forced) || mentions sig v.name then return false
+    if v.forced || mentions sig v.name then return false
     skipped := skipped.push v.name
   return !ty.getForallBinderNames.any (fun n => s.vars.any (·.name == n))
 
