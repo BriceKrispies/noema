@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Reflect typed comparisons, boolean combinations, guarded arithmetic and conditional expressions from stored Noema programs. Check equivalent Lean presentations of primitive branches against the original kernel definition.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Symbolic",
+      "LeanElab.FiniteWorker"
+    ],
+    "limitations": [
+      "Only bounded, first-order pure expressions with known total primitives and checked types qualify. Unknown conversions and partial operations without the required guards are refused."
+    ]
+  }
+]

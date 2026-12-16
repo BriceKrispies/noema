@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Derive finite domains recursively for products, sums and parameterized constructors. Enumerate and kernel-check every input combination, and regenerate the entire domain from the stored Noema types on replay.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Enumerated",
+      "LeanElab.EnumeratedWorker"
+    ],
+    "limitations": [
+      "Exhaustive certificates require a nonempty, nonrecursive domain within 64 total calls. Unsupported fields or incomplete tables fail verification."
+    ]
+  }
+]

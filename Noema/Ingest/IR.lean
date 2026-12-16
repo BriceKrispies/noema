@@ -66,12 +66,15 @@ inductive IngestTy where
   | u64
   /-- `ByteArray`, a byte buffer (WG-6260). -/
   | bytes
+  /-- Unicode scalar value, represented directly by the Noema machine. -/
+  | char
   deriving Inhabited
 
 mutual
 def IngestTy.fmt : IngestTy → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .str => "String" | .unit => "Unit"
   | .u8 => "UInt8" | .u16 => "UInt16" | .u32 => "UInt32" | .u64 => "UInt64" | .bytes => "ByteArray"
+  | .char => "Char"
   | .tvar x => "'" ++ x
   | .fn a b => "(" ++ a.fmt ++ " -> " ++ b.fmt ++ ")"
   | .adt n args => n ++ "[" ++ IngestTy.fmtList args ++ "]"
@@ -92,6 +95,7 @@ inductive IngestTerm where
   | intLit (n : Int)
   | boolLit (b : Bool)
   | strLit (s : String)
+  | charLit (c : Char)
   | unitLit
   /-- Application of a known primitive by name (see `trPrim` for the list). -/
   | prim (name : String) (args : List IngestTerm)
@@ -187,7 +191,7 @@ def arrOpRefs : String → List String
 mutual
 /-- Global names (types and functions) a term mentions. -/
 def IngestTerm.refs : IngestTerm → List String
-  | .var _ | .natLit _ | .intLit _ | .boolLit _ | .strLit _ | .unitLit => []
+  | .var _ | .natLit _ | .intLit _ | .boolLit _ | .strLit _ | .charLit _ | .unitLit => []
   | .prim _ args => IngestTerm.refsList args
   | .lam _ d c b => d.refs ++ c.refs ++ b.refs
   | .app f args => f.refs ++ IngestTerm.refsList args
@@ -285,6 +289,7 @@ def IngestTy.toTy (pre : String) (sg : Sig) (tps : List String) : IngestTy → E
   | .nat | .int => .ok .int
   | .bool => .ok .bool
   | .str => .ok .str
+  | .char => .ok .char
   | .unit => .ok .unit
   | .u8 => .ok .u8
   | .u16 => .ok .u16
@@ -405,6 +410,11 @@ def trPrim (name : String) (args : List NExpr) : Except String NExpr :=
   | "Bool.and", [a, b] => .ok (.ite a b (N.bool false))
   | "Bool.or", [a, b] => .ok (.ite a (N.bool true) b)
   | "Bool.eq", [a, b] => .ok (.prim .boolEq [a, b])
+  | "Char.eq", [a, b] => .ok (.prim (.charCmp .eq) [a, b])
+  | "Char.lt", [a, b] => .ok (.prim (.charCmp .lt) [a, b])
+  | "Char.le", [a, b] => .ok (.prim (.charCmp .le) [a, b])
+  | "Char.val", [a] => .ok (.prim .charToU32 [a])
+  | "Char.toNat", [a] => .ok (.prim (.iToInt .u32) [.prim .charToU32 [a]])
   | "String.append", [a, b] => .ok (.prim .strAppend [a, b])
   | "String.lt", [a, b] => .ok (.prim .strLt [a, b])
   | "String.byteLen", [a] => .ok (.prim .strByteLen [a])
@@ -432,6 +442,7 @@ def primNames : List String :=
   ["Nat.add", "Nat.mul", "Nat.sub", "Nat.pred", "Nat.succ", "Nat.div", "Nat.mod", "Nat.lt", "Nat.le",
    "Nat.eq", "Nat.repr", "Int.add", "Int.sub", "Int.mul", "Int.neg", "Int.div", "Int.mod", "Int.lt",
    "Int.le", "Int.eq", "Int.ofNat", "Int.negSucc", "Int.toNat", "Int.natAbs", "Int.repr", "Bool.not",
+   "Char.eq", "Char.lt", "Char.le", "Char.val", "Char.toNat",
    "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq", "String.lt",
    "String.byteLen", "String.byteAt", "String.slice", "String.ofBytes", "Bytes.zeros",
    "Bytes.len", "Bytes.set", "Lean.strByteAt", "Lean.strSlice", "Lean.strOfBytes", "Lean.bytesZeros", "Lean.bytesSet"] ++
@@ -512,6 +523,7 @@ def IngestTerm.tr (pre : String) (sg : Sig) (tps : List String) : IngestTerm →
   | .intLit n => .ok (.lit (.int n))
   | .boolLit b => .ok (.lit (.bool b))
   | .strLit s => .ok (.lit (.str s))
+  | .charLit c => .ok (.lit (.char c))
   | .unitLit => .ok (.lit .unit)
   | .prim n args => do trPrim n (← IngestTerm.trList pre sg tps args)
   | .lam x dom cod b => do

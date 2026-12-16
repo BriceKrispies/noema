@@ -1,0 +1,16 @@
+[
+  {
+    "capability": "Verify scalar operations on constructor fields and branch results by reflecting the checked first-order program. Preserve nested Lean input types in the replayed certificate and validate signed and natural fields independently.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Structural",
+      "LeanElab.StructuralWorker",
+      "LeanElab.StructuralLayout",
+      "LeanElab.Finite",
+      "LeanElab.Proof"
+    ],
+    "limitations": [
+      "Only bounded structural programs with checkable primitive operations and concrete type layouts qualify. Earlier receipts retain their original conservative input restrictions."
+    ]
+  }
+]

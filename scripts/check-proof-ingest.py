@@ -81,7 +81,27 @@ def check(tmp):
                     "def mix (a b : UInt32) := a ^^^ b\n",
         "Shapes": "inductive Hue where | red | green | blue\n"
                   "structure Inner where\n  count : Nat\n  title : String\n"
-                  "structure Box where\n  inner : Inner\n  enabled : Bool\n",
+                  "structure Box where\n  inner : Inner\n  enabled : Bool\n"
+                  "structure Delta where\n  change : Int\n  size : Nat\n"
+                  "structure Switch where\n  active : Bool\n  mode : Option Hue\n"
+                  "structure Wide where\n  a : Bool\n  b : Bool\n  c : Bool\n  d : Bool\n"
+                  "  e : Bool\n  f : Bool\n  g : Bool\n",
+        "Products": "import Fixture.Shapes\n"
+                    "def keepSwitch (x : Switch) := x\n"
+                    "def pairFlag (x : Bool × Bool) : Bool := x.1\n"
+                    "def maybeFlag : Option Bool → Bool | none => false | some b => b\n"
+                    "def twice (x : Option (Option Bool)) := x\n"
+                    "def keepEither (x : Sum Bool Hue) := x\n",
+        "Scalar": "def ascii (x : UInt8) := 48 ≤ x && x ≤ 57\n"
+                  "def letter (c : Char) := 'a' ≤ c && c ≤ 'z'\n"
+                  "def colon (c : Char) := c == ':' || c == '.'\n"
+                  "def choose (a b : String) := if a = b then a else a ++ b\n"
+                  "def earlier (a b : String) := if a < b then a else b\n"
+                  "def neq (i j : Nat) := if i ≠ j then i else j\n"
+                  "def inRange (i : Nat) := if (2 ≤ i ∧ i < 50) ∨ i = 0 then i else 9\n"
+                  "def codepoint (c : Char) := c.toNat\n"
+                  "def scalar (c : Char) := c.val\n"
+                  "def snow : Char := '雪'\n",
         "Enum": "import Fixture.Shapes\n"
                 "def flipHue : Hue → Hue | .red => .blue | .green => .green | .blue => .red\n"
                 "def tagged (x : Hue) (b : Bool) : Option Hue := if b then some x else none\n"
@@ -91,7 +111,16 @@ def check(tmp):
                       "def countOf (x : Box) : Nat := x.inner.count\n"
                       "def combine (x : Box) (y : Inner) : Box := ⟨y, x.enabled⟩\n"
                       "def wrap (x : Inner) : Option Inner := some x\n"
-                      "def compose (x : Box) : Box := makeBox (countOf x) x.inner.title x.enabled\n",
+                      "def compose (x : Box) : Box := makeBox (countOf x) x.inner.title x.enabled\n"
+                      "def bumpField (b : Box) : Nat := b.inner.count + 1\n"
+                      "def advance (r : Inner) := {r with count := r.count + 2}\n"
+                      "def offset (o : Option Nat) : Nat := match o with | none => 4 | some n => n + 3\n"
+                      "def after (p : Option Nat) := (match p with | none => 2 | some n => n) + 1\n"
+                      "def overLimit (w : Wide) := w\n"
+                      "def recursiveInput (xs : List Bool) := xs\n"
+                      "def cutField (b : Box) (n : Nat) := b.inner.count - n\n"
+                      "def enabled (b : Box) := !b.enabled\n"
+                      "def delta (d : Delta) := d.change\n",
         "Choice": "def chooseField (p : Option Nat) (fallback : Nat) : Nat := match p with\n"
                   "  | none => fallback\n  | some n => n\n",
         "Rejected": "import Fixture.Shapes\n"
@@ -99,6 +128,7 @@ def check(tmp):
                     "noncomputable def unknownBranch : Hue → Nat | .red => 1 | _ => missing\n"
                     "def effectful (s : String) : IO Unit := IO.println s\n"
                     "def indirect (f : Nat → Nat) (n : Nat) := f n\n"
+                    "def alternate (a b : Char) := @BEq.beq Char ⟨fun _ _ => true⟩ a b\n"
                     "def untouched (x : Nat) := x + 1\n",
         "Tables": 'abbrev Text := String\nstructure Row where\n  key : Text\n  value : Nat\n',
         "Lists": 'import Fixture.Tables\ndef rows : List Row := [⟨"a", 42⟩]\n'
@@ -139,7 +169,8 @@ def check(tmp):
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional",
-                 "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice"]:
+                 "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
+                 "Products", "Scalar"]:
         assert f"Fixture/{name}.lean" not in levels, levels
     for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Assumed", "Annotated",
                  "Rejected", "Shapes", "Tables"]:
@@ -203,7 +234,8 @@ def check(tmp):
     assert private["proofAuxiliaries"] == 0 and private["agreements"] == 1, private
     assert "Fixture/Private.lean" not in levels
     assert "Fixture/Classify.lean" not in levels
-    assert evidence("Classify")["checkedDefinitions"][0]["agreement"] == "structuralKernelDefEq"
+    classified, = evidence("Classify")["checkedDefinitions"]
+    assert classified["agreement"] == "exhaustiveKernelDefEq" and len(classified["calls"]) == 3
     rejected = evidence("Rejected")
     assert [r["name"] for r in rejected["checkedDefinitions"]] == ["untouched"], rejected
     assert all(not d["executableAgreement"] for d in rejected["kernelBodies"][0]["definitions"]
@@ -217,8 +249,19 @@ def check(tmp):
     assert len(by_name["tagged"]["calls"]) == 6
     assert enumeration["kernelBodies"][0]["inlinedMatchers"] > 0
     structures = evidence("Structural")["checkedDefinitions"]
-    assert {r["name"] for r in structures} == {"makeBox", "countOf", "combine", "wrap", "compose"}
+    assert {r["name"] for r in structures} == {
+        "makeBox", "countOf", "combine", "wrap", "compose", "bumpField", "advance",
+        "offset", "cutField", "enabled", "delta", "after", "overLimit", "recursiveInput"}
     assert all(r["agreement"] == "structuralKernelDefEq" and r["calls"] == [] for r in structures)
+    products = {r["name"]: r for r in evidence("Products")["checkedDefinitions"]}
+    assert {r["agreement"] for r in products.values()} == {"exhaustiveKernelDefEq"}
+    assert {k: len(r["calls"]) for k, r in products.items()} == {
+        "keepSwitch": 8, "pairFlag": 4, "maybeFlag": 3, "twice": 4, "keepEither": 5}
+    for k in ["keepSwitch", "twice", "keepEither"]:
+        calls = products[k]["calls"]
+        assert len({json.dumps(c["args"]) for c in calls}) == len(calls)
+        assert all(c["args"] == [c["result"]] for c in calls)
+    assert [c["result"]["bool"] for c in products["pairFlag"]["calls"]] == [False, False, True, True]
 
     def invoke(module, name, args, snapshot=initial, fail=False):
         params = dict(root=snapshot, path=f"Fixture/{module}.lean", name=name, arguments=args)
@@ -242,6 +285,38 @@ def check(tmp):
     box = invoke("Structural", "makeBox", [{"int": 7}, {"str": "seven"}, {"bool": False}])
     assert invoke("Structural", "countOf", [box]) == {"int": 7}
     assert invoke("Structural", "compose", [box]) == box
+    assert invoke("Structural", "bumpField", [box]) == {"int": 8}
+    assert invoke("Structural", "cutField", [box, {"int": 13}]) == {"int": 0}
+    assert invoke("Structural", "enabled", [box]) == {"bool": True}
+    inner = box["con"]["args"][0]
+    assert invoke("Structural", "advance", [inner])["con"]["args"] == [{"int": 9}, {"str": "seven"}]
+    types = {r["name"]: r["domains"][0]["adt"][0] for r in structures if r["name"] in {"delta", "offset"}}
+    delta = {"con": {"type": types["delta"], "ctor": 0, "args": [{"int": -4}, {"int": 2}]}}
+    assert invoke("Structural", "delta", [delta]) == {"int": -4}
+    delta["con"]["args"][1] = {"int": -2}
+    invoke("Structural", "delta", [delta], fail=True)
+    for index, fields, expected in [(0, [], 4), (1, [{"int": 11}], 14)]:
+        value = {"con": {"type": types["offset"], "ctor": index, "args": fields}}
+        assert invoke("Structural", "offset", [value]) == {"int": expected}
+        assert invoke("Structural", "after", [value]) == {"int": 12 if index else 3}
+    switch = products["keepSwitch"]["calls"][-1]
+    assert invoke("Products", "keepSwitch", switch["args"]) == switch["result"]
+    assert invoke("Scalar", "snow", []) == {"char": ord("雪")}
+    for c in ["a", "z", "A", ":", ".", "雪", "🦦"]:
+        arg = [{"char": ord(c)}]
+        assert invoke("Scalar", "codepoint", arg) == {"int": ord(c)}
+        assert invoke("Scalar", "scalar", arg) == {"u32": ord(c)}
+        assert invoke("Scalar", "letter", arg) == {"bool": "a" <= c <= "z"}
+        assert invoke("Scalar", "colon", arg) == {"bool": c in ":."}
+    for n in [-1, 0xd800, 0x110000]:
+        invoke("Scalar", "codepoint", [{"char": n}], fail=True)
+    for n in [47, 48, 57, 58]:
+        assert invoke("Scalar", "ascii", [{"u8": n}]) == {"bool": 48 <= n <= 57}
+    for n in [0, 1, 2, 49, 50]:
+        assert invoke("Scalar", "inRange", [{"int": n}]) == {"int": n if n == 0 or 2 <= n < 50 else 9}
+    assert invoke("Scalar", "choose", [{"str": "a"}, {"str": "a"}]) == {"str": "a"}
+    assert invoke("Scalar", "earlier", [{"str": "雪"}, {"str": "a"}]) == {"str": "a"}
+    assert invoke("Scalar", "neq", [{"int": 3}, {"int": 4}]) == {"int": 3}
     invoke("Structural", "countOf", by_name["flipHue"]["calls"][0]["args"], fail=True)
     choice, = evidence("Choice")["checkedDefinitions"]
     option = choice["domains"][0]["adt"][0]

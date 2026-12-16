@@ -59,7 +59,7 @@ def dataResult (snap : Snapshot) (id : String) : Option DataVal := do
 def replay (snap : Snapshot) (value : DataVal) : Except String J := do
   let .con ty 0 [.lit (.str name),.lit (.str id),dom,checks] := value | throw "invalid scalar table"
   if ty == Enumerated.tableTy then return ← Enumerated.replay snap value
-  if ty == Structural.tableTy then return ← Structural.replay snap value
+  if Structural.isTable ty then return ← Structural.replay snap value
   if ty == dataTy then
     let .lit (.str digest) := dom | throw "missing closed program digest"
     let .lit (.bytes expected) := checks | throw "invalid closed data result"
@@ -120,7 +120,9 @@ def invoke (snap : Snapshot) (table : DataVal) (args : List J) : Except String J
     let .arrow dom [] rest := ty | throw "unexpected argument or effect"
     let some data := DataVal.ofValue? (← Api.decValue 128 arg) | throw "expected a first-order argument"
     unless DataVal.check prog dom data do throw s!"mistyped argument {i}"
-    if domains[i]? != some "Int" && !commonInput 128 data then
+    if tag == Structural.tableTy then
+      unless Structural.validInput signature i data do throw s!"invalid structural argument {i}"
+    else if domains[i]? != some "Int" && !commonInput 128 data then
       throw s!"argument {i} could be outside the Lean natural number domain"
     inputs := inputs.push data.toValue
     ty := rest

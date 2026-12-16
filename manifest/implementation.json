@@ -2824,9 +2824,78 @@
    "limitations":
    ["Stored syntax records describe what the parser observed. Source program behavior and Datalog answers on a specific database need their own evidence."],
    "capability":
-   "Regenerate grammar descriptions, kind tables and archived trees including their parser diagnostics. Recover native Datalog evaluator inputs and check rule safety and stratification."}],
+   "Regenerate grammar descriptions, kind tables and archived trees including their parser diagnostics. Recover native Datalog evaluator inputs and check rule safety and stratification."},
+  {"status": "partial",
+   "source": "WG-7101.json",
+   "modules": ["LeanElab.Structural", "LeanElab.StructuralWorker"],
+   "limitations":
+   ["Bounded, monomorphic first-order programs only. Recursive calls, dependent fields, effects and branches that cannot be reflected are refused."],
+   "capability":
+   "Verify pure structural Lean functions for all inputs by symbolic execution of the translated Noema definitions, reconstruction of the corresponding Lean term and kernel equality. Check constructor order, field types, projections, branch equations and the complete translated dependency set."},
+  {"status": "partial",
+   "source": "WG-7102.json",
+   "modules":
+   ["LeanElab.Enumerated",
+    "LeanElab.EnumeratedWorker",
+    "LeanElab.DataReflection"],
+   "limitations":
+   ["Exhaustive evaluation supports nonempty nullary enumerations, Bool and Unit with at most 64 combinations. Larger domains need independent symbolic evidence."],
+   "capability":
+   "Derive a complete input product from checked Noema constructor declarations and compare every result with the corresponding Lean kernel application. Recreate the product and rerun every case on readback."},
+  {"status": "partial",
+   "source": "WG-7103.json",
+   "modules": ["LeanElab.Symbolic", "LeanElab.Finite", "LeanElab.FiniteWorker"],
+   "limitations":
+   ["Only supported pure operations with complete domain guards and bounded, acyclic call expansion qualify. Integer representations of naturals must preserve nonnegativity."],
+   "capability":
+   "Verify composed scalar definitions by reflecting typed Noema operations and calls into Lean and checking the resulting lambda against the source kernel definition."},
+  {"status": "partial",
+   "source": "WG-7104.json",
+   "modules":
+   ["LeanElab.Catalog",
+    "LeanElab.CatalogWorker",
+    "LeanElab.Proof",
+    "LeanElab.ProofWorker",
+    "NoemaShell.Ingest"],
+   "limitations":
+   ["Agreement is with the logical Lean definition. A generated matcher is covered only in its verified callers. Legacy requests with structural integer fields accept the shared nonnegative subset of Nat and Int. No compiled project initialization or IO is evaluated."],
+   "capability":
+   "Bind verified translations to replayed source declarations and allow first-order calls by path and name through lean.sourceDeclarations. Check compiled matcher metadata and trace generated matchers to the verified functions that use them."},
+  {"status": "partial",
+   "source": "WG-7105.json",
+   "modules":
+   ["LeanElab.Structural",
+    "LeanElab.StructuralWorker",
+    "LeanElab.StructuralLayout",
+    "LeanElab.Finite",
+    "LeanElab.Proof"],
+   "limitations":
+   ["Only bounded structural programs with checkable primitive operations and concrete type layouts qualify. Earlier receipts retain their original conservative input restrictions."],
+   "capability":
+   "Verify scalar operations on constructor fields and branch results by reflecting the checked first-order program. Preserve nested Lean input types in the replayed certificate and validate signed and natural fields independently."},
+  {"status": "partial",
+   "source": "WG-7106.json",
+   "modules": ["LeanElab.Enumerated", "LeanElab.EnumeratedWorker"],
+   "limitations":
+   ["Exhaustive certificates require a nonempty, nonrecursive domain within 64 total calls. Unsupported fields or incomplete tables fail verification."],
+   "capability":
+   "Derive finite domains recursively for products, sums and parameterized constructors. Enumerate and kernel-check every input combination, and regenerate the entire domain from the stored Noema types on replay."},
+  {"status": "partial",
+   "source": "WG-7107.json",
+   "modules": ["LeanElab.Symbolic", "LeanElab.FiniteWorker"],
+   "limitations":
+   ["Only bounded, first-order pure expressions with known total primitives and checked types qualify. Unknown conversions and partial operations without the required guards are refused."],
+   "capability":
+   "Reflect typed comparisons, boolean combinations, guarded arithmetic and conditional expressions from stored Noema programs. Check equivalent Lean presentations of primitive branches against the original kernel definition."},
+  {"status": "partial",
+   "source": "WG-7108.json",
+   "modules": ["Noema.Ingest.IR", "NoemaShell.Ingest"],
+   "limitations":
+   ["Character literals require kernel equality with a valid Lean character. Dynamic character construction and custom comparisons are outside this primitive translation."],
+   "capability":
+   "Translate Lean Unicode scalar literals, comparisons, code points and canonical compound decision procedures into Noema operations. Verify primitive instances against the pinned Lean environment even when compiler extensions are disabled."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 449,
   "exported_theorems": 2233,
-  "constants_audited": 64887}}
+  "constants_audited": 64896}}

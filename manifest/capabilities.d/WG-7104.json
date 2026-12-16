@@ -10,7 +10,7 @@
       "NoemaShell.Ingest"
     ],
     "limitations": [
-      "Agreement is with the logical Lean definition. A generated matcher is covered only in its verified callers. Requests with structural integer fields accept the shared nonnegative subset of Nat and Int. No compiled project initialization or IO is evaluated."
+      "Agreement is with the logical Lean definition. A generated matcher is covered only in its verified callers. Legacy requests with structural integer fields accept the shared nonnegative subset of Nat and Int. No compiled project initialization or IO is evaluated."
     ]
   }
 ]
