@@ -77,13 +77,20 @@ def strict : Bool := Id.run do
     source += r"""
 theorem sectionPair (left right : True) : True ∧ True := ⟨left, right⟩
 theorem sectionOne (left : True) : True := left
+theorem sectionDependent (left middle : True) (right : left = left) : left = left ∧ True :=
+  ⟨right, middle⟩
 private theorem strayProof : True := True.intro
+def missingBodyVar : Nat := 0
+def shadowedBodyVar := fun (x : Nat) => x
 
 def checkSectionCommands : Lean.CoreM Unit := do
   let env ← Lean.getEnv
   let pair ← Lean.getConstInfo ``sectionPair
   let one ← Lean.getConstInfo ``sectionOne
+  let dependent ← Lean.getConstInfo ``sectionDependent
   let stray ← Lean.getConstInfo ``strayProof
+  let missing ← Lean.getConstInfo ``missingBodyVar
+  let shadowed ← Lean.getConstInfo ``shadowedBodyVar
   let check (src : String) (constants : Array Lean.ConstantInfo) (reason : String) : Lean.CoreM Unit := do
     let header ← Lean.parseImports' src "Sections"
     let md : Lean.ModuleData := {
@@ -102,6 +109,12 @@ def checkSectionCommands : Lean.CoreM Unit := do
   check ("variable (right left : True)\ninclude right left\n" ++ both) #[pair] "section-binders"
   check ("variable {left : True}\ninclude left\n" ++ first) #[one] "section-binders"
   check ("variable {p : Prop} (left : p)\ninclude left\n" ++ first) #[one] "section-binders"
+  check ("variable (left : True) (right : left = left)\ninclude right left\n" ++
+    "theorem sectionPair : True ∧ True := ⟨left, left⟩") #[pair] "section-binders"
+  let dep := "include middle right left\ntheorem sectionDependent : left = left ∧ True := ⟨right, middle⟩"
+  check ("variable (left middle : True) (right : left = left)\n" ++ dep) #[dependent] ""
+  check ("variable (left middle : True) (right : middle = middle)\n" ++ dep)
+    #[dependent] "section-binders"
   check ("variable (left : True)\n" ++ first) #[one] "section-binders"
   check ("variable (left : True)\ninclude left\ntheorem sectionOne (left : True) : True := left")
     #[one] "section-binders"
@@ -110,6 +123,10 @@ def checkSectionCommands : Lean.CoreM Unit := do
   check (vars ++ both ++ "variable (n : Fin (include_str \"input\").length)") #[pair] "external-read"
   check (vars ++ "theorem sectionPair : True ∧ True := by run_tac pure ()") #[pair] "run-tactic"
   check (vars ++ both) #[pair,stray] "unbound-generated-declaration"
+  let ambient := "variable (x : Nat)\n"
+  check (ambient ++ "def missingBodyVar := x") #[missing] "section-binders"
+  check (ambient ++ "def shadowedBodyVar := fun (x : Nat) => x") #[shadowed] "section-binders"
+  check ("section\n" ++ ambient ++ "end\ndef missingBodyVar : Nat := 0") #[missing] ""
 
 #eval checkSectionCommands
 """
