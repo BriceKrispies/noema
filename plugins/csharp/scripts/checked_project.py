@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import subprocess
@@ -158,6 +159,13 @@ NODE_COLUMNS = {"decl": (4,), "arg": (0, 3), "assign": (0, 2), "catch_filter": (
                                                       "const_value", "lambda", "catch", "throw", "resolves")}}
 
 
+# Local symbols embed the source byte offset in their identity. Only rewrite
+# symbol columns. Textual constants and attribute values can resemble symbols.
+SYMBOL_COLUMNS = {"decl": (0, 3), "attribute": (0,), "resolves": (1,), "assign": (1,),
+                  "call": (1, 2), "arg": (2,), "lambda": (1,), "catch": (1,), "throw": (1,),
+                  "modifier": (0,), "member_type": (0,), "metric": (0,), "param": (0,)}
+
+
 def resolver_edit(source, span, old, new):
     """Translate Roslyn's one-based UTF-16 literal to a checked byte interval."""
     line, column, last, end = map(int, span)
@@ -186,6 +194,11 @@ def shifted_row(row, edit, old, value, prop=None):
         node = unhex(row[5+i])
         require(node.startswith("b"), "invalid resolver range")
         expected[5+i] = ("b" + "-".join(shift(x) for x in node[1:].split("-"))).encode().hex()
+    for i in SYMBOL_COLUMNS.get(row[1], ()):
+        symbol = unhex(row[5+i])
+        if symbol.startswith(("local:", "csharp-roslyn:")):
+            updated = re.sub(r"(#[^#@]+@)([0-9]+)(?=#|$)", lambda m: m[1] + shift(m[2]), symbol)
+            expected[5+i] = updated.encode().hex()
     if row[1] == "const_value" and (int(row[3]), int(row[4])) == (lo, hi):
         require(unhex(row[-1]) == old, "stale literal value")
         expected[-1] = value.encode().hex()

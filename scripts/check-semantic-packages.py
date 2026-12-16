@@ -248,6 +248,20 @@ def verify(out, live):
         edited_material, _, edited = verify_capture(out / "edited", changed, installed, live)
         require(rename(changed, edited_material[0], "totalMinutes", "minutes") == sources, "changed inverse bytes")
         frontend["verify_attribute_edit"](material[0], edited_material[0], PROPERTY, ATTRIBUTE, "minutes", "totalMinutes", sources)
+        # A stale local reference can still name the right variable while
+        # pointing to its pre-edit byte position. The inverse must reject it.
+        stale = project["records"](edited_material[0])
+        for original, fresh in zip(project["records"](material[0]), stale):
+            if (original[:2] == ["row", "resolves"] and unhex(original[6]).startswith("local:")
+                    and original[6] != fresh[6]):
+                fresh[6] = original[6]
+                break
+        else:
+            raise AssertionError("no local reference shifted by the edit")
+        corrupted = "".join("\t".join(r) + "\n" for r in stale).encode()
+        expect_failure(lambda: frontend["verify_attribute_edit"](
+            material[0], corrupted, PROPERTY, ATTRIBUTE, "minutes", "totalMinutes", sources),
+            "unexpected compiler delta in row")
         expect_failure(lambda: rename(changed, material[0], "minutes", "x"), "stale source")
         for name, (pkg, site, env, args, answers, evidence) in baseline.items():
             new_pkg, new_site, new_env, new_args, new_answers, new_e = edited[name]
