@@ -43,8 +43,9 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
     `[Name]` and `{Name}` of `T` replaced), `display(Ref, S)` (a `tref:` without the prefix and `global::`).
     `eval_string`, `route_join`, `route_fill` and `display` build strings: a rule naming one may not be in a recursive
     component (`datalog.constructs_in_recursion`), so the strings a program can make stay finite
-    (`Noema.Query.Datalog.evaluate_no_constructs_in_recursion`). `sql_touch` is named and refused
-    (`datalog.builtin_unavailable`): it needs the SQL plugin's parser, which the pure evaluator cannot run.
+    (`Noema.Query.Datalog.evaluate_no_constructs_in_recursion`). `sql_touch(Text, Kind, Name)` is not a built-in:
+    the pure evaluator cannot run the SQL plugin's parser, so it is a base relation of rows that
+    `plugins/sql/touch.sh` commits between two `derive` passes (NM-30).
 * **Query**: `? p(t, ...) [order by V [desc], ...] [limit N].` Rows are printed tab-separated, sorted by every column
   unless `order by` says otherwise.
 * Comments run from `%` to the end of the line.

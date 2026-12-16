@@ -1,0 +1,90 @@
+% exports: sql_text, table_read, table_write, table_define, proc_call
+% exports: unknown_dynamic, unknown_unparsed, unknown_not_parsed, unknown_partial, unknown_text_unknown
+% schema: sql_text(Fn: str, Text: str, Mode: str, Site: node)
+% schema: table_read(Fn: str, Table: str, Site: node)
+% schema: table_write(Fn: str, Table: str, Site: node)
+% schema: table_define(Fn: str, Table: str, Site: node)
+% schema: proc_call(Fn: str, Proc: str, Site: node)
+% lower: table_read(F, T, S) -> reads F sql.table:T
+% lower: table_write(F, T, S) -> writes F sql.table:T
+% lower: table_define(F, T, S) -> defines F sql.table:T
+% lower: proc_call(F, P, S) -> calls F sql.proc:P
+% roles: sql_member, sql_setter, sql_proc_arg, sql_proc_setter
+% languages: csharp
+% task: NM-30
+% SQL text handed to a database by a call or an assignment, for every data-access library a binding file describes.
+% Binding files only fill the roles:
+%   sql_member(Id, Param, Mode)       a call of a member (documentation id prefix) whose argument Param is SQL text
+%   sql_setter(Id, Mode)              an assignment to a member (documentation id prefix) sets a command's SQL text
+%   sql_proc_arg(Id, Param, Value)    a call of the member whose argument Param is the constant Value runs its text
+%                                     as a stored procedure's name
+%   sql_proc_setter(Id, Value)        assigning the constant Value to the member makes the command's text a
+%                                     procedure name, on the same command
+% Mode is "text" (a hole of the folded text, `{}`, is text the program builds: the statement is dynamic), "params"
+% (holes and `{N}` placeholders become parameters, as an interpolated or formattable SQL API binds them) or "proc"
+% (the text is a stored procedure's name).
+%
+% Two passes (owner decision, NM-22 open points): `derive` gives sql_text, the candidate texts; plugins/sql/touch.sh
+% parses each with the pinned SQL grammar and commits sql_touch(Text, Kind, Name) rows (Kind read, write, define,
+% proc, statement, error, unparsed); the second `derive` joins them here. A text with no sql_touch row yet is
+% `sql.not_parsed`.
+
+% --- where SQL text is handed over
+
+% the argument a call names, and the text an assignment gives
+sql_arg(S, F, N, Mode) :- call(S, F, M, _), sql_member(Id, P, Mode), contains(M, Id), arg(S, _, P, N).
+sql_set(S, N, Mode) :- assign(S, M, N), sql_setter(Id, Mode), contains(M, Id).
+sql_arg(S, F, N, Mode) :- sql_set(S, N, Mode), encloses(F, S).
+
+% the command an assignment is made on: the declaration its receiver names
+sq_assigned_on(S, H) :- assign(S, _, _), child(S, 0, L), node(L, K, _, _, _), member_receiver(K, I), child(L, I, R),
+  resolves(R, H).
+% the command a creation makes, when a declaration holds it
+sq_holds(H, S) :- call(S, _, _, "create"), assign(_, H, S).
+% the command each SQL site is on
+sq_command_of(S, H) :- sql_set(S, _, _), sq_assigned_on(S, H).
+sq_command_of(S, H) :- sql_arg(S, _, _, _), sq_holds(H, S).
+
+% a stored-procedure marker: an argument of the call itself, an initialiser of the creation, or an assignment on the
+% same command
+sq_proc_marked(S) :- sql_arg(S, _, _, _), call(S, _, M, _), sql_proc_arg(Id, P, V), contains(M, Id), arg(S, _, P, N),
+  const_value(N, V).
+sq_proc_set(A) :- assign(A, M, N), sql_proc_setter(Id, V), contains(M, Id), const_value(N, V).
+sq_proc_marked(S) :- sql_arg(S, _, _, _), call(S, _, _, "create"), sq_proc_set(A), inside(A, S).
+sq_proc_marked(S) :- sq_command_of(S, H), sq_proc_set(A), sq_assigned_on(A, H).
+
+sq_mode_of(S, "proc") :- sq_proc_marked(S).
+sq_mode_of(S, Mode) :- sql_arg(S, _, _, Mode), !sq_proc_marked(S).
+
+% the candidate texts: what each SQL argument folds to
+sql_text(F, T, Mode, S) :- sql_arg(S, F, N, _), sq_mode_of(S, Mode), eval_string(N, T).
+sq_folded(S) :- sql_text(_, _, _, S).
+unknown_text_unknown(F, "the SQL argument has no value the evaluator can fold", S) :- sql_arg(S, F, _, _), !sq_folded(S).
+
+% a text with holes the program fills in at run time
+sq_dynamic(S) :- sql_text(_, T, "text", S), contains(T, "{}").
+sq_dynamic(S) :- sql_text(_, T, "proc", S), contains(T, "{}").
+
+% --- the touches of each constant statement
+
+sq_parsed(T) :- sql_touch(T, _, _).
+table_read(F, Name, S) :- sql_text(F, T, M, S), M != "proc", !sq_dynamic(S), sql_touch(T, "read", Name).
+table_write(F, Name, S) :- sql_text(F, T, M, S), M != "proc", !sq_dynamic(S), sql_touch(T, "write", Name).
+table_define(F, Name, S) :- sql_text(F, T, M, S), M != "proc", !sq_dynamic(S), sql_touch(T, "define", Name).
+proc_call(F, Name, S) :- sql_text(F, T, M, S), M != "proc", !sq_dynamic(S), sql_touch(T, "proc", Name).
+% a procedure named by the command's text
+proc_call(F, T, S) :- sql_text(F, T, "proc", S), !sq_dynamic(S).
+
+% --- what the rules cannot name
+
+% a dynamic statement: each touch of its known part is named in the hint, never a fact
+unknown_dynamic(F, H, S) :- sql_text(F, T, M, S), M != "proc", sq_dynamic(S), sql_touch(T, K, Name), K != "statement",
+  K != "error", concat(K, " ", H1), concat(H1, Name, H2), concat(H2, " in: ", H3), concat(H3, T, H).
+sq_touched(T) :- sql_touch(T, K, _), K != "statement", K != "error".
+unknown_dynamic(F, T, S) :- sql_text(F, T, M, S), M != "proc", sq_dynamic(S), !sq_touched(T).
+unknown_dynamic(F, T, S) :- sql_text(F, T, "proc", S), sq_dynamic(S).
+unknown_unparsed(F, H, S) :- sql_text(F, T, M, S), M != "proc", sql_touch(T, "unparsed", Why), concat(Why, ": ", H1),
+  concat(H1, T, H).
+unknown_partial(F, H, S) :- sql_text(F, T, M, S), M != "proc", sql_touch(T, "error", Why), concat(Why, ": ", H1),
+  concat(H1, T, H).
+unknown_not_parsed(F, T, S) :- sql_text(F, T, M, S), M != "proc", !sq_parsed(T).
