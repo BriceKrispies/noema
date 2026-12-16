@@ -19,13 +19,14 @@ def builtinSigs : List (String × Nat × List Nat) :=
   [("starts_with", 2, [0, 1]), ("ends_with", 2, [0, 1]), ("contains", 2, [0, 1]), ("route_match", 2, [0, 1]),
    ("segments", 3, [0, 1]), ("route_tail", 3, [0, 1]), ("inside", 2, [0, 1]),
    ("eval_string", 2, [0]), ("route_join", 3, [0, 1]), ("route_fill", 4, [0, 1, 2]), ("display", 2, [0]),
-   ("sql_touch", 3, [0]), ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("data_key", 3, [0, 1])]
+   ("sql_touch", 3, [0]), ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("data_key", 3, [0, 1]),
+   ("strip_suffix", 3, [0, 1]), ("split_at", 4, [0, 1]), ("route_norm", 2, [0])]
 
 def builtins : List String := builtinSigs.map (·.1)
 
 /-- The built-ins that build strings. They may not appear in a recursive component (decision 4 of
 `docs/design/csharp-parity.md`), which keeps the set of strings a program can make finite. -/
-def constructors : List String := ["eval_string", "route_join", "route_fill", "display", "concat", "data_key"]
+def constructors : List String := ["eval_string", "route_join", "route_fill", "display", "concat", "data_key", "route_norm"]
 
 /-- A key path as one string: each segment its length in characters, `:`, and its text, so any segment text is kept. -/
 def encodeSegs (segs : List String) : String :=
@@ -109,9 +110,42 @@ def routeJoin (a b : String) : String :=
   let parts := if b.startsWith "~/" then segs (b.drop 2).toString else segs a ++ segs b
   "/" ++ "/".intercalate parts
 
-/-- A template with every `[name]` and `{name}` token replaced by `v`. -/
+/-- Whether a route parameter's text (between its braces) names `name`: `name`, then nothing or a constraint (`:`),
+a default (`=`) or the optional mark (`?`). -/
+def paramNames (body name : String) : Bool :=
+  body == name || [":", "=", "?"].any fun c => body.startsWith (name ++ c)
+
+/-- A template with every `[name]` token, and every parameter `{name}` (with or without a constraint, default or
+optional mark), replaced by `v`. -/
 def routeFill (t name v : String) : String :=
-  (t.replace ("[" ++ name ++ "]") v).replace ("{" ++ name ++ "}") v
+  let t := t.replace ("[" ++ name ++ "]") v
+  let parts := t.splitOn "{"
+  match parts with
+  | [] => t
+  | first :: rest => rest.foldl (fun acc p =>
+      match p.splitOn "}" with
+      | body :: tail => if paramNames body name then acc ++ v ++ "}".intercalate tail else acc ++ "{" ++ p
+      | [] => acc ++ "{" ++ p) first
+
+/-- A route template as a path: `/` first, empty segments and a leading `~` dropped, every parameter `{...}` written
+`{}`, the form endpoints are compared in (`http:GET /a/{}`). -/
+def routeNorm (t : String) : String := Id.run do
+  let segs := ((t.splitOn "/").filter (fun s => s != "" && s != "~"))
+  let mut out := ""
+  let mut depth := 0
+  for c in ("/" ++ "/".intercalate segs).toList do
+    if c == '{' then
+      if depth == 0 then out := out ++ "{}"
+      depth := depth + 1
+    else if c == '}' then depth := depth - 1
+    else if depth == 0 then out := out.push c
+  return out
+
+/-- `s` split at the first `sep`: the text before it and after it. -/
+def splitAt (s sep : String) : Option (String × String) :=
+  match s.splitOn sep with
+  | h :: t@(_ :: _) => some (h, sep.intercalate t)
+  | _ => none
 
 /-- A `tref:` as written in source: without the prefix and without `global::`. -/
 def displayRef (r : String) : String :=
@@ -121,6 +155,11 @@ def displayRef (r : String) : String :=
 #guard routeJoin "api/shop" "items/{id}" == "/api/shop/items/{id}" && routeJoin "api/" "~/health" == "/health" &&
   routeJoin "" "" == "/"
 #guard routeFill "[controller]/{id}" "controller" "orders" == "orders/{id}"
+#guard routeFill "{controller=Home}/{action:alpha?}/{id?}" "action" "Index" == "{controller=Home}/Index/{id?}" &&
+  routeFill "{controllers}/{controller}" "controller" "x" == "{controllers}/x"
+#guard routeNorm "~/api/{id:int}/x/{days:int=14}" == "/api/{}/x/{}" && routeNorm "" == "/" &&
+  routeNorm "a//{p:regex({0,3})}" == "/a/{}"
+#guard splitAt "T, Asm, V=1" ", " == some ("T", "Asm, V=1") && splitAt "ab" ":" == none
 #guard displayRef "tref:global::Shop.Bus.IConsumer<global::Shop.Orders.Placed>" == "Shop.Bus.IConsumer<Shop.Orders.Placed>"
 
 /-- A route `[prefix:]VERB /path` without its first `n` path segments: what a gateway that strips them forwards. -/
@@ -465,6 +504,15 @@ def matchAtom (d : Db) (a : Atom) (b : Binding) (out : Array Binding) (delta : O
     (d, match unify b a.args [.str r, .str (displayRef r)] with | some b' => out.push b' | none => out)
   | "concat", [some (.str x), some (.str y), _] =>
     (d, match unify b a.args [.str x, .str y, .str (x ++ y)] with | some b' => out.push b' | none => out)
+  | "strip_suffix", [some (.str x), some (.str p), _] =>
+    if !x.endsWith p then (d, out) else
+    (d, match unify b a.args [.str x, .str p, .str (x.take (x.length - p.length)).toString] with | some b' => out.push b' | none => out)
+  | "split_at", [some (.str x), some (.str p), _, _] =>
+    (d, match splitAt x p with
+      | some (h, t) => match unify b a.args [.str x, .str p, .str h, .str t] with | some b' => out.push b' | none => out
+      | none => out)
+  | "route_norm", [some (.str t), _] =>
+    (d, match unify b a.args [.str t, .str (routeNorm t)] with | some b' => out.push b' | none => out)
   | "strip_prefix", [some (.str x), some (.str p), _] =>
     if !x.startsWith p then (d, out) else
     (d, match unify b a.args [.str x, .str p, .str (x.drop p.length).toString] with | some b' => out.push b' | none => out)
@@ -668,6 +716,7 @@ private def keyed : List (String × Rel) :=
    ("n", #[[.str "v"], [.str "r"], [.str "x"]])]
 #guard (runText keyed "k(N, K) :- n(N), data_key(N, \":\", K). ? k(N, K).").toOption == some [["r\t", "v\tDepot:Plugins:Formatter"]]
 #guard (runText edges "c(R) :- e(X, Y), concat(X, Y, R), strip_prefix(R, \"a\", T), T = \"b\". ? c(R).").toOption == some [["ab"]]
+#guard (runText edges "c(H, T, N) :- e(X, _), X = \"a\", concat(X, \"/{id:int}\", R), split_at(R, \"/\", H, T), strip_suffix(R, \"/{id:int}\", X), route_norm(R, N). ? c(H, T, N).").toOption == some [["a\t{id:int}\t/a/{}"]]
 #guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), concat(X, \"z\", R)." with
   | .error e => e.startsWith "datalog.constructs_in_recursion" | .ok _ => false)
 -- folding: calls `k` (concat of `c1`, `l1`) and `m` (format of `fm` with `c1`); nothing folds unless a rule file

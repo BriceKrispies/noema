@@ -28,7 +28,8 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
     strings, and give no row for an empty set. Without parentheses the inner literals run to the end of the rule;
     `N = count X : (lit, ...), more` ends them at `)`;
   * built-in tests on strings: `starts_with(S, P)`, `ends_with(S, P)`, `contains(S, P)`, and `segments(Path, N, P)`
-    (`P` is the first `N` segments of a `/` path);
+    (`P` is the first `N` segments of a `/` path); `strip_suffix(S, X, R)` (`R` is `S` without the suffix `X`) and
+    `split_at(S, Sep, H, T)` (`S` split at the first `Sep`) bind their last arguments (NM-27);
   * `route_match(R1, R2)`: two routes `[prefix:]VERB /path` agree: the same prefix, the same verb or `*`, the same
     number of segments, each equal or `{}` on either side (a route template against a concrete path).
     `route_tail(R, N, T)`: `T` is `R` without its first `N` path segments (what a gateway that strips a prefix forwards).
@@ -40,8 +41,10 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
     `{k,align}`, `{k:spec}` replaced), the single value assigned to what it `resolves` to; any other part is `{}`;
     a rule naming `eval_string` reads the whole of `fold_member`, so it sits in a later stratum (NM-37)),
     `route_join(A, B, R)` (`B` under the prefix `A`; `~/` drops the prefix), `route_fill(T, Name, Value, R)` (every
-    `[Name]` and `{Name}` of `T` replaced), `display(Ref, S)` (a `tref:` without the prefix and `global::`).
-    `eval_string`, `route_join`, `route_fill` and `display` build strings: a rule naming one may not be in a recursive
+    `[Name]` and `{Name}` of `T` replaced, and every parameter `{Name:constraint}`, `{Name=default}`, `{Name?}`),
+    `route_norm(T, P)` (the compared form of a route path: a leading `/`, no empty or `~` segment, each `{...}` as `{}`;
+    NM-27), `display(Ref, S)` (a `tref:` without the prefix and `global::`).
+    `eval_string`, `route_join`, `route_fill`, `route_norm` and `display` build strings: a rule naming one may not be in a recursive
     component (`datalog.constructs_in_recursion`), so the strings a program can make stay finite
     (`Noema.Query.Datalog.evaluate_no_constructs_in_recursion`). `sql_touch` is named and refused
     (`datalog.builtin_unavailable`): it needs the SQL plugin's parser, which the pure evaluator cannot run.

@@ -31,10 +31,12 @@ run noema-sql-query facts --db "$DB" --repo "$REPO" --file db/schema.sql --dump 
 run noema-csharp facts "$OUT/cs/export.nsem" --prefix dotnet > "$OUT/facts/csharp.tsv"
 # the Depot solution (corpus/dotnet-depot), when exported: its resolver rows and restore inventory feed the NM-26 rules
 if [ -f "$OUT/cs/depot.nsem" ]; then run noema-csharp facts "$OUT/cs/depot.nsem" --prefix dotnet-depot > "$OUT/facts/csharp-depot.tsv"; fi
-run noema-csharp route-facts --db "$DB" --repo "$REPO" > "$OUT/facts/csharp-routes.tsv"
 run noema-rust-graph facts --db "$DB" --repo "$REPO" > "$OUT/facts/rust.tsv"
 run noema-ts query-facts --db "$DB" --repo "$REPO" --export "$OUT/ts/web.tsx1" --prefix web/ > "$OUT/facts/ts.tsv"
 bash plugins/sql/facts.sh > "$OUT/facts/sql.tsv"
 bash plugins/settings/facts.sh > "$OUT/facts/settings.tsv"
 echo "== commit facts"
 run noema-query --db "$DB" commit-facts --repo "$REPO" "$OUT"/facts/*.tsv | tail -1
+echo "== derive (rules/: the C# web routes among them, NM-27)"
+bash "$S" noema-query --rw "$OUT/q" --ro "$OUT" --ro rules -- --db "$DB" derive --repo "$REPO" --rules "$(cygpath -w "$PWD/rules")" 2>&1 \
+  | { grep -v '^EXIT' || true; } | head -1

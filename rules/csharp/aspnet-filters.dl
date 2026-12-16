@@ -1,0 +1,29 @@
+% languages: csharp
+% task: NM-27
+% ASP.NET action filters (Core MVC, Web API 2, MVC 5) and minimal-API endpoint filters bound to the hosted-wrapper
+% roles of rules/common/pipeline.dl: which types are filters and which of their members are hooks, which calls
+% register a filter for every action of a family, which add an endpoint filter to a builder, and which delegate call
+% goes on to the action. Role facts only.
+
+wrapper_type_role("lib:Microsoft.AspNetCore.Mvc.Abstractions:T:Microsoft.AspNetCore.Mvc.Filters.IActionFilter", ":M:Microsoft.AspNetCore.Mvc.Filters.IActionFilter.OnActionExecut").
+wrapper_type_role("lib:Microsoft.AspNetCore.Mvc.Abstractions:T:Microsoft.AspNetCore.Mvc.Filters.IAsyncActionFilter", ":M:Microsoft.AspNetCore.Mvc.Filters.IAsyncActionFilter.OnActionExecutionAsync(").
+wrapper_type_role("lib:Microsoft.AspNetCore.Mvc.Abstractions:T:Microsoft.AspNetCore.Mvc.Filters.IResultFilter", ":M:Microsoft.AspNetCore.Mvc.Filters.IResultFilter.OnResultExecut").
+wrapper_type_role("lib:Microsoft.AspNetCore.Mvc.Abstractions:T:Microsoft.AspNetCore.Mvc.Filters.IAsyncResultFilter", ":M:Microsoft.AspNetCore.Mvc.Filters.IAsyncResultFilter.OnResultExecutionAsync(").
+wrapper_type_role("lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.Filters.ActionFilterAttribute", ":M:Microsoft.AspNetCore.Mvc.Filters.ActionFilterAttribute.On").
+wrapper_type_role("lib:System.Web.Http:T:System.Web.Http.Filters.ActionFilterAttribute", ":M:System.Web.Http.Filters.ActionFilterAttribute.OnActionExecut").
+wrapper_type_role("lib:System.Web.Http:T:System.Web.Http.Filters.IActionFilter", ":M:System.Web.Http.Filters.IActionFilter.ExecuteActionFilterAsync(").
+wrapper_type_role("lib:System.Web.Mvc:T:System.Web.Mvc.ActionFilterAttribute", ":M:System.Web.Mvc.ActionFilterAttribute.On").
+wrapper_type_role("lib:System.Web.Mvc:T:System.Web.Mvc.IActionFilter", ":M:System.Web.Mvc.IActionFilter.OnActionExecut").
+wrapper_type_role("lib:System.Web.Mvc:T:System.Web.Mvc.IResultFilter", ":M:System.Web.Mvc.IResultFilter.OnResultExecut").
+
+global_wrapper_role("lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Mvc.Filters.FilterCollection.AddService``1", "targ:0", "mvc").
+global_wrapper_role("lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Mvc.Filters.FilterCollection.Add``1", "targ:0", "mvc").
+global_wrapper_role("lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Mvc.Filters.FilterCollection.Add(Microsoft.AspNetCore.Mvc.Filters.IFilterMetadata)", "rtype:0", "mvc").
+global_wrapper_role("lib:System.Web.Http:M:System.Web.Http.Filters.HttpFilterCollection.Add(System.Web.Http.Filters.IFilter)", "rtype:0", "webapi").
+global_wrapper_role("lib:System.Web.Mvc:M:System.Web.Mvc.GlobalFilterCollection.Add(System.Object)", "rtype:0", "mvc5").
+
+group_wrapper_role("lib:Microsoft.AspNetCore.Routing:M:Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter``1(``0,System.Func{Microsoft.AspNetCore.Http.EndpointFilterInvocationContext,Microsoft.AspNetCore.Http.EndpointFilterDelegate,System.Threading.Tasks.ValueTask{System.Object}})", 0, 1).
+
+next_member_role("lib:Microsoft.AspNetCore.Mvc.Abstractions:M:Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate.Invoke").
+next_member_role("lib:Microsoft.AspNetCore.Mvc.Abstractions:M:Microsoft.AspNetCore.Mvc.Filters.ResultExecutionDelegate.Invoke").
+next_member_role("lib:Microsoft.AspNetCore.Http.Abstractions:M:Microsoft.AspNetCore.Http.EndpointFilterDelegate.Invoke(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext)").
