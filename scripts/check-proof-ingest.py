@@ -17,6 +17,7 @@ def check_descent(root):
     # never emit. Exercise the independent reader before building the fixture.
     source = """
 import LeanElab.Structural
+import LeanElab.ProofWorker
 open LeanElab Noema Noema.Layer1
 
 def chainTy : Ty := .adt "Chain" []
@@ -72,6 +73,47 @@ def strict : Bool := Id.run do
   return out == Expr.letE bad zero
 #guard strict
 """
+    # Pair real compiler declarations with altered source. A normal Lake
+    # build would reject several of these before the catalog reader saw them.
+    source += r"""
+theorem sectionPair (left right : True) : True ∧ True := ⟨left, right⟩
+theorem sectionOne (left : True) : True := left
+private theorem strayProof : True := True.intro
+
+def checkSectionCommands : Lean.CoreM Unit := do
+  let env ← Lean.getEnv
+  let pair ← Lean.getConstInfo ``sectionPair
+  let one ← Lean.getConstInfo ``sectionOne
+  let stray ← Lean.getConstInfo ``strayProof
+  let check (src : String) (constants : Array Lean.ConstantInfo) (reason : String) : Lean.CoreM Unit := do
+    let header ← Lean.parseImports' src "Sections"
+    let md : Lean.ModuleData := {
+      isModule := header.isModule, imports := header.imports,
+      constNames := constants.map (·.name), constants, extraConstNames := #[], entries := #[]}
+    let (ok, _, why) ← LeanElab.Proof.commands env `Sections md src
+    unless ok == reason.isEmpty && why == reason do
+      throwError "section command mismatch for {src}, got {ok} {why}, expected {reason}"
+  let vars := "variable (left right : True)\ninclude right left\n"
+  let both := "theorem sectionPair : True ∧ True := ⟨left, right⟩\n"
+  let first := "theorem sectionOne : True := left\n"
+  check (vars ++ both) #[pair] ""
+  check (vars ++ "omit right in\n" ++ first ++ both) #[one,pair] ""
+  check (vars ++ first) #[one] "section-binders"
+  check (vars ++ "omit right in\n" ++ both) #[pair] "section-binders"
+  check ("variable (right left : True)\ninclude right left\n" ++ both) #[pair] "section-binders"
+  check ("variable {left : True}\ninclude left\n" ++ first) #[one] "section-binders"
+  check ("variable {p : Prop} (left : p)\ninclude left\n" ++ first) #[one] "section-binders"
+  check ("variable (left : True)\n" ++ first) #[one] "section-binders"
+  check ("variable (left : True)\ninclude left\ntheorem sectionOne (left : True) : True := left")
+    #[one] "section-binders"
+  check (vars ++ "section\nvariable (left : True)\n" ++ both) #[pair] "section-variable"
+  check (vars ++ both ++ "omit left in\n#check True") #[pair] "Lean.Parser.Command.check"
+  check (vars ++ both ++ "variable (n : Fin (include_str \"input\").length)") #[pair] "external-read"
+  check (vars ++ "theorem sectionPair : True ∧ True := by run_tac pure ()") #[pair] "run-tactic"
+  check (vars ++ both) #[pair,stray] "unbound-generated-declaration"
+
+#eval checkSectionCommands
+"""
     env = dict(os.environ, LEAN_PATH=str(root / ".lake/build/lib/lean"))
     subprocess.run(["lean", "--stdin"], input=source.encode(), cwd=root, env=env, check=True)
 
@@ -119,6 +161,13 @@ def check_fixture(tmp, sessions):
         "Evidence": "import Fixture.Seed\nnamespace Fixture\n"
                     "theorem equal : n = 3 := rfl\nend Fixture\n",
         "Header": "import Fixture.Evidence\n",
+        "Sections": "namespace Outer.Inner\nvariable {p : Prop} (a b : p)\ninclude b a\n"
+                    "section Named\nomit b\ntheorem first : p := a\n"
+                    "include b in theorem both : p ∧ p := ⟨a, b⟩\n"
+                    "theorem stillFirst : p := a\nend Named\n"
+                    "omit a in theorem second : p := b\n"
+                    "theorem restored : p ∧ p := ⟨a, b⟩\nend Outer.Inner\n"
+                    "theorem outside : True := True.intro\n",
         "Untrusted": "axiom untrusted : False\n",
         "Dependent": "import Fixture.Untrusted\ntheorem wrong : False := untrusted\n",
         "Diagnostic": "#check Nat\n",
@@ -295,7 +344,7 @@ def check_fixture(tmp, sessions):
 
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
-    for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional",
+    for name in ["Evidence", "Header", "Sections", "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
                  "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections", "Routing"]:
         assert f"Fixture/{name}.lean" not in levels, levels
@@ -355,6 +404,8 @@ def check_fixture(tmp, sessions):
     assert partial["definitions"][0]["executableAgreement"], partial
     assert "Fixture/Partial.lean" not in levels
     assert not evidence("Mixed")["proofs"][0]["commandsCovered"]
+    sections, = evidence("Sections")["proofs"]
+    assert sections["commandsCovered"] and sections["checked"] == 6, sections
     independent, = evidence("Assumed")["proofs"]
     assert [item["name"] for item in independent["matches"]] == ["independent"], independent
     symbolic, = evidence("Conditional")["checkedDefinitions"]

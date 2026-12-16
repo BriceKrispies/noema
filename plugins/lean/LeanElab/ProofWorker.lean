@@ -26,18 +26,109 @@ private def commandName (scope : Name) (cmd : Syntax) : Option (Name × Nat) := 
   let k ← if cmd[1].isOfKind `Lean.Parser.Command.theorem then some 2 else
     if cmd[1].isOfKind `Lean.Parser.Command.definition && cmd[1][4].getArgs.isEmpty then some 1 else none
   guard ([1,4,5,6].all (fun i => cmd[0][i].getArgs.isEmpty))
-  guard ((cmd.find? (fun stx => stx.isOfKind `Lean.includeStr)).isNone)
   let short := cmd[1][1][0].getId
   guard (!short.isAnonymous)
   return (scope ++ short,k)
 
 private def commandReason (cmd : Syntax) : String := Id.run do
   unless cmd.isOfKind `Lean.Parser.Command.declaration do return cmd.getKind.toString
-  if (cmd.find? (·.isOfKind `Lean.includeStr)).isSome then return "external-read"
   if [1,4,5,6].any (fun i => !cmd[0][i].getArgs.isEmpty) then return "declaration-modifier"
   if cmd[1].isOfKind `Lean.Parser.Command.definition && !cmd[1][4].getArgs.isEmpty then
     return "deriving"
   return cmd[1].getKind.toString
+
+private structure SectionVar where
+  name : Name
+  info : BinderInfo
+  type : Syntax
+  forced : Bool := false
+  omitted : Bool := false
+
+private structure Scope where
+  ns : Name := .anonymous
+  label : Name := .anonymous
+  vars : Array SectionVar := #[]
+
+/-- Keep the declaration order, independently of the order in an include.
+An annotation change, anonymous instance or shadowed name needs elaborator
+identities we cannot recover from a telescope. Refuse ambiguous scopes. -/
+private def variables (s : Scope) (cmd : Syntax) : Option Scope := do
+  guard cmd[0].getArgs.isEmpty
+  let mut vars := s.vars
+  for b in cmd[2].getArgs do
+    let info ← match b.getKind with
+      | `Lean.Parser.Term.explicitBinder => do
+        guard b[3].getArgs.isEmpty
+        pure BinderInfo.default
+      | `Lean.Parser.Term.implicitBinder => some .implicit
+      | `Lean.Parser.Term.strictImplicitBinder => some .strictImplicit
+      | _ => none
+    guard (!b[2].getArgs.isEmpty)
+    for id in b[1].getArgs do
+      guard (id.isIdent && id.getId.isAtomic && !vars.any (·.name == id.getId))
+      vars := vars.push {name := id.getId, info, type := b[2]}
+  return { s with vars }
+
+private def inclusion (s : Scope) (cmd : Syntax) : Option Scope := do
+  let forced := cmd.isOfKind `Lean.Parser.Command.include
+  guard (forced || cmd.isOfKind `Lean.Parser.Command.omit)
+  let mut vars := s.vars
+  for id in cmd[1].getArgs do
+    guard id.isIdent
+    let some i := vars.findFinIdx? (·.name == id.getId) | none
+    vars := vars.set i { vars[i] with forced, omitted := !forced }
+  return { s with vars }
+
+private def mentions (stx : Syntax) (n : Name) : Bool :=
+  (stx.find? (fun id => id.isIdent && id.getId.getRoot == n)).isSome
+
+/-- Section parameters form a prefix, before the declaration's own binders.
+An unforced theorem parameter must occur in the remaining kernel type
+(including the types of later parameters). Omission forbids even a dependency.
+Check source references as well so a missing parameter cannot disappear
+along with all its occurrences in a mismatched compiler signature. -/
+private def bindersMatch (s : Scope) (decl : Syntax) (ci : ConstantInfo) : Bool := Id.run do
+  if s.vars.isEmpty then return true
+  let isThm := ci matches .thmInfo _
+  let sig := decl[1][2]
+  let shadow := fun id => Syntax.isIdent id && s.vars.any (·.name == id.getId)
+  if sig[0].getArgs.any shadow || (sig.find? fun b =>
+      [`Lean.Parser.Term.explicitBinder, `Lean.Parser.Term.implicitBinder,
+       `Lean.Parser.Term.strictImplicitBinder, `Lean.Parser.Term.instBinder,
+       `Lean.Parser.Term.forall].contains b.getKind && b[1].getArgs.any shadow).isSome then
+    return false
+  let mut ty := ci.type
+  let mut skipped := #[]
+  for v in s.vars do
+    if let .forallE n _ body bi := ty then
+      if n == v.name then
+        unless bi == v.info && (!isThm || (!v.omitted && (v.forced || body.hasLooseBVar 0))) &&
+            !skipped.any (mentions v.type) do return false
+        ty := body
+        continue
+    if (isThm && v.forced) || mentions sig v.name then return false
+    skipped := skipped.push v.name
+  return !ty.getForallBinderNames.any (fun n => s.vars.any (·.name == n))
+
+/-- A source theorem may use private auxiliaries such as a lifted proof.
+An unrelated compiler declaration cannot be justified by a scope command.
+The receipt still requires kernel replay and executable coverage as before. -/
+private def accountedFor (md : ModuleData) (named : NameSet) : Bool := Id.run do
+  let mut pending := #[]
+  let mut extras : NameMap ConstantInfo := {}
+  for ci in md.constants do
+    if named.contains (privateToUserName ci.name) then pending := pending.push ci
+    else
+      unless isPrivateName ci.name do return false
+      extras := extras.insert ci.name ci
+  for i in [:md.constants.size] do
+    let some ci := pending[i]? | return false
+    if pending.size == md.constants.size then return true
+    for dep in ci.getUsedConstantsAsSet do
+      if let some helper := extras.find? dep then
+        extras := extras.erase dep
+        pending := pending.push helper
+  return pending.size == md.constants.size
 
 /-- Empty declaration tables alone do not imply import-only files. In
 particular a command such as #eval can run with no exported constants. -/
@@ -48,38 +139,69 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
   let ctx := Parser.mkInputContext src mn.toString
   let (_, state, msgs) ← Parser.parseHeader ctx
   if !msgs.toList.isEmpty then return (false,false,"parse-header")
-  let localNames := md.constants.foldl
-    (fun (ns : NameMap Nat) ci => ns.insert (privateToUserName ci.name) (kind ci)) {}
+  let mut localNames : NameMap ConstantInfo := {}
+  for ci in md.constants do
+    let n := privateToUserName ci.name
+    if localNames.contains n then return (false,false,"ambiguous-declaration")
+    localNames := localNames.insert n ci
   let mut named : NameSet := {}
   let mut theoremOnly := true
   let mut next := state
-  let mut scopes : List Name := [.anonymous]
+  let mut scopes : List Scope := [{}]
+  let mut hasVariables := false
   repeat
     let (cmd, st, errs) := Parser.parseCommand ctx {env := parser, options := {}} next {}
     unless errs.toList.isEmpty do return (false,false,"parse-command")
     next := st
     let k := cmd.getKind
     if k == `Lean.Parser.Command.eoi then break
-    let scope := scopes.headD .anonymous
-    if k == `Lean.Parser.Command.namespace then
-      scopes := (scope ++ cmd[1].getId) :: scopes
-    else if k == `Lean.Parser.Command.section then
-      scopes := scope :: scopes
+    let some scope := scopes.head? | return (false,false,"missing-scope")
+    if (cmd.find? (·.isOfKind `Lean.includeStr)).isSome then return (false,false,"external-read")
+    if (cmd.find? (·.isOfKind `Lean.Parser.Tactic.runTac)).isSome then return (false,false,"run-tactic")
+    if k == `Lean.Parser.Command.namespace || k == `Lean.Parser.Command.section then
+      let ns := k == `Lean.Parser.Command.namespace
+      if !ns && cmd[0].getArgs.any (!·.getArgs.isEmpty) then return (false,false,"section-modifier")
+      let labels := if ns then cmd[1].getId.components else
+        if cmd[2].getArgs.isEmpty then [.anonymous] else cmd[2][0].getId.components
+      let mut inner := scope
+      for label in labels do
+        inner := {inner with label, ns := if ns then inner.ns ++ label else inner.ns}
+        scopes := inner :: scopes
     else if k == `Lean.Parser.Command.end then
-      scopes := scopes.drop 1
+      let labels := if cmd[1].getArgs.isEmpty then [.anonymous] else cmd[1][0].getId.components.reverse
+      for label in labels do
+        let inner :: rest := scopes | return (false,false,"end-scope")
+        unless inner.label == label && !rest.isEmpty do return (false,false,"end-scope")
+        scopes := rest
     else if [`Lean.Parser.Command.moduleDoc, `Lean.Parser.Command.open].contains k then
       continue
-    else if !md.constants.isEmpty && [`Lean.Parser.Command.variable, `Lean.Parser.Command.universe].contains k then
+    else if !md.constants.isEmpty && k == `Lean.Parser.Command.universe then
       continue
+    else if !md.constants.isEmpty && k == `Lean.Parser.Command.variable then
+      let some updated := variables scope cmd | return (false,false,"section-variable")
+      scopes := updated :: scopes.drop 1
+      hasVariables := true
+    else if k == `Lean.Parser.Command.include || k == `Lean.Parser.Command.omit then
+      let some updated := inclusion scope cmd | return (false,false,"section-inclusion")
+      scopes := updated :: scopes.drop 1
     else
-      let decls := if k == `Lean.Parser.Command.mutual then cmd[1].getArgs else #[cmd]
+      let mut current := scope
+      let mut body := cmd
+      while body.isOfKind `Lean.Parser.Command.in do
+        let some updated := inclusion current body[0] | return (false,false,"local-command")
+        current := updated
+        body := body[2]
+      let decls := if body.isOfKind `Lean.Parser.Command.mutual then body[1].getArgs else #[body]
       if decls.isEmpty then return (false,false,k.toString)
       for decl in decls do
-        let some (n,tag) := commandName scope decl | return (false,false,commandReason decl)
-        unless localNames.find? n == some tag && !named.contains n do return (false,false,"declaration-binding")
+        let some (n,tag) := commandName current.ns decl | return (false,false,commandReason decl)
+        let some ci := localNames.find? n | return (false,false,"declaration-binding")
+        unless kind ci == tag && !named.contains n do return (false,false,"declaration-binding")
+        unless bindersMatch current decl ci do return (false,false,"section-binders")
         theoremOnly := theoremOnly && tag == 2 &&
           (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
+  if hasVariables && !accountedFor md named then return (false,false,"unbound-generated-declaration")
   let covered := named.isEmpty == md.constants.isEmpty
   return (covered, theoremOnly && !named.isEmpty, if covered then "" else "declaration-count")
 
