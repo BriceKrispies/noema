@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Compose typed, injective constructor encodings through acyclic Lean record layouts. Check projections returning either scalars or records against the exact source constructor order, frontend declarations and stored dependencies, including fields the projection does not return.",
+    "status": "partial",
+    "modules": ["LeanElab.ExtractField", "Noema.Ingest.FieldSemantics", "Noema.Ingest.CallComposition"],
+    "limitations": [
+      "The certificate generator accepts monomorphic record trees with Nat, Int, UInt8, Bool and String leaves. Recursive layouts, aliases and unsupported field types are refused. Review inputs are size bounded. Successful universal proofs quantify over the entire stated source type.",
+      "The kernel checks the generated propositions for the selected source and exact objects. The source checkout, compiler, frontend quotation and store readback remain trusted. Resource-bounded calls may refuse."
+    ]
+  }
+]

@@ -1,4 +1,4 @@
-r"""Double-blind challenges for Lean functions on Nat, UInt8, lists and records.
+r"""Double-blind challenges for Lean functions on scalars, lists and records.
 
 Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
 {"commit": ..., "root": ..., "tasks": [{"id": ..., "spec": ..., "inputs": [...],
@@ -8,6 +8,8 @@ A nonempty array of domains takes one argument array per input, in curried order
 For example, "domain": ["Nat", "UInt8"], "inputs": [[12, 255], [7, 0]].
 A single {"record":"M.R","fields":["Nat","UInt8"]} domain takes one array
 of constructor fields per input. The source constructor is M.R.mk.
+Records can contain Nat, Int, UInt8, Bool, String and other finite records.
+The same schema can describe a result, with fields in constructor order.
 Keep the batch and both sealed files outside the project. Record its digest BEFORE
 running either role. Record both sealed digests externally BEFORE opening either.
 This tool checks commitments, not the identities or isolation of the participants.
@@ -43,7 +45,8 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[1]
 EXE = ".exe" if os.name == "nt" else ""
-TYPES = {"Nat", "UInt8", "List Nat", "List UInt8"}
+SCALARS = {"Nat": "int", "Int": "int", "UInt8": "u8", "Bool": "bool", "String": "str"}
+TYPES = set(SCALARS) | {"List Nat", "List UInt8"}
 
 
 def require(ok, reason):
@@ -83,21 +86,55 @@ def git(cwd, *args):
                "-c", "core.hooksPath=" + os.devnull, *args, env=env)
 
 
+def record_types(ty):
+    """Return checked, distinct layouts in dependency order, even for unused fields."""
+    done, visiting = {}, set()
+    remaining = 4096
+
+    def visit(t):
+        nonlocal remaining
+        remaining -= 1
+        require(remaining >= 0 and len(visiting) <= 32, "record description too large")
+        if type(t) is str:
+            require(t in (SCALARS if visiting else TYPES), "unsupported type")
+            return
+        require(type(t) is dict and set(t) == {"record", "fields"} and type(t["record"]) is str and
+                re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", t["record"]) and
+                type(t["fields"]) is list and 0 < len(t["fields"]) <= 64, "invalid record domain")
+        name = t["record"]
+        require(name not in visiting, "cyclic record description")
+        visiting.add(name)
+        for field in t["fields"]:
+            visit(field)
+        visiting.remove(name)
+        require(done.setdefault(name, t) == t, "conflicting record layouts")
+
+    visit(ty)
+    return list(done.values())
+
+
 def check_value(ty, v):
+    record_types(ty)
+    check_data(ty, v)
+
+
+def check_data(ty, v):
     if type(ty) is dict:
-        require(set(ty) == {"record", "fields"} and type(ty["record"]) is str and
-                re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", ty["record"]) and
-                type(ty["fields"]) is list and 0 < len(ty["fields"]) <= 64 and
-                all(f in ("Nat", "UInt8") for f in ty["fields"]), "invalid record domain")
         require(type(v) is list and len(v) == len(ty["fields"]), "wrong field count")
         for field, item in zip(ty["fields"], v):
-            check_value(field, item)
+            check_data(field, item)
         return
-    require(type(ty) is str and ty in TYPES, "unsupported type")
     if ty.startswith("List "):
         require(type(v) is list and len(v) <= 100, "invalid list")
         for item in v:
-            check_value(ty[5:], item)
+            check_data(ty[5:], item)
+    elif ty == "String":
+        require(type(v) is str and len(v) <= 4096 and not re.search(r"[\ud800-\udfff]", v),
+                "expected a Unicode scalar string")
+    elif ty == "Bool":
+        require(type(v) is bool, "expected a Boolean")
+    elif ty == "Int":
+        require(type(v) is int and abs(v) < 2 ** 256, "invalid integer")
     else:
         require(type(v) is int and 0 <= v < (256 if ty == "UInt8" else 2 ** 256),
                 "invalid natural number or byte")
@@ -139,7 +176,11 @@ def validate(batch):
                 (t["path"] == suffix or t["path"].endswith("/" + suffix)), "invalid module path")
         blob = git(REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
         require(digest(blob) == t["sha256"], "source hash differs from Git")
-        require(type(t["result"]) is str and t["result"] in TYPES, "unsupported type")
+        layouts = {}
+        domains = t["domain"] if type(t["domain"]) is list else [t["domain"]]
+        for ty in [*domains, t["result"]]:
+            for rec in record_types(ty):
+                require(layouts.setdefault(rec["record"], rec) == rec, "conflicting record layouts")
         require(type(t["inputs"]) is list and t["inputs"], "no inputs")
         for v in t["inputs"]:
             typed_arguments(t["domain"], v)
@@ -181,10 +222,16 @@ def wire(ty, value, prefix):
         for x in reversed(value):
             out = {"con": {"type": prefix + "List", "ctor": 1, "args": [wire(ty[5:], x, prefix), out]}}
         return out
-    return {"int" if ty == "Nat" else "u8": value}
+    return {SCALARS[ty]: value}
 
 
 def unpack(ty, value, prefix):
+    if type(ty) is dict:
+        con = value["con"]
+        require(con["type"] == prefix + ty["record"] and type(con["ctor"]) is int and
+                con["ctor"] == 0 and type(con["args"]) is list and
+                len(con["args"]) == len(ty["fields"]), "unexpected record constructor")
+        return [unpack(field, arg, prefix) for field, arg in zip(ty["fields"], con["args"])]
     if ty.startswith("List "):
         xs = []
         while value != wire(ty, [], prefix):
@@ -192,7 +239,7 @@ def unpack(ty, value, prefix):
             head, value = value["con"]["args"]
             xs.append(unpack(ty[5:], head, prefix))
         return xs
-    return value["int" if ty == "Nat" else "u8"]
+    return value[SCALARS[ty]]
 
 
 def observe(batch, db):
@@ -212,7 +259,7 @@ def observe(batch, db):
                     params = dict(root=batch["root"], path=t["path"], name=t["name"], arguments=args)
                     # The constructor decoder reads type, ctor, args in wire order.
                     request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
-                    proc.stdin.write(json.dumps(request).encode() + b"\n")
+                    proc.stdin.write(json.dumps(request, ensure_ascii=False).encode() + b"\n")
                     proc.stdin.flush()
                     reply = parse(proc.stdout.readline())
                     require(reply.get("id") == serial and "error" not in reply,
@@ -236,13 +283,16 @@ def observe(batch, db):
     return answers
 
 
+def source_type(ty):
+    return "_root_." + ty["record"] if type(ty) is dict else ty
+
+
 def source_signature(task):
     # Infer the type from the unapplied constant before introducing any argument
     # or expected result. Otherwise Lean can silently insert a coercion.
     domain = task["domain"]
     inputs = domain if type(domain) is list else [domain]
-    inputs = ["_root_." + d["record"] if type(d) is dict else d for d in inputs]
-    sig = " → ".join([*inputs, task["result"]])
+    sig = " → ".join(map(source_type, [*inputs, task["result"]]))
     return f"(fun {{α : Type}} (_ : α) => α) (@_root_.{task['name']}) = ({sig})"
 
 
@@ -250,6 +300,13 @@ def source_arg(ty, arg):
     if type(ty) is dict:
         fields = " ".join(source_arg(f, v) for f, v in zip(ty["fields"], arg))
         return f"(@_root_.{ty['record']}.mk {fields})"
+    if ty == "String":
+        # Only emit numeric literals. A source string may itself contain Lean
+        # commands, quotes, newlines, NUL, or non-BMP characters.
+        chars = ", ".join(f"_root_.Char.ofNat {ord(c)}" for c in arg)
+        return f"(_root_.String.ofList [{chars}])"
+    if ty == "Bool":
+        return "(_root_.Bool.true)" if arg else "(_root_.Bool.false)"
     return f"({arg} : {ty})"
 
 
@@ -259,11 +316,12 @@ def obligations(batch, answers):
     names = []
     for t in batch["tasks"]:
         lines.append(f"example : {source_signature(t)} := rfl")
-        for ty, _ in typed_arguments(t["domain"], t["inputs"][0]):
-            if type(ty) is dict:
+        inputs = [ty for ty, _ in typed_arguments(t["domain"], t["inputs"][0])]
+        for carrier in [*inputs, t["result"]]:
+            for ty in record_types(carrier):
                 # Check the unapplied constructor too. Coercions could otherwise
                 # silently restrict the claimed input domain.
-                sig = " → ".join([*ty["fields"], "_root_." + ty["record"]])
+                sig = " → ".join(map(source_type, [*ty["fields"], ty]))
                 lines.append(f"example : (fun {{α : Type}} (_ : α) => α) "
                              f"(@_root_.{ty['record']}.mk) = ({sig}) := rfl")
         for i, v in enumerate(t["inputs"]):
@@ -272,7 +330,7 @@ def obligations(batch, answers):
             out = answers[t["id"]][i]
             args = " ".join(source_arg(ty, arg) for ty, arg in typed_arguments(t["domain"], v))
             lines.append(f"theorem {name} : _root_.{t['name']} {args} = "
-                         f"({out} : {t['result']}) := rfl")
+                         f"{source_arg(t['result'], out)} := rfl")
             lines.append(f"#print axioms {name}")
     return modules, names, ("\n".join(lines) + "\n").encode()
 

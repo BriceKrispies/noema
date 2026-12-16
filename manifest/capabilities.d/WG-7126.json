@@ -12,7 +12,7 @@
     "status": "partial",
     "modules": ["LeanElab.ExtractField", "Noema.Ingest.FieldSemantics", "LeanElab.BoundedEval"],
     "limitations": [
-      "Generation supports ordinary safe monomorphic structures with a default constructor and explicit Nat or UInt8 fields. The review protocol accepts up to 64 fields. An unsupported or unsuccessful derivation leaves the claim unverified.",
+      "Generation supports ordinary safe monomorphic structures with a default constructor and explicit fields. The review protocol accepts up to 64 fields per record. An unsupported or unsuccessful derivation leaves the claim unverified.",
       "The trusted checkout, Lean toolchain, metaprogram quotation of frontend output and RPC readback are outside the proof. A certificate applies to the specified source and matching stored objects. Bounded evaluation may refuse."
     ]
   },
