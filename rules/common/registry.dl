@@ -6,7 +6,7 @@
 % schema: hop(From: str, To: str, Kind: str, Site: node)
 % roles: keyed_contract, keyless_contract, registers_role, chain_role, scan_role, filter_role, config_role
 % roles: implies_role, callback_role, dispatch_role, also_dispatch, asm_role, unit_file, receiver_of, compare_op
-% roles: spec_type, dpoint, matched, handler_member, wrapper_role, name_filter_role, type_name_member, member_receiver
+% roles: spec_type, dpoint, matched, handler_member, wrapper_role, name_filter_role, type_name_member, member_receiver, spec, site_unit, sym_unit
 % languages: csharp
 % task: NM-35
 % Registration and dispatch by key, for every container, mediator and in-house registry a binding file describes
