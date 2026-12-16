@@ -26,6 +26,23 @@ private def strings (v : DataVal) : Except String (List String) := do
 private def rowsOf (d : DataVal) : Except String (List DataVal) :=
   match SourceSeq.unpack d with | some xs => .ok xs | none => .error "invalid declaration sequence"
 
+private abbrev Binding := String × String
+
+/-- Different executable environments can use the same qualified name.
+Resolve references in the caller's own module and transitive imports.
+Never cross an unrelated executable boundary on a name match. -/
+private def visibleModules (imports : Std.HashMap String (List String))
+    (caller : String) : Std.HashSet String := Id.run do
+  let mut queue := #[caller]
+  let mut seen : Std.HashSet String := {caller}
+  for i in [:imports.size] do
+    let some m := queue[i]? | break
+    for s in imports.getD m [] do
+      unless seen.contains s do
+        seen := seen.insert s
+        if imports.contains s then queue := queue.push s
+  return seen
+
 def describe (graph : DataVal) (p : J) : Except String J := do
   let .con _ 0 [.lit (.str version),roots,modules] := graph | throw "invalid graph"
   let name := Repo.param? p "name"
@@ -35,17 +52,20 @@ def describe (graph : DataVal) (p : J) : Except String J := do
   let impact := Repo.param? p "impact"
   let mut report := #[]
   let mut rows := #[]
-  let mut users : Std.HashMap String (Array String) := {}
-  let mut proofs : Std.HashSet String := {}
-  let mut names : Std.HashSet String := {}
-  let mut duplicates : Std.HashSet String := {}
+  let mut users : Std.HashMap String (List Binding) := {}
+  let mut proofs : Std.HashSet Binding := {}
+  let mut owners : Std.HashMap String (List String) := {}
+  let mut imports : Std.HashMap String (List String) := {}
   let mut count := 0
   for m in ← rowsOf modules do
     let .con _ 0 [.lit (.str mn),imps,ds] := m | throw "invalid module"
     let entries ← rowsOf ds
     count := count + entries.length
+    let imported ← strings imps
+    if imports.contains mn then throw s!"duplicate module {mn}"
+    imports := imports.insert mn imported
     report := report.push (J.obj [("module",.str mn),("declarations",.num entries.length),
-      ("imports",.arr ((← strings imps).map J.str))])
+      ("imports",.arr (imported.map J.str))])
     let selected := mod.all (· == mn) && [mod,name,uses,typeUses].any Option.isSome
     if !selected && impact.isNone then continue
     for d in entries do
@@ -53,10 +73,9 @@ def describe (graph : DataVal) (p : J) : Except String J := do
         | throw "invalid declaration"
       let refs ← strings rs
       if impact.isSome then
-        if names.contains n then duplicates := duplicates.insert n
-        names := names.insert n
-        if k == 2 then proofs := proofs.insert n
-        for dep in refs do users := users.insert dep ((users.getD dep #[]).push n)
+        owners := owners.insert n (mn :: owners.getD n [])
+        if k == 2 then proofs := proofs.insert (mn,n)
+        for dep in refs do users := users.insert dep ((mn,n) :: users.getD dep [])
       unless selected && name.all (· == n) && uses.all refs.contains do continue
       let ts ← strings ts
       unless typeUses.all ts.contains do continue
@@ -69,24 +88,43 @@ def describe (graph : DataVal) (p : J) : Except String J := do
         ("bodyHash",if hash < 0 then .null else .str (toString hash)),
         ("range",if span.isEmpty then .null else .arr span),
         ("typeUses",.arr (ts.map J.str)),("uses",.arr (refs.map J.str))])
-  let mut affected := #[]
+  let mut affected : Array Binding := #[]
   if let some n := impact then
-    unless names.contains n || users.contains n do throw s!"unknown declaration or reference {n}"
-    let mut queue := #[n]
-    let mut seen : Std.HashSet String := {n}
+    let start ← match owners.getD n [] with
+      | [] => do
+        if mod.isSome then throw s!"no recorded owner for {n} in the selected module"
+        unless users.contains n do throw s!"unknown declaration or reference {n}"
+        pure ""
+      | [owner] => do
+        unless mod.all (· == owner) do throw s!"{n} belongs to {owner}"
+        pure owner
+      | ms => do
+        let some m := mod.filter ms.contains | throw s!"ambiguous declaration {n}, select its module"
+        pure m
+    let mut queue := #[(start,n)]
+    let mut visible : Std.HashMap String (Std.HashSet String) := {}
+    let mut seen : Std.HashSet Binding := {(start,n)}
     for i in [:count+1] do
       let some dep := queue[i]? | break
-      if duplicates.contains dep then
-        throw s!"ambiguous declaration {dep} in separate module environments, select a single source path"
       if proofs.contains dep then affected := affected.push dep
-      for user in users.getD dep #[] do
+      let ms := owners.getD dep.2 []
+      for user in users.getD dep.2 [] do
         unless seen.contains user do
+          if !ms.isEmpty && user.1 != dep.1 then
+            if !visible.contains user.1 then
+              visible := visible.insert user.1 (visibleModules imports user.1)
+            let scope := visible.getD user.1 {}
+            unless scope.contains dep.1 do continue
+            if ms.any (fun m => m != dep.1 && scope.contains m) then
+              throw s!"multiple visible definitions of {dep.2} in {user.1}"
           seen := seen.insert user
           queue := queue.push user
+  let sorted := affected.qsort fun a b => a.2 < b.2 || (a.2 == b.2 && a.1 < b.1)
   return .obj [("compiler",.str version),("roots",.arr ((← strings roots).map J.str)),
                ("modules",.num report.size),("declarations",.num count),
                ("inventory",if p.get? "inventory" matches some (.bool true) then .arr report.toList else .null),
-               ("matches",.arr rows.toList),("affectedTheorems",.arr ((affected.qsort (· < ·)).toList.map J.str))]
+               ("matches",.arr rows.toList),("affectedTheorems",.arr (sorted.toList.map (J.str ∘ Prod.snd))),
+               ("affectedProofs",.arr (sorted.toList.map fun (mn,n) => .obj [("module",.str mn),("name",.str n)]))]
 
 private def ingest (p : J) : IO (Except (Int × String × J) J) := Repo.ioErr do
   let some (.arr xs) := p.get? "roots" | throw (IO.userError "roots must be an array of compiled module names")

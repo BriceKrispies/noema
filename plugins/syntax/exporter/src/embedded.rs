@@ -9,6 +9,7 @@ pub const ABI: usize = 1;
 pub enum Grammar {
     Terms,
     Text,
+    Commands,
 }
 
 #[derive(Debug)]
@@ -133,6 +134,29 @@ impl Grammar {
                 "full_stop",
             ],
             Self::Text => &["document", "line", "content", "lf", "crlf", "cr"],
+            Self::Commands => &[
+                "script",
+                "line",
+                "command",
+                "verb",
+                "argument",
+                "word",
+                "integer",
+                "decimal",
+                "hex_color",
+                "string",
+                "quote",
+                "content",
+                "escape",
+                "comma",
+                "equals",
+                "comment",
+                "hash_tail",
+                "hash",
+                "tail_text",
+                "lf",
+                "crlf",
+            ],
         }
     }
 
@@ -141,6 +165,7 @@ impl Grammar {
             .map_err(|e| format!("invalid UTF-8 at byte {}", e.valid_up_to()))?;
         match self {
             Self::Terms => Parser::new(s)?.clauses(),
+            Self::Commands => script(s),
             Self::Text => {
                 let mut rows = Vec::new();
                 let mut i = 0;
@@ -204,6 +229,222 @@ impl Grammar {
         encoder.emit(&tree);
         Ok((encoder.data, encoder.counts))
     }
+}
+
+// One physical line, with absolute byte positions in the NSYN region.
+// Argument tokens remain separate from the consumer's interpretation.
+// A command may use its entire tail as a value, including spaces or '#'.
+struct CommandLine<'a> {
+    b: &'a [u8],
+    i: usize,
+}
+
+impl CommandLine<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.b.get(self.i).copied()
+    }
+
+    fn spaces(&mut self) -> bool {
+        let start = self.i;
+        while matches!(self.peek(), Some(b' ' | b'\t')) {
+            self.i += 1;
+        }
+        self.i > start
+    }
+
+    fn word(&mut self, kind: &'static str) -> Result<Node, String> {
+        let lo = self.i;
+        if !matches!(self.peek(), Some(b'a'..=b'z' | b'A'..=b'Z' | b'_')) {
+            return Err(format!("expected {kind} at byte {lo}"));
+        }
+        self.i += 1;
+        while self
+            .peek()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        {
+            self.i += 1;
+        }
+        Ok(Node::token(kind, lo, self.i))
+    }
+
+    fn digits(&mut self) -> Result<(), String> {
+        let lo = self.i;
+        while self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            self.i += 1;
+        }
+        if self.i == lo {
+            return Err(format!("missing decimal digits at byte {lo}"));
+        }
+        Ok(())
+    }
+
+    fn number(&mut self) -> Result<Node, String> {
+        let lo = self.i;
+        let mut kind = "integer";
+        if matches!(self.peek(), Some(b'+' | b'-')) {
+            self.i += 1;
+        }
+        self.digits()?;
+        if self.peek() == Some(b'.') {
+            kind = "decimal";
+            self.i += 1;
+            self.digits()?;
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            kind = "decimal";
+            self.i += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.i += 1;
+            }
+            self.digits()?;
+        }
+        Ok(Node::token(kind, lo, self.i))
+    }
+
+    fn string(&mut self, quote: u8) -> Result<Node, String> {
+        let lo = self.i;
+        let mut fields = vec![Node::token("quote", lo, lo + 1)];
+        self.i += 1;
+        let mut start = self.i;
+        while let Some(c) = self.peek() {
+            if c != quote && c != b'\\' {
+                self.i += 1;
+                continue;
+            }
+            if self.i > start {
+                fields.push(Node::token("content", start, self.i));
+            }
+            if c == quote {
+                fields.push(Node::token("quote", self.i, self.i + 1));
+                self.i += 1;
+                return Ok(Node::branch("string", fields));
+            }
+            let esc = self.i;
+            self.i += 1;
+            if !matches!(self.peek(), Some(b'"' | b'\'' | b'\\' | b't' | b'n' | b'r')) {
+                return Err(format!("unsupported string escape at byte {esc}"));
+            }
+            self.i += 1;
+            fields.push(Node::token("escape", esc, self.i));
+            start = self.i;
+        }
+        Err(format!("unterminated string at byte {lo}"))
+    }
+
+    fn value(&mut self) -> Result<Node, String> {
+        match self.peek() {
+            Some(c @ (b'"' | b'\'')) => self.string(c),
+            Some(b'#') => {
+                let lo = self.i;
+                self.i += 1;
+                while self.peek().is_some_and(|c| c.is_ascii_hexdigit()) {
+                    self.i += 1;
+                }
+                if !matches!(self.i - lo, 7 | 9) {
+                    return Err(format!("expected #RRGGBB or #RRGGBBAA at byte {lo}"));
+                }
+                Ok(Node::token("hex_color", lo, self.i))
+            }
+            Some(b'0'..=b'9' | b'-' | b'+') => self.number(),
+            _ => self.word("word"),
+        }
+    }
+
+    fn hash_marker(&self) -> bool {
+        self.peek() == Some(b'#') && matches!(self.b.get(self.i + 1), None | Some(b' ' | b'\t'))
+    }
+
+    fn tail(&mut self, kind: &'static str) -> Node {
+        let mut fields = vec![Node::token("hash", self.i, self.i + 1)];
+        self.i += 1;
+        if self.i < self.b.len() {
+            fields.push(Node::token("tail_text", self.i, self.b.len()));
+            self.i = self.b.len();
+        }
+        Node::branch(kind, fields)
+    }
+
+    fn parse(&mut self) -> Result<Vec<Node>, String> {
+        self.spaces();
+        if self.peek().is_none() {
+            return Ok(vec![]);
+        }
+        if self.hash_marker() {
+            return Ok(vec![self.tail("comment")]);
+        }
+        let mut fields = vec![self.word("verb")?];
+        let mut spaced = self.spaces();
+        while self.peek().is_some() {
+            if !spaced {
+                return Err(format!("missing argument separator at byte {}", self.i));
+            }
+            if self.hash_marker() {
+                return Ok(vec![
+                    Node::branch("command", fields),
+                    self.tail("hash_tail"),
+                ]);
+            }
+            let value = self.value()?;
+            let mut arg = vec![value];
+            if arg[0].kind == "word" && self.peek() == Some(b'=') {
+                arg.push(Node::token("equals", self.i, self.i + 1));
+                self.i += 1;
+                arg.push(self.value()?);
+            }
+            fields.push(Node::branch("argument", arg));
+            spaced = self.spaces();
+            if self.peek() == Some(b',') {
+                fields.push(Node::token("comma", self.i, self.i + 1));
+                self.i += 1;
+                self.spaces();
+                if self.peek().is_none() || self.hash_marker() {
+                    return Err(format!("missing argument after comma at byte {}", self.i));
+                }
+                spaced = true;
+            }
+        }
+        Ok(vec![Node::branch("command", fields)])
+    }
+}
+
+fn script(src: &str) -> Result<Node, String> {
+    let b = src.as_bytes();
+    let mut lines = Vec::new();
+    let mut lo = 0;
+    for (index, raw) in src.split_inclusive('\n').enumerate() {
+        let hi = lo + raw.len();
+        let (end, ending) = if raw.ends_with("\r\n") {
+            (hi - 2, "crlf")
+        } else if raw.ends_with('\n') {
+            (hi - 1, "lf")
+        } else {
+            (hi, "")
+        };
+        if let Some(offset) = b[lo..end]
+            .iter()
+            .position(|c| c.is_ascii_control() && *c != b'\t')
+        {
+            return Err(format!(
+                "line {}: unsupported control at byte {}",
+                index + 1,
+                lo + offset
+            ));
+        }
+        let mut fields = CommandLine {
+            b: &b[..end],
+            i: lo,
+        }
+        .parse()
+        .map_err(|e| format!("line {}: {e}", index + 1))?;
+        if end < hi {
+            fields.push(Node::token(ending, end, hi));
+        }
+        let mut line = Node::root("line", hi, fields);
+        line.lo = lo;
+        lines.push(line);
+        lo = hi;
+    }
+    Ok(Node::root("script", src.len(), lines))
 }
 
 #[derive(Clone, Copy)]

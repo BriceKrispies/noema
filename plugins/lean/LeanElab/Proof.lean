@@ -82,6 +82,14 @@ def verifyWriter (snap : Snapshot) (path sha : String) (bytes : ByteArray) : Exc
       SourceSeq.pack (parsed.imports.map Header.importD) == imports do
     throw "reconstructed import modes differ from the checked module"
 
+/-- A query must find the *same* proof and graph in this step's receipt.
+Checking hashes of unrelated, individually valid objects is insufficient. -/
+def verifyStep (snap : Snapshot) (path sha link k : String) (bytes : ByteArray) : Except String Unit := do
+  let some (.value ⟨_, .con _ 0 [_, _, .lit (.str proof), .lit (.str graph), _]⟩) :=
+      snap.get? (receiptKey path sha) | throw "missing proof source receipt"
+  unless proof == k && graph == link do throw "proof receipt belongs to another compiler step"
+  verifyWriter snap path sha bytes
+
 /-- Attach the checked module to this source step, preserving the syntax
 writer. The receipt owns a content-addressed module, so old revisions remain
 queryable alongside new revisions of the same module. -/

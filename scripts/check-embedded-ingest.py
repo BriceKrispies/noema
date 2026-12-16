@@ -38,6 +38,12 @@ def check(root):
         "icon.svg": b'<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>',
         "feed.xml": b"<doc><title>x &amp; y</title></doc>\r\n",
         "markup.md": fence("xml", b"<doc><body/></doc>"),
+        "actions.script": (
+            b"# Comment\r\n \t\r\npaint\t12 #0F1115  # amber\n"
+            b"move -1,+2.5e-4\r\nset value=\"escaped \\\"#\\\"\" 'raw # data'\n"
+            b"tint #abcDEF77\nidle"
+        ),
+        "input.script": b"text 20101 #135677\ntext 1 offset # retain this tail\n",
     }
     bad = {
         "unclosed.md": fence("formal", b"statement := holds(foo(Y)."),
@@ -53,6 +59,14 @@ def check(root):
         "script.md": fence("svg", b"<svg><script>init()</script></svg>"),
         "style.svg": b'<svg><style>g { color:red }</style></svg>',
         "entity.svg": b'<svg><a href="j&#97;vascript:init()"/></svg>',
+        "operator.script": b"run one | output\n",
+        "literal.script": b"paint #GG1234\n",
+        "string.script": b'run "open\n',
+        "escape.script": b'run "bad\\q"\n',
+        "digit.script": b"move 3e+\n",
+        "comma.script": b"run 1, # incomplete\n",
+        "control.script": b"run 1\x00\n",
+        "bad-verb.script": b"# header\n12 30\n",
         "mixed.md": good["spec.md"] + fence("unknownlang", b"f(X)."),
         "deep.md": fence("noema", b"f := " + b"(" * 150 + b"1" + b")" * 150 + b"."),
     }
@@ -73,7 +87,21 @@ def check(root):
     terms.write_bytes(b"a + b * c.")
     nodes = run(EXPORTER, "tree", "--grammar", "operator-terms", "--file", terms).decode().splitlines()
     assert [line.strip() for line in nodes if "infix" in line] == ["infix 0..9", "infix 4..9"], nodes
-    print("Checked embedded clauses, text, C, XML and nested refusals.")
+    assert "line 2" in refused["bad-verb.script"], refused
+    # A hash-prefixed color is an argument, not a comment. Keep a free
+    # text tail intact even when its interpretation depends on the command.
+    actions = repo / "actions.script"
+    dump = run(EXPORTER, "tree", "--grammar", "command-lines", "--file", actions).decode().splitlines()
+    nodes = [line.strip().split() for line in dump]
+    kinds = [kind for kind, _ in nodes]
+    assert kinds.count("command") == 5 and kinds.count("hex_color") == 2, nodes
+    assert kinds.count("escape") == 2 and kinds.count("hash_tail") == 1, nodes
+    assert {"comment", "equals", "comma", "integer", "decimal", "lf", "crlf"} <= set(kinds), nodes
+    for kind, span in nodes:
+        if kind == "hex_color":
+            start, end = map(int, span.split(".."))
+            assert good["actions.script"][start:end] in (b"#0F1115", b"#abcDEF77")
+    print("Checked embedded clauses, text, C, XML, command lines and nested refusals.")
 
 
 if __name__ == "__main__":

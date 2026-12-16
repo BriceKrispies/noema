@@ -27,6 +27,7 @@ def plugins : List SyntaxPlugin :=
    Html.plugin, Css.plugin, Json.plugin, Yaml.plugin, Toml.plugin, Markdown.plugin, Sql.plugin, Bash.plugin,
    {name := "c", languages := [("c", ["c", "h"])], pin := "tree-sitter-c 0.24.2"},
    {name := "xml", languages := [("xml", ["xml", "svg"])], pin := "tree-sitter-xml 0.7.0 (LANGUAGE_XML)"},
+   {name := "command-lines", languages := [("command-lines", ["script"])], pin := "command-lines 1"},
    -- Region grammars have no file extensions. A fence's language selects the
    -- reader, while standalone files retain their normal plugin and evidence.
    {name := "operator-terms", languages := [("operator-terms", [])], pin := "operator-terms 1"},

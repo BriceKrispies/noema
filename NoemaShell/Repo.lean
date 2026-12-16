@@ -113,19 +113,26 @@ def ioErr {α : Type} (x : IO α) : IO (Except (Int × String × J) α) := do
 
 /-- Cached refusals from absent workers expire on installation. A parser upgrade
 also invalidates cached trees even when the shell is unchanged. -/
-def toolSha (tools : List IngestTool) (base : String) (files : List String) : IO String := do
+private def identifyTools (tools : List IngestTool) (base : String) (files : List String) :
+    IO (String × Std.HashMap String String) := do
   let main := Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath))
   let tools := tools.filter fun t =>
     files.any fun f => t.claims (if base.isEmpty then f else base ++ "/" ++ f)
-  if tools.isEmpty then return main
+  if tools.isEmpty then return (main,{})
+  let mut seen : Std.HashMap String String := {}
   let mut hashes := [main]
   for tool in tools do
     let path := tool.path
+    if seen.contains path.toString then continue
     let digest ← if ← path.pathExists then
       pure (Hash.sha256HexBA (← IO.FS.readBinFile path))
     else pure "absent"
+    seen := seen.insert path.toString digest
     hashes := digest :: hashes
-  return Hash.sha256HexBA ("\n".intercalate hashes.reverse).toUTF8
+  return (Hash.sha256HexBA ("\n".intercalate hashes.reverse).toUTF8,seen)
+
+def toolSha (tools : List IngestTool) (base : String) (files : List String) : IO String :=
+  return (← identifyTools tools base files).1
 
 /-- Every ingest root of a snapshot (a scan of the store: for status, checkout and verification, not for ingest). -/
 def roots (snap : Snapshot) : List (ObjId × RootRec) :=
@@ -246,7 +253,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
       let snap := (headSnapshot sv).getD Snapshot.empty
       let src ← GitDir.openRepo t.root
       let listed ← Telemetry.span "ingest.list" (GitDir.run (listCommit src t.commit t.path))
-      let tool ← toolSha tools t.path (listed.toList.map (·.path))
+      let (tool,toolDigests) ← identifyTools tools t.path (listed.toList.map (·.path))
       let treeKey ← treeKeyOf src t
       let rid := rootId t.repo treeKey tool
       let hid := headId t.repo t.path
@@ -315,6 +322,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
             done := done.push (← step snap prev holds tool s!"elaborator:{compiler.name}" path f.mode f.gitBlob index do
               let trace ← IO.mkRef (#[] : Array Read)
               let inputs : SourceInputs := {
+                toolDigest := fun p => toolDigests[p.toString]?
                 textDigest := fun q => do
                   let (md, id) := at_ q
                   trace.modify (·.push (.blob q md id))
@@ -515,8 +523,12 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
         | _ => throw (IO.userError "allowShallow must be an array of directories")
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
-      let key ← treeKeyOf (← GitDir.openRepo t.root) t
-      let files ← readTree t (fun _ => true)
+      let git ← GitDir.openRepo t.root
+      let key ← treeKeyOf git t
+      let listed ← GitDir.run (listCommit git t.commit t.path)
+      let files ← listed.toList.mapM fun e => do
+        unless e.kind == "blob" do throw (IO.userError s!"'{e.path}' is a {e.kind}, expected a Git blob")
+        pure ({path := e.path, mode := e.mode, gitBlob := e.id, bytes := []} : FileIn)
       let rid := rootId t.repo key (← toolSha tools t.path (files.map (·.path)))
       let found : Option RootRec := match (snap.get? rid).bind RootRec.ofObject with
         | some r => some r
@@ -533,13 +545,17 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
         if want != got then problems := problems ++ ["census entries do not match the tree at this commit"]
         let writer := rootWriter writers snap r
         let mut exact : Std.HashSet String := {}
+        -- Compare one Git blob at a time. The store already holds the source
+        -- lists. Retaining a second list of every byte scales with the tree.
+        let cache ← IO.mkRef ({} : Noema.Git.Cache)
         for f in files do
+          let bytes := (← GitDir.runIn cache (readObj git chainFuel f.gitBlob)).content
           match get (sourceId t.repo f.mode f.gitBlob f.path) with
           | some (.source s) =>
-            if s.bytes != f.bytes then problems := problems ++ [s!"'{f.path}': stored bytes differ from the repository"]
+            if s.bytes.toByteArray != bytes then problems := problems ++ [s!"'{f.path}': stored bytes differ from the repository"]
             match writer snap f.path s.sha256 with
             | some (.ok printed) =>
-              if printed.toList == f.bytes then exact := exact.insert f.path
+              if printed == bytes then exact := exact.insert f.path
               else problems := problems ++ [s!"'{f.path}': writer output differs from the Git blob"]
             | some (.error e) => problems := problems ++ [s!"'{f.path}': {e}"]
             | none => pure ()

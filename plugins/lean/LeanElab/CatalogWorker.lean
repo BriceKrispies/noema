@@ -9,7 +9,78 @@ namespace LeanElab.Catalog
 open Lean Noema Noema.Layer1
 open System (FilePath)
 
-private def source (root file : FilePath) (mn : Name) : IO (String × String × String) := do
+-- Lake records both input_file and input_dir as a path and a hash. Check
+-- that hash here, then pin the exact bytes and directory membership for Git.
+-- Never follow links or open the absolute path named by a relocated trace.
+private def extraFiles (root : FilePath) (rel digest : String) : IO (Array DataVal) := do
+  let mut here := root
+  for part in rel.splitOn "/" do
+    if part.isEmpty || part == "." || part == ".." || part.contains ':' then
+      throw (IO.userError "invalid input path")
+    here := here / part
+    if (← here.symlinkMetadata).type == .symlink then throw (IO.userError "linked input")
+  let dir ← here.isDir
+  let mut todo := [here]
+  let mut files := #[]
+  while !todo.isEmpty do
+    let p :: rest := todo | break
+    todo := rest
+    match (← p.symlinkMetadata).type with
+    | .dir => todo := (← p.readDir).toList.map (·.path) ++ todo
+    | .file => files := files.push p
+    | _ => throw (IO.userError "unsupported input type")
+  let mut rows := #[]
+  let mut names := #[]
+  let mut binary := Lake.Hash.nil
+  let mut text := some Lake.Hash.nil
+  for p in files.qsort (toString · < toString ·) do
+    let bytes ← IO.FS.readBinFile p
+    let name := String.intercalate "/" (p.components.drop root.components.length)
+    let combine := fun h x => if dir then Lake.Hash.mix h x else x
+    binary := combine binary (Lake.Hash.ofByteArray bytes)
+    -- The trace omits the input's text flag. Do not normalize CRLF to
+    -- rescue a mismatched hash on a possibly byte-sensitive input.
+    text := text.bind fun h => (String.fromUTF8? bytes).map (fun t => combine h (Lake.Hash.ofString t))
+    names := names.push name
+    rows := rows.push (.con "Input" 0 [strD name,strD (Hash.sha256HexBA bytes)])
+  unless binary.hex == digest || text.any (·.hex == digest) do
+    throw (IO.userError "stale or filtered input")
+  if dir then
+    rows := rows.push (.con "Walk" 0 [strD (rel ++ "/"),SourceSeq.pack ((names.qsort (· < ·)).map strD)])
+  return rows
+
+private def extras (root : FilePath) (origin : String) (inputs : Array Lean.Json) : IO DataVal := do
+  try
+    let mut rows := #[]
+    let mut found := false
+    for input in inputs do
+      let .arr #[.str "deps",.arr deps] := input | continue
+      for dep in deps do
+        let .arr #[.str label,value] := dep | throw (IO.userError "invalid dependency")
+        unless label.endsWith ":extraDep" do continue
+        found := true
+        let mut todo := [Lean.Json.arr #[.str label,value]]
+        while !todo.isEmpty do
+          let item :: rest := todo | break
+          todo := rest
+          match item with
+          | .arr #[.str key,.arr children] =>
+            unless key.endsWith ":extraDep" do throw (IO.userError "unsupported target")
+            todo := children.toList ++ todo
+          | .arr #[.str raw,.str digest] =>
+            if raw.startsWith "@" && raw.endsWith ":extraDep" && digest == Lake.Hash.nil.hex then
+              continue
+            let path := raw.replace "\\" "/"
+            unless path.startsWith origin do throw (IO.userError "external input")
+            rows := rows ++ (← extraFiles root (path.drop origin.length).toString digest)
+          | _ => throw (IO.userError "invalid input trace")
+    unless found do throw (IO.userError "missing extra dependencies")
+    return SourceSeq.pack rows
+  catch _ =>
+    -- An opaque build target must not prevent indexing unrelated modules.
+    return SourceSeq.pack #[.con "Refused" 0 []]
+
+private def source (root file : FilePath) (mn : Name) : IO (String × String × String × DataVal) := do
   let trace ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (file.withExtension "trace")))
   let outputs ← IO.ofExcept (trace.getObjVal? "outputs")
   let os ← IO.ofExcept ((← IO.ofExcept (outputs.getObjVal? "o")).getArr?)
@@ -32,7 +103,8 @@ private def source (root file : FilePath) (mn : Name) : IO (String × String × 
       unless ← f.pathExists do continue
       let txt ← IO.FS.readFile f
       if (Lake.Hash.ofText txt).hex == digest then
-        return (rel, Hash.sha256HexBA txt.crlfToLf.toUTF8,txt)
+        return (rel, Hash.sha256HexBA txt.crlfToLf.toUTF8,txt,
+          ← extras root (path.dropEnd rel.length).toString inputs)
   throw (IO.userError s!"{mn}: missing or stale source in build trace")
 
 def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 := do
@@ -77,7 +149,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   let mut localNames : NameSet := {}
   let verbose := (← IO.getEnv "NOEMA_CATALOG_TRACE") == some "1"
   for (mn,md,file) in ordered do
-    let (path,sha,txt) ← source root file mn
+    let (path,sha,txt,other) ← source root file mn
     localNames := localNames.insert mn
     let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name
     let imps := md.imports.map (fun i => strD i.module.toString)
@@ -95,7 +167,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let payload := DataVal.con "Module" 0 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified]
     if verbose then IO.eprintln s!"{mn} export {verified.size}"
     mods := mods.push (.con "Entry" 0 [strD mn.toString, strD path, strD sha,
-      SourceSeq.pack deps, bytesD (Fast.encodeDataBA payload)])
+      SourceSeq.pack deps, other, bytesD (Fast.encodeDataBA payload)])
   unless roots.all (fun s => localNames.contains s.toName) do throw (IO.userError "missing project root")
   let pin := (← IO.FS.readFile (root / "lean-toolchain")).trimAscii.toString
   unless pin == "leanprover/lean4:v" ++ Lean.versionString do throw (IO.userError "toolchain pin mismatch")

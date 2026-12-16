@@ -75,8 +75,12 @@ lean_exe noemaleanindex where
   supportInterpreter := true
   moreLinkArgs := #["-lLeanExport"]
 
+input_file pythonSourceExporter where
+  path := "plugins/python/exporter/export.py"
+
 lean_lib NoemaDist where
   srcDir := "dist"
+  needs := #[pythonSourceExporter]
   globs := #[.submodules `NoemaDist]
 
 /-- Produce an index from our own trusted build. Repository ingestion never loads

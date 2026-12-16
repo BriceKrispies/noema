@@ -14,6 +14,7 @@ structure Entry where
   path : String
   digest : String
   dependencies : List String
+  extras : DataVal
   payload : ByteArray
 
 structure Index where
@@ -28,7 +29,7 @@ private def decode (pin : String) (data : ByteArray) : Except String Index := do
   let some rows := SourceSeq.unpack rows | throw "invalid build table"
   let mut idx : Index := {config}
   for row in rows do
-    let .con "Entry" 0 [.lit (.str name),.lit (.str path),.lit (.str digest),deps,.lit (.bytes payload)] := row
+    let .con "Entry" 0 [.lit (.str name),.lit (.str path),.lit (.str digest),deps,extras,.lit (.bytes payload)] := row
       | throw "invalid module record"
     let some imports := SourceSeq.unpack deps | throw "invalid project imports"
     let dependencies ← imports.mapM fun dep => do
@@ -36,19 +37,40 @@ private def decode (pin : String) (data : ByteArray) : Except String Index := do
       unless idx.entries.contains s do throw s!"unresolved project dependency {s}"
       return s
     if idx.paths.contains path || idx.entries.contains name then throw s!"ambiguous compiler input {path}"
-    idx := ⟨config,idx.entries.insert name ⟨name,path,digest,dependencies,payload⟩,idx.paths.insert path name⟩
+    idx := ⟨config,idx.entries.insert name ⟨name,path,digest,dependencies,extras,payload⟩,idx.paths.insert path name⟩
   return idx
 
-def loader (pin : String) (file : System.FilePath) : IO (IO (Except String Index)) := do
+private def checkExtras (inputs : SourceInputs) (e : Entry) : IO (Except String Unit) := do
+  let some rows := SourceSeq.unpack e.extras | return .error "invalid extra inputs"
+  for row in rows do
+    match row with
+    | .con "Input" 0 [.lit (.str path),.lit (.str digest)] =>
+      let .ok bytes ← inputs.bytes path | return .error s!"missing compiler input: {path}"
+      unless Hash.sha256HexBA bytes == digest do
+        return .error s!"compiler input differs from Git: {path}"
+    | .con "Walk" 0 [.lit (.str pre),names] =>
+      let paths := (← inputs.list pre).qsort (· < ·)
+      unless SourceSeq.pack (paths.map strD) == names do
+        return .error s!"compiler directory differs from Git: {pre}"
+    | _ => return .error s!"unverified Lake inputs for {e.name}"
+  return .ok ()
+
+abbrev Loader := SourceInputs → IO (Except String Index)
+
+def loader (pin : String) (file : System.FilePath) : IO Loader := do
   let cache ← IO.mkRef none
-  return do
-    if let some result ← cache.get then return result
-    let result ← try pure (decode pin (← IO.FS.readBinFile file))
-                 catch _ => pure (.error "no installed build index")
-    cache.set (some result)
+  return fun inputs => do
+    let some digest := inputs.toolDigest file | return .error "unregistered compiler index"
+    if digest == "absent" then return .error "no installed build index"
+    if let some (old,result) ← cache.get then
+      if old == digest then return result
+    let data ← IO.FS.readBinFile file
+    unless Hash.sha256HexBA data == digest do throw (IO.userError "compiler index changed during ingest")
+    let result := decode pin data
+    cache.set (some (digest,result))
     return result
 
-private def checkInputs (inputs : SourceInputs) (idx : Index) (path : String) : IO (Except String Entry) := do
+def checkInputs (inputs : SourceInputs) (idx : Index) (path : String) : IO (Except String Entry) := do
   let some name := idx.paths[path]? | return .error "outside indexed build"
   let some root := idx.entries[name]? | return .error "missing compiler input"
   unless (← inputs.textDigest "lakefile.lean") == some idx.config do
@@ -59,6 +81,7 @@ private def checkInputs (inputs : SourceInputs) (idx : Index) (path : String) : 
     let some e := queue[i]? | break
     unless (← inputs.textDigest e.path) == some e.digest do
       return .error s!"compiler input differs from Git: {e.path}"
+    if let .error why ← checkExtras inputs e then return .error why
     for s in e.dependencies do
       unless visited.contains s do
         let some dep := idx.entries[s]? | return .error s!"missing import {s}"
@@ -69,10 +92,10 @@ private def checkInputs (inputs : SourceInputs) (idx : Index) (path : String) : 
 private def key (v : DataVal) := "lean.resolved:" ++ Hash.sha256HexBA (Fast.encodeDataBA v)
 private def linkedTy := "lean.graph.SourceModule"
 
-def enrich (inputs : SourceInputs) (load : IO (Except String Index)) (path sha : String)
+def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
     (syntaxResult : SourceElaboration) : IO SourceElaboration := do
   let fallback := fun (msg : String) => {syntaxResult with reason := syntaxResult.reason ++ ". " ++ msg}
-  let .ok idx ← load | return fallback "No compatible compiler index"
+  let .ok idx ← load inputs | return fallback "No compatible compiler index"
   let result ← checkInputs inputs idx path
   let .ok e := result | return fallback (match result with | .error msg => msg | _ => "missing module")
   let some (.con "Module" 0 [m,proofs,scalars]) := Fast.decodeDataBA e.payload
@@ -109,6 +132,10 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
     let some s := (snap.get? sid).bind StepRec.ofObject | throw "missing ingest step"
     unless path.all (· == s.path) && s.name == "elaborator:lean-compiler-syntax" do continue
     unless s.id == sid do throw "invalid compiler step identity"
+    let mut checks := #[]
+    let mut owner := none
+    let mut proof := none
+    let mut receipt := none
     let localSnap := Snapshot.ofList (s.outputs.filterMap fun (k,_) => do
       let o ← snap.get? k
       match o with
@@ -119,20 +146,47 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
       unless Repo.contentHex obj == h do throw s!"stale compiler output {k}"
       if k.startsWith "lean.calls:" then
         let .value ⟨_,v⟩ := obj | throw "invalid scalar check"
-        let row ← Finite.replay localSnap v
-        if (Repo.param? p "name").all (fun n => Repo.param? row "name" == some n) then
-          definitions := definitions.push row
+        unless k == "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA v) do throw "invalid scalar key"
+        checks := checks.push v
+      if k.startsWith "lean.proof.source:" then
+        if receipt.isSome then throw "duplicate proof receipt"
+        receipt := some k
       if k.startsWith "lean.proof.checked:" then
         let .value ⟨_,v⟩ := obj | throw "invalid proof check"
-        proofs := proofs.push (← Proof.describe v p)
+        if proof.isSome then throw "duplicate proof check"
+        proof := some (k,v)
       unless k.startsWith "lean.resolved:" do continue
       let .value ⟨_,v⟩ := obj | throw "invalid compiler output"
       let .con _ 0 [.lit (.str file),.lit (.str sha),.lit (.str version),m] := v
         | throw "invalid compiler link"
       let .con _ 0 [.lit (.str mn),_,_] := m | throw "missing module name"
       unless file == s.path && version == Lean.versionString && key v == k do throw "compiler link mismatch"
+      if owner.isSome then throw "duplicate compiler link"
+      let rel := if r.path.isEmpty then file else (file.drop (r.path.length + 1)).toString
+      let some (.source src) := snap.get? (sourceId r.repo s.mode s.blob rel) | throw "missing compiler source"
+      unless src.sha256 == sha do throw "compiler source digest mismatch"
+      owner := some (mn,k,sha,src)
       sources := sources.push (J.obj [("path",.str file),("sha256",.str sha),("module",.str mn)])
       modules := modules.push m
+    if checks.isEmpty && proof.isNone && receipt.isNone then continue
+    let some (mn,link,sha,src) := owner | throw "missing compiler link for checked outputs"
+    unless proof.isSome == receipt.isSome do throw "incomplete proof receipt"
+    if let some (k,v) := proof then
+      unless receipt == some (Proof.receiptKey s.path sha) do throw "wrong proof source"
+      Proof.verifyStep snap s.path sha link k src.bytes.toByteArray
+      if (Repo.param? p "module").all (· == mn) then
+        proofs := proofs.push (← Proof.describe v p)
+    unless (Repo.param? p "module").all (· == mn) do continue
+    if checks.isEmpty then continue
+    let some text := String.fromUTF8? src.bytes.toByteArray | throw "invalid scalar source encoding"
+    let pre := "lean.eval." ++ Hash.sha256HexBA text.crlfToLf.toUTF8 ++ "."
+    if let .error _ := Check.checkSnapshot localSnap then throw "invalid reconstructed scalar program"
+    for v in checks do
+      let .obj fields ← Finite.replay localSnap v | throw "invalid scalar replay"
+      let row := J.obj (("module",.str mn) :: fields)
+      unless (Repo.param? row "id").any (·.startsWith pre) do throw "scalar program belongs to another source"
+      if (Repo.param? p "name").all (fun n => Repo.param? row "name" == some n) then
+        definitions := definitions.push row
   if modules.isEmpty then throw "no verified compiler records for this selection"
   let graph := DataVal.con Closure.graphTy 0 [strD Lean.versionString,SourceSeq.pack #[],SourceSeq.pack modules]
   let .obj fields ← Closure.describe graph p | throw "invalid compiler graph"

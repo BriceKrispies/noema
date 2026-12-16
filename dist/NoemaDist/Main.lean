@@ -8,6 +8,8 @@ import LeanElab.Closure
 import SyntaxLang.Document
 import NlSource.Writer
 import NoemaDist.Data
+import NoemaDist.PythonSource
+import NoemaDist.Models
 import DataFormats.Oracle
 /-!
 # `noema`: the shell with every plugin (WG-6539)
@@ -70,13 +72,20 @@ def plugin : IO Plugin := do
       let some snap := Repo.headSnapshot sv | Repo.errOf Api.eNotFound "missing snapshot"
       (Document.query snap sha ((Repo.param? p "kind").getD "*")).mapError (fun m => (Api.eRejected,m,.null)))]
   let claims := fun path => (claimFirst plugins path).isSome
-  return {name := "syntax", ingestTools := [⟨exe,claims⟩], methods := fun _ => methods, elaborators := [{
+  return {
+    name := "syntax"
+    ingestTools := ⟨exe,claims⟩ :: NoemaDist.PythonSource.tools
+    methods := fun _ => methods ++ NoemaDist.PythonSource.methods
+    elaborators := [{
     name := "syntax"
     claims
-    writer := Document.writer
+    writer := NoemaDist.PythonSource.writer Document.writer
     read := fun _ path bytes => do
       let some grammar := claimFirst plugins path | return .error "unregistered syntax"
       let result ← request exe cache grammar.name bytes
+      if grammar.name == "python" then
+        if let .ok data := result then
+          return .ok (← NoemaDist.PythonSource.read path bytes data)
       if grammar.name == "markdown" then
         if let .ok data := result then
           let sha := Hash.sha256HexBA bytes
@@ -121,5 +130,5 @@ private def nlSource : NoemaShell.Plugin :=
 
 def main (args : List String) : IO UInt32 := do
   mainWith [NynPlugin.plugin, LeanElab.plugin, LeanElab.Checked.plugin, LeanElab.Negative.plugin,
-            nlSource, DataFormats.Repository.plugin, configOracle,
+            nlSource, DataFormats.Repository.plugin, configOracle, ← NoemaDist.Models.plugin,
             LeanElab.Closure.plugin, LeanElab.Definition.plugin, ← LeanElab.Grammar.plugin, ← SyntaxLang.Repository.plugin] args

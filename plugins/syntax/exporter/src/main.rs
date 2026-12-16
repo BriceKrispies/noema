@@ -80,6 +80,7 @@ pub const PLUGINS: &[Plugin] = &[
     Plugin { name: "bash", grammar: Grammar::Tree(lang_bash), languages: &[("shell", &["sh", "bash"])], crate_pin: "tree-sitter-bash 0.25.1" },
     Plugin { name: "c", grammar: Grammar::Tree(lang_c), languages: &[("c", &["c", "h"])], crate_pin: "tree-sitter-c 0.24.2" },
     Plugin { name: "xml", grammar: Grammar::Tree(lang_xml), languages: &[("xml", &["xml", "svg"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
+    Plugin { name: "command-lines", grammar: Grammar::Native(embedded::Grammar::Commands), languages: &[("command-lines", &["script"])], crate_pin: "command-lines 1" },
     Plugin { name: "operator-terms", grammar: Grammar::Native(embedded::Grammar::Terms), languages: &[("operator-terms", &[])], crate_pin: "operator-terms 1" },
     Plugin { name: "utf8-lines", grammar: Grammar::Native(embedded::Grammar::Text), languages: &[("utf8-lines", &[])], crate_pin: "utf8-lines 1" },
 ];

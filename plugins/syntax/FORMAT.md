@@ -29,6 +29,7 @@ record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 | `bash` | shell | sh bash | tree-sitter-bash 0.25.1 |
 | `c` | C | c h | tree-sitter-c 0.24.2 |
 | `xml` | XML | xml svg | tree-sitter-xml 0.7.0 (LANGUAGE_XML) |
+| `command-lines` | command lines | script | command-lines 1 |
 | `operator-terms` | Prolog operator clauses | regions only | operator-terms 1 |
 | `utf8-lines` | Unicode text | regions only | utf8-lines 1 |
 
@@ -37,6 +38,23 @@ and publish their kind tables through the same `kinds` command. Operator terms i
 table of [mechanical forms §2](../../projects/eidovra/spec/traceability/mechanical-forms.md). The tree records
 associativity, calls, lists, quotes, terminators and layout. It makes no claim about type checking, evidence
 or the outcome of tests. UTF-8 text regions record individual lines and their line endings.
+
+## Command lines
+
+The `command-lines 1` grammar reads UTF-8 with LF or CRLF, including a final line without a terminator.
+A nonblank line holds a hash comment or one command. Verbs and bare words start with an ASCII letter or
+underscore and continue with letters, digits, underscores or hyphens. Spaces and tabs separate a verb from
+its arguments. Arguments are separated by spaces, tabs or commas. An argument can be a value or `word=value`.
+Values include bare words, signed decimal integers, decimals with a fraction or exponent, and the lexical
+color forms `#RRGGBB` and `#RRGGBBAA`. Single and double quotes delimit strings. A backslash can escape a
+quote, another backslash, `n`, `r` or `t`. Each quote, escape and separator has a source span.
+
+At the beginning of a line after indentation, a standalone `#` introduces a comment. After command fields
+the same marker starts a `hash_tail`, whose text is kept intact. This distinction lets an interpreter treat
+that tail as part of a free-text argument or as a trailing comment. The host [input reader](../../runtime/noema-host-egui/src/script.rs)
+and [drawing reader](../../projects/eidovra/tools/eidovra-icon/draw_icon.py) share this lexical structure
+and differ in argument grouping and comment handling. Interpreters supply those rules and determine
+verb validity, arity, numeric bounds and behavior. The grammar checks syntax only.
 
 ## Markdown document events
 
