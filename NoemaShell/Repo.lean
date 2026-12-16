@@ -1,5 +1,6 @@
 import NoemaShell.Rpc
 import NoemaShell.Plugin
+import NoemaShell.Ignore
 import Noema.Ingest.Repo
 import Noema.Ingest.Steps
 import NoemaShell.GitDir
@@ -29,6 +30,25 @@ structure Target where
   key : String
   /-- The subtree listed (empty: the whole tree). -/
   path : String
+  policy : Ignore.Policy := {}
+
+/-- Selection is part of the Git revision, never the caller's working copy. -/
+private def policyAt (src : Source IO) (sha : String) : Noema.Git.R IO Ignore.Policy := do
+  let root ← treeAt src sha ""
+  let tree ← readObj src chainFuel root
+  let entries ← Noema.Git.fromExcept (parseTree root tree.content)
+  let some entry := entries.find? (·.name == Ignore.file) | return {}
+  unless entry.mode == "100644" || entry.mode == "100755" do throw ".noemaignore must be a regular file"
+  let blob ← readObj src chainFuel entry.id
+  unless blob.kind == .blob do throw "invalid .noemaignore blob"
+  return (← Noema.Git.fromExcept (Ignore.parse blob.content)).1
+
+private def selected (src : Source IO) (t : Target) : Noema.Git.R IO (Array Listed) := do
+  let base := if t.path.isEmpty then "" else t.path ++ "/"
+  let id ← treeAt src t.commit t.path
+  listTreeWhere src (fun p dir => t.policy.skip (base ++ p) dir) maxDepth id "" #[]
+
+private def exclusions (t : Target) : J := .arr (t.policy.rules.map J.str)
 
 /-- Run a read of the repository at `root` with the pure reader (`Noema.Git`). -/
 def withRepo {α : Type} (root : System.FilePath) (x : Source IO → Noema.Git.R IO α) : IO α := do
@@ -64,15 +84,19 @@ def resolve (root : System.FilePath) (rev path : String) : IO Target := do
         let full := if below.isEmpty then path else if path.isEmpty then below else below ++ "/" ++ path
         pure (r, full, (← IO.FS.realPath root).fileName.getD "repo")
       | none => pure (root, path, root.fileName.getD "repo")
-  let sha ← withRepo root fun src => resolveCommit src rev
+  let path := "/".intercalate ((path.splitOn "/").filter (· != ""))
+  let (sha,policy) ← withRepo root fun src => do
+    let sha ← resolveCommit src rev
+    pure (sha,← policyAt src sha)
+  if policy.excludesSubtree path then throw (IO.userError s!"'{path}' excluded by .noemaignore")
   let key := if path.isEmpty then sha else s!"{sha}:{path}"
-  pure { root, repo, commit := sha, key, path }
+  pure { root, repo, commit := sha, key, path, policy }
 
 /-- The files of a target: the tree listing, with the bytes of every blob `want` selects (each checked against
 its SHA-1 name by the reader). Submodules are refused: they are not part of the tree this ingest stores. -/
 def readTree (t : Target) (want : FileIn → Bool) : IO (List FileIn) :=
   withRepo t.root fun src => do
-    let listed ← listCommit src t.commit t.path
+    let listed ← selected src t
     for e in listed do
       if e.kind != "blob" then
         throw s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested"
@@ -200,7 +224,7 @@ def planH (tools : List IngestTool) (sv : Server) (p : J) : IO (Except (Int × S
       let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) (← toolSha tools t.path (files.map (·.path)))
       pure (.obj [("repo", .str t.repo), ("commit", .str t.key), ("files", .num files.length),
         ("newSources", .num fresh.length), ("reusedSources", .num (files.length - fresh.length)),
-        ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
+        ("exclusions",exclusions t), ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
 
 /-- A stored root whose census, sources, step records and step outputs (with the recorded content ids) are all still
 stored. Only such a root lets an ingest of its tree skip the steps; a root something was removed under is re-run, which
@@ -252,7 +276,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
       let src ← GitDir.openRepo t.root
-      let listed ← Telemetry.span "ingest.list" (GitDir.run (listCommit src t.commit t.path))
+      let listed ← Telemetry.span "ingest.list" (GitDir.run (selected src t))
       let (tool,toolDigests) ← identifyTools tools t.path (listed.toList.map (·.path))
       let treeKey ← treeKeyOf src t
       let rid := rootId t.repo treeKey tool
@@ -275,7 +299,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
         let fullOf := fun (f : String) => if t.path.isEmpty then f else t.path ++ "/" ++ f
         -- the whole tree at this commit, as a step reads it (regular files, full repository paths)
         let regular := fun (m : String) => m == "100644" || m == "100755"
-        let whole ← if t.path.isEmpty then pure listed else GitDir.run (listCommit src t.commit "")
+        let whole ← if t.path.isEmpty then pure listed else GitDir.run (selected src {t with path := ""})
         let entries : List (String × String × String) :=
           (whole.filter fun e => e.kind == "blob" && regular e.mode).toList.map fun e => (e.path, e.mode, e.id)
         let atMap : Std.HashMap String (String × String) := entries.foldl (fun m (p, md, b) => m.insert p (md, b)) {}
@@ -431,7 +455,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
         return ops
       let base : List (String × J) :=
         [("repo", .str t.repo), ("gitCommit", .str t.commit), ("commit", .str t.key), ("tree", .str treeKey),
-         ("root", .str rid)] ++ stats ++ [("written", .num ops.size)]
+         ("exclusions",exclusions t), ("root", .str rid)] ++ stats ++ [("written", .num ops.size)]
       if ops.isEmpty then pure (.obj base)
       else
         let commit := J.obj [("ops", .arr ops.toList), ("author", .str "noema-ingest"),
@@ -525,7 +549,7 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
       let snap := (headSnapshot sv).getD Snapshot.empty
       let git ← GitDir.openRepo t.root
       let key ← treeKeyOf git t
-      let listed ← GitDir.run (listCommit git t.commit t.path)
+      let listed ← GitDir.run (selected git t)
       let files ← listed.toList.mapM fun e => do
         unless e.kind == "blob" do throw (IO.userError s!"'{e.path}' is a {e.kind}, expected a Git blob")
         pure ({path := e.path, mode := e.mode, gitBlob := e.id, bytes := []} : FileIn)
@@ -572,7 +596,7 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
         let unmet := requiredEntries.filter fun e =>
           !(levels.idxOf? e.level).any (· ≥ required) || (requested == "meaning" && !exact.contains e.path)
         pure (.obj [("commit", .str t.key), ("tree", .str key), ("files", .num files.length), ("depth", .str requested),
-          ("requiredFiles", .num requiredEntries.length),
+          ("exclusions",exclusions t), ("requiredFiles", .num requiredEntries.length),
           ("levels", .obj (levels.map fun l => (l, .num (requiredEntries.filter (·.level == l)).length))),
           ("exactWrites", .num (requiredEntries.filter fun e => exact.contains e.path).length),
           ("ok", .bool (problems.isEmpty && unmet.isEmpty)),
@@ -649,10 +673,11 @@ def checkoutH (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (
 
 def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (formats : List SourceFormat := [])
     (es : List SourceElaborator := []) (tools : List IngestTool := []) : List ShellMethod :=
+  let es := Ignore.elaborator :: es
   let writers := es.map (fun e => ("elaborator:" ++ e.name, e.writer)) ++
     extraWriters.map (fun w => ("",w)) ++ formats.map (fun f => ("format:" ++ f.name, f.writer))
   [
-  ("ingest.plan", "Plan an ingest of a repository tree without writing: files, sources already stored and new, whether the census is stored. Params: root, rev (default HEAD), path (subtree).",
+  ("ingest.plan", "Plan a repository ingest without writing. Report files, new sources, stored census and exclusions from the revision's root .noemaignore. Params: root, rev (default HEAD), path (subtree).",
     fun sv p => planH tools sv p),
   ("ingest.run", "Ingest a repository tree at a commit (docs/design/incremental-ingest.md): every file becomes a source object, each plugin step runs or is reused when every read it recorded still holds, and the census, the root and the head are committed in one transaction. Params: root, rev, path.",
     fun sv p => runH tools cs formats es sv p),

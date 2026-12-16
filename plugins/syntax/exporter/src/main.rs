@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 mod tel;
 mod serve;
 mod embedded;
+mod clang;
 use tree_sitter::{Language, Node, Parser, Point, Range};
 
 const FORM_TOKEN: u64 = 0;
@@ -46,6 +47,8 @@ pub struct Plugin {
 fn lang_rust() -> Language { tree_sitter_rust::LANGUAGE.into() }
 fn lang_c() -> Language { tree_sitter_c::LANGUAGE.into() }
 fn lang_xml() -> Language { tree_sitter_xml::LANGUAGE_XML.into() }
+fn lang_powershell() -> Language { tree_sitter_powershell::LANGUAGE.into() }
+fn lang_java() -> Language { tree_sitter_java::LANGUAGE.into() }
 fn lang_js() -> Language { tree_sitter_javascript::LANGUAGE.into() }
 fn lang_ts() -> Language { tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into() }
 fn lang_tsx() -> Language { tree_sitter_typescript::LANGUAGE_TSX.into() }
@@ -74,14 +77,17 @@ pub const PLUGINS: &[Plugin] = &[
     Plugin { name: "css", grammar: Grammar::Tree(lang_css), languages: &[("css", &["css"])], crate_pin: "tree-sitter-css 0.25.0" },
     Plugin { name: "json", grammar: Grammar::Tree(lang_json), languages: &[("json", &["json", "jsonc"])], crate_pin: "tree-sitter-json 0.24.8" },
     Plugin { name: "yaml", grammar: Grammar::Tree(lang_yaml), languages: &[("yaml", &["yaml", "yml"])], crate_pin: "tree-sitter-yaml 0.7.1" },
-    Plugin { name: "toml", grammar: Grammar::Tree(lang_toml), languages: &[("toml", &["toml"])], crate_pin: "tree-sitter-toml-ng 0.7.0" },
+    Plugin { name: "toml", grammar: Grammar::Tree(lang_toml), languages: &[("toml", &["toml", "scene"])], crate_pin: "tree-sitter-toml-ng 0.7.0" },
     Plugin { name: "markdown", grammar: Grammar::Tree(lang_markdown), languages: &[("markdown", &["md", "markdown"])], crate_pin: "tree-sitter-md 0.3.2" },
     Plugin { name: "sql", grammar: Grammar::Tree(lang_sql), languages: &[("sql", &["sql"])], crate_pin: "tree-sitter-sequel 0.3.13" },
     Plugin { name: "bash", grammar: Grammar::Tree(lang_bash), languages: &[("shell", &["sh", "bash"])], crate_pin: "tree-sitter-bash 0.25.1" },
-    Plugin { name: "c", grammar: Grammar::Tree(lang_c), languages: &[("c", &["c", "h"])], crate_pin: "tree-sitter-c 0.24.2" },
-    Plugin { name: "xml", grammar: Grammar::Tree(lang_xml), languages: &[("xml", &["xml", "svg"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
-    Plugin { name: "command-lines", grammar: Grammar::Native(embedded::Grammar::Commands), languages: &[("command-lines", &["script"])], crate_pin: "command-lines 1" },
-    Plugin { name: "operator-terms", grammar: Grammar::Native(embedded::Grammar::Terms), languages: &[("operator-terms", &[])], crate_pin: "operator-terms 1" },
+    Plugin { name: "c", grammar: Grammar::Tree(lang_c), languages: &[("c", &["c", "h", "inc"])], crate_pin: "tree-sitter-c 0.24.2" },
+    Plugin { name: "xml", grammar: Grammar::Tree(lang_xml), languages: &[("xml", &["xml", "svg", "csproj", "fsproj", "vbproj", "props", "targets", "config"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
+    Plugin { name: "powershell", grammar: Grammar::Tree(lang_powershell), languages: &[("powershell", &["ps1", "psm1"])], crate_pin: "tree-sitter-powershell 0.26.6" },
+    Plugin { name: "java", grammar: Grammar::Tree(lang_java), languages: &[("java", &["java"])], crate_pin: "tree-sitter-java 0.23.5" },
+    Plugin { name: "command-lines", grammar: Grammar::Native(embedded::Grammar::Commands), languages: &[("command-lines", &["script", "batch", "trace", "transcript"])], crate_pin: "command-lines 1" },
+    Plugin { name: "operator-terms", grammar: Grammar::Native(embedded::Grammar::Terms), languages: &[("operator-terms", &["noema"])], crate_pin: "operator-terms 1" },
+    Plugin { name: "gfm-table", grammar: Grammar::Native(embedded::Grammar::Table), languages: &[("gfm-table", &[])], crate_pin: "pulldown-cmark 0.12.2 + pipe cells 1" },
     Plugin { name: "utf8-lines", grammar: Grammar::Native(embedded::Grammar::Text), languages: &[("utf8-lines", &[])], crate_pin: "utf8-lines 1" },
 ];
 
@@ -454,13 +460,72 @@ fn xml_site(n: Node, src: &[u8]) -> Site {
                 return Err(format!("embedded or escaped XML URI in {qualified} requires a decoder"));
             }
         }
-    } else if matches!(local.as_str(), "script" | "style" | "foreignobject") {
+    } else if matches!(local.as_str(), "script" | "style" | "foreignobject" | "usingtask" | "exec") {
         return Err(format!("embedded XML element {qualified} requires a decoder"));
     }
     Ok(None)
 }
 
+/// Add-Type compiles source embedded in its TypeDefinition string. Only
+/// literal here-strings are decoded: backticks and interpolation change
+/// the C# program in expandable strings and require a richer mapper.
+fn powershell_site(n: Node, src: &[u8]) -> Site {
+    if !matches!(n.kind(), "command" | "string_literal") { return Ok(None); }
+    let mut parent = n;
+    while parent.kind() != "command" {
+        let Some(p) = parent.parent() else { return Ok(None) };
+        parent = p;
+    }
+    let Some(name) = parent.child_by_field_name("command_name") else { return Ok(None) };
+    if !text_of(src, name).eq_ignore_ascii_case(b"add-type") { return Ok(None); }
+    let args = src[name.end_byte()..parent.end_byte()].trim_ascii();
+    let first = args.split(u8::is_ascii_whitespace).next().unwrap_or_default();
+    if first.eq_ignore_ascii_case(b"-assemblyname") || first.eq_ignore_ascii_case(b"-path") {
+        return Ok(None);
+    }
+    let raw = if first.eq_ignore_ascii_case(b"-typedefinition") {
+        args[first.len()..].trim_ascii_start()
+    } else { args };
+    let hi = name.end_byte() + src[name.end_byte()..parent.end_byte()].trim_ascii_end().len();
+    let lo = hi - raw.len();
+    // Check the command as well as the literal, so '$code' or a concatenation
+    // cannot silently bypass the child parser by having no string child.
+    if n.kind() == "command" {
+        if !raw.is_empty() {
+            let mut child = parent.named_descendant_for_byte_range(lo, hi);
+            while let Some(node) = child {
+                if node.start_byte() != lo || node.end_byte() != hi { break; }
+                if node.kind() == "string_literal" { return Ok(None); }
+                child = node.parent();
+            }
+        }
+        return Err("Add-Type requires one literal source argument".into());
+    }
+    if n.start_byte() != lo || n.end_byte() != hi { return Ok(None); }
+    let single = raw.starts_with(b"@'") && raw.ends_with(b"'@");
+    let double = raw.starts_with(b"@\"") && raw.ends_with(b"\"@");
+    if !single && !double { return Err("Add-Type requires a literal here-string".into()); }
+    let start = raw.iter().position(|&b| b == b'\n').ok_or("missing here-string opening line")? + 1;
+    let mut end = raw.iter().rposition(|&b| b == b'\n').ok_or("missing here-string closing line")?;
+    if end > 0 && raw[end-1] == b'\r' { end -= 1; }
+    if start >= end { return Err("missing Add-Type source".into()); }
+    let body = &raw[start..end];
+    if double && body.iter().any(|&b| matches!(b, b'$' | b'`')) {
+        return Err("expandable Add-Type source needs interpolation".into());
+    }
+    let mut map = MapBuilder::default();
+    map.esc(&[], &raw[..start]);
+    map.plain(body);
+    map.esc(&[], &raw[end..]);
+    Ok(Some(Plan { child: lang("csharp"), lo, hi, decoded: Some(map.decoded), map: map.segs }))
+}
+
 fn markdown_site(n: Node, src: &[u8]) -> Site {
+    // Reparse the entire recovered table under the document parser's own
+    // GFM rules. Unsupported regions still fail the enclosing file.
+    if n.kind() == "pipe_table" && n.has_error() {
+        return identity_plan(lang("gfm-table"), n.start_byte(), n.end_byte());
+    }
     if n.kind() != "code_fence_content" {
         return Ok(None);
     }
@@ -485,6 +550,8 @@ fn markdown_site(n: Node, src: &[u8]) -> Site {
         "go" | "golang" => "go",
         "c" => "c",
         "xml" | "svg" => "xml",
+        "powershell" | "pwsh" | "ps1" => "ps1",
+        "java" => "java",
         "cs" | "csharp" | "c#" => "cs",
         "noema" | "formal" | "test" => return identity_plan(lang("operator-terms"), n.start_byte(), n.end_byte()),
         "text" | "plaintext" | "txt" => return identity_plan(lang("utf8-lines"), n.start_byte(), n.end_byte()),
@@ -503,6 +570,7 @@ fn site(plugin: &str, n: Node, src: &[u8]) -> Site {
     match plugin {
         "html" => html_site(n, src),
         "xml" => xml_site(n, src),
+        "powershell" => powershell_site(n, src),
         "javascript" | "typescript" | "tsx" => js_site(n, src),
         "markdown" => markdown_site(n, src),
         _ => Ok(None),
@@ -1004,6 +1072,12 @@ fn run(args: &[String]) -> i32 {
     let rest = &args[1.min(args.len())..];
     let base = PathBuf::from(arg_value(rest, "--base").unwrap_or_else(|| ".".into()));
     match cmd {
+        "--clang-raw" if rest.len() == 1 => {
+            if let Err(e) = clang::run(Path::new(&rest[0])) {
+                eprintln!("{e}");
+                return 1;
+            }
+        }
         "serve" => {
             if let Err(e) = serve::run() {
                 eprintln!("nsyn-export: {e}");

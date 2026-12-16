@@ -11,6 +11,6 @@ namespace SyntaxLang.Toml
 open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
-  { name := "toml", languages := [("toml", ["toml"])], pin := "tree-sitter-toml-ng 0.7.0" }
+  { name := "toml", languages := [("toml", ["toml","scene"])], pin := "tree-sitter-toml-ng 0.7.0" }
 
 end SyntaxLang.Toml

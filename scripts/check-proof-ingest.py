@@ -52,6 +52,16 @@ def check(tmp):
         "Dependent": "import Fixture.Untrusted\ntheorem wrong : False := untrusted\n",
         "Diagnostic": "#check Nat\n",
         "Mixed": "theorem other : True := True.intro\n#check Nat\n",
+        "Checked": "def negateIt (b : Bool) := !b\n"
+                   "theorem negate_true : negateIt true = false := rfl\n",
+        "Partial": "def passThrough (a : List Nat) := a\n"
+                   "theorem pass_nil : passThrough [] = [] := rfl\n",
+        "Assumed": "axiom unknownFact : False\n"
+                   "theorem cannotTrust : False := unknownFact\n"
+                   "theorem independent : True := True.intro\n",
+        "Annotated": "@[inline] def flag : Bool := true\n",
+        "Conditional": "def bump (n : Nat) : Nat := n + 1\n"
+                       "theorem bump_zero : bump 0 = 1 := rfl\n",
     }
     for mod, text in fixture.items():
         (package / (mod + ".lean")).write_bytes(text.encode())
@@ -87,9 +97,9 @@ def check(tmp):
 
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
-    for name in ["Evidence", "Header", "WithEmbedded"]:
+    for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional"]:
         assert f"Fixture/{name}.lean" not in levels, levels
-    for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed"]:
+    for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Partial", "Assumed", "Annotated"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
 
     def query(snapshot):
@@ -110,7 +120,27 @@ def check(tmp):
     assert tables["Fixture.flip"] == [
         {"args": [{"bool": b}], "result": {"bool": not b}} for b in (False, True)
     ], tables
-    assert levels["Fixture/Seed.lean"] == "semantics"
+
+    def evidence(module):
+        params = dict(root=initial, path=f"Fixture/{module}.lean", module=f"Fixture.{module}", termsFrom=0)
+        return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))["result"]
+
+    complete = evidence("Checked")
+    mixed, = complete["kernelBodies"]
+    assert mixed["checked"] == mixed["checkedBodies"] == mixed["agreements"] == 1, mixed
+    assert mixed["commandsCovered"] and mixed["definitions"][0]["executableAgreement"], mixed
+    assert mixed["matches"][0]["name"] == "negate_true", mixed
+    assert any("value" in row.get("def", {}) for row in mixed["terms"]), mixed
+    partial, = evidence("Partial")["kernelBodies"]
+    assert partial["checked"] == 1 and partial["agreements"] == 0, partial
+    assert not partial["definitions"][0]["executableAgreement"], partial
+    assert not evidence("Mixed")["proofs"][0]["commandsCovered"]
+    independent, = evidence("Assumed")["proofs"]
+    assert [item["name"] for item in independent["matches"]] == ["independent"], independent
+    symbolic, = evidence("Conditional")["checkedDefinitions"]
+    assert symbolic["agreement"] == "kernelDefEq" and symbolic["domains"] == ["Nat"], symbolic
+    assert symbolic["calls"] == [], symbolic
+
     def impact(symbol, **kwargs):
         params = dict(root=initial, impact=symbol, **kwargs)
         return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))

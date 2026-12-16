@@ -27,8 +27,11 @@ record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 | `markdown` | markdown | md markdown | tree-sitter-md 0.3.2 (block grammar) |
 | `sql` | sql | sql | tree-sitter-sequel 0.3.13 |
 | `bash` | shell | sh bash | tree-sitter-bash 0.25.1 |
-| `c` | C | c h | tree-sitter-c 0.24.2 |
-| `xml` | XML | xml svg | tree-sitter-xml 0.7.0 (LANGUAGE_XML) |
+| `c` | C | c h inc | tree-sitter-c 0.24.2 |
+| `xml` | XML | xml svg csproj fsproj vbproj props targets config | tree-sitter-xml 0.7.0 (LANGUAGE_XML) |
+| `java` | Java | java | tree-sitter-java 0.23.5 |
+| `powershell` | PowerShell | ps1 psm1 | tree-sitter-powershell 0.26.6 |
+| `gfm-table` | GFM table | regions only | pulldown-cmark 0.12.2 + pipe cells 1 |
 | `command-lines` | command lines | script | command-lines 1 |
 | `operator-terms` | Prolog operator clauses | regions only | operator-terms 1 |
 | `utf8-lines` | Unicode text | regions only | utf8-lines 1 |
@@ -38,6 +41,24 @@ and publish their kind tables through the same `kinds` command. Operator terms i
 table of [mechanical forms §2](../../projects/eidovra/spec/traceability/mechanical-forms.md). The tree records
 associativity, calls, lists, quotes, terminators and layout. It makes no claim about type checking, evidence
 or the outcome of tests. UTF-8 text regions record individual lines and their line endings.
+
+## C preprocessing tokens
+
+For a C file with an ERROR or MISSING node, the repository reader can check a
+different grammar, the sequence of physical C preprocessing tokens. On Windows
+it checks the Lean toolchain's Clang 23.1.1 executable and four DLLs against
+their content pins in `NoemaDist.ClangSyntax`. The worker runs only the raw
+lexer in a private directory. It never follows includes, expands macros,
+reads project compiler flags or runs the target.
+
+`clang-c-raw` is an NSYN v1 root with ordered terminals. Its stored vocabulary
+assigns codes in first-occurrence order. Each terminal retains the physical
+spelling, including line splices, comments and whitespace. The reader checks
+byte locations and escaped spellings, reconstructs the input and compares a
+second lexical pass. It refuses unknown non-whitespace tokens, unsupported
+spellings, input over 16 MiB or more than four million tokens. The receipt
+keeps the original C parse error and claims lexical syntax only. A successful
+token sequence cannot establish valid C declarations or executable meaning.
 
 ## Command lines
 
@@ -85,6 +106,13 @@ Link labels and image descriptions are child events. A table head holds cells di
 `text`, `code`, `html` and `inline_html` carry their payload in `content`. The kinds `soft_break`,
 `hard_break` and `rule` have empty payloads. The document describes Markdown structure and text.
 It executes neither embedded code nor HTML and makes no claim about their behavior.
+
+The document query reports each embedded region with its source span and agreement result. Data regions
+use the same independent JSON, TOML, YAML and UTF-8 decoders and exact writers as standalone documents. Their
+source digest and format can be supplied to `data.read`. Comments and attribute-free `br`, `hr` and `wbr`
+tokens have separate typed records. Unresolved HTML, programs and unmatched regions keep the document
+below shared meaning. A table recovered by the block parser must be a complete GFM table in its own
+right and in the full document. Its concrete syntax retains even the extra cells the reader omits.
 
 ## Blob (one region)
 
@@ -148,6 +176,8 @@ exporter lists it as `UNKNOWN`.
 | `markdown` | fenced code block, by its info string language (`js`, `ts`, `tsx`, `html`, `css`, `json`, `yaml`, `toml`, `sql`, `sh`, `bash`, `md`, `rs`, `py`, `go`, `cs`, `c`, `xml`, `svg` and their names) | the plugin of that language | none |
 | `markdown` | `noema`, `formal` or `test` operator clauses | operator-terms | none |
 | `markdown` | `text`, `txt` or `plaintext` | utf8-lines | none |
+| `markdown` | `java` or `powershell` (`pwsh`, `ps1`) | corresponding grammar | none |
+| `powershell` | literal `Add-Type -TypeDefinition` here-string | C# | here-string boundaries, no interpolation |
 
 Repository ingestion refuses a host with an unknown site. XML flags scripts, styles, foreign objects,
 event handlers and embedded or escaped resource URIs as unknown until the child decoding map is available.

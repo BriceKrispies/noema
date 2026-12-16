@@ -5,7 +5,7 @@ import DataFormats.Value
 The subset the corpus uses, decoded to the value tree that the pinned reference (tomli 2.2.1) gives:
 
 * comment lines, blank lines, trailing comments;
-* `[table]` and `[[array of tables]]` headers, bare and basic-quoted key segments, dotted keys;
+* `[table]` and `[[array of tables]]` headers, bare and quoted key segments, dotted keys;
 * `key = value` with basic strings (with escapes), literal strings, decimal integers, booleans, single-line arrays
   (a trailing comma allowed) and single-line inline tables.
 
@@ -66,10 +66,11 @@ def literalBody : List Char → Option (List Char × List Char)
     if c.toNat < 0x20 && c != '\t' then none
     else (literalBody rest).map fun (xs, r) => (c :: xs, r)
 
-/-- A key segment: a bare key or a basic-quoted key. -/
+/-- A key segment, bare or quoted. -/
 def keySeg (cs : List Char) : Option (String × List Char) :=
   match cs with
   | '"' :: r => (basicBody r).map fun (xs, rest) => (String.ofList xs, rest)
+  | '\'' :: r => (literalBody r).map fun (xs, rest) => (String.ofList xs, rest)
   | _ =>
     let (b, rest) := cs.span isBareC
     if b.isEmpty then none else some (String.ofList b, rest)
@@ -275,5 +276,38 @@ def decode (text : String) : Except String Value :=
       match applyItems (items.map (·.2)) [] [] [] with
       | some ps => .ok (Value.obj ps)
       | none => .error "a duplicate key or table, or a value conflicting with a table"
+
+/-- Project multiline array trivia onto a separator for the line decoder.
+Strings and comments are scanned independently of the source model. Newlines
+cannot split keys, headers, inline tables or single-line strings. -/
+def decodeDocument (text : String) : Except String Value := do
+  let mut normalized := ""
+  let mut depth := 0
+  let mut inlineDepth := 0
+  let mut rhs := false
+  let mut quote := none
+  let mut escaping := false
+  let mut comment := false
+  for c in (text.replace "\r\n" "\n") do
+    if c == '\r' then throw "unexpected carriage return in TOML"
+    if c == '\n' then
+      if quote.isSome || inlineDepth > 0 then throw "multiline TOML string or inline table"
+      comment := false
+      if depth == 0 then rhs := false
+      normalized := normalized.push (if depth == 0 then '\n' else ' ')
+    else if !comment then
+      if let some q := quote then
+        if escaping then escaping := false
+        else if q == '"' && c == '\\' then escaping := true
+        else if q == c then quote := none
+      else if c == '#' then comment := true
+      else if c == '"' || c == '\'' then quote := some c
+      else if c == '=' then rhs := true
+      else if rhs && c == '[' then depth := depth + 1
+      else if rhs && c == ']' then depth := depth - 1
+      else if rhs && c == '{' then inlineDepth := inlineDepth + 1
+      else if rhs && c == '}' then inlineDepth := inlineDepth - 1
+      if !comment then normalized := normalized.push c
+  decode normalized
 
 end DataFormats.Toml

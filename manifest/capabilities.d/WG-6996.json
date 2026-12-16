@@ -80,13 +80,13 @@
     "capability": "Replay theorem modules in the Lean kernel over their imports and retain their kernel terms, statements and transitive axioms. Verify import-only modules against the compiler import flags and exact writer.",
     "status": "partial",
     "modules": ["LeanElab.Proof", "LeanElab.ProofWorker"],
-    "limitations": ["The accepted command subset excludes mixed executable modules. The only permitted axioms are propext, Classical.choice and Quot.sound. These Lean records cannot discharge a Noema transaction obligation."]
+    "limitations": ["Mixed modules expose checked terms and executable links in kernelBodies. Whole-module coverage requires recognized commands and checked agreement for every executable definition. The only permitted axioms are propext, Classical.choice and Quot.sound. These records cannot discharge a Noema transaction obligation."]
   },
   {
     "capability": "Lower safe scalar Lean definitions, kernel-check their Noema programs and compare every call with Lean kernel equality. Replay the stored definitions and results in lean.sourceDeclarations.",
     "status": "partial",
     "modules": ["LeanElab.Finite", "LeanElab.FiniteWorker", "LeanElab.DefinitionWorker"],
-    "limitations": ["Automatic checks cover monomorphic definitions in the loaded environment with compiler ranges, at most seven Bool or Unit arguments and at most 64 input combinations. String results must be literals. Success for an individual definition confers no whole-module behavioral claim."]
+    "limitations": ["Finite agreement covers up to 64 Bool or Unit input combinations. Symbolic agreement reflects a restricted pure lambda over Nat, Int, String, Bool and Unit and requires kernel equality with the original body. Definition checks do not imply agreement on all commands."]
   },
   {
     "capability": "Ingest checked JSON, JSON Lines, tabular data, Unicode lines and block YAML into typed values, replay a second decoder on exact reconstruction and query nested values through data.read.",
@@ -123,5 +123,29 @@
     "status": "partial",
     "modules": ["SyntaxLang.All", "SyntaxLang.Repository"],
     "limitations": ["The command-lines grammar preserves lexical structure. Host command dispatch, argument interpretation and effects are unverified."]
+  },
+  {
+    "capability": "Read TOML documents and Cargo lockfiles, compare SHA-256 declarations against supplied bytes and query Git attribute and ignore rules with independent interpreters.",
+    "status": "partial",
+    "modules": ["DataFormats.TomlSource", "DataFormats.Checksum", "DataFormats.GitRules", "NoemaDist.Data"],
+    "limitations": ["Git matching is local to one rule file with case-sensitive paths. It cannot certify inherited attributes or filters. Checksum labels never authorize file reads."]
+  },
+  {
+    "capability": "Resolve TypeScript projects from traced Git inputs, compare compiler trees, bindings, diagnostics and output digests after token reconstruction, and expose typescript.source.",
+    "status": "partial",
+    "modules": ["NoemaDist.TypeScript", "TypeScriptPlugin.Source"],
+    "limitations": ["The project host uses the pinned Node and TypeScript 5.0.2 distribution. Lockfiles requiring version resolution and project references are unsupported. Standalone JavaScript has parser and transpiler evidence. The checker never executes target JavaScript."]
+  },
+  {
+    "capability": "Reconstruct C preprocessing tokens with pinned Clang, parse Java and PowerShell syntax, check Markdown child data and host tables, and regenerate NSYN archives from typed trees and printed source.",
+    "status": "partial",
+    "modules": ["NoemaDist.ClangSyntax", "SyntaxLang.All", "SyntaxLang.Document"],
+    "limitations": ["Raw Clang tokens do not resolve macros or includes. Embedded programs require independent behavior evidence."]
+  },
+  {
+    "capability": "Inspect native source signatures, gate dependencies and explicit holes in open programs. Compare stable Lean toolchain declarations with the linked compiler.",
+    "status": "partial",
+    "modules": ["NlSource.Analysis", "NoemaDist.Toolchain"],
+    "limitations": ["Open dependencies remain unresolved without their definitions. Gate evidence requires an actual checked dependency closure."]
   }
 ]

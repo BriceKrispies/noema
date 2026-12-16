@@ -1,4 +1,7 @@
 import DataFormats.JsonSource
+import DataFormats.Checksum
+import DataFormats.GitRules
+import DataFormats.TomlSource
 import DataFormats.TsvStore
 import DataFormats.Oracle
 import Noema.Graph.DataEval
@@ -13,17 +16,29 @@ open Noema Noema.Layer1
 open Noema.Json (J)
 
 inductive Format where
-  | json | jsonl | tsv | text | yaml
+  | json | jsonl | tsv | text | yaml | toml | sha256 | gitignore | gitattributes
   deriving BEq
 
 def Format.name : Format → String
   | .json => "json" | .jsonl => "jsonl" | .tsv => "tsv" | .text => "text" | .yaml => "yaml"
+  | .toml => "toml"
+  | .sha256 => "sha256" | .gitignore => "gitignore" | .gitattributes => "gitattributes"
+
+def Format.all : List Format := [.json,.jsonl,.tsv,.text,.yaml,.toml,.sha256,.gitignore,.gitattributes]
 
 def Format.ofPath (path : String) : Option Format := do
+  -- Cargo specifies TOML for its lockfile. Other lock formats have no
+  -- common grammar and must be claimed by their respective languages.
+  let name := (path.splitOn "/").getLastD ""
+  if name == "Cargo.lock" then return .toml
+  if name == ".gitignore" then return .gitignore
+  if name == ".gitattributes" then return .gitattributes
   match ← extensionOf path with
   | "json" => some .json
   | "jsonl" | "ndjson" => some .jsonl
   | "tsv" => some .tsv
+  | "toml" => some .toml
+  | "sha256" => some .sha256
   | "yaml" | "yml" => some .yaml
   | "txt" => some .text
   | _ => none
@@ -46,6 +61,9 @@ private def types (f : Format) := Oracle.valueTypes ++
   | .json => JsonSource.types
   | .jsonl => JsonSource.Lines.types
   | .tsv => TsvStore.types
+  | .toml => TomlSource.types
+  | .sha256 => Checksum.types
+  | .gitignore | .gitattributes => GitRules.types
   | .text => endTypes
   | .yaml => yamlTypes
 
@@ -56,6 +74,9 @@ private def sourceKey (f : Format) (sha : String) :=
   | .json => "data.json.source:" ++ sha
   | .jsonl => "data.json.lines:" ++ sha
   | .tsv => "tsv.source:" ++ sha
+  | .toml => "data.toml.source:" ++ sha
+  | .sha256 => "data.sha256.source:" ++ sha
+  | .gitignore | .gitattributes => "data.git.source:" ++ f.name ++ ":" ++ sha
   | .text => "data.text.endings:" ++ sha
   | .yaml => "data.yaml.layout:" ++ sha
 
@@ -237,6 +258,10 @@ private def read : Format → ByteArray → Except String (ValueDecl × Value)
   | .json => JsonSource.readDocument
   | .jsonl => JsonSource.Lines.readDocument
   | .tsv => TsvStore.readDocument
+  | .toml => TomlSource.readDocument
+  | .sha256 => Checksum.readDocument
+  | .gitignore => GitRules.readDocument false
+  | .gitattributes => GitRules.readDocument true
   | .text => readText
   | .yaml => readYaml
 
@@ -314,6 +339,11 @@ private def scan (table : Bool) (b : ByteArray) : Except String Value := do
 private def reference (f : Format) (b : ByteArray) : Except String Value := do
   match f with
   | .text => scan false b
+  | .sha256 => Checksum.reference b
+  | .gitignore | .gitattributes => GitRules.reference b
+  | .toml =>
+    let some s := String.fromUTF8? b | throw "invalid TOML encoding"
+    Toml.decodeDocument s
   | .yaml =>
     let some s := String.fromUTF8? b | throw "invalid YAML encoding"
     Yaml.decode s
@@ -350,6 +380,9 @@ def replay (f : Format) (snap : Snapshot) (sha : String) : Except String (ByteAr
     | .json => JsonSource.write source
     | .jsonl => JsonSource.Lines.write source
     | .tsv => TsvStore.write source
+    | .toml => TomlSource.write source
+    | .sha256 => Checksum.write source
+    | .gitignore | .gitattributes => GitRules.write source
     | .yaml => writeYaml source value
     | .text => writeText source value) | throw "invalid data layout"
   unless Hash.sha256HexBA b == sha do throw "data writer output differs from the Git blob"

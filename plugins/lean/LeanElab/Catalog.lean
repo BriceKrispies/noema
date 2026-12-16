@@ -110,7 +110,7 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
     [(linkedTy,schema),(key val,.value ⟨.adt linkedTy [],val⟩)] ++ checked
   let result : SourceElaboration := {
     objects, level := .semantics,
-    reason := s!"{mn}: resolved imports, bindings and references matched to Git. {count} finite definitions verified. No whole-module behavioral agreement"}
+    reason := s!"{mn}: resolved imports, bindings and references matched to Git. {count} scalar definitions verified. No whole-module behavioral agreement"}
   match SourceSeq.unpack proofs with
   | some [] => return result
   | some [v] =>
@@ -127,6 +127,7 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
   let mut modules := #[]
   let mut sources := #[]
   let mut proofs := #[]
+  let mut bodies := #[]
   let mut definitions := #[]
   for sid in r.steps do
     let some s := (snap.get? sid).bind StepRec.ofObject | throw "missing ingest step"
@@ -173,9 +174,15 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
     unless proof.isSome == receipt.isSome do throw "incomplete proof receipt"
     if let some (k,v) := proof then
       unless receipt == some (Proof.receiptKey s.path sha) do throw "wrong proof source"
-      Proof.verifyStep snap s.path sha link k src.bytes.toByteArray
+      let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
+      Proof.verifyStep stepSnap s.path sha link k src.bytes.toByteArray
       if (Repo.param? p "module").all (· == mn) then
-        proofs := proofs.push (← Proof.describe v p)
+        let details ← Proof.describe v p
+        let some (.num bodyCount) := details.get? "checkedBodies" | throw "missing checked body count"
+        let some (.num proofCount) := details.get? "checked" | throw "missing checked theorem count"
+        if bodyCount > 0 then bodies := bodies.push details
+        if proofCount > 0 || bodyCount == 0 then
+          proofs := proofs.push details
     unless (Repo.param? p "module").all (· == mn) do continue
     if checks.isEmpty then continue
     let some text := String.fromUTF8? src.bytes.toByteArray | throw "invalid scalar source encoding"
@@ -191,7 +198,7 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
   let graph := DataVal.con Closure.graphTy 0 [strD Lean.versionString,SourceSeq.pack #[],SourceSeq.pack modules]
   let .obj fields ← Closure.describe graph p | throw "invalid compiler graph"
   return .obj ([("sources",.arr sources.toList),("proofs",.arr proofs.toList),
-    ("checkedDefinitions",.arr definitions.toList)] ++ fields)
+    ("kernelBodies",.arr bodies.toList), ("checkedDefinitions",.arr definitions.toList)] ++ fields)
 
 def methods : List ShellMethod := [("lean.sourceDeclarations",
   "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory.",

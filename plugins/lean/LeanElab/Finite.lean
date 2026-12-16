@@ -9,8 +9,10 @@ open Noema.Json (J)
 
 def callTy := "lean.checked.ScalarCall"
 def tableTy := "lean.checked.ScalarDefinition"
+def symbolicTy := "lean.checked.ScalarBody"
 def types : List (ObjId × SemObject) :=
   [(callTy,.type ⟨0,[⟨"Call",[SourceSeq.ty .str,.str]⟩]⟩),
+   (symbolicTy,.type ⟨0,[⟨"Body",[.str,.str,SourceSeq.ty .str,.str]⟩]⟩),
    (tableTy,.type ⟨0,[⟨"Definition",[.str,.str,SourceSeq.ty .str,SourceSeq.ty (.adt callTy [])]⟩]⟩)]
 
 /-- A compact domain descriptor determines every input, including the
@@ -32,8 +34,76 @@ private def strings (v : DataVal) : Except String (List String) := do
     let .lit (.str s) := f | throw "invalid scalar field"
     return s
 
+/-- Reconstruct a closed Lean lambda from the actual translated Noema
+program. The deliberately small grammar is pure and total. A Nat argument
+is represented by a nonnegative integer. Addition and multiplication keep
+that invariant. In particular Int subtraction cannot stand for Nat.sub.
+No self references, effects, unchecked primitives, calls or recursion. -/
+private def carrier : String → Option (Lean.Name × Ty)
+  | "Nat" => some (``Nat,.int)
+  | "Int" => some (``Int,.int)
+  | "String" => some (``String,.str)
+  | "Bool" => some (``Bool,.bool)
+  | "Unit" => some (``Unit,.unit)
+  | _ => none
+
+open Lean in
+private partial def reflectTerm (args : List String) (result : String) (e : Noema.Expr) :
+    Option Lean.Expr := do
+  match e with
+  | .var i =>
+    guard (i % 2 == 0 && args[i / 2]? == some result)
+    return mkBVar (i / 2)
+  | .lit (.int n) =>
+    if result == "Nat" && n >= 0 then return mkNatLit n.toNat
+    guard (result == "Int")
+    return toExpr n
+  | .lit (.bool b) => guard (result == "Bool"); return toExpr b
+  | .lit (.str s) => guard (result == "String"); return mkStrLit s
+  | .lit .unit => guard (result == "Unit"); return mkConst ``Unit.unit
+  | .prim op [a,b] =>
+    let n ← match op,result with
+      | .intAdd,"Nat" => some ``Nat.add
+      | .intMul,"Nat" => some ``Nat.mul
+      | .intAdd,"Int" => some ``Int.add
+      | .intMul,"Int" => some ``Int.mul
+      | .intSub,"Int" => some ``Int.sub
+      | .strAppend,"String" => some ``String.append
+      | _,_ => none
+    return mkApp2 (mkConst n) (← reflectTerm args result a) (← reflectTerm args result b)
+  | .prim .boolNot [a] =>
+    guard (result == "Bool")
+    return mkApp (mkConst ``Bool.not) (← reflectTerm args result a)
+  | .prim .intNeg [a] =>
+    guard (result == "Int")
+    return mkApp (mkConst ``Int.neg) (← reflectTerm args result a)
+  | _ => none
+
+def reflectBody (d : DefDecl) (domains : List String) (result : String) : Option Lean.Expr := do
+  guard (d.params == 0)
+  let mut body := d.body
+  let mut binders := []
+  for arg in domains do
+    let .fn ty [] _ b := body | none
+    let (n,t) ← carrier arg
+    guard (ty == t)
+    binders := n :: binders
+    body := b
+  let mut term ← reflectTerm domains.reverse result body
+  for n in binders do term := Lean.mkLambda `x .default (Lean.mkConst n) term
+  return term
+
 def replay (snap : Snapshot) (value : DataVal) : Except String J := do
-  let .con _ 0 [.lit (.str name),.lit (.str id),dom,checks] := value | throw "invalid scalar table"
+  let .con ty 0 [.lit (.str name),.lit (.str id),dom,checks] := value | throw "invalid scalar table"
+  if ty == symbolicTy then
+    let result :: domains ← strings dom | throw "missing symbolic signature"
+    let some (.defn d) := snap.get? id | throw "missing symbolic definition"
+    let .lit (.str digest) := checks | throw "missing symbolic digest"
+    unless (Hash.contentIdOfBA (.defn d)).hex == digest && (reflectBody d domains result).isSome do
+      throw "symbolic lowering differs from checked body"
+    return .obj [("name",.str name),("id",.str id),("calls",.arr []),
+      ("domains", .arr (domains.map J.str)), ("returns", .str result), ("agreement",.str "kernelDefEq")]
+  unless ty == tableTy do throw "unknown agreement type"
   let cases ← inputs (← strings dom)
   let some rows := SourceSeq.unpack checks | throw "invalid scalar calls"
   unless cases.length == rows.length do throw "incomplete scalar calls"
@@ -48,23 +118,33 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
       | throw s!"failed to evaluate {name}"
     unless (Api.encLit result).render == expected do throw s!"scalar agreement changed for {name}"
     checked := checked.push (J.obj [("args",.arr lits),("result",Api.encLit result)])
-  return .obj [("name",.str name),("id",.str id),("calls",.arr checked.toList)]
+  return .obj [("name",.str name),("id",.str id),("calls",.arr checked.toList),("agreement",.str "exhaustive")]
+
+def tableKey (table : DataVal) := "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA table)
+
+def tableObject (v : DataVal) : SemObject :=
+  let ty := if v matches .con "lean.checked.ScalarBody" _ _ then symbolicTy else tableTy
+  .value ⟨.adt ty [],v⟩
+
+def program (row : DataVal) : Except String (DataVal × List (ObjId × SemObject)) := do
+  let .con "Program" 0 [table,objs] := row | throw "invalid scalar program"
+  let some items := SourceSeq.unpack objs | throw "invalid scalar objects"
+  let objects ← items.mapM fun item => do
+    let .con "Object" 0 [.lit (.str id),.lit (.bytes b)] := item | throw "invalid scalar definition"
+    let some o := Fast.decodeCanonicalBA b | throw "noncanonical scalar object"
+    return (id,o)
+  return (table,objects)
 
 def unpack (data : DataVal) : Except String (List (ObjId × SemObject)) := do
   let some rows := SourceSeq.unpack data | throw "invalid scalar manifest"
   let mut out := #[]
   for row in rows do
-    let .con _ 0 [table,objs] := row | throw "invalid scalar program"
-    let some items := SourceSeq.unpack objs | throw "invalid scalar objects"
-    let objects ← items.mapM fun item => do
-      let .con _ 0 [.lit (.str id),.lit (.bytes b)] := item | throw "invalid scalar definition"
-      let some o := Fast.decodeCanonicalBA b | throw "noncanonical scalar object"
-      return (id,o)
+    let (table,objects) ← program row
     let snap := Snapshot.ofList objects
     if let .error _ := Check.checkSnapshot snap then throw "invalid scalar translation"
     discard <| replay snap table
-    let key := "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA table)
-    out := (out ++ objects.toArray).push (key,SemObject.value ⟨.adt tableTy [],table⟩)
+    let key := tableKey table
+    out := (out ++ objects.toArray).push (key,tableObject table)
   return if out.isEmpty then [] else types ++ out.toList
 
 end LeanElab.Finite

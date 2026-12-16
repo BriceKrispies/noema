@@ -172,8 +172,10 @@ structure Listed where
 
 def maxDepth : Nat := 4096
 
-/-- The entries of the tree `id` and of its subtrees, in stored order, paths below `prefix`. -/
-def listTree [Monad m] (src : Source m) : Nat → String → String → Array Listed → R m (Array Listed)
+/-- Prune excluded paths before loading their subtrees. The predicate receives
+the listing-relative path and whether this entry is a tree. -/
+def listTreeWhere [Monad m] (src : Source m) (skip : String → Bool → Bool) :
+    Nat → String → String → Array Listed → R m (Array Listed)
   | 0, id, _, _ => throw s!"tree {id}: directories nest too deeply"
   | f + 1, id, pre, acc => do
     let o ← readObj src chainFuel id
@@ -182,9 +184,13 @@ def listTree [Monad m] (src : Source m) : Nat → String → String → Array Li
     let mut acc := acc
     for e in es do
       let path := pre ++ e.name
-      if e.isTree then acc ← listTree src f e.id (path ++ "/") acc
+      if skip path e.isTree then continue
+      if e.isTree then acc ← listTreeWhere src skip f e.id (path ++ "/") acc
       else acc := acc.push ⟨e.mode, modeKind e.mode, e.id, path⟩
     pure acc
+
+def listTree [Monad m] (src : Source m) : Nat → String → String → Array Listed → R m (Array Listed) :=
+  listTreeWhere src (fun _ _ => false)
 
 /-- The id of the tree at `path` (empty: the root) of a commit's tree. -/
 def treeAt [Monad m] (src : Source m) (commit : String) (path : String) : R m String := do
