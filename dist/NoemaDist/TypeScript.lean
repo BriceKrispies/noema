@@ -136,8 +136,11 @@ private def observe (js : String) (cases : List String) : IO (List String) := do
       stage := [(dir / "driver.mjs").toString]
       env := [("TZ","UTC")] }
     let input := J.obj [("js",.str js),("cases",.arr (cases.map J.str))]
+    -- Node's normal entrypoint resolution probes the drive root. Keep
+    -- lookup entirely inside the staged directory, as in the CLI driver.
     let result ← Sandbox.launch (dir / "node.exe").toString
-      ["--permission","--allow-fs-read=.","--no-warnings","--experimental-vm-modules","driver.mjs","closed"]
+      ["--preserve-symlinks","--preserve-symlinks-main","--permission","--allow-fs-read=.",
+       "--no-warnings","--experimental-vm-modules","driver.mjs","closed"]
       input.render cfg
     if result.timedOut || result.memoryLimitHit || result.cpuLimitHit then
       throw (IO.userError "Node exceeded its sandbox limits")
