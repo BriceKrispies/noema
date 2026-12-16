@@ -503,7 +503,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 2 | Symbol table, attributes, generics, metrics | the resolver relations above | none | none | none | NM-21 |
 | 3 | Calls: interface, abstract and virtual dispatch, narrowed by generic instantiation and by receiver hierarchy; library calls kept; delegates, reflection and `dynamic` named; expression-tree lambdas not executed | `call`, `receiver`, `implements_member`, `overrides`, `type_ref_arg`, `lambda` | `common/dispatch.dl`, `common/call.dl`, `csharp/call.dl` | `dispatches(Caller, Target, Impl, Site)`, `calls_resolved(A, B, Site)`, `hop` | `dispatch.no_impl`, `dispatch.ambiguous` (with count), `call.delegate`, `call.reflection`, `call.dynamic` | NM-25 |
 | 4 | Liveness: built and used types, callbacks into members that implement contracts from outside the repository, constructors and initialisers reached by construction | `call` kind `create`, `implements_member`, `overrides`, `decl` | `common/liveness.dl` | `built(T)`, `used(T)`, `callback(T, M)` | `liveness.dead_override` | NM-25 |
-| 5 | DI registrations (Microsoft DI, Autofac, including lambda registrations and assembly scanning) | `call`, `call_type_arg`, `arg`, `lambda`, `value_type` | `csharp/di-microsoft.dl`, `csharp/di-autofac.dl` | `binds(Service, Impl, Lifetime, Site)`; feeds `built` | `di.scan_filtered` (a scan with a predicate lambda), `di.factory_opaque` | NM-28 |
+| 5 | DI registrations (Microsoft DI, Autofac, including lambda registrations and assembly scanning), lifetimes, keyed services, resolution and constructor injection | `call`, `call_type_arg`, `arg`, `lambda`, `value_type`, `decl`, `param`, `attribute`; `registered` (registry.dl) | `common/di.dl`, `csharp/di-binding.dl` (as built) | `binds(Service, Impl, Lifetime, Site)`, `captive(Singleton, Scoped, Site)`, `hop` (registry) to each built type's constructor; feeds `built` through `built_by` | `di.never_resolved`, `di.unregistered`, `di.factory_opaque`, `di.resolve_untyped`, `di.ctor_ambiguous`, `di.populated_late`, `registry.scan_filtered`, `registry.scan_unresolved` | NM-28 |
 | 6 | Mediator: request to handler by type argument; send and publish sites by argument static type; notifications; pipeline behaviours, pre- and post-processors and exception handlers wrapping each send, closed or open generic, applied when the request satisfies the behaviour's type-parameter constraints, ordered by registration | `implements`, `type_ref_arg`, `type_param_constraint`, `implements_member`, `call`, `arg`, `value_type`, DI `binds` (NM-28) | `csharp/mediator.dl` | `handles(Request, Handler)`, `sends(Site, Request)`, `wraps(Request, Behaviour, Order)`, `calls` from the send to each wrapper and from a behaviour's `next` call to the next wrapper or the handler | `mediator.not_concrete`, `mediator.no_handler`, `mediator.unhandled_request`, `mediator.behaviour_unregistered`, `mediator.behaviour_order_unknown` | NM-29 |
 | 7 | Message bus: consumers by consumer interface; payload static type (ternary branches, object locals followed to their assignments); polymorphic match over bases and interfaces; identity override attribute; generic forwarders | `implements`, `type_ref_arg`, `call`, `call_type_arg`, `arg`, `value_type`, `assign`, `attribute` | `csharp/bus.dl` | `consumes_msg(Consumer, Msg)`, `publishes(Site, Msg)`, `forwarder(M, I)`, `delivers(Site, Consumer)` | `bus.no_consumer`, `bus.payload_not_concrete`, `bus.unpublished_consumer` | NM-29 |
 | 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, `Include` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `member_type`, `type_ref_arg`, `attribute`, `call`, `arg`, `eval_string`; runtime rows (14b) | `csharp/orm-ef.dl` | `entity(T, Ctx)`, `table_of(T, Table, Source)`, `navigation(T, P, Target)`, `orm_read(Site, T)`, `orm_write(Site, T)`, `flush(Site)` | `orm.table_by_convention` (the CLR name, without a runtime row), `orm.include_unresolved` | NM-30 |
@@ -641,3 +641,64 @@ All seven questions raised with this design were decided as recommended:
 | SQL text to touches (`sql_touch`) | two passes: `derive` yields the candidate SQL texts, the shell parses them with the pinned SQL tooling of `plugins/sql`, and the resulting `sql_touch` rows feed a second pass (NM-30) |
 | Folding `string.Concat`, `string.Format` and the like in `eval_string` | a rule file declares the concatenating and formatting members as facts and `eval_string` reads them; no member names in the evaluator (NM-37) |
 | `q.Rows` as the row-object type; the other choices listed under "As built (NM-22)" | accepted |
+
+### As built (NM-28)
+
+`rules/common/di.dl` (new) does dependency injection over `registry.dl`'s `registered` rows; `rules/csharp/di-binding.dl`
+binds Microsoft DI and Autofac to it and to `registry.dl`. Choices taken, each open to the owner:
+
+* **Shared file, not two bindings.** The catalogue named `di-microsoft.dl` and `di-autofac.dl`; one binding file holds
+  both (NM-35 had started it), and everything that is not a member's role is in `common/di.dl`: lifetimes, activation,
+  keys, matching a service to registrations, last-wins and sequences, constructor injection, captives and the
+  unknowns. Its roles: `lifetime_role`, `resolve_role`, `resolve_key_role`, `reg_key_role`, `param_key_role`,
+  `inject_wrap_role` and `copy_role`.
+* **A container is a registry root** (NM-35). Resolution at a call is served by the roots whose registrations share
+  the call's build unit; a constructor parameter is served by the root that built the type. Every registry that
+  registers by type is taken to build and inject, so the worker's job relay counts as one; its runners have no
+  constructor parameters.
+* **Lifetimes.** The registering member gives the default (`AddScoped`, `RegisterInstance` singleton, Autofac
+  registrations per dependency, `RegisterApiControllers` per request, `AddDbContext` scoped), a chained lifetime call
+  that is not itself a registration overrides it. Autofac's `InstancePerRequest` and matching-scope lifetimes are
+  read as `scoped`. `binds` holds only registrations with a lifetime, so the mediator scan's own registrations
+  (MediatR binds no lifetime) are not rows, though they are resolved and injected like the rest.
+* **Activation.** A registration whose implementation comes from a lambda is a factory: resolving it is a registry hop
+  to the constructor the lambda's returned creation calls, and its parameters are the lambda's, not injected. An
+  instance registration builds nothing. Every other registration builds its type: a `built_by(F, T, Site)` row (a
+  role `liveness.dl` reads as a creation, so initialisers, static constructors and library callbacks follow) and a
+  registry hop to its only instance constructor, whose parameters are resolved in the same container. A type with
+  more than one constructor is `di.ctor_ambiguous` and is not injected.
+* **Who asks.** A resolution call (`resolve_role`), a parameter of a type being built, and any registry, pipeline or
+  keyed hop into a non-constructor member of a registered type (a dispatched handler, a wrapper, later a consumer or
+  controller once NM-27 and NM-29 give such hops). The hop's source is the function that has the type built.
+* **Matching.** A service matches registrations of its definition: unkeyed and non-generic by definition, a closed
+  generic by its exact type use (the registration's service or an implemented interface), an open registration when
+  each argument meets the constraint of the implementation's type parameter it fills (repository types only), a
+  keyed contract by its key argument. Service keys (`AddKeyed*`, `Keyed`, `Named`, keyed getters,
+  `[FromKeyedServices]`, `[KeyFilter]`) are compared as constants; an unkeyed registration serves only an unkeyed
+  resolution. One service takes the last matching registration in the root's order; `IEnumerable<T>`
+  (`inject_wrap_role`) and `GetServices` take every one.
+* **Unknowns.** `di.never_resolved`: a registration with a lifetime that no resolution, injection or dispatch takes
+  (a registration shadowed by a later one included). `di.unregistered`: a repository service a resolution or a
+  built type's parameter asks for with no registration; library services (loggers, buses, options) are not
+  reported, as the library's own registration calls are not expanded. `di.factory_opaque`: a factory lambda whose
+  returned type is not narrowed. `di.resolve_untyped`: a resolution by a `Type` that is not a constant.
+  `di.populated_late`: a registration on a collection after it was copied into a container (`copy_role`, Autofac's
+  `Populate`). Captive dependencies are `captive(Singleton, Scoped, Site)` rows, a finding rather than an unknown.
+* **registry.dl additions** (appended, so no existing rule moved): `exclude_role` (Autofac `Except`),
+  `skip_iface_role` (`AsImplementedInterfaces` leaves out `IDisposable` and `IAsyncDisposable`), a `chain` scan as
+  itself or under a spec service, module callbacks by instance (`asks_type` for `callback_role`), specs up to index
+  3 or 4, and `registry.scan_unresolved` for a scan whose assembly the rules cannot name. On the fixture store
+  `registry.dl` derives the same 177 rows.
+* **MVC's service filter** (`Filters.AddService<T>`) is bound as a resolution: it is the container that builds the
+  filter, so its hooks are live.
+
+On the fixture store (the NM-35 recipe on integration after NM-38): 31 `binds` rows, every Microsoft DI and Autofac
+registration of `dotnet-depot-di-registrations` with its lifetime; 47 registry hops to constructors; 16
+`di.never_resolved` (among them `IQuoteFormatter`, and the services only controllers or bus consumers take, which no
+binding builds yet) and one `di.resolve_untyped` (the legacy MVC resolver's `Resolve(type)`). `liveness.dl` builds 61
+more types and `dead_override` falls from 19 to 16 (the EF context's `OnModelCreating` and the audit filter's two
+hooks); the worker's `Main` reaches `DepotDispatcher`'s constructor and the outbox's initialiser, the web program the
+audit filter's hooks. `IEnumerable<INotifier>` in `RepairEscalatedConsumer` and captives were checked with a scratch
+binding that registers the consumer and gives it a keyed hop: both notifiers are injected, and a singleton mediator
+scan makes `ScheduleRepairHandler` hold the scoped `RepairScheduler`. No captive and no `di.unregistered` row is on
+the corpus.
