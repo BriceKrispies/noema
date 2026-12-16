@@ -1,0 +1,48 @@
+% exports: log_call, log_exception, log_template, log_flush, unknown_unknown_level
+% schema: log_call(Fn: str, Level: str, Member: str, Site: node)
+% lower: log_call(F, L, M, S) -> effect F log:L
+% schema: log_exception(Fn: str, Arg: node, Site: node)
+% schema: log_template(Fn: str, Template: str, Site: node)
+% schema: log_flush(Fn: str, Member: str, Site: node)
+% roles: log_member, log_level_arg, level_value, log_on_receiver, log_exception_param, log_template_param
+% roles: log_flush_member
+% languages: csharp
+% task: NM-31
+% Log calls of any logging library a binding file describes. The levels are one vocabulary for every library:
+% trace, debug, information, warning, error, critical. A binding file only fills the roles:
+%
+%   log_member(Prefix, Level)              a call of a member whose id contains Prefix logs at Level
+%   log_level_arg(Prefix, Param, Enum)     ... logs at the level its Param argument holds, a constant of Enum
+%   level_value(Enum, Value, Level)        the constant Value of Enum is Level
+%   log_on_receiver(Prefix, Recv, Level)   a call of Prefix logs at Level when its receiver expression is a read
+%                                          of a member whose id contains Recv
+%   log_exception_param(Prefix, Param)     a call of Prefix passes the exception in its Param argument
+%   log_template_param(Prefix, Param)      a call of Prefix takes its message or template in Param
+%   log_flush_member(Prefix)               a call of Prefix flushes or closes the log, and logs nothing
+%
+% Prefixes are documentation id parts, matched whatever assembly the reference names. A log call is lowered to the
+% effect log:<level>, so reach lists it as a sink of every entry that reaches it.
+
+lg_member(M, L) :- call(_, _, M, _), log_member(P, L), contains(M, P).
+lg_level_arg(M, P, E) :- call(_, _, M, _), log_level_arg(X, P, E), contains(M, X).
+lg_receiver(M, R, L) :- call(_, _, M, _), log_on_receiver(X, R, L), contains(M, X).
+
+log_call(F, L, M, S) :- call(S, F, M, _), lg_member(M, L).
+lg_level_from(S, F, M, L) :- call(S, F, M, _), lg_level_arg(M, P, E), arg(S, _, P, N), const_value(N, V),
+  level_value(E, V, L).
+log_call(F, L, M, S) :- lg_level_from(S, F, M, L).
+
+% the receiver of the call is a read of the named member (`Console.Error.WriteLine(...)`)
+lg_receiver_node(S, R) :- receiver_of(CK, FI, AK, RI), node(S, CK, _, _, _), child(S, FI, X), node(X, AK, _, _, _),
+  child(X, RI, R).
+log_call(F, L, M, S) :- call(S, F, M, _), lg_receiver(M, RP, L), lg_receiver_node(S, R), call(R, _, RM, "get"),
+  contains(RM, RP).
+
+lg_site(S, F, M) :- log_call(F, _, M, S).
+log_exception(F, N, S) :- lg_site(S, F, M), log_exception_param(X, P), contains(M, X), arg(S, _, P, N).
+log_template(F, T, S) :- lg_site(S, F, M), log_template_param(X, P), contains(M, X), arg(S, _, P, N),
+  eval_string(N, T).
+log_flush(F, M, S) :- call(S, F, M, _), log_flush_member(X), contains(M, X).
+
+% a level taken from an argument that is no constant of its enum, or a constant the binding does not name
+unknown_unknown_level(F, M, S) :- call(S, F, M, _), lg_level_arg(M, _, _), !lg_level_from(S, F, M, _).

@@ -509,7 +509,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, `Include` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `member_type`, `type_ref_arg`, `attribute`, `call`, `arg`, `eval_string`; runtime rows (14b) | `csharp/orm-ef.dl` | `entity(T, Ctx)`, `table_of(T, Table, Source)`, `navigation(T, P, Target)`, `orm_read(Site, T)`, `orm_write(Site, T)`, `flush(Site)` | `orm.table_by_convention` (the CLR name, without a runtime row), `orm.include_unresolved` | NM-30 |
 | 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `eval_string`, `sql_touch` | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Site, Text)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed` | NM-30 |
 | 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `call`, `arg`, `const_value`, `route_join`, `route_fill` | `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)`, `filter_of(Action, Filter)`, `binds_model(Action, Type)` | `route.template_dynamic`, `route.handler_unresolved` | NM-27 |
-| 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `receiver`, `catch`, `throw`, `inside` | `csharp/logging.dl` (a table of logging members and levels, as facts of the file), `common/catches.dl` | `log_call(Site, Fn, Level)`, `catch_logs(C)`, `catch_rethrows(C)`, `silent_catch(C)` | `log.unknown_level` | NM-31 |
+| 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `arg`, `const_value`, `catch`, `catch_filter`, `throw`, `resolves`, `inside`, `hop`, `eval_string` | `common/log.dl`, `common/catches.dl`, `csharp/logging-binding.dl` (the logging members, levels and parameters, as role facts) | `log_call(Fn, Level, Member, Site)`, `log_exception`, `log_template`, `log_flush`, `catch_site`, `catch_logs`, `catch_logs_exception`, `catch_throws`, `catch_empty`, `catch_filtered`, `catch_swallows`, `silent_catch(Fn, Type, Site)` | `log.unknown_level`, `catches.exception_kept`, `catches.opaque_call` | NM-31 |
 | 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Fn, Alt, Cond, Polarity, Site)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
 | 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name, Site)`, `reaches(E, Fn, Depth, Bus, Site)` (Bus < 8), `reach_step`, `sink(E, Kind, Target, Fn, Site)` | `reach.truncated` | NM-25 |
 | 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `common/setting.dl`, `csharp/config-dotnet.dl`, `csharp/msbuild.dl` (as built) | `setting`, `reads_setting(Fn, Key, Site)`, `unread_setting`, `package_ref`, `restored_package`, `project_property` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
@@ -641,3 +641,40 @@ All seven questions raised with this design were decided as recommended:
 | SQL text to touches (`sql_touch`) | two passes: `derive` yields the candidate SQL texts, the shell parses them with the pinned SQL tooling of `plugins/sql`, and the resulting `sql_touch` rows feed a second pass (NM-30) |
 | Folding `string.Concat`, `string.Format` and the like in `eval_string` | a rule file declares the concatenating and formatting members as facts and `eval_string` reads them; no member names in the evaluator (NM-37) |
 | `q.Rows` as the row-object type; the other choices listed under "As built (NM-22)" | accepted |
+
+### As built (NM-31)
+
+`rules/common/log.dl`, `rules/common/catches.dl` and the binding `rules/csharp/logging-binding.dl`, each with its
+`.expected`, on the NM-35 fixture store. Choices taken, each open to the owner:
+
+* **Files.** The log-call matching is a shared file of its own, `common/log.dl`, not part of `catches.dl`: an unknown's
+  reason is `<file stem>.<name>`, so `log.unknown_level` needs a file named `log.dl`, and any language's logging binding
+  fills the same roles. The binding file holds role facts only (members, levels, level enums, exception and template
+  parameters, flush members) and the two catch syntax roles (`catch_body`, `catch_trivia`), kept there rather than in
+  `syntax-roles.dl` to stay clear of the parallel tasks' files.
+* **Heads.** The catalogue's `log_call(Site, Fn, Level)` is `log_call(Fn, Level, Member, Site)`, site last, lowered to
+  `effect Fn log:<level>`. `reach.dl` gains `sink_edge("effect")`, so `noema-query reach` lists every reached log call.
+  The exception argument (`log_exception(Fn, Arg, Site)`), the template (`log_template(Fn, Template, Site)`, by
+  `eval_string`) and `log_flush(Fn, Member, Site)` (`CloseAndFlush`, which logs nothing) are separate heads.
+* **Levels** are one vocabulary for every library: trace, debug, information, warning, error, critical (Serilog
+  `Verbose` is trace, `Fatal` critical; log4net `Fatal` critical). A level argument is read from its `const_value`
+  (an enum constant is its number) through `level_value`; anything else is `log.unknown_level`.
+* **The exception passed** is the argument bound to the parameter a binding names (`exception` in all three
+  libraries), not any argument typed as an exception: the library exception types have no `inherits` rows.
+* **Catches.** A catch logs when a log call lies in it or a call in it reaches one within `max_log_hops` (3) hops,
+  keyed hops not followed (a message or route delivery is not the catch's own handling). Its throws are those of the
+  innermost catch holding them: `rethrow` (`throw;`), `wrap` (a created exception takes the caught variable as an
+  argument) or `replace`. The catalogue's `catch_rethrows` is `catch_throws(Fn, How, Throw, Site)`. A catch that throws
+  nothing swallows; with no log it is silent, unless the caught exception is read in it (other than by a log call) or
+  it calls through a delegate: those are `catches.exception_kept` and `catches.opaque_call`, never `silent_catch`
+  (decision 3). `silent_catch(Fn, Type, Site)` is the query the acceptance criterion asks for.
+* **Rows** on the fixture store: `log_call` 44 (and 44 lowered effects), `log_exception` 12, `log_template` 44,
+  `log_flush` 2; `catch_site` 16, `catch_logs` 9 (all direct), `catch_logs_exception` 9, `catch_throws` 6 (5 rethrow,
+  1 wrap), `catch_empty` 3, `catch_filtered` 0, `catch_swallows` 10, `silent_catch` 5; unknowns `catches.exception_kept`
+  1, `log.unknown_level` 0. Every expectation of `dotnet-depot-logging-errors` is a row, the twelve
+  `notified {Notification}` templates included; the mediator's exception handler for `CloseWorkOrder` is a `registry`
+  row (NM-35), not a catch. Beyond the scenario's files, `JobRelay.RunAllAsync` and Quarry's
+  `MaintenanceRunner.ResolveRule` are silent and empty, and `ContinueOnErrorPublisher.Publish`, which collects the
+  exception and throws an `AggregateException` after its loop, is `catches.exception_kept`.
+* **Shared fixture.** `reach.expected` gains four `sink` rows (`effect log:...` of the two top-level programs). Bus
+  consumers are not entries yet, so their log calls are not sinks of any entry.

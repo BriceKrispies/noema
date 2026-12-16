@@ -7,8 +7,8 @@
 % Bounded reachability from each entry point over one relation, hop(From, To, Kind, Site), which every rule that makes
 % a step derives: "call", "dispatch", "create", "callback" (common/dispatch.dl, common/liveness.dl) and "registry",
 % "pipeline", "keyed" (the role rules). A walk takes at most max_depth hops, and at most max_bus "keyed" hops (a message
-% to its consumers, a route to its handler). What a reached function reads, writes, consumes or provides, as any rule
-% lowers it to the edge vocabulary, is a sink of the entry, and so is a call of a stored procedure.
+% to its consumers, a route to its handler). What a reached function reads, writes, consumes, provides or effects (a
+% log call), as any rule lowers it to the edge vocabulary, is a sink of the entry; so is a call of a stored procedure.
 
 max_depth(32).
 max_bus(8).
@@ -34,6 +34,6 @@ unknown_truncated(E, T, S) :- at(E, F, _, B), max_bus(Y), B + 1 >= Y, hop(F, T, 
 sink_edge("reads").
 sink_edge("writes").
 sink_edge("consumes").
-sink_edge("provides").
+sink_edge("provides"). sink_edge("effect").
 sink(E, K, X, F, S) :- reached(E, F), lowered(K, F, X, S), sink_edge(K).
 sink(E, "calls", X, F, S) :- reached(E, F), lowered("calls", F, X, S), starts_with(X, "sql.proc:").
