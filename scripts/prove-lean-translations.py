@@ -8,9 +8,10 @@ Add --extraction for a closed, acyclic graph of natural arithmetic functions
 or projections from acyclic monomorphic records with Nat, Int, UInt8, Bool
 and String leaves. Each referenced record has a shared injective encoding,
 checked constructor order and a checked type object.
-The pinned frontend runs during elaboration. For each entry and its dependencies
-the kernel checks the actual source type and evaluates the resulting IR on
-symbolic inputs. The entire closure must lower to the exact retrieved objects.
+The pinned frontend runs during elaboration. The kernel checks the source type
+and exact lowering of the entire closure to the retrieved objects. Arithmetic
+also checks symbolic IR evaluation. Record proofs relate the source projection
+directly to execution with the checked field position and constructor encoding.
 Proof search handles unary and binary entries with up to two arguments per
 helper. This validates each extracted result, not the metaprogram in general.
 
@@ -604,6 +605,7 @@ def check_import(root, path, out, expected):
         original = root / path
         require(original.is_file() and original.resolve() == original
                 and digest(original.read_bytes()) == expected, "verifier would shadow a pinned import")
+        base.check_origin(out, original)
 
 
 def verify(batch, records, extraction=False):
@@ -630,6 +632,9 @@ def verify(batch, records, extraction=False):
             out.parent.mkdir(parents=True, exist_ok=True)
             require(out.resolve() == out, "indirect output path")
             check_import(root, path, out, rules[path])
+            if out.exists():
+                # Reuse the original import from this clean, pinned build.
+                continue
             base.run(root, lean, "-t0", "-DwarningAsError=true", "-R", rule.parents[len(rel.parts)-1],
                      "-o", out, rule, env=env)
             require(digest(rule.read_bytes()) == rules[path], "rule source changed during verification")

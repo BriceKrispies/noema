@@ -197,6 +197,15 @@ class Extraction(unittest.TestCase):
             out.touch()
             src = root / "Imported.lean"
             src.write_bytes(b"pinned")
+            trace = out.with_suffix(".trace")
+            with self.assertRaisesRegex(ValueError, "missing Lake"):
+                tr.check_import(root, src.name, out, tr.digest(b"pinned"))
+            def origin(path):
+                trace.write_bytes(tr.base.encode(dict(synthetic=False, inputs=[[str(path), "hash"]])))
+            origin(root / "other" / src.name)
+            with self.assertRaisesRegex(ValueError, "Lake source"):
+                tr.check_import(root, src.name, out, tr.digest(b"pinned"))
+            origin(src)
             tr.check_import(root, src.name, out, tr.digest(b"pinned"))
             with self.assertRaisesRegex(ValueError, "shadow"):
                 tr.check_import(root, src.name, out, tr.digest(b"different"))
