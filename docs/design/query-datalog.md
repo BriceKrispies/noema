@@ -74,6 +74,7 @@ Base relations, from the index (the predicates are reserved and cannot be heads)
 | `file(Path)` | every layer-1 file |
 | `node(Id, Kind, File, Start, End)`, `child(Parent, Index, Child)`, `text(Id, Token)`, `literal(Id, Value)`, `region(Host, Lang, Child)`, `encloses(Construct, Node)` | the syntax relations of layer 1 (`Noema.Query.SynRel`, `docs/design/extractors-as-rules.md`); a node id is `<path>#<pre-order index>` |
 | the resolver relations: `decl`, `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_ref`, `type_ref_arg`, `type_param`, `overrides`, `implements_member`, `member_type`, `param`, `attribute`, `call`, `call_type_arg`, `receiver`, `arg`, `value_type`, `const_value`, `assign`, `lambda`, `catch`, `catch_filter`, `throw`, `guard`, `metric`, `resolves`, `manifest` | the `row` lines exporters commit (`Noema.Query.Relations`, `docs/design/csharp-parity.md`); `resolves` also holds every `call` site and target |
+| `decl_hash(Sym, Tokens, Text)`, `decl_part(Sym, Index, Kind, Tokens)` | the hashes of each `decl` row's node: the SHA-256 of its tokens (layout and comments left out) and of its exact bytes, and the token hash of each syntax child (comments left out) with its kind (NM-34, change impact) |
 | `derived(Rel, Src, Dst, How, File, Line)`, `derived_unknown(Rel, Src, Hint, Reason, File, Line)` | the rows of the last `derive` (`Noema.Query.Derive`) |
 | `fired(Rule, N)` | each rule's row count in the last `derive`, the rule named `<file>:<line>` |
 | a declared head of the last `derive`, under its own name and columns (`route(Handler, Verb, Path, Site)`) | the typed rows a rule file declares with `% schema:` (`q.DRows`, NM-37); read by query programs, never by `derive` |
@@ -101,6 +102,12 @@ every rule file under `rules/` as one program and commits the derived rows (`doc
 `--check` compares each file's rows with its `.expected` fixture instead, `--write-expected` writes them. A helper
 belongs to its file, except the relations a file names under `% roles:`: any file may add rules to a role and none
 exports one, so framework binding files fill the roles the shared files in `rules/common` read (NM-35).
+
+`noema-query --db DB [--repo R] impact --base REV --head REV [--rules DIR] [--check | --write-expected]` compares two
+revisions of the store (a number or a branch name; `branch.create` names one). It evaluates the comparison files under
+`rules/` (header `% compare: base head`, which `derive` leaves out) over both snapshots at once: every base relation and
+declared head of a snapshot is read under its side's prefix (`base_decl`, `head_sink`), and the exported heads are printed
+one row per line (`Noema.Query.Impact`, `rules/common/impact.dl`, `docs/design/csharp-parity.md`, "As built (NM-34)").
 
 `plugins/query/datalog/callers-cents.dl` states `callers` (calls, and calls through HTTP endpoints) as rules;
 `plugins/query/examples.sh` checks that it gives the engine's resolved rows one for one.

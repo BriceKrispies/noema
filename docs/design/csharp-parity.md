@@ -525,7 +525,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name, Site)`, `reaches(E, Fn, Depth, Bus, Site)` (Bus < 8), `reach_step`, `sink(E, Kind, Target, Fn, Site)` | `reach.truncated` | NM-25 |
 | 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `common/setting.dl`, `csharp/config-dotnet.dl`, `csharp/msbuild.dl` (as built) | `setting`, `reads_setting(Fn, Key, Site)`, `unread_setting`, `package_ref`, `restored_package`, `project_property` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
 | 14b | Runtime model oracle: an ORM's real mapping (pluralised names, implicit join tables) | `orm_entity`, `orm_column`, `orm_join`, `orm_join_column`, `orm_inherits`, `evidence` (base, from the oracle run; see "As built (NM-32)") | read by `csharp/orm-ef.dl` | `table_of` Source `runtime` | `orm.runtime_unavailable`, `orm.context_unconstructible`, `orm.model_failed`, `orm.manifest_token_unknown`, `orm.not_table` | NM-32 |
-| 15 | Change impact between two snapshots: changed members, split into logic and mechanical; entry points whose sinks moved | `body`, `decl`, `guard`; the reach rules of both snapshots | `common/impact.dl` | `changed(M, Class)`, `sinks_moved(E, Kind, Target, Side)` | `impact.unpaired` | NM-34 |
+| 15 | Change impact between two snapshots: changed members, split into logic, signature and mechanical; entry points whose sinks moved, with the changes that explain them | `decl`, `decl_hash`, `decl_part`, `call`, `guard`, `param`, `member_type`, `modifier`, `attribute`, `lambda`; `entry`, `sink`, `reaches`, `hop` of both snapshots' derives | `common/impact.dl`, `csharp/impact-binding.dl` (comparison files, run by `noema-query impact`; as built) | `changed(M, Class)`, `callee_moved`, `entry_moved`, `sinks_moved(Kind, Name, SinkKind, Target, Side)`, `explains` | `impact.unpaired`, `impact.unexplained` | NM-34 |
 | 16 | Parity gate | the `.expected` fixtures | `scripts/csharp-parity.sh` | none | a drift fails | NM-33 |
 
 The generic corpus that exercises every line is NM-23 (`corpus/dotnet`, extended; invented app, offline restore).
@@ -929,6 +929,72 @@ rows are unchanged from NM-35, so they still agree with `expected/mediator-*.txt
   names and the queue a send reaches, request/response clients, sagas and routing slips, a consumer type implementing
   `IConsumer<T>` for two messages (each `Consume` takes both identities), and a consumer whose `Consume` is inherited
   from an abstract base.
+
+### As built (NM-34)
+
+Change impact is a comparison program, `rules/common/impact.dl` with the binding `rules/csharp/impact-binding.dl`, run by
+`noema-query impact` over two snapshots (`Noema.Query.Impact`, `NoemaShell.QuerySource.impact`). Choices taken, each
+open to the owner:
+
+* **Two snapshots in one program.** A snapshot is a revision of the store, named by number or branch
+  (`branch.create` names the base). `noema-query --db DB impact --base REV --head REV` loads both and gives the program
+  every base relation and every declared head of each snapshot's last derive under its side's prefix: `base_decl`,
+  `head_call`, `base_sink`, `head_reaches`. No relation gains a snapshot column and the evaluator is unchanged; a prefixed
+  relation is only a renamed base relation. A file whose header says `% compare: base head` is a comparison file:
+  `derive` leaves it out, and `impact` loads every such file as one program (`% exports:` names its answer, `% roles:`
+  lets a binding add to a shared relation, as for `derive`). The rows are printed one per line,
+  `relation<TAB>columns`, an `unknown_x(Src, Hint)` as `unknown<TAB>impact.x<TAB>Src<TAB>Hint`; `--check` and
+  `--write-expected` use the file's `.expected`. Built-ins that read base relations themselves (`eval_string`, `inside`)
+  see neither side.
+* **Two stores, for now.** The store refuses a changed layer-1 file or construct that the transaction does not
+  authorize, and `noema-syntax commit` and `noema-csharp l2` on integration authorize none, so the second snapshot of a
+  repository cannot yet be committed over the first. `--base-db` and `--head-db` take each side from a store of its own;
+  once an incremental ingest commits the changed files (NM-3, NM-7), both sides are revisions of one store with no change
+  here.
+* **What code adds.** Pairing is by id (NM-38 ids name the same symbol in both snapshots), so the rules pair. Code adds
+  two base relations every program may read (`Noema.Query.Datalog.declHashes`): `decl_hash(Sym, Tokens, Text)`, the
+  SHA-256 of a `decl` row's node tokens (layout and comments left out) and of its exact bytes, and
+  `decl_part(Sym, Index, Kind, Tokens)`, the token hash of each syntax child (comments left out) with its kind.
+* **Classes.** Members (`method ctor property field event indexer operator`) are `added`, `deleted`, `logic` (a body
+  part's tokens differ, the callee set `(target, kind)` differs, or the count of guard conditions on the calls to a
+  target differs), `signature` (only the signature: `param`, `member_type`, `modifier`, `attribute`, `type_param` rows,
+  or a child that is not the body) or `mechanical` (the text differs and the tokens do not: layout, comments). A
+  declaration with no body part (an enum member, an abstract member) is `logic` when its tokens change and its signature
+  rows do not. The binding names the body children: `block`, `arrow_expression_clause`, `accessor_list`,
+  `constructor_initializer`, and every child after an initialiser's `=` (`body_after`). `callee_moved(M, Target, Kind,
+  Side)` says which calls moved.
+* **Entries and sinks.** Entry points are paired by kind, name and function, or by kind and name alone when each side
+  has one (a lambda's function `lambda:<node>` names a node index, which an edit above it moves). `sinks_moved(Kind,
+  Name, SinkKind, Target, Side)` is a `(kind, target)` of `sink` one side of a pair has and the other lacks, gained or
+  lost; `entry_moved` is an entry only one side has. `explains(Kind, Name, SinkKind, Target, M)` names each changed
+  member (not mechanical) on the way: from the sink's function back over `hop` rows of functions the entry `reaches`,
+  a `lambda:` function to the member it is written in (`lambda` Owner) and a local function to its container.
+* **Unknowns.** `impact.unpaired`: a deleted and an added member of one container, kind and name (a parameter type
+  change moves the documentation id, so the two may be one member: that is a guess, decision 3, and they stay deleted
+  and added), and an entry several functions share by kind and name whose function has no same-id counterpart.
+  `impact.unexplained`: a moved sink no changed member explains (a configuration file, the SQL pass, a rule change).
+* **Fixture.** `rules/common/impact.expected` is the output of the oracle scenario: the base store is the NM-35 recipe on
+  integration (layer 1, `noema-csharp l2` and `facts` of both corpora, `derive` with `plugins/sql/touch.sh`), the head
+  store the same with `corpus/dotnet-depot/changes/shortages-join-work-orders.patch` applied before layer 1 and the Depot
+  export. It is checked with `impact --base main --base-db BASE --head main --head-db HEAD --check`; `derive --check`
+  does not read it.
+
+**Scenario** (`dotnet-depot-change-impact`). The one changed member is `StockReports.BelowReorderLevel`, `logic` (its
+block's tokens; callees and guards are the same); no other member of either corpus is reported. Every moved sink is
+`reads sql.table:PartWorkOrder` gained, each explained by `BelowReorderLevel`; `parts` is read on both sides. It moves for
+`GET /api/parts/shortages`, `POST /api/parts/shortages/check` and the conventional routes of `Home/Shortages`
+(`* /Home/Shortages`, `* /Home/Shortages/{}`), as the scenario states, and for four entries it does not list:
+`GET /api/parts/{}`, `GET /api/parts/stock/{}`, `POST /api/parts` and the Web program's `Main`. Those four reach
+`BelowReorderLevel` in the reach rows of both snapshots: the parts group's endpoint filter is a lambda whose `next` hop
+(`pipeline.dl`, NM-27) goes to every handler of the group, so each group route reaches `CheckShortages`; and the
+top-level program reaches the endpoint lambdas. The comparison reports what `reach` derives; narrowing a filter's
+`next` to the route it wraps belongs to `pipeline.dl`. No `POST /work-orders`, admin, stock-admin, legacy or worker entry
+moves. The same two stores with `--base`/`--head` swapped give the same rows with `lost`; one snapshot against itself
+gives no row.
+
+A second head store with two more edits to the same file (a comment and a reflow inside `OverdueAsync`, an
+`[Obsolete]` attribute on `PurgeAudit`) gives `OverdueAsync` `mechanical` and `PurgeAudit` `signature` beside
+`BelowReorderLevel` `logic`, and the same moved sinks.
 
 ### As built (NM-39)
 
