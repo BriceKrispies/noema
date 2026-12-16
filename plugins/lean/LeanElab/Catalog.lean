@@ -110,7 +110,7 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
     [(linkedTy,schema),(key val,.value ⟨.adt linkedTy [],val⟩)] ++ checked
   let result : SourceElaboration := {
     objects, level := .semantics,
-    reason := s!"{mn}: resolved imports, bindings and references matched to Git. {count} scalar definitions verified. No whole-module behavioral agreement"}
+    reason := s!"{mn}: resolved imports, bindings and references matched to Git. {count} executable definitions verified. No whole-module behavioral agreement"}
   match SourceSeq.unpack proofs with
   | some [] => return result
   | some [v] =>

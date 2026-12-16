@@ -32,20 +32,22 @@ private def commandName (scope : Name) (cmd : Syntax) : Option (Name × Nat) := 
 
 /-- Empty declaration tables alone do not imply import-only files. In
 particular a command such as #eval can run with no exported constants. -/
-private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String) : IO Bool := do
+private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String) :
+    IO (Bool × Bool) := do
   let hdr ← Lean.parseImports' src mn.toString
-  unless hdr.imports == md.imports && hdr.isModule == md.isModule do return false
+  unless hdr.imports == md.imports && hdr.isModule == md.isModule do return (false,false)
   let ctx := Parser.mkInputContext src mn.toString
   let (_, state, msgs) ← Parser.parseHeader ctx
-  if !msgs.toList.isEmpty then return false
+  if !msgs.toList.isEmpty then return (false,false)
   let localNames := md.constants.foldl
     (fun (ns : NameMap Nat) ci => ns.insert (privateToUserName ci.name) (kind ci)) {}
   let mut named : NameSet := {}
+  let mut theoremOnly := true
   let mut next := state
   let mut scopes : List Name := [.anonymous]
   repeat
     let (cmd, st, errs) := Parser.parseCommand ctx {env := parser, options := {}} next {}
-    unless errs.toList.isEmpty do return false
+    unless errs.toList.isEmpty do return (false,false)
     next := st
     let k := cmd.getKind
     if k == `Lean.Parser.Command.eoi then break
@@ -62,12 +64,31 @@ private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src :
       continue
     else
       let decls := if k == `Lean.Parser.Command.mutual then cmd[1].getArgs else #[cmd]
-      if decls.isEmpty then return false
+      if decls.isEmpty then return (false,false)
       for decl in decls do
-        let some (n,tag) := commandName scope decl | return false
-        unless localNames.find? n == some tag && !named.contains n do return false
+        let some (n,tag) := commandName scope decl | return (false,false)
+        unless localNames.find? n == some tag && !named.contains n do return (false,false)
+        theoremOnly := theoremOnly && tag == 2 &&
+          (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
-  return named.isEmpty == md.constants.isEmpty
+  return (named.isEmpty == md.constants.isEmpty, theoremOnly && !named.isEmpty)
+
+/-- Match equation generation can introduce private matchers, sparse
+eliminators and abbreviations of an existing matcher in a theorem module.
+Read the compiler's actual extension entries, not name suffixes. With
+data-only imports the matcher extension's assembled map is unavailable. -/
+private def proofHelper (env : Environment) (d : DefinitionVal) : Bool := Id.run do
+  unless d.safety == .safe && isPrivateName d.name && (rangeOf env (.defnInfo d)).isNone do
+    return false
+  let registered := fun (n : Name) => Id.run do
+    let some owner := env.getModuleIdxFor? n | return false
+    return (Lean.Meta.Match.Extension.extension.getModuleEntries env owner).any (·.name == n)
+  if isSparseCasesOn env d.name || registered d.name then return true
+  let .const target us := d.value | return false
+  let some (.defnInfo original) := env.find? target | return false
+  return d.hints.isAbbrev && registered target && original.safety == .safe &&
+    d.levelParams == original.levelParams && us == d.levelParams.map Level.param &&
+    d.type == original.type
 
 /-- Replay a module against precisely its imports. The kernel rejects
 unresolved or ill-typed dependencies. No module declaration may already be
@@ -85,12 +106,6 @@ private def replayIn (md : ModuleData) (selected : Array ConstantInfo) (base : E
     -- declaration after checking the exact body and type in the fresh kernel.
     unless !ci.isUnsafe && !ci.isPartial && checked.find? ci.name == some ci do
       throw (IO.userError s!"kernel declaration differs: {ci.name}")
-
-/-- The intermediate kernel environment is used solely inside replayIn.
-Only Unit leaves the callback, so its entire import mapping can be released
-before replaying another module. No environment extensions are loaded. -/
-private def replay (md : ModuleData) (selected : Array ConstantInfo) : IO Unit :=
-  unsafe withImportModules md.imports {} (replayIn md selected)
 
 /-- Archive the selected definitions and theorems as a shared term DAG.
 Other declarations remain named references, including unselected local
@@ -148,13 +163,18 @@ private def agreement (verified : Array DataVal) : IO (Std.HashMap String DataVa
     byName := Std.HashMap.insert byName name (SourceSeq.pack members)
   return byName
 
-def certify (parser env : Environment) (mn : Name) (md : ModuleData) (text : String)
+def certify (load : Array Import → IO Environment) (parser env : Environment) (mn : Name) (md : ModuleData) (text : String)
     (m : DataVal) (verified : Array DataVal) : IO (Option DataVal) := do
   let src := text.crlfToLf
-  let covered ← commands parser mn md src
+  let (covered,theoremOnly) ← commands parser mn md src
   if md.constants.isEmpty && !covered then return none
   let links ← agreement verified
   let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name
+  let hasHelpers := covered && theoremOnly && links.isEmpty &&
+    defs.any (· matches .defnInfo _) && defs.all (fun ci => match ci with
+      | .thmInfo _ => true
+      | .defnInfo d => proofHelper env d
+      | _ => false)
   let mut proofs := #[]
   let mut selected := #[]
   let mut terms := DataVal.con termsTy 0 [natD 0, bytesD ByteArray.empty]
@@ -165,9 +185,7 @@ def certify (parser env : Environment) (mn : Name) (md : ModuleData) (text : Str
         | .thmInfo _ => pure 0
         | .defnInfo d =>
           unless d.safety == .safe do continue
-          -- Do not archive the compiler's private machinery as additional
-          -- source functions. An uncovered helper blocks whole-file meaning.
-          unless links.contains ci.name.toString || (rangeOf env ci).isSome do continue
+          unless hasHelpers || links.contains ci.name.toString || (rangeOf env ci).isSome do continue
           pure 1
         | _ => continue
       unless env.find? ci.name == some ci && env.getModuleIdxFor? ci.name == some owner do continue
@@ -178,10 +196,11 @@ def certify (parser env : Environment) (mn : Name) (md : ModuleData) (text : Str
       proofs := proofs.push (.con proofTy tag [strD ci.name.toString, strD (toString ci.type), deps, members])
       selected := selected.push ci
     if selected.isEmpty then return none
-    replay md selected
+    replayIn md selected (← load md.imports)
     terms ← exportProofs env selected
   let imports := SourceSeq.pack (md.imports.map Header.importD)
-  return some (.con moduleTy 0 [strD mn.toString, strD Lean.versionString,
+  let schema := if hasHelpers && selected.size == defs.size then proofOnlyTy else moduleTy
+  return some (.con schema 0 [strD mn.toString, strD Lean.versionString,
     strD (Hash.sha256HexBA src.toUTF8), .lit (.bool md.isModule), imports,
     SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m)), .lit (.bool covered)])
 

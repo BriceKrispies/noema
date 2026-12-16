@@ -74,7 +74,9 @@ def writer (snap : Snapshot) (sha : String) : Option (Except String ByteArray) :
   return do
     let .value v := obj | throw "invalid config expectation"
     let some rows := lines v.val | throw "malformed config value"
-    return ((String.intercalate "\n" rows) ++ "\n").toUTF8
+    let b := ((String.intercalate "\n" rows) ++ "\n").toUTF8
+    unless Hash.sha256HexBA b == sha do throw "changed decoder result"
+    return b
 
 def root := "plugins/data/oracle/expected/"
 def inputFor (paths : Array String) (path : String) : Except String (String × String) := do
@@ -93,6 +95,9 @@ def regenerate (format input : String) (bytes expected : ByteArray) : Except Str
         let some data := encode 4096 v | throw "configuration exceeds the canonical dump depth"
         pure (.con resultId 0 [data])
       | .error why => pure (.con resultId 1 [strD (format ++ ": " ++ why)])
+  let some rows := lines result | throw "invalid decoder output"
+  unless ("\n".intercalate rows ++ "\n").toUTF8 == expected do
+    throw s!"{format} decoder on {input} disagrees with the tracked expectation"
   let sha := Hash.sha256HexBA expected
   let inputSha := Hash.sha256HexBA bytes
   let evidence := SemObject.value ⟨.adt evidenceId [], .con evidenceId 0

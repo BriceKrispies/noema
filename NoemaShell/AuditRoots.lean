@@ -130,6 +130,9 @@ import DataFormats.Sln
 import DataFormats.TsvStore
 import DataFormats.Oracle
 import DataFormats.Document
+import DataFormats.Assignments
+import DataFormats.Expectation
+import DataFormats.RegistryManifest
 import DataFormats.TomlSource
 import DataFormats.Checksum
 import DataFormats.GitRules
@@ -175,6 +178,7 @@ import TypeScriptPlugin.JsTranslate
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
 import TypeScriptPlugin.Source
+import TypeScriptPlugin.Agreement
 import GhidraPlugin.Export
 import GhidraPlugin.Layer2
 import GhidraPlugin.Translate

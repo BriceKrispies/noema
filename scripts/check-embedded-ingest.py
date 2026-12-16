@@ -31,10 +31,33 @@ def check(root):
     with subprocess.Popen([EXPORTER, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         frame, archive = worker.communicate(f"sql {len(source)}\n".encode() + source)[0].split(b"\n", 1)
         assert frame.split() == [b"ok", str(len(archive)).encode()]
+    invalid = b"int broken( {"
+    (root / "broken.c").write_bytes(invalid)
+    run(EXPORTER, "region", "--grammar", "c", "--file", root / "broken.c",
+        "--lo", "0", "--hi", str(len(invalid)), "--out", root / "broken.nsyn")
+    recovered = (root / "broken.nsyn").read_bytes()
+    descriptions = run(EXPORTER, "describe").splitlines(keepends=True)
+    selected = b"".join(line for line in descriptions if json.loads(line)["plugin"] in ("sql", "javascript"))
+    table = run(EXPORTER, "kinds", "--grammar", "sql")
+    changed = archive.replace(b"select", b"++++++")
+    assert changed != archive and len(selected.splitlines()) == 2
     good = {
         "query.nsyn": archive,
+        "recovered.nsyn": recovered,
+        "languages.describe": selected,
+        "symbols.kinds": table,
+        "rules.dl": (
+            b'% preserve spacing and CRLF\r\nedge("a\\tb",1).\r\n'
+            b"step(A,D) :- edge(A,N), !blocked(A), D = N + 1.\n"
+            b"first(A,V) :- step(A,_), V = min N : (step(A,N)).\n"
+            b"? first(A,V) order by V desc limit 8.\n"
+        ),
         "settings.scene": b"intensity = 0.9\n",
         "expressions.noema": b"cost(X) := X + 3.\n",
+        "module.md": fence("noema", b"module lib.\ndef $id :: arrow(int, [], int).\n$id(X) := X.\n$'quoted name'(X) := $id(X)."),
+        "fields.batch": b"query package::component::function 2\nfield class.member\n",
+        "events.trace": b"grant namespace.action=relative-path\nfile dir/name.txt\n",
+        "events.transcript": b"E @42 click 1\nC open https://example.org/file\nC pick *.txt\nC log.write label: value\n",
         "spec.md": b"# Equations\r\n" + fence("noema arithmetic",
             b"def sum :: int -> int.\r\nsum(X) := 0x2a + 3 * X.") +
             fence("formal", b"statement := all(X, int, holds(sum(X) >= X)).\r\nevidence := sampled(gen.Int, 20).") +
@@ -67,6 +90,17 @@ def check(root):
         "active.md": b'Before <span onclick="run()">here</span> after.\n',
     }
     bad = {
+        "changed.nsyn": changed,
+        "wrong-count.describe": selected.replace(b'"nodeKinds":', b'"nodeKinds":1', 1),
+        "wrong-name.kinds": table.replace(b"\tend\n", b"\tother\n", 1),
+        "invalid-relative.md": fence("noema", b"f := $."),
+        "unfinished.batch": b"query broken::\n",
+        "bad-time.transcript": b"E @x value\n",
+        "broken-path.trace": b"file dir//file\n",
+        "unsafe.dl": b"p(X) :- !b(X).\n",
+        "cycle.dl": b"p(X) :- a(X), !q(X).\nq(X) :- p(X).\n",
+        "reserved.dl": b'fact("shadow").\n',
+        "truncated.dl": b"p(X) :- q(X\n",
         "wrong-pin.nsyn": archive.replace(b"tree-sitter", b"fake-sitter"),
         "truncated.nsyn": archive[:-2],
         "unclosed.md": fence("formal", b"statement := holds(foo(Y)."),
@@ -75,7 +109,7 @@ def check(root):
         "quote.md": fence("noema", b"f(X) := 'unclosed."),
         "unknown.md": fence("unknownlang", b"some text"),
         "invalid.md": fence("text", b"\xff"),
-        "invalid.c": b"int broken( {",
+        "invalid.c": invalid,
         "broken-child.md": fence("c", b"int broken( {"),
         "mismatch.xml": b"<doc></body>",
         "active.svg": b'<svg><g onload="init()"/></svg>',
@@ -110,6 +144,35 @@ def check(root):
     assert set(refused) == set(bad), report
     assert report["exactWrites"] == len(good) and not report["problems"], report
     assert "operator-terms" in refused["bad-op.md"] and "unknownlang" in refused["mixed.md"]
+    strict = json.loads(run(*cli, "ingest", repo, "--verify", "--depth", "meaning", "--json",
+                            expected=1))["result"]
+    shallow = {x["path"] for x in strict["belowDepth"]}
+    archives = {"query.nsyn", "recovered.nsyn", "languages.describe", "symbols.kinds"}
+    assert not ((archives | {"rules.dl"}) & shallow) and "invalid.c" in shallow and not strict["problems"], strict
+    assert "datalog.unsafe" in refused["unsafe.dl"] and "datalog.reserved" in refused["reserved.dl"]
+    assert "datalog.unstratifiable" in refused["cycle.dl"]
+    params = {"sha256": hashlib.sha256(good["rules.dl"]).hexdigest()}
+    program = json.loads(run(*cli, "call", "datalog.program", json.dumps(params)))["result"]
+    assert [r["head"] for r in program["rules"]] == ["edge", "step", "first"], program
+    assert program["rules"][-1]["stratum"] == 1
+    assert {"relation": "step", "strict": True} in program["rules"][-1]["dependencies"]
+    assert program["queries"] == [{"line": 5, "relation": "first", "query": "?first(A,V) order by V desc limit 8."}]
+
+    def inspect(path):
+        params = {"sha256": hashlib.sha256(good[path]).hexdigest()}
+        return json.loads(run(*cli, "call", "syntax.archive", json.dumps(params)))["result"]
+
+    assert inspect("query.nsyn")["diagnostics"] == []
+    issues = inspect("recovered.nsyn")
+    assert issues["errors"] + issues["missing"] > 0 and issues["diagnostics"], issues
+    assert issues["sourceSha256"] == hashlib.sha256(invalid).hexdigest(), issues
+    assert all(0 <= d["start"] <= d["end"] <= len(invalid) for d in issues["diagnostics"])
+    assert inspect("languages.describe")["grammars"] == [json.loads(row) for row in selected.splitlines()]
+    symbols = inspect("symbols.kinds")
+    assert symbols["grammar"]["plugin"] == "sql"
+    assert len(symbols["entries"]) == symbols["grammar"]["nodeKinds"]
+    assert symbols["entries"][0] == {"code": 0, "named": False, "name": "end"}
+
     def document(path):
         params = {"sha256": hashlib.sha256(good[path]).hexdigest()}
         return json.loads(run(*cli, "call", "markdown.document", json.dumps(params)))["result"]

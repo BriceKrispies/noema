@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Reconstruct typed numeric assignments, compare registry manifests with Cargo lockfiles, and query canonical expected values independently of decoder comparison.",
+    "status": "partial",
+    "modules": ["DataFormats.Assignments", "DataFormats.RegistryManifest", "DataFormats.Expectation", "NoemaDist.Data"],
+    "limitations": ["Registry evidence covers package identities and declared checksums. An expected value alone supplies no evidence that its original input decodes to that value."]
+  },
+  {
+    "capability": "Regenerate grammar descriptions, kind tables and archived trees including their parser diagnostics. Recover native Datalog evaluator inputs and check rule safety and stratification.",
+    "status": "partial",
+    "modules": ["NoemaDist.Archive", "NoemaDist.Datalog"],
+    "limitations": ["Stored syntax records describe what the parser observed. Source program behavior and Datalog answers on a specific database need their own evidence."]
+  }
+]

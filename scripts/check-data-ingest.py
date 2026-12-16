@@ -41,8 +41,12 @@ def check(tmp):
                          b'config = { label = "\\u0062efore", values = [+7, -2, false] } # inline\n'
                          b'"tricky.key" = "hash # bracket ] and \\U0001F30D"',
         "Cargo.lock": b'version = 4\n\n[[package]]\nname = "first"\n'
+                      b'version = "1.0.0"\nsource = "registry+https://example.invalid/index"\n'
+                      b'checksum = "' + digest + b'"\n'
                       b'dependencies = [ # a comment with ]\r\n "two",\n "three",\n]\n'
-                      b"[[package]]\nname = 'second'\n",
+                      b"[[package]]\nname = 'second'\nversion = '2.0.0'\n",
+        "packages.manifest": b"# supplied checksums\r\nfirst 1.0.0 " + digest + b"\n",
+        "settings.scene": b" # decimal data\r\n\tgain = -0.00 # exact sign\nx_2=0.0050\nn = 12",
         "plain.txt": "one\r\ntwo\nthree\rfour\r\r\n🌍".encode(),
         "empty.txt": b"",
         "wide.json": b"[" + b",".join([b'"x"'] * 50000) + b"]",
@@ -100,6 +104,10 @@ def check(tmp):
     assert read("settings.toml", "toml", *options, "tricky.key")["value"] == "hash # bracket ] and 🌍"
     assert read("Cargo.lock", "toml", "package", 0, "dependencies", 1)["value"] == "three"
     assert read("Cargo.lock", "toml", "package", 1, "name")["value"] == "second"
+    assert read("packages.manifest", "manifest", 0, "sha256")["value"] == digest.decode()
+    assert read("settings.scene", "assignments", "gain")["value"] == "-0.00"
+    assert read("settings.scene", "assignments", "x_2")["value"] == "0.0050"
+    assert read("settings.scene", "assignments", "n")["value"] == "12"
     assert read("digest.sha256", "sha256", 0, "sha256")["value"] == digest.decode()
     assert read("digest.sha256", "sha256", 0, "file")["value"] is None
     assert read("files.sha256", "sha256", 0, "file")["value"] == "one file"
@@ -137,6 +145,35 @@ def check(tmp):
     read("example.json", "json", "z", -1, fail=True)
     read("example.json", "json", "missing", fail=True)
 
+    # The manifest did not change, but its independently traced lock did.
+    update({"Cargo.lock": data["Cargo.lock"].replace(digest, b"0" * 64)})
+    missing = verify(1)
+    assert [(r["path"], r["level"]) for r in missing["belowDepth"]] == [
+        ("packages.manifest", "semantics")], missing
+    update({"Cargo.lock": data["Cargo.lock"]})
+    verify(0)
+
+    root = "plugins/data/oracle/expected/"
+    expected = root + "yaml/unavailable.yml.txt"
+    diagnostic = root + "ini/missing.ini.txt"
+    # Numeric keys use an extra d. The string key Б starts with a d hex digit.
+    declarations = {
+        expected: b"|o\n/kt|a\n/kt/i0|s6265666f7265\n/kd31|d2d302e30\n/kd091|n\n",
+        diagnostic: b"REFUSED ini: missing section\n",
+    }
+    data.update(declarations)
+    update(declarations)
+    declared = verify(1)
+    assert not declared["problems"] and declared["exactWrites"] == len(data)
+    assert {r["path"]: r["level"] for r in declared["belowDepth"]} == {
+        expected: "semantics", diagnostic: "semantics"}, declared
+    tree = read(expected, "expectation")
+    assert tree["keys"] == [True, {"number": "1"}, "Б"] and tree["evidence"] == "declaration"
+    assert read(expected, "expectation", True, 0)["value"] == "before"
+    assert read(expected, "expectation", {"number": "1"})["value"] == "-0.0"
+    assert read(expected, "expectation", "Б")["value"] is None
+    assert read(diagnostic, "expectation")["kind"] == "diagnostic"
+
     # No first-wins/last-wins interpretation of even an escaped duplicate name.
     bad = {"duplicate.json": b'{"a":0,"\\u0061":1}', "lines.jsonl": b"1\n\n2",
            "invalid.txt": b"\xff", "invalid.tsv": b"a\tb\rc\n",
@@ -156,15 +193,28 @@ def check(tmp):
            "dup.sha256": digest + b" *name\n" + digest + b"  name\n",
            "negation/.gitignore": b"*.bak\n!keep.bak\n",
            "macro/.gitattributes": b"*.bin binary\n",
+           "duplicate.scene": b"k=1\nk=2\n",
+           "scientific.scene": b"x=1e9\n",
+           "wrong.manifest": b"second 2.0.0 " + digest + b"\n",
+           "missing/packages.manifest": data["packages.manifest"],
+           "duplicate.manifest": data["packages.manifest"] * 2,
+           root + "json/indices.txt": b"|a\n/i1|n\n",
+           root + "json/duplicate.txt": b"|o\n/k61|n\n/k61|f\n",
+           root + "json/lost.txt": b"|o\n/k61/k62|f\n",
+           root + "json/noncanonical.txt": b"|s6A\n",
+           root + "json/scalar.txt": b"|f\n/i0|t\n",
            "plugins/data/oracle/expected/json/not-a-known-expectation.txt": b"not an oracle result"}
     update(bad)
     report = verify(1)
-    assert not report["problems"] and {row["path"] for row in report["belowDepth"]} == set(bad), report
+    below = {row["path"]: row["level"] for row in report["belowDepth"]}
+    assert not report["problems"] and set(below) == set(bad) | set(declarations), report
+    assert all(below[k] == "syntax" for k in bad if k.startswith(root))
+    assert below["missing/packages.manifest"] == below["wrong.manifest"] == "semantics"
     rpc("data.read", format="json", sha256=hashlib.sha256(bad["duplicate.json"]).hexdigest(), fail=True)
     rpc("data.read", format="toml", sha256=hashlib.sha256(bad["duplicate.toml"]).hexdigest(), fail=True)
 
     # Change only the checked value, leaving the separate source model untouched.
-    for file, fmt in [("example.json", "json"), ("settings.toml", "toml")]:
+    for file, fmt in [("example.json", "json"), ("settings.toml", "toml"), (expected, "expectation")]:
         key = read(file, fmt)["id"]
         obj = rpc("object.get", id=key)["object"]
         payload = bytes.fromhex(obj["value"]["hex"])

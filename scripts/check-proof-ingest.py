@@ -62,6 +62,18 @@ def check(tmp):
         "Annotated": "@[inline] def flag : Bool := true\n",
         "Conditional": "def bump (n : Nat) : Nat := n + 1\n"
                        "theorem bump_zero : bump 0 = 1 := rfl\n",
+        "Record": "structure Packet where\n  name : String\n  pairs : List (String × List String)\n",
+        "Payload": 'import Fixture.Record\n'
+                   'def nested : Packet := {name := "demo", pairs := [("x", ["one","two"])]}\n'
+                   'theorem payload_name : nested.name = "demo" := rfl\n',
+        "Payloads": "import Fixture.Payload\ndef many : List Packet := [nested, nested]\n",
+        "Classify": "def classify (p : Option Bool) : Bool := match p with\n"
+                    "  | none => true\n  | some _ => false\n",
+        "Split": "import Fixture.Classify\n"
+                 "theorem classify_cases (p : Option Bool) : classify p = true ∨ classify p = false := by\n"
+                 "  unfold classify\n  split <;> decide\n",
+        "Private": "private def hidden (a : List Nat) := a\n"
+                   "theorem hidden_nil : hidden [] = [] := rfl\n",
     }
     for mod, text in fixture.items():
         (package / (mod + ".lean")).write_bytes(text.encode())
@@ -97,9 +109,11 @@ def check(tmp):
 
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
-    for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional"]:
+    for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional",
+                 "Payload", "Payloads", "Split"]:
         assert f"Fixture/{name}.lean" not in levels, levels
-    for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Partial", "Assumed", "Annotated"]:
+    for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Partial", "Assumed", "Annotated",
+                 "Private", "Classify"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
 
     def query(snapshot):
@@ -140,6 +154,23 @@ def check(tmp):
     symbolic, = evidence("Conditional")["checkedDefinitions"]
     assert symbolic["agreement"] == "kernelDefEq" and symbolic["domains"] == ["Nat"], symbolic
     assert symbolic["calls"] == [], symbolic
+    payload, = evidence("Payload")["checkedDefinitions"]
+    assert payload["agreement"] == "closedKernelDefEq" and payload["name"] == "nested", payload
+    call, = payload["calls"]
+    assert call["args"] == []
+    packet = call["result"]["con"]
+    assert packet["ctor"] == 0 and packet["args"][0] == {"str": "demo"}, packet
+    pair = packet["args"][1]["con"]["args"][0]["con"]["args"]
+    assert pair[0] == {"str": "x"} and pair[1]["con"]["args"][0] == {"str": "one"}, pair
+    assert pair[1]["con"]["args"][1]["con"]["args"][0] == {"str": "two"}, pair
+    many, = evidence("Payloads")["checkedDefinitions"]
+    first, rest = many["calls"][0]["result"]["con"]["args"]
+    assert first == rest["con"]["args"][0] and rest["con"]["args"][1]["con"]["args"] == [], many
+    split, = evidence("Split")["proofs"]
+    assert split["commandsCovered"] and split["proofAuxiliaries"] == split["checkedBodies"] > 0, split
+    assert all(d["proofAuxiliary"] and not d["executableAgreement"] for d in split["definitions"]), split
+    private, = evidence("Private")["proofs"]
+    assert private["proofAuxiliaries"] == private["agreements"] == 0, private
 
     def impact(symbol, **kwargs):
         params = dict(root=initial, impact=symbol, **kwargs)

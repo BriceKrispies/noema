@@ -133,8 +133,8 @@
   {
     "capability": "Resolve TypeScript projects from traced Git inputs, compare compiler trees, bindings, diagnostics and output digests after token reconstruction, and expose typescript.source.",
     "status": "partial",
-    "modules": ["NoemaDist.TypeScript", "TypeScriptPlugin.Source"],
-    "limitations": ["The project host uses the pinned Node and TypeScript 5.0.2 distribution. Lockfiles requiring version resolution and project references are unsupported. Standalone JavaScript has parser and transpiler evidence. The checker never executes target JavaScript."]
+    "modules": ["NoemaDist.TypeScript", "TypeScriptPlugin.Source", "TypeScriptPlugin.Agreement"],
+    "limitations": ["The project host uses pinned Node and TypeScript 5.0.2. Lockfiles requiring version resolution and project references are unsupported. Standalone JavaScript has parser and transpiler evidence. Only closed modules with translated functions and recorded calls can obtain additional sandboxed runtime evidence."]
   },
   {
     "capability": "Reconstruct C preprocessing tokens with pinned Clang, parse Java and PowerShell syntax, check Markdown child data and host tables, and regenerate NSYN archives from typed trees and printed source.",

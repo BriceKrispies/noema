@@ -152,7 +152,7 @@ def sourceKey (digest : String) := "nl.source.file:" ++ digest
 
 def format : NoemaShell.SourceFormat where
   name := "noema-lang"
-  claims := (·.endsWith ".nl")
+  claims := fun path => path.endsWith ".nl" || path.endsWith ".noema"
   key := sourceKey
   types := types ++ [
     (tokenId,.type ⟨0,[⟨"Printed",[.str,.int]⟩,⟨"Spelling",[.str,.str]⟩]⟩),

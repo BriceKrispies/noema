@@ -1,13 +1,18 @@
 //! Framed in-memory parser for repository ingestion. The peer sends only a
 //! grammar name and source bytes. No paths from the target are ever opened.
-use super::{decode, export, plugin_by_name};
+use super::{decode, description, export, kind_table, plugin_by_name, put_num, Counts, PLUGINS};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag};
 use std::io::{self, BufRead, Read, Write};
 
-fn checked(grammar: &str, src: &[u8]) -> Result<Vec<u8>, String> {
+enum Goal {
+    Source,
+    Archive,
+}
+
+fn reproduce(grammar: &str, src: &[u8], goal: Goal) -> Result<(Vec<u8>, Counts), String> {
     let plugin = plugin_by_name(grammar).ok_or("unknown grammar")?;
     let (tree, counts) = export(plugin, src)?;
-    if counts.errors != 0 || counts.missing != 0 {
+    if matches!(goal, Goal::Source) && (counts.errors != 0 || counts.missing != 0) {
         return Err(format!(
             "{} ERROR, {} MISSING nodes",
             counts.errors, counts.missing
@@ -32,7 +37,11 @@ fn checked(grammar: &str, src: &[u8]) -> Result<Vec<u8>, String> {
     if export(plugin, &written.text)?.0 != tree {
         return Err("parser readback changed the tree".into());
     }
-    Ok(tree)
+    Ok((tree, counts))
+}
+
+fn checked(grammar: &str, src: &[u8]) -> Result<Vec<u8>, String> {
+    Ok(reproduce(grammar, src, Goal::Source)?.0)
 }
 
 /// CommonMark with tables. An event refers to its own half-open UTF-8
@@ -141,6 +150,28 @@ fn document(src: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn request(grammar: &str, src: &[u8]) -> Result<Vec<u8>, String> {
+    // These operations describe *data produced by the parser*. A recovered
+    // tree may be a faithful archive even though checked() refuses its source.
+    if let Some(name) = grammar.strip_prefix("archive:") {
+        let (tree, counts) = reproduce(name, src, Goal::Archive)?;
+        let mut result = Vec::new();
+        put_num(&mut result, counts.errors);
+        put_num(&mut result, counts.missing);
+        result.extend(tree);
+        return Ok(result);
+    }
+    if let Some(name) = grammar.strip_prefix("describe:") {
+        let p = plugin_by_name(name).ok_or("unknown grammar")?;
+        return Ok(description(p).into_bytes());
+    }
+    if grammar == "identify-kinds" {
+        let mut matching = PLUGINS.iter().filter(|p| kind_table(p).as_bytes() == src);
+        let p = matching.next().ok_or("no matching grammar kind table")?;
+        if matching.next().is_some() {
+            return Err("ambiguous grammar kind table".into());
+        }
+        return Ok(description(p).into_bytes());
+    }
     if grammar != "markdown-document" {
         return checked(grammar, src);
     }

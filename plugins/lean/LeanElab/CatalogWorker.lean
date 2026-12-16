@@ -1,3 +1,4 @@
+import LeanElab.ImportPool
 import LeanElab.ClosureWorker
 import LeanElab.FiniteWorker
 import LeanElab.ProofWorker
@@ -116,33 +117,13 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let some n := Syntax.decodeNameLit ("`" ++ s) | throw (IO.userError "invalid module name")
     return ({module := n} : Import)
   let parser ← Proof.parserEnvironment builtin
-  let env ← importModules imports {}
+  let pool ← ImportPool.load (imports ++ extra.toArray.map fun s => {module := s.toName})
+  let env ← pool.environment imports
   let project := (← IO.FS.realPath lib).components
   let mut ordered := #[]
-  let mut seen : NameSet := {}
-  for mn in env.header.moduleNames, md in env.header.moduleData do
-    seen := seen.insert mn
+  for (mn,md) in pool.modules do
     let file ← IO.FS.realPath (← findOLean mn)
     if project.isPrefixOf file.components then ordered := ordered.push (mn,md,file)
-  -- Executable roots may each declare main. Never merge their environments.
-  -- Visit imports before consumers, including private support modules.
-  let mut pending := extra.map String.toName
-  let mut additional : NameMap (ModuleData × FilePath) := {}
-  while !pending.isEmpty do
-    let mn :: rest := pending | break
-    pending := rest
-    if seen.contains mn then continue
-    if let some (md,file) := additional.find? mn then
-      seen := seen.insert mn
-      ordered := ordered.push (mn,md,file)
-      continue
-    let file ← IO.FS.realPath (← findOLean mn)
-    unless project.isPrefixOf file.components do
-      seen := seen.insert mn
-      continue
-    let (md,_) ← readModuleData file
-    additional := additional.insert mn (md,file)
-    pending := md.imports.toList.map (·.module) ++ mn :: pending
   let mut mods := #[]
   let mut proofs := 0
   let mut scalars := 0
@@ -162,15 +143,14 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       if verbose then IO.eprintln s!"{mn} finite {defs.size}"
       let verified ← Finite.verified scope defs sha
       if verbose then IO.eprintln s!"{mn} proof {verified.size}"
-      let receipt ← try Proof.certify parser scope mn md txt m verified catch e =>
+      let receipt ← try Proof.certify pool.environment parser scope mn md txt m verified catch e =>
         IO.eprintln s!"{mn}: no kernel receipt: {e}"
         pure none
       let payload := DataVal.con "Module" 0 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified]
       return (receipt.toList.length, verified.size, Fast.encodeDataBA payload)
-    -- Separate executable roots may reuse the same name. Only copied bytes
-    -- and counts leave the temporary environment before its mappings close.
+    -- Executable roots may reuse the same declaration names.
     let (count,executed,payload) ← if loaded then certify env
-      else unsafe withImportModules #[{module := mn}] {} certify
+      else certify (← pool.environment #[{module := mn}])
     proofs := proofs + count
     scalars := scalars + executed
     if verbose then IO.eprintln s!"{mn} export {payload.size}"
