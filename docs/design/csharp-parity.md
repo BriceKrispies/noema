@@ -503,13 +503,13 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 2 | Symbol table, attributes, generics, metrics | the resolver relations above | none | none | none | NM-21 |
 | 3 | Calls: interface, abstract and virtual dispatch, narrowed by generic instantiation and by receiver hierarchy; library calls kept; delegates, reflection and `dynamic` named; expression-tree lambdas not executed | `call`, `receiver`, `implements_member`, `overrides`, `type_ref_arg`, `lambda` | `common/dispatch.dl`, `common/call.dl`, `csharp/call.dl` | `dispatches(Caller, Target, Impl, Site)`, `calls_resolved(A, B, Site)`, `hop` | `dispatch.no_impl`, `dispatch.ambiguous` (with count), `call.delegate`, `call.reflection`, `call.dynamic` | NM-25 |
 | 4 | Liveness: built and used types, callbacks into members that implement contracts from outside the repository, constructors and initialisers reached by construction | `call` kind `create`, `implements_member`, `overrides`, `decl` | `common/liveness.dl` | `built(T)`, `used(T)`, `callback(T, M)` | `liveness.dead_override` | NM-25 |
-| 5 | DI registrations (Microsoft DI, Autofac, including lambda registrations and assembly scanning) | `call`, `call_type_arg`, `arg`, `lambda`, `value_type` | `csharp/di-microsoft.dl`, `csharp/di-autofac.dl` | `binds(Service, Impl, Lifetime, Site)`; feeds `built` | `di.scan_filtered` (a scan with a predicate lambda), `di.factory_opaque` | NM-28 |
-| 6 | Mediator: request to handler by type argument; send and publish sites by the run-time type of the argument; notifications fan out; pipeline behaviours, pre- and post-processors and exception handlers wrapping each send (closed or open generic, applied when the request meets the behaviour's constraints, ordered by registration); exception handlers keyed by exception type; stream requests | `implements`, `type_ref_arg`, `type_param_constraint`, `implements_member`, `call`, `call_type_arg`, `arg`, `value_type`, `throw` | `csharp/mediator-binding.dl` over `common/registry.dl`, `common/pipeline.dl`, `common/role-calls.dl` (as built) | `registered`, `dispatches_to`, `wraps`, `next_of`, `on_error(Handler, Key, Exception, Site)`, `hop`, `role_call` (lowered to `calls`) | `registry.unmatched` (unhandled request), `registry.never_dispatched`, `registry.unregistered` (behaviour implemented, never registered), `registry.order_ambiguous`, `registry.constraint_unchecked`, `registry.key_unnarrowed`, `pipeline.error_unthrown` | NM-35, NM-29 |
+| 5 | DI registrations (Microsoft DI, Autofac, including lambda registrations and assembly scanning), lifetimes, keyed services, resolution and constructor injection | `call`, `call_type_arg`, `arg`, `lambda`, `value_type`, `decl`, `param`, `attribute`; `registered` (registry.dl) | `common/di.dl`, `csharp/di-binding.dl` (as built) | `binds(Service, Impl, Lifetime, Site)`, `captive(Singleton, Scoped, Site)`, `hop` (registry) to each built type's constructor; feeds `built` through `built_by` | `di.never_resolved`, `di.unregistered`, `di.factory_opaque`, `di.resolve_untyped`, `di.ctor_ambiguous`, `di.populated_late`, `registry.scan_filtered`, `registry.scan_unresolved` | NM-28 |
+| 6 | Mediator: request to handler by type argument; send and publish sites by the run-time type of the argument; notifications fan out; pipeline behaviours, pre- and post-processors and exception handlers wrapping each send (closed or open generic, applied when the request meets the behaviour's constraints, ordered by registration); exception handlers keyed by exception type; stream requests | `implements`, `type_ref_arg`, `type_param_constraint`, `implements_member`, `call`, `call_type_arg`, `arg`, `value_type`, `throw` | `csharp/mediator-binding.dl` over `common/registry.dl`, `common/pipeline.dl`, `common/role-calls.dl` (as built) | `registered`, `dispatches_to`, `wraps`, `next_of`, `on_error(Handler, Key, Exception, Site)`, `hop`, `role_call` (lowered to `calls`) | `registry.unmatched` (unhandled request), `registry.never_dispatched`, `registry.never_registered` (behaviour implemented, never registered), `registry.order_ambiguous`, `registry.constraint_unchecked`, `registry.key_unnarrowed`, `pipeline.error_unthrown` | NM-35, NM-29 |
 | 7 | Message bus: consumers by consumer interface; publish, send and respond sites with the message type from the type argument, the run-time type of an object argument (ternary branches, object locals followed to their assignments) or a `Type` argument; delivery over bases and interfaces; identity override attribute; generic forwarders by fixed point; send endpoint addresses; consumers as entry points | `implements`, `type_ref_arg`, `call`, `call_type_arg`, `arg`, `value_type`, `assign`, `attribute`, `decl` | `csharp/bus-binding.dl` over `common/keyed.dl`, `common/registry.dl`, `common/value-types.dl` (as built) | `key_match`, `keyed_provides` and `keyed_consumes` (lowered to `provides`/`consumes msg:<urn>`), `keyed_address`, `entry_role` (consumer), `hop` (keyed), `registered` (consumers) | `keyed.unprovided` (a message no consumer takes), `keyed.unconsumed` (a consumer nothing publishes), `keyed.address_unevaluated`, `value-types.unnarrowed` (payload not concrete) | NM-29 |
 | 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, `Include` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `member_type`, `type_ref_arg`, `attribute`, `call`, `arg`, `eval_string`; runtime rows (14b) | `csharp/orm-ef.dl` | `entity(T, Ctx)`, `table_of(T, Table, Source)`, `navigation(T, P, Target)`, `orm_read(Site, T)`, `orm_write(Site, T)`, `flush(Site)` | `orm.table_by_convention` (the CLR name, without a runtime row), `orm.include_unresolved` | NM-30 |
 | 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `eval_string`, `sql_touch` | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Site, Text)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed` | NM-30 |
 | 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `call`, `arg`, `const_value`, `route_join`, `route_fill` | `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)`, `filter_of(Action, Filter)`, `binds_model(Action, Type)` | `route.template_dynamic`, `route.handler_unresolved` | NM-27 |
-| 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `receiver`, `catch`, `throw`, `inside` | `csharp/logging.dl` (a table of logging members and levels, as facts of the file), `common/catches.dl` | `log_call(Site, Fn, Level)`, `catch_logs(C)`, `catch_rethrows(C)`, `silent_catch(C)` | `log.unknown_level` | NM-31 |
+| 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `arg`, `const_value`, `catch`, `catch_filter`, `throw`, `resolves`, `inside`, `hop`, `eval_string` | `common/log.dl`, `common/catches.dl`, `csharp/logging-binding.dl` (the logging members, levels and parameters, as role facts) | `log_call(Fn, Level, Member, Site)`, `log_exception`, `log_template`, `log_flush`, `catch_site`, `catch_logs`, `catch_logs_exception`, `catch_throws`, `catch_empty`, `catch_filtered`, `catch_swallows`, `silent_catch(Fn, Type, Site)` | `log.unknown_level`, `catches.exception_kept`, `catches.opaque_call` | NM-31 |
 | 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Fn, Alt, Cond, Polarity, Site)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
 | 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name, Site)`, `reaches(E, Fn, Depth, Bus, Site)` (Bus < 8), `reach_step`, `sink(E, Kind, Target, Fn, Site)` | `reach.truncated` | NM-25 |
 | 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `common/setting.dl`, `csharp/config-dotnet.dl`, `csharp/msbuild.dl` (as built) | `setting`, `reads_setting(Fn, Key, Site)`, `unread_setting`, `package_ref`, `restored_package`, `project_property` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
@@ -642,6 +642,104 @@ All seven questions raised with this design were decided as recommended:
 | Folding `string.Concat`, `string.Format` and the like in `eval_string` | a rule file declares the concatenating and formatting members as facts and `eval_string` reads them; no member names in the evaluator (NM-37) |
 | `q.Rows` as the row-object type; the other choices listed under "As built (NM-22)" | accepted |
 
+### As built (NM-31)
+
+`rules/common/log.dl`, `rules/common/catches.dl` and the binding `rules/csharp/logging-binding.dl`, each with its
+`.expected`, on the NM-35 fixture store. Choices taken, each open to the owner:
+
+* **Files.** The log-call matching is a shared file of its own, `common/log.dl`, not part of `catches.dl`: an unknown's
+  reason is `<file stem>.<name>`, so `log.unknown_level` needs a file named `log.dl`, and any language's logging binding
+  fills the same roles. The binding file holds role facts only (members, levels, level enums, exception and template
+  parameters, flush members) and the two catch syntax roles (`catch_body`, `catch_trivia`), kept there rather than in
+  `syntax-roles.dl` to stay clear of the parallel tasks' files.
+* **Heads.** The catalogue's `log_call(Site, Fn, Level)` is `log_call(Fn, Level, Member, Site)`, site last, lowered to
+  `effect Fn log:<level>`. `reach.dl` gains `sink_edge("effect")`, so `noema-query reach` lists every reached log call.
+  The exception argument (`log_exception(Fn, Arg, Site)`), the template (`log_template(Fn, Template, Site)`, by
+  `eval_string`) and `log_flush(Fn, Member, Site)` (`CloseAndFlush`, which logs nothing) are separate heads.
+* **Levels** are one vocabulary for every library: trace, debug, information, warning, error, critical (Serilog
+  `Verbose` is trace, `Fatal` critical; log4net `Fatal` critical). A level argument is read from its `const_value`
+  (an enum constant is its number) through `level_value`; anything else is `log.unknown_level`.
+* **The exception passed** is the argument bound to the parameter a binding names (`exception` in all three
+  libraries), not any argument typed as an exception: the library exception types have no `inherits` rows.
+* **Catches.** A catch logs when a log call lies in it or a call in it reaches one within `max_log_hops` (3) hops,
+  keyed hops not followed (a message or route delivery is not the catch's own handling). Its throws are those of the
+  innermost catch holding them: `rethrow` (`throw;`), `wrap` (a created exception takes the caught variable as an
+  argument) or `replace`. The catalogue's `catch_rethrows` is `catch_throws(Fn, How, Throw, Site)`. A catch that throws
+  nothing swallows; with no log it is silent, unless the caught exception is read in it (other than by a log call) or
+  it calls through a delegate: those are `catches.exception_kept` and `catches.opaque_call`, never `silent_catch`
+  (decision 3). `silent_catch(Fn, Type, Site)` is the query the acceptance criterion asks for.
+* **Rows** on the fixture store: `log_call` 44 (and 44 lowered effects), `log_exception` 12, `log_template` 44,
+  `log_flush` 2; `catch_site` 16, `catch_logs` 9 (all direct), `catch_logs_exception` 9, `catch_throws` 6 (5 rethrow,
+  1 wrap), `catch_empty` 3, `catch_filtered` 0, `catch_swallows` 10, `silent_catch` 5; unknowns `catches.exception_kept`
+  1, `log.unknown_level` 0. Every expectation of `dotnet-depot-logging-errors` is a row, the twelve
+  `notified {Notification}` templates included; the mediator's exception handler for `CloseWorkOrder` is a `registry`
+  row (NM-35), not a catch. Beyond the scenario's files, `JobRelay.RunAllAsync` and Quarry's
+  `MaintenanceRunner.ResolveRule` are silent and empty, and `ContinueOnErrorPublisher.Publish`, which collects the
+  exception and throws an `AggregateException` after its loop, is `catches.exception_kept`.
+* **Shared fixture.** `reach.expected` gains four `sink` rows (`effect log:...` of the two top-level programs). Bus
+  consumers are not entries yet, so their log calls are not sinks of any entry.
+
+### As built (NM-28)
+
+`rules/common/di.dl` (new) does dependency injection over `registry.dl`'s `registered` rows; `rules/csharp/di-binding.dl`
+binds Microsoft DI and Autofac to it and to `registry.dl`. Choices taken, each open to the owner:
+
+* **Shared file, not two bindings.** The catalogue named `di-microsoft.dl` and `di-autofac.dl`; one binding file holds
+  both (NM-35 had started it), and everything that is not a member's role is in `common/di.dl`: lifetimes, activation,
+  keys, matching a service to registrations, last-wins and sequences, constructor injection, captives and the
+  unknowns. Its roles: `lifetime_role`, `resolve_role`, `resolve_key_role`, `reg_key_role`, `param_key_role`,
+  `inject_wrap_role` and `copy_role`.
+* **A container is a registry root** (NM-35). Resolution at a call is served by the roots whose registrations share
+  the call's build unit; a constructor parameter is served by the root that built the type. Every registry that
+  registers by type is taken to build and inject, so the worker's job relay counts as one; its runners have no
+  constructor parameters.
+* **Lifetimes.** The registering member gives the default (`AddScoped`, `RegisterInstance` singleton, Autofac
+  registrations per dependency, `RegisterApiControllers` per request, `AddDbContext` scoped), a chained lifetime call
+  that is not itself a registration overrides it. Autofac's `InstancePerRequest` and matching-scope lifetimes are
+  read as `scoped`. `binds` holds only registrations with a lifetime, so the mediator scan's own registrations
+  (MediatR binds no lifetime) are not rows, though they are resolved and injected like the rest.
+* **Activation.** A registration whose implementation comes from a lambda is a factory: resolving it is a registry hop
+  to the constructor the lambda's returned creation calls, and its parameters are the lambda's, not injected. An
+  instance registration builds nothing. Every other registration builds its type: a `built_by(F, T, Site)` row (a
+  role `liveness.dl` reads as a creation, so initialisers, static constructors and library callbacks follow) and a
+  registry hop to its only instance constructor, whose parameters are resolved in the same container. A type with
+  more than one constructor is `di.ctor_ambiguous` and is not injected.
+* **Who asks.** A resolution call (`resolve_role`), a parameter of a type being built, and any registry, pipeline or
+  keyed hop into a non-constructor member of a registered type (a dispatched handler, a wrapper, later a consumer or
+  controller once NM-27 and NM-29 give such hops). The hop's source is the function that has the type built.
+* **Matching.** A service matches registrations of its definition: unkeyed and non-generic by definition, a closed
+  generic by its exact type use (the registration's service or an implemented interface), an open registration when
+  each argument meets the constraint of the implementation's type parameter it fills (repository types only), a
+  keyed contract by its key argument. Service keys (`AddKeyed*`, `Keyed`, `Named`, keyed getters,
+  `[FromKeyedServices]`, `[KeyFilter]`) are compared as constants; an unkeyed registration serves only an unkeyed
+  resolution. One service takes the last matching registration in the root's order; `IEnumerable<T>`
+  (`inject_wrap_role`) and `GetServices` take every one.
+* **Unknowns.** `di.never_resolved`: a registration with a lifetime that no resolution, injection or dispatch takes
+  (a registration shadowed by a later one included). `di.unregistered`: a repository service a resolution or a
+  built type's parameter asks for with no registration; library services (loggers, buses, options) are not
+  reported, as the library's own registration calls are not expanded. `di.factory_opaque`: a factory lambda whose
+  returned type is not narrowed. `di.resolve_untyped`: a resolution by a `Type` that is not a constant.
+  `di.populated_late`: a registration on a collection after it was copied into a container (`copy_role`, Autofac's
+  `Populate`). Captive dependencies are `captive(Singleton, Scoped, Site)` rows, a finding rather than an unknown.
+* **registry.dl additions** (appended, so no existing rule moved): `exclude_role` (Autofac `Except`),
+  `skip_iface_role` (`AsImplementedInterfaces` leaves out `IDisposable` and `IAsyncDisposable`), a `chain` scan as
+  itself or under a spec service, module callbacks by instance (`asks_type` for `callback_role`), specs up to index
+  3 or 4, and `registry.scan_unresolved` for a scan whose assembly the rules cannot name. On the fixture store
+  `registry.dl` derives the same 177 rows.
+* **MVC's service filter** (`Filters.AddService<T>`) is bound as a resolution: it is the container that builds the
+  filter, so its hooks are live.
+
+On the fixture store (the NM-35 recipe on integration after NM-38): 31 `binds` rows, every Microsoft DI and Autofac
+registration of `dotnet-depot-di-registrations` with its lifetime; 47 registry hops to constructors; 16
+`di.never_resolved` (among them `IQuoteFormatter`, and the services only controllers or bus consumers take, which no
+binding builds yet) and one `di.resolve_untyped` (the legacy MVC resolver's `Resolve(type)`). `liveness.dl` builds 61
+more types and `dead_override` falls from 19 to 16 (the EF context's `OnModelCreating` and the audit filter's two
+hooks); the worker's `Main` reaches `DepotDispatcher`'s constructor and the outbox's initialiser, the web program the
+audit filter's hooks. `IEnumerable<INotifier>` in `RepairEscalatedConsumer` and captives were checked with a scratch
+binding that registers the consumer and gives it a keyed hop: both notifiers are injected, and a singleton mediator
+scan makes `ScheduleRepairHandler` hold the scoped `RepairScheduler`. No captive and no `di.unregistered` row is on
+the corpus.
+
 ### As built (NM-29)
 
 The mediator binding is finished and the message bus is a binding file, `rules/csharp/bus-binding.dl` (MassTransit 8),
@@ -681,24 +779,29 @@ rows are unchanged from NM-35, so they still agree with `expected/mediator-*.txt
 * **Exception handlers by exception type.** `error_key_role(Contract, ArgIndex)` names the exception type argument;
   `on_error(Handler, Key, Exception, Site)` gives it per send (`CloseWorkOrderMissingHandler` for `CloseWorkOrder` and
   `InvalidOperationException`, as the oracle has it). Which exception escapes is decided at run time, so the hop stays;
-  when no throw in the repository code the chain reaches (over every hop but keyed ones) is of that type or a subtype,
+  when no throw in the repository code the chain reaches (over every hop except those at a keyed site, which run in another process) is of that type or a subtype,
   the handler runs only on a library exception and is `pipeline.error_unthrown` (the Depot's one handler is: no
   repository code of the close chain throws). Handlers are not ordered by the specificity of the thrown type.
 * **Calls rows.** `common/role-calls.dl` lowers every "registry" and "pipeline" hop to `calls` (`role_call`), so a send
   is a `calls` edge to its outermost repository wrapper and its handler, and each wrapper's `next` a `calls` edge to the
-  next wrapper or the handler; `callers` and `effects` read them.
+  next wrapper or the handler, and a container build (`di.dl`) a `calls` edge to the constructor, except at a keyed site;
+  `callers` and `effects` read them.
 * **Registry additions.** A scan's own predicate argument filters it (`AddConsumers(filter, assembly)`); `asm_role`
-  "receiver" reads `typeof(X).Assembly`; `registry.unregistered` names a concrete type implementing a dispatched contract
+  "receiver" reads `typeof(X).Assembly`; `registry.never_registered` names a concrete type implementing a dispatched contract
   that nothing registers (`CachingBehavior<,>`, and the worker's `ArchiveRunner`, as the job-relay scenario says).
+* **Consumers and DI.** Each consumer is a `registered` row of its process's container, so `di.dl` (NM-28) builds it
+  when a keyed hop runs its `Consume` and injects its constructor: `IEnumerable<INotifier>` in `RepairEscalatedConsumer`
+  is built from both notifiers (`built` rows); `PagerNotifier` declares no constructor, so it has no constructor hop.
 * **Stream requests and the rest of MediatR.** `CreateStream` (generic and `object`) dispatches to the one
   `IStreamRequestHandler<,>` of the request's run-time type, wrapped by `IStreamPipelineBehavior<,>` registrations
   (`AddStreamBehavior`, `AddOpenStreamBehavior`, phase 45, after the request behaviors), and the scan registers stream
   handlers; `AddBehavior(Type, Type)` is bound. `Send(object)` was already bound by NM-35. The Depot has no stream
   request, so these rows are bound but not exercised by a fixture.
 * **Rows on the fixture store.** `keyed.dl` 83 (5 before), `registry.dl` 185 (177), `pipeline.dl` 65 (63),
-  `value-types.dl` 27 (25), `role-calls.dl` 106. Fixtures of other files that change only because of the new hops and
-  entries were not rewritten: `common/entry.expected` (+6 consumer entries), `common/liveness.expected` (5 fewer
-  `dead_override`: the reached consumers), `common/reach.expected` (+88 `reaches`, +102 `reach_step`, +30 `sink`).
+  `value-types.dl` 27 (25), `role-calls.dl` 204. Fixtures of other files that change only because of the new hops and
+  entries were not rewritten: `common/entry.expected` (+6 consumer entries), `common/di.expected` (consumer constructors
+  built through the scanned registrations, so the three `di.never_resolved` of the worker go), `common/liveness.expected` (5 fewer
+  `dead_override`: the reached consumers; built rows of the consumers and their services), `common/reach.expected`.
 * **Not modelled.** Consumer definitions (`ConsumerDefinition<T>`) beyond `AddConsumer<T, TDefinition>`, endpoint
   names and the queue a send reaches, request/response clients, sagas and routing slips, a consumer type implementing
   `IConsumer<T>` for two messages (each `Consume` takes both identities), and a consumer whose `Consume` is inherited

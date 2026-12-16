@@ -21,7 +21,7 @@
   ]
  },
  {
-  "capability": "Mediator completion: exception handlers and actions keyed by exception type (on_error rows, pipeline.error_unthrown when no repository throw in the chain matches), stream requests (CreateStream, stream handlers, stream behaviors), AddBehavior(Type, Type), behaviours implemented but never registered (registry.unregistered), and every registry and pipeline hop lowered to calls (rules/common/role-calls.dl)",
+  "capability": "Mediator completion: exception handlers and actions keyed by exception type (on_error rows, pipeline.error_unthrown when no repository throw in the chain matches), stream requests (CreateStream, stream handlers, stream behaviors), AddBehavior(Type, Type), behaviours implemented but never registered (registry.never_registered), and every registry and pipeline hop lowered to calls (rules/common/role-calls.dl)",
   "status": "implemented",
   "modules": [],
   "limitations": [
