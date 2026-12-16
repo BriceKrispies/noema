@@ -37,8 +37,13 @@ def check(tmp):
     run(*git, "init", "-q")
     shutil.copy2(root / "lean-toolchain", project)
     (project / "lakefile.lean").write_text("import Lake\nopen Lake DSL\npackage fixture\n"
+                                           "input_file evidenceText where\n  path := \"message.txt\"\n"
+                                           "lean_lib Embedded where\n  needs := #[evidenceText]\n"
                                            "lean_lib Fixture\n", encoding="utf-8")
+    (project / "Embedded.lean").write_bytes(b'def embeddedText : String := include_str "message.txt"\n')
+    (project / "message.txt").write_bytes(b"original\n")
     fixture = {
+        "WithEmbedded": 'import Embedded\ntheorem embedded_matches : embeddedText = "original\\n" := rfl\n',
         "Seed": "namespace Fixture\ndef n : Nat := 3\ndef flip (b : Bool) : Bool := !b\nend Fixture\n",
         "Evidence": "import Fixture.Seed\nnamespace Fixture\n"
                     "theorem equal : n = 3 := rfl\nend Fixture\n",
@@ -52,13 +57,23 @@ def check(tmp):
         (package / (mod + ".lean")).write_bytes(text.encode())
     (project / "Fixture.lean").write_bytes(
         "".join(f"import Fixture.{mod}\n" for mod in fixture).encode())
-    run("lake", "build", "Fixture")
+    # The same qualified name in two independent programs. Only the left
+    # binding calls Seed.n. A name-only graph reports both theorems or fails.
+    extra = []
+    for side, body in [("Left", "Fixture.n"), ("Right", "4")]:
+        (package / (side + ".lean")).write_text(
+            "import Fixture.Seed\ndef shared : Nat := " + body + "\n", encoding="utf-8")
+        (package / (side + "User.lean")).write_text(
+            f"import Fixture.{side}\ntheorem {side}Law : shared = shared := rfl\n", encoding="utf-8")
+        extra.append(f"Fixture.{side}User")
+    run("lake", "build", "Fixture", *extra)
     run(binaries / ("noema-lean-index" + exe), "--build-catalog", binaries / "lean.catalog",
-        project, project / ".lake/build/lib/lean", system, "Fixture")
+        project, project / ".lake/build/lib/lean", system, "Fixture", "--modules", *extra)
     # Git's physical encoding may differ from the source used in the build.
     header = package / "Header.lean"
     header.write_bytes(header.read_bytes().replace(b"\n", b"\r\n"))
-    run(*git, "add", "Fixture", "Fixture.lean", "lean-toolchain", "lakefile.lean")
+    run(*git, "add", "Fixture", "Fixture.lean", "lean-toolchain", "lakefile.lean",
+        "Embedded.lean", "message.txt")
     run(*git, "commit", "-qm", "Fixture")
     cli = [binaries / ("noema" + exe), "--db", tmp / "proofs.db"]
 
@@ -71,7 +86,8 @@ def check(tmp):
         return receipt["root"], levels
 
     initial, levels = ingest()
-    for name in ["Evidence", "Header"]:
+    assert levels["Embedded.lean"] == "semantics", levels
+    for name in ["Evidence", "Header", "WithEmbedded"]:
         assert f"Fixture/{name}.lean" not in levels, levels
     for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
@@ -95,6 +111,25 @@ def check(tmp):
         {"args": [{"bool": b}], "result": {"bool": not b}} for b in (False, True)
     ], tables
     assert levels["Fixture/Seed.lean"] == "semantics"
+    def impact(symbol, **kwargs):
+        params = dict(root=initial, impact=symbol, **kwargs)
+        return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))
+
+    reached = impact("Fixture.n")["result"]["affectedProofs"]
+    assert {"module": "Fixture.LeftUser", "name": "LeftLaw"} in reached, reached
+    assert not any(row["name"] == "RightLaw" for row in reached), reached
+    assert "error" in impact("shared")
+    assert "error" in impact("Fixture.n", module="Fixture.Right")
+    selected = impact("shared", module="Fixture.Right")["result"]
+    assert selected["affectedTheorems"] == ["RightLaw"]
+    assert not selected["proofs"]
+    assert all(row["module"] == "Fixture.Right" for row in selected["checkedDefinitions"])
+    # The Lean sources are unchanged. A binary input must preserve even CRLF.
+    (project / "message.txt").write_bytes(b"original\r\n")
+    run(*git, "commit", "-qam", "Change embedded bytes")
+    _, levels = ingest()
+    assert levels["Embedded.lean"] == levels["Fixture/WithEmbedded.lean"] == "syntax", levels
+    assert "Fixture/Evidence.lean" not in levels, levels
     (package / "Seed.lean").write_bytes(fixture["Seed"].replace(":= 3", ":= 4").encode())
     run(*git, "commit", "-qam", "Change imported assumption")
     changed, levels = ingest()
@@ -112,7 +147,7 @@ def check(tmp):
         key = item["id"]
         obj = rpc("object.get", id=key)["object"]
         payload = bytes.fromhex(obj["value"]["hex"])
-        if b'"thm"' not in payload:
+        if b'"thm"' not in payload or b"Fixture.Evidence" not in payload:
             continue
         obj["value"]["hex"] = payload.replace(b'"thm"', b'"bad"', 1).hex()
         assert rpc("txn.commit", authorizedChanges=[key], ops=[{"put": [key, obj]}])["committed"]

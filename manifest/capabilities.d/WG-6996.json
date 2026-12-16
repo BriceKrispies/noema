@@ -99,5 +99,29 @@
     "status": "partial",
     "modules": ["SyntaxLang.Document", "SyntaxLang.Repository", "NoemaDist.Main"],
     "limitations": ["Embedded code and HTML require their own semantics. Unknown fenced languages refuse the host. C and XML grammars, operator terms and UTF-8 line regions provide syntax only. The XML reader refuses unsupported active content."]
+  },
+  {
+    "capability": "Follow theorem dependencies across separate compiler environments, resolving duplicate declaration names through the importing module and reporting module-qualified affected proofs.",
+    "status": "partial",
+    "modules": ["LeanElab.Closure", "LeanElab.Catalog"],
+    "limitations": ["Ambiguous starting declarations require a module. Impact follows recorded references within the selected graph."]
+  },
+  {
+    "capability": "Compare the AST, nested code objects and closure bindings from two isolated CPython compilations of the original and rewritten source. Query the stored compiler evidence with python.source.",
+    "status": "partial",
+    "modules": ["PythonPlugin.Source", "NoemaDist.PythonSource"],
+    "limitations": ["Requires the pinned Windows CPython 3.10.6 compiler and the Noema sandbox. No target imports or code are executed. Compiler agreement establishes semantics only."]
+  },
+  {
+    "capability": "Reconstruct S-expression model sources, resolve packages and their identity tables, kernel-check generated types and definitions in isolation and inspect packages with model.program.",
+    "status": "partial",
+    "modules": ["RustStd.Source", "RustStd.SourceProgram", "NoemaDist.Models"],
+    "limitations": ["The model loader supports bounded template expansion. Named refusals are retained explicitly. Checking the model language does not establish Rust runtime agreement."]
+  },
+  {
+    "capability": "Read and rewrite line-oriented command scripts with quoted arguments, comments and typed tokens.",
+    "status": "partial",
+    "modules": ["SyntaxLang.All", "SyntaxLang.Repository"],
+    "limitations": ["The command-lines grammar preserves lexical structure. Host command dispatch, argument interpretation and effects are unverified."]
   }
 ]

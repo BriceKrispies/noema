@@ -138,6 +138,7 @@ import PythonPlugin.Agree
 import PythonPlugin.Census
 import PythonPlugin.Link
 import PythonPlugin.Layer2
+import PythonPlugin.Source
 import NynPlugin.NmirObjects
 import NynStore.Layer2
 import NynPlugin.Nmir3

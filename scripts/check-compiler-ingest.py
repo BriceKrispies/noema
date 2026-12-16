@@ -64,8 +64,12 @@ def check_tree(tmp):
     assert any(e["kind"] == "text" and e["content"] == "&" for e in events)
     assert {x["path"] for x in strict["belowDepth"]} == set(good) - {
         "multi.nl", "rows.jsonl", "text.txt", "guide.md", "tables/list.tsv"
-    } and all(
-        x["level"] == ("semantics" if x["path"] == "readme.md" else "syntax") for x in strict["belowDepth"]), strict
+    }, strict
+    for x in strict["belowDepth"]:
+        if x["path"] == "example.py":
+            assert x["level"] == "semantics" or (x["level"] == "syntax" and "Python" in x["reason"]), x
+        else:
+            assert x["level"] == ("semantics" if x["path"] == "readme.md" else "syntax"), x
     dest = tmp / "output"
     run(*base, "checkout", strict["tree"], dest, "--writers-only")
     assert {p.relative_to(dest).as_posix(): p.read_bytes() for p in dest.rglob("*") if p.is_file()} == good

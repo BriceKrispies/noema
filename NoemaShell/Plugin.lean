@@ -56,6 +56,8 @@ even when only a subtree is ingested. Every read is recorded in the step's trace
 step is reused only while all of them still hold: `list pre` (the paths under `pre`, sorted) and `bytes path` (a
 missing path is a read too, recorded as absent). An elaborator reads the repository only through these. -/
 structure SourceInputs where
+  /-- Content digests of the installed tools contributing to this ingest. -/
+  toolDigest : System.FilePath → Option String
   list : String → IO (Array String)
   bytes : String → IO (Except String ByteArray)
   /-- A traced read of a UTF-8 blob, hashing CRLF as LF. Shared across
