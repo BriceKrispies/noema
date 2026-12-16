@@ -1,9 +1,10 @@
-% exports: wraps, next_of, hop
+% exports: wraps, next_of, hop, on_error, unknown_error_unthrown
 % schema: wraps(Wrapper: str, Key: str, Order: nat, Site: node)
+% schema: on_error(Handler: str, Key: str, Exception: str, Site: node)
 % schema: hop(From: str, To: str, Kind: str, Site: node)
-% roles: wrapper_role, next_role, inner_dispatch_role, wrapper_type_role, global_wrapper_role, group_wrapper_role, next_member_role
+% roles: wrapper_role, next_role, inner_dispatch_role, wrapper_type_role, global_wrapper_role, group_wrapper_role, next_member_role, error_key_role
 % languages: csharp
-% task: NM-35
+% task: NM-35, NM-29
 % Chains of wrappers around a dispatch: send, then each applicable wrapper in order, each going on through its `next`,
 % then the terminal handler. Binding files fill the roles; which wrappers apply is registry.dl's matching (a wrapper
 % registration is matched to the dispatch's key like any other).
@@ -12,6 +13,8 @@
 %   next_role(WrapperContract, ParamIndex): a wrapper goes on by invoking its ParamIndex-th parameter.
 %   inner_dispatch_role(WrapperImpl, Contract, Fanout, When): a wrapper implementation (often a library one) itself
 %     dispatches Contract for the same key (When: "before", "after", "on_error"; documentation only).
+%   error_key_role(Contract, ArgIndex): a handler of Contract (an "on_error" inner dispatch) takes the exception type
+%     its ArgIndex-th type argument names, and its subtypes.
 % wraps(Wrapper, Key, Order, Site): at dispatch Site with Key, Wrapper is the Order-th wrapper from the outside.
 % next_of(Member, Next, Site): the wrapper member's `next` call at Site goes on to Next (the next wrapper of the
 % repository, or the terminal handler). hop Kind "pipeline": the dispatching member to the outermost wrapper of the
@@ -82,3 +85,23 @@ hop(H, K, "pipeline", S) :- pw_att(H, W, _, _, S), pw_hook(W, K).
 hop(H, F, "pipeline", S) :- pw_att(H, F, 3, _, S), anon_fn(F, _).
 hop(K, H, "pipeline", NS) :- pw_att(H, W, _, _, _), pw_hook(W, K), call(NS, K, Nm, _), next_member_role(Nm).
 hop(F, H, "pipeline", NS) :- pw_att(H, F, 3, _, _), anon_fn(F, L), call(NS, _, Nm, _), next_member_role(Nm), inside(NS, L).
+
+% ---- error handlers: which exception type each one takes, and whether the chain's own code throws one ----
+% on_error(Handler, Key, Exception, Site): at dispatch Site with Key, Handler runs for an exception of type Exception
+% (or a subtype) escaping the chain. Which exception escapes is decided at run time, so the hop stays; when no throw
+% the repository code of the chain reaches is of that type or a subtype, the handler runs only on an exception from
+% library code (`error_unthrown`).
+on_error(H, K, E, S) :- error_key_role(C, A), dispatches_to(_, C, K, I, _, S), handler_member(I, C, H), implements(I, T),
+  type_ref(T, C), type_ref_arg(T, A, E).
+err_site(S) :- on_error(_, _, _, S).
+chain_fn(S, H) :- err_site(S), rw(S, _, _, _, H).
+chain_fn(S, H) :- err_site(S), wrapper_role(W, D, _), dpoint(S, _, W, K, _, _), dispatches_to(_, D, K, T, _, S),
+  handler_member(T, D, H).
+% a keyed hop leaves the process, and so does any hop at its site
+keyed_site(S) :- hop(_, _, "keyed", S).
+chain_fn(S, G) :- chain_fn(S, F), hop(F, G, _, S2), !keyed_site(S2).
+thrown(S, R) :- chain_fn(S, F), throw(_, F, R), R != "".
+exc_sub(R, R) :- thrown(_, R).
+exc_sub(R, B) :- exc_sub(R, X), type_ref(X, D), inherits(D, B).
+catches(S, E) :- on_error(_, _, E, S), thrown(S, R), exc_sub(R, E).
+unknown_error_unthrown(H, E, S) :- on_error(H, _, E, S), !catches(S, E).
