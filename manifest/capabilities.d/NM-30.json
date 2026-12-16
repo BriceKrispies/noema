@@ -1,0 +1,39 @@
+[
+ {
+  "capability": "SQL sinks as rules: rules/common/sql.dl finds the SQL text of each sink (sql_text, folded by eval_string, Mode text, params or proc) over roles bound by rules/csharp/sql-ado.dl (ADO.NET commands of SqlClient, Microsoft.Data.SqlClient, Sqlite, SQLite, OleDb, Odbc, DbCommand: constructors, CommandText, CommandType.StoredProcedure), rules/csharp/sql-dapper.dl (SqlMapper, CommandDefinition, commandType) and rules/csharp/sql-raw.dl (EF Core FromSql*, ExecuteSql*, SqlQuery*; EF6 Database.SqlQuery, ExecuteSqlCommand, DbSet.SqlQuery); table_read, table_write, table_define and proc_call lowered to reads, writes, defines sql.table:<name> and calls sql.proc:<name>. On the Depot and Quarry: 30 texts, 21 reads, 8 writes, 1 define, 4 procedures",
+  "status": "implemented",
+  "modules": ["rules/common/sql.dl", "rules/csharp/sql-ado.dl", "rules/csharp/sql-dapper.dl", "rules/csharp/sql-raw.dl", "Noema.Query.Relations"],
+  "limitations": [
+   "A text with holes is a sql.dynamic unknown whose hint names what the known part touches; it is never a reads or writes row",
+   "Partial parses keep the well-formed table references and add a sql.partial unknown (SQLite INSERT OR REPLACE, NOT EXISTS subqueries in tree-sitter-sequel 0.3.13)"
+  ]
+ },
+ {
+  "capability": "Two-pass SQL derive: plugins/sql/touch.sh runs derive, reads the sql_text rows (noema-query rows REL), parses each distinct text with the pinned SQL grammar (nsyn-export, tree-sitter-sequel) and commits sql_touch(Text, Kind, Name) base rows, then derives again; sql_touch is a schema relation instead of a refused built-in",
+  "status": "implemented",
+  "modules": ["plugins/sql/touch.sh", "NoemaShell.QueryMain", "Noema.Query.Datalog.Eval", "Noema.Query.Relations"],
+  "limitations": [
+   "EXEC and EXECUTE are recognised by their first two words: the grammar has no statement for them",
+   "$name parameters are read as @name and {} holes as a placeholder name before parsing",
+   "sql_touch rows of texts no longer in the code stay in the store until it is rebuilt"
+  ]
+ },
+ {
+  "capability": "ORM model and sinks as rules: rules/common/orm.dl (entity, table_of with runtime > fluent > attribute, entity_key, navigation, foreign_key, join_table, include_path, orm_read, orm_write, flush; table-per-type spans; model configuration excluded) over EF Core and EF6 roles in rules/csharp/orm-ef.dl; orm_read and orm_write lowered to reads and writes sql.table:<name>. On the Depot: 13 entities, 13 tables, 3 join tables, 7 include paths, 6 flushes",
+  "status": "partial",
+  "modules": ["rules/common/orm.dl", "rules/csharp/orm-ef.dl"],
+  "limitations": [
+   "Names from conventions (tables, keys, join tables) are unknowns (orm.convention_name, orm.key_by_convention), never facts",
+   "A flush is not a write of a known table: entities changed after a read are an orm.flush_tracked unknown",
+   "Set<T>() with T a type parameter is orm.entity_open; the closing types are not followed",
+   "Include paths are resolved three levels deep; indexes, required or optional, cascade and join-table columns (MapLeftKey, MapRightKey) are not rows",
+   "Controller actions are not entry points yet, so most ORM sinks of the Depot are not reached from an entry"
+  ]
+ },
+ {
+  "capability": "Retired: the link step of CsharpExport/SqlLinks.lean and the noema-csharp sql command; the text record decoder and tokenizer stay for layer 3",
+  "status": "implemented",
+  "modules": ["CsharpExport.SqlLinks", "CsharpMain"],
+  "limitations": []
+ }
+]

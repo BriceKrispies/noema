@@ -19,7 +19,7 @@ def builtinSigs : List (String × Nat × List Nat) :=
   [("starts_with", 2, [0, 1]), ("ends_with", 2, [0, 1]), ("contains", 2, [0, 1]), ("route_match", 2, [0, 1]),
    ("segments", 3, [0, 1]), ("route_tail", 3, [0, 1]), ("inside", 2, [0, 1]),
    ("eval_string", 2, [0]), ("route_join", 3, [0, 1]), ("route_fill", 4, [0, 1, 2]), ("display", 2, [0]),
-   ("sql_touch", 3, [0]), ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("data_key", 3, [0, 1])]
+   ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("data_key", 3, [0, 1])]
 
 def builtins : List String := builtinSigs.map (·.1)
 
@@ -46,10 +46,6 @@ where
 
 #guard decodeSegs (encodeSegs ["Depot", "a:b", "", "0"]) == some ["Depot", "a:b", "", "0"] && decodeSegs "" == some [] &&
   decodeSegs "3:ab" == none
-
-/-- Built-ins that are named but not available in the pure evaluator: using one is a named refusal. -/
-def unavailable : List (String × String) :=
-  [("sql_touch", "it parses SQL with the SQL plugin's grammar, which the pure evaluator cannot run")]
 
 /-- `eval_string`'s depth bound. -/
 def evalDepth : Nat := 12
@@ -208,9 +204,6 @@ def Rule.builtinsUsed (r : Rule) : List String := r.body.flatMap Lit.builtinsUse
 def Rule.constructs (r : Rule) : Bool := r.builtinsUsed.any (constructors.contains ·)
 
 def Rule.check (base : List String) (r : Rule) : Except String Unit := do
-  match r.builtinsUsed.findSome? fun b => (unavailable.find? (·.1 == b)) with
-  | some (b, why) => throw s!"datalog.builtin_unavailable: line {r.line}: {b}: {why}"
-  | none => pure ()
   if base.contains r.head.pred || builtins.contains r.head.pred then
     throw s!"datalog.reserved: line {r.line}: {r.head.pred} is a base or built-in relation"
   let bound ← (r.body.foldlM (fun (b : List String) (l : Lit) => l.check b) ([] : List String)).mapError (s!"datalog.unsafe: line {r.line}: " ++ ·)
@@ -647,8 +640,6 @@ private def edges : List (String × Rel) :=
 #guard (runText edges "j(X, R) :- e(X, Y), route_join(X, Y, R). ? j(\"a\", R).").toOption == some [["a\t/a/b"]]
 #guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), route_join(X, \"z\", R)." with
   | .error e => e.startsWith "datalog.constructs_in_recursion: line 1: p" | .ok _ => false)
-#guard (match runText edges "q(X) :- e(X, Y), sql_touch(X, Y, _)." with
-  | .error e => e.startsWith "datalog.builtin_unavailable" | .ok _ => false)
 #guard (match runText edges "q(R) :- route_join(X, \"a\", R), e(X, _)." with
   | .error e => e.startsWith "datalog.unsafe" | .ok _ => false)
 -- eval_string: constants, `+`, parentheses, a single assignment followed through a resolved name
