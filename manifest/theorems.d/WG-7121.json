@@ -1,0 +1,131 @@
+[{"status": "proven",
+  "statement":
+  "∀ {objects : List (Noema.ObjId × Noema.SemObject)}, (List.map Prod.fst objects).Nodup → ∀ {id : Noema.ObjId} {o : Noema.SemObject}, (id, o) ∈ objects → (Noema.Snapshot.ofList objects).get? id = some o",
+  "module": "Noema.Ingest.LinkedProgram",
+  "intent":
+  "Resolve each object in a snapshot built from an arbitrarily ordered list of objects with distinct identifiers.",
+  "id": "Noema.Ingest.get?_of_objects",
+  "depends_on": ["Noema.Snapshot.get?_eq_lookup"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The identifier and object occur together in the list and no identifier occurs twice."]},
+ {"status": "proven",
+  "statement":
+  "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {objects : List (Noema.ObjId × Noema.SemObject)}, Noema.Forall2 (fun d o => Noema.Ingest.IngestDecl.toObject pre (Noema.Ingest.Sig.ofDecls ds) d = Except.ok o) ds objects → (List.map Prod.fst objects).Nodup → ∃ entries, Noema.Ingest.translate pre ds = Except.ok entries ∧ ∀ {id : Noema.ObjId} {o : Noema.SemObject}, (id, o) ∈ objects → (Noema.Snapshot.ofList entries).get? id = some o",
+  "module": "Noema.Ingest.LinkedProgram",
+  "intent":
+  "Link and translate a declaration list into one snapshot that resolves every object produced by lowering, even if a helper shares its identifier.",
+  "id": "Noema.Ingest.translate_program",
+  "depends_on":
+  ["Noema.Snapshot.ofList_entries_self", "Noema.Snapshot.get?_eq_lookup"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Each declaration lowers to its corresponding object under the full declaration signature. The resulting identifiers are pairwise distinct."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {env : List Noema.Value} {v : Noema.Value} {es : List Noema.Expr} {args : List Noema.Value}, (∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id args)).fst = Noema.Outcome.value v) → Noema.Forall2 (Noema.Parallel.Ev P env) es args → Noema.Parallel.Ev P env (List.foldl Noema.Expr.app (Noema.Expr.ref id []) es) v",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Use a successful stored call of any arity as an expression in a caller environment in the same program.",
+  "id": "Noema.Ingest.ev_call",
+  "depends_on": ["Noema.Ingest.call_iff", "Noema.Parallel.halts_iff_step"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The call with no type arguments returns the specified value at some fuel. Each argument expression evaluates to its corresponding runtime value in the caller environment."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {v : Noema.Value}, Noema.Ingest.NullaryCall P id v → ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [])).fst = Noema.Outcome.value v",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Extract a successful reference run from a stored constant's evaluation guarantee.",
+  "id": "Noema.Ingest.NullaryCall.run",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The nullary call is certified for this program, identifier and result."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {id : Noema.DefId} {enc : α → Noema.Value} {out : β → Noema.Value} {f : α → β}, Noema.Ingest.UnaryCall P id enc out f → ∀ (x : α), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [enc x])).fst = Noema.Outcome.value (out (f x))",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Obtain a successful reference run for each encoded input of the certified unary function.",
+  "id": "Noema.Ingest.UnaryCall.run",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The unary call is certified in this program with the stated input and output encodings."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β γ : Type} {P : Noema.Program} {id : Noema.DefId} {enc₁ : α → Noema.Value} {enc₂ : β → Noema.Value} {out : γ → Noema.Value} {f : α → β → γ}, Noema.Ingest.BinaryCall P id enc₁ enc₂ out f → ∀ (x : α) (y : β), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [enc₁ x, enc₂ y])).fst = Noema.Outcome.value (out (f x y))",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Obtain a successful reference run for each pair of encoded inputs of the certified curried function.",
+  "id": "Noema.Ingest.BinaryCall.run",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The binary call is certified in this program with the stated input and output encodings."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {v : Noema.Value} {d : Noema.DefDecl}, P.def? id = some d → Noema.Parallel.Ev P [] (Noema.Expr.substTy [] d.body) v → Noema.Ingest.NullaryCall P id v",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Prove a stored constant's evaluation guarantee from its definition and body.",
+  "id": "Noema.Ingest.NullaryCall.of_body",
+  "depends_on": ["Noema.Ingest.call_iff", "Noema.Ingest.ev_ref"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The definition lookup succeeds and its body instantiated with no type arguments evaluates to the stated value in an empty environment."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {env : List Noema.Value} {v : Noema.Value}, Noema.Ingest.NullaryCall P id v → Noema.Parallel.Ev P env (Noema.Expr.ref id []) v",
+  "module": "Noema.Ingest.CallComposition",
+  "intent": "Evaluate a certified stored constant in any caller environment.",
+  "id": "Noema.Ingest.NullaryCall.ev",
+  "depends_on": ["Noema.Ingest.ev_call", "Noema.Ingest.NullaryCall.run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["The nullary call is certified in the same program."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {d : Noema.DefDecl} {a b : Noema.Ty} {body : Noema.Expr} {α β : Type} {enc : α → Noema.Value} {out : β → Noema.Value} {f : α → β}, P.def? id = some d → Noema.Expr.substTy [] d.body = Noema.Expr.fn a [] b body → (∀ (x : α), Noema.Parallel.Ev P [enc x, Noema.Value.clo [] body] body (out (f x))) → Noema.Ingest.UnaryCall P id enc out f",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Certify a stored unary function on all inputs from evaluation of its body.",
+  "id": "Noema.Ingest.UnaryCall.of_body",
+  "depends_on": ["Noema.Ingest.unary_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Lookup gives the specified unary function after type substitution. For every input its body yields the encoded result with the input and self closure bound."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {env : List Noema.Value} {α β : Type} {enc : α → Noema.Value} {out : β → Noema.Value} {f : α → β} {e : Noema.Expr}, Noema.Ingest.UnaryCall P id enc out f → ∀ (x : α), Noema.Parallel.Ev P env e (enc x) → Noema.Parallel.Ev P env ((Noema.Expr.ref id []).app e) (out (f x))",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Evaluate a certified unary function applied to an expression in the caller environment.",
+  "id": "Noema.Ingest.UnaryCall.app",
+  "depends_on": ["Noema.Ingest.ev_call", "Noema.Ingest.UnaryCall.run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The unary call is certified in the same program and the argument expression evaluates to the encoded input."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {d : Noema.DefDecl} {a b c : Noema.Ty} {body : Noema.Expr} {α β γ : Type} {enc₁ : α → Noema.Value} {enc₂ : β → Noema.Value} {out : γ → Noema.Value} {f : α → β → γ}, P.def? id = some d → Noema.Expr.substTy [] d.body = Noema.Expr.fn a [] (b.arrow [] c) (Noema.Expr.fn b [] c body) → (∀ (x : α) (y : β), Noema.Parallel.Ev P [enc₂ y, Noema.Value.clo [enc₁ x, Noema.Value.clo [] (Noema.Expr.fn b [] c body)] body, enc₁ x, Noema.Value.clo [] (Noema.Expr.fn b [] c body)] body (out (f x y))) → Noema.Ingest.BinaryCall P id enc₁ enc₂ out f",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Certify a curried stored function on all input pairs from evaluation of its inner body.",
+  "id": "Noema.Ingest.BinaryCall.of_body",
+  "depends_on": ["Noema.Ingest.binary_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Lookup gives the specified nested functions after type substitution. For every input pair the inner body yields the encoded result with both inputs and the two self closures bound."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {env : List Noema.Value} {α β γ : Type} {enc₁ : α → Noema.Value} {enc₂ : β → Noema.Value} {out : γ → Noema.Value} {f : α → β → γ} {e₁ e₂ : Noema.Expr}, Noema.Ingest.BinaryCall P id enc₁ enc₂ out f → ∀ (x : α) (y : β), Noema.Parallel.Ev P env e₁ (enc₁ x) → Noema.Parallel.Ev P env e₂ (enc₂ y) → Noema.Parallel.Ev P env (((Noema.Expr.ref id []).app e₁).app e₂) (out (f x y))",
+  "module": "Noema.Ingest.CallComposition",
+  "intent":
+  "Evaluate a certified curried function applied to two expressions in the caller environment.",
+  "id": "Noema.Ingest.BinaryCall.app",
+  "depends_on": ["Noema.Ingest.ev_call", "Noema.Ingest.BinaryCall.run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The binary call is certified in the same program and both argument expressions evaluate to their respective encoded inputs."]}]
