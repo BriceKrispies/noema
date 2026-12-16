@@ -5,8 +5,9 @@ batch, its SQLite store and a new output directory. The proof uses NO sampled in
 Example: python scripts/prove-lean-translations.py batch.json --db project.db --out proofs --allow-build
 
 Add --extraction for a closed, acyclic graph of natural arithmetic functions
-or for projections from monomorphic records of Nat and UInt8. Projections
-share an injective, constructor-ordered encoding and a checked type object.
+or projections from acyclic monomorphic records with Nat, Int, UInt8, Bool
+and String leaves. Each referenced record has a shared injective encoding,
+checked constructor order and a checked type object.
 The pinned frontend runs during elaboration. For each entry and its dependencies
 the kernel checks the actual source type and evaluates the resulting IR on
 symbolic inputs. The entire closure must lower to the exact retrieved objects.
@@ -93,7 +94,8 @@ def retrieve(batch, db):
                         "wrong executable binding")
                 pending = [(key, "defn")]
                 if type(task["domain"]) is dict:
-                    pending.append(("lean.eval." + task["sha256"] + "." + task["domain"]["record"], "type"))
+                    prefix = "lean.eval." + task["sha256"] + "."
+                    pending.extend((prefix + ty["record"], "type") for ty in base.record_types(task["domain"]))
                 while pending:
                     oid, kind = pending.pop()
                     if oid in records:
@@ -368,32 +370,53 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
-def scalar(ty):
-    return {"Nat": (".int", "natValue"), "UInt8": (".u8", "(fun n : UInt8 => Value.lit (.u8 n))")}[ty]
+def encoding(ty, layouts):
+    if type(ty) is dict:
+        ns = layouts[ty["record"]]
+        return f"(.adt {ns}.tid [])", f"{ns}.pack"
+    if ty == "Nat":
+        return ".int", "natValue"
+    lit = {"UInt8": "u8", "Int": "int", "Bool": "bool", "String": "str"}[ty]
+    return "." + lit, f"(fun n : {ty} => Value.lit (.{lit} n))"
 
 
-def record_layout(t, records, ns):
-    """Share a single checked layout and faithful source encoding between projections."""
-    domain = t["domain"]
+def child_layouts(domain, layouts):
+    return dict.fromkeys(layouts[f["record"]] for f in domain["fields"] if type(f) is dict)
+
+
+def record_layout(domain, key, obj, layouts):
+    """Each child already has a checked encoding. Require its actual layout in the same program."""
     record, fields = domain["record"], domain["fields"]
-    key = "lean.eval." + t["sha256"] + "." + record
-    obj = records[key]
-    types = ", ".join(scalar(f)[0] for f in fields)
-    enc = ", ".join(f"{scalar(f)[1]} x.{i+1}" for i, f in enumerate(fields))
-    args = " ".join(f"(a{i} : {f})" for i, f in enumerate(fields))
+    ns = layouts[record]
+    children = child_layouts(domain, layouts)
+    links = "".join(f"\n  h{child} : {child}.Links P" for child in children)
+    simp = ["pack", "fields"]
+    if "Nat" in fields:
+        simp.extend(["natValue", "Int.ofNat_inj"])
+    simp.extend(child + ".faithful.eq_iff" for child in children)
+    types = ", ".join(encoding(f, layouts)[0] for f in fields)
+    enc = ", ".join(f"{encoding(f, layouts)[1]} x.{i+1}" for i, f in enumerate(fields))
+    args = " ".join(f"(a{i} : {base.source_type(f)})" for i, f in enumerate(fields))
     xs = " ".join(f"a{i}" for i in range(len(fields)))
-    values = ", ".join(f"{scalar(f)[1]} a{i}" for i, f in enumerate(fields))
+    projections = " ".join(f"x.{i+1}" for i in range(len(fields)))
+    values = ", ".join(f"{encoding(f, layouts)[1]} a{i}" for i, f in enumerate(fields))
     typed = ".nil"
-    for _ in fields:
-        typed = f"(.cons .lit {typed})"
-    src = "_root_." + record
-    sig = " → ".join([*fields, src])
+    for i, field in reversed(list(enumerate(fields))):
+        proof = ".lit"
+        if type(field) is dict:
+            child = layouts[field["record"]]
+            proof = f"({child}.typed P h.h{child} x.{i+1})"
+        typed = f"(.cons {proof} {typed})"
+    src = base.source_type(domain)
+    sig = " → ".join([*map(base.source_type, fields), src])
     lines = [f"""namespace {ns}
 def tid : String := {string(key)}
 def ctor : String := {string(record + ".mk")}
 def types : List Ty := [{types}]
 def wire : Json.J := {quote(obj)}
 def layout : TypeDecl := ⟨0, [⟨ctor, types⟩]⟩
+structure Links (P : Program) : Prop where
+  root : P.type? tid = some layout{links}
 theorem decoded : Api.decObject wire = .ok (.type layout) := rfl
 theorem encoded : Api.encObject (.type layout) = wire := rfl
 theorem signature : (fun {{α : Type}} (_ : α) => α) (@{src}.mk) = ({sig}) := rfl
@@ -405,10 +428,16 @@ theorem faithful : Function.Injective pack := by
   intro x y
   cases x
   cases y
-  simp [pack, fields{", natValue, Int.ofNat_inj" if "Nat" in fields else ""}]
-theorem wellTyped (P : Program) (x : {src}) : Forall2 (ValTy P) (fields x) types :=
-  {typed}"""]
-    return finish(ns, lines, ["decoded", "encoded", "signature", "constructorOrder", "faithful", "wellTyped"])
+  simp [{", ".join(simp)}]
+theorem wellTyped (P : Program) ({"h" if children else "_h"} : Links P) (x : {src}) :
+    Forall2 (ValTy P) (fields x) types :=
+  {typed}
+theorem typed (P : Program) (h : Links P) (x : {src}) : ValTy P (pack x) (.adt tid []) := by
+  have hx : pack x = .con tid 0 (fields x) := constructorOrder {projections}
+  rw [hx]
+  exact .con (c := ⟨ctor, types⟩) h.root rfl (wellTyped P h x)"""]
+    return finish(ns, lines, ["decoded", "encoded", "signature", "constructorOrder", "faithful",
+                              "wellTyped", "typed"])
 
 
 def finish(ns, lines, checks):
@@ -417,7 +446,7 @@ def finish(ns, lines, checks):
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
-def field_task(t, records, shared):
+def field_task(t, records, layouts, closure):
     ns = "Certificate_" + t["id"]
     prefix = "lean.eval." + t["sha256"] + "."
     key = prefix + t["name"]
@@ -429,11 +458,23 @@ def field_task(t, records, shared):
             0 <= arm["var"] < len(fields), "invalid record field binding")
     i = len(fields) - 1 - arm["var"]
     require(fields[i] == t["result"], "wrong field carrier")
-    result, out = scalar(t["result"])
+    result, out = encoding(t["result"], layouts)
+    entries = [(prefix + r, f"({n}.tid, .type {n}.layout)") for r, n in layouts.items()]
+    entries.append((key, "(key, .defn decl)"))
+    entries.sort()
+    objects = ", ".join(v for _, v in entries)
+    # Prove each lookup once via the sorted listing. Reducing the dependency
+    # index of Snapshot.ofList separately for every field is expensive.
+    links = []
+    for ty in closure:
+        layout = layouts[ty["record"]]
+        children = "".join(", l" + child for child in child_layouts(ty, layouts))
+        links.append(f"  have l{layout} : {layout}.Links actual := ⟨typeAt _ _ rfl{children}⟩")
+    lookups = "\n".join(links)
     src, typ = "_root_." + t["name"], "_root_." + record
     cfg = "(callConfig key [pack x])"
     lines = [f"""namespace {ns}
-open {shared}
+open {layouts[record]}
 def key : String := {string(key)}
 def defWire : Json.J := {quote(obj)}
 def decl : DefDecl := match Api.decObject defWire with | .ok (.defn d) => d | _ => default
@@ -442,35 +483,50 @@ theorem defEncoded : Api.encObject (.defn decl) = defWire := rfl
 theorem sourceType : {base.source_signature(t)} := rfl
 theorem position : (record_fields% {typ}.mk)[{i}]? = some {string(t["name"])} := rfl
 def extracted : List IngestDecl := extract_field% {src}
-def objects : List (ObjId × SemObject) := [(tid, .type layout), (key, .defn decl)]
+def objects : List (ObjId × SemObject) := [{objects}]
 theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := rfl
-theorem values (P : Program) (ht : P.type? tid = some layout) (x : {typ}) :
+def actual := (Snapshot.ofList objects).toProgram
+theorem lookup : Links actual ∧ actual.def? key = some decl := by
+  have listing : (Snapshot.ofList objects).entries = objects :=
+    Snapshot.ofList_entries ((Snapshot.chainB_iff objects.tail {string(entries[0][0])}).mp rfl)
+  have typeAt (k : TypeId) (d : TypeDecl) (h : objects.lookup k = some (.type d)) :
+      actual.type? k = some d := by
+    simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, h]
+{lookups}
+  refine ⟨l{layouts[record]}, ?_⟩
+  have hd : objects.lookup key = some (.defn decl) := rfl
+  simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, hd]
+theorem values (P : Program) (ht : Links P) (x : {typ}) :
     ValTy P (pack x) (.adt tid []) ∧ ValTy P ({out} ({src} x)) {result} :=
-  field_typed (i := {i}) (types := types) (ctor := ctor) ht rfl rfl (wellTyped P x) rfl
-theorem checked (P : Program) (ht : P.type? tid = some layout) (hd : P.def? key = some decl) :
+  field_typed (i := {i}) (types := types) (ctor := ctor) ht.root rfl rfl (wellTyped P ht x) rfl
+theorem storedValues (x : {typ}) :
+    ValTy actual (pack x) (.adt tid []) ∧ ValTy actual ({out} ({src} x)) {result} :=
+  values actual lookup.1 x
+theorem checked (P : Program) (ht : Links P) (hd : P.def? key = some decl) :
     HasType P [] [] decl.body decl.ty ∧ UnaryCall P key pack {out} {src} :=
   field_checked (i := {i}) (types := types) (ctor := ctor) (result := {result})
-    fields {out} {src} ht hd rfl (fun _ => rfl) (fun _ => rfl)
-theorem nested (P : Program) (ht : P.type? tid = some layout) (hd : P.def? key = some decl)
+    fields {out} {src} ht.root hd rfl (fun _ => rfl) (fun _ => rfl)
+theorem nested (P : Program) (ht : Links P) (hd : P.def? key = some decl)
     (env : List Value) (arg : Expr) (x : {typ}) (h : Ev P env arg (pack x)) :
     Ev P env (.app (.ref key []) arg) ({out} ({src} x)) :=
   (checked P ht hd).2.app x h
 theorem stored (x : {typ}) :
     ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel {cfg}).1 =
       .value ({out} ({src} x)) :=
-  (checked (Snapshot.ofList objects).toProgram rfl rfl).2.run x
+  (checked actual lookup.1 lookup.2).2.run x
 theorem linked :
     ∃ es, translate {string(prefix[:-1])} extracted = .ok es ∧
       ∀ x : {typ}, ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel {cfg}).1 =
         .value ({out} ({src} x)) :=
   ⟨objects, lowered, stored⟩
-theorem bounded (P : Program) (ht : P.type? tid = some layout) (hd : P.def? key = some decl)
+theorem bounded (P : Program) (ht : Links P) (hd : P.def? key = some decl)
     (x : {typ}) (v : Value) (accepted : LeanElab.BoundedEval.run P {cfg} = some v) :
     v = {out} ({src} x) := by
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
   exact call_unique ((checked P ht hd).2.run x) hv"""]
     return finish(ns, lines, ["defDecoded", "defEncoded", "sourceType", "position", "lowered",
-                              "values", "checked", "nested", "stored", "linked", "bounded"])
+                              "lookup", "values", "storedValues", "checked", "nested", "stored",
+                              "linked", "bounded"])
 
 
 def has_records(batch):
@@ -490,19 +546,24 @@ def generate(batch, records, extraction=False):
     lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
               "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000"]
     names = []
-    layouts = {}
+    shared = {}
     for t in batch["tasks"]:
         if type(t["domain"]) is dict:
-            key = (t["sha256"], t["domain"]["record"])
-            if key not in layouts:
-                ns = "Layout_" + t["id"]
-                source, expected = record_layout(t, records, ns)
-                layouts[key] = ns, t["domain"]
-                lines.append(source)
-                names.extend(expected)
-            ns, domain = layouts[key]
-            require(domain == t["domain"], "conflicting record layouts")
-            source, expected = field_task(t, records, ns)
+            layouts = {}
+            closure = base.record_types(t["domain"])
+            for ty in closure:
+                name = ty["record"]
+                key = "lean.eval." + t["sha256"] + "." + name
+                if key not in shared:
+                    layouts[name] = "Layout_" + str(len(shared))
+                    source, expected = record_layout(ty, key, records[key], layouts)
+                    shared[key] = layouts[name], ty
+                    lines.append(source)
+                    names.extend(expected)
+                ns, domain = shared[key]
+                require(domain == ty, "conflicting record layouts")
+                layouts[name] = ns
+            source, expected = field_task(t, records, layouts, closure)
         else:
             source, expected = (extraction_task if extraction else proof_task)(t, records)
         lines.append(source)
