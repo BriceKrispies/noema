@@ -19,6 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 mod tel;
 mod serve;
+mod embedded;
 use tree_sitter::{Language, Node, Parser, Point, Range};
 
 const FORM_TOKEN: u64 = 0;
@@ -27,16 +28,24 @@ const FORM_GAP: u64 = 2;
 const FORM_MISSING: u64 = 3;
 const FORM_REGION: u64 = 4;
 
+#[derive(Clone, Copy)]
+enum Grammar {
+    Tree(fn() -> Language),
+    Native(embedded::Grammar),
+}
+
 /// One plugin: a grammar, its claim rule and its pin.
 pub struct Plugin {
     pub name: &'static str,
-    pub language: fn() -> Language,
+    grammar: Grammar,
     /// Each (language name, extensions) pair the grammar parses.
     pub languages: &'static [(&'static str, &'static [&'static str])],
     pub crate_pin: &'static str,
 }
 
 fn lang_rust() -> Language { tree_sitter_rust::LANGUAGE.into() }
+fn lang_c() -> Language { tree_sitter_c::LANGUAGE.into() }
+fn lang_xml() -> Language { tree_sitter_xml::LANGUAGE_XML.into() }
 fn lang_js() -> Language { tree_sitter_javascript::LANGUAGE.into() }
 fn lang_ts() -> Language { tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into() }
 fn lang_tsx() -> Language { tree_sitter_typescript::LANGUAGE_TSX.into() }
@@ -54,21 +63,25 @@ fn lang_bash() -> Language { tree_sitter_bash::LANGUAGE.into() }
 
 /// The plugins. Each `name` is the grammar tag written into NSYN blobs.
 pub const PLUGINS: &[Plugin] = &[
-    Plugin { name: "rust", language: lang_rust, languages: &[("rust", &["rs"])], crate_pin: "tree-sitter-rust 0.24.2" },
-    Plugin { name: "javascript", language: lang_js, languages: &[("javascript", &["js", "mjs", "cjs", "jsx"])], crate_pin: "tree-sitter-javascript 0.25.0" },
-    Plugin { name: "typescript", language: lang_ts, languages: &[("typescript", &["ts", "mts", "cts"])], crate_pin: "tree-sitter-typescript 0.23.2 (LANGUAGE_TYPESCRIPT)" },
-    Plugin { name: "tsx", language: lang_tsx, languages: &[("tsx", &["tsx"])], crate_pin: "tree-sitter-typescript 0.23.2 (LANGUAGE_TSX)" },
-    Plugin { name: "csharp", language: lang_cs, languages: &[("c#", &["cs"])], crate_pin: "tree-sitter-c-sharp 0.23.5" },
-    Plugin { name: "python", language: lang_py, languages: &[("python", &["py"])], crate_pin: "tree-sitter-python 0.25.0" },
-    Plugin { name: "go", language: lang_go, languages: &[("go", &["go"])], crate_pin: "tree-sitter-go 0.25.0" },
-    Plugin { name: "html", language: lang_html, languages: &[("html", &["html", "htm"])], crate_pin: "tree-sitter-html 0.23.2" },
-    Plugin { name: "css", language: lang_css, languages: &[("css", &["css"])], crate_pin: "tree-sitter-css 0.25.0" },
-    Plugin { name: "json", language: lang_json, languages: &[("json", &["json", "jsonc"])], crate_pin: "tree-sitter-json 0.24.8" },
-    Plugin { name: "yaml", language: lang_yaml, languages: &[("yaml", &["yaml", "yml"])], crate_pin: "tree-sitter-yaml 0.7.1" },
-    Plugin { name: "toml", language: lang_toml, languages: &[("toml", &["toml"])], crate_pin: "tree-sitter-toml-ng 0.7.0" },
-    Plugin { name: "markdown", language: lang_markdown, languages: &[("markdown", &["md", "markdown"])], crate_pin: "tree-sitter-md 0.3.2" },
-    Plugin { name: "sql", language: lang_sql, languages: &[("sql", &["sql"])], crate_pin: "tree-sitter-sequel 0.3.13" },
-    Plugin { name: "bash", language: lang_bash, languages: &[("shell", &["sh", "bash"])], crate_pin: "tree-sitter-bash 0.25.1" },
+    Plugin { name: "rust", grammar: Grammar::Tree(lang_rust), languages: &[("rust", &["rs"])], crate_pin: "tree-sitter-rust 0.24.2" },
+    Plugin { name: "javascript", grammar: Grammar::Tree(lang_js), languages: &[("javascript", &["js", "mjs", "cjs", "jsx"])], crate_pin: "tree-sitter-javascript 0.25.0" },
+    Plugin { name: "typescript", grammar: Grammar::Tree(lang_ts), languages: &[("typescript", &["ts", "mts", "cts"])], crate_pin: "tree-sitter-typescript 0.23.2 (LANGUAGE_TYPESCRIPT)" },
+    Plugin { name: "tsx", grammar: Grammar::Tree(lang_tsx), languages: &[("tsx", &["tsx"])], crate_pin: "tree-sitter-typescript 0.23.2 (LANGUAGE_TSX)" },
+    Plugin { name: "csharp", grammar: Grammar::Tree(lang_cs), languages: &[("c#", &["cs"])], crate_pin: "tree-sitter-c-sharp 0.23.5" },
+    Plugin { name: "python", grammar: Grammar::Tree(lang_py), languages: &[("python", &["py"])], crate_pin: "tree-sitter-python 0.25.0" },
+    Plugin { name: "go", grammar: Grammar::Tree(lang_go), languages: &[("go", &["go"])], crate_pin: "tree-sitter-go 0.25.0" },
+    Plugin { name: "html", grammar: Grammar::Tree(lang_html), languages: &[("html", &["html", "htm"])], crate_pin: "tree-sitter-html 0.23.2" },
+    Plugin { name: "css", grammar: Grammar::Tree(lang_css), languages: &[("css", &["css"])], crate_pin: "tree-sitter-css 0.25.0" },
+    Plugin { name: "json", grammar: Grammar::Tree(lang_json), languages: &[("json", &["json", "jsonc"])], crate_pin: "tree-sitter-json 0.24.8" },
+    Plugin { name: "yaml", grammar: Grammar::Tree(lang_yaml), languages: &[("yaml", &["yaml", "yml"])], crate_pin: "tree-sitter-yaml 0.7.1" },
+    Plugin { name: "toml", grammar: Grammar::Tree(lang_toml), languages: &[("toml", &["toml"])], crate_pin: "tree-sitter-toml-ng 0.7.0" },
+    Plugin { name: "markdown", grammar: Grammar::Tree(lang_markdown), languages: &[("markdown", &["md", "markdown"])], crate_pin: "tree-sitter-md 0.3.2" },
+    Plugin { name: "sql", grammar: Grammar::Tree(lang_sql), languages: &[("sql", &["sql"])], crate_pin: "tree-sitter-sequel 0.3.13" },
+    Plugin { name: "bash", grammar: Grammar::Tree(lang_bash), languages: &[("shell", &["sh", "bash"])], crate_pin: "tree-sitter-bash 0.25.1" },
+    Plugin { name: "c", grammar: Grammar::Tree(lang_c), languages: &[("c", &["c", "h"])], crate_pin: "tree-sitter-c 0.24.2" },
+    Plugin { name: "xml", grammar: Grammar::Tree(lang_xml), languages: &[("xml", &["xml", "svg"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
+    Plugin { name: "operator-terms", grammar: Grammar::Native(embedded::Grammar::Terms), languages: &[("operator-terms", &[])], crate_pin: "operator-terms 1" },
+    Plugin { name: "utf8-lines", grammar: Grammar::Native(embedded::Grammar::Text), languages: &[("utf8-lines", &[])], crate_pin: "utf8-lines 1" },
 ];
 
 /// The plugin that claims a path by its extension.
@@ -416,6 +429,36 @@ fn js_site(n: Node, src: &[u8]) -> Site {
     Ok(Some(Plan { child: lang(child_name), lo, hi, decoded: Some(m.decoded), map: m.segs }))
 }
 
+/// XML trees do not expose the cooked text of scripts, styles, foreign
+/// markup or event handlers. Record such sites as unknown until their XML
+/// entity and CDATA decoding maps can be checked by the region writer.
+fn xml_site(n: Node, src: &[u8]) -> Site {
+    let attr = n.kind() == "Attribute";
+    if !attr && !matches!(n.kind(), "STag" | "EmptyElemTag") {
+        return Ok(None);
+    }
+    let Some(name) = kid_of_kind(n, "Name") else { return Err("missing XML name".into()) };
+    let qualified = String::from_utf8_lossy(text_of(src, name));
+    let local = qualified.rsplit(':').next().unwrap_or_default().to_ascii_lowercase();
+    if attr {
+        if local == "style" || local.starts_with("on") {
+            return Err(format!("embedded XML attribute {qualified} requires a decoder"));
+        }
+        if matches!(local.as_str(), "href" | "src") {
+            let value = kid_of_kind(n, "AttValue").ok_or("missing XML attribute value")?;
+            let raw = String::from_utf8_lossy(text_of(src, value));
+            let uri = raw.trim_matches(['\'', '"']).trim().to_ascii_lowercase();
+            if uri.contains('&') || uri.chars().any(char::is_control)
+                || uri.starts_with("javascript:") || uri.starts_with("data:") {
+                return Err(format!("embedded or escaped XML URI in {qualified} requires a decoder"));
+            }
+        }
+    } else if matches!(local.as_str(), "script" | "style" | "foreignobject") {
+        return Err(format!("embedded XML element {qualified} requires a decoder"));
+    }
+    Ok(None)
+}
+
 fn markdown_site(n: Node, src: &[u8]) -> Site {
     if n.kind() != "code_fence_content" {
         return Ok(None);
@@ -438,6 +481,12 @@ fn markdown_site(n: Node, src: &[u8]) -> Site {
         "md" | "markdown" => "md",
         "rs" | "rust" => "rs",
         "py" | "python" => "py",
+        "go" | "golang" => "go",
+        "c" => "c",
+        "xml" | "svg" => "xml",
+        "cs" | "csharp" | "c#" => "cs",
+        "noema" | "formal" | "test" => return identity_plan(lang("operator-terms"), n.start_byte(), n.end_byte()),
+        "text" | "plaintext" | "txt" => return identity_plan(lang("utf8-lines"), n.start_byte(), n.end_byte()),
         other => return Err(format!("code block language {other:?} is not a plugin")),
     };
     let child = claim(&format!("block.{ext}")).ok_or_else(|| format!("no plugin for .{ext}"))?;
@@ -452,6 +501,7 @@ fn lang(name: &str) -> &'static Plugin {
 fn site(plugin: &str, n: Node, src: &[u8]) -> Site {
     match plugin {
         "html" => html_site(n, src),
+        "xml" => xml_site(n, src),
         "javascript" | "typescript" | "tsx" => js_site(n, src),
         "markdown" => markdown_site(n, src),
         _ => Ok(None),
@@ -505,7 +555,9 @@ impl<'a> Enc<'a> {
     fn node(&mut self, n: Node, lo: usize, hi: usize, root: bool) -> Result<(), String> {
         let kind = n.kind_id();
         self.c.nodes += 1;
-        if kind == self.error_id {
+        // Some grammars also have named ERROR aliases, including XML's
+        // mismatched closing tags. They must fail the same way as recovery.
+        if n.is_error() || kind == self.error_id || n.kind() == "ERROR" {
             self.c.errors += 1;
         }
         match site(self.plugin.name, n, self.src) {
@@ -672,7 +724,10 @@ fn point_at(src: &[u8], at: usize) -> Point {
 }
 
 fn encode_region(plugin: &'static Plugin, src: &[u8], lo: usize, hi: usize, v2: bool) -> Result<(Vec<u8>, Counts), String> {
-    let language = (plugin.language)();
+    let language = match plugin.grammar {
+        Grammar::Tree(make) => make(),
+        Grammar::Native(g) => return g.encode(plugin, src, lo, hi),
+    };
     let mut parser = Parser::new();
     parser.set_language(&language).map_err(|e| format!("language: {e}"))?;
     let ranges = [Range {
@@ -956,7 +1011,13 @@ fn run(args: &[String]) -> i32 {
         }
         "describe" => {
             for p in PLUGINS {
-                let l = (p.language)();
+                let (abi, kinds) = match p.grammar {
+                    Grammar::Tree(make) => {
+                        let l = make();
+                        (l.abi_version(), l.node_kind_count())
+                    }
+                    Grammar::Native(g) => (embedded::ABI, g.kinds().len()),
+                };
                 let langs: Vec<String> = p
                     .languages
                     .iter()
@@ -966,8 +1027,8 @@ fn run(args: &[String]) -> i32 {
                     "{{\"plugin\":\"{}\",\"pin\":\"{}\",\"abi\":{},\"nodeKinds\":{},\"languages\":[{}]}}",
                     p.name,
                     p.crate_pin,
-                    l.abi_version(),
-                    l.node_kind_count(),
+                    abi,
+                    kinds,
                     langs.join(",")
                 );
             }
@@ -977,7 +1038,11 @@ fn run(args: &[String]) -> i32 {
             // with --out-dir, every --grammar given is written to DIR/<grammar>.tsv in this one process
             let table = |name: &str| -> String {
                 let plugin = plugin_by_name(name).unwrap_or_else(|| panic!("no plugin {name}"));
-                let l = (plugin.language)();
+                let l = match plugin.grammar {
+                    Grammar::Tree(make) => make(),
+                    Grammar::Native(g) => return g.kinds().iter().enumerate()
+                        .map(|(i, k)| format!("{i}\t1\t{k}\n")).collect(),
+                };
                 let mut s = String::new();
                 for id in 0..l.node_kind_count() as u16 {
                     let k = l.node_kind_for_id(id).unwrap_or("");
@@ -1003,7 +1068,13 @@ fn run(args: &[String]) -> i32 {
             let file = arg_value(rest, "--file").expect("--file");
             let plugin = plugin_by_name(&name).unwrap_or_else(|| panic!("no plugin {name}"));
             let src = fs::read(&file).expect("read");
-            let language = (plugin.language)();
+            let language = match plugin.grammar {
+                Grammar::Tree(make) => make(),
+                Grammar::Native(g) => match g.dump(&src) {
+                    Ok(()) => return 0,
+                    Err(e) => { eprintln!("{e}"); return 1; }
+                }
+            };
             let mut parser = Parser::new();
             parser.set_language(&language).expect("language");
             let tree = parser.parse(&src, None).expect("parse");

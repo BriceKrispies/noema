@@ -13,6 +13,14 @@ open Lean Noema Noema.Layer1 NoemaShell
 /-- The declaration kinds, in constructor order of the stored `lean.elab.Declaration`. -/
 def kinds := ["axiom", "definition", "theorem", "opaque", "quotient", "inductive", "constructor", "recursor"]
 
+def termId := "lean.elab.ExportValue"
+def fieldId := "lean.elab.ExportField"
+
+def termTypes : List (ObjId × SemObject) :=
+  [(termId, .type ⟨0, [⟨"Null", []⟩, ⟨"Bool", [.bool]⟩, ⟨"Int", [.int]⟩, ⟨"String", [.str]⟩,
+     ⟨"Array", [SourceSeq.ty (.adt termId [])]⟩, ⟨"Object", [SourceSeq.ty (.adt fieldId [])]⟩]⟩),
+   (fieldId, .type ⟨0, [⟨"Field", [.str, .adt termId []]⟩]⟩)]
+
 /-- The toolchain the exporter needs: `LEAN_SYSROOT`, else the prefix `lean --print-prefix` reports. `noema` itself
 links no toolchain runtime (WG-7048); only the exporter does, so only its launch carries this environment. -/
 def toolchainPrefix : IO System.FilePath := do

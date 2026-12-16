@@ -1,4 +1,5 @@
 import Noema.Layer1.SourceSeq
+import DataFormats.Value
 
 /-! Noema's tab-separated fixtures and manifests. A tab separates cells,
 including empty cells. Their values are UTF-8 strings. Each row owns its line
@@ -19,12 +20,13 @@ def types : List (ObjId × SemObject) :=
 
 private def bom := String.singleton (Char.ofNat 0xfeff)
 
-def read (bytes : ByteArray) : Except String ValueDecl := do
+def readDocument (bytes : ByteArray) : Except String (ValueDecl × Value) := do
   let some text := String.fromUTF8? bytes | throw "expected a UTF-8 table"
   let marked := text.startsWith bom
   let body := if marked then (text.drop 1).toString else text
   let parts := (body.splitOn "\n").toArray
   let mut rows := #[]
+  let mut values := #[]
   for h : i in [:parts.size] do
     let raw := parts[i]
     let last := i + 1 == parts.size
@@ -32,10 +34,14 @@ def read (bytes : ByteArray) : Except String ValueDecl := do
     let crlf := !last && raw.endsWith "\r"
     let line := if crlf then (raw.dropEnd 1).toString else raw
     if line.contains '\r' then throw s!"row {i+1}: unexpected carriage return inside a cell"
-    let cells := (line.splitOn "\t").toArray.map strD
+    let fields := line.splitOn "\t"
+    let cells := fields.toArray.map strD
+    values := values.push (Value.arr (fields.map Value.str))
     let ending := if last then 0 else if crlf then 2 else 1
     rows := rows.push (.con rowId 0 [SourceSeq.pack cells, .con endId ending []])
-  return ⟨tableTy, .con tableId 0 [.lit (.bool marked), SourceSeq.pack rows]⟩
+  return (⟨tableTy, .con tableId 0 [.lit (.bool marked), SourceSeq.pack rows]⟩, .arr values.toList)
+
+def read (bytes : ByteArray) : Except String ValueDecl := Prod.fst <$> readDocument bytes
 
 private def cell (v : DataVal) : Option String := do
   let .lit (.str s) := v | none

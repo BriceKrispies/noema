@@ -113,11 +113,14 @@ def ioErr {α : Type} (x : IO α) : IO (Except (Int × String × J) α) := do
 
 /-- Cached refusals from absent workers expire on installation. A parser upgrade
 also invalidates cached trees even when the shell is unchanged. -/
-def toolSha (tools : List System.FilePath := []) : IO String := do
+def toolSha (tools : List IngestTool) (base : String) (files : List String) : IO String := do
   let main := Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath))
+  let tools := tools.filter fun t =>
+    files.any fun f => t.claims (if base.isEmpty then f else base ++ "/" ++ f)
   if tools.isEmpty then return main
   let mut hashes := [main]
-  for path in tools do
+  for tool in tools do
+    let path := tool.path
     let digest ← if ← path.pathExists then
       pure (Hash.sha256HexBA (← IO.FS.readBinFile path))
     else pure "absent"
@@ -178,7 +181,7 @@ subtree's own id: a step reads any file of the tree by its full path, so a subtr
 def treeKeyOf (src : Noema.Git.Source IO) (t : Target) : IO String := do
   pure ((← GitDir.run (treeAt src t.commit "")) ++ (if t.path.isEmpty then "" else ":" ++ t.path))
 
-def planH (tools : List System.FilePath) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def planH (tools : List IngestTool) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.plan: 'root' (a repository directory) is required")
   | some root =>
@@ -187,7 +190,7 @@ def planH (tools : List System.FilePath) (sv : Server) (p : J) : IO (Except (Int
       let files ← readTree t (fun _ => false)
       let snap := (headSnapshot sv).getD Snapshot.empty
       let fresh := (sourceIds t.repo files).filter fun i => (snap.get? i).isNone
-      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) (← toolSha tools)
+      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) (← toolSha tools t.path (files.map (·.path)))
       pure (.obj [("repo", .str t.repo), ("commit", .str t.key), ("files", .num files.length),
         ("newSources", .num fresh.length), ("reusedSources", .num (files.length - fresh.length)),
         ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
@@ -234,19 +237,21 @@ private def step (snap : Snapshot) (prev : Std.HashMap String (Array (ObjId × S
     pure { sid := rec_.id, index, path, name, outputs := r.outputs, level := r.level, reason := r.reason,
            ran := some rec_.toValue }
 
-def runH (tools : List System.FilePath) (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.run: 'root' (a repository directory) is required")
   | some root =>
     ioErr do
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
-      let tool ← toolSha tools
       let src ← GitDir.openRepo t.root
+      let listed ← Telemetry.span "ingest.list" (GitDir.run (listCommit src t.commit t.path))
+      let tool ← toolSha tools t.path (listed.toList.map (·.path))
       let treeKey ← treeKeyOf src t
       let rid := rootId t.repo treeKey tool
       let hid := headId t.repo t.path
       let gitCache ← IO.mkRef ({} : Noema.Git.Cache)
+      let digests ← IO.mkRef ({} : Std.HashMap String (Option String))
       let blobBytes := fun (id : String) => Telemetry.span "ingest.blob" do
         let o ← GitDir.runIn gitCache (readObj src chainFuel id)
         pure o.content
@@ -256,7 +261,6 @@ def runH (tools : List System.FilePath) (cs : List Claimer) (formats : List Sour
       if rootIntact snap rid then
         stats := [("files", .num 0), ("stepsRun", .num 0), ("stepsReused", .num 0), ("newSources", .num 0)]
       else
-        let listed ← Telemetry.span "ingest.list" (GitDir.run (listCommit src t.commit t.path))
         for e in listed do
           if e.kind != "blob" then
             throw (IO.userError s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested")
@@ -311,6 +315,15 @@ def runH (tools : List System.FilePath) (cs : List Claimer) (formats : List Sour
             done := done.push (← step snap prev holds tool s!"elaborator:{compiler.name}" path f.mode f.gitBlob index do
               let trace ← IO.mkRef (#[] : Array Read)
               let inputs : SourceInputs := {
+                textDigest := fun q => do
+                  let (md, id) := at_ q
+                  trace.modify (·.push (.blob q md id))
+                  if id.isEmpty then return none
+                  if let some digest := (← digests.get)[id]? then return digest
+                  let bytes ← blobBytes id
+                  let digest := (String.fromUTF8? bytes).map (fun t => Hash.sha256HexBA t.crlfToLf.toUTF8)
+                  digests.modify (·.insert id digest)
+                  return digest
                 list := fun pre => do
                   trace.modify (·.push (.walk pre "**" (walkDigest entries pre "**")))
                   pure ((entries.filter fun (q, _, _) => q.startsWith pre && walkMatches "**" q).map (·.1)).toArray
@@ -480,7 +493,7 @@ def staleSteps (snap : Snapshot) (r : RootRec) : List String :=
       | some o => if contentHex o == c then none else some s!"'{s.path}': output '{i}' of step {s.name} is stale"
       | none => some s!"'{s.path}': output '{i}' of step {s.name} is not stored"
 
-def verifyH (tools : List System.FilePath) (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.verify: 'root' (a repository directory) is required")
   | some root =>
@@ -503,7 +516,8 @@ def verifyH (tools : List System.FilePath) (writers : RegisteredWriters) (sv : S
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
       let key ← treeKeyOf (← GitDir.openRepo t.root) t
-      let rid := rootId t.repo key (← toolSha tools)
+      let files ← readTree t (fun _ => true)
+      let rid := rootId t.repo key (← toolSha tools t.path (files.map (·.path)))
       let found : Option RootRec := match (snap.get? rid).bind RootRec.ofObject with
         | some r => some r
         | none => ((roots snap).find? fun ((_, r) : ObjId × RootRec) => r.repo == t.repo && r.tree == key).map (·.2)
@@ -511,7 +525,6 @@ def verifyH (tools : List System.FilePath) (writers : RegisteredWriters) (sv : S
       | some r, some (.census c) =>
         let get : ObjId → Option SemObject := fun i => snap.get? i
         let mut problems := verifyStored get c ++ staleSteps snap r
-        let files ← readTree t (fun _ => true)
         -- the census lists exactly the tree's files, with the same modes and blobs
         let want := files.map fun f => (f.path, f.mode, f.gitBlob)
         let got := c.entries.filterMap fun e => match get e.source with
@@ -619,7 +632,7 @@ def checkoutH (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (
   | _, _ => pure (errOf eParams "checkout.print: 'commit' and 'dir' are required")
 
 def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (formats : List SourceFormat := [])
-    (es : List SourceElaborator := []) (tools : List System.FilePath := []) : List ShellMethod :=
+    (es : List SourceElaborator := []) (tools : List IngestTool := []) : List ShellMethod :=
   let writers := es.map (fun e => ("elaborator:" ++ e.name, e.writer)) ++
     extraWriters.map (fun w => ("",w)) ++ formats.map (fun f => ("format:" ++ f.name, f.writer))
   [

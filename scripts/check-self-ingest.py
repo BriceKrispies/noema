@@ -141,7 +141,7 @@ def check_source_files(tmp, dist, lang):
     original = b'{\r\n "items" : [ true, null, -1.20e+2, "before" ], "\\u0061":"\\u0062" }\n'
     document.write_bytes(original)
     rc, report = ingest_revision(folder)
-    if rc != 1 or report["levels"]["syntax"] != 1 or report["exactWrites"] != 1:
+    if rc != 0 or report["levels"]["meaning"] != 1 or report["exactWrites"] != 1:
         raise ValueError(report)
     rendered = tmp / "original-json"
     call(*base, "checkout", report["tree"], rendered, "--writers-only")

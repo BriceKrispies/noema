@@ -76,15 +76,25 @@ private def encode : Nat → Value → Reader DataVal
       fields := fields.push (.con field 0 [strD comma,strD before,strD key,strD spelling,strD colon,← encode n v])
     return .con node 5 [strD gap,SourceSeq.pack fields,strD (← literal "}")]
 
-def read (bytes : ByteArray) : Except String ValueDecl := do
+def readDocument (bytes : ByteArray) : Except String (ValueDecl × Value) := do
   let some s := String.fromUTF8? bytes | throw "expected UTF-8 JSON"
   let cs := s.toList
   let some ts := Json.lexAt (cs.length + 1) cs | throw "invalid JSON token"
   let sig := ts.filter (fun t => t.kind != .ws)
+  -- Bound structural recursion before entering either parser. A wide array
+  -- never consumes nesting budget.
+  let mut depth := 0
+  for t in sig do
+    if t.kind == .punct then
+      if t.raw == "[" || t.raw == "{" then depth := depth + 1
+      if t.raw == "]" || t.raw == "}" then depth := depth - 1
+      if depth > 256 then throw "JSON nesting exceeds 256 levels"
   let some (v,[]) := Json.parseValue (sig.length + 1) sig | throw "invalid JSON document or duplicate key"
   let (root,rest) ← (encode 4096 v).run ts
   let (tail,[]) ← whitespace.run rest | throw "unconsumed JSON tokens"
-  return ⟨.adt file [], .con file 0 [root,strD tail]⟩
+  return (⟨.adt file [], .con file 0 [root,strD tail]⟩, v)
+
+def read (bytes : ByteArray) : Except String ValueDecl := Prod.fst <$> readDocument bytes
 
 private def gap (d : DataVal) : Option String := do
   let .lit (.str s) := d | none
@@ -138,17 +148,21 @@ private def stream := "data.json.Lines"
 def types := JsonSource.types ++ [(stream,SemObject.type ⟨0,
   [⟨"Lines",[SourceSeq.ty (.adt file [])]⟩]⟩)]
 
-def read (b : ByteArray) : Except String ValueDecl := do
+def readDocument (b : ByteArray) : Except String (ValueDecl × Value) := do
   let mut rows := #[]
+  let mut values := #[]
   let mut pos := 0
   for i in [:b.size + 1] do
     if b[i]? != some 10 && i != b.size then continue
     if pos == b.size then break
     let stop := min b.size (i+1)
-    let row ← (JsonSource.read (b.extract pos stop)).mapError fun e => s!"line {rows.size + 1}: {e}"
+    let (row,v) ← (JsonSource.readDocument (b.extract pos stop)).mapError fun e => s!"line {rows.size + 1}: {e}"
     rows := rows.push row.val
+    values := values.push v
     pos := stop
-  return ⟨.adt stream [],.con stream 0 [SourceSeq.pack rows]⟩
+  return (⟨.adt stream [],.con stream 0 [SourceSeq.pack rows]⟩,.arr values.toList)
+
+def read (b : ByteArray) : Except String ValueDecl := Prod.fst <$> readDocument b
 
 def write (v : ValueDecl) : Option ByteArray := do
   let .con _ 0 [xs] := v.val | none

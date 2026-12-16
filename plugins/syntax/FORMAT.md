@@ -6,7 +6,7 @@ of WG-6418, whose exporter and decoder were removed after the Rust migration (20
 
 The exporter is `plugins/syntax/exporter` (`nsyn-export`, Rust). Each grammar is a `Plugin` entry in
 `PLUGINS` (`src/main.rs`): its name, its languages and file extensions (the claim rule), its parser
-function and its crate pin. All pins use `=` versions and are locked in `exporter/Cargo.lock`; the
+function and its version. External grammar pins use `=` versions and are locked in `exporter/Cargo.lock`. The
 grammars are read from the local cargo cache, so the exporter runs offline. The download and checksum
 record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 
@@ -27,16 +27,54 @@ record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 | `markdown` | markdown | md markdown | tree-sitter-md 0.3.2 (block grammar) |
 | `sql` | sql | sql | tree-sitter-sequel 0.3.13 |
 | `bash` | shell | sh bash | tree-sitter-bash 0.25.1 |
+| `c` | C | c h | tree-sitter-c 0.24.2 |
+| `xml` | XML | xml svg | tree-sitter-xml 0.7.0 (LANGUAGE_XML) |
+| `operator-terms` | Prolog operator clauses | regions only | operator-terms 1 |
+| `utf8-lines` | Unicode text | regions only | utf8-lines 1 |
 
-All use tree-sitter 0.25.2 (each grammar reaches it through `tree-sitter-language`, see `grammars.json`).
+The external grammars use tree-sitter 0.25.2. Native region parsers in `exporter/src/embedded.rs` use ABI 1
+and publish their kind tables through the same `kinds` command. Operator terms implement the fixed operator
+table of [mechanical forms §2](../../projects/eidovra/spec/traceability/mechanical-forms.md). The tree records
+associativity, calls, lists, quotes, terminators and layout. It makes no claim about type checking, evidence
+or the outcome of tests. UTF-8 text regions record individual lines and their line endings.
+
+## Markdown document events
+
+The in-memory `serve` command accepts `markdown-document N\n` followed by N bytes of UTF-8 Markdown.
+Its reply uses the ordinary `ok N\n` or `error N\n` framing. Success requires a checked Markdown NSYN
+tree including its embedded syntax. The worker parses both the source and the NSYN writer output with
+pulldown-cmark 0.12.2 in CommonMark mode with tables enabled. It checks balanced containers, UTF-8 span
+boundaries and equality of the complete event streams.
+
+The reply body is a UTF-8 JSON array. Each event has the form `[kind, start, end, content, extra]`.
+Offsets are byte positions in the source, with the end excluded. Source ranges may overlap. Escapes
+and entities can change the length of the decoded text.
+
+Containers use `start:NAME` and `end:NAME`. Both payload fields on end events are empty. The start
+events use the following fields.
+
+| NAME | content | extra |
+|---|---|---|
+| `paragraph`, `block_quote`, `html_block`, `item`, `emphasis`, `strong` | empty | empty |
+| `heading` | level in decimal | empty |
+| `list` | initial number in decimal for an ordered list, otherwise empty | empty |
+| `code_block` | fence info string, empty for an indented block | `fenced` or `indented` |
+| `link`, `image` | destination after reference resolution, including `mailto:` for email autolinks | title |
+| `table` | comma-separated column alignments from `none`, `left`, `center`, `right` | empty |
+| `table_head`, `table_row`, `table_cell` | empty | empty |
+
+Link labels and image descriptions are child events. A table head holds cells directly. The leaf kinds
+`text`, `code`, `html` and `inline_html` carry their payload in `content`. The kinds `soft_break`,
+`hard_break` and `rule` have empty payloads. The document describes Markdown structure and text.
+It executes neither embedded code nor HTML and makes no claim about their behavior.
 
 ## Blob (one region)
 
 ```
 blob    := "NSYN" version(=1 or 2) grammar(bytes) pin(bytes) abi kindCount base length item
 grammar    tag of the plugin ("javascript", "csharp", ...), so a blob names its own grammar
-pin        the crate and version the tree was produced by
-abi        tree-sitter ABI of the grammar; kindCount its number of node kinds
+pin        the parser and version the tree was produced by
+abi        grammar ABI; kindCount its number of node kinds
 base       absolute byte offset in the host file where the region starts (0 for a whole file)
 length     region length in bytes; the root covers exactly [base, base + length)
 item    := header body
@@ -89,7 +127,12 @@ exporter lists it as `UNKNOWN`.
 | `html` | `style=""` attribute | css, wrapped as `a{` ... `}` (synthetic, no host bytes) | entities |
 | `html` | `on*=""` attribute | javascript | entities |
 | `javascript`, `typescript`, `tsx` | template literal tagged `html` or `css` (its content, between the backticks) | html or css | cooked template escapes; each `${...}` is the placeholder `x` |
-| `markdown` | fenced code block, by its info string language (`js`, `ts`, `html`, `css`, `json`, `yaml`, `toml`, `sql`, `sh`, `bash`, `md`, `rs`, `py` and their names) | the plugin of that language | none |
+| `markdown` | fenced code block, by its info string language (`js`, `ts`, `tsx`, `html`, `css`, `json`, `yaml`, `toml`, `sql`, `sh`, `bash`, `md`, `rs`, `py`, `go`, `cs`, `c`, `xml`, `svg` and their names) | the plugin of that language | none |
+| `markdown` | `noema`, `formal` or `test` operator clauses | operator-terms | none |
+| `markdown` | `text`, `txt` or `plaintext` | utf8-lines | none |
+
+Repository ingestion refuses a host with an unknown site. XML flags scripts, styles, foreign objects,
+event handlers and embedded or escaped resource URIs as unknown until the child decoding map is available.
 
 Every region node of the host (and of a child) replaces the host's syntax children inside it with one region item;
 the children outside it are kept, so the host tree still prints its own bytes around the region.

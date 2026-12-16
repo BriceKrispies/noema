@@ -1,7 +1,7 @@
 {
   "description": "Verification record of the tree-sitter grammars of the syntax plugins (WG-6540). Each crate was downloaded from crates.io (static.crates.io), its SHA-256 checked against the checksum in the crates.io index (index.crates.io), and scanned with Windows Defender (MpCmdRun -Scan -ScanType 3) as the .crate file and as the extracted sources. The exact pins are in plugins/syntax/exporter/Cargo.toml and Cargo.lock (Cargo.lock's checksum equals the index checksum); the plugin names and pins are in src/main.rs (PLUGINS) and plugins/syntax/SyntaxLang/.",
-  "verified": "2026-12-07",
-  "defender": "Microsoft Defender Antivirus MpCmdRun 4.18.26100.4-0, scan type 3 (custom scan), result 'found no threats' for every .crate file and every extracted source directory",
+  "verified": "2026-12-07 unless overridden by the grammar entry",
+  "defender": "Microsoft Defender Antivirus MpCmdRun 4.18.26100.4-0 unless overridden by the grammar entry, scan type 3 (custom scan), result 'found no threats' for every .crate file and every extracted source directory",
   "grammars": [
     {
       "plugin": "html",
@@ -67,6 +67,26 @@
       "sha256": "9e5ec769279cc91b561d3df0d8a5deb26b0ad40d183127f409494d6d8fc53062",
       "repository": "https://github.com/tree-sitter/tree-sitter-bash",
       "license": "MIT"
+    },
+    {
+      "plugin": "c",
+      "crate": "tree-sitter-c",
+      "version": "0.24.2",
+      "sha256": "a9b2eb57a55fed6b00812912e730b7a275cf4fe98bfd6a5d76263d4438371728",
+      "repository": "https://github.com/tree-sitter/tree-sitter-c",
+      "license": "MIT",
+      "verified": "2026-12-16",
+      "defender": "4.18.26110.10-0"
+    },
+    {
+      "plugin": "xml",
+      "crate": "tree-sitter-xml",
+      "version": "0.7.0",
+      "sha256": "e670041f591d994f54d597ddcd8f4ebc930e282c4c76a42268743b71f0c8b6b3",
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-xml",
+      "license": "MIT",
+      "verified": "2026-12-16",
+      "defender": "4.18.26110.10-0"
     }
   ],
   "compatibility": "Every grammar's normal dependency is tree-sitter-language ^0.1 (the ABI interface, compatible with tree-sitter 0.25.2). The tree-sitter requirement in each grammar is a dev-dependency, except tree-sitter-md's optional one, so no second tree-sitter version enters the build. tree-sitter-yaml 0.7.1 names tree-sitter ^0.25.4 only in its dev-dependencies; the exporter builds and runs with 0.25.2."

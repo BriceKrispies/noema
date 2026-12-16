@@ -16,8 +16,6 @@ private def rangeId := "lean.elab.Range"
 private def bodyId := "lean.elab.BodyHash"
 private def declId := "lean.elab.Declaration"
 private def modId := "lean.elab.Module"
-private def termId := "lean.elab.ExportValue"
-private def fieldId := "lean.elab.ExportField"
 
 private abbrev seqTy := SourceSeq.ty
 private abbrev seqD := SourceSeq.pack
@@ -29,12 +27,9 @@ private def types : List (ObjId × SemObject) :=
    (rangeId, .type ⟨0, [⟨"Unavailable", []⟩, ⟨"Range", [.int, .int, .int, .int]⟩]⟩),
    (bodyId, .type ⟨0, [⟨"Absent", []⟩, ⟨"Hash", [.int]⟩]⟩),
    (declId, .type ⟨0, kinds.map fun k => ⟨k, fields⟩⟩),
-   (termId, .type ⟨0, [⟨"Null", []⟩, ⟨"Bool", [.bool]⟩, ⟨"Int", [.int]⟩, ⟨"String", [.str]⟩,
-     ⟨"Array", [seqTy (.adt termId [])]⟩, ⟨"Object", [seqTy (.adt fieldId [])]⟩]⟩),
-   (fieldId, .type ⟨0, [⟨"Field", [.str, .adt termId []]⟩]⟩),
    (modId, .type ⟨0, [⟨"Module", [.str, .str, seqTy (.adt declId []), seqTy (.adt termId [])]⟩]⟩),
    (Header.importId, Header.importType), (Header.layoutId, Header.layoutType),
-   (Header.headerId, .type ⟨0, [⟨"Header", [.bool, seqTy (.adt Header.importId []), .adt Header.layoutId []]⟩]⟩)]
+   (Header.headerId, .type ⟨0, [⟨"Header", [.bool, seqTy (.adt Header.importId []), .adt Header.layoutId []]⟩]⟩)] ++ termTypes
 
 def kind : ConstantInfo → Nat
   | .axiomInfo _ => 0 | .defnInfo _ => 1 | .thmInfo _ => 2 | .opaqueInfo _ => 3

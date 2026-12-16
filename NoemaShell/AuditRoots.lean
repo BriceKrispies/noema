@@ -109,6 +109,7 @@ import CsharpExport.Kernel
 import CsharpExport.Translate
 import SyntaxLang.All
 import SyntaxLang.Repository
+import SyntaxLang.Document
 import SqlDialect.Dump
 import SqlDialect.Schema
 import SqlDialect.Seeds
@@ -128,6 +129,7 @@ import DataFormats.Xml
 import DataFormats.Sln
 import DataFormats.TsvStore
 import DataFormats.Oracle
+import DataFormats.Document
 import PythonPlugin.Blob
 import PythonPlugin.Ast
 import PythonPlugin.Translate

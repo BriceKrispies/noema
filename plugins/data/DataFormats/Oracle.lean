@@ -9,18 +9,20 @@ namespace DataFormats.Oracle
 open Noema Noema.Layer1
 
 private def keyId := "data.config.Key"
-private def valueId := "data.config.Value"
+def valueId := "data.config.Value"
 private def fieldId := "data.config.Field"
 private def resultId := "data.oracle.Result"
 private def evidenceId := "data.oracle.Comparison"
 private def key (sha : String) := "data.oracle.result:" ++ sha
-private def types : List (ObjId × SemObject) :=
+def valueTypes : List (ObjId × SemObject) :=
   [SourceSeq.object,
    (keyId, .type ⟨0,[⟨"String",[.str]⟩,⟨"Bool",[.bool]⟩,⟨"Null",[]⟩,⟨"Number",[.str]⟩]⟩),
    (valueId, .type ⟨0,[⟨"Null",[]⟩,⟨"Bool",[.bool]⟩,⟨"Number",[.str]⟩,⟨"String",[.str]⟩,
      ⟨"Array",[SourceSeq.ty (.adt valueId [])]⟩,⟨"Object",[SourceSeq.ty (.adt fieldId [])]⟩]⟩),
-   (fieldId, .type ⟨0,[⟨"Field",[.adt keyId [],.adt valueId []]⟩]⟩),
-   (resultId, .type ⟨0,[⟨"Value",[.adt valueId []]⟩,⟨"Diagnostic",[.str]⟩]⟩),
+   (fieldId, .type ⟨0,[⟨"Field",[.adt keyId [],.adt valueId []]⟩]⟩)]
+
+private def types : List (ObjId × SemObject) :=
+  valueTypes ++ [(resultId, .type ⟨0,[⟨"Value",[.adt valueId []]⟩,⟨"Diagnostic",[.str]⟩]⟩),
    (evidenceId, .type ⟨0,[⟨"Compared",[.str,.str,.str,.str]⟩]⟩)]
 
 private def encodeKey : Key → DataVal
@@ -29,7 +31,7 @@ private def encodeKey : Key → DataVal
   | .null => .con keyId 2 []
   | .num s => .con keyId 3 [strD s]
 
-private def encode : Nat → DataFormats.Value → Option DataVal
+def encode : Nat → DataFormats.Value → Option DataVal
   | 0, _ => none
   | _+1, .null => some (.con valueId 0 [])
   | _+1, .bool b => some (.con valueId 1 [.lit (.bool b)])
@@ -48,7 +50,7 @@ private def decodeKey : DataVal → Option Key
   | .con _ 3 [.lit (.str s)] => some (.num s)
   | _ => none
 
-private def decode : Nat → DataVal → Option DataFormats.Value
+def decode : Nat → DataVal → Option DataFormats.Value
   | 0, _ => none
   | _+1, .con _ 0 [] => some .null
   | _+1, .con _ 1 [.lit (.bool b)] => some (.bool b)

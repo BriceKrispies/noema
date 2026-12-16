@@ -57,7 +57,7 @@ extern_lib noemasqlite pkg := do
 
 target syntaxExporter pkg : FilePath := do
   let dir := pkg.dir / "plugins" / "syntax" / "exporter"
-  let files := #["Cargo.toml", "Cargo.lock", "src/main.rs", "src/serve.rs", "src/tel.rs"]
+  let files := #["Cargo.toml", "Cargo.lock", "src/main.rs", "src/serve.rs", "src/tel.rs", "src/embedded.rs"]
   let deps := Job.collectArray (← files.mapM fun (f : String) => inputTextFile (dir / f))
   let name := (FilePath.mk "nsyn-export").addExtension FilePath.exeExtension
   let dest := pkg.binDir / name
@@ -65,13 +65,6 @@ target syntaxExporter pkg : FilePath := do
     proc {cmd := "cargo", cwd := dir, args := #["build", "--locked", "--release", "--target-dir", "target"]}
     IO.FS.createDirAll pkg.binDir
     IO.FS.writeBinFile dest (← IO.FS.readBinFile (dir / "target" / "release" / name))
-
-/-- `noema`, the command people run: the shell with every plugin (WG-6539, `dist/NoemaDist/Main.lean`). -/
-lean_exe noemacli where
-  needs := #[syntaxExporter]
-  exeName := "noema"
-  root := `NoemaDist.Main
-  srcDir := "dist"
 
 /-- `noema-lean-index`: the Lean compiler side of the Lean plugin (WG-7048): declaration index, checked sources and the
 audit fixture. It links the toolchain runtime, which `noema` must not; the plugin launches it with that environment. -/
@@ -81,6 +74,45 @@ lean_exe noemaleanindex where
   srcDir := "plugins/lean"
   supportInterpreter := true
   moreLinkArgs := #["-lLeanExport"]
+
+lean_lib NoemaDist where
+  srcDir := "dist"
+  globs := #[.submodules `NoemaDist]
+
+/-- Produce an index from our own trusted build. Repository ingestion never loads
+the target's object files, configuration scripts or native code. -/
+target leanCatalog pkg : FilePath := do
+  let some exporter ← findLeanExe? `noemaleanindex | error "missing Lean exporter"
+  let some roots ← findModule? `NoemaShell.AuditRoots | error "missing library roots"
+  let mut jobs := #[← exporter.fetch, ← roots.olean.fetch, ← inputTextFile (pkg.dir / "lean-toolchain"),
+    ← inputTextFile (pkg.dir / "lakefile.lean")]
+  let mut names := #[]
+  let mut modules := #[]
+  for lib in pkg.leanLibs do
+    modules := modules ++ (← lib.getModuleArray)
+  for exe in pkg.leanExes do
+    if exe.config.needs.isEmpty then modules := modules.push exe.root
+  for m in modules.qsort (fun a b => a.name.toString < b.name.toString) do
+    -- An executable may also live under a library glob. Its own setup
+    -- depends on the artifacts requested by that executable.
+    if pkg.leanExes.any (fun e => e.config.root == m.name && !e.config.needs.isEmpty) then continue
+    if names.contains m.name.toString || !(← m.leanFile.pathExists) then continue
+    jobs := jobs.push (← m.olean.fetch)
+    names := names.push m.name.toString
+  let deps := Job.collectArray jobs
+  let lean ← getLeanInstall
+  let dest := pkg.binDir / "lean.catalog"
+  buildFileAfterDep dest deps fun files => do
+    proc {cmd := files[0]!.toString, args := #["--build-catalog", dest.toString,
+      pkg.dir.toString, pkg.leanLibDir.toString, lean.sysroot.toString,
+      roots.name.toString, exporter.config.root.toString, "--modules"] ++ names}
+
+/-- `noema`, the command people run: the shell with every plugin (WG-6539, `dist/NoemaDist/Main.lean`). -/
+lean_exe noemacli where
+  needs := #[syntaxExporter, leanCatalog]
+  exeName := "noema"
+  root := `NoemaDist.Main
+  srcDir := "dist"
 
 /-- `noema-core`: the same shell with no plugin, so the core builds and audits alone. -/
 lean_exe noemacore where
@@ -158,9 +190,11 @@ lean_lib Samples where
 
 lean_lib LeanElab where
   srcDir := "plugins/lean"
+  globs := #[.submodules `LeanElab]
 
 lean_lib NlSource where
   srcDir := "plugins/noema-lang"
+  globs := #[.submodules `NlSource]
 
 /-- Lean frontend of semantic ingestion with a differential check (WG-6222). -/
 lean_exe noemaingest where

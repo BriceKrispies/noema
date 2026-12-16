@@ -5,11 +5,10 @@ import LeanElab.Checked
 import LeanElab.Negative
 import LeanElab.Grammar
 import LeanElab.Closure
-import SyntaxLang.Repository
+import SyntaxLang.Document
 import NlSource.Writer
-import DataFormats.TsvStore
+import NoemaDist.Data
 import DataFormats.Oracle
-import DataFormats.JsonSource
 /-!
 # `noema`: the shell with every plugin (WG-6539)
 
@@ -64,48 +63,43 @@ def plugin : IO Plugin := do
   let some bin := (← IO.appPath).parent | throw (IO.userError "missing distribution directory")
   let exe := (bin / "nsyn-export").addExtension System.FilePath.exeExtension
   let cache ← IO.mkRef none
-  return {name := "syntax", ingestTools := [exe], elaborators := [{
+  let methods : List ShellMethod := [("markdown.document",
+    "Read ordered CommonMark events, byte ranges, link targets and table alignment by sha256. Optional kind filter.",
+    fun sv p => pure do
+      let some sha := Repo.param? p "sha256" | Repo.errOf Api.eParams "sha256 is required"
+      let some snap := Repo.headSnapshot sv | Repo.errOf Api.eNotFound "missing snapshot"
+      (Document.query snap sha ((Repo.param? p "kind").getD "*")).mapError (fun m => (Api.eRejected,m,.null)))]
+  let claims := fun path => (claimFirst plugins path).isSome
+  return {name := "syntax", ingestTools := [⟨exe,claims⟩], methods := fun _ => methods, elaborators := [{
     name := "syntax"
-    claims := fun path => (claimFirst plugins path).isSome
-    writer
+    claims
+    writer := Document.writer
     read := fun _ path bytes => do
       let some grammar := claimFirst plugins path | return .error "unregistered syntax"
       let result ← request exe cache grammar.name bytes
+      if grammar.name == "markdown" then
+        if let .ok data := result then
+          let sha := Hash.sha256HexBA bytes
+          let syntaxObjects := objects grammar.name bytes data
+          let events ← request exe cache "markdown-document" bytes
+          let parsed := events.bind fun b => do
+            let objs := syntaxObjects ++ (← Document.read sha b)
+            let doc ← Document.replay (Snapshot.ofList objs) sha bytes
+            return (objs,doc)
+          match parsed with
+          | .ok (objs,doc) =>
+            return .ok {
+              objects := objs, level := if doc.embedded then .semantics else .meaning
+              reason := if doc.embedded then "Checked Markdown document. Embedded language behavior remains unverified"
+                        else "CommonMark and tables checked against reconstructed syntax, typed document and text runs"}
+          | .error why =>
+            return .ok {objects := syntaxObjects, level := .syntax, reason := s!"Markdown document: {why}"}
       return do
         let data ← result.mapError fun why => s!"{grammar.name}: {why}"
         return {objects := objects grammar.name bytes data,
                 level := .syntax, reason := s!"{grammar.pin}: exact syntax and parser readback"}}]}
 
 end SyntaxLang.Repository
-
-private def jsonLines : NoemaShell.Plugin where
-  name := "json-lines"
-  formats := [{name := "json-lines", claims := fun p => ["jsonl","ndjson"].contains
-                 ((Noema.Layer1.extensionOf p).getD ""), key := ("data.json.lines:" ++ ·),
-               types := DataFormats.JsonSource.Lines.types, read := DataFormats.JsonSource.Lines.read,
-               write := DataFormats.JsonSource.Lines.write}]
-
-private def tsvPlugin : NoemaShell.Plugin where
-  name := "tsv"
-  formats := [{name := "tsv", claims := (·.endsWith ".tsv"), key := ("tsv.source:" ++ ·),
-               types := DataFormats.TsvStore.types, read := DataFormats.TsvStore.read,
-               write := DataFormats.TsvStore.write}]
-
-/-- Plain text denotes Unicode, including its exact line endings. A consumer of
-the text can attach a stronger interpretation independently. -/
-private def plainText : NoemaShell.Plugin where
-  name := "utf8"
-  formats := [{
-    name := "utf8"
-    claims := fun p => Noema.Layer1.extensionOf p == some "txt"
-    types := []
-    key := ("text.utf8:" ++ ·)
-    read := fun b => do
-      let some s := String.fromUTF8? b | throw "invalid UTF-8"
-      return ⟨.str, .lit (.str s)⟩
-    write := fun v => do
-      let ⟨.str, .lit (.str s)⟩ := v | none
-      return s.toUTF8 }]
 
 private def configOracle : NoemaShell.Plugin where
   name := "config-oracle"
@@ -125,25 +119,7 @@ private def configOracle : NoemaShell.Plugin where
 private def nlSource : NoemaShell.Plugin :=
   {NlSource.plugin with elaborators := [NlSource.negativeFixture (linked_source_inputs% Noema.Lang.File "../.."), NlSource.program]}
 
-private def capabilityDocuments : NoemaShell.Plugin where
-  name := "capability-documents"
-  elaborators := [{
-    name := "capability-documents"
-    claims := fun p => p.startsWith "manifest/capabilities.d/" && p.endsWith ".json"
-    writer := fun snap _ sha => do
-      let obj ← snap.get? ("data.json.source:" ++ sha)
-      return do
-        let .value model := obj | throw "invalid JSON document object"
-        let some bytes := DataFormats.JsonSource.write model | throw "invalid JSON source facts"
-        unless (← DataFormats.JsonSource.read bytes) == model do throw "JSON source model changed on re-ingestion"
-        return bytes
-    read := fun _ _ bytes => pure do
-      let model ← DataFormats.JsonSource.read bytes
-      let key := "data.json.source:" ++ Noema.Hash.sha256HexBA bytes
-      return {objects := DataFormats.JsonSource.types ++ [(key,.value model)], level := .syntax,
-              reason := "Ordered JSON values and source layout reconstruct the capability document"}}]
-
 def main (args : List String) : IO UInt32 := do
   mainWith [NynPlugin.plugin, LeanElab.plugin, LeanElab.Checked.plugin, LeanElab.Negative.plugin,
-            nlSource, tsvPlugin, configOracle, capabilityDocuments, plainText, jsonLines,
+            nlSource, DataFormats.Repository.plugin, configOracle,
             LeanElab.Closure.plugin, LeanElab.Definition.plugin, ← LeanElab.Grammar.plugin, ← SyntaxLang.Repository.plugin] args
