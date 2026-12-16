@@ -1,6 +1,6 @@
 % exports: registered, dispatches_to, hop
 % exports: unknown_unmatched, unknown_never_dispatched, unknown_key_unnarrowed, unknown_scan_filtered
-% exports: unknown_constraint_unchecked, unknown_order_ambiguous
+% exports: unknown_constraint_unchecked, unknown_order_ambiguous, unknown_unregistered
 % schema: registered(Reg: str, Contract: str, Key: str, Impl: str, Order: nat, Site: node)
 % schema: dispatches_to(Reg: str, Contract: str, Key: str, Impl: str, Order: nat, Site: node)
 % schema: hop(From: str, To: str, Kind: str, Site: node)
@@ -8,7 +8,7 @@
 % roles: implies_role, callback_role, dispatch_role, also_dispatch, asm_role, unit_file, receiver_of, compare_op
 % roles: spec_type, dpoint, matched, handler_member, wrapper_role, name_filter_role, type_name_member, member_receiver
 % languages: csharp
-% task: NM-35
+% task: NM-35, NM-29
 % Registration and dispatch by key, for every container, mediator and in-house registry a binding file describes
 % (`docs/design/csharp-parity.md`, "Framework files bind roles; shared rules do the work"). Binding files only fill
 % the roles below; the matching, ordering, multiplicity and fan-out are decided here.
@@ -35,9 +35,10 @@
 %     ("" for any). As "contract": under each closed Contract it implements, then the open generic ones after the
 %     closed ones; "self": as itself; "chain": as the chained calls say. Closure "variance": every closed key any
 %     candidate names is also registered to each candidate whose key is a supertype of it, in type order.
-%   filter_role(Member, Spec): a predicate lambda (chained call argument, or "assigned" inside the configuration
-%     call) filters the scans. `x != typeof(T)` excludes T; a test of the type's name (`x.Name.EndsWith("Job")`, a
-%     member name_filter_role names) keeps the types whose name passes; any other predicate makes the scan an unknown.
+%   filter_role(Member, Spec): a predicate lambda (an argument of the scan call itself or of a chained call, or
+%     "assigned" inside the configuration call) filters the scans. `x != typeof(T)` excludes T; a test of the type's
+%     name (`x.Name.EndsWith("Job")`, a member name_filter_role names) keeps the types whose name passes; any other
+%     predicate makes the scan an unknown.
 %   name_filter_role(StringMember, Mode, ArgIndex): a call of StringMember tests its receiver against the constant
 %     argument: "suffix", "prefix", "contains" or "equals". type_name_member(Member): the member reads a type's name.
 %   config_role(Member, ArgIndex): the lambda argument of a call of Member configures that call: what it registers is
@@ -46,7 +47,8 @@
 %     under Trigger ("" for always) also registers Impl under Contract, at Phase.
 %   callback_role(Member, Spec, MemberPrefix): a call of Member runs the member matching MemberPrefix that the type
 %     Spec gives implements or overrides (a module's load hook): it is a hop and it orders registrations.
-%   asm_role(Member, From): a read or call of Member is an assembly: "caller" or "targ:N".
+%   asm_role(Member, From): a read or call of Member is an assembly: "caller", "targ:N" or "receiver" (the assembly of
+%     the type a typeof receiver names, `typeof(X).Assembly`).
 %   unit_file(Ext): a file with this extension (a project file) makes its folder one build unit.
 % Dispatch roles:
 %   dispatch_role(Member, KeyFrom, Contract, Fanout, Match): a call of Member runs the registrations of Contract for
@@ -163,10 +165,13 @@ scan_unit(S, "caller", U) :- scan_role(M, "caller", _, _, _, _, _), call(S, _, M
 scan_unit(S, Asm, U) :- scan_role(M, Asm, _, _, _, _, _), spec(Asm, "arg", N), call(S, _, M, _), arg(S, N, _, V),
   asm_unit(V, U).
 asm_unit(V, U) :- call(V, _, M, _), asm_role(M, "caller"), site_unit(V, U).
+asm_unit(V, U) :- call(V, _, M, _), asm_role(M, "receiver"), node(V, K, _, _, _), member_receiver(K, RI), child(V, RI, R),
+  const_value(R, T), starts_with(T, "tref:"), type_ref(T, D), sym_unit(D, U).
 asm_unit(V, U) :- call(V, _, M, _), asm_role(M, Sp), spec(Sp, "targ", N), call_type_arg(V, N, T), type_ref(T, D),
   sym_unit(D, U).
 
-% filters: a chained predicate, or one assigned in the same configuration call
+% filters: the scan's own predicate argument, a chained predicate, or one assigned in the same configuration call
+filt(S, L, F) :- scan_call(S, _, _, _, _, _, _, _), call(S, _, F, _), filter_role(F, Sp), spec(Sp, "arg", N), arg(S, N, _, L).
 filt(S, L, F) :- scan_call(S, _, _, _, _, _, _, _), chain_up(S, X), filter_role(F, Sp), spec(Sp, "arg", N), call(X, _, F, _),
   arg(X, N, _, L).
 filt(S, L, F) :- scan_call(S, _, _, _, _, _, _, _), cfg_of(S, Cf), filter_role(F, "assigned"), call(X, _, F, "set"),
@@ -336,3 +341,7 @@ unknown_never_dispatched(I, C, Se) :- eff(R, C, Se, "", I, _, _), dispatched_con
 has_key_type(V) :- run_type(V, _).
 unknown_key_unnarrowed(Caller, T, S) :- dispatch_role(M, Sp, _, _, _), spec(Sp, "rtype", N), call(S, Caller, M, _),
   arg(S, N, _, V), value_type(V, T), !has_key_type(V).
+% a concrete repository type implementing a contract something dispatches, which no registration names
+registered_impl(I) :- ent(_, _, _, _, I, _, _).
+unknown_unregistered(I, C, D) :- dispatched_contract(C), implements(I, T), type_ref(T, C), concrete_type(I),
+  !registered_impl(I), decl(I, "type", _, _, D).
