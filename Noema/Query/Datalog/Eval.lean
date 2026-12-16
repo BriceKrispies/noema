@@ -19,7 +19,8 @@ def builtinSigs : List (String × Nat × List Nat) :=
   [("starts_with", 2, [0, 1]), ("ends_with", 2, [0, 1]), ("contains", 2, [0, 1]), ("route_match", 2, [0, 1]),
    ("segments", 3, [0, 1]), ("route_tail", 3, [0, 1]), ("inside", 2, [0, 1]),
    ("eval_string", 2, [0]), ("route_join", 3, [0, 1]), ("route_fill", 4, [0, 1, 2]), ("display", 2, [0]),
-   ("sql_touch", 3, [0]), ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("data_key", 3, [0, 1])]
+   ("sql_touch", 3, [0]), ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("strip_suffix", 3, [0, 1]),
+   ("data_key", 3, [0, 1])]
 
 def builtins : List String := builtinSigs.map (·.1)
 
@@ -468,6 +469,9 @@ def matchAtom (d : Db) (a : Atom) (b : Binding) (out : Array Binding) (delta : O
   | "strip_prefix", [some (.str x), some (.str p), _] =>
     if !x.startsWith p then (d, out) else
     (d, match unify b a.args [.str x, .str p, .str (x.drop p.length).toString] with | some b' => out.push b' | none => out)
+  | "strip_suffix", [some (.str x), some (.str p), _] =>
+    if !x.endsWith p then (d, out) else
+    (d, match unify b a.args [.str x, .str p, .str (x.dropEnd p.length).toString] with | some b' => out.push b' | none => out)
   | "data_key", [some (.str n), some (.str sep), _] =>
     let (d, v) := d.single "@datapath" n
     (d, match v.bind decodeSegs with
@@ -668,6 +672,8 @@ private def keyed : List (String × Rel) :=
    ("n", #[[.str "v"], [.str "r"], [.str "x"]])]
 #guard (runText keyed "k(N, K) :- n(N), data_key(N, \":\", K). ? k(N, K).").toOption == some [["r\t", "v\tDepot:Plugins:Formatter"]]
 #guard (runText edges "c(R) :- e(X, Y), concat(X, Y, R), strip_prefix(R, \"a\", T), T = \"b\". ? c(R).").toOption == some [["ab"]]
+-- strip_suffix (NM-29): the text before a suffix, nothing when it does not end so
+#guard (runText edges "c(T) :- e(X, Y), concat(X, Y, R), strip_suffix(R, \"b\", T). ? c(T).").toOption == some [["a", "x"]]
 #guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), concat(X, \"z\", R)." with
   | .error e => e.startsWith "datalog.constructs_in_recursion" | .ok _ => false)
 -- folding: calls `k` (concat of `c1`, `l1`) and `m` (format of `fm` with `c1`); nothing folds unless a rule file
