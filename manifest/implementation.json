@@ -3693,7 +3693,7 @@
     "Noema.Ingest.FieldSemantics",
     "LeanElab.BoundedEval"],
    "limitations":
-   ["Generation supports ordinary safe monomorphic structures with a default constructor and explicit Nat or UInt8 fields. The review protocol accepts up to 64 fields. An unsupported or unsuccessful derivation leaves the claim unverified.",
+   ["Generation supports ordinary safe monomorphic structures with a default constructor and explicit fields. The review protocol accepts up to 64 fields per record. An unsupported or unsuccessful derivation leaves the claim unverified.",
     "The trusted checkout, Lean toolchain, metaprogram quotation of frontend output and RPC readback are outside the proof. A certificate applies to the specified source and matching stored objects. Bounded evaluation may refuse."],
    "capability":
    "Generate kernel-checked certificates for Lean record projections with scripts/prove-lean-translations.py --extraction. Share a constructor-ordered injective encoding across accessors and check both stored objects, exact frontend lowering, typing, nested calls, linked reference execution and accepted bounded results."},
@@ -3706,7 +3706,35 @@
    "limitations":
    ["Each layout budget is 4096 units. Independent bounds on symbolic splitting, expression size, members, parameters and fields remain. A structural agreement alone gives no source-to-machine theorem."],
    "capability":
-   "Check wide declaration layouts and instantiated carrier graphs using separate aggregate budgets for constructor, field and parameter work. Validate ordered constructors against the source and reject inconsistent stored layouts."}],
+   "Check wide declaration layouts and instantiated carrier graphs using separate aggregate budgets for constructor, field and parameter work. Validate ordered constructors against the source and reject inconsistent stored layouts."},
+  {"status": "partial",
+   "source": "WG-7128.json",
+   "modules":
+   ["LeanElab.ExtractField",
+    "Noema.Ingest.FieldSemantics",
+    "Noema.Ingest.CallComposition"],
+   "limitations":
+   ["The certificate generator accepts monomorphic record trees with Nat, Int, UInt8, Bool and String leaves. Recursive layouts, aliases and unsupported field types are refused. Review inputs are size bounded. Successful universal proofs quantify over the entire stated source type.",
+    "The kernel checks the generated propositions for the selected source and exact objects. The source checkout, compiler, frontend quotation and store readback remain trusted. Resource-bounded calls may refuse."],
+   "capability":
+   "Compose typed, injective constructor encodings through acyclic Lean record layouts. Check projections returning either scalars or records against the exact source constructor order, frontend declarations and stored dependencies, including fields the projection does not return."},
+  {"status": "partial",
+   "source": "WG-7129.json",
+   "modules": ["LeanElab.ProofWorker"],
+   "limitations":
+   ["Supports explicitly typed, named ordinary, implicit and strict implicit variables. Refuses ambiguous shadowing, binder annotation changes, instance binders and omission by type.",
+    "Definitions with section variables in scope remain uncovered. The compiler type alone cannot identify variables abstracted from the definition body.",
+    "Checks the presence, order, binding modes and dependencies of section parameters. The pinned compiler supplies the elaborated types. This is a command coverage check, separate from kernel replay and executable agreement."],
+   "capability":
+   "Check Lean section variables and named include and omit commands against ordered compiler parameters, including nested named scopes and declaration-local commands. Require source declarations to account for private auxiliaries by dependency."},
+  {"status": "partial",
+   "source": "WG-7130.json",
+   "modules": ["LeanElab.ExtractField", "LeanElab.Catalog"],
+   "limitations":
+   ["scripts/plan-lean-projections.py requires a trusted built checkout. Candidate discovery checks source ownership, the selected Git blobs and the local Lake input paths. Only reviewed batches that pass separate live replay and proof checks supply evidence.",
+    "The inventory covers checked definitions in the selected modules. Unsupported declarations, source files absent from the catalog, and other repository content receive no new verification credit."],
+   "capability":
+   "Prepare deterministic blind-review batches for record projections from checked Lean definition identities and the compiled source declarations. Identify field positions independently of the stored program and record omissions within the selected catalog scope."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 469,
