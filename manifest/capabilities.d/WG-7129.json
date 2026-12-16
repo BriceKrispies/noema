@@ -5,6 +5,7 @@
     "modules": ["LeanElab.ProofWorker"],
     "limitations": [
       "Supports explicitly typed, named ordinary, implicit and strict implicit variables. Refuses ambiguous shadowing, binder annotation changes, instance binders and omission by type.",
+      "Definitions with section variables in scope remain uncovered. The compiler type alone cannot identify variables abstracted from the definition body.",
       "Checks the presence, order, binding modes and dependencies of section parameters. The pinned compiler supplies the elaborated types. This is a command coverage check, separate from kernel replay and executable agreement."
     ]
   }
