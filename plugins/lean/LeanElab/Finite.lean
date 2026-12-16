@@ -1,4 +1,5 @@
 import LeanElab.BoundedEval
+import Noema.Ingest.CallSemantics
 import LeanElab.Index
 import LeanElab.Symbolic
 import LeanElab.Enumerated
@@ -136,7 +137,7 @@ def invoke (snap : Snapshot) (table : DataVal) (args : List J) : Except String J
     inputs := inputs.push value
     ty := rest
   if ty matches .arrow .. then throw "missing argument"
-  let call := Config.eval (.ref id []) [] (inputs.toList.map fun v => .appArg [v] (.var 0))
+  let call := Noema.Ingest.callConfig id inputs.toList
   let some result := BoundedEval.run prog call | throw "checked call exceeded the execution bound"
   if let some g := layout then
     unless g.validValue prog 0 ty result do throw "invalid structural result"

@@ -1,4 +1,4 @@
-"""Negative controls for check-blind-lean.py. Run from the trusted project root."""
+"""Protocol checks for check-blind-lean.py. Run from the trusted project root."""
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -24,6 +24,54 @@ class Challenges(unittest.TestCase):
 
     def record(self, role, answers):
         return blind.encode(dict(role=role, batch=self.h, answers=answers, salt="b" * 64))
+
+    def validate_inputs(self, domain, inputs):
+        self.task.update(domain=domain, inputs=inputs, sha256=blind.digest(b"source"))
+        with patch.object(blind, "git", side_effect=[b"1" * 40, b"source"]):
+            blind.validate(self.batch)
+
+    def test_unary_list_and_curried_arguments(self):
+        self.validate_inputs("List Nat", [[], [1, 2]])
+        self.assertEqual(blind.typed_arguments("List Nat", [1, 2]), [("List Nat", [1, 2])])
+        self.validate_inputs(["List Nat"], [[[]], [[1, 2]]])
+        self.validate_inputs(["Nat", "UInt8", "List Nat"], [[256, 255, []], [0, 0, [1, 2]]])
+        _, _, proof = blind.obligations(self.batch, self.answers)
+        self.assertIn(b"(256 : Nat) (255 : UInt8) ([] : List Nat)", proof)
+        self.assertIn(b"(0 : Nat) (0 : UInt8) ([1, 2] : List Nat)", proof)
+
+    def test_reject_invalid_domains_and_argument_rows(self):
+        for domain in [[], {}, None, "Int", ["Nat", "Int"], ["Nat", ["UInt8"]], ["Nat", True]]:
+            with self.subTest(domain=domain), self.assertRaises(ValueError):
+                self.validate_inputs(domain, [[]] if domain == [] else [[0, 1]])
+        for row in [0, [], [0], [1, 2, 3], [True, 1], [1, False], [1, 256], [[1], 2], [1, [2]]]:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                self.validate_inputs(["Nat", "UInt8"], [[0, 1], row])
+        with self.assertRaises(ValueError):
+            self.validate_inputs(["List UInt8", "Nat"], [[[1, True], 0]])
+        with self.assertRaises(ValueError):
+            self.validate_inputs("Nat", [1, [2, 3]])
+        self.task["result"] = ["Nat"]
+        with self.assertRaises(ValueError):
+            self.validate_inputs(["Nat", "Nat"], [[0, 1]])
+
+    def test_curried_rpc_preserves_argument_order_and_list_boundaries(self):
+        self.validate_inputs(["UInt8", "List Nat", "Nat"], [[255, [7], 300]])
+        t = self.task
+        prefix = "lean.eval." + t["sha256"] + "."
+        nil = {"con": dict(type=prefix + "List", ctor=0, args=[])}
+        cons = {"con": dict(type=prefix + "List", ctor=1, args=[{"int": 7}, nil])}
+        expected = [{"u8": 255}, cons, {"int": 300}]
+        source = {k: t[k] for k in ("path", "module", "sha256")}
+        row = dict(module=t["module"], name=t["name"], id=prefix + t["name"],
+                   invocation=dict(args=expected, result={"int": 1}))
+        with patch.object(blind.subprocess, "Popen") as popen:
+            proc = popen.return_value.__enter__.return_value
+            proc.wait.return_value = 0
+            proc.stdout.readline.return_value = blind.encode(
+                dict(id=1, result=dict(sources=[source], checkedDefinitions=[row])))
+            self.assertEqual(blind.observe(self.batch, Path(__file__)), {"z": [1]})
+            request = blind.parse(proc.stdin.write.call_args.args[0])
+            self.assertEqual(request["params"]["arguments"], expected)
 
     def test_reject_invalid_answers(self):
         for bad in [{}, {"z": [1]}, {"z": [True, 2]}, {"z": [1, -1]}, {"z": [1, 2], "other": []}]:
@@ -67,12 +115,14 @@ class Challenges(unittest.TestCase):
                 blind.judge(self.batch, data, pins, None)
 
     def test_kernel_rejects_false_result_even_if_both_roles_agree(self):
-        for outputs, expected in [([1, 2], True), ([1, 3], False)]:
-            _, _, proof = blind.obligations(self.batch, {"z": outputs})
+        self.batch["tasks"].append(dict(self.task, id="s", name="Nat.sub", domain=["Nat", "Nat"],
+                                        inputs=[[7, 2], [2, 7]]))
+        for outputs, expected in [([5, 0], True), ([0, 5], False)]:
+            _, _, proof = blind.obligations(self.batch, {"z": [1, 2], "s": outputs})
             result = subprocess.run(["lean", "-t0", "--stdin"], input=proof, capture_output=True)
             self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
             if expected:
-                self.assertEqual(result.stdout.count(b"does not depend on any axioms"), 2)
+                self.assertEqual(result.stdout.count(b"does not depend on any axioms"), 4)
 
 
 if __name__ == "__main__":

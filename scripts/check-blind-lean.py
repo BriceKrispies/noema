@@ -1,8 +1,11 @@
-r"""Double-blind challenges for unary Lean functions on Nat, UInt8 and their lists.
+r"""Double-blind challenges for Lean functions on Nat, UInt8 and their lists.
 
 Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
 {"commit": ..., "root": ..., "tasks": [{"id": ..., "spec": ..., "inputs": [...],
  "name": ..., "module": ..., "path": ..., "sha256": ..., "domain": ..., "result": ...}]}.
+A string domain takes one value per input, including a whole list for "List Nat".
+A nonempty array of domains takes one argument array per input, in curried order.
+For example, "domain": ["Nat", "UInt8"], "inputs": [[12, 255], [7, 0]].
 Keep the batch and both sealed files outside the project. Record its digest BEFORE
 running either role. Record both sealed digests externally BEFORE opening either.
 This tool checks commitments, not the identities or isolation of the participants.
@@ -24,6 +27,7 @@ Judge rebuilds the original Git revision and checks each proposed equality by rf
 A successful check is pointwise evidence, never a proof about all inputs or edits.
 """
 import argparse
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import os
@@ -78,6 +82,7 @@ def git(cwd, *args):
 
 
 def check_value(ty, v):
+    require(type(ty) is str and ty in TYPES, "unsupported type")
     if ty.startswith("List "):
         require(type(v) is list and len(v) <= 100, "invalid list")
         for item in v:
@@ -85,6 +90,18 @@ def check_value(ty, v):
     else:
         require(type(v) is int and 0 <= v < (256 if ty == "UInt8" else 2 ** 256),
                 "invalid natural number or byte")
+
+
+def typed_arguments(domain, value):
+    """Use the domain, never the shape of a value, to distinguish list inputs from argument rows."""
+    if type(domain) is str:
+        domain, value = [domain], [value]
+    require(type(domain) is list and domain, "expected a type or nonempty domain list")
+    require(type(value) is list and len(value) == len(domain), "incorrect argument count")
+    args = list(zip(domain, value))
+    for ty, arg in args:
+        check_value(ty, arg)
+    return args
 
 
 def validate(batch):
@@ -111,10 +128,10 @@ def validate(batch):
                 (t["path"] == suffix or t["path"].endswith("/" + suffix)), "invalid module path")
         blob = git(REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
         require(digest(blob) == t["sha256"], "source hash differs from Git")
-        require(t["domain"] in TYPES and t["result"] in TYPES, "unsupported type")
+        require(type(t["result"]) is str and t["result"] in TYPES, "unsupported type")
         require(type(t["inputs"]) is list and t["inputs"], "no inputs")
         for v in t["inputs"]:
-            check_value(t["domain"], v)
+            typed_arguments(t["domain"], v)
 
 
 def validate_answers(batch, answers):
@@ -176,7 +193,7 @@ def observe(batch, db):
                 for v in t["inputs"]:
                     serial += 1
                     prefix = "lean.eval." + t["sha256"] + "."
-                    args = [wire(t["domain"], v, prefix)]
+                    args = [wire(ty, arg, prefix) for ty, arg in typed_arguments(t["domain"], v)]
                     params = dict(root=batch["root"], path=t["path"], name=t["name"], arguments=args)
                     # The constructor decoder reads type, ctor, args in wire order.
                     request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
@@ -213,15 +230,16 @@ def obligations(batch, answers):
             name = f"blindCheck_{t['id']}_{i}"
             names.append(name)
             out = answers[t["id"]][i]
-            lines.append(f"theorem {name} : _root_.{t['name']} ({v} : {t['domain']}) = "
+            args = " ".join(f"({arg} : {ty})" for ty, arg in typed_arguments(t["domain"], v))
+            lines.append(f"theorem {name} : _root_.{t['name']} {args} = "
                          f"({out} : {t['result']}) := rfl")
             lines.append(f"#print axioms {name}")
     return modules, names, ("\n".join(lines) + "\n").encode()
 
 
-def kernel(batch, answers):
+@contextmanager
+def clean_build(batch, modules):
     # Rebuild trusted sources without reusing the plugin's catalog, worker or object files.
-    modules, names, proof = obligations(batch, answers)
     env = dict(os.environ)
     for k in list(env):
         if k.startswith(("LEAN_", "LAKE_", "GIT_")):
@@ -255,11 +273,17 @@ def kernel(batch, answers):
             require(out.is_file() and out.resolve() == out, "missing rebuilt module")
             base = path.parents[module.count(".")]
             run(root, lean, "-t0", "-DwarningAsError=true", "-R", base, "-o", out, path, env=env)
+        yield root, lean, env, version
+        require(git(root, "rev-parse", "HEAD").decode().strip() == batch["commit"] and
+                not git(root, "diff", "HEAD", "--name-only"), "source changed during kernel replay")
+
+
+def kernel(batch, answers):
+    modules, names, proof = obligations(batch, answers)
+    with clean_build(batch, modules) as (root, lean, env, version):
         report = run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=proof).decode().splitlines()
         require(report == [f"'{name}' does not depend on any axioms" for name in names],
                 f"missing or unexpected axiom report {report[:3]}")
-        require(git(root, "rev-parse", "HEAD").decode().strip() == batch["commit"] and
-                not git(root, "diff", "HEAD", "--name-only"), "source changed during kernel replay")
         return dict(lean=version, proofSha256=digest(proof), axiomFreeEqualities=len(names))
 
 

@@ -93,22 +93,45 @@ private def bulkCost : Config → Config → Nat
     | _ => 0
   | _,_ => 0
 
+private def runAux (prog : Program) : Nat → Config → Nat → Option Value
+  | 0, _, _ => none
+  | fuel + 1, current, bulk =>
+    if permits current then
+      match Noema.step prog current with
+      | .next next =>
+        let used := bulk + bulkCost current next
+        if used ≤ 67108864 then runAux prog fuel next used else none
+      | .done value => if boundedResult value then some value else none
+      | _ => none
+    else none
+
 /-- Accept only a finished first-order result of the reference machine.
 The caller still checks its machine type and source carrier. -/
-def run (prog : Program) (cfg : Config) : Option Value := do
-  let mut current := cfg
-  let mut bulk := 0
-  for _ in [:20000] do
-    guard (permits current)
-    match Noema.step prog current with
-    | .next next =>
-      bulk := bulk + bulkCost current next
-      guard (bulk ≤ 67108864)
-      current := next
-    | .done value =>
-      guard (boundedResult value)
-      return value
-    | _ => none
-  none
+def run (prog : Program) (cfg : Config) : Option Value :=
+  runAux prog 20000 cfg 0
+
+private theorem runAux_sound {p : Program} {fuel bulk : Nat} {c : Config} {v : Value}
+    (h : runAux p fuel c bulk = some v) : (Noema.run p fuel c).1 = .value v := by
+  induction fuel generalizing c bulk with
+  | zero => simp [runAux] at h
+  | succ fuel ih =>
+    rw [runAux] at h
+    split at h <;> try contradiction
+    cases hs : Noema.step p c <;> simp only [hs] at h
+    case next next =>
+      split at h <;> try contradiction
+      rw [Noema.run, hs]
+      exact ih h
+    case done value =>
+      split at h <;> try contradiction
+      cases h
+      rw [Noema.run, hs]
+    all_goals contradiction
+
+/-- The resource checks can refuse a run. Every accepted value is the result
+of the same configuration on the reference machine. -/
+theorem run_sound {p : Program} {c : Config} {v : Value} (h : run p c = some v) :
+    ∃ fuel, (Noema.run p fuel c).1 = .value v :=
+  ⟨20000, runAux_sound (bulk := 0) h⟩
 
 end LeanElab.BoundedEval

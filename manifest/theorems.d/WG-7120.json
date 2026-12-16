@@ -1,0 +1,406 @@
+[{"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.ObjId} {d : Noema.DefDecl} {env : List Noema.Value} {v : Noema.Value}, P.def? id = some d → Noema.Parallel.Ev P [] (Noema.Expr.substTy [] d.body) v → Noema.Parallel.Ev P env (Noema.Expr.ref id []) v",
+  "module": "Noema.Ingest.CallSemantics",
+  "intent":
+  "Evaluate a stored reference in any caller environment by starting its instantiated body in an empty environment.",
+  "id": "Noema.Ingest.ev_ref",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The definition lookup succeeds and its body evaluated with no type arguments yields the stated value."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.ObjId} {args : List Noema.Value} {y : Noema.Value}, (∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id args)).fst = Noema.Outcome.value y) ↔ ∃ f, Noema.Parallel.Ev P [] (Noema.Expr.ref id []) f ∧ Noema.Ingest.ApArgs P f args y",
+  "module": "Noema.Ingest.CallSemantics",
+  "intent":
+  "Characterize successful reference runs of a stored call by evaluation of the reference followed by left-to-right application of every supplied value.",
+  "id": "Noema.Ingest.call_iff",
+  "depends_on":
+  ["Noema.Parallel.halts_iff_step",
+   "Noema.Parallel.halts_fin_iff",
+   "Noema.Parallel.halts_pushK_iff",
+   "Noema.Parallel.halts_iff_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The call supplies no type arguments. The equivalence covers success at some fuel and makes no termination assumption."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.ObjId} {f x y : Noema.Value}, Noema.Parallel.Ev P [] (Noema.Expr.ref id []) f → Noema.Parallel.ApV P f x y → ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [x])).fst = Noema.Outcome.value y",
+  "module": "Noema.Ingest.CallSemantics",
+  "intent": "Obtain a successful machine run for one runtime argument.",
+  "id": "Noema.Ingest.call_one",
+  "depends_on": ["Noema.Ingest.call_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The reference evaluates to a function value and its application produces the claimed result."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.ObjId} {f g x y z : Noema.Value}, Noema.Parallel.Ev P [] (Noema.Expr.ref id []) f → Noema.Parallel.ApV P f x g → Noema.Parallel.ApV P g y z → ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [x, y])).fst = Noema.Outcome.value z",
+  "module": "Noema.Ingest.CallSemantics",
+  "intent":
+  "Obtain a successful machine run for two curried runtime arguments.",
+  "id": "Noema.Ingest.call_two",
+  "depends_on": ["Noema.Ingest.call_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The reference evaluation and both successive applications yield the stated values."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.ObjId} {args : List Noema.Value} {y z : Noema.Value} {fuel : Nat}, (∃ n, (Noema.run P n (Noema.Ingest.callConfig id args)).fst = Noema.Outcome.value y) → (Noema.run P fuel (Noema.Ingest.callConfig id args)).fst = Noema.Outcome.value z → z = y",
+  "module": "Noema.Ingest.CallSemantics",
+  "intent":
+  "Show that every successful run of a given call returns the same value across all fuel limits.",
+  "id": "Noema.Ingest.call_unique",
+  "depends_on":
+  ["Noema.Parallel.halts_iff_run",
+   "Noema.Parallel.halts_of_run",
+   "Noema.Parallel.Halts.unique"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["There is a successful run and the compared run also returns a value."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {i : Nat} {args : List Noema.Expr} {vs : List Noema.Value}, Noema.Forall2 (Noema.Parallel.Ev P env) args vs → Noema.Parallel.Ev P env (Noema.Expr.con t ts i args) (Noema.Value.con t i vs)",
+  "module": "Noema.Ingest.ConstructorSemantics",
+  "intent":
+  "Preserve the order of constructor fields during reference evaluation.",
+  "id": "Noema.Ingest.ev_con",
+  "depends_on": ["Noema.Parallel.halts_con"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Each field evaluates to its corresponding value in the same environment."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {i : Nat}, Noema.Parallel.Ev P env (Noema.Expr.con t ts i []) (Noema.Value.con t i [])",
+  "module": "Noema.Ingest.ConstructorSemantics",
+  "intent":
+  "Evaluate a nullary constructor without changing its type identifier or constructor index.",
+  "id": "Noema.Ingest.ev_con0",
+  "depends_on": ["Noema.Ingest.ev_con"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {i : Nat} {a : Noema.Expr} {x : Noema.Value}, Noema.Parallel.Ev P env a x → Noema.Parallel.Ev P env (Noema.Expr.con t ts i [a]) (Noema.Value.con t i [x])",
+  "module": "Noema.Ingest.ConstructorSemantics",
+  "intent": "Evaluate a constructor with one field.",
+  "id": "Noema.Ingest.ev_con1",
+  "depends_on": ["Noema.Ingest.ev_con"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["The field evaluates to the indicated value."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {i : Nat} {a b : Noema.Expr} {x y : Noema.Value}, Noema.Parallel.Ev P env a x → Noema.Parallel.Ev P env b y → Noema.Parallel.Ev P env (Noema.Expr.con t ts i [a, b]) (Noema.Value.con t i [x, y])",
+  "module": "Noema.Ingest.ConstructorSemantics",
+  "intent": "Evaluate a constructor with two fields in source order.",
+  "id": "Noema.Ingest.ev_con2",
+  "depends_on": ["Noema.Ingest.ev_con"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Both fields evaluate to the indicated values in the same environment."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {s alt : Noema.Expr} {alts : List Noema.Expr} {t : Noema.TypeId} {i : Nat} {vs : List Noema.Value} {v : Noema.Value}, Noema.Parallel.Ev P env s (Noema.Value.con t i vs) → alts[i]? = some alt → Noema.Parallel.Ev P (vs.reverse ++ env) alt v → Noema.Parallel.Ev P env (s.case alts) v",
+  "module": "Noema.Ingest.ConstructorSemantics",
+  "intent":
+  "Select the case arm by index and bind the last field at de Bruijn index zero.",
+  "id": "Noema.Ingest.ev_case",
+  "depends_on":
+  ["Noema.Parallel.halts_fin_iff",
+   "Noema.Parallel.halts_pushK_iff",
+   "Noema.Parallel.halts_iff_step"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The scrutinee yields a constructor, the indexed arm exists and it evaluates under the reversed fields followed by the caller environment."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} (t : Noema.TypeId) {encode : α → Noema.Value}, Function.Injective encode → Function.Injective (Noema.Ingest.listValue t encode)",
+  "module": "Noema.Ingest.ConstructorSemantics",
+  "intent":
+  "Recover equality of lists from equality of their encoded constructor trees.",
+  "id": "Noema.Ingest.listValue_injective",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions":
+  ["The element encoding is injective and both lists use the same type identifier."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {env : List Noema.Value} {t : Noema.TypeId} {id : Noema.DefId} {a b : Noema.Ty} {d : Noema.DefDecl} {enc : α → Noema.Value} {out : β → Noema.Value} {fn arg : Noema.Expr} {f : Noema.Value} {g : α → β} {xs : List α}, P.def? id = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t id a b → Noema.Parallel.Ev P env fn f → Noema.Parallel.Ev P env arg (Noema.Ingest.listValue t enc xs) → (∀ (x : α), Noema.Parallel.ApV P f (enc x) (out (g x))) → Noema.Parallel.Ev P env (((Noema.Expr.ref id [a, b]).app fn).app arg) (Noema.Ingest.listValue t out (List.map g xs))",
+  "module": "Noema.Ingest.MapSemantics",
+  "intent":
+  "Prove agreement with List.map for every list under the specified polymorphic map body.",
+  "id": "Noema.Ingest.ev_list_map",
+  "depends_on":
+  ["Noema.Ingest.ev_con2",
+   "Noema.Ingest.ev_con0",
+   "Noema.Parallel.ev_var",
+   "Noema.Ingest.ev_case",
+   "Noema.Parallel.apv_clo",
+   "Noema.Parallel.ev_fn",
+   "Noema.Parallel.ev_app"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The declaration lookup and the instantiated mapBody match. The function and list arguments evaluate as specified and the callback agrees on every encoded element."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a : Noema.Expr} {x : UInt8}, Noema.Parallel.Ev P env a (Noema.Value.lit (Noema.Lit.u8 x)) → Noema.Parallel.Ev P env (Noema.Expr.prim (Noema.Prim.iToInt Noema.IntWidth.u8) [a]) (Noema.Ingest.natValue x.toNat)",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Convert an unsigned byte to the nonnegative kernel integer representing its Lean natural value.",
+  "id": "Noema.Ingest.ev_u8_nat",
+  "depends_on": ["Noema.Parallel.ev_prim1"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["The argument evaluates to a UInt8 literal."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Nat}, Noema.Parallel.Ev P env a (Noema.Ingest.natValue x) → Noema.Parallel.Ev P env b (Noema.Ingest.natValue y) → Noema.Parallel.Ev P env (Noema.Expr.prim Noema.Prim.intAdd [a, b]) (Noema.Ingest.natValue (x + y))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent": "Add two encoded naturals with the integer addition primitive.",
+  "id": "Noema.Ingest.ev_nat_add",
+  "depends_on": ["Noema.Parallel.ev_prim2"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["Both operands evaluate to encoded naturals."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Nat}, Noema.Parallel.Ev P env a (Noema.Ingest.natValue x) → Noema.Parallel.Ev P env b (Noema.Ingest.natValue y) → Noema.Parallel.Ev P env (Noema.Expr.prim Noema.Prim.intMul [a, b]) (Noema.Ingest.natValue (x * y))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Multiply two encoded naturals with the integer multiplication primitive.",
+  "id": "Noema.Ingest.ev_nat_mul",
+  "depends_on": ["Noema.Parallel.ev_prim2"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["Both operands evaluate to encoded naturals."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Nat}, Noema.Parallel.Ev P env a (Noema.Ingest.natValue x) → Noema.Parallel.Ev P env b (Noema.Ingest.natValue y) → Noema.Parallel.Ev P env (Noema.Expr.prim Noema.Prim.intLe [a, b]) (Noema.Value.lit (Noema.Lit.bool (decide (x ≤ y))))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Compare encoded naturals using the integer order and return Lean's Boolean decision.",
+  "id": "Noema.Ingest.ev_nat_le",
+  "depends_on": ["Noema.Parallel.ev_prim2"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["Both operands evaluate to encoded naturals."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Nat}, Noema.Parallel.Ev P env a (Noema.Ingest.natValue x) → Noema.Parallel.Ev P env b (Noema.Ingest.natValue y) → Noema.Parallel.Ev P env ((Noema.Expr.prim Noema.Prim.intLe [a, b]).ite b a) (Noema.Ingest.natValue (max x y))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Compute the maximum of two encoded naturals by comparing and selecting the appropriate operand.",
+  "id": "Noema.Ingest.ev_nat_max",
+  "depends_on": ["Noema.Ingest.ev_nat_le", "Noema.Parallel.ev_ite"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Both operands evaluate to encoded naturals in the same environment."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Nat}, Noema.Parallel.Ev P env a (Noema.Ingest.natValue x) → Noema.Parallel.Ev P (Noema.Ingest.natValue x :: env) b (Noema.Ingest.natValue y) → Noema.Parallel.Ev P env (a.letE (b.letE ((Noema.Expr.prim Noema.Prim.intLe [Noema.Expr.var 1, Noema.Expr.var 0]).ite (Noema.Expr.lit (Noema.Lit.int 0)) (Noema.Expr.prim Noema.Prim.intSub [Noema.Expr.var 1, Noema.Expr.var 0])))) (Noema.Ingest.natValue (x - y))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Implement saturating natural subtraction, including equality and underflow, with two lets and a guarded subtraction.",
+  "id": "Noema.Ingest.ev_nat_sub",
+  "depends_on":
+  ["Noema.Parallel.ev_prim2",
+   "Noema.Parallel.ev_lit",
+   "Noema.Parallel.ev_var",
+   "Noema.Ingest.ev_nat_le",
+   "Noema.Parallel.ev_ite",
+   "Noema.Parallel.ev_let"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The operands evaluate to encoded naturals with the first bound while evaluating the second."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Int}, Noema.Parallel.Ev P env a (Noema.Value.lit (Noema.Lit.int x)) → Noema.Parallel.Ev P (Noema.Value.lit (Noema.Lit.int x) :: env) b (Noema.Value.lit (Noema.Lit.int y)) → Noema.Parallel.Ev P env (a.letE (b.letE ((Noema.Expr.prim Noema.Prim.intEq [Noema.Expr.var 0, Noema.Expr.lit (Noema.Lit.int 0)]).ite (Noema.Expr.lit (Noema.Lit.int 0)) (Noema.Expr.prim Noema.Prim.intDiv [Noema.Expr.var 1, Noema.Expr.var 0])))) (Noema.Value.lit (Noema.Lit.int (x / y)))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Match Lean integer division for every divisor, returning zero when the divisor is zero.",
+  "id": "Noema.Ingest.ev_int_div",
+  "depends_on":
+  ["Noema.Parallel.ev_lit",
+   "Noema.Parallel.ev_var",
+   "Noema.Parallel.ev_prim2",
+   "Noema.Parallel.ev_ite",
+   "Noema.Parallel.ev_let"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The operands evaluate to integer literals with the first bound while evaluating the second. The expression guards the primitive against a zero divisor."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Int}, Noema.Parallel.Ev P env a (Noema.Value.lit (Noema.Lit.int x)) → Noema.Parallel.Ev P (Noema.Value.lit (Noema.Lit.int x) :: env) b (Noema.Value.lit (Noema.Lit.int y)) → Noema.Parallel.Ev P env (a.letE (b.letE ((Noema.Expr.prim Noema.Prim.intEq [Noema.Expr.var 0, Noema.Expr.lit (Noema.Lit.int 0)]).ite (Noema.Expr.var 1) (Noema.Expr.prim Noema.Prim.intMod [Noema.Expr.var 1, Noema.Expr.var 0])))) (Noema.Value.lit (Noema.Lit.int (x % y)))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Match Lean integer remainder for every divisor, returning the dividend when the divisor is zero.",
+  "id": "Noema.Ingest.ev_int_mod",
+  "depends_on":
+  ["Noema.Parallel.ev_var",
+   "Noema.Parallel.ev_lit",
+   "Noema.Parallel.ev_prim2",
+   "Noema.Parallel.ev_ite",
+   "Noema.Parallel.ev_let"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The operands evaluate to integer literals with the first bound while evaluating the second. The expression guards the primitive against a zero divisor."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Nat}, Noema.Parallel.Ev P env a (Noema.Ingest.natValue x) → Noema.Parallel.Ev P (Noema.Ingest.natValue x :: env) b (Noema.Ingest.natValue y) → Noema.Parallel.Ev P env (a.letE (b.letE ((Noema.Expr.prim Noema.Prim.intEq [Noema.Expr.var 0, Noema.Expr.lit (Noema.Lit.int 0)]).ite (Noema.Expr.lit (Noema.Lit.int 0)) (Noema.Expr.prim Noema.Prim.intDiv [Noema.Expr.var 1, Noema.Expr.var 0])))) (Noema.Ingest.natValue (x / y))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Match natural division on encoded operands, including division by zero.",
+  "id": "Noema.Ingest.ev_nat_div",
+  "depends_on": ["Noema.Ingest.ev_int_div"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The two-let guarded division evaluates the second encoded natural with the first bound."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Nat}, Noema.Parallel.Ev P env a (Noema.Ingest.natValue x) → Noema.Parallel.Ev P (Noema.Ingest.natValue x :: env) b (Noema.Ingest.natValue y) → Noema.Parallel.Ev P env (a.letE (b.letE ((Noema.Expr.prim Noema.Prim.intEq [Noema.Expr.var 0, Noema.Expr.lit (Noema.Lit.int 0)]).ite (Noema.Expr.var 1) (Noema.Expr.prim Noema.Prim.intMod [Noema.Expr.var 1, Noema.Expr.var 0])))) (Noema.Ingest.natValue (x % y))",
+  "module": "Noema.Ingest.PrimitiveSemantics",
+  "intent":
+  "Match natural remainder on encoded operands, including remainder modulo zero.",
+  "id": "Noema.Ingest.ev_nat_mod",
+  "depends_on": ["Noema.Ingest.ev_int_mod"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The two-let guarded remainder evaluates the second encoded natural with the first bound."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {d : Noema.DefDecl} {a b : Noema.Ty} {body : Noema.Expr} {x y : Noema.Value}, P.def? id = some d → Noema.Expr.substTy [] d.body = Noema.Expr.fn a [] b body → Noema.Parallel.Ev P [x, Noema.Value.clo [] body] body y → ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [x])).fst = Noema.Outcome.value y",
+  "module": "Noema.Ingest.Translation",
+  "intent":
+  "Lift a unary body evaluation to a reference run of the looked-up stored definition.",
+  "id": "Noema.Ingest.unary_run",
+  "depends_on":
+  ["Noema.Parallel.apv_clo",
+   "Noema.Parallel.ev_fn",
+   "Noema.Ingest.ev_ref",
+   "Noema.Ingest.call_one"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Lookup gives the specified unary function after type substitution. Its body evaluates with the argument and self closure bound."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.DefId} {d : Noema.DefDecl} {a b c : Noema.Ty} {body : Noema.Expr} {x y z : Noema.Value}, P.def? id = some d → Noema.Expr.substTy [] d.body = Noema.Expr.fn a [] (b.arrow [] c) (Noema.Expr.fn b [] c body) → Noema.Parallel.Ev P [y, Noema.Value.clo [x, Noema.Value.clo [] (Noema.Expr.fn b [] c body)] body, x, Noema.Value.clo [] (Noema.Expr.fn b [] c body)] body z → ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [x, y])).fst = Noema.Outcome.value z",
+  "module": "Noema.Ingest.Translation",
+  "intent":
+  "Lift a curried binary body evaluation to a reference run of the looked-up stored definition.",
+  "id": "Noema.Ingest.binary_run",
+  "depends_on":
+  ["Noema.Parallel.apv_clo",
+   "Noema.Parallel.ev_fn",
+   "Noema.Ingest.ev_ref",
+   "Noema.Ingest.call_two"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Lookup gives the specified nested functions after type substitution. The inner body evaluates with both arguments and the corresponding self closures bound."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {id : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {base branch : Noema.Expr} (enc : α → Noema.Value) (out : β → Noema.Value) (f : List α → β), P.def? id = some d → Noema.Expr.substTy [] d.body = Noema.Expr.fn (Noema.Ty.adt t [a]) [] b ((Noema.Expr.var 0).case [base, branch]) → (∀ (env : List Noema.Value), Noema.Parallel.Ev P env base (out (f []))) → (∀ (x : α) (xs : List α) (env : List Noema.Value), Noema.Parallel.Ev P (Noema.Ingest.listValue t enc xs :: enc x :: env) ((Noema.Expr.ref id []).app (Noema.Expr.var 0)) (out (f xs)) → Noema.Parallel.Ev P (Noema.Ingest.listValue t enc xs :: enc x :: env) branch (out (f (x :: xs)))) → ∀ (xs : List α), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig id [Noema.Ingest.listValue t enc xs])).fst = Noema.Outcome.value (out (f xs))",
+  "module": "Noema.Ingest.Translation",
+  "intent":
+  "Prove reference execution agrees with a supplied Lean function on every encoded input list by structural induction.",
+  "id": "Noema.Ingest.list_run",
+  "depends_on":
+  ["Noema.Parallel.ev_app",
+   "Noema.Parallel.ev_var",
+   "Noema.Ingest.ev_case",
+   "Noema.Parallel.apv_clo",
+   "Noema.Ingest.call_one",
+   "Noema.Parallel.ev_fn",
+   "Noema.Ingest.ev_ref"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Lookup gives the specified unary list case after type substitution. The nil arm agrees in every environment and the cons arm agrees given the same program's recursive result on the tail."]},
+ {"status": "proven",
+  "statement":
+  "∀ {motive : (a : String → Option Nat) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Nat) → Noema.Ingest.NatMeaning a a_1 a_2 → Prop} {a : String → Option Nat} {a_1 : Noema.Ingest.IngestTerm} {a_2 : Nat} (t : Noema.Ingest.NatMeaning a a_1 a_2), (∀ (a : String → Option Nat) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Nat) (t : Noema.Ingest.NatMeaning a a_3 a_4), Noema.Ingest.NatMeaning.below t → motive a a_3 a_4 t) → motive a a_1 a_2 t",
+  "module": "Noema.Ingest.NatTranslation",
+  "intent":
+  "Lean-generated recursion principle for NatMeaning derivations. This registry entry records proof infrastructure.",
+  "id": "Noema.Ingest.NatMeaning.brecOn",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (pre : String) (sg : Noema.Ingest.Sig) (tps : List String) (P : Noema.Program) {ρ : String → Option Nat} {ctx : List String} {env : List Noema.Value} {term : Noema.Ingest.IngestTerm} {n : Nat}, Noema.Ingest.NatMeaning ρ term n → Noema.Ingest.NatEnvMatches ρ ctx env → ∃ named e, Noema.Ingest.IngestTerm.tr pre sg tps term = Except.ok named ∧ Noema.NExpr.toDB ctx named = Except.ok e ∧ Noema.Parallel.Ev P env (Noema.Expr.substTy [] e) (Noema.Ingest.natValue n)",
+  "module": "Noema.Ingest.NatTranslation",
+  "intent":
+  "Prove that translation and name resolution succeed and that the resulting expression evaluates to the natural value specified by the source relation.",
+  "id": "Noema.Ingest.nat_translation",
+  "depends_on":
+  ["Noema.Parallel.ev_let",
+   "Noema.Ingest.ev_nat_mod",
+   "Noema.Ingest.ev_nat_div",
+   "Noema.Ingest.ev_nat_sub",
+   "Noema.Ingest.ev_nat_mul",
+   "Noema.Ingest.ev_nat_add",
+   "Noema.Parallel.ev_lit",
+   "Noema.Parallel.ev_var"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["NatMeaning derives the source result for variables, natural literals, let bindings, addition, multiplication, saturating subtraction, division and remainder. Variable occurrences cannot read $a.",
+   "NatEnvMatches maps every usable source binding to the same encoded natural at the index resolved by lookupIdx."]},
+ {"status": "proven",
+  "statement":
+  "∀ (pre name x : String) (sg : Noema.Ingest.Sig) (term : Noema.Ingest.IngestTerm) (f : Nat → Nat), (∀ (n : Nat), Noema.Ingest.NatMeaning (fun y => if y = x then some n else none) term (f n)) → ∃ d, Noema.Ingest.IngestDecl.toObject pre sg (Noema.Ingest.IngestDecl.func name [] [(x, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term) = Except.ok (Noema.Ingest.objId pre name, Noema.SemObject.defn d) ∧ ∀ (P : Noema.Program), P.def? (Noema.Ingest.objId pre name) = some d → ∀ (n : Nat), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig (Noema.Ingest.objId pre name) [Noema.Ingest.natValue n])).fst = Noema.Outcome.value (Noema.Ingest.natValue (f n))",
+  "module": "Noema.Ingest.NatFunction",
+  "intent":
+  "Lower one monomorphic Nat → Nat declaration with IngestDecl.toObject and prove that the same definition computes the supplied function on every natural input.",
+  "id": "Noema.Ingest.nat_unary_translation",
+  "depends_on": ["Noema.Ingest.nat_translation", "Noema.Ingest.unary_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["NatMeaning specifies the function for every input in the single-parameter environment and excludes variable reads of $a.",
+   "The execution conclusion applies to programs whose lookup at the translated identifier gives the emitted definition."]},
+ {"status": "proven",
+  "statement":
+  "∀ (pre name x y : String) (sg : Noema.Ingest.Sig) (term : Noema.Ingest.IngestTerm) (f : Nat → Nat → Nat), x ≠ \"$self\" → (∀ (n m : Nat), Noema.Ingest.NatMeaning (fun z => if z = y then some m else if z = x then some n else none) term (f n m)) → ∃ d, Noema.Ingest.IngestDecl.toObject pre sg (Noema.Ingest.IngestDecl.func name [] [(x, Noema.Ingest.IngestTy.nat), (y, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term) = Except.ok (Noema.Ingest.objId pre name, Noema.SemObject.defn d) ∧ ∀ (P : Noema.Program), P.def? (Noema.Ingest.objId pre name) = some d → ∀ (n m : Nat), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig (Noema.Ingest.objId pre name) [Noema.Ingest.natValue n, Noema.Ingest.natValue m])).fst = Noema.Outcome.value (Noema.Ingest.natValue (f n m))",
+  "module": "Noema.Ingest.NatFunction",
+  "intent":
+  "Lower a curried Nat → Nat → Nat declaration with IngestDecl.toObject and prove that the same definition computes the supplied function on every pair of naturals.",
+  "id": "Noema.Ingest.nat_binary_translation",
+  "depends_on": ["Noema.Ingest.nat_translation", "Noema.Ingest.binary_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["NatMeaning specifies the function for every argument pair, with the second parameter shadowing the first if the names coincide. Variable reads of $a are excluded and the first parameter must differ from $self.",
+   "The execution conclusion applies to programs whose lookup at the translated identifier gives the emitted definition."]},
+ {"status": "proven",
+  "statement":
+  "∀ {pre : String} {src : Noema.Ingest.IngestDecl} {id : Noema.ObjId} {o : Noema.SemObject}, Noema.Ingest.IngestDecl.toObject pre (Noema.Ingest.Sig.ofDecls [src]) src = Except.ok (id, o) → ∃ entries, Noema.Ingest.translate pre [src] = Except.ok entries ∧ (Noema.Snapshot.ofList entries).get? id = some o",
+  "module": "Noema.Ingest.LinkedTranslation",
+  "intent":
+  "Show that translating a singleton declaration list, linking helpers and building a snapshot preserves lookup of the object emitted by lowering.",
+  "id": "Noema.Ingest.translate_singleton",
+  "depends_on":
+  ["Noema.lookup_insertSorted_self",
+   "Noema.Snapshot.ofList_entries",
+   "Noema.Snapshot.get?_eq_lookup",
+   "Noema.insertSorted_wf"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["IngestDecl.toObject succeeds under the signature computed from that single declaration."]},
+ {"status": "proven",
+  "statement":
+  "∀ (pre name x : String) (term : Noema.Ingest.IngestTerm) (f : Nat → Nat), (∀ (n : Nat), Noema.Ingest.NatMeaning (fun y => if y = x then some n else none) term (f n)) → ∃ entries, Noema.Ingest.translate pre [Noema.Ingest.IngestDecl.func name [] [(x, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term] = Except.ok entries ∧ ∀ (n : Nat), ∃ fuel, (Noema.run (Noema.Snapshot.ofList entries).toProgram fuel (Noema.Ingest.callConfig (Noema.Ingest.objId pre name) [Noema.Ingest.natValue n])).fst = Noema.Outcome.value (Noema.Ingest.natValue (f n))",
+  "module": "Noema.Ingest.LinkedTranslation",
+  "intent":
+  "Prove successful translation and linking of a single monomorphic Nat → Nat declaration and correct reference execution in the resulting snapshot for every natural input.",
+  "id": "Noema.Ingest.translate_nat_unary",
+  "depends_on":
+  ["Noema.Ingest.translate_singleton", "Noema.Ingest.nat_unary_translation"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["NatMeaning specifies the function for every input with only the formal parameter bound. Variable reads of $a are excluded."]},
+ {"status": "proven",
+  "statement":
+  "∀ (pre name x y : String) (term : Noema.Ingest.IngestTerm) (f : Nat → Nat → Nat), x ≠ \"$self\" → (∀ (n m : Nat), Noema.Ingest.NatMeaning (fun z => if z = y then some m else if z = x then some n else none) term (f n m)) → ∃ entries, Noema.Ingest.translate pre [Noema.Ingest.IngestDecl.func name [] [(x, Noema.Ingest.IngestTy.nat), (y, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term] = Except.ok entries ∧ ∀ (n m : Nat), ∃ fuel, (Noema.run (Noema.Snapshot.ofList entries).toProgram fuel (Noema.Ingest.callConfig (Noema.Ingest.objId pre name) [Noema.Ingest.natValue n, Noema.Ingest.natValue m])).fst = Noema.Outcome.value (Noema.Ingest.natValue (f n m))",
+  "module": "Noema.Ingest.LinkedTranslation",
+  "intent":
+  "Prove successful translation and linking of a single monomorphic curried Nat → Nat → Nat declaration and correct reference execution in the resulting snapshot for every pair of naturals.",
+  "id": "Noema.Ingest.translate_nat_binary",
+  "depends_on":
+  ["Noema.Ingest.translate_singleton", "Noema.Ingest.nat_binary_translation"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["NatMeaning specifies the function for every argument pair with the inner parameter bound last. Variable reads of $a are excluded and the outer parameter must differ from $self."]}]

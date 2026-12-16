@@ -1,0 +1,110 @@
+"""Exercise proof search on fresh identifiers. Run after building noemacli."""
+from copy import deepcopy
+from importlib.util import module_from_spec, spec_from_file_location
+import os
+from pathlib import Path
+import subprocess
+import unittest
+
+spec = spec_from_file_location("translations", Path(__file__).with_name("prove-lean-translations.py"))
+tr = module_from_spec(spec)
+spec.loader.exec_module(tr)
+
+
+def kernel(batch, records):
+    source, names = tr.generate(batch, records)
+    source = source.replace(b"open Noema Noema.Ingest", b"""
+def Probe.polynomial (x : Nat) := x * x + 1
+def Probe.total : List Nat -> Nat
+  | [] => 0
+  | n :: rest => n + total rest
+open Noema Noema.Ingest""")
+    env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+    p = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
+                       env=env, input=source, capture_output=True)
+    if p.returncode:
+        raise ValueError((p.stdout + p.stderr).decode("utf8", "replace")[:1000])
+    tr.audit(p.stdout.decode().splitlines(), names)
+    return source
+
+
+class Agreement(unittest.TestCase):
+    def setUp(self):
+        sha = "a" * 64
+        self.prefix = "lean.eval." + sha + "."
+        self.batch = dict(tasks=[
+            dict(id="x", module="Init", name="Probe.polynomial", sha256=sha, domain="Nat", result="Nat"),
+            dict(id="y", module="Init", name="Probe.total", sha256=sha, domain="List Nat", result="Nat")])
+        self.key = self.prefix + "Probe.total"
+        self.callback = {"app": [{"ref": [self.key, []]}, {"var": 0}]}
+        self.zero = {"lit": {"int": 0}}
+        fold = {"case": [{"var": 0}, [self.zero, {"prim": ["int.add", [{"var": 1}, self.callback]]}]]}
+        mul = {"prim": ["int.mul", [{"var": 0}, {"var": 0}]]}
+        poly = {"prim": ["int.add", [mul, {"lit": {"int": 1}}]]}
+
+        def function(dom, body):
+            return {"defn": dict(params=0, ty={"arrow": [dom, [], "int"]},
+                                 body={"fn": dict(dom=dom, eff=[], cod="int", body=body)})}
+
+        self.records = {self.prefix + "Probe.polynomial": function("int", poly),
+                        self.key: function({"adt": [self.prefix + "List", ["int"]]}, fold)}
+
+    def test_linked_arithmetic_with_shadowing(self):
+        source = r"""import Noema.Ingest.LinkedTranslation
+open Noema Noema.Ingest
+def arithmetic : IngestTerm :=
+  .letE "x" (.prim "Nat.mul" [.var "x", .var "x"])
+    (.prim "Nat.mod" [.prim "Nat.div" [.prim "Nat.add" [.var "x", .natLit 1], .var "y"],
+      .prim "Nat.sub" [.var "x", .var "y"]])
+theorem allInputs :
+    ∃ es, translate "any" [.func "entry" [] [("x", .nat), ("y", .nat)] .nat arithmetic] = .ok es ∧
+      ∀ n m, ∃ fuel, (run (Snapshot.ofList es).toProgram fuel
+        (callConfig (objId "any" "entry") [natValue n, natValue m])).1 =
+          .value (natValue (((n*n+1)/m)%(n*n-m))) := by
+  apply translate_nat_binary "any" "entry" "x" "y" arithmetic
+    (fun n m => ((n*n+1)/m)%(n*n-m)) (by decide)
+  intro n m
+  unfold arithmetic
+  exact .letE (m := n*n)
+    (.mul (.var rfl (by decide)) (.var rfl (by decide)))
+    (.mod (.div (.add (.var rfl (by decide)) .natLit) (.var rfl (by decide)))
+      (.sub (.var rfl (by decide)) (.var rfl (by decide))))
+#print axioms allInputs
+"""
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        p = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
+                           env=env, input=source.encode(), capture_output=True)
+        self.assertEqual(p.returncode, 0, (p.stdout + p.stderr).decode("utf8", "replace"))
+        tr.audit(p.stdout.decode().splitlines(), ["allInputs"])
+
+    def test_all_inputs_without_examples(self):
+        proof = kernel(self.batch, self.records)
+        self.assertIn(b"theorem stored (x : Nat)", proof)
+        self.assertIn(b"theorem stored (xs : List Nat)", proof)
+        self.assertIn(b"theorem bounded", proof)
+        changed = deepcopy(self.batch)
+        for t in changed["tasks"]:
+            t.update(inputs=[0], spec="irrelevant")
+        self.assertEqual(tr.generate(self.batch, self.records), tr.generate(changed, self.records))
+
+    def test_kernel_rejects_incorrect_base_case(self):
+        self.zero["lit"]["int"] = 1
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, self.records)
+
+    def test_unproved_dependency_is_refused(self):
+        self.callback["app"][0]["ref"][0] = self.prefix + "other"
+        with self.assertRaisesRegex(ValueError, "dependency"):
+            tr.generate(self.batch, self.records)
+
+    def test_bad_proof_evidence(self):
+        with self.assertRaisesRegex(ValueError, "assumptions"):
+            tr.audit(["'t' depends on axioms: [sorryAx]"], ["t"])
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            tr.audit([], ["t"])
+        with self.assertRaisesRegex(ValueError, "symbol"):
+            tr.quote({"ref": ['bad"\n#eval 0', []]})
+
+
+if __name__ == "__main__":
+    unittest.main()

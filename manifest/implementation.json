@@ -401,6 +401,36 @@
    "capability":
    "noema-csharp model-check decodes the oracle's output, checks every row against the schema and that the lines are sorted and distinct, and that it re-encodes to the same bytes; noema-csharp model-facts places each row at its subject's declaration in the export (the type, else the context) as row lines for commit-facts, and each refusal as an unknown fact of relation orm"},
   {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": [],
+   "limitations":
+   ["A full run takes about 25 minutes (two layer-1 ingests, four derives, the head Depot export); --head-depot reuses a head export",
+    "Without --exports the agreement cases run inside the gate; with it they are taken from the earlier run and reported so",
+    "The cross-language query examples are not part of the gate: they need the full Quarry store and its toolchains (NM-51)"],
+   "capability":
+   "The C# parity gate: scripts/csharp-parity.sh validates the scenarios, builds the fixture store (sandboxed exports, model oracle and agreement cases on the pinned SDK, or --exports DIR), runs derive --check on every rule fixture, checks load health of both exports, runs every scenario oracle, runs the two-store change-impact check and prints the capability checklist (scripts/csharp-parity.json: implemented, partial with named gap tasks, or missing); any drift fails it"},
+  {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": [],
+   "limitations":
+   ["Rows are exact strings, so a change of ids or of a rule's output shows as drift and is refrozen with --freeze-oracle after review",
+    "Scenario files are layer-1 sources too: an oracle row that is itself a literal a rule matches (a string starting /api/) would change that rule's fixture, so route oracles answer with entry names"],
+   "capability":
+   "Scenario oracles: every corpus/scenarios/dotnet-*.json maps each expected fact (or its whyHard) to Datalog queries with frozen rows, a named gap task, a gate check (impact, load-health, export, agreement) or an outside-the-store note; corpus/tools/check_scenarios.py validates the coverage, emits one program and compares the answers (format in corpus/CONTRACT.md)"},
+  {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": [],
+   "limitations": [],
+   "capability":
+   "Two-store change impact as a script: scripts/csharp-impact.sh applies corpus/dotnet-depot/changes/shortages-join-work-orders.patch in a detached worktree, exports the head Depot (run-export.py --depot-only --corpus), builds the head store (scripts/quarry-layer1.sh with CORPUS) and runs impact --check against rules/common/impact.expected"},
+  {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": ["NoemaShell.Audit"],
+   "limitations":
+   ["The layer-3 translation and agreement code still names its host libraries (allowlisted under NM-40)"],
+   "capability":
+   "Framework-name audit rule: noemaaudit refuses a framework namespace (a fixed list of web, mediator, bus, ORM, data, DI and logging namespaces) named in plugins/csharp/exporter, plugins/csharp/CsharpExport or CsharpMain.lean; plugins/csharp/oracle is the declared exception; per-file counts are allowlisted in manifest/framework-names-allowlist.tsv with a blocking task, stale rows are refused"},
+  {"status": "implemented",
    "source": "NM-34.json",
    "modules": ["Noema.Query.Impact", "NoemaShell.QuerySource"],
    "limitations":
@@ -3414,7 +3444,7 @@
    "source": "WG-7101.json",
    "modules": ["LeanElab.Structural", "LeanElab.StructuralWorker"],
    "limitations":
-   ["Bounded, monomorphic first-order programs only. Recursive calls, dependent fields, effects and branches that cannot be reflected are refused."],
+   ["Bounded, monomorphic first-order programs only. Recursion without checked structural descent, dependent fields, effects and branches that cannot be reflected are refused."],
    "capability":
    "Verify pure structural Lean functions for all inputs by symbolic execution of the translated Noema definitions, reconstruction of the corresponding Lean term and kernel equality. Check constructor order, field types, projections, branch equations and the complete translated dependency set."},
   {"status": "partial",
@@ -3499,9 +3529,131 @@
    "limitations":
    ["Unprotected narrowing and partial character conversion do not qualify for symbolic verification."],
    "capability":
-   "Translate Lean Char.ofNat over arbitrary natural inputs, preserving the NUL fallback for invalid Unicode scalars. Reconstruct the conversion only for the complete checked range guard over the original input."}],
+   "Translate Lean Char.ofNat over arbitrary natural inputs, preserving the NUL fallback for invalid Unicode scalars. Reconstruct the conversion only for the complete checked range guard over the original input."},
+  {"status": "partial",
+   "source": "WG-7112.json",
+   "modules": ["LeanElab.Structural", "LeanElab.StructuralWorker"],
+   "limitations":
+   ["A single algebraic argument must decrease by a strict subterm at every recursive call. The checker bounds expansion and kernel conversion. Mutual recursion, arbitrary well-founded measures and unsupported eliminators are refused."],
+   "capability":
+   "Verify direct structural recursion by checking every constructor equation against Lean's logical definition on arbitrary fields and remaining parameters. Replay the common decreasing argument from the translated machine program, including calls in strict bindings."},
+  {"status": "partial",
+   "source": "WG-7113.json",
+   "modules":
+   ["LeanElab.Specialize",
+    "LeanElab.Symbolic",
+    "LeanElab.Finite",
+    "LeanElab.FiniteWorker",
+    "LeanElab.Structural",
+    "NoemaShell.Ingest"],
+   "limitations":
+   ["First-order entry points only. Unknown callbacks, dynamic selection of functions, effects and unbounded expansion do not qualify."],
+   "capability":
+   "Specialize pure higher-order helpers at statically known callbacks, retaining strict argument evaluation and lexical captures. Recheck the residual machine type and compare its first-order behavior with the original Lean definition. Recompute specialization on readback."},
+  {"status": "partial",
+   "source": "WG-7114.json",
+   "modules":
+   ["LeanElab.RecSpecialize",
+    "LeanElab.Structural",
+    "LeanElab.StructuralWorker",
+    "LeanElab.DataReflection",
+    "LeanElab.FiniteWorker"],
+   "limitations":
+   ["Open specialization requires a fixed callback independent of the varying argument suffix. Closed results must fit the execution, data and kernel budgets. A closed application does not certify the underlying helper for arbitrary inputs."],
+   "capability":
+   "Verify open traversals by specializing one recursive combinator at an invariant callback and checking the resulting structural induction. For closed collection expressions, evaluate the full translated program and require kernel equality of the complete result."},
+  {"status": "partial",
+   "source": "WG-7115.json",
+   "modules":
+   ["LeanElab.BoundedEval",
+    "LeanElab.Finite",
+    "LeanElab.DataReflection",
+    "LeanElab.DefinitionWorker",
+    "LeanElab.Enumerated"],
+   "limitations":
+   ["Evaluation can refuse terminating programs. The limits bound selected resources and do not guarantee a process memory ceiling."],
+   "capability":
+   "Bound reference evaluation during executable agreement checks and replay. Account for machine steps, bulk allocations and expanded result size, and refuse computations that exceed a limit."},
+  {"status": "partial",
+   "source": "WG-7117.json",
+   "modules":
+   ["LeanElab.BlockerWorker",
+    "LeanElab.FiniteWorker",
+    "LeanElab.EnumeratedWorker",
+    "LeanElab.StructuralWorker",
+    "LeanElab.ProofWorker",
+    "LeanElab.CatalogWorker",
+    "LeanElab.Catalog",
+    "LeanElab.Closure",
+    "LeanElab.Coverage"],
+   "limitations":
+   ["Diagnostics report the first observed refusal and first unhandled command. Older snapshots can lack reasons. Dependency reach overlaps across capabilities and cannot predict which callers will verify.",
+    "Coverage comparison requires intact evidence for both roots in the same store. It measures coverage and does not prove semantic equivalence."],
+   "capability":
+   "Query source-bound Lean verification failures and their transitive impact with lean.blockers. Compare replayed declaration, proof, command and executable coverage between ingest roots with lean.compareCoverage."},
+  {"status": "partial",
+   "source": "WG-7117.json",
+   "modules": ["LeanElab.Proposal", "LeanElab.CatalogWorker", "NoemaDist.Main"],
+   "limitations":
+   ["Ordinary definitions with unambiguous compiler ranges and simple source bodies only. Synthesis uses checked scalar results, inferred scalar result types, or kernel-checked small Nat and Bool candidates.",
+    "Building requires explicit authorization and trusted project code. Checkout isolation is not a security sandbox. Other behaviors may remain unproved."],
+   "capability":
+   "Preview an explicit or synthesized Lean definition body with lean.proposeEdit. Verify a reviewed candidate using scripts/verify-lean-proposal.py, a separate checkout, a fixed baseline worker and re-ingestion. Compare closed results when available and never automatically adopt edits."},
+  {"status": "partial",
+   "source": "WG-7119.json",
+   "modules": ["NoemaTests.BlindSourceLaws"],
+   "limitations":
+   ["The coordinator enforces reviewer isolation and records commitments before reveal. Hashes bind responses but cannot establish independence or identity.",
+    "The checker handles unary Nat, UInt8 and list calls in trusted projects. Exact input equalities and source laws do not establish universal correctness of the translator or equivalence of edits."],
+   "capability":
+   "Independently challenge Lean calls with precommitted blind answers, replay against the pinned store and check each source equality in a fresh Lean build. Check universal source laws separately."},
+  {"status": "partial",
+   "source": "WG-7120.json",
+   "modules":
+   ["Noema.Ingest.CallSemantics",
+    "Noema.Ingest.ConstructorSemantics",
+    "Noema.Ingest.MapSemantics",
+    "Noema.Ingest.PrimitiveSemantics",
+    "Noema.Ingest.Translation",
+    "Noema.Api.Codec",
+    "LeanElab.BoundedEval"],
+   "limitations":
+   ["The generator handles selected bodies of type Nat → Nat, Nat → Nat → Nat, List Nat → Nat, List UInt8 → Nat, List Nat → List Nat and List UInt8 → List Nat. Proof search covers arithmetic, structural list cases and map with a supported callback. It rejects unproved shapes or references beyond the entry and its optional map helper.",
+    "The proof binds the exact objects read through RPC and assumes the pinned source checkout, compiler and RPC readback are trusted. It covers the specified input encodings and definitions. It does not verify the frontend, arbitrary intermediate representations or later edits.",
+    "The structural rule uses nil and cons at indices 0 and 1. The map rule requires the specified instantiated body and agreement of the callback on every encoded element.",
+    "A successful reference run at some fuel does not imply that the bounded evaluator will accept the call."],
+   "capability":
+   "Generate all-input Lean proofs for selected stored definitions with scripts/prove-lean-translations.py. The verifier matches the source path, module, hash and declaration name to the checked executable identifier. It reads definition objects and their references at one store revision. Lean checks the object codec round trips, execution against the source in any program with the specified lookups, execution in a snapshot built from those objects, and agreement of successful bounded runs."},
+  {"status": "implemented",
+   "source": "WG-7120.json",
+   "modules":
+   ["Noema.Ingest.NatTranslation",
+    "Noema.Ingest.NatFunction",
+    "Noema.Ingest.LinkedTranslation"],
+   "limitations":
+   ["Source variable occurrences cannot read the translator temporary $a. The first parameter of a binary function must differ from $self. A later parameter or let binding may shadow an earlier binding.",
+    "The expression theorem requires matching source and machine environments. The declaration theorems require the stated source relation for every input. The linked theorems prove lookup for one source declaration with its linked helpers and require no assumption of translation success.",
+    "The proof starts at the ingestion IR. It gives no guarantee for extraction from Lean, multiple source declarations or terms outside NatMeaning."],
+   "capability":
+   "Prove translation and reference execution for the natural arithmetic fragment of the ingestion IR. NatMeaning defines source results for variables, literals, lets, addition, multiplication, saturating subtraction, division and remainder. For a single monomorphic Nat → Nat or curried Nat → Nat → Nat declaration, an all-input NatMeaning derivation establishes successful lowering, linking and execution on every input in the same translated snapshot."},
+  {"status": "implemented",
+   "source": "WG-7120.json",
+   "modules": ["LeanElab.BoundedEval"],
+   "limitations":
+   ["The theorem assumes a successful bounded run. Resource and result checks can reject terminating computations.",
+    "The Lean plugin is outside the default theorem registry. A separate Lean axiom check of LeanElab.BoundedEval.run_sound reports only propext, Classical.choice and Quot.sound."],
+   "capability":
+   "LeanElab.BoundedEval.run_sound proves that every accepted bounded evaluation returns the same value as Noema.run on the same program and configuration. Its induction checks each reference step and witnesses 20000 units of fuel."},
+  {"status": "partial",
+   "source": "WG-7120.json",
+   "modules": ["LeanElab.Finite", "LeanElab.FiniteWorker"],
+   "limitations":
+   ["scripts/check-blind-lean.py accepts Nat, UInt8, List Nat and List UInt8 within its input bounds. It requires trusted project sources and a pinned compiler.",
+    "Agreement covers only the challenged inputs. The coordinator must enforce role isolation and record both commitments before revealing the answers."],
+   "capability":
+   "Check precommitted blind answers and replay stored calls against exact Lean source equalities for typed rows of curried arguments. The declared domain distinguishes a single list argument from a row of several arguments."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 449,
-  "exported_theorems": 2233,
-  "constants_audited": 64896}}
+  "modules_audited": 465,
+  "exported_theorems": 2269,
+  "constants_audited": 66190}}
