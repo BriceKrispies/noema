@@ -11,5 +11,48 @@
   "category": "config-driven",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "List patterns select by array length and with-expressions copy records; the ingestor must follow which branch runs for each length to know the behaviour."
+  "whyHard": "List patterns select by array length and with-expressions copy records; the ingestor must follow which branch runs for each length to know the behaviour.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(G, P, F, A, B) :- guarded(G, _, C, P, _), contains(G, \".QueryParsing.\"), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Http.QueryParsing.TryFeeInputs(Microsoft.AspNetCore.Http.IQueryCollection,Quarry.Service.Http.FeeInputs@,System.String@)",
+          "0",
+          "i < FeeFields.Length"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Http.QueryParsing.TryFeeInputs(Microsoft.AspNetCore.Http.IQueryCollection,Quarry.Service.Http.FeeInputs@,System.String@)",
+          "0",
+          "uint.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out values[i])"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Http.QueryParsing.TryFeeInputs(Microsoft.AspNetCore.Http.IQueryCollection,Quarry.Service.Http.FeeInputs@,System.String@)",
+          "1",
+          "i < FeeFields.Length"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(F, H) :- unknown(_, F, _, H, _, _), contains(F, \".FeeReports.ForMemberAsync(\"), contains(H, \"op:With\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)",
+          "the export does not cover op:With"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "gap": "NM-49",
+      "why": "a with-expression on a record is an exporter refusal (op:With), not a copy"
+    }
+  ]
 }

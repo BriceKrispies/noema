@@ -29,5 +29,383 @@
     "PartsLedger.ListSorted: LogWarning under the column not being in SortableColumns; the dynamic SQL runs unguarded.",
     "SummaryController.Index: the EF6 query is guarded by AppSettings Counter:ReportsEnabled == \"true\".",
     "DepotDispatcher.RunOnceAsync: the outbox adds of InventoryCounted are guarded by count (the --count argument of Main)."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".OpenWorkOrderHandler.Handle(\"), call(S, G, T, _), node(C, _, F, A, B),\n  o_t(Pt), contains(T, Pt).\no_t(\"LogWarning\").\no_t(\"AddAsync\").\no_t(\".Publish\").",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.IRepository`1.AddAsync(`0,System.Threading.CancellationToken)",
+          "0",
+          "asset.Retired"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.IRepository`1.AddAsync(`0,System.Threading.CancellationToken)",
+          "0",
+          "await _assets.FindAsync(request.AssetId, ct)"
+        ],
+        [
+          "lib:MediatR:M:MediatR.IPublisher.Publish``1(``0,System.Threading.CancellationToken)",
+          "0",
+          "asset.Retired"
+        ],
+        [
+          "lib:MediatR:M:MediatR.IPublisher.Publish``1(``0,System.Threading.CancellationToken)",
+          "0",
+          "await _assets.FindAsync(request.AssetId, ct)"
+        ],
+        [
+          "lib:Microsoft.Extensions.Logging.Abstractions:M:Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(Microsoft.Extensions.Logging.ILogger,System.String,System.Object[])",
+          "0",
+          "await _assets.FindAsync(request.AssetId, ct)"
+        ],
+        [
+          "lib:Microsoft.Extensions.Logging.Abstractions:M:Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(Microsoft.Extensions.Logging.ILogger,System.String,System.Object[])",
+          "1",
+          "asset.Retired"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".PublishRepairRequest.Handle(\"), call(S, G, T, _), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:M:Quarry.Depot.Contracts.RepairEscalated.#ctor(System.Guid,System.DateTime,System.Int32,System.String)",
+          "1",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:M:Quarry.Depot.Contracts.RepairRequested.#ctor(System.Guid,System.DateTime,System.Int32,System.Int32,System.String)",
+          "0",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Mediator.PublishRepairRequest._clock",
+          "0",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Mediator.PublishRepairRequest._clock",
+          "1",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Mediator.WorkOrderOpened.AssetId",
+          "0",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Mediator.WorkOrderOpened.Fault",
+          "0",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Mediator.WorkOrderOpened.Fault",
+          "1",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Mediator.WorkOrderOpened.WorkOrderId",
+          "0",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Mediator.WorkOrderOpened.WorkOrderId",
+          "1",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Services.IClock.UtcNow",
+          "0",
+          "notification.Urgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Services.IClock.UtcNow",
+          "1",
+          "notification.Urgent"
+        ],
+        [
+          "lib:System.Runtime:M:System.Guid.NewGuid",
+          "0",
+          "notification.Urgent"
+        ],
+        [
+          "lib:System.Runtime:M:System.Guid.NewGuid",
+          "1",
+          "notification.Urgent"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T) :- call(S, G, T, _), contains(G, \".PublishRepairRequest.Handle(\"), contains(T, \".Publish\"), !guarded(G, _, _, _, S).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Mediator.PublishRepairRequest._bus"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Mediator.PublishRepairRequest._log"
+        ],
+        [
+          "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish(System.Object,System.Threading.CancellationToken)"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".RepairRequestedConsumer.Consume(\"), call(S, G, T, _),\n  contains(T, \".Publish\"), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "lib:MassTransit.Abstractions:M:MassTransit.IPublishEndpoint.Publish``1(``0,System.Threading.CancellationToken)",
+          "1",
+          "request.Fault.Contains(\"blade\", StringComparison.OrdinalIgnoreCase)"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(K) :- keyed_provides(G, K, S), contains(G, \".RepairRequestedConsumer.Consume(\"), contains(K, \"RepairCompleted\"), !guarded(G, _, _, _, S).",
+      "rows": [
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:RepairCompleted"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(T, Alt, P, F, A, B) :- guarded(G, Alt, C, P, S), contains(G, \".RequireDepotKeyAttribute.OnActionExecutionAsync(\"),\n  call(S, G, T, _), node(C, _, F, A, B).",
+      "source": [
+        3,
+        4,
+        5
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Filters.RequireDepotKeyAttribute.HeaderName",
+          "0",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Http.Abstractions:P:Microsoft.AspNetCore.Http.HttpContext.Request",
+          "0",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Http.Abstractions:P:Microsoft.AspNetCore.Http.HttpRequest.Headers",
+          "0",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Http.Features:P:Microsoft.AspNetCore.Http.IHeaderDictionary.Item(System.String)",
+          "0",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Abstractions:M:Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate.Invoke",
+          "0",
+          "0",
+          "context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Abstractions:M:Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate.Invoke",
+          "0",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Abstractions:P:Microsoft.AspNetCore.Mvc.ActionContext.HttpContext",
+          "0",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Abstractions:P:Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext.Result",
+          "0",
+          "1",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Abstractions:P:Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext.Result",
+          "1",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Abstractions:P:Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext.Result",
+          "1",
+          "1",
+          "context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Mvc.UnauthorizedResult.#ctor",
+          "0",
+          "1",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Mvc.UnauthorizedResult.#ctor",
+          "1",
+          "0",
+          "expected is null || context.HttpContext.Request.Headers[HeaderName] != expected"
+        ],
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Core:M:Microsoft.AspNetCore.Mvc.UnauthorizedResult.#ctor",
+          "1",
+          "1",
+          "context.HttpContext.Request.Headers[HeaderName] != expected"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".ReportPluginLoader.Render(\"), call(S, G, T, _), node(C, _, F, A, B),\n  o_t(Pt), contains(T, Pt).\no_t(\"LogWarning\").\no_t(\"CreateInstance\").\no_t(\".Invoke(\").",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "lib:Microsoft.Extensions.Logging.Abstractions:M:Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(Microsoft.Extensions.Logging.ILogger,System.String,System.Object[])",
+          "1",
+          "type is null"
+        ],
+        [
+          "lib:System.Runtime:M:System.Activator.CreateInstance(System.Type)",
+          "0",
+          "type is null"
+        ],
+        [
+          "lib:System.Runtime:M:System.Reflection.MethodBase.Invoke(System.Object,System.Object[])",
+          "0",
+          "render"
+        ],
+        [
+          "lib:System.Runtime:M:System.Reflection.MethodBase.Invoke(System.Object,System.Object[])",
+          "0",
+          "type is null"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".WorkOrdersController.Open(\"), call(S, G, T, _), contains(T, \".Send\"),\n  node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "lib:MediatR:M:MediatR.ISender.Send``1(MediatR.IRequest{``0},System.Threading.CancellationToken)",
+          "1",
+          "ModelState.IsValid"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".PartsLedger.ListSorted(\"), call(S, G, T, _), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:F:Quarry.Depot.Data.Sql.PartsLedger._log",
+          "1",
+          "Array.IndexOf(SortableColumns, sortColumn) < 0"
+        ],
+        [
+          "lib:Microsoft.Data.SqlClient:M:Microsoft.Data.SqlClient.SqlDataReader.GetString(System.Int32)",
+          "1",
+          "reader.Read()"
+        ],
+        [
+          "lib:Microsoft.Extensions.Logging.Abstractions:M:Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(Microsoft.Extensions.Logging.ILogger,System.String,System.Object[])",
+          "1",
+          "Array.IndexOf(SortableColumns, sortColumn) < 0"
+        ],
+        [
+          "lib:System.Collections:M:System.Collections.Generic.List`1.Add(`0)",
+          "1",
+          "reader.Read()"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(T) :- call(S, G, T, \"create\"), contains(G, \".PartsLedger.ListSorted(\"), !guarded(G, _, _, _, S).",
+      "rows": [
+        [
+          "lib:Microsoft.Data.SqlClient:M:Microsoft.Data.SqlClient.SqlCommand.#ctor(System.String,Microsoft.Data.SqlClient.SqlConnection)"
+        ],
+        [
+          "lib:Microsoft.Data.SqlClient:M:Microsoft.Data.SqlClient.SqlConnection.#ctor(System.String)"
+        ],
+        [
+          "lib:System.Collections:M:System.Collections.Generic.List`1.#ctor"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".SummaryController.Index\"), call(S, G, T, _), node(C, _, F, A, B),\n  o_t(Pt), contains(T, Pt).\no_t(\"SqlQuery\").\no_t(\"Count\").",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "lib:mscorlib:P:System.Collections.Generic.List`1.Count",
+          "0",
+          "ConfigurationManager.AppSettings[\"Counter:ReportsEnabled\"] != \"true\""
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".DepotDispatcher.RunOnceAsync(\"), call(S, G, T, _), contains(T, \".Add\"),\n  node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Services.IOutbox`1.Add(`0)",
+          "1",
+          "_settings.CountBins"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Services.IOutbox`1.Add(`0)",
+          "1",
+          "count"
+        ]
+      ]
+    }
   ]
 }

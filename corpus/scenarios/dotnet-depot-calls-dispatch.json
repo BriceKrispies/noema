@@ -25,5 +25,133 @@
     "RepairEscalatedConsumer.Consume calls INotifier.NotifyAsync; candidates are LogNotifier.NotifyAsync and PagerNotifier.NotifyAsync.",
     "PartsCatalog.Shortages calls StockReports.BelowReorderLevel, which calls the library member Dapper.SqlMapper.Query<PartLevel>: kept as a lib: target, not expanded.",
     "EfRepository<T>.AddAsync calls DbContext.Set<T>, DbSet<T>.Add and DbContext.SaveChangesAsync, all library targets."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T, I) :- dispatches(C, T, I, _), contains(C, \".OpenWorkOrderHandler.Handle(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.IRepository`1.AddAsync(`0,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.EfRepository`1.AddAsync(`0,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.IRepository`1.FindAsync(System.Int32,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.EfRepository`1.FindAsync(System.Int32,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Services.IClock.UtcNow",
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Services.SystemClock.UtcNow"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(T, R) :- call(S, C, T, _), contains(C, \".OpenWorkOrderHandler.Handle(\"), contains(T, \".IRepository`1.\"), receiver(S, R).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.IRepository`1.AddAsync(`0,System.Threading.CancellationToken)",
+          "tref:global::Quarry.Depot.Data.IRepository<global::Quarry.Depot.Data.Model.WorkOrder>"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.IRepository`1.FindAsync(System.Int32,System.Threading.CancellationToken)",
+          "tref:global::Quarry.Depot.Data.IRepository<global::Quarry.Depot.Data.Model.Asset>"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T, I) :- dispatches(C, T, I, _), contains(C, \".OpenWorkOrderHandler.Handle(\"), contains(T, \"IClock\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Services.IClock.UtcNow",
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Services.SystemClock.UtcNow"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(T) :- call(_, C, T, \"create\"), contains(C, \".OpenWorkOrderHandler.Handle(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Model.WorkOrder.#ctor"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.WorkOrderOpened.#ctor(System.Int32,System.Int32,System.String,System.Boolean)"
+        ],
+        [
+          "lib:System.Runtime:M:System.Collections.Generic.KeyNotFoundException.#ctor(System.String)"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(T, I) :- dispatches(C, T, I, _), contains(C, \".ScheduleRepairHandler.Handle(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Services.IRepairScheduler.AssignBay(System.Int32)",
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Services.RepairScheduler.AssignBay(System.Int32)"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(K, I) :- dispatches_to(R, _, K, I, _, S), call(S, C, _, _), contains(C, \".RepairRequestedConsumer.Consume(\").",
+      "rows": [
+        [
+          "tref:global::Quarry.Depot.Worker.Scheduling.ScheduleRepair",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ConsumerTimingBehavior`2"
+        ],
+        [
+          "tref:global::Quarry.Depot.Worker.Scheduling.ScheduleRepair",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ScheduleRepairHandler"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(I) :- dispatches(C, T, I, _), contains(C, \".RepairEscalatedConsumer.Consume(\"), contains(T, \"INotifier.NotifyAsync\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Services.LogNotifier.NotifyAsync(System.String,System.String)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Services.PagerNotifier.NotifyAsync(System.String,System.String)"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T) :- call(_, C, T, _), contains(C, \".StockReports.BelowReorderLevel\"), starts_with(T, \"lib:Dapper:\").",
+      "rows": [
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.Query``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Boolean,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T) :- call(_, C, T, _), contains(C, \".PartsCatalog.Shortages\"), contains(T, \"StockReports.BelowReorderLevel\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(T) :- call(_, C, T, _), contains(C, \".EfRepository`1.AddAsync(\"), starts_with(T, \"lib:\").",
+      "rows": [
+        [
+          "lib:Microsoft.EntityFrameworkCore:M:Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(System.Threading.CancellationToken)"
+        ],
+        [
+          "lib:Microsoft.EntityFrameworkCore:M:Microsoft.EntityFrameworkCore.DbContext.Set``1"
+        ],
+        [
+          "lib:Microsoft.EntityFrameworkCore:M:Microsoft.EntityFrameworkCore.DbSet`1.Add(`0)"
+        ]
+      ]
+    }
   ]
 }

@@ -33,5 +33,284 @@
     "RepairRequestedConsumer.Consume, Send(ScheduleRepair) in the worker container: ConsumerTimingBehavior -> ScheduleRepairHandler.Handle. None of the Web behaviors or processors apply: they are registered in a different container.",
     "Never applied anywhere: CachingBehavior<,> (implemented, never registered).",
     "Order that matters: ValidationBehavior is outside TransactionBehavior, so an invalid command (OpenWorkOrder with AssetId < 1 or no Fault) throws before a transaction opens; LoggingBehavior is outside ValidationBehavior, so validation failures are logged; the post-processor runs after TransactionBehavior has committed; the exception processor is outermost, so CloseWorkOrderMissingHandler sees the exception only after LoggingBehavior has logged and rethrown it."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(R, I, N) :- registered(R0, C, _, I, N, _), o_c(Pc), contains(C, Pc), o_r(P, R), contains(R0, P).\no_c(\"IPipelineBehavior\").\no_c(\"IRequestPreProcessor\").\no_c(\"IRequestPostProcessor\").\no_c(\"IRequestExceptionHandler\").\no_r(\"Quarry.Depot.Web:\", \"web\").\no_r(\"Quarry.Depot.Worker.Program.Main\", \"worker\").",
+      "rows": [
+        [
+          "web",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.CloseWorkOrderMissingHandler",
+          "0"
+        ],
+        [
+          "web",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.CloseWorkOrderPostProcessor",
+          "0"
+        ],
+        [
+          "web",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.LoggingBehavior`2",
+          "3"
+        ],
+        [
+          "web",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.OpenWorkOrderThrottleBehavior",
+          "5"
+        ],
+        [
+          "web",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.StampRequestPreProcessor`1",
+          "0"
+        ],
+        [
+          "web",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.TransactionBehavior`2",
+          "6"
+        ],
+        [
+          "web",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.ValidationBehavior`2",
+          "4"
+        ],
+        [
+          "web",
+          "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2",
+          "0"
+        ],
+        [
+          "web",
+          "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2",
+          "2"
+        ],
+        [
+          "web",
+          "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2",
+          "1"
+        ],
+        [
+          "worker",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ConsumerTimingBehavior`2",
+          "0"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(W, N) :- wraps(W, K, N, _), contains(K, \"OpenWorkOrder\"), starts_with(W, \"lib:MediatR:\").",
+      "rows": [
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2",
+          "0"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2",
+          "2"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(W, N) :- wraps(W, K, N, _), contains(K, \"Mediator.OpenWorkOrder\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.LoggingBehavior`2",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.OpenWorkOrderThrottleBehavior",
+          "5"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.TransactionBehavior`2",
+          "6"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.ValidationBehavior`2",
+          "4"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2",
+          "0"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2",
+          "2"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F, K) :- entry(E, \"route\", \"POST /work-orders\", _), reach_step(E, _, F, K, _, _), o_f(Pf), contains(F, Pf).\no_f(\"PreProcessor\").\no_f(\"OpenWorkOrderHandler\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.OpenWorkOrderHandler.#ctor(Quarry.Depot.Data.IRepository{Quarry.Depot.Data.Model.WorkOrder},Quarry.Depot.Data.IRepository{Quarry.Depot.Data.Model.Asset},Quarry.Depot.Web.Services.IClock,MediatR.IPublisher,Microsoft.Extensions.Logging.ILogger{Quarry.Depot.Web.Mediator.OpenWorkOrderHandler})",
+          "registry"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.OpenWorkOrderHandler.Handle(Quarry.Depot.Web.Mediator.OpenWorkOrder,System.Threading.CancellationToken)",
+          "callback"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.OpenWorkOrderHandler.Handle(Quarry.Depot.Web.Mediator.OpenWorkOrder,System.Threading.CancellationToken)",
+          "registry"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.StampRequestPreProcessor`1.#ctor(Microsoft.Extensions.Logging.ILogger{Quarry.Depot.Web.Mediator.StampRequestPreProcessor{`0}})",
+          "registry"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.StampRequestPreProcessor`1.Process(`0,System.Threading.CancellationToken)",
+          "callback"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.StampRequestPreProcessor`1.Process(`0,System.Threading.CancellationToken)",
+          "registry"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(W, N) :- wraps(W, K, N, _), contains(K, \"Mediator.GetWorkOrder\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.LoggingBehavior`2",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.ValidationBehavior`2",
+          "4"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2",
+          "0"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2",
+          "2"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(W, N) :- wraps(W, K, N, _), contains(K, \"Mediator.CloseWorkOrder\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.LoggingBehavior`2",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.TransactionBehavior`2",
+          "5"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.ValidationBehavior`2",
+          "4"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2",
+          "0"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2",
+          "2"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(H, X) :- on_error(H, K, X, _), contains(K, \"CloseWorkOrder\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.CloseWorkOrderMissingHandler.Handle(Quarry.Depot.Web.Mediator.CloseWorkOrder,System.InvalidOperationException,MediatR.Pipeline.RequestExceptionHandlerState{System.Boolean},System.Threading.CancellationToken)",
+          "tref:global::System.InvalidOperationException"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(W, N) :- wraps(W, K, N, _), contains(K, \"Mediator.ArchiveWorkOrder\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.LoggingBehavior`2",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.TransactionBehavior`2",
+          "5"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.ValidationBehavior`2",
+          "4"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2",
+          "0"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2",
+          "2"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(H) :- derived_unknown(_, F, H, \"registry.unmatched\", _, _), contains(H, \"ArchiveWorkOrder\").",
+      "rows": [
+        [
+          "tref:global::Quarry.Depot.Web.Mediator.ArchiveWorkOrder"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(W, N) :- wraps(W, K, N, _), contains(K, \"ScheduleRepair\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ConsumerTimingBehavior`2",
+          "0"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(F) :- derived_unknown(_, F, _, \"registry.never_registered\", _, _), contains(F, \"CachingBehavior\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.CachingBehavior`2"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(K) :- wraps(W, K, _, _), contains(W, \"CachingBehavior\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 8,
+      "outside": "why the order matters (validation before the transaction, the post-processor after the commit) is the reading of fact 2's order"
+    }
   ]
 }

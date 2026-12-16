@@ -12,5 +12,36 @@
   "category": "bytes",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "A reader that assumes one encoding or one line ending misreads the file headers and line counts; the BOM must be stripped before parsing, and the solution file is CRLF."
+  "whyHard": "A reader that assumes one encoding or one line ending misreads the file headers and line counts; the BOM must be stripped before parsing, and the solution file is CRLF.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F) :- file(F), o_f(F).\no_f(\"dotnet/Quarry.sln\").\no_f(\"dotnet/Quarry.Abstractions/IMaintenanceRule.cs\").\no_f(\"dotnet/Quarry.Abstractions/RuleAttribute.cs\").",
+      "rows": [
+        [
+          "dotnet/Quarry.Abstractions/IMaintenanceRule.cs"
+        ],
+        [
+          "dotnet/Quarry.Abstractions/RuleAttribute.cs"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(T) :- decl(T, \"type\", _, _, N), split_at(N, \"#\", F, _), starts_with(F, \"dotnet/Quarry.Abstractions/\"), o_f(P), ends_with(F, P).\no_f(\"IMaintenanceRule.cs\").\no_f(\"RuleAttribute.cs\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Abstractions:T:Quarry.Abstractions.IMaintenanceRule"
+        ],
+        [
+          "csharp-roslyn:Quarry.Abstractions:T:Quarry.Abstractions.RuleAttribute"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "check": "agreement",
+      "why": "the layer-3 agreement runs read these files through the same loader"
+    }
+  ]
 }

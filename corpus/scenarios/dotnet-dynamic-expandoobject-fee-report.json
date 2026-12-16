@@ -10,5 +10,29 @@
   "category": "dynamic-eval",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "Property names of the report exist only as runtime assignments on an ExpandoObject, serialized by Newtonsoft; a static reader sees no response type."
+  "whyHard": "Property names of the report exist only as runtime assignments on an ExpandoObject, serialized by Newtonsoft; a static reader sees no response type.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, H) :- unknown(\"calls\", F, _, H, _, _), contains(F, \".FeeReports.ForMemberAsync(\"), contains(H, \"dynamic binding\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)",
+          "dynamic binding (Conversion), the member is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)",
+          "dynamic binding (DynamicMemberReference), the member is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)",
+          "dynamic binding (LocalReference), the member is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)",
+          "dynamic binding (SimpleAssignment), the member is chosen at run time"
+        ]
+      ]
+    }
+  ]
 }

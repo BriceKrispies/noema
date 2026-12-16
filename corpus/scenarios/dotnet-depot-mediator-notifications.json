@@ -37,5 +37,234 @@
     "Worker, Publish(BayAssigned) with an empty bay: BayAssignedGuardHandler throws, ContinueOnErrorPublisher still runs BayAssignedPagerHandler, then throws AggregateException(InvalidOperationException).",
     "DepotDispatcher.RunOnceAsync, Publish(BayIdle): no handler in the worker container; the publish completes and does nothing.",
     "Reference only (harness swaps the Web publisher, not corpus code): under TaskWhenAllPublisher the empty-reason publish also ran only AssetRetiredHandler and RetirementPolicyHandler, because the handler throws synchronously while TaskWhenAllPublisher is still starting the handler tasks; an async handler that throws after awaiting would not stop the others."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(R, I) :- registered(R, C, _, I, _, _), contains(C, \"INotificationPublisher\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Program.{Main}$(System.String[])",
+          "lib:MediatR:T:MediatR.NotificationPublishers.ForeachAwaitPublisher"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Program.Main(System.String[])",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ContinueOnErrorPublisher"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(C, K) :- dispatches_to(_, C, K, I, _, S), call(S, F, T, _), contains(T, \"Publish\"), contains(C, \"INotificationHandler\"), contains(F, \"AssetEvents.\").",
+      "rows": [
+        [
+          "lib:MediatR:T:MediatR.INotificationHandler`1",
+          "tref:global::Quarry.Depot.Web.Mediator.AssetNotification"
+        ],
+        [
+          "lib:MediatR:T:MediatR.INotificationHandler`1",
+          "tref:global::Quarry.Depot.Web.Mediator.AssetRetired"
+        ],
+        [
+          "lib:MediatR:T:MediatR.INotificationHandler`1",
+          "tref:global::Quarry.Depot.Web.Mediator.StockCounted"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "outside": "the ArgumentException of Publish(object) with a non-notification is run-time behaviour (expected/mediator-notifications.txt)"
+    },
+    {
+      "fact": 2,
+      "query": "o(I, N) :- dispatches_to(_, C, K, I, N, S), call(S, F, _, _), contains(F, \".OpenWorkOrderHandler.Handle(\"), contains(C, \"INotificationHandler\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.CacheOpeningQuote",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "2"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.PublishRepairRequest",
+          "0"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(I, N) :- dispatches_to(_, C, K, I, N, _), contains(C, \"INotificationHandler\"), contains(K, \"AssetRetired\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetEventHandler",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetEventJournal`1",
+          "5"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetNotificationAuditHandler",
+          "2"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetRetiredHandler",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetRetiredHandler",
+          "7"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "4"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "6"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.RetirementPolicyHandler",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(I, N) :- registered(_, C, K, I, N, _), contains(C, \"INotificationHandler\"), o_i(Pi), contains(I, Pi).\no_i(\"AssetRetiredHandler\").\no_i(\".NotificationJournal`1\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetRetiredHandler",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetRetiredHandler",
+          "13"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "10"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "12"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T) :- throw(N, F, T), contains(F, \"RetirementPolicyHandler\").",
+      "rows": [
+        [
+          "tref:global::System.InvalidOperationException"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "outside": "which handlers run after the throw under ForeachAwaitPublisher is run-time behaviour (expected/mediator-notifications.txt)"
+    },
+    {
+      "fact": 6,
+      "query": "o(I, N) :- dispatches_to(_, C, K, I, N, S), contains(C, \"INotificationHandler\"), contains(K, \"AssetNotification\"), !contains(K, \"IAssetEvent\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetEventHandler",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetEventJournal`1",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.AssetNotificationAuditHandler",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "2"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "4"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(I, N) :- dispatches_to(_, C, K, I, N, _), contains(C, \"INotificationHandler\"), contains(K, \"StockCounted\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"registry.never_dispatched\", _, _), contains(F, \"TechnicianCertified\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.TechnicianCertifiedHandler",
+          "tref:global::Quarry.Depot.Web.Mediator.TechnicianCertified"
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(I, N) :- dispatches_to(_, C, K, I, N, _), contains(C, \"INotificationHandler\"), contains(K, \"BayAssigned\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.BayAssignedGuardHandler",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.BayAssignedLogHandler",
+          "0"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.BayAssignedPagerHandler",
+          "2"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(R, I) :- registered(R, C, _, I, _, _), contains(C, \"INotificationPublisher\"), contains(I, \"ContinueOnError\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Program.Main(System.String[])",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ContinueOnErrorPublisher"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "outside": "the AggregateException after the pager handler is run-time behaviour (expected/mediator-notifications.txt)"
+    },
+    {
+      "fact": 11,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"registry.unmatched\", _, _), contains(H, \"BayIdle\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.RunOnceAsync(System.Boolean,System.Threading.CancellationToken)",
+          "tref:global::Quarry.Depot.Worker.Scheduling.BayIdle"
+        ]
+      ]
+    },
+    {
+      "fact": 12,
+      "outside": "reference only: a harness run with another publisher, not corpus code"
+    }
   ]
 }
