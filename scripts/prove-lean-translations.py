@@ -96,7 +96,7 @@ def retrieve(batch, db):
                     require(set(obj) == {"defn"}, "unexpected stored object")
                     records[oid] = obj
                     pending.extend(references(obj))
-            return records
+            return records, revision
         finally:
             proc.stdin.close()
             require(proc.wait() == 0, "RPC failed")
@@ -178,8 +178,9 @@ def proof_task(t, records):
     else:
         raise ValueError("unsupported all-input domain")
     require(len(set(ids)) == len(ids), "duplicate role")
-    lines = ["namespace " + ns, "def tid : String := " + string(prefix + "List")]
-    premises, entries, checks = [], [], []
+    lines = ["namespace " + ns, "def tid : String := " + string(prefix + "List"),
+             f"theorem signature : {base.source_signature(t)} := rfl"]
+    premises, entries, checks = [], [], ["signature"]
     for i, oid in enumerate(ids):
         require(set(references(records[oid])) <= set(ids), "additional dependency needs a proof")
         lines += [
@@ -297,10 +298,10 @@ def main():
     raw = args.batch.read_bytes()
     batch = base.parse(raw)
     base.validate(batch)
-    records = retrieve(batch, args.db)
+    records, revision = retrieve(batch, args.db)
     source, report = verify(batch, records)
     objects = json.dumps(records, ensure_ascii=True, separators=(",", ":")).encode()
-    report.update(batchSha256=digest(raw), objectsSha256=digest(objects), ok=True)
+    report.update(batchSha256=digest(raw), objectsSha256=digest(objects), storeRevision=revision, ok=True)
     args.out.mkdir()
     (args.out / "TranslationProofs.lean").write_bytes(source)
     (args.out / "objects.json").write_bytes(objects)

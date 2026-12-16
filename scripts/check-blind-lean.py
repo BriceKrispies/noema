@@ -221,11 +221,21 @@ def observe(batch, db):
     return answers
 
 
+def source_signature(task):
+    # Infer the type from the unapplied constant before introducing any argument
+    # or expected result. Otherwise Lean can silently insert a coercion.
+    domain = task["domain"]
+    inputs = [domain] if type(domain) is str else domain
+    sig = " → ".join([*inputs, task["result"]])
+    return f"(fun {{α : Type}} (_ : α) => α) (@_root_.{task['name']}) = ({sig})"
+
+
 def obligations(batch, answers):
     modules = sorted({t["module"] for t in batch["tasks"]})
     lines = ["import " + m for m in modules] + ["set_option autoImplicit false"]
     names = []
     for t in batch["tasks"]:
+        lines.append(f"example : {source_signature(t)} := rfl")
         for i, v in enumerate(t["inputs"]):
             name = f"blindCheck_{t['id']}_{i}"
             names.append(name)

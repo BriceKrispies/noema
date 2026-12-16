@@ -15,6 +15,7 @@ def kernel(batch, records):
     source, names = tr.generate(batch, records)
     source = source.replace(b"open Noema Noema.Ingest", b"""
 def Probe.polynomial (x : Nat) := x * x + 1
+def Probe.restricted (x : Int) := x.toNat * x.toNat + 1
 def Probe.total : List Nat -> Nat
   | [] => 0
   | n :: rest => n + total rest
@@ -86,6 +87,12 @@ theorem allInputs :
         for t in changed["tasks"]:
             t.update(inputs=[0], spec="irrelevant")
         self.assertEqual(tr.generate(self.batch, self.records), tr.generate(changed, self.records))
+
+    def test_rejects_restriction_to_coercible_inputs(self):
+        self.batch["tasks"][0]["name"] = "Probe.restricted"
+        self.records[self.prefix + "Probe.restricted"] = self.records.pop(self.prefix + "Probe.polynomial")
+        with self.assertRaisesRegex(ValueError, "Type mismatch"):
+            kernel(self.batch, self.records)
 
     def test_kernel_rejects_incorrect_base_case(self):
         self.zero["lit"]["int"] = 1

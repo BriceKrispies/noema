@@ -114,6 +114,15 @@ class Challenges(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "live replay changed"):
                 blind.judge(self.batch, data, pins, None)
 
+    def test_rejects_coerced_source_domain(self):
+        self.task.update(name="Int.toNat")
+        _, _, proof = blind.obligations(self.batch, {"z": [0, 1]})
+        # Both equations hold by coercion. Only the full source type check fails.
+        calls = b"\n".join(line for line in proof.splitlines() if not line.startswith(b"example :"))
+        for program, valid in [(calls, True), (proof, False)]:
+            result = subprocess.run(["lean", "-t0", "--stdin"], input=program, capture_output=True)
+            self.assertEqual(result.returncode == 0, valid, result.stdout + result.stderr)
+
     def test_kernel_rejects_false_result_even_if_both_roles_agree(self):
         self.batch["tasks"].append(dict(self.task, id="s", name="Nat.sub", domain=["Nat", "Nat"],
                                         inputs=[[7, 2], [2, 7]]))
