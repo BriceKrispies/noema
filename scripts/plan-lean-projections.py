@@ -6,6 +6,7 @@ freezing their hashes. No calls, answers, independent checks or proofs are made
 here. Keep this directory private and outside the checkout.
 """
 import argparse
+from functools import lru_cache
 import importlib.util
 import json
 import os
@@ -78,6 +79,31 @@ def catalog(report):
     return {m: (source, sorted(names)) for m, (source, names) in groups.items()}
 
 
+@lru_cache(maxsize=1)
+def registered_roots():
+    listing = base.git(base.REPO, "worktree", "list", "--porcelain", "-z")
+    return {Path(os.fsdecode(item[len(b"worktree "):])) for item in listing.split(b"\0")
+            if item.startswith(b"worktree ")}
+
+
+def discovery_origin(out, path, blob):
+    # A local Lake cache can retain the build worktree's absolute prefix.
+    # Only discovery may use such a trace. The kernel verifier always
+    # requires a fresh build with the exact original path in its own tree.
+    trace = out.with_suffix(".trace")
+    require(trace.is_file() and trace.resolve() == trace, "missing Lake input trace")
+    inputs = [Path(k) for k, _ in base.parse(trace.read_bytes())["inputs"] if k.endswith(".lean")]
+    require(len(inputs) == 1, "ambiguous Lake input")
+    origin, = inputs
+    base.check_origin(out, origin)
+    if origin != path:
+        rel = path.relative_to(base.REPO)
+        require(any(root / rel == origin for root in registered_roots()) and
+                origin.is_file() and origin.read_bytes() == blob,
+                f"unverified Lake cache origin for {path}")
+    return origin
+
+
 def check_source(commit, source):
     path = base.REPO / source["path"]
     blob = base.git(base.REPO, "cat-file", "blob", commit + ":" + source["path"])
@@ -85,7 +111,7 @@ def check_source(commit, source):
             f"catalog, Git or live source mismatch for {path}")
     out = base.REPO / ".lake/build/lib/lean" / (source["module"].replace(".", "/") + ".olean")
     require(out.is_file() and out.resolve() == out, f"missing built module {out}")
-    base.check_origin(out, path)
+    return discovery_origin(out, path, blob)
 
 
 def toolchain(commit):
@@ -162,7 +188,7 @@ def plan(commit, root, report, modules=None):
     selected = sorted(set(modules) if modules else groups)
     require(selected and set(selected) <= groups.keys(), "unknown module or empty catalog")
     lean, env = toolchain(commit)
-    batches, summaries, omitted = {}, [], []
+    batches, summaries, omitted, relocated = {}, [], [], []
     total = 0
     for module in selected:
         source, names = groups[module]
@@ -177,7 +203,9 @@ def plan(commit, root, report, modules=None):
                 omitted.append(dict(module=module, name=name, reason="unsupported Lean identifier"))
         if not candidates:
             continue
-        check_source(commit, source)
+        origin = check_source(commit, source)
+        if origin != base.REPO / source["path"]:
+            relocated.append(module)
         shapes = read_shapes(module, candidates, lean, env)
         require(type(shapes) is list and len(shapes) == len(candidates), "incomplete shape inventory")
         tasks, positions, layouts = [], [], {}
@@ -207,7 +235,7 @@ def plan(commit, root, report, modules=None):
     require(planned + len(omitted) == total, "unaccounted checked definitions")
     inventory = dict(commit=commit, root=root, modules=selected, checkedDefinitions=total,
                      scope="Candidates only, limited to checked definitions in selected modules.",
-                     planned=planned, omitted=omitted, batches=summaries)
+                     planned=planned, omitted=omitted, batches=summaries, relocatedInputs=relocated)
     return inventory, batches
 
 

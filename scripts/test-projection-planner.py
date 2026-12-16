@@ -77,6 +77,28 @@ class ProjectionPlanner(unittest.TestCase):
         bits = dict(record="Bits", fields=["Bool"] * 64)
         self.assertEqual(len(set(zip(*plan.samples(bits)))), 64)
 
+    def test_only_discovery_can_reuse_byte_identical_worktree_sources(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            out = root / "Specimen.olean"
+            out.touch()
+            original = plan.base.REPO / "Specimen.lean"
+            cached = root / "Specimen.lean"
+            cached.write_bytes(SOURCE)
+            trace = out.with_suffix(".trace")
+            trace.write_bytes(plan.base.encode(dict(synthetic=False, inputs=[[str(cached), "hash"]])))
+            with patch.object(plan, "registered_roots", return_value=set()), self.assertRaises(ValueError):
+                plan.discovery_origin(out, original, SOURCE)
+            with patch.object(plan, "registered_roots", return_value={root}):
+                self.assertEqual(plan.discovery_origin(out, original, SOURCE), cached)
+                with self.assertRaises(ValueError):
+                    plan.base.check_origin(out, original)
+                with self.assertRaises(ValueError):
+                    plan.discovery_origin(out, plan.base.REPO / "other" / cached.name, SOURCE)
+                cached.write_bytes(SOURCE + b"\n")
+                with self.assertRaises(ValueError):
+                    plan.discovery_origin(out, original, SOURCE)
+
     def test_scope_omissions_and_identity(self):
         module = "Specimen"
         source = dict(module=module, path="Specimen.lean", sha256=plan.base.digest(SOURCE))
