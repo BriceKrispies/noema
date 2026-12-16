@@ -12,5 +12,41 @@
   "category": "build",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "The same namespace is declared in two styles across files; an ingestor must parse both to place every type in its namespace."
+  "whyHard": "The same namespace is declared in two styles across files; an ingestor must parse both to place every type in its namespace.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T, F) :- decl(T, \"type\", _, _, N), split_at(N, \"#\", F, _), o_f(F).\no_f(\"dotnet/Quarry.Service/Reports/FeeReports.cs\").\no_f(\"dotnet/Quarry.Service/Http/QueryParsing.cs\").\no_f(\"dotnet/Quarry.Service/Http/Models.cs\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:T:Quarry.Service.Http.ApiError",
+          "dotnet/Quarry.Service/Http/Models.cs"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:T:Quarry.Service.Http.FeeInputs",
+          "dotnet/Quarry.Service/Http/QueryParsing.cs"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:T:Quarry.Service.Http.QueryParsing",
+          "dotnet/Quarry.Service/Http/QueryParsing.cs"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:T:Quarry.Service.Http.QuoteBody",
+          "dotnet/Quarry.Service/Http/Models.cs"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:T:Quarry.Service.Http.RuleResult",
+          "dotnet/Quarry.Service/Http/Models.cs"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:T:Quarry.Service.Reports.FeeReports",
+          "dotnet/Quarry.Service/Reports/FeeReports.cs"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:T:Quarry.Service.Reports.ReservationFeeRow",
+          "dotnet/Quarry.Service/Reports/FeeReports.cs"
+        ]
+      ]
+    }
+  ]
 }

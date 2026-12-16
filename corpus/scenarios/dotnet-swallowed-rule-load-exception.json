@@ -10,5 +10,17 @@
   "category": "bad-practice",
   "runtimeOnly": false,
   "intentionalBadPractice": true,
-  "whyHard": "A rule that fails to load is reported as written 0 with no reason kept, so a broken rules assembly looks like an idle one."
+  "whyHard": "A rule that fails to load is reported as written 0 with no reason kept, so a broken rules assembly looks like an idle one.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, T) :- silent_catch(F, T, _), contains(F, \"Quarry.Service\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.ResolveRule(System.String)",
+          "tref:global::System.Exception"
+        ]
+      ]
+    }
+  ]
 }

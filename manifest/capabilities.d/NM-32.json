@@ -1,0 +1,42 @@
+[
+ {
+  "capability": "Runtime model oracle: an opt-in, sandboxed tool run (tool.dotnet-model-oracle, the exporter's --model mode) builds the entry, loads each built project and asks its ORM for the mapping it really uses, written as orm_entity, orm_column, orm_join, orm_join_column and orm_inherits rows with an evidence(Ctx, oracle-run, SOURCE) row per context; ORM knowledge is adapters inside plugins/csharp/oracle, none in the exporter or in Lean",
+  "status": "implemented",
+  "modules": [
+   "plugins/csharp/oracle/NoemaModelOracle/Oracle.cs",
+   "plugins/csharp/oracle/NoemaModelOracle/EfCore.cs",
+   "plugins/csharp/oracle/NoemaModelOracle/Fx/Ef6.cs",
+   "plugins/csharp/exporter/NoemaCsExport/Program.cs",
+   "plugins/csharp/scripts/export-quarry.sh",
+   "plugins/csharp/scripts/run-export.py"
+  ],
+  "limitations": [
+   "Two adapters: EF Core (late-bound, any version; a context built by design-time factory, options constructor with the single relational provider in the project's output, or parameterless constructor) and EF6 (code-first contexts: their model builder, DbSet types and OnModelCreating, run without constructing the context, so set-up done in a constructor is not seen)",
+   "EF6 runs on the host's installed .NET Framework, which is not a staged toolchain object; it is listed in the trusted base",
+   "EF6 manifest tokens are fixed for the SQL Server and SQL Server Compact providers only (orm.manifest_token_unknown otherwise); the provider is the one the configuration's connection strings name, two are orm.provider_ambiguous",
+   "Entities mapped to views, functions or SQL queries are refusals (orm.not_table), not rows; keys, indexes, navigations other than many-to-many, column store types and owned-type table splitting details are not exported",
+   "Two relational EF Core providers in one project's output are refused (orm.context_unconstructible, naming both), since the oracle cannot tell which one the program configures"
+  ]
+ },
+ {
+  "capability": "Schema relations orm_entity(Ctx, ClrType, Table, Schema), orm_column(Ctx, ClrType, Property, Table, Column, Nullable), orm_join(Ctx, Table, EntityA, NavA, EntityB, NavB), orm_join_column(Ctx, Table, Entity, Column), orm_inherits(Ctx, ClrType, Base, Strategy) and evidence(Subject, Class, Source) in Noema.Query.Relations, so rules read them as base relations",
+  "status": "implemented",
+  "modules": [
+   "Noema.Query.Relations"
+  ],
+  "limitations": [
+   "No rule reads them yet: csharp/orm-ef.dl (table_of with Source runtime) is NM-30"
+  ]
+ },
+ {
+  "capability": "noema-csharp model-check decodes the oracle's output, checks every row against the schema and that the lines are sorted and distinct, and that it re-encodes to the same bytes; noema-csharp model-facts places each row at its subject's declaration in the export (the type, else the context) as row lines for commit-facts, and each refusal as an unknown fact of relation orm",
+  "status": "implemented",
+  "modules": [
+   "CsharpExport.ModelRows",
+   "CsharpMain"
+  ],
+  "limitations": [
+   "A row whose type and context are both outside the repository's sources is counted as model.unplaced in a comment line, not committed"
+  ]
+ }
+]

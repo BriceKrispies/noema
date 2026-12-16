@@ -11,5 +11,47 @@
   "category": "build",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "Names such as Dapper, SchemaColumns and Results resolve only through global usings and implicit usings from the props file, so the files alone do not show where the names come from."
+  "whyHard": "Names such as Dapper, SchemaColumns and Results resolve only through global usings and implicit usings from the props file, so the files alone do not show where the names come from.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T) :- call(_, F, T, _), contains(F, \"Quarry.Service\"), starts_with(T, \"lib:Dapper:\").",
+      "rows": [
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.Execute(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ],
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.ExecuteAsync(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ],
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.ExecuteScalarAsync``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ],
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.ExecuteScalar``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ],
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.QueryAsync``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ],
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.QuerySingleOrDefaultAsync``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ],
+        [
+          "lib:Dapper:M:Dapper.SqlMapper.Query``1(System.Data.IDbConnection,System.String,System.Object,System.Data.IDbTransaction,System.Boolean,System.Nullable{System.Int32},System.Nullable{System.Data.CommandType})"
+        ],
+        [
+          "lib:Dapper:P:Dapper.DefaultTypeMap.MatchNamesWithUnderscores"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(P, V) :- derived(\"project_property\", P, V, _, F, _), F = \"dotnet/Directory.Build.props\", P = \"ImplicitUsings\".",
+      "rows": [
+        [
+          "ImplicitUsings",
+          "enable"
+        ]
+      ]
+    }
+  ]
 }

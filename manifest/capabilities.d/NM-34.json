@@ -1,0 +1,30 @@
+[
+ {
+  "capability": "Change impact between two snapshots (noema-query impact --base REV --head REV [--base-db DB] [--head-db DB]): comparison rule files (header % compare: base head, left out by derive) evaluated over both snapshots at once, every base relation and declared head of the last derive read under its side's prefix (base_decl, head_sink); exported heads printed one row per line and checked against each file's .expected fixture (--check, --write-expected)",
+  "status": "implemented",
+  "modules": ["Noema.Query.Impact", "NoemaShell.QuerySource"],
+  "limitations": [
+   "A store refuses an unauthorized change of a committed layer-1 file or construct, and integration has no re-ingest that authorizes it, so two snapshots of one repository are today two stores (--base-db, --head-db); two revisions of one store work as soon as an ingest commits the changed files",
+   "Built-ins that read base relations themselves (eval_string, inside, data_key) see neither side in a comparison program"
+  ]
+ },
+ {
+  "capability": "Declaration hashes as base relations of every program: decl_hash(Sym, Tokens, Text), the SHA-256 of a decl row's node tokens (layout and comments left out) and of its exact bytes, and decl_part(Sym, Index, Kind, Tokens), the token hash of each syntax child with its kind",
+  "status": "implemented",
+  "modules": ["Noema.Query.Datalog"],
+  "limitations": [
+   "A leaf is a comment when its grammar kind contains 'comment'"
+  ]
+ },
+ {
+  "capability": "Shared impact rules (rules/common/impact.dl) with a C# binding (rules/csharp/impact-binding.dl, body kinds only): members paired by id and classified added, deleted, logic (a body part's tokens, the callee set or the guard count per callee differ), signature (parameters, type, modifiers, attributes, type parameters or a non-body part only) or mechanical (text differs, tokens do not); callee_moved; entry points paired by kind, name and function, or by kind and name when each side has one; sinks_moved per paired entry (gained, lost); explains names the changed members the entry reaches the moved sink through (hops back from the sink's function within the entry's reach, lambdas and local functions to their member); entry_moved for entries one side lacks",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "A deleted and an added member of one container, kind and name (a parameter type change moves the documentation id) are reported as deleted and added with the unknown impact.unpaired, never paired",
+   "Entries several functions share by kind and name, one of which has no same-id counterpart, are impact.unpaired; a moved sink no changed member explains (a configuration or SQL-pass change) is impact.unexplained",
+   "Guards are compared as a count of conditions per callee, so a guard whose condition text alone changes is caught by the body hash, not by the guard rows",
+   "Types, namespaces, parameters, locals and local functions are not classified themselves; a change inside a local function or lambda is a change of its member's body"
+  ]
+ }
+]

@@ -33,6 +33,19 @@ def records(data):
     return [line.split("\t") for line in data.decode().splitlines()]
 
 
+def member_keys(data):
+    """The executable interpreter uses doc IDs. Query constructs also name the declaring assembly."""
+    assembly, keys = None, {}
+    for r in records(data):
+        if r[0] == "project":
+            assembly = unhex(r[3])
+        if r[0] == "member":
+            doc = unhex(r[1])
+            require(assembly and keys.setdefault(doc, assembly + ":" + doc) == assembly + ":" + doc,
+                    "ambiguous member identity " + doc)
+    return keys
+
+
 def capture(sources, dest, suites, run_project=None):
     """Only the bytes reconstructed by the syntax writer are sent to the compiler."""
     dest = dest.resolve()
@@ -48,7 +61,7 @@ def capture(sources, dest, suites, run_project=None):
     repo = ["--repo", REPO]
     run(CS, "l2", nsem, *db, *repo, "--prefix", "dotnet")
     facts = dest / "facts.tsv"
-    facts.write_bytes(run(CS, "facts", nsem, "--prefix", "dotnet").encode())
+    facts.write_bytes(run(CS, "facts", nsem, "--prefix", "dotnet", "--no-rows").encode())
     run(QUERY, *db, "commit-facts", *repo, facts)
     report = run(CS, "coverage", nsem)
     (dest / "coverage.txt").write_bytes(report.encode())
@@ -138,10 +151,55 @@ def generated_move(data, old, new):
     return old_path, new_path
 
 
-def verify_delta(before, after, site, value, move=None):
+# Byte-range columns of Noema.Query.Relations.schema. A string that happens to
+# look like bLO-HI in a non-node column must never be silently shifted.
+NODE_COLUMNS = {"decl": (4,), "arg": (0, 3), "assign": (0, 2), "catch_filter": (0, 1),
+                "guard": (0, 2), **{r: (0,) for r in ("call", "call_type_arg", "receiver", "value_type",
+                                                      "const_value", "lambda", "catch", "throw", "resolves")}}
+
+
+def resolver_edit(source, span, old, new):
+    """Translate Roslyn's one-based UTF-16 literal to a checked byte interval."""
+    line, column, last, end = map(int, span)
+    require(line == last and line > 0, "not a single-line token")
+    text = source.decode("utf-8-sig")
+    lines = text.splitlines(keepends=True)
+    prefix = lines[line-1].encode("utf-16le")[:2*(column-1)].decode("utf-16le")
+    start = len(("".join(lines[:line-1]) + prefix).encode()) + (3 if source.startswith(b"\xef\xbb\xbf") else 0)
+    original = token(old).encode()
+    require(source[start:start+len(original)] == original and
+            (end-column)*2 == len(token(old).encode("utf-16le")), "stale resolver token")
+    return start, start+len(original), len(token(new).encode())-len(original)
+
+
+def shifted_row(row, edit, old, value, prop=None):
+    lo, hi, delta = edit
+    expected = row.copy()
+
+    def shift(pos):
+        n = int(pos)
+        require(n <= lo or n >= hi, "resolver endpoint inside edited literal")
+        return str(n + (delta if n >= hi else 0))
+
+    expected[3:5] = [shift(p) for p in row[3:5]]
+    for i in NODE_COLUMNS.get(row[1], ()):
+        node = unhex(row[5+i])
+        require(node.startswith("b"), "invalid resolver range")
+        expected[5+i] = ("b" + "-".join(shift(x) for x in node[1:].split("-"))).encode().hex()
+    if row[1] == "const_value" and (int(row[3]), int(row[4])) == (lo, hi):
+        require(unhex(row[-1]) == old, "stale literal value")
+        expected[-1] = value.encode().hex()
+    if (prop and row[1] == "attribute" and unhex(row[5]).endswith(":" + prop)
+            and int(row[3]) <= lo < hi <= int(row[4]) and unhex(row[8]) == "#0" and unhex(row[9]) == old):
+        expected[9] = value.encode().hex()
+    return expected
+
+
+def verify_delta(before, after, site, value, move, source):
     """Compare the entire re-export, including exact shifted source positions."""
     original, actual = records(before), records(after)
     require(len(original) == len(actual), "record inventory changed")
+    edit = resolver_edit(source, site[8:12], unhex(site[12]), value)
     file, line, end = site[7], int(site[8]), int(site[11])
     shift = (len(token(value).encode("utf-16le")) - len(token(unhex(site[12])).encode("utf-16le"))) // 2
     locations = {"type": 5, "member": 8, "body": 7, "effect": 4, "refusal": 3,
@@ -156,10 +214,12 @@ def verify_delta(before, after, site, value, move=None):
         if row[0] == "file" and row[1] == file:
             # run_project checked length and SHA-256 against the printed tree.
             expected[2:4] = got[2:4]
+        if row[0] == "row" and row[2] == file:
+            expected = shifted_row(row, edit, unhex(site[12]), value)
         if row == site:
             expected[12] = value.encode().hex()
         pos = locations.get(row[0])
-        path_col = 1 if row[0] == "file" else pos
+        path_col = 1 if row[0] == "file" else 2 if row[0] == "row" else pos
         if move and path_col and row[path_col] == move[0]:
             expected[path_col] = move[1]
         if pos and row[pos] == file:
@@ -197,12 +257,13 @@ def verify_edit(sources, base, dest, doc, index, value, suite, suites):
     move = generated_move(data, old, new)
     candidate = lower(snapshot, row, value)
     fresh, answers, _ = capture(candidate, dest, suites)
-    verify_delta(data, fresh, row, value, move)
+    verify_delta(data, fresh, row, value, move, snapshot[unhex(row[7])])
     require(answers[suite] == expected.encode(), "changed program differs from requested native behavior")
     # Replay the *old* operation trees with the requested edit and the new
     # compiler's CallerFilePath root. This includes callers and unrelated suites.
     old_lines = data.splitlines(keepends=True)
-    old_lines[1] = fresh.splitlines(keepends=True)[1]
+    index, = [i for i, line in enumerate(old_lines) if line.startswith(b"build\t")]
+    old_lines[index], = [line for line in fresh.splitlines(keepends=True) if line.startswith(b"build\t")]
     model = dest / "prediction.nsem"
     model.write_bytes(b"".join(old_lines))
     for name, batch in suites.items():

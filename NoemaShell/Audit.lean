@@ -42,6 +42,10 @@ Manifest (`manifest/theorems.d/*.json`, `manifest/theorems.json`, `manifest/capa
 * `manifest/theorems.json` equals the registry assembled from the fragments (rule
   `manifest-registry`; `--write-registry` writes it).
 
+Tracked files (`git ls-files`): the cut-over rule (below) and the framework-name rule (NM-33): no line of the C#
+exporter or the Lean C# plugin names a framework namespace (`frameworkNames`) beyond the counts of
+`manifest/framework-names-allowlist.tsv` (rules `framework-name`, `framework-allowlist-stale`).
+
 Run it as `lake exe noemaaudit [flags]` or `lake env .lake/build/bin/noema-audit.exe`
 (`lake env` provides `LEAN_PATH` and the toolchain on `PATH`).  The JSON report goes to stdout; the
 exit code is 0 iff there are no violations (or, with `--expect-violations`, iff every listed rule was
@@ -92,6 +96,10 @@ structure Config where
   cutoverList : Option System.FilePath := none
   /-- The cut-over allowlist: rows `path<TAB>lines allowed<TAB>blocking task`. -/
   cutoverAllowlist : System.FilePath := "manifest/cutover-allowlist.tsv"
+  /-- A file listing the files to scan for the framework-name rule; `none` means the tracked files of its scope. -/
+  frameworkList : Option System.FilePath := none
+  /-- The framework-name allowlist, in the cut-over allowlist's format. -/
+  frameworkAllowlist : System.FilePath := "manifest/framework-names-allowlist.tsv"
 
 structure Violation where
   constant : String
@@ -330,6 +338,7 @@ opaque evalDialectSafe (env : Environment) (n : Name) : Except String Noema.Laye
 def usage : String :=
   "usage: noema-audit [--root <Module>] [--manifest-dir <dir>] [--write-registry]\n" ++
   "                   [--regenerate] [--expect-violations rule1,rule2,...]\n" ++
+  "                   [--cutover-list F] [--cutover-allowlist F] [--framework-list F] [--framework-allowlist F]\n" ++
   "run via `lake exe noemaaudit` (or `lake env .lake/build/bin/noema-audit.exe`)"
 
 def parseArgs : List String → Config → Except String Config
@@ -342,6 +351,8 @@ def parseArgs : List String → Config → Except String Config
     parseArgs r { c with expect := (l.splitOn ",").filter (· != "") }
   | "--cutover-list" :: f :: r, c => parseArgs r { c with cutoverList := some f }
   | "--cutover-allowlist" :: f :: r, c => parseArgs r { c with cutoverAllowlist := f }
+  | "--framework-list" :: f :: r, c => parseArgs r { c with frameworkList := some f }
+  | "--framework-allowlist" :: f :: r, c => parseArgs r { c with frameworkAllowlist := f }
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 /-! Cut-over rule (WG-6471): no tracked file may name the nyn checkouts `C:/dev/rho` or `C:/dev/nyn-consolidate`, in
@@ -408,6 +419,66 @@ def checkCutover (cfg : Config) : IO (Array Violation) := do
     let n := counts.getD e.path 0
     if n < e.allowed then
       viols := viols.push ⟨e.path, "", "cutover-allowlist-stale",
+        s!"allowlist counts {e.allowed} line(s), the file has {n}: lower the count"⟩
+  return viols
+
+/-! Framework-name rule (NM-33, `docs/design/csharp-parity.md`): the C# exporter and the Lean C# plugin only parse and
+resolve, so no framework namespace may appear in them; framework knowledge belongs in rule files. The runtime model
+oracle (`plugins/csharp/oracle`) is outside the scope, as declared. Existing lines are counted by
+`manifest/framework-names-allowlist.tsv` (the cut-over allowlist's format), each with the task that retires them. -/
+
+/-- The framework namespaces the rule refuses (data: extend it as bindings for more libraries are written). -/
+def frameworkNames : List String :=
+  ["Microsoft.AspNetCore", "Microsoft.AspNet", "System.Web", "Microsoft.Owin", "MediatR", "MassTransit",
+   "NServiceBus", "Rebus", "EntityFramework", "Microsoft.EntityFrameworkCore", "System.Data", "Microsoft.Data",
+   "Dapper", "Npgsql", "Microsoft.Extensions", "Autofac", "Ninject", "SimpleInjector", "Castle.Windsor", "Serilog",
+   "log4net", "NLog", "System.Configuration", "Hangfire", "Quartz"]
+
+/-- The files the rule scans: the exporter, the Lean plugin and its command. -/
+def frameworkScope (path : String) : Bool :=
+  path.startsWith "plugins/csharp/exporter/" || path.startsWith "plugins/csharp/CsharpExport/" ||
+    path == "plugins/csharp/CsharpMain.lean"
+
+private def identChar (c : Char) : Bool := c.isAlphanum || c == '_'
+
+/-- Whether `line` names a framework namespace as a whole name: not inside a longer identifier or dotted name. -/
+def namesFramework (line : String) : Bool :=
+  frameworkNames.any fun n =>
+    let parts := line.splitOn n
+    (List.range (parts.length - 1)).any fun i =>
+      let before := (parts.getD i "").toList.getLast?
+      let after := (parts.getD (i + 1) "").toList.head?
+      !(before.any fun c => identChar c || c == '.') && !(after.any identChar)
+
+def checkFrameworkNames (cfg : Config) : IO (Array Violation) := do
+  let files : Array String ← match cfg.frameworkList with
+    | some f => pure ((← IO.FS.readFile f).splitOn "\n" |>.filter (· != "") |>.toArray)
+    | none =>
+      let out ← IO.Process.output { cmd := "git", args := #["ls-files"] }
+      if out.exitCode != 0 then
+        return #[⟨"git", "", "framework-scan", s!"git ls-files failed: {out.stderr}"⟩]
+      pure (out.stdout.splitOn "\n" |>.filter frameworkScope |>.toArray)
+  let (allow, errs) ← readCutoverAllowlist cfg.frameworkAllowlist
+  let mut viols := errs.map fun v => { v with rule := "framework-allowlist" }
+  let mut counts : Std.HashMap String Nat := {}
+  for f in files do
+    match ← (IO.FS.readBinFile f).toBaseIO with
+    | .error _ => continue
+    | .ok bytes =>
+      match String.fromUTF8? bytes with
+      | none => continue
+      | some text =>
+        let n := ((text.splitOn "\n").filter namesFramework).length
+        if n > 0 then counts := counts.insert f n
+  for (f, n) in counts.toList.toArray.qsort (·.1 < ·.1) do
+    let allowed := ((allow.find? (·.path == f)).map (·.allowed)).getD 0
+    if n > allowed then
+      viols := viols.push ⟨f, "", "framework-name",
+        s!"{n} line(s) name a framework namespace; {cfg.frameworkAllowlist} allows {allowed} (the knowledge belongs in rules/)"⟩
+  for e in allow do
+    let n := counts.getD e.path 0
+    if n < e.allowed then
+      viols := viols.push ⟨e.path, "", "framework-allowlist-stale",
         s!"allowlist counts {e.allowed} line(s), the file has {n}: lower the count"⟩
   return viols
 
@@ -564,6 +635,7 @@ def run (args : List String) : IO UInt32 := do
       viols := viols.push ⟨"theorems.json", "", "manifest-registry",
         "registry differs from the fragments (run with --write-registry)"⟩
   viols := viols ++ (← checkCutover cfg)
+  viols := viols ++ (← checkFrameworkNames cfg)
   -- report
   let mut counts : Std.HashMap String Nat := {}
   for v in viols do counts := counts.insert v.rule (counts.getD v.rule 0 + 1)

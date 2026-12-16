@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- Shared by every Depot project. DepotProductVersion feeds Version. -->
+  <PropertyGroup>
+    <DepotProductVersion>2.3.0</DepotProductVersion>
+    <Version>$(DepotProductVersion)</Version>
+    <Company>Quarry</Company>
+    <Authors>Quarry makerspace</Authors>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <!-- The legacy project turns these two off again. -->
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

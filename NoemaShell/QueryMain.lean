@@ -1,9 +1,11 @@
 import NoemaShell.FactStore
 import Noema.Query.CallSites
+import NoemaShell.QuerySource
 import Noema.Layer1.Query
 import Noema.Query.Census
 import Noema.Query.Report
 import Noema.Query.Datalog.Base
+import Noema.Query.Reach
 /-!
 # `noema-query`: queries across languages, answered from the store only (WG-6596)
 
@@ -15,12 +17,22 @@ noema-query --db DB effects NAME               what NAME does, itself and throug
 noema-query --db DB unknowns                   every relation no link step could resolve, with its reason
 noema-query --db DB stats                      the constructs and facts a query reads
 noema-query --db DB check                      relations that name a construct the store does not have
-noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Query.Facts`): sites are checked against layer 1
+noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Query.Facts`, resolver `row` lines `Noema.Query.Relations`): sites are checked against layer 1
+noema-query --db DB derive --repo R [--rules DIR] [--check | --write-expected] [--stats]
+                                               evaluate every rule file (`rules/`) and commit the derived rows (`Noema.Query.Derive`);
+                                               `--check` compares each file's rows with its `.expected` fixture instead
+noema-query --db DB [--repo R] reach ENTRY     an entry point's sinks, each with its rule, one shortest path and the guards on it,
+                                               then the near misses of what it reaches (`Noema.Query.Reach`; reads the last derive)
+noema-query --db DB [--repo R] impact --base REV --head REV [--base-db DB] [--head-db DB] [--rules DIR] [--check | --write-expected]
+                                               change impact between two revisions (a number or a branch), of DB or of a store
+                                               each: the comparison files' rows (`% compare:`, `Noema.Query.Impact`)
+noema-query --db DB [--repo R] rows REL        the rows of a declared head as the last derive gave them, one per line, each
+                                               column escaped as in a fact file (the SQL parse pass reads `sql_text` so)
 noema-query --db DB file-census [--repo R]     per file of layer 1: its form, its constructs, the facts and unknowns sited in it (WG-6553)
 noema-query --db DB constructs                 every construct: name, kind, file, extent (widened to the layer-1 item), the reason it has no node
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
 noema-query --db DB batch FILE                 many questions, one per line, answered in one run
-noema-query --db DB datalog FILE... | -e TEXT  Datalog over the constructs and facts (docs/design/query-datalog.md)
+noema-query --db DB [--repo R] datalog FILE... | -e TEXT [--stats]   Datalog over the base relations (docs/design/query-datalog.md)
 noema-query --db DB references SYMBOL | types SYMBOL   compiler references and type observations
 noema-query --db DB --repo R call-sites SYMBOL --file DECL_PATH [--also-prefix PREFIX]
 noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
@@ -36,11 +48,27 @@ structure Cfg where
   db : String := ""
   repo : String := ""
   depth : Nat := 1
+  rules : String := "rules"
+  check : Bool := false
+  write : Bool := false
+  stats : Bool := false
+  base : String := ""
+  head : String := ""
+  baseDb : String := ""
+  headDb : String := ""
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
   | "--db" :: v :: r, c => parseArgs r { c with db := v }
   | "--repo" :: v :: r, c => parseArgs r { c with repo := v }
+  | "--rules" :: v :: r, c => parseArgs r { c with rules := v }
+  | "--check" :: r, c => parseArgs r { c with check := true }
+  | "--write-expected" :: r, c => parseArgs r { c with write := true }
+  | "--stats" :: r, c => parseArgs r { c with stats := true }
+  | "--base" :: v :: r, c => parseArgs r { c with base := v }
+  | "--head" :: v :: r, c => parseArgs r { c with head := v }
+  | "--base-db" :: v :: r, c => parseArgs r { c with baseDb := v }
+  | "--head-db" :: v :: r, c => parseArgs r { c with headDb := v }
   | "--depth" :: v :: r, c => parseArgs r { c with depth := v.toNat?.getD c.depth }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
@@ -65,20 +93,31 @@ def commitFacts (c : Cfg) : IO UInt32 := do
     (valueOf? snap (fileId c.repo p)).bind dataToTree
   let mut facts : Array Fact := #[]
   let mut bad : Array String := #[]
+  let mut rawRows : Array (String × Relations.RawRow) := #[]
   for f in c.rest.drop 1 do
-    match parseFile (← IO.FS.readFile f) with
+    let text ← IO.FS.readFile f
+    match parseFile text with
     | .error e => bad := bad.push s!"{f}: {e}"
     | .ok raws =>
       for r in raws do
         match resolve ix (fileId c.repo) (fileBytes snap c.repo) r with
         | .ok fact => facts := facts.push fact
         | .error e => bad := bad.push s!"{f}: {e}"
+    let (rs, badRows) := Relations.parseRows text
+    rawRows := rawRows ++ (rs.map (f, ·)).toArray
+    bad := bad ++ (badRows.map (s!"{f}: " ++ ·)).toArray
+  let (rowSets, inexact, badRows) ← QuerySource.resolveRows snap snap.entries ix c.repo (fileBytes snap c.repo) rawRows.toList
+  facts := facts ++ inexact
+  bad := bad ++ badRows
   for b in bad do IO.eprintln s!"REFUSED {b}"
-  let objs := Layer2.typeObjects ++ Query.typeObjects ++ facts.toList.map Fact.object
-  match ← commitObjects hooks sv objs s!"WG-6596: {facts.size} cross-language facts" with
+  let objs := Layer2.typeObjects ++ Query.typeObjects ++ Relations.typeObjects ++ facts.toList.map Fact.object ++
+    rowSets.map Relations.RowSet.object
+  -- a file's rows of a relation are one object, replaced whole when the file is committed again
+  let auth : Std.HashSet ObjId := rowSets.foldl (fun s r => s.insert r.id) {}
+  match ← commitOps hooks sv objs [] s!"WG-6596: {facts.size} cross-language facts" auth with
   | .error e => do IO.eprintln e; Sqlite.close db; return 1
   | .ok _ => pure ()
-  IO.println s!"committed {facts.size} facts, refused {bad.size}"
+  IO.println s!"committed {facts.size} facts, {rowSets.length} row sets ({(rowSets.map (·.rows.length)).foldl (· + ·) 0} rows), refused {bad.size}"
   Sqlite.close db
   return if bad.isEmpty then 0 else 1
 
@@ -215,23 +254,79 @@ def main (args : List String) : IO UInt32 := do
       for k in ix.constructs do
         IO.println s!"{k.name}\t{k.kind}\t{k.file}\t{k.sl}:{k.sc}-{k.el}:{k.ec}\t{k.reason}"
       return 0
+  | "derive" :: _ =>
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    QuerySource.derive { db := c.db, repo, rules := c.rules, check := c.check, write := c.write, stats := c.stats }
+  | "impact" :: _ =>
+    if c.base.isEmpty || c.head.isEmpty || (c.db.isEmpty && (c.baseDb.isEmpty || c.headDb.isEmpty)) then do IO.eprintln "usage: impact --base REV|BRANCH --head REV|BRANCH"; return 2
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    QuerySource.impact { db := c.db, repo := repo, rules := c.rules, base := c.base, head := c.head,
+                         baseDb := c.baseDb, headDb := c.headDb, check := c.check, write := c.write }
   | "datalog" :: srcs =>
     let text ← match srcs with
       | ["-e", t] => pure t
       | [] => do IO.eprintln "usage: datalog FILE... | -e TEXT"; return 2
       | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
-    match ← withSnap c with
-    | none => do IO.eprintln "no head revision"; return 1
-    | some (snap, ix) =>
-      let repo := if c.repo.isEmpty then "quarry" else c.repo
-      match Datalog.run (Datalog.baseRelations ix (tokensOf snap repo)) text with
+    let t0 ← IO.monoMsNow
+    let (db, sv) ← openServer c.db
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+    Sqlite.close db
+    let t1 ← IO.monoMsNow
+    let src := QuerySource.sourceOf snap es ix repo (wide := true)
+    let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
+      | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
+      | .error e => do IO.eprintln e; return 1
+    let (base, badTrees) := Datalog.baseFor src rules
+    for b in badTrees do IO.eprintln s!"TREE {b}"
+    if c.stats then
+      IO.eprintln s!"store opened in {t1 - t0} ms"
+      for (n, r) in base do
+        let (k, b) := QuerySource.relSize r
+        if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
+      IO.eprintln s!"base built in {(← IO.monoMsNow) - t1} ms"
+    let t2 ← IO.monoMsNow
+    match Datalog.run base text with
       | .error e => do IO.eprintln e; return 1
       | .ok answers =>
+        if c.stats then IO.eprintln s!"answered in {(← IO.monoMsNow) - t2} ms"
         for (q, rows) in answers do
           IO.println s!"### line {q.line}: {q.atom.pred}"
           for r in rows do IO.println (Datalog.Tuple.line r)
           IO.println s!"({rows.length} rows)"
         return 0
+  | "reach" :: arg :: _ =>
+    let (db, sv) ← openServer c.db
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+    Sqlite.close db
+    let src := QuerySource.sourceOf snap es ix repo (wide := true)
+    let rowsOf (rel : String) : List WRow := src.wide.flatMap fun w => if w.schema.name == rel then w.rows else []
+    let rows : Reach.Rows := { entry := rowsOf "entry", reaches := rowsOf "reaches", steps := rowsOf "reach_step",
+                               sinks := rowsOf "sink", guarded := rowsOf "guarded", derived := src.derived }
+    -- a condition's text is its node's source, layout collapsed
+    let kinds := QuerySource.kindTables es
+    let text (id : String) : String :=
+      let path := (id.splitOn "#").headD id
+      match QuerySource.treesOf snap kinds repo path with
+      | .ok ts =>
+        match ts.findSome? (fun t => if id.startsWith t.pre then ((id.drop t.pre.length).toString.toNat?).map (t, ·) else none) with
+        | some (t, i) => Reach.collapse (SynRel.subtreeText ({} : LiteralForm) t.ns i)
+        | none => id
+      | .error _ => id
+    for l in Reach.answer rows text arg do IO.println l
+    return 0
+  | "rows" :: rel :: _ =>
+    -- a declared head's rows of the last derive, one per line, columns escaped as a fact file's
+    let (db, sv) ← openServer c.db
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+    Sqlite.close db
+    let src := QuerySource.sourceOf snap es ix repo (wide := true)
+    for w in src.wide do
+      if w.schema.name == rel then
+        for r in w.rows do IO.println ("\t".intercalate (r.cols.map escape))
+    return 0
   | "literals" :: qs =>
     match ← withSnap c with
     | none => do IO.eprintln "no head revision"; return 1
@@ -267,5 +362,5 @@ def main (args : List String) : IO UInt32 := do
     match out with
     | some ls => do for l in ls do IO.println l
                     return (if cmd == "check" && ls.length > 1 then 1 else 0)
-    | none => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
-  | [] => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+    | none => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | reach ENTRY | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+  | [] => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | reach ENTRY | unknowns | stats | check | commit-facts --repo R FILE..."; return 2

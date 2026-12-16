@@ -1,0 +1,8 @@
+% exports: entry_role
+% schema: entry_role(Fn: str, Kind: str, Name: str, Site: node)
+% languages: csharp
+% task: NM-25
+% A program's entry point: a static Main of a type, or the entry point the compiler synthesizes for top-level
+% statements. The name is the type that holds it.
+entry_role(M, "main", T, N) :- decl(M, "method", "Main", T, N), modifier(M, "static").
+entry_role(M, "main", T, N) :- decl(M, "method", "<Main>$", T, N).

@@ -1,0 +1,175 @@
+{
+  "slug": "dotnet-depot-calls-unknowns",
+  "title": "Delegates, reflection, dynamic and expression trees as named unknowns",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Services/ReorderPolicy.cs",
+    "dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs",
+    "dotnet-depot/Quarry.Depot.Data/Sql/StockReports.cs",
+    "dotnet-depot/Quarry.Depot.Data/WorkOrderQueries.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs"
+  ],
+  "category": "dynamic-eval",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "A delegate field, an event, a MethodInfo.Invoke, dynamic member access and a compiled expression each hide the callee; an ingestor must name each as an unknown with its kind instead of dropping it or guessing, and must not treat an Expression<> lambda body as executed code.",
+  "expected": [
+    "ReorderPolicy.Check invokes the field _isLow: a delegate-invocation unknown whose candidates are the two lambdas assigned in the ReorderPolicy constructor.",
+    "ReorderPolicy.Check raises the event Low (Low?.Invoke): a delegate-invocation unknown; PartsEndpoints.CheckShortages subscribes one lambda to it.",
+    "StockReports invokes the Func<IDbConnection> field _open in every method; its only value is the constructor lambda creating SqlConnection.",
+    "ReportPluginLoader.Render calls Type.GetType, Activator.CreateInstance and MethodInfo.Invoke: reflection unknowns; the target type comes from the setting Depot:Plugins:ReportFormatter.",
+    "ReportPluginLoader.Summary binds Count and Short on a dynamic ExpandoObject: dynamic-binding unknowns.",
+    "ReorderPolicy.OpenOlderThan returns an Expression<Func<WorkOrder,bool>> lambda; its body is data, not a call made by OpenOlderThan. ReorderPolicy.ForBay builds one with Expression.Property/Equal/Lambda.",
+    "ReorderPolicy.Describe calls Expression<>.Compile and invokes the result: an expression-compile unknown.",
+    "WorkOrderQueries.MatchingAsync passes an Expression<> to Queryable.Where; it is translated by the provider, not executed.",
+    "RequireDepotKeyAttribute.OnActionExecutionAsync invokes the ActionExecutionDelegate parameter next: a delegate unknown supplied by the framework."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T) :- derived_unknown(_, F, T, \"call.delegate\", _, _), contains(F, \".ReorderPolicy.Check(\").",
+      "rows": [
+        [
+          "lib:System.Runtime:M:System.Action`2.Invoke(`0,`1)"
+        ],
+        [
+          "lib:System.Runtime:M:System.Func`3.Invoke(`0,`1)"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "gap": "NM-42",
+      "why": "the candidates of a delegate call (the lambdas assigned to the field) are not rows; the unknown names the delegate type only"
+    },
+    {
+      "fact": 1,
+      "query": "o(H) :- call(_, F, H, \"add\"), contains(F, \"PartsEndpoints\"), contains(H, \"ReorderPolicy.Low\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:E:Quarry.Depot.Web.Services.ReorderPolicy.Low"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F) :- derived_unknown(_, F, T, \"call.delegate\", _, _), contains(F, \".StockReports.\"), contains(T, \"Func`1\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.AssignTechnician(System.Int32,System.Int32)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.OverdueAsync(System.Int32)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.PurgeAudit(System.DateTime)"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(T) :- derived_unknown(_, F, T, \"call.reflection\", _, _), contains(F, \".ReportPluginLoader.Render(\").",
+      "rows": [
+        [
+          "lib:System.Runtime:M:System.Activator.CreateInstance(System.Type)"
+        ],
+        [
+          "lib:System.Runtime:M:System.Reflection.MethodBase.Invoke(System.Object,System.Object[])"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(K) :- reads_setting(F, K, _), contains(F, \".ReportPluginLoader.Render(\").",
+      "rows": [
+        [
+          "depot:plugins:reportformatter"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(R, F, H) :- unknown(R, F, H, Why, _, _), contains(F, \".ReportPluginLoader.\"), contains(Why, \"dynamic\").",
+      "rows": [
+        [
+          "calls",
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Diagnostics.ReportPluginLoader.Summary(System.Collections.Generic.IEnumerable{Quarry.Depot.Data.Sql.PartLevel})",
+          ""
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F, K) :- lambda(N, F, K), contains(F, \".ReorderPolicy.OpenOlderThan\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Services.ReorderPolicy.OpenOlderThan(System.DateTime)",
+          "expression_tree"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T) :- call(_, F, T, _), contains(F, \".ReorderPolicy.ForBay(\"), contains(T, \"System.Linq.Expressions.Expression.\").",
+      "rows": [
+        [
+          "lib:System.Linq.Expressions:M:System.Linq.Expressions.Expression.Constant(System.Object)"
+        ],
+        [
+          "lib:System.Linq.Expressions:M:System.Linq.Expressions.Expression.Equal(System.Linq.Expressions.Expression,System.Linq.Expressions.Expression)"
+        ],
+        [
+          "lib:System.Linq.Expressions:M:System.Linq.Expressions.Expression.Lambda``1(System.Linq.Expressions.Expression,System.Linq.Expressions.ParameterExpression[])"
+        ],
+        [
+          "lib:System.Linq.Expressions:M:System.Linq.Expressions.Expression.Parameter(System.Type,System.String)"
+        ],
+        [
+          "lib:System.Linq.Expressions:M:System.Linq.Expressions.Expression.Property(System.Linq.Expressions.Expression,System.String)"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(T) :- derived_unknown(_, F, T, \"call.reflection\", _, _), contains(F, \".ReorderPolicy.Describe(\").",
+      "rows": [
+        [
+          "lib:System.Linq.Expressions:M:System.Linq.Expressions.Expression`1.Compile"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(K) :- lambda(N, F, K), contains(F, \".WorkOrderQueries.MatchingAsync(\").",
+      "rows": [
+        [
+          "expression_tree"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(T) :- hop(F, T, _, _), contains(F, \".WorkOrderQueries.MatchingAsync(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:P:Quarry.Depot.Data.DepotContext.WorkOrders"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(T) :- derived_unknown(_, F, T, \"call.delegate\", _, _), contains(F, \".RequireDepotKeyAttribute.OnActionExecutionAsync(\").",
+      "rows": [
+        [
+          "lib:Microsoft.AspNetCore.Mvc.Abstractions:M:Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate.Invoke"
+        ]
+      ]
+    }
+  ]
+}

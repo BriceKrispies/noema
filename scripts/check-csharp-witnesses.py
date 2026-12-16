@@ -54,7 +54,8 @@ def emissions(encoded):
 
 def check_generators(base, rows):
     golden = json.loads((PLUGIN / "adversarial/generator.json").read_bytes())
-    generated = [(unhex(r[1]), int(r[2]), r[3]) for r in rows if r[0] == "file" and r[4] == "gen"]
+    generated = [(unhex(r[1]), int(r[2]), r[3]) for r in rows if r[0] == "file" and r[4] == "gen"
+                 and unhex(r[5]) == "Quarry.SchemaGen.SchemaGenerator"]
     require(generated, "no generated file in the compiler export")
     for suite, spec in golden["suites"].items():
         answers = records((base / (suite + ".outputs.tsv")).read_bytes())
@@ -129,6 +130,8 @@ def check_caller(req, suites, base, forward, reverse):
     caller = req["caller"]
     suite, key = caller["suite"], req["key"]
     doc, _ = project["identify"]((base / "project.nsem").read_bytes(), suites[suite], suite)
+    keys = project["member_keys"]((base / "project.nsem").read_bytes())
+    doc, key = keys[doc], keys[key]
     for root in [base, forward, reverse]:
         answer = run(project["QUERY"], "--db", root / "store.db", "callers", "csharp-roslyn:" + key)
         hits = answer.split("\nunresolved", 1)[0].splitlines()[1:]
@@ -145,7 +148,7 @@ def check_caller(req, suites, base, forward, reverse):
     return doc
 
 
-def challenge_move(original, fresh, site, value, move):
+def challenge_move(original, fresh, site, value, move, source):
     """A partially relinked declaration or a changed file digest must break the inverse."""
     rows = records(fresh)
     for tag, field in [("file", 3), ("type", 5), ("member", 8), ("const", 5)]:
@@ -156,7 +159,7 @@ def challenge_move(original, fresh, site, value, move):
         row[field] = ("0" if saved[0] != "0" else "1") + saved[1:] if tag == "file" else move[0]
         corrupt = "".join("\t".join(r) + "\n" for r in rows).encode()
         try:
-            project["verify_delta"](original, corrupt, site, value, move)
+            project["verify_delta"](original, corrupt, site, value, move, source)
         except RuntimeError as error:
             require(str(error).startswith(f"unexpected {tag} delta:"), "wrong corruption diagnostic")
         else:
@@ -191,7 +194,7 @@ def exercise(base, out, req):
     require(updated == reference, "changed checkout differs from independent source edit")
     move = project["generated_move"](original, records(baseline), records(answers))
     if move:
-        challenge_move(original, (forward / "project.nsem").read_bytes(), matches[0], new, move)
+        challenge_move(original, (forward / "project.nsem").read_bytes(), matches[0], new, move, sources[file])
     for probe in req["probes"]:
         call, a, b = (probe[k] for k in ("input", "before", "after"))
         require(call.split("\t")[0] == a.split("\t")[0] == b.split("\t")[0] and

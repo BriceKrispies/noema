@@ -1037,6 +1037,15 @@ def model (name : String) (args : List V) : Except Fail V :=
   | "OP:Divide(System.Int64)", [a, b] => arithDivide 64 a b
   | "M:System.String.Trim", [s] => do pure (.str (trimEnd (trimStart (← asStr s))))
   | "M:System.String.TrimStart", [s] => do pure (.str (trimStart (← asStr s)))
+  -- netstandard2.0 has only the params form; an empty array trims white space (NM-20)
+  | "M:System.String.TrimStart(System.Char[])", [s, cs] =>
+      match cs with
+      | .arr xs => do
+        let set ← xs.mapM asChr
+        let str ← asStr s
+        if set.isEmpty then pure (.str (trimStart str))
+        else pure (.str (String.ofList (str.toList.dropWhile fun c => set.contains c.toNat)))
+      | v => .error (.stuck s!"char array expected {vTag v}")
   | "M:System.Double.ToString", [x, dec, neg] =>
       match x with
       | .dbl f => do formatDouble f (← asStr dec) (← asStr neg)

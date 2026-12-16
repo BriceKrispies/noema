@@ -1,9 +1,17 @@
 # NSEM: the C# semantic export (WG-6542)
 
-The exporter (`plugins/csharp/exporter/NoemaCsExport`, Roslyn 4.11.0) writes one text file per run: `nsem 1`, then one
+The exporter (`plugins/csharp/exporter/NoemaCsExport`, compiled against the selected SDK's own Roslyn) writes one text file per run: `nsem 4`, then one
 record per line, tab-separated fields. `plugins/csharp/CsharpExport/Model.lean` decodes it (every field checked against
 its class) and encodes it back; a file is exact when its records encode to its bytes (`noema-csharp check`). The record
 shapes are the `schema` list in `Model.lean`.
+
+## Projects and assemblies
+
+A `project` record (name, number of files, assembly name) starts the records of one compilation. Documentation ids
+are unique only within an assembly, so every repository id is qualified by the assembly of the segment that holds it
+(NM-38, "Ids" below): `noema-csharp l2` keys a construct `<assembly>:<doc id>`, and `facts` names it
+`csharp-roslyn:<assembly>:<doc id>`. The `type`, `member`, `body`, `const` and `text` records keep the bare
+documentation id, which the layer-3 translation and the agreement oracle look members up by.
 
 ## Census
 
@@ -25,23 +33,58 @@ The exporter counts per project (keys `type.*`, `member.*`, `op.*`, `class.*`, `
 counts after the records of that project. `censusProblems` therefore recounts each project's own segment (a `project`
 record starts a segment) and compares it with that segment's census records.
 
-## Build settings and the two tool runs
+## Build settings and the tool runs
 
-The export runs as two tool runs of one staged .NET SDK tree (`scripts/export-quarry.sh`, `scripts/run-export.py`):
+The export runs as tool runs of one staged .NET SDK tree (`scripts/export-quarry.sh`, `scripts/run-export.py`):
 
 1. `msbuild -restore -t:Build` of the exporter, with `-m:1` and `-p:UseAppHost=false`. `-m:1` is required: MSBuild's
    out-of-process worker nodes cannot start inside the AppContainer (`Cannot acquire required number of nodes`), so one
-   worker is used (the cap is two). `UseAppHost=false` because the apphost pack is not staged. The build's post-build
-   step copies the files the export loads into the output holes (`NoemaPublish` in the csproj).
-2. The staged `dotnet.exe` itself, with the built `NoemaCsExport.dll` as its first argument, on the corpus. The host is
-   the sandboxed process, not a child of MSBuild. The inputs are the build's output blobs and the corpus sources.
+   worker is used (the cap is two). `UseAppHost=false` because the apphost pack is not staged. The projects the agreement
+   oracle runs are built with it (`NoemaOracleProjects`), and the build's post-build step copies the files the export and
+   the oracle load into the output holes (`NoemaPublishFiles`, `NoemaPublishOut`).
+2. `tool.dotnet-csharp-export`: the staged `dotnet.exe` itself, with the built `NoemaCsExport.dll` and the entry to load
+   (`corpus/dotnet/Quarry.sln`, `corpus/dotnet-depot/Quarry.Depot.slnx`, or the fixture's project). The host is the
+   sandboxed process. It runs the SDK's MSBuild in its own process (one node, as `-m:1`): restore from the staged feed,
+   build, and a design-time build of each project (below). The compiler processes the build starts are children of it.
+   The Quarry and Depot exports each run twice and must be the same bytes.
 
-The shared ASP.NET Core runtime is staged because the program's runtime configuration requires it (the Quarry service
-is a web project). `execWork` is true: the tool loads what it builds.
+The shared ASP.NET Core runtime is staged because the program's runtime configuration requires it (the oracle uses its
+query types). `execWork` is true: the tool loads what it builds.
 
-The build embeds each project's evaluated preprocessor symbols and the SDK's generated interop source.
-The exporter parses the active branches with those symbols, binds partial implementations and checks
-compiler and generator errors before it emits records. SDK implementations supply binding information.
+## Loading (NM-20)
+
+The exporter loads any `.sln`, `.slnx` or project file (`Loader.cs`), with no list of projects of its own:
+
+* Microsoft.Build.Locator registers the SDK the entry's folder selects (global.json included); MSBuild runs in-process.
+* The entry is restored (as `msbuild -restore`) and built. The SDK's NuGet does not restore packages.config, so the
+  exporter unpacks each package a project's packages.config lists from the local sources (RestoreSources, the global
+  packages folder, local nuget.config sources) into the solution's `packages/` folder before the build. A solution
+  whose own restore or build fails (a listed project is missing) is restored and built project by project.
+* Each C# project of the solution, and each project they reference that it does not list, is built at design time:
+  `Compile` with `SkipCompilerExecution`, `ProvideCommandLineArgs`, `BuildProjectReferences=false` and a `NonExistentFile`
+  input so that `CoreCompile` runs. Its `CscCommandLineArgs` are parsed by Roslyn's own command-line parser: sources,
+  defines, language version, nullable, unsafe, output kind, references, analyzers, additional files and analyzer configs
+  all come from it. A multi-targeted project is one compilation per target framework, named `Name(tfm)`.
+* A project whose design-time build gives no command line is loaded from its evaluation (`evaluation` mode): its Compile
+  items and compiler properties, HintPath references, referenced projects' outputs and its packages' compile assemblies
+  from `obj/project.assets.json`.
+* Every analyzer the command line names is loaded and its source generators run on the compilation (no generator is
+  named in the exporter). The exporter is built against the compiler assemblies of the SDK that builds it
+  (`sdk/<version>/Roslyn/bincore`, NM-36), so the generators the SDK and its targeting packs ship (interop, regex,
+  ASP.NET Core, Razor) are never newer than it and run; their sources are exported as `gen` files. An analyzer built
+  against a newer compiler still is refused by Roslyn and recorded (`newer-compiler`, with the version).
+* Projects are ordered by dependency depth, then by name. Paths are relative to the root (the solution's folder, or the
+  folder above a project's own), or anchored at `{nuget}/` or `{dotnet}/`.
+* Load health is data: `load`, `unloaded`, `loaded`, `analyzer`, `loadproblem` and `loaddiag` records (shapes in
+  `Model.lean`), counted in the census (`unloaded.*`, `load.*`, `analyzer.*`, `diag.*`). `noema-csharp check` lists every
+  one that is not a success.
+* The parity fixtures use the Release compiler command line. The checked execution and semantic package
+  path uses the Debug command line to match the agreement assemblies, including conditional method bodies.
+  The runner checks the configuration recorded in the load record.
+
+The exporter reads each project's evaluated preprocessor symbols and runs the SDK's source generators.
+It parses the active branches with those symbols and binds partial implementations. Compiler and generator
+problems appear in the load records. SDK implementations supply binding information.
 The authored native declaration remains the boundary for effects. A generated schema tree uses its
 `generated/<hint>` path consistently in declaration and operation spans.
 
@@ -111,7 +154,7 @@ remain subject to the ordinary operation and span checks.
 * `text` (WG-6542): a string argument of a SQL sink (Dapper's `Query`/`Execute` families, `SqliteCommand`), as its
   owner, file, span, sink (hex), the kind (`constant`, `interpolated` or `dynamic`), the count of unresolved holes, the
   hole list (hex) and the folded text (hex). An interpolated string's constant holes are folded into the text; a hole
-  that is not a constant is `{?}` and is counted as unresolved. `noema-csharp sql` links each statement to the schema.
+  that is not a constant is `{?}` and is counted as unresolved. The rules link each statement to its tables (`rules/common/sql.dl`, NM-30).
 * `body` (the operation tree of a member): `owner, index, parent, kind, type, class, file, span, extra`. The extra is
   per kind: an invocation or a property read the member's documentation id; a literal its value (a string its text, a
   char its UTF-16 code unit, other constants their invariant text); a local, parameter or field reference its name (a
@@ -233,3 +276,122 @@ The layer-3 kernel gained a heap: `ref n` values point at cells (a captured loca
   and `noema-csharp agree EXPORT regex.cases.tsv OUTPUTS [--mutate]` compares the .NET dialect of the shared regex
   engine (`CsharpExport.Regex`) with them. A pattern the dialect refuses is reported `REFUSED id name`, never as
   agreeing; the mutant exchanges greedy and lazy quantifiers and must disagree.
+
+## Resolver rows (NM-21, NSEM 3; assembly-qualified ids NSEM 4)
+
+Version 3 adds the `row` record: the resolver relations of `docs/design/csharp-parity.md` ("The resolver relations"),
+with the names and columns of `Noema/Query/Relations.lean`. A record is `row`, the relation, the file (hex), the byte
+range the row is keyed by (two nats, `LO HI`, `HI` excluded), then one hex field per column. A node column is the byte
+range `bLO-HI` of a node in the same file. Byte offsets count the file's UTF-8 bytes, a byte-order mark included. Rows
+follow the `text` records of their project, keyed by the tree that holds them; a project's identical rows are written
+once and counted in its census as `row.<relation>`. `noema-csharp check` checks each row's column kinds
+(`CsharpExport.Rows`), and `noema-csharp facts` writes the rows of the repository's own files (`file` records of kind
+`src`) as `row` lines of the fact file, for `noema-query commit-facts`; rows of SDK-generated and source-generated files
+are counted in a comment line, since those files are not in layer 1 (`--no-rows` leaves the rows out).
+
+`manifest` rows (NM-26) are the restore inventory: one per library of a project's `obj/project.assets.json`
+(`File` the project file, `Key` `restore.<type>:<name>` with type `package` or `project`, `Value` the version), keyed
+by the project file at `0 0`, after the project's `loaded` record and once per project file. `noema-csharp facts`
+writes them for the loaded project files and prefixes `File` like the row's path.
+
+Ids:
+
+* a repository symbol is `csharp-roslyn:<assembly>:<documentation id>`, the name of its layer-2 construct (the
+  dialect, then the construct key): `csharp-roslyn:Quarry.Service:M:Program.{Main}$(System.String[])`. The documentation
+  id is the original definition's (a constructed member's definition; an extension method's static form) and says
+  the kind (`T:`, `M:`, `P:`, `F:`, `E:`, `N:`). A symbol is in the repository when its assembly is one the entry
+  loads; every other symbol is `lib:<assembly>:<documentation id>`, the same shape. A namespace spans assemblies: it
+  is written as the compilation's own (`csharp-roslyn:<this assembly>:N:...`), since only declared namespaces have ids;
+* a local function is `<id of its member>#<name>@<byte offset of its name>`;
+* a local or parameter is `local:<owner id>#<name>@<byte offset of its name>` (`@-` when it has no place in the
+  sources); the owner is the member whose body declares it (an anonymous function's enclosing member, an accessor's
+  property or event, a local function itself);
+* a type use is `tref:` and Roslyn's fully qualified display (`global::`, keywords for the special types, `T?` for a
+  nullable value type, arguments separated by `, `); a tuple is its `ValueTuple` type; a type parameter is `!<n>` of a
+  type or `!!<n>` of a method; an unbound generic type (`typeof(X<,>)`) is its definition, `X<!0, !1>`; a type the
+  compilation cannot resolve is `?<name>` and has no `type_ref`. Each file writes `type_ref` and `type_ref_arg` for every
+  type use it holds (arguments included), keyed at the first use;
+* assembly and module attributes take the symbol `asm:<assembly>`.
+
+What each relation holds, where the design leaves it open:
+
+* `decl` Kind: `namespace type method ctor property field event indexer operator local_function parameter`. A namespace
+  declaration `namespace A.B` declares `A` and `A.B`. A parameter is declared by its syntax, with its `local:` id and
+  its member as container. A primary constructor is declared by the parameter list, a
+  record's positional property by its parameter. Name is the metadata name (`.ctor`, `op_Addition`, `this[]`).
+  `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_param`, `type_param_constraint` and
+  `implements_member` are written once per type, at its first declaration (by file, then position).
+* `modifier` is the symbol's: accessibility (`protected internal` is two rows, `private protected` too), `static`,
+  `abstract` (interface members and interfaces are abstract), `virtual`, `override`, `sealed` (structs and enums are),
+  `extern`, `async`, `readonly` (fields, readonly structs and members), `const`; `partial` and `new` from the
+  declaration's own keywords.
+* `implements_member(Member, IfaceMember)`: for every interface of every class, struct and record, the member
+  `FindImplementationForInterfaceMember` gives (it may be a base's, a library's), for every abstract or virtual
+  method, property and event of the interface.
+* `call` Kind: `invoke`; `create`; `get` and `set` (properties, indexers and fields: a compound assignment and an
+  increment are both); `add`, `remove` (`+=`/`-=` of an event, at the assignment); `base` (`base.M()` and
+  `: base(...)`); `delegate` (a delegate's `Invoke`). The caller is the member of the body (anonymous functions are
+  their enclosing member's). A call the compiler did not bind (`dynamic`, an anonymous type's member) has no row.
+* `resolves(Node, Sym)` holds every `call` site and its target, and (NM-25) every method group: a method named
+  without a call (`Register(Handle)`, `new Func<int>(Count)`, `AppDomain.Resolve += OnResolve`) at the reference,
+  and (NM-35) every read or write of a local or parameter, naming its `local:` id.
+* `decl` of the synthesized entry point of top-level statements is written at the first global statement (NM-25),
+  with its `modifier`, `member_type` and `params` rows, so it is a declared method like `Main`.
+* `receiver` is the static type of the instance (an implicit `this` too); for an extension method written as a member
+  call, of the receiver expression.
+* `arg(Site, I, Param, Node)`: I is the parameter's position, Param its name; an omitted optional argument has no row;
+  each element of an expanded `params` argument is a row of the same I.
+* `value_type` and `const_value` are given for every argument, initialiser, assigned and returned value (implicit
+  conversions removed: the type is the expression's own), and for the branches of a conditional, `??` and switch
+  expression value, and (NM-25) for every object creation at its own node; `const_value` also for every literal and
+  every `typeof`. A constant is its invariant text: a string its text, `null`, `true`/`false`, a char itself, numbers
+  and enum values as numbers; a `typeof` is its `tref:`.
+* `assign` Target: a member id, a `local:`, `elem:<indexer id>` or `elem:` (an array element); declarators with an
+  initialiser and field and property initialisers are assignments (the site is the declarator).
+* `attribute` Value: as `const_value`; a `typeof` argument is its `tref:`, an empty array argument a row named `#k[]`.
+* `metric`: `loc` (the lines of the declaration) for methods, constructors, operators, properties, indexers, events
+  with accessors and local functions; `complexity` (conditional blocks of the body's control-flow graph, plus one; a
+  property's accessors added) where a body has a graph.
+* `guard(Site, Alt, Cond, Polarity)` for every `call` and `assign` site: the path conditions from the entry (and from
+  each catch, filter and finally region) to the site's block of Roslyn's control-flow graph, back edges cut, as an OR
+  of ANDs, simplified (absorption, and two alternatives that differ in one condition's outcome merged); a condition the
+  site does not depend on (the site post-dominates it, also through the conditions it does depend on) is dropped, so a
+  site after an `if` or a loop is unguarded. Cond is the branch value's node; a `??` or `?.` condition is its operand,
+  with polarity 1 meaning "is null". An unconditional site has no rows. Past 8 conditions or 6 alternatives the site
+  has the row `unknown(guard, Caller, Site, guard.capped)` instead, written as an `unknown` fact.
+
+## Runtime model oracle (NM-32)
+
+Some mapping facts exist only once an ORM has built its model: a table named by convention, the join table of a
+many-to-many pair that the sources never name, the tables a type hierarchy spreads over. The oracle asks the program's
+own model for them. It runs the program's code, so it is opt-in per ingest (`run-export.py --model-oracle`) and runs
+in the sandbox as `tool.dotnet-model-oracle`: the exporter with `--model`, which loads and builds the entry as an export
+does (with `CopyLocalLockFileAssemblies=true`, so each project's output folder holds its dependencies) and then hands
+the built projects to `NoemaModelOracle` (`plugins/csharp/oracle`) instead of exporting. ORM knowledge lives only
+there, as adapters; the exporter and the Lean plugin name no ORM.
+
+* **.NET projects** load in a load context of their own (their deps.json). A context type is built by the program's
+  design-time factory if it has one, else by its options constructor with the relational provider found in the
+  project's output (a `Use...(builder, connectionString)` extension of an assembly built on the relational layer; two
+  providers are refused by name), else by its parameterless constructor. The connection string is never used. The
+  design-time model is read: each entity's table and schema, each property's column in that table and its
+  nullability, the base type and mapping strategy, and the join entity of each many-to-many pair.
+* **.NET Framework projects** run on the .NET Framework: `NoemaModelOracle.Fx.exe` (a net48 build of the oracle, a child
+  process) loads the project in an application domain whose base is its output folder and whose configuration is its
+  own `Web.config` or `App.config`. No context is constructed (its constructor creates a connection, which fails in
+  the AppContainer): a `DbModelBuilder` of the context's version registers its `DbSet` types and runs its own
+  `OnModelCreating`, and builds for the provider the configuration's connection strings name (one; two are
+  `orm.provider_ambiguous`) with a fixed manifest token (`orm.manifest_token_unknown` for an unlisted provider). The
+  model is written as EDMX and read from its mapping and storage parts. A store set that only an association maps is a
+  join table.
+
+The output (`nmodel 1`) is one line per row of `orm_entity`, `orm_column`, `orm_join`, `orm_join_column`,
+`orm_inherits` and `evidence` (`Noema/Query/Relations.lean`) or per refusal (`unknown REASON SUBJECT HINT`), sorted and
+distinct, fields escaped as in a fact file. Subjects are the exporter's symbol ids. Every context whose rows were given
+has an `evidence(Ctx, oracle-run, SOURCE)` row naming the adapter, the ORM's assembly version and the runtime: the
+trust ledger's entry for those rows (docs/SECURITY.md, "Trusted base"). Refusals: `orm.unbuilt`,
+`orm.runtime_unavailable`, `orm.context_unconstructible`, `orm.model_failed`, `orm.manifest_token_unknown`, `orm.provider_ambiguous`,
+`orm.not_table` (an entity mapped to a view, function or query). `noema-csharp model-check` decodes the file and checks
+that it re-encodes to the same bytes; `noema-csharp model-facts MODEL --export EXPORT --prefix DIR` writes its rows as
+`row` lines placed at the subject's declaration (`decl`), the type for `orm_entity`, `orm_column` and `orm_inherits`,
+else the context; a refusal becomes an `unknown` fact of relation `orm`.

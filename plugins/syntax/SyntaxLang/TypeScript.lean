@@ -11,6 +11,7 @@ namespace SyntaxLang.TypeScript
 open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
-  { name := "typescript", languages := [("typescript", ["ts", "mts", "cts"])], pin := "tree-sitter-typescript 0.23.2 (LANGUAGE_TYPESCRIPT)" }
+  { name := "typescript", languages := [("typescript", ["ts", "mts", "cts"])], pin := "tree-sitter-typescript 0.23.2 (LANGUAGE_TYPESCRIPT)",
+    literals := { strings := ["string", "template_string"], content := ["string_fragment"], escapes := ["escape_sequence"], holes := ["template_substitution"] } }
 
 end SyntaxLang.TypeScript

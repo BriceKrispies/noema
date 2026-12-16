@@ -1,0 +1,168 @@
+% exports: key_match, hop, entry_role, keyed_provides, keyed_consumes, keyed_address
+% exports: unknown_unprovided, unknown_unconsumed, unknown_key_unevaluated, unknown_address_unevaluated
+% schema: key_match(Provider: str, Consumer: str, Key: str, Site: node)
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% schema: entry_role(Fn: str, Kind: str, Name: str, Site: node)
+% schema: keyed_provides(Fn: str, Key: str, Site: node)
+% schema: keyed_consumes(Fn: str, Key: str, Site: node)
+% schema: keyed_address(Fn: str, Key: str, Address: str, Site: node)
+% lower: keyed_provides(F, K, S) -> provides F K
+% lower: keyed_consumes(F, K, S) -> consumes F K
+% roles: key_space, key_attr_provider, key_type_provider, key_member_provider, key_consumer, key_type_consumer
+% roles: key_value_consumer, key_identity, key_identity_prefix, key_identity_form, key_supertypes, key_entry, key_lower
+% roles: key_address, value_hole, key_case
+% languages: csharp
+% task: NM-35, NM-29, NM-39
+% String keys: a provider declares a key in a key space and a consumer names one (route templates, message identities,
+% setting keys, topics). Binding files fill the roles; the matching is here.
+%   key_space(Space, Match): "route" (templates `VERB /a/{x}` matched with route_match, a hole on either side matches
+%     one segment) or "exact" (equal strings; a consumer key with an unevaluated part is an unknown).
+%   key_case(Space, "insensitive"): keys of Space match whatever their case (compared in lower case).
+%   key_attr_provider(Space, AttrClass, ArgName): a symbol carrying the attribute provides the argument's value.
+%   key_type_provider(Space, Contract, KeyArg): a type implementing Contract<..> provides the identity of its KeyArg-th
+%     type argument.
+%   key_member_provider(Space, Contract, KeyArg, MemberPrefix): the same, provided by the member of a concrete type
+%     that implements the contract member matching MemberPrefix (a handler method).
+%   key_consumer(Space, Member, ArgIndex): a call of Member consumes the string its argument evaluates to.
+%   key_type_consumer(Space, Member, N): a call of Member consumes the identity of its N-th type argument, followed
+%     through the type parameters of generic callers (value-types.dl's run_targ).
+%   key_value_consumer(Space, Member, Spec): a call of Member consumes the identity of each type registry.dl's spec
+%     gives ("rtype:N": the run-time types of argument N; "arg:N": a typeof constant).
+%   key_identity(Space, AttrClass, ArgName): a type's identity in Space is its display name, unless it carries the
+%     attribute, whose argument overrides it.
+%   key_identity_prefix(Space, AttrClass, FlagArg, FlagValue, Prefix): the override takes Prefix when the attribute's
+%     FlagArg argument is FlagValue; the row with FlagArg "" gives the prefix otherwise.
+%   key_identity_form(Space, Prefix, Sep): a repository type in a namespace is named Prefix, namespace, Sep, name.
+%   key_supertypes(Space): a type consumed in Space also names the identity of each repository base class and
+%     interface it has (delivery by any of them).
+%   key_entry(Space, Kind): each member provider of Space is an entry point of Kind.
+%   key_lower(Space, Prefix, ProviderEdge, ConsumerEdge): the providers and consumers of Space are lowered to
+%     `provides` or `consumes` edges ("" for none) to Prefix and the key.
+%   key_address(Space, Member, ArgIndex): a call of Member gives an endpoint at the address its argument evaluates
+%     to; a consumer call on a local holding that endpoint names the key to that address (keyed_address). Delivery
+%     stays by key: which provider listens at an address is not matched.
+% key_match(Provider, Consumer, Key, Site): the consumer member calling at Site reaches the provider with the key
+% the consumer named. hop Kind "keyed": the consumer to a provider that is a member.
+
+% ---- identities ----
+attr_of(Sp, T, D, A, I, V) :- key_identity(Sp, A, N), type_ref(T, D), attribute(D, A, I, N, V).
+flagged(Sp, D, A, I, P) :- attr_of(Sp, _, D, A, I, _), key_identity_prefix(Sp, A, F, FV, P), F != "",
+  attribute(D, A, I, F, FV).
+has_flag(Sp, D, A, I) :- flagged(Sp, D, A, I, _).
+prefixed(Sp, A) :- key_identity_prefix(Sp, A, _, _, _).
+identity_attr(Sp, T, K) :- attr_of(Sp, T, D, A, I, V), flagged(Sp, D, A, I, P), concat(P, V, K).
+identity_attr(Sp, T, K) :- attr_of(Sp, T, D, A, I, V), !has_flag(Sp, D, A, I), key_identity_prefix(Sp, A, "", "", P),
+  concat(P, V, K).
+identity_attr(Sp, T, V) :- attr_of(Sp, T, _, A, _, V), !prefixed(Sp, A).
+has_identity_override(Sp, T) :- identity_attr(Sp, T, _).
+type_identity(Sp, T, K) :- identity_attr(Sp, T, K).
+% the form: the namespace is the display name without the type's own name
+formed(Sp, T, K) :- key_identity_form(Sp, P, Sep), type_ref(T, D), !has_identity_override(Sp, T),
+  decl(D, "type", Name, C, _), decl(C, "namespace", _, _, _), display(T, Full), concat(".", Name, Dot),
+  strip_suffix(Full, Dot, Ns), concat(P, Ns, A), concat(Sep, Name, B), concat(A, B, K).
+has_form(Sp, T) :- formed(Sp, T, _).
+type_identity(Sp, T, K) :- formed(Sp, T, K).
+type_identity(Sp, T, K) :- key_identity(Sp, _, _), type_ref(T, _), !has_identity_override(Sp, T), !has_form(Sp, T),
+  display(T, K).
+
+% ---- provided keys ----
+provides_key(Sp, P, K) :- key_attr_provider(Sp, A, N), attribute(P, A, _, N, K).
+provides_key(Sp, P, K) :- key_type_provider(Sp, C, A), implements(P, T), type_ref(T, C), type_ref_arg(T, A, X),
+  type_identity(Sp, X, K).
+provides_key(Sp, H, K) :- key_member_provider(Sp, C, A, Pre), implements(P, T), type_ref(T, C), type_ref_arg(T, A, X),
+  type_identity(Sp, X, K), type_kind(P, PK), PK != "interface", !modifier(P, "abstract"), decl(H, "method", _, P, _),
+  kimpl(H, B), contains(B, Pre).
+kimpl(H, B) :- implements_member(H, B).
+kimpl(H, B) :- overrides(H, B).
+
+% ---- consumed keys: consumes_key(Space, Caller, Key, Site, Root), Root the key the site names itself ----
+consumes_key(Sp, Caller, K, S, K) :- key_consumer(Sp, M, I), call(S, Caller, M, _), arg(S, I, _, V), eval_string(V, K).
+consumes_type(Sp, Caller, T, S) :- key_type_consumer(Sp, M, N), call(S, Caller, M, _), run_targ(S, N, T).
+consumes_type(Sp, Caller, T, S) :- key_value_consumer(Sp, M, Spec), call(S, Caller, M, _), spec_type(S, Spec, T).
+kspec("rtype:0", 0).
+kspec("rtype:1", 1).
+kspec("rtype:2", 2).
+asks_type(V) :- key_value_consumer(_, M, Spec), kspec(Spec, N), call(S, _, M, _), arg(S, N, _, V).
+% a consumed type and the repository bases and interfaces it is also delivered as
+base_ref(T, R) :- consumes_type(Sp, _, T, _), key_supertypes(Sp), type_ref(T, D), inherits(D, R).
+base_ref(T, R2) :- base_ref(T, R), type_ref(R, D), inherits(D, R2).
+repo_ref(R) :- type_ref(R, D), decl(D, "type", _, _, _).
+named_as(Sp, T, T) :- consumes_type(Sp, _, T, _).
+named_as(Sp, T, R) :- consumes_type(Sp, _, T, _), key_supertypes(Sp), base_ref(T, R), repo_ref(R).
+named_as(Sp, T, R) :- consumes_type(Sp, _, T, _), key_supertypes(Sp), type_ref(T, D), implements(D, R), repo_ref(R).
+consumes_key(Sp, Caller, K, S, Root) :- consumes_type(Sp, Caller, T, S), type_identity(Sp, T, Root), named_as(Sp, T, R),
+  type_identity(Sp, R, K).
+
+% ---- matching ----
+key_nocase(Sp) :- key_case(Sp, "insensitive").
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "exact"), !key_nocase(Sp), provides_key(Sp, P, K),
+  !contains(K, "{}").
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "route"), !key_nocase(Sp), provides_key(Sp, P, PK),
+  route_match(PK, K).
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "exact"), key_nocase(Sp), !contains(K, "{}"),
+  lower(K, L), provides_key(Sp, P, PK), lower(PK, L).
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "route"), key_nocase(Sp), lower(K, L),
+  provides_key(Sp, P, PK), lower(PK, PL), route_match(PL, L).
+hop(C, P, "keyed", S) :- key_match(P, C, _, S), decl(P, "method", _, _, _).
+
+% ---- entries and edges ----
+entry_role(P, Kind, K, D) :- key_entry(Sp, Kind), key_member_provider(Sp, _, _, _), provides_key(Sp, P, K),
+  decl(P, "method", _, _, D).
+keyed_provides(P, X, D) :- key_lower(Sp, Pre, "provides", _), provides_key(Sp, P, K), decl(P, _, _, _, D),
+  concat(Pre, K, X).
+keyed_consumes(P, X, D) :- key_lower(Sp, Pre, "consumes", _), provides_key(Sp, P, K), decl(P, _, _, _, D),
+  concat(Pre, K, X).
+keyed_provides(C, X, S) :- key_lower(Sp, Pre, _, "provides"), consumes_key(Sp, C, K, S, _), concat(Pre, K, X).
+keyed_consumes(C, X, S) :- key_lower(Sp, Pre, _, "consumes"), consumes_key(Sp, C, K, S, _), concat(Pre, K, X).
+
+% ---- what does not line up ----
+matched_key(S, K) :- key_match(_, _, K, S).
+root_hit(S, R) :- consumes_key(_, _, K, S, R), matched_key(S, K).
+% a consumed key that no provider takes, by itself or through any name it is also delivered as
+unknown_unprovided(C, R, S) :- consumes_key(_, C, _, S, R), !root_hit(S, R).
+unknown_key_unevaluated(C, K, S) :- consumes_key(Sp, C, K, S, _), key_space(Sp, "exact"), contains(K, "{}").
+consumed(P) :- key_match(P, _, _, _).
+unknown_unconsumed(P, K, D) :- provides_key(Sp, P, K), consumes_key(Sp, _, _, _, _), !consumed(P), decl(P, _, _, _, D).
+
+% ---- addresses: a consumer call on an endpoint a call of an address member gave ----
+addr_arg(S, Sp, X) :- consumes_type(Sp, _, _, S), node(S, CK, _, _, _), receiver_of(CK, FI, AK, RI), child(S, FI, F),
+  node(F, AK, _, _, _), child(F, RI, R), resolves(R, L), assign(_, L, V), key_address(Sp, M, I), call(E, _, M, _),
+  inside(E, V), arg(E, I, _, X).
+addr_text(X, T) :- addr_arg(_, _, X), eval_string(X, T).
+% an address with one hole whose expression reads a value (below): the text with the hole filled
+kv_hole(X, H, E) :- addr_arg(_, _, X), value_hole(K, I), node(H, K, _, _, _), inside(H, X), child(H, I, E).
+kv_holes(X, N) :- kv_hole(X, _, _), N = count H : kv_hole(X, H, _).
+addr_fill(X, A) :- addr_text(X, T), kv_holes(X, 1), kv_hole(X, _, E), split_at(T, "{}", P, Q), !contains(Q, "{}"), kv(E, V),
+  concat(P, V, P2), concat(P2, Q, A).
+has_fill(X) :- addr_fill(X, _).
+addr_value(X, A) :- addr_fill(X, A).
+addr_value(X, T) :- addr_text(X, T), !has_fill(X).
+addressed(S, Sp, A) :- addr_arg(S, Sp, X), addr_value(X, A).
+keyed_address(C, K, A, S) :- addressed(S, Sp, A), consumes_key(Sp, C, K, S, K).
+unknown_address_unevaluated(C, A, S) :- addressed(S, _, A), consumes_type(_, C, _, S), contains(A, "{}").
+
+% ---- the strings a hole may hold (NM-39) ----
+% value_hole(Kind, I): a node of Kind is a hole of a template text, its value the I-th child (the language's syntax).
+% kv(Node, Value), asked only for the holes above: a constant; the value of the setting a read names (setting.dl's
+% setting_read_value); through the syntax value-types.dl's roles name (`??`, conditional branches, parentheses);
+% through a local, field or property, every value assigned to it, except an initialiser that every creation of its
+% type overrides in its object initialiser (a type a container builds keeps it).
+kv_ask(E) :- kv_hole(_, _, E).
+kv_ask(C) :- kv_ask(N), node(N, K, _, _, _), value_passes(K, I), child(N, I, C).
+kv_ask(C) :- kv_ask(N), node(N, K, _, _, _), value_passes_op(K, J, Op, I), child(N, J, O), text(O, Op), child(N, I, C).
+kv_ask(X) :- kv_ask(N), resolves(N, L), assign(_, L, X).
+kv(N, V) :- kv_ask(N), literal(N, V).
+kv(N, V) :- kv_ask(N), const_value(N, V).
+kv(N, V) :- kv_ask(N), setting_read_value(N, V).
+kv(N, V) :- kv_ask(N), node(N, K, _, _, _), value_passes(K, I), child(N, I, C), kv(C, V).
+kv(N, V) :- kv_ask(N), node(N, K, _, _, _), value_passes_op(K, J, Op, I), child(N, J, O), text(O, Op), child(N, I, C),
+  kv(C, V).
+kv(N, V) :- kv_ask(N), resolves(N, L), assign(A, L, X), !kv_dead_init(L, A), kv(X, V).
+% an initialiser (the assignment at the member's declaration) that no creation of the type keeps
+kv_member(L, T, D) :- kv_ask(N), resolves(N, L), decl(L, _, _, T, D), assign(D, L, _).
+kv_new(T, C) :- kv_member(_, T, _), call(C, _, _, "create"), value_type(C, R), type_ref(R, T).
+kv_sets(C, L) :- kv_member(L, T, D), kv_new(T, C), assign(A, L, _), A != D, inside(A, C).
+kv_keeps(L) :- kv_member(L, T, _), kv_new(T, C), !kv_sets(C, L).
+kv_keeps(L) :- kv_member(L, T, _), built_by(_, T, _).
+kv_built(T) :- kv_new(T, _).
+kv_dead_init(L, D) :- kv_member(L, T, D), kv_built(T), !kv_keeps(L).

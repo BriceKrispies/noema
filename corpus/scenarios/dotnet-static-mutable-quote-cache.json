@@ -10,5 +10,21 @@
   "category": "bad-practice",
   "runtimeOnly": false,
   "intentionalBadPractice": true,
-  "whyHard": "An unlocked static Dictionary written by concurrent requests can corrupt or throw under load, and it never evicts."
+  "whyHard": "An unlocked static Dictionary written by concurrent requests can corrupt or throw under load, and it never evicts.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(M, R) :- decl(M, \"field\", _, C, _), contains(C, \"Quote.QuoteCache\"), modifier(M, \"static\"), member_type(M, R).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:F:Quarry.Service.Quote.QuoteCache.Memo",
+          "tref:global::System.Collections.Generic.Dictionary<string, long>"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "outside": "corruption under concurrent writes is run-time behaviour; no capability reads thread safety"
+    }
+  ]
 }

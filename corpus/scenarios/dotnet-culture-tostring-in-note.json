@@ -10,5 +10,20 @@
   "category": "numeric",
   "runtimeOnly": true,
   "intentionalBadPractice": true,
-  "whyHard": "The decimal separator of the host culture decides the stored text, so the same run on two machines writes different rows."
+  "whyHard": "The decimal separator of the host culture decides the stored text, so the same run on two machines writes different rows.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T) :- call(_, F, T, _), contains(F, \".LaserHoursRule.Apply\"), contains(T, \".ToString\").",
+      "rows": [
+        [
+          "lib:System.Runtime:M:System.Double.ToString"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "outside": "the separator the host culture picks is run-time behaviour; the agreement runs pin the culture"
+    }
+  ]
 }

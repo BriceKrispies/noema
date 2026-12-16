@@ -1,0 +1,73 @@
+% exports: catch_site, catch_logs, catch_logs_exception, catch_throws, catch_empty, catch_filtered, catch_swallows
+% exports: silent_catch, unknown_exception_kept, unknown_opaque_call
+% schema: catch_site(Fn: str, Type: str, Var: str, Site: node)
+% schema: catch_logs(Fn: str, Hops: nat, Site: node)
+% schema: catch_logs_exception(Fn: str, Log: node, Site: node)
+% schema: catch_throws(Fn: str, How: str, Throw: node, Site: node)
+% schema: catch_empty(Fn: str, Site: node)
+% schema: catch_filtered(Fn: str, Filter: node, Site: node)
+% schema: catch_swallows(Fn: str, Site: node)
+% schema: silent_catch(Fn: str, Type: str, Site: node)
+% roles: catch_body, catch_trivia
+% languages: csharp
+% task: NM-31
+% Catch sites over the catch, throw and call rows of any resolver, and the log calls of rules/common/log.dl. A catch
+% logs when a log call lies in it, or a call in it reaches one within max_log_hops hops (keyed hops, which deliver a
+% message or a route, are not followed). It throws when a throw lies in it, innermost catch first: "rethrow" (the
+% caught exception itself), "wrap" (a new exception made with the caught one as an argument) or "replace" (a new one
+% without it). A catch that throws nothing swallows; one that also logs nothing is silent, unless its exception is
+% kept in a value or it makes a call through a delegate, which leave it undecided (an unknown, never a fact).
+% Syntax roles: catch_body(CatchKind, BodyKind), and catch_trivia(Kind) for the tokens an empty body may hold.
+
+max_log_hops(3).
+
+catch_site(F, T, V, C) :- catch(C, F, T, V).
+catch_filtered(F, X, C) :- catch(C, F, _, _), catch_filter(C, X).
+
+% call and throw sites of the catch's own function that lie in it
+ct_call(C, S, M, K) :- catch(C, F, _, _), call(S, F, M, K), inside(S, C).
+ct_hop(C, T) :- catch(C, F, _, _), hop(F, T, K, S), K != "keyed", inside(S, C).
+ct_throw_in(C, T, R) :- catch(C, F, _, _), throw(T, F, R), inside(T, C).
+ct_nested(T, C) :- ct_throw_in(C, T, _), ct_throw_in(D, T, _), D != C, inside(D, C).
+ct_throw(C, T, R) :- ct_throw_in(C, T, R), !ct_nested(T, C).
+
+% the fewest hops from a function to a log call
+ct_log_at(F, 0) :- log_call(F, _, _, _).
+ct_log_at(F, D1) :- hop(F, T, K, _), K != "keyed", ct_log_at(T, D), max_log_hops(X), D1 = D + 1, D1 < X.
+ct_log_depth(F, D) :- ct_log_at(F, _), D = min X : ct_log_at(F, X).
+
+ct_logs_at(C, 0) :- ct_call(C, S, _, _), log_call(_, _, _, S).
+ct_logs_at(C, D1) :- ct_hop(C, T), ct_log_depth(T, D), D1 = D + 1.
+ct_logs(C) :- ct_logs_at(C, _).
+catch_logs(F, D, C) :- catch(C, F, _, _), ct_logs(C), D = min X : ct_logs_at(C, X).
+
+catch_logs_exception(F, S, C) :- catch(C, F, _, V), V != "", ct_call(C, S, _, _), log_exception(_, N, S),
+  resolves(N, V).
+
+% a throw: the caught exception again, or a new one made with or without it
+ct_wraps(C, T) :- catch(C, F, _, V), V != "", ct_throw(C, T, R), R != "", call(S, F, _, "create"), inside(S, T),
+  arg(S, _, _, N), resolves(N, V).
+catch_throws(F, "rethrow", T, C) :- catch(C, F, _, _), ct_throw(C, T, "").
+catch_throws(F, "wrap", T, C) :- catch(C, F, _, _), ct_wraps(C, T).
+catch_throws(F, "replace", T, C) :- catch(C, F, _, _), ct_throw(C, T, R), R != "", !ct_wraps(C, T).
+ct_throws(C) :- ct_throw(C, _, _).
+
+% a body with nothing but braces and comments
+ct_body(C, B) :- catch(C, _, _, _), node(C, CK, _, _, _), catch_body(CK, BK), child(C, _, B), node(B, BK, _, _, _).
+ct_stmt(C) :- ct_body(C, B), child(B, _, X), node(X, K, _, _, _), !catch_trivia(K).
+catch_empty(F, C) :- ct_body(C, _), catch(C, F, _, _), !ct_stmt(C).
+
+catch_swallows(F, C) :- catch(C, F, _, _), !ct_throws(C).
+
+% the caught exception read in the catch other than by a log call, and calls whose target is chosen at run time
+ct_var_read(C, V, N) :- catch(C, _, _, V), V != "", resolves(N, V), inside(N, C).
+ct_kept(C, V) :- ct_var_read(C, V, N), !ct_log_arg(C, N).
+ct_log_arg(C, N) :- ct_var_read(C, _, N), ct_call(C, S, _, _), log_call(_, _, _, S), inside(N, S).
+ct_opaque(C, M) :- ct_call(C, _, M, "delegate").
+ct_undecided(C) :- ct_kept(C, _).
+ct_undecided(C) :- ct_opaque(C, _).
+ct_quiet(C) :- catch(C, _, _, _), !ct_throws(C), !ct_logs(C).
+
+silent_catch(F, T, C) :- catch(C, F, T, _), ct_quiet(C), !ct_undecided(C).
+unknown_exception_kept(F, V, C) :- catch(C, F, _, _), ct_quiet(C), ct_kept(C, V).
+unknown_opaque_call(F, M, C) :- catch(C, F, _, _), ct_quiet(C), ct_opaque(C, M).

@@ -1,0 +1,80 @@
+% exports: dispatches, calls_resolved, hop, unknown_no_impl, unknown_ambiguous
+% schema: dispatches(Caller: str, Target: str, Impl: str, Site: node)
+% lower: dispatches(C, T, I, S) -> calls C I
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% languages: csharp
+% task: NM-25
+% Interface, abstract and virtual dispatch over the relations every resolver exports. A call names the member the
+% compiler bound; the members that implement or override it (implements_member, overrides) are its candidates. A
+% candidate is kept when a concrete type the receiver may hold takes it: a subtype of the receiver's static type (a
+% constructed generic receiver only through the instantiations it names), whose own or nearest inherited
+% implementation it is. Calls inside an expression-tree lambda are data, not run.
+
+% M implements or overrides B, in one step or more
+impl_of(M, B) :- implements_member(M, B).
+impl_of(M, B) :- overrides(M, B).
+impl_of(M, B) :- overrides(M, X), impl_of(X, B).
+
+member_of(T, M) :- decl(M, _, _, T, _), decl(T, "type", _, _, _).
+concrete(T) :- decl(T, "type", _, _, _), !modifier(T, "abstract").
+base_of(T, B) :- inherits(T, R), type_ref(R, B).
+
+% the types a type is: its interfaces (implements holds the inherited ones too) and its base chain
+is_a(T, T) :- decl(T, "type", _, _, _).
+is_a(T, D) :- implements(T, R), type_ref(R, D).
+is_a(T, B) :- base_of(T, B).
+is_a(T, D) :- base_of(T, B), is_a(B, D).
+
+% the same at the level of type uses, so a constructed generic is matched with its own arguments
+is_ref(T, R) :- implements(T, R).
+is_ref(T, R) :- inherits(T, R).
+is_ref(T, R) :- base_of(T, B), is_ref(B, R).
+
+generic(R) :- type_ref_arg(R, _, _).
+closed(R) :- generic(R), !contains(R, "!").
+
+% the concrete types a receiver may hold
+holder(S, D) :- receiver(S, R), type_ref(R, D), concrete(D).
+holder(S, C) :- receiver(S, R), !closed(R), type_ref(R, D), concrete(C), is_a(C, D).
+holder(S, C) :- receiver(S, R), closed(R), concrete(C), is_ref(C, R).
+% a generic type whose own parameters fill the receiver's arguments, unless an argument or a parameter's type
+% constraint rules the instantiation out
+tp(0, "tref:!0"). tp(1, "tref:!1"). tp(2, "tref:!2"). tp(3, "tref:!3").
+tp(4, "tref:!4"). tp(5, "tref:!5"). tp(6, "tref:!6"). tp(7, "tref:!7").
+open_impl(C, R2, R) :- receiver(_, R), closed(R), type_ref(R, D), is_ref(C, R2), contains(R2, "!"), type_ref(R2, D),
+  concrete(C).
+arg_clash(R2, R) :- open_impl(_, R2, R), type_ref_arg(R2, I, A2), !starts_with(A2, "tref:!"), type_ref_arg(R, I, A),
+  A2 != A.
+arg_is(A, D) :- type_ref(A, T), is_a(T, D).
+bound_clash(C, R2, R) :- open_impl(C, R2, R), type_ref_arg(R2, I, P), tp(K, P), type_ref_arg(R, I, A), type_ref(A, T),
+  decl(T, "type", _, _, _), type_param_constraint(C, K, "type", B), type_ref(B, D), !arg_is(A, D).
+holder(S, C) :- receiver(S, R), closed(R), open_impl(C, R2, R), !arg_clash(R2, R), !bound_clash(C, R2, R).
+narrowed(S) :- receiver(S, R), type_ref(R, _).
+
+% the implementation of I a type takes: its own, else its base's
+own_impl(T, I) :- member_of(T, M), impl_of(M, I).
+taken(T, I, M) :- member_of(T, M), impl_of(M, I).
+taken(T, I, M) :- base_of(T, B), taken(B, I, M), !own_impl(T, I).
+
+% expression-tree lambdas are not executed
+in_tree(S) :- call(S, F, _, _), lambda(L, F, "expression_tree"), inside(S, L).
+
+virtual_call(S, F, I) :- call(S, F, I, K), K != "base", K != "create", K != "delegate", impl_of(_, I), !in_tree(S).
+
+dispatches(F, I, M, S) :- virtual_call(S, F, I), narrowed(S), holder(S, C), taken(C, I, M), M != I.
+% a receiver with no type definition (a type parameter): every concrete implementation
+dispatches(F, I, M, S) :- virtual_call(S, F, I), !narrowed(S), impl_of(M, I), member_of(T, M), concrete(T), M != I.
+
+callable(M) :- decl(M, K, _, _, _), K != "type", K != "namespace", K != "field".
+calls_resolved(A, B, S) :- call(S, A, B, K), K != "delegate", callable(B), !in_tree(S).
+calls_resolved(A, B, S) :- dispatches(A, _, B, S).
+
+hop(A, B, "call", S) :- call(S, A, B, K), K != "create", K != "delegate", callable(B), !in_tree(S).
+hop(A, B, "dispatch", S) :- dispatches(A, _, B, S).
+
+% an abstract member of the repository called where no implementation can be taken
+unknown_no_impl(F, I, S) :- call(S, F, I, K), K != "base", decl(I, _, _, _, _), modifier(I, "abstract"), !in_tree(S),
+  !dispatches(F, I, _, S).
+% several implementations remain after narrowing: the one run is chosen at run time
+dispatched(S, F) :- dispatches(F, _, _, S).
+unknown_ambiguous(F, N, S) :- dispatched(S, F), N = count M : (dispatches(F, _, M, S)), N > 1.

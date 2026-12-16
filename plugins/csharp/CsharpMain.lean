@@ -1,13 +1,13 @@
 import CsharpExport.Model
 import CsharpExport.Layer2
-import CsharpExport.SqlLinks
 import CsharpExport.Layer3
 import CsharpExport.Kernel
 import CsharpExport.Translate
 import CsharpExport.Claims
 import CsharpExport.Query
 import CsharpExport.Effects
-import CsharpExport.Routes
+import CsharpExport.Rows
+import CsharpExport.ModelRows
 import NoemaShell.FactStore
 /-!
 # `noema-csharp`: checks and reads a C# semantic export (WG-6542)
@@ -32,9 +32,11 @@ def load (path : String) : IO (List CsharpExport.Rec) := do
   | .ok r => pure r
   | .error e => throw (IO.userError e)
 
-def facts (path prefix_ : String) : IO UInt32 := do
+def facts (path prefix_ : String) (rows : Bool) : IO UInt32 := do
   let recs ← load path
-  for l in CsharpExport.Query.facts recs prefix_ do IO.println l
+  for l in CsharpExport.Query.facts recs prefix_ rows do IO.println l
+  if rows then
+    IO.println s!"# resolver rows of files outside the repository (SDK and generator output), not written: {(CsharpExport.Rows.lines recs prefix_).2}"
   return 0
 
 def l2 (path db repo prefix_ : String) : IO UInt32 := do
@@ -42,38 +44,17 @@ def l2 (path db repo prefix_ : String) : IO UInt32 := do
   let (dbh, sv) ← openServer db
   let some snap := head? sv | do IO.eprintln "no head revision"; return 1
   let fetch (id : ObjId) : Option DataVal := match snap.get? id with | some (.value vd) => some vd.val | _ => none
-  let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) (CsharpExport.Query.specs recs prefix_)
+  let pos (path : String) (lo hi : Nat) : Option (Nat × Nat × Nat × Nat) :=
+    ((fetch (Noema.Layer1.fileId repo path)).bind Noema.Layer1.dataToTree).map fun t =>
+      let (sl, sc) := CsharpExport.Query.bytePos t lo
+      let (el, ec) := CsharpExport.Query.bytePos t hi
+      (sl, sc, el, ec)
+  let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) (CsharpExport.Query.specs recs prefix_ pos)
   let all := Noema.Layer2.typeObjects ++ CsharpExport.Query.typeObjects ++ objs
   match ← commitObjects (dbHooks dbh) sv all "WG-6596: C# constructs and links" with
   | .error e => do IO.eprintln e; Sqlite.close dbh; return 1
   | .ok _ => pure ()
   IO.println s!"committed {objs.length / 2} constructs"
-  Sqlite.close dbh
-  return 0
-
-end CsharpQueryCmd
-
-namespace CsharpQueryCmd
-open Noema Noema.Json Noema.Api NoemaShell NoemaShell.FactStore Noema.Layer1
-
-/-- `noema-csharp route-facts --db DB --repo NAME`: the minimal-API routes of the stored C# files, as facts. -/
-def routeFacts (db repo : String) : IO UInt32 := do
-  let (dbh, sv) ← openServer db
-  let some snap := head? sv | do IO.eprintln "no head revision"; return 1
-  let ix := Noema.Query.Index.ofEntries snap.entries
-  let members : Array String := (ix.constructs.filter fun c => c.dialect == "csharp-roslyn" && c.kind != "type").map (·.name)
-  let kinds : Array String := match snap.get? (kindsId "csharp") with
-    | some (.value vd) => ((namesOf (vd.val.size + 1) vd.val []).getD []).toArray
-    | _ => #[]
-  let pre := "syn.file:" ++ repo ++ ":"
-  for (id, o) in snap.entries do
-    if id.startsWith pre && id.endsWith ".cs" then
-      match o with
-      | .value vd =>
-        match dataToTree vd.val with
-        | some t => for l in CsharpExport.Routes.facts members (CsharpExport.Routes.File.ofTree kinds (id.drop pre.length).toString t) do IO.println l
-        | none => pure ()
-      | _ => pure ()
   Sqlite.close dbh
   return 0
 
@@ -128,6 +109,17 @@ def findings (recs : List Rec) : List String :=
       some s!"effect {r.toks.getD 1 ""} in {unhex (r.toks.getD 0 "")} at {loc r 3 4} ({unhex (r.toks.getD 2 "")})"
     | "refusal" =>
       some s!"refusal {unhex (r.toks.getD 1 "")} in {unhex (r.toks.getD 0 "")} at {loc r 2 3}"
+    -- what did not load (NM-20)
+    | "unloaded" =>
+      some s!"unloaded {r.toks.getD 1 ""} {unhex (r.toks.getD 0 "")} ({unhex (r.toks.getD 2 "")})"
+    | "loadproblem" =>
+      some s!"load {r.toks.getD 0 ""} {unhex (r.toks.getD 1 "")} ({unhex (r.toks.getD 2 "")})"
+    | "loaddiag" =>
+      some s!"unresolved {r.toks.getD 0 ""} at {loc r 1 2} ({unhex (r.toks.getD 6 "")})"
+    | "analyzer" =>
+      let st := r.toks.getD 1 ""
+      if st == "generators" || st == "no-generators" then none
+      else some s!"analyzer {st} {unhex (r.toks.getD 0 "")} ({unhex (r.toks.getD 3 "")})"
     | _ => none
 
 def countTags (recs : List Rec) : List (String × Nat) :=
@@ -176,12 +168,16 @@ def run : List String → IO UInt32
     | .ok recs =>
       let exact := encodeFile recs == s
       let problems := censusProblems recs
+      let rowProblems := CsharpExport.Rows.problems recs
       report recs
       for f in findings recs do IO.println f
+      for (rel, n) in CsharpExport.Rows.counts recs do IO.println s!"rows {rel}\t{n}"
       IO.println s!"round trip: {if exact then "identical" else "DIFFERENT"}"
       IO.println s!"census: {if problems.isEmpty then "consistent" else "inconsistent"}"
       for p in problems do IO.println s!"  {p}"
-      return if exact && problems.isEmpty then 0 else 1
+      IO.println s!"rows: {if rowProblems.isEmpty then "well-formed" else "MALFORMED"}"
+      for p in rowProblems.take 20 do IO.println s!"  {p}"
+      return if exact && problems.isEmpty && rowProblems.isEmpty then 0 else 1
   | ["census", path] => do
     let recs ← match decodeFile (← IO.FS.readFile path) with
       | .ok r => pure r
@@ -198,16 +194,6 @@ def run : List String → IO UInt32
       let l := L2.linkOf c none
       IO.println s!"{c.kind}\t{c.key}\t{c.file}\t{repr l.down}"
     IO.println s!"constructs: {cs.length}"
-    return 0
-  | ["sql", path, dumpPath] => do
-    let recs ← match decodeFile (← IO.FS.readFile path) with
-      | .ok r => pure r
-      | .error e => throw (IO.userError e)
-    let objs := SqlLinks.tableObjects (← IO.FS.readFile dumpPath)
-    let txs := recs.filterMap SqlLinks.decodeText
-    for tx in txs do
-      for l in SqlLinks.linesOf objs tx do IO.println l
-    IO.println s!"sql strings: {txs.length}, schema objects: {objs.length}"
     return 0
   | ["claims", path] => do
     let recs ← match decodeFile (← IO.FS.readFile path) with
@@ -243,14 +229,31 @@ def run : List String → IO UInt32
     IO.println "refused members:"
     for (m, why) in refused do IO.println s!"  {why}  {m}"
     return 0
-  | "facts" :: path :: rest => CsharpQueryCmd.facts path ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet")
-  | "route-facts" :: rest =>
-    CsharpQueryCmd.routeFacts ((CsharpQueryCmd.flagOf rest "--db").getD "") ((CsharpQueryCmd.flagOf rest "--repo").getD "quarry")
+  | ["model-check", path] => do
+    let s ← IO.FS.readFile path
+    match ModelRows.decode s with
+    | .error e => do IO.eprintln s!"model: {e}"; return 1
+    | .ok ls =>
+      for (k, n) in ModelRows.counts ls do IO.println s!"{k}\t{n}"
+      let exact := ModelRows.encode ls == s
+      IO.println s!"round trip: {if exact then "identical" else "DIFFERENT"}"
+      return if exact then 0 else 1
+  | "model-facts" :: path :: rest => do
+    let ls ← match ModelRows.decode (← IO.FS.readFile path) with
+      | .ok ls => pure ls
+      | .error e => throw (IO.userError s!"model: {e}")
+    let some exp := CsharpQueryCmd.flagOf rest "--export" | do IO.eprintln "model-facts needs --export EXPORT.nsem"; return 2
+    let (out, left) := ModelRows.facts (← CsharpQueryCmd.load exp) ls ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet")
+    for l in out do IO.println l
+    for l in left do IO.println s!"# model.unplaced: {l}"
+    return 0
+  | "facts" :: path :: rest =>
+    CsharpQueryCmd.facts path ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet") (!rest.contains "--no-rows")
   | "l2" :: path :: rest =>
     CsharpQueryCmd.l2 path ((CsharpQueryCmd.flagOf rest "--db").getD "") ((CsharpQueryCmd.flagOf rest "--repo").getD "quarry")
       ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet")
   | _ => do
-    IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE | sql FILE SCHEMA-DUMP"
+    IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE"
     IO.eprintln "  observe-exact FILE DOC CASES ADAPTER|- [--check ANSWERS | --string INDEX OLDHEX NEWHEX | --string-in OWNER INDEX OLDHEX NEWHEX]"
     return 2
 
@@ -260,7 +263,12 @@ end CsharpMain
 # `noema-csharp l2` and `noema-csharp facts` (WG-6596)
 
     noema-csharp l2 EXPORT --db DB --repo NAME --prefix DIR    commit the constructs and their l2.link objects
-    noema-csharp facts EXPORT --prefix DIR                    print the facts, for `noema-query commit-facts`
+    noema-csharp model-check MODEL                              the runtime model oracle's output (NM-32): decodes it,
+                                                              counts it, checks it re-encodes to the same bytes
+    noema-csharp model-facts MODEL --export EXPORT --prefix DIR  its rows as fact lines, placed at the declarations
+                                                              of the export
+    noema-csharp facts EXPORT --prefix DIR [--no-rows]        print the facts and the resolver rows (NM-21), for
+                                                              `noema-query commit-facts`
 
 `DIR` is where the exported projects lie in the ingested repository (`dotnet`).
 -/
