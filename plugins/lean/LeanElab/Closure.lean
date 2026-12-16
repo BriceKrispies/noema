@@ -31,7 +31,7 @@ private abbrev Binding := String × String
 /-- Different executable environments can use the same qualified name.
 Resolve references in the caller's own module and transitive imports.
 Never cross an unrelated executable boundary on a name match. -/
-private def visibleModules (imports : Std.HashMap String (List String))
+def visibleModules (imports : Std.HashMap String (List String))
     (caller : String) : Std.HashSet String := Id.run do
   let mut queue := #[caller]
   let mut seen : Std.HashSet String := {caller}

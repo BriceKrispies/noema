@@ -1,6 +1,6 @@
 import LeanElab.Closure
 import LeanElab.Finite
-import LeanElab.Proof
+import LeanElab.Coverage
 
 /-! Join trusted, checked build records to the files of a specific Git tree.
 Every local transitive import is a traced input. The build index is installed
@@ -98,8 +98,10 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
   let .ok idx ← load inputs | return fallback "No compatible compiler index"
   let result ← checkInputs inputs idx path
   let .ok e := result | return fallback (match result with | .error msg => msg | _ => "missing module")
-  let some (.con "Module" 0 [m,proofs,scalars]) := Fast.decodeDataBA e.payload
-    | return fallback "invalid compiled declarations"
+  let (m,proofs,scalars,diagnostics) ← match Fast.decodeDataBA e.payload with
+    | some (.con "Module" 0 [m,proofs,scalars]) => pure (m,proofs,scalars,none)
+    | some (.con "Module" 1 [m,proofs,scalars,rows]) => pure (m,proofs,scalars,some rows)
+    | _ => return fallback "invalid compiled declarations"
   let .con ty 0 [.lit (.str mn),_,_] := m | return fallback "invalid module"
   unless ty == Closure.modTy && mn == e.name do return fallback "wrong compiled module"
   let .ok checked := Finite.unpack scalars | return fallback "failed executable readback"
@@ -107,8 +109,9 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
   let count := calls.length
   let val := DataVal.con linkedTy 0 [strD path,strD sha,strD Lean.versionString,m]
   let schema := SemObject.type ⟨0,[⟨"SourceModule",[.str,.str,.str,.adt Closure.modTy []]⟩]⟩
+  let notes := diagnostics.toList.map (Coverage.pack (key val))
   let objects := syntaxResult.objects ++ Closure.types ++
-    [(linkedTy,schema),(key val,.value ⟨.adt linkedTy [],val⟩)] ++ checked
+    [(linkedTy,schema),(key val,.value ⟨.adt linkedTy [],val⟩)] ++ checked ++ notes
   let result : SourceElaboration := {
     objects, level := .semantics,
     reason := s!"{mn}: resolved imports, bindings and references matched to Git. {count} executable definitions verified. No whole-module behavioral agreement"}
@@ -121,10 +124,12 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
     | .error msg => return fallback msg
   | _ => return fallback "invalid proof table"
 
-private def query (snap : Snapshot) (p : J) : Except String J := do
+private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
+    Except String (J × Array Coverage.File × Array (String × String)) := do
   let some id := Repo.param? p "root" | throw "ingest root id is required"
   let some r := (snap.get? id).bind RootRec.ofObject | throw "unknown ingest root"
-  unless id.startsWith "ingest.root:" do throw "expected an ingest root"
+  unless r.tool.startsWith "ingest.tool:" &&
+      id == rootId r.repo r.tree (r.tool.drop "ingest.tool:".length).toString do throw "invalid ingest root"
   let path := Repo.param? p "path"
   let invocation ← match p.get? "arguments" with
     | none => pure none
@@ -132,6 +137,9 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
       unless path.isSome && (Repo.param? p "name").isSome do throw "a checked call requires path and name"
       pure (some values)
     | _ => throw "arguments must be a JSON array"
+  let mut files := #[]
+  let mut unindexed := #[]
+  let mut literals := #[]
   let mut modules := #[]
   let mut sources := #[]
   let mut proofs := #[]
@@ -140,7 +148,8 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
   for sid in r.steps do
     let some s := (snap.get? sid).bind StepRec.ofObject | throw "missing ingest step"
     unless path.all (· == s.path) && s.name == "elaborator:lean-compiler-syntax" do continue
-    unless s.id == sid do throw "invalid compiler step identity"
+    unless s.id == sid && toolId s.tool == r.tool do throw "invalid compiler step identity"
+    let mut notes := none
     let mut checks := #[]
     let mut owner := none
     let mut proof := none
@@ -153,6 +162,10 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
     for (k,h) in s.outputs do
       let some obj := snap.get? k | throw s!"missing compiler output {k}"
       unless Repo.contentHex obj == h do throw s!"stale compiler output {k}"
+      if k.startsWith "lean.diagnostics:" then
+        let .value ⟨.bytes,.lit (.bytes bs)⟩ := obj | throw "invalid compiler diagnostics"
+        unless notes.isNone && k == Coverage.key bs do throw "wrong or duplicate diagnostic key"
+        notes := some bs
       if k.startsWith "lean.calls:" then
         let .value ⟨_,v⟩ := obj | throw "invalid scalar check"
         unless k == "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA v) do throw "invalid scalar key"
@@ -174,18 +187,27 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
       let rel := if r.path.isEmpty then file else (file.drop (r.path.length + 1)).toString
       let some (.source src) := snap.get? (sourceId r.repo s.mode s.blob rel) | throw "missing compiler source"
       unless src.sha256 == sha do throw "compiler source digest mismatch"
-      owner := some (mn,k,sha,src)
+      owner := some (mn,k,sha,src,m)
       sources := sources.push (J.obj [("path",.str file),("sha256",.str sha),("module",.str mn)])
       modules := modules.push m
-    if checks.isEmpty && proof.isNone && receipt.isNone then continue
-    let some (mn,link,sha,src) := owner | throw "missing compiler link for checked outputs"
+    let some (mn,link,sha,src,m) := owner | do
+      unless checks.isEmpty && proof.isNone && receipt.isNone && notes.isNone do
+        throw "missing compiler link for checked outputs"
+      unindexed := unindexed.push (s.path,s.reason)
+      continue
+    let info ← notes.mapM (Coverage.decode link)
+    if collect then files := files.push ⟨s.path,sha,m,proof.map Prod.snd,info⟩
+    if (Repo.param? p "module").all (· == mn) then
+      for (n,l) in (info.getD {}).literals do
+        if (Repo.param? p "name").all (· == n) then
+          literals := literals.push (J.obj [("module",.str mn),("name",.str n),("result",Api.encLit l)])
     unless proof.isSome == receipt.isSome do throw "incomplete proof receipt"
     Proof.checkPrograms (proof.map Prod.snd) (checks.toList.map Finite.tableKey)
     if let some (k,v) := proof then
       unless receipt == some (Proof.receiptKey s.path sha) do throw "wrong proof source"
       let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
       Proof.verifyStep stepSnap s.path sha link k src.bytes.toByteArray
-      if (Repo.param? p "module").all (· == mn) then
+      if !collect && (Repo.param? p "module").all (· == mn) then
         let details ← Proof.describe v p
         let some (.num bodyCount) := details.get? "checkedBodies" | throw "missing checked body count"
         let some (.num proofCount) := details.get? "checked" | throw "missing checked theorem count"
@@ -201,22 +223,53 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
       let .obj fields ← Finite.replay localSnap v | throw "invalid scalar replay"
       let row := J.obj (("module",.str mn) :: fields)
       unless (Repo.param? row "id").any (·.startsWith pre) do throw "scalar program belongs to another source"
-      if (Repo.param? p "name").all (fun n => Repo.param? row "name" == some n) then
+      if !collect && (Repo.param? p "name").all (fun n => Repo.param? row "name" == some n) then
         if let some args := invocation then
           let call ← Finite.invoke localSnap v args
           definitions := definitions.push (J.obj (("invocation",call) :: ("module",.str mn) :: fields))
         else definitions := definitions.push row
   if invocation.isSome && definitions.size != 1 then throw "expected one source-bound executable agreement"
+  if collect then return (.null,files,unindexed)
   if modules.isEmpty then throw "no verified compiler records for this selection"
   let graph := DataVal.con Closure.graphTy 0 [strD Lean.versionString,SourceSeq.pack #[],SourceSeq.pack modules]
   let .obj fields ← Closure.describe graph p | throw "invalid compiler graph"
-  return .obj ([("sources",.arr sources.toList),("proofs",.arr proofs.toList),
-    ("kernelBodies",.arr bodies.toList), ("checkedDefinitions",.arr definitions.toList)] ++ fields)
+  return (.obj ([("kernelLiterals",.arr literals.toList),("sources",.arr sources.toList),("proofs",.arr proofs.toList),
+    ("kernelBodies",.arr bodies.toList), ("checkedDefinitions",.arr definitions.toList)] ++ fields),files,unindexed)
 
-def methods : List ShellMethod := [("lean.sourceDeclarations",
-  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Supply path, name and arguments to run one verified definition on first-order data.",
-  fun sv p => pure do
+def query (snap : Snapshot) (p : J) : Except String J := do
+  return (← inspect snap p false).1
+
+private def readIndex (snap : Snapshot) (root : String) (edges : Bool) :
+    Except String (Coverage.Index × Array (String × String)) := do
+  let (_,files,missing) ← inspect snap (.obj [("root",.str root)]) true
+  if files.isEmpty && missing.isEmpty then throw "no Lean sources on this ingest root"
+  return (← Coverage.index files edges,missing)
+
+def blockers (snap : Snapshot) (p : J) : Except String J := do
+  let some root := Repo.param? p "root" | throw "expected root"
+  let (idx,missing) ← readIndex snap root true
+  Coverage.blockers root idx missing p
+
+def compareCoverage (snap : Snapshot) (p : J) : Except String J := do
+  let some before := Repo.param? p "before" | throw "expected before"
+  let some after := Repo.param? p "after" | throw "expected after"
+  let some a := (snap.get? before).bind RootRec.ofObject | throw "unknown baseline"
+  let some b := (snap.get? after).bind RootRec.ofObject | throw "unknown candidate"
+  unless a.repo == b.repo && a.path == b.path do throw "different repository or subtree"
+  let (old,_) ← readIndex snap before false
+  let (next,_) ← readIndex snap after false
+  return Coverage.compare before after old next
+
+private def method (name doc : String) (f : Snapshot → J → Except String J) : ShellMethod :=
+  (name,doc,fun sv p => pure do
     let some snap := Repo.headSnapshot sv | Repo.errOf Api.eNotFound "no snapshot"
-    (query snap p).mapError (fun msg => (Api.eRejected,msg,.null)))]
+    (f snap p).mapError (fun msg => (Api.eRejected,msg,.null)))
+
+def methods : List ShellMethod := [method "lean.sourceDeclarations"
+  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Supply path, name and arguments to run one verified definition on first-order data." query,
+  method "lean.blockers"
+    "Rank recorded refusals by direct count with transitive caller and proof impact. Params root, optional path, module, name, dependency, code, proposalsOnly, includeGenerated, offset and limit (up to 500)." blockers,
+  method "lean.compareCoverage"
+    "Compare replayed declaration, proof and executable evidence between before and after ingest roots. The result does not establish behavior equivalence." compareCoverage]
 
 end LeanElab.Catalog

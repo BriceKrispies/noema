@@ -1,4 +1,5 @@
 import LeanElab.Finite
+import LeanElab.BlockerWorker
 import LeanElab.Proof
 import LeanElab.DataReflection
 import LeanElab.EnumeratedWorker
@@ -6,6 +7,7 @@ import LeanElab.StructuralWorker
 
 namespace LeanElab.Finite
 open Lean Noema Noema.Layer1 LeanElab.DataReflection
+open Blocker (stop)
 open Noema.Json (J)
 
 private def domains (d : DefinitionVal) : Option (List String) := do
@@ -42,24 +44,41 @@ private def bounded (e : Lean.Expr) (nodes : Nat := 16384) : Bool := Id.run do
       | _ => rest
   return work.isEmpty
 
-private def supported (env : Environment) (d : DefinitionVal) (finite closedRoot : Bool) : Bool := Id.run do
+private def checkAxioms [Monad m] [MonadExceptOf Blocker m] (env : Environment) (n : Name) : m Unit := do
+  let denied := (Proof.axiomDependencies env n).filter (!Proof.allowed.contains ·)
+  if let some ax := (denied.qsort Name.lt)[0]? then
+    stop "dependency" "disallowed-axiom" s!"{n} depends on an assumption outside the allowed set" ax.toString
+
+private def supported (env : Environment) (d : DefinitionVal) (finite closedRoot : Bool) :
+    ExceptT Blocker MetaM Unit := do
   -- A closed table repeats implicit type arguments at each constructor.
   -- Allow extra source nodes once at the entry point, never per dependency.
-  -- Evaluation and the expanded value still have independent limits.
   let nodes := if closedRoot then 65536 else 16384
-  unless d.safety == .safe && !NoemaShell.Ingest.isMachinery d.name &&
-      !NoemaShell.Ingest.hasInstBinder d.type && bounded d.type && bounded d.value nodes &&
-      (Proof.axiomDependencies env d.name).all Proof.allowed.contains do return false
-  -- The frontend can recover recursive equations from a compiler companion.
-  -- This only supplies a candidate for bounded, exhaustive evaluation.
+  let name := d.name.toString
+  unless d.safety == .safe do
+    stop "dependency" "unsafe-dependency" "Expected a safe total definition" name
+  if NoemaShell.Ingest.isMachinery d.name then
+    stop "dependency" "recursor" "Recursion machinery cannot supply executable code" name
+  if NoemaShell.Ingest.hasInstBinder d.type then
+    stop "signature" "instance-binder" "The function has an implicit typeclass argument" name
+  unless bounded d.type && bounded d.value nodes do
+    stop "dependency" "expression-limit"
+      s!"Definition exceeds depth 1024, 16384 type nodes or {nodes} body nodes" name
+  checkAxioms env d.name
   let twin := d.name ++ `_unsafe_rec
   match env.find? twin with
-  | none => return true
+  | none => pure ()
   | some (.defnInfo f) =>
-    let some owner := env.getModuleIdxFor? d.name | return false
-    return finite && env.getModuleIdxFor? twin == some owner && f.safety == .partial &&
-      f.type == d.type && f.levelParams == d.levelParams && bounded f.value
-  | _ => return false
+    unless finite do
+      stop "dependency" "symbolic-recursion" "Scalar symbolic reflection excludes recursive companions" name
+    let some owner := env.getModuleIdxFor? d.name
+      | stop "dependency" "recursion-owner" "Cannot identify the recursive definition's module" name
+    unless env.getModuleIdxFor? twin == some owner && f.safety == .partial &&
+        f.type == d.type && f.levelParams == d.levelParams do
+      stop "dependency" "recursion-companion" "Recursive companion failed identity or signature checks" twin.toString
+    unless bounded f.value do
+      stop "dependency" "expression-limit" "Recursive body exceeds depth 1024 or 16384 nodes" twin.toString
+  | _ => stop "dependency" "recursion-companion" "Expected a recursive definition" twin.toString
 
 /-- Symbolic specialization must be acyclic even when a recursive edge is
 hidden in an unused function argument. Type declarations are not calls. -/
@@ -74,133 +93,235 @@ private def acyclic (ds : Array Noema.Ingest.IngestDecl) : Bool := Id.run do
     if done.size == before then break
   return done.size == ds.size
 
-/-- Only a closed call or a complete finite table can use recursive
-equations. All other functions must specialize to a bounded symbolic
-program. Each helper is translated with its own type parameters. -/
-private def declarations (root : Name) (finite : Bool) : MetaM (Option (List Noema.Ingest.IngestDecl)) := do
+/-- A closed call or a complete table may consider recursive equations.
+Other scalar functions require a bounded acyclic symbolic program. -/
+private def declarations (root : Name) (finite : Bool) :
+    ExceptT Blocker MetaM (List Noema.Ingest.IngestDecl) := do
   let env ← getEnv
   let mut st : NoemaShell.Ingest.St := {pending := [root],seen := {root}}
   let mut names : Std.HashSet String := {}
   for _ in [:128] do
     let n :: rest := st.pending | break
     let ir := NoemaShell.Ingest.irName n
-    if names.contains ir || NoemaShell.Ingest.baseName n != n then return none
+    if names.contains ir || NoemaShell.Ingest.baseName n != n then
+      stop "dependency" "ambiguous-name" "A dependency lacks a unique canonical IR name" n.toString
     names := names.insert ir
     match env.find? n with
     | some (.inductInfo ind) =>
-      if ind.isUnsafe || ind.numIndices != 0 || ind.numParams > 32 || ind.ctors.length > 512 then return none
+      if ind.isUnsafe then stop "dependency" "unsafe-inductive" "Unsafe inductive declaration" n.toString
+      if ind.numIndices != 0 then stop "signature" "indexed-type" "Indexed inductive family" n.toString
+      if ind.numParams > 32 || ind.ctors.length > 512 then
+        stop "dependency" "layout-limit" "Type exceeds 32 parameters or 512 constructors" n.toString
       for ctor in ind.ctors do
-        let some (.ctorInfo c) := env.find? ctor | return none
-        if c.isUnsafe || c.numFields > 128 || !bounded c.type then return none
-    | some (.defnInfo d) =>
-      unless supported env d finite (n == root && finite && !d.type.isForall) do return none
-    | _ => return none
-    let (.ok (),next) ← (NoemaShell.Ingest.ingestOne n).run.run {st with pending := rest} | return none
-    if next.seen.size > 128 || !next.unsupported.isEmpty then return none
-    st := next
-  unless st.pending.isEmpty && (finite || acyclic st.decls) do return none
-  return some st.decls.toList
+        let some (.ctorInfo c) := env.find? ctor
+          | stop "dependency" "missing-constructor" "Missing constructor metadata" ctor.toString
+        if c.isUnsafe then stop "dependency" "unsafe-constructor" "Unsafe constructor" ctor.toString
+        if c.numFields > 128 || !bounded c.type then
+          stop "dependency" "layout-limit" "Constructor exceeds field or type bounds" ctor.toString
+    | some (.defnInfo d) => supported env d finite (n == root && finite && !d.type.isForall)
+    | _ => stop "dependency" "unsupported-dependency" "Expected an inductive type or definition" n.toString
+    st ← Blocker.ingest n {st with pending := rest}
+    if st.seen.size > 128 then stop "dependency" "dependency-limit" "More than 128 members" n.toString
+  unless st.pending.isEmpty do stop "dependency" "dependency-limit" "Unprocessed members after 128 declarations"
+  unless finite || acyclic st.decls do
+    stop "dependency" "symbolic-recursion" "A symbolic helper cycle remains in the lowered program"
+  return st.decls.toList
 
-private def lowerData (env : Environment) (d : DefinitionVal) (pre : String) : IO (Option DataVal) := do
+private def programFor (env : Environment) (d : DefinitionVal) (pre : String) (finite : Bool) :
+    ExceptT Blocker IO (List (ObjId × SemObject) × Snapshot × String) := do
   let ctx : Lean.Core.Context := {fileName := d.name.toString,fileMap := FileMap.ofString ""}
-  let (some decls,_) ← (declarations d.name true).run'.toIO ctx {env} | return none
-  let .ok objects := Noema.Ingest.translate pre decls | return none
+  let (result,_) ← (declarations d.name finite).run.run'.toIO ctx {env}
+  let decls ← ofExcept result
+  let objects ← Blocker.translate pre decls
   let snap := Snapshot.ofList objects
-  if let .error _ := Check.checkSnapshot snap then return none
-  unless (Check.wfSnapshot snap).isEmpty do return none
-  let id := Noema.Ingest.objId pre (NoemaShell.Ingest.irName d.name)
-  let some (.defn body) := snap.get? id | return none
-  unless body.params == 0 && (body.ty matches .adt ..) do return none
-  let some result := closedResult snap.toProgram id body.ty | return none
-  unless checkedClosed env d pre result do return none
+  if let .error issues := Check.checkSnapshot snap then
+    let some (k,diag) := issues.head? | stop "validation" "type-check" "Snapshot did not type-check"
+    stop "validation" "type-check" s!"{k}: {(reprStr diag).take 384}"
+  if let (k,diag) :: _ := Check.wfSnapshot snap then
+    stop "validation" "well-formedness" s!"{k}: {(reprStr diag).take 384}"
+  return (objects,snap,Noema.Ingest.objId pre (NoemaShell.Ingest.irName d.name))
+
+private def checkedValue (env : Environment) (d : DefinitionVal) (pre : String)
+    (prog : Noema.Program) (id : String) (ty : Ty) : ExceptT Blocker IO DataVal := do
+  let some result := closedResult prog id ty
+    | stop "evaluation" "closed-result" "No typed first-order result under bounded reference evaluation"
+  unless checkedClosed env d pre result do
+    stop "kernel" "closed-agreement" "Could not reflect the result and certify its equality to the original definition"
+  return result
+
+private def lowerData (env : Environment) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+  let (objects,snap,id) ← programFor env d pre true
+  let some (.defn body) := snap.get? id
+    | stop "validation" "missing-entry" "The translated program has no entry point"
+  unless body.params == 0 && (body.ty matches .adt ..) do
+    stop "validation" "closed-data" "Expected a closed algebraic data value"
+  let result ← checkedValue env d pre snap.toProgram id body.ty
   let table := DataVal.con dataTy 0 [strD d.name.toString,strD id,
     strD (Hash.contentIdOfBA (.defn body)).hex,bytesD (Fast.encodeDataBA result)]
-  return some (packProgram table objects)
-
-/-- Only the entry point needs a monomorphic first-order signature.
-Symbolic reflection checks every specialized application of a helper. -/
-private def scalarDecls (root : Name) (finite : Bool) :
-    MetaM (Option (List Noema.Ingest.IngestDecl)) := do
-  let env ← getEnv
-  let some (.defnInfo d) := env.find? root | return none
-  unless (domains d).isSome do return none
-  declarations root finite
+  return packProgram table objects
 
 private def lower (env : Environment) (d : DefinitionVal) (dom : List String)
-    (pre : String) : IO (Option DataVal) := do
+    (pre : String) : ExceptT Blocker IO DataVal := do
   let resultTy := dom.foldl (fun t _ => t.bindingBody!) d.type
   -- Reducing a chain of closed string appends in the kernel materializes
   -- every intermediate prefix. Compare such bodies symbolically instead.
   let finite := if resultTy.isConstOf ``String && !(d.value.consumeMData matches .lit (.strVal _))
     then none else (inputs dom).toOption
-  let n := d.name
-  let ctx : Lean.Core.Context := {fileName := n.toString,fileMap := FileMap.ofString ""}
-  let ir := NoemaShell.Ingest.irName n
-  let (some decls,_) ← (scalarDecls n finite.isSome).run'.toIO ctx {env} | return none
-  let .ok objects := Noema.Ingest.translate pre decls | return none
-  let snap := Snapshot.ofList objects
-  if let .error _ := Check.checkSnapshot snap then return none
-  unless (Check.wfSnapshot snap).isEmpty do return none
-  let id := pre ++ "." ++ ir
+  let (objects,snap,id) ← programFor env d pre finite.isSome
+  let some (.defn body) := snap.get? id
+    | stop "validation" "missing-entry" "The translated program has no entry point"
   let prog := snap.toProgram
   let mut calls := #[]
   for args in finite.getD [] do
     let lits := args.map Api.encLit
     let result ← if args.isEmpty then do
-        let some body := prog.def? id | return none
-        let some (.lit l) := closedResult prog id body.ty | return none
-        unless checkedClosed env d pre (.lit l) do return none
+        let .lit l ← checkedValue env d pre prog id body.ty
+          | stop "evaluation" "non-scalar" "A scalar result was required"
         pure (Api.encLit l)
       else do
-        let .ok reply := Definition.compareCall env d prog id lits | return none
-        let some result := reply.get? "result" | return none
-        pure result
+        match Definition.compareCall env d prog id lits with
+        | .error e =>
+          let stage := if e.startsWith "Lean's kernel" then "kernel" else "evaluation"
+          stop stage "scalar-call" s!"Case {calls.size + 1}: {e.take 384}"
+        | .ok reply =>
+          let some result := reply.get? "result"
+            | stop "evaluation" "missing-result" "No scalar call result"
+          pure result
     calls := calls.push (.con callTy 0 [SourceSeq.pack (lits.toArray.map (strD ∘ J.render)),strD result.render])
   let table ← if finite.isSome then
-      pure (DataVal.con tableTy 0 [strD n.toString,strD id,SourceSeq.pack (dom.toArray.map strD),
+      pure (DataVal.con tableTy 0 [strD d.name.toString,strD id,SourceSeq.pack (dom.toArray.map strD),
         SourceSeq.pack calls])
     else do
-      let some (.defn body) := snap.get? id | return none
       let result := resultTy.constName!.toString
-      unless Symbolic.checkedBody env d body dom result snap do return none
-      pure (DataVal.con symbolicTy 0 [strD n.toString,strD id,SourceSeq.pack ((result :: dom).toArray.map strD),
+      unless Symbolic.checkedBody env d body dom result snap do
+        stop "reflection" "symbolic-body" "Bounded scalar reflection and kernel comparison did not certify the body"
+      pure (DataVal.con symbolicTy 0 [strD d.name.toString,strD id,SourceSeq.pack ((result :: dom).toArray.map strD),
         strD (Hash.contentIdOfBA (.defn body)).hex])
-  return some (packProgram table objects)
+  return packProgram table objects
 
-/-- Only definitions that survived translation, snapshot checking, reduction
-and Lean kernel equality on all inputs are exported. This does not establish
-a claim about the other declarations in the same source file. -/
-def verified (env : Environment) (defs : Array ConstantInfo) (digest : String) : IO (Array DataVal) := do
+/-- Explain only properties visible in the actual signature. A failed
+attempt is not proof of nontermination or of inequivalence. -/
+private def signatureReason (env : Environment) (d : DefinitionVal) : Blocker := Id.run do
+  let mut t := d.type.consumeMData
+  let mut args := #[]
+  for i in [:12] do
+    let .forallE _ arg body info := t | break
+    let name := (arg.consumeMData.getAppFn.constName?.map Name.toString).getD ""
+    if info.isInstImplicit then
+      return ⟨"signature","instance-binder",s!"Argument {i+1} requires a typeclass instance",name⟩
+    if body.hasLooseBVars then
+      return ⟨"signature","dependent-type",s!"The remaining type depends on argument {i+1}",name⟩
+    if arg.consumeMData.isForall then
+      return ⟨"signature","higher-order-domain",s!"Argument {i+1} is a function",name⟩
+    if arg.consumeMData.isSort then
+      return ⟨"signature","type-parameter",s!"Argument {i+1} ranges over a universe",name⟩
+    args := args.push arg
+    t := body.consumeMData
+  if t.isForall then return ⟨"signature","arity-limit","More than 12 function arguments",""⟩
+  if t.isSort then return ⟨"signature","type-valued","The declaration returns a type or proposition",""⟩
+  if args.size > 7 && (args.push t).all (fun a => a.isConst && (Symbolic.carrier a.constName!.toString).isSome) then
+    return ⟨"signature","arity-limit","More than seven scalar arguments",""⟩
+  for arg in args.push t, i in [:args.size+1] do
+    let position := if i == args.size then "Result" else s!"Argument {i+1}"
+    if let some n := arg.consumeMData.getAppFn.constName? then
+      if [``IO, ``EIO, ``BaseIO, ``ST].contains n then
+        return ⟨"signature","effectful-type",s!"{position} uses an effect carrier",n.toString⟩
+    let unfolded := headType env arg
+    let some name := unfolded.getAppFn.constName?
+      | return ⟨"signature","unsupported-carrier",s!"{position} has no first-order type head",""⟩
+    if let some (.inductInfo ind) := env.find? name then
+      if ind.numIndices != 0 then
+        return ⟨"signature","indexed-type",s!"{position} uses an indexed inductive family",name.toString⟩
+      if ind.type.isProp then
+        return ⟨"signature","proposition",s!"{position} is proposition-valued",name.toString⟩
+    else if !NoemaShell.Ingest.builtinRepr name then
+      return ⟨"signature","unsupported-carrier",s!"{position} does not resolve to a supported data carrier",name.toString⟩
+  let name := (t.getAppFn.constName?.map Name.toString).getD ""
+  if args.isEmpty then
+    return ⟨"signature","unsupported-result",s!"No closed scalar or algebraic result verifier for {name}",name⟩
+  return ⟨"signature","unsupported-signature",
+    s!"No supported scalar, finite or structural signature for {args.size} arguments and result {name}",""⟩
+
+private def attempt (env : Environment) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+  unless env.find? d.name == some (.defnInfo d) do
+    stop "eligibility" "declaration-mismatch" "Compiler declaration differs from the environment"
+  match d.safety with
+  | .unsafe => stop "eligibility" "unsafe-definition" "Unsafe definitions cannot supply kernel agreement"
+  | .partial => stop "eligibility" "partial-definition" "Partial definitions lack a total body for kernel comparison"
+  | .safe => pure ()
+  unless d.levelParams.isEmpty do
+    stop "signature" "polymorphic-definition" s!"Entry point has {d.levelParams.length} universe parameters"
+  let mut failure? := none
+  if let some dom := domains d then
+    match ← liftM (m := IO) (lower env d dom pre).run with
+    | .ok v => return v
+    | .error reason => failure? := some reason
+  if !d.type.isForall then
+    if let some reason := failure? then throwThe Blocker reason
+    if closedData env d then return ← lowerData env d pre
+    throwThe Blocker (signatureReason env d)
+  -- The more general verifier can still certify a function if a previous
+  -- strategy failed. Preserve the first applicable failure when all fail.
+  match ← liftM (m := IO) (Enumerated.attempt env d pre).run with
+  | .ok v => return v
+  | .error reason =>
+    if failure?.isNone && reason.code != "enumerated-signature" then failure? := some reason
+  match ← liftM (m := IO) (Structural.attempt env d pre).run with
+  | .ok v => return v
+  | .error reason =>
+    if failure?.isNone && reason.code != "structural-signature" then failure? := some reason
+  if let some reason := failure? then throwThe Blocker reason
+  throwThe Blocker (signatureReason env d)
+
+/-- Projections without their own span are executable source members
+only when their type originates in the same module and has a span. -/
+private def sourceMember (env : Environment) (ci : ConstantInfo) : Bool := Id.run do
+  if (rangeOf env ci).isSome then return true
+  let .defnInfo d := ci | return false
+  let some pr := env.getProjectionFnInfo? d.name | return false
+  let some (.ctorInfo ctor) := env.find? pr.ctorName | return false
+  let some owner := env.find? ctor.induct | return false
+  return env.getModuleIdxFor? d.name == env.getModuleIdxFor? owner.name && (rangeOf env owner).isSome
+
+private def verifyOne (env : Environment) (ci : ConstantInfo) (pre : String) : ExceptT Blocker IO DataVal := do
+  match ci with
+  | .defnInfo d =>
+    let v ← attempt env d pre
+    checkAxioms env d.name
+    return v
+  | .opaqueInfo _ => stop "eligibility" "opaque-declaration" "An opaque declaration has no unfoldable logical definition"
+  | .axiomInfo _ => stop "eligibility" "axiom-declaration" "An assumption has no executable definition"
+  | .inductInfo _ =>
+    stop "eligibility" "inductive-declaration" "Checking individual uses does not verify the entire inductive declaration"
+  | _ => stop "eligibility" "unsupported-declaration" "Unsupported executable declaration kind"
+
+/-- Return the original verified programs and one diagnostic per rejected
+source declaration. Compiler helpers without source ranges are accounted
+for through the translation of their callers, not as separate functions. -/
+def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String) :
+    IO (Array DataVal × Array DataVal) := do
   let mut tables := #[]
+  let mut blockers := #[]
+  let mut seen : NameSet := {}
   let verbose := (← IO.getEnv "NOEMA_CATALOG_TRACE") == some "1"
+  let pre := "lean.eval." ++ digest
   for ci in defs do
-    let .defnInfo d := ci | continue
-    unless d.safety == .safe && d.levelParams.isEmpty && env.find? d.name == some ci do continue
-    if (rangeOf env ci).isNone then
-      -- Generated projections must belong to a source-declared type in
-      -- this module, even when Lean gives them no independent span.
-      let some pr := env.getProjectionFnInfo? d.name | continue
-      let some (.ctorInfo ctor) := env.find? pr.ctorName | continue
-      let some owner := env.find? ctor.induct | continue
-      unless env.getModuleIdxFor? d.name == env.getModuleIdxFor? owner.name &&
-          (rangeOf env owner).isSome do continue
-    let dom := domains d
-    unless dom.isSome || d.type.isForall || closedData env d do continue
-    if verbose then IO.eprintln s!"  translating {d.name}"
-    try
-      let pre := "lean.eval." ++ digest
-      let mut checked ← match dom with
-        | some ds => lower env d ds pre
-        | none => if d.type.isForall then pure none else lowerData env d pre
-      if checked.isNone && d.type.isForall then
-        checked ← Enumerated.lower? env d pre
-      if checked.isNone && d.type.isForall then
-        checked ← Structural.lower? env d pre
-      if let some v := checked then
-        unless (Proof.axiomDependencies env d.name).all Proof.allowed.contains do continue
-        tables := tables.push v
-    catch e =>
-      if verbose then IO.eprintln s!"  unsupported {d.name}: {e}"
-  return tables
+    unless ci matches .defnInfo _ | .opaqueInfo _ | .axiomInfo _ | .inductInfo _ do continue
+    unless !seen.contains ci.name && sourceMember env ci do continue
+    seen := seen.insert ci.name
+    if verbose then IO.eprintln s!"  translating {ci.name}"
+    let checked ← try (verifyOne env ci pre).run catch _ =>
+      pure (.error ⟨"worker","verification-exception","The verifier raised an exception before producing evidence",""⟩)
+    match checked with
+    | .ok table => tables := tables.push table
+    | .error b =>
+      if verbose then IO.eprintln s!"  unsupported {ci.name}: {b.code} ({b.detail})"
+      blockers := blockers.push (b.record ci.name)
+  return (tables,blockers)
+
+/-- Only programs that survived translation, snapshot checking, reduction
+and Lean kernel equality on all inputs are exported as agreements. -/
+def verified (env : Environment) (defs : Array ConstantInfo) (digest : String) : IO (Array DataVal) := do
+  return (← diagnose env defs digest).1
 
 end LeanElab.Finite
