@@ -183,6 +183,15 @@ private def lookup (locals : Local) (i : Nat) : Option Scalar := locals[i]?.join
 and fallback in both branches. Never treat a raw division, remainder,
 out-of-range conversion or unchecked shift as a total Lean operator. -/
 def guarded (locals : Local) : Expr → Option Scalar
+  | .ite (.prim .boolAnd [.prim .intLe [.lit (.int 0),.var 0],
+      .prim .boolOr [.prim .intLt [.var 0,.lit (.int 0xd800)],
+        .prim .boolAnd [.prim .intLt [.lit (.int 0xdfff),.var 0],.prim .intLt [.var 0,.lit (.int 0x110000)]]]])
+      (.prim .charOfU32 [.prim (.iOfInt .u32) [.var 0]]) (.lit (.char fallback)) => do
+    -- Every bound and both conversions use the very same untruncated
+    -- input. Neither partial primitive is admitted by applyPrim alone.
+    guard (fallback == Char.ofNat 0)
+    let n ← asType ``Nat (← lookup locals 0)
+    return val ``Char (mkApp (mkConst ``Char.ofNat) n)
   | .ite (.prim .intLe [.var 1,.var 0]) (.lit (.int 0)) (.prim .intSub [.var 1,.var 0]) => do
     let a ← lookup locals 1
     let b ← lookup locals 0

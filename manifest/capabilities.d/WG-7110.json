@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Normalize transparent Lean type abbreviations under applied constructors when identifying structural argument and result types. Require kernel equality for every changed type.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.StructuralWorker"
+    ],
+    "limitations": [
+      "Only safe transparent abbreviations within the type traversal bounds qualify. Types with different source carriers remain distinct."
+    ]
+  }
+]

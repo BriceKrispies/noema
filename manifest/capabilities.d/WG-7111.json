@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Translate Lean Char.ofNat over arbitrary natural inputs, preserving the NUL fallback for invalid Unicode scalars. Reconstruct the conversion only for the complete checked range guard over the original input.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.IR",
+      "NoemaShell.Ingest",
+      "LeanElab.Symbolic"
+    ],
+    "limitations": [
+      "Unprotected narrowing and partial character conversion do not qualify for symbolic verification."
+    ]
+  }
+]

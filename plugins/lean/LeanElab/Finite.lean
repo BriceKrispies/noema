@@ -114,23 +114,33 @@ def invoke (snap : Snapshot) (table : DataVal) (args : List J) : Except String J
   unless d.params == 0 && args.length <= 12 do throw "expected a monomorphic first-order call"
   let domains ← if tag == symbolicTy then pure (← strings signature).tail else pure []
   let prog := snap.toProgram
+  let layout ← if tag == Structural.tableTy then do
+    let some g := Structural.Layout.forCall signature prog d.ty args.length
+      | throw "invalid structural call signature"
+    pure (some g)
+  else pure none
   let mut ty := d.ty
   let mut inputs := #[]
   for arg in args, i in [:args.length] do
     let .arrow dom [] rest := ty | throw "unexpected argument or effect"
-    let some data := DataVal.ofValue? (← Api.decValue 128 arg) | throw "expected a first-order argument"
-    unless DataVal.check prog dom data do throw s!"mistyped argument {i}"
-    if tag == Structural.tableTy then
-      unless Structural.validInput signature i data do throw s!"invalid structural argument {i}"
-    else if domains[i]? != some "Int" && !commonInput 128 data then
-      throw s!"argument {i} could be outside the Lean natural number domain"
-    inputs := inputs.push data.toValue
+    let value ← Api.decValue 128 arg
+    if let some g := layout then
+      unless g.validValue prog (i+1) dom value do throw s!"invalid structural argument {i}"
+    else
+      let some data := DataVal.ofValue? value | throw "expected a first-order argument"
+      unless DataVal.check prog dom data do throw s!"mistyped argument {i}"
+      if domains[i]? != some "Int" && !commonInput 128 data then
+        throw s!"argument {i} could be outside the Lean natural number domain"
+    inputs := inputs.push value
     ty := rest
   if ty matches .arrow .. then throw "missing argument"
   let call := Config.eval (.ref id []) [] (inputs.toList.map fun v => .appArg [v] (.var 0))
   let .value result := (Noema.run prog 20000 call).1 | throw "checked call exceeded the execution bound"
-  let some out := DataVal.ofValue? result | throw "expected a data result"
-  unless DataVal.check prog ty out do throw "ill-typed checked result"
+  if let some g := layout then
+    unless g.validValue prog 0 ty result do throw "invalid structural result"
+  else
+    let some out := DataVal.ofValue? result | throw "expected a data result"
+    unless DataVal.check prog ty out do throw "ill-typed checked result"
   return .obj [("args",.arr args),("result",Api.encValue result)]
 
 def tableObject (v : DataVal) : SemObject :=

@@ -102,13 +102,27 @@ private structure Builder where
   nodes : Array Shape := #[]
   edges : Nat := 0
 
+/-- A carrier's identity includes its instantiated source arguments. Expose
+safe abbreviations there too, without erasing distinctions such as Nat and
+Int. Charge every occurrence in the expanded type and leave recursive
+constructor fields to the graph builder. -/
+private def normalizeCarrier (env : Environment) : Nat → Lean.Expr → StateT Nat Option Lean.Expr
+  | 0,_ => failure
+  | depth+1,x => do
+    let left+1 ← get | failure
+    set left
+    let some ty := expose env 16 x | failure
+    let args ← ty.getAppArgs.mapM (normalizeCarrier env depth)
+    return mkAppN ty.getAppFn args
+
 /-- Retain the source carrier even for fields the function never reads.
 Register the node before its children, so an occurrence of List α in the
 tail of a cons cell reuses the same concrete carrier. -/
 private def intern (ctx : Context) : Nat → Lean.Expr → StateT Builder Option Nat
   | 0,_ => failure
   | depth+1,x => do
-    let some ty := expose ctx.env 16 x | failure
+    let some ty := (normalizeCarrier ctx.env 32 x).run' 4096 | failure
+    guard (ty == x || Lean.Kernel.isDefEqGuarded ctx.env {} ty x)
     modify fun b => {b with edges := b.edges + 1}
     let state ← get
     guard (state.edges ≤ 4096)

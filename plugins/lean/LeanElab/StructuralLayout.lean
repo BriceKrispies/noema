@@ -77,7 +77,7 @@ def Layout.check (g : Layout) (prog : Program) (ts : List Ty) : Option Unit := d
     match t with
     | .adt id args =>
       let decl ← prog.type? id
-      guard (id == n.tag && decl.ctors.length == n.branches.length)
+      guard (id == n.tag && decl.arity == args.length && decl.ctors.length == n.branches.length)
       pending := (← pair n.params args) ++ pending
       for c in decl.ctors, row in n.branches do
         pending := (← pair row (c.inst args)) ++ pending
@@ -88,22 +88,53 @@ def Layout.check (g : Layout) (prog : Program) (ts : List Ty) : Option Unit := d
       guard (n.params.isEmpty && n.branches.isEmpty && simple n.tag == some t)
   guard (pending.isEmpty && seen.size == g.nodes.size)
 
-private def accepts (g : Layout) : Nat → Nat → DataVal → Bool
-  | 0,_,_ => false
-  | depth+1,i,x => Id.run do
-    let some n := g.nodes[i]? | return false
-    match x with
-    | .lit (.int v) => return n.tag == "Int" || (n.tag == "Nat" && v ≥ 0)
-    | .lit l => return simple n.tag == some l.ty
-    | .con id k fields =>
-      let some indices := n.branches[k]? | return false
-      return id == n.tag && indices.length == fields.length &&
-        (indices.zip fields).all (fun (j,f) => accepts g depth j f)
+/-- Check the complete signature once for an invocation. Empty arrays
+have no elements from which to recover the type of their parameter. -/
+def Layout.forCall (signature : DataVal) (prog : Program) (ty : Ty) (arity : Nat) : Option Layout := do
+  guard (0 < arity && arity ≤ 12)
+  let (_,g) ← Layout.decode signature
+  let mut domains := #[]
+  let mut result := ty
+  for _ in [:arity] do
+    let .arrow t [] rest := result | none
+    domains := domains.push t
+    result := rest
+  g.check prog (result :: domains.toList)
+  return g
 
-/-- Called in addition to the machine's ordinary DataVal type check. -/
-def validInput (signature : DataVal) (i : Nat) (x : DataVal) : Bool := Id.run do
-  let some (_,g) := Layout.decode signature | return false
-  let some root := g.roots[i + 1]? | return false
-  return accepts g 128 root x
+/-- Arrays are first-order machine values, but cannot be stored as
+DataVal. Walk values alongside both their machine type and their source
+carrier, including unobserved fields and every element of an array. -/
+private def accepts (g : Layout) (prog : Program) :
+    Nat → Nat → Ty → Value → StateT Nat Option Unit
+  | 0,_,_,_ => failure
+  | depth+1,i,t,x => do
+    let remaining+1 ← get | failure
+    set remaining
+    let some n := g.nodes[i]? | failure
+    match t,x with
+    | _,.lit l =>
+      guard (l.ty == t && simple n.tag == some t)
+      if let .int v := l then guard (n.tag == "Int" || (n.tag == "Nat" && v ≥ 0))
+    | .array elem,.arr vs =>
+      let [j] := n.params | failure
+      guard (n.tag == "Array" && n.branches.isEmpty && vs.size ≤ remaining)
+      for v in vs do accepts g prog depth j elem v
+    | .adt id params,.con actual k fields =>
+      guard (actual == id && n.tag == id)
+      let some decl := prog.type? id | failure
+      let some c := decl.ctors[k]? | failure
+      let some row := n.branches[k]? | failure
+      let types := c.inst params
+      guard (row.length == types.length && fields.length == row.length && row.length ≤ remaining)
+      for j in row, field in fields, ty in types do accepts g prog depth j ty field
+    | _,_ => failure
+
+/-- Root zero is the result. Count occurrences, including repeated
+subtrees, to bound both input checking and serialization of results. -/
+def Layout.validValue (g : Layout) (prog : Program) (root : Nat) (ty : Ty) (x : Value) : Bool :=
+  match g.roots[root]? with
+  | some i => ((accepts g prog 128 i ty x).run 16384).isSome
+  | none => false
 
 end LeanElab.Structural

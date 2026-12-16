@@ -415,6 +415,14 @@ def trPrim (name : String) (args : List NExpr) : Except String NExpr :=
   | "Char.le", [a, b] => .ok (.prim (.charCmp .le) [a, b])
   | "Char.val", [a] => .ok (.prim .charToU32 [a])
   | "Char.toNat", [a] => .ok (.prim (.iToInt .u32) [.prim .charToU32 [a]])
+  | "Char.ofNat", [a] =>
+    -- Lean returns NUL for invalid code points. Validate the unbounded
+    -- input first so truncation can never turn an invalid value into a scalar.
+    let n := N.v "$code"
+    let valid := NExpr.prim .boolAnd [N.le (N.int 0) n,
+      .prim .boolOr [N.lt n (N.int 0xd800), .prim .boolAnd [N.lt (N.int 0xdfff) n, N.lt n (N.int 0x110000)]]]
+    .ok (.letE "$code" a (.ite valid (.prim .charOfU32 [.prim (.iOfInt .u32) [n]])
+      (.lit (.char (Char.ofNat 0)))))
   | "String.append", [a, b] => .ok (.prim .strAppend [a, b])
   | "String.lt", [a, b] => .ok (.prim .strLt [a, b])
   | "String.byteLen", [a] => .ok (.prim .strByteLen [a])
@@ -442,7 +450,7 @@ def primNames : List String :=
   ["Nat.add", "Nat.mul", "Nat.sub", "Nat.pred", "Nat.succ", "Nat.div", "Nat.mod", "Nat.lt", "Nat.le",
    "Nat.eq", "Nat.repr", "Int.add", "Int.sub", "Int.mul", "Int.neg", "Int.div", "Int.mod", "Int.lt",
    "Int.le", "Int.eq", "Int.ofNat", "Int.negSucc", "Int.toNat", "Int.natAbs", "Int.repr", "Bool.not",
-   "Char.eq", "Char.lt", "Char.le", "Char.val", "Char.toNat",
+   "Char.eq", "Char.lt", "Char.le", "Char.val", "Char.toNat", "Char.ofNat",
    "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq", "String.lt",
    "String.byteLen", "String.byteAt", "String.slice", "String.ofBytes", "Bytes.zeros",
    "Bytes.len", "Bytes.set", "Lean.strByteAt", "Lean.strSlice", "Lean.strOfBytes", "Lean.bytesZeros", "Lean.bytesSet"] ++
