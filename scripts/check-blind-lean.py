@@ -1,0 +1,319 @@
+r"""Double-blind challenges for unary Lean functions on Nat, UInt8 and their lists.
+
+Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
+{"commit": ..., "root": ..., "tasks": [{"id": ..., "spec": ..., "inputs": [...],
+ "name": ..., "module": ..., "path": ..., "sha256": ..., "domain": ..., "result": ...}]}.
+Keep the batch and both sealed files outside the project. Record its digest BEFORE
+running either role. Record both sealed digests externally BEFORE opening either.
+This tool checks commitments, not the identities or isolation of the participants.
+
+  python scripts/check-blind-lean.py questions BATCH
+  python scripts/check-blind-lean.py seal BATCH REVIEWER < answers.json
+  python scripts/check-blind-lean.py observe BATCH PRODUCER --db STORE
+  python scripts/check-blind-lean.py judge BATCH REVIEWER PRODUCER --db STORE \
+      --pins BATCH_HASH REVIEWER_HASH PRODUCER_HASH --allow-build
+
+The built-in reviewer privately forms answers mapping ids to results in input order.
+The seal command illustrates the format. To commit without a shared file, the reviewer
+uses an in-memory computation, gives the coordinator only the hash, and retains:
+  json.dumps(dict(role="reviewer", batch=BATCH_HASH, salt=secrets.token_hex(32),
+                  answers=answers), sort_keys=True, separators=(",", ":")).encode()
+After both commitments are recorded, save the revealed bytes without a newline.
+The producer is the pinned store query. The coordinator alone runs judge.
+Judge rebuilds the original Git revision and checks each proposed equality by rfl.
+A successful check is pointwise evidence, never a proof about all inputs or edits.
+"""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+
+
+REPO = Path(__file__).resolve().parents[1]
+EXE = ".exe" if os.name == "nt" else ""
+TYPES = {"Nat", "UInt8", "List Nat", "List UInt8"}
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def unique(pairs):
+    d = dict(pairs)
+    require(len(d) == len(pairs), "duplicate field")
+    return d
+
+
+def parse(raw):
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def encode(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def run(cwd, *args, env=None, data=None):
+    proc = subprocess.run(args, input=data, cwd=cwd, env=env, capture_output=True)
+    if proc.returncode:
+        detail = (proc.stdout + proc.stderr)[-1200:].decode("utf8", "replace")
+        raise ValueError(f"{args[0]} failed: {detail}")
+    return proc.stdout
+
+
+def git(cwd, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k.startswith("GIT_CONFIG_")}
+    return run(cwd, "git", "--no-replace-objects", "-c", "core.autocrlf=false",
+               "-c", "core.hooksPath=" + os.devnull, *args, env=env)
+
+
+def check_value(ty, v):
+    if ty.startswith("List "):
+        require(type(v) is list and len(v) <= 100, "invalid list")
+        for item in v:
+            check_value(ty[5:], item)
+    else:
+        require(type(v) is int and 0 <= v < (256 if ty == "UInt8" else 2 ** 256),
+                "invalid natural number or byte")
+
+
+def validate(batch):
+    require(set(batch) == {"commit", "root", "tasks"} and re.fullmatch("[0-9a-f]{40}", batch["commit"]),
+            "expected a pinned Git revision")
+    tree = git(REPO, "rev-parse", batch["commit"] + "^{tree}").decode().strip()
+    require(re.fullmatch(r"ingest\.root:[^:]+:" + tree + ":[a-f0-9]{64}", batch["root"]),
+            "root does not name the pinned tree")
+    ids = set()
+    require(type(batch["tasks"]) is list and batch["tasks"], "no challenges")
+    for t in batch["tasks"]:
+        require(set(t) == {"id", "spec", "inputs", "name", "module", "path", "sha256", "domain", "result"},
+                "invalid challenge fields")
+        require(re.fullmatch("[a-z0-9]{1,24}", t["id"]) and t["id"] not in ids, "bad or duplicate id")
+        ids.add(t["id"])
+        require(isinstance(t["spec"], str) and t["spec"].strip(), "missing independent specification")
+        for k in ("module", "name"):
+            require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", t[k]),
+                    "unsupported Lean identifier")
+        path = PurePosixPath(t["path"])
+        suffix = t["module"].replace(".", "/") + ".lean"
+        require(path.as_posix() == t["path"] and not path.is_absolute() and ".." not in path.parts
+                and not any(c in t["path"] for c in "\\:\0") and
+                (t["path"] == suffix or t["path"].endswith("/" + suffix)), "invalid module path")
+        blob = git(REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
+        require(digest(blob) == t["sha256"], "source hash differs from Git")
+        require(t["domain"] in TYPES and t["result"] in TYPES, "unsupported type")
+        require(type(t["inputs"]) is list and t["inputs"], "no inputs")
+        for v in t["inputs"]:
+            check_value(t["domain"], v)
+
+
+def validate_answers(batch, answers):
+    require(type(answers) is dict and set(answers) == {t["id"] for t in batch["tasks"]},
+            "answer set differs from challenge")
+    for t in batch["tasks"]:
+        rows = answers[t["id"]]
+        require(type(rows) is list and len(rows) == len(t["inputs"]), "incorrect result count")
+        for v in rows:
+            check_value(t["result"], v)
+
+
+def seal(path, role, batch_hash, answers):
+    data = encode(dict(batch=batch_hash, role=role, salt=secrets.token_hex(32), answers=answers))
+    with path.open("xb") as f:
+        f.write(data)
+    print(digest(data))
+
+
+def reveal(data, role, batch, batch_hash):
+    record = parse(data)
+    require(set(record) == {"role", "salt", "batch", "answers"} and record["role"] == role and
+            record["batch"] == batch_hash and re.fullmatch("[0-9a-f]{64}", record["salt"]),
+            "wrong role, batch or salt")
+    validate_answers(batch, record["answers"])
+    return record["answers"]
+
+
+def wire(ty, value, prefix):
+    if ty.startswith("List "):
+        out = {"con": {"type": prefix + "List", "ctor": 0, "args": []}}
+        for x in reversed(value):
+            out = {"con": {"type": prefix + "List", "ctor": 1, "args": [wire(ty[5:], x, prefix), out]}}
+        return out
+    return {"int" if ty == "Nat" else "u8": value}
+
+
+def unpack(ty, value, prefix):
+    if ty.startswith("List "):
+        xs = []
+        while value != wire(ty, [], prefix):
+            require(len(xs) < 100, "oversized list")
+            head, value = value["con"]["args"]
+            xs.append(unpack(ty[5:], head, prefix))
+        return xs
+    return value["int" if ty == "Nat" else "u8"]
+
+
+def observe(batch, db):
+    # No reviewer answers, descriptions or result hints go to this process.
+    exe = REPO / ".lake/build/bin" / ("noema" + EXE)
+    answers = {}
+    serial = 0
+    with subprocess.Popen([exe, "--db", db.resolve(strict=True), "rpc"], cwd=REPO,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        try:
+            for t in batch["tasks"]:
+                answers[t["id"]] = rows = []
+                for v in t["inputs"]:
+                    serial += 1
+                    prefix = "lean.eval." + t["sha256"] + "."
+                    args = [wire(t["domain"], v, prefix)]
+                    params = dict(root=batch["root"], path=t["path"], name=t["name"], arguments=args)
+                    # The constructor decoder reads type, ctor, args in wire order.
+                    request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
+                    proc.stdin.write(json.dumps(request).encode() + b"\n")
+                    proc.stdin.flush()
+                    reply = parse(proc.stdout.readline())
+                    require(reply.get("id") == serial and "error" not in reply,
+                            f"call {serial} refused: {reply.get('error')}")
+                    report = reply["result"]
+                    require(report["sources"] == [{k: t[k] for k in ("path", "module", "sha256")}],
+                            "unexpected source")
+                    row, = report["checkedDefinitions"]
+                    require(row["module"] == t["module"] and row["name"] == t["name"] and
+                            row["id"] == prefix + t["name"], "unexpected definition")
+                    call = row["invocation"]
+                    result = unpack(t["result"], call["result"], prefix)
+                    check_value(t["result"], result)
+                    require(encode(call) == encode(dict(args=args, result=wire(t["result"], result, prefix))),
+                            "noncanonical result or different input")
+                    rows.append(result)
+        finally:
+            proc.stdin.close()
+            require(proc.wait() == 0, "query process failed")
+    validate_answers(batch, answers)
+    return answers
+
+
+def obligations(batch, answers):
+    modules = sorted({t["module"] for t in batch["tasks"]})
+    lines = ["import " + m for m in modules] + ["set_option autoImplicit false"]
+    names = []
+    for t in batch["tasks"]:
+        for i, v in enumerate(t["inputs"]):
+            name = f"blindCheck_{t['id']}_{i}"
+            names.append(name)
+            out = answers[t["id"]][i]
+            lines.append(f"theorem {name} : _root_.{t['name']} ({v} : {t['domain']}) = "
+                         f"({out} : {t['result']}) := rfl")
+            lines.append(f"#print axioms {name}")
+    return modules, names, ("\n".join(lines) + "\n").encode()
+
+
+def kernel(batch, answers):
+    # Rebuild trusted sources without reusing the plugin's catalog, worker or object files.
+    modules, names, proof = obligations(batch, answers)
+    env = dict(os.environ)
+    for k in list(env):
+        if k.startswith(("LEAN_", "LAKE_", "GIT_")):
+            del env[k]
+    with tempfile.TemporaryDirectory(prefix="blind-lean-") as temp:
+        root = Path(temp).resolve()
+        git(root, "clone", "--no-local", "--no-tags", "--no-checkout", "--", str(REPO), ".")
+        git(root, "checkout", "--detach", batch["commit"])
+        require(not (root / ".lake").exists(), "build directory already exists")
+        system = Path(run(root, "lean", "--print-prefix", env=env).decode().strip()).resolve()
+        lake = system / "bin" / ("lake" + EXE)
+        lean = system / "bin" / ("lean" + EXE)
+        env["PATH"] = str(system / "bin") + os.pathsep + env["PATH"]
+        version = run(root, lean, "--version", env=env).decode().strip()
+        require((root / "lean-toolchain").read_text().strip() == "leanprover/lean4:v" + version.split()[2].rstrip(","),
+                "unexpected Lean version")
+        run(root, lake, "--no-cache", "--rehash", "build", *("+" + m + ":olean" for m in modules), env=env)
+        lib = root / ".lake/build/lib/lean"
+        env["LEAN_PATH"] = str(lib)
+        checked = {}
+        for t in batch["tasks"]:
+            path = root / t["path"]
+            require(path.resolve() == path and digest(path.read_bytes()) == t["sha256"],
+                    "build source mismatch")
+            module = t["module"]
+            require(checked.setdefault(module, path) == path, "ambiguous module source")
+        # Force each selected module to come from the reviewed blob, even if
+        # Lake maps the same module name to a different source directory.
+        for module, path in checked.items():
+            out = lib / (module.replace(".", "/") + ".olean")
+            require(out.is_file() and out.resolve() == out, "missing rebuilt module")
+            base = path.parents[module.count(".")]
+            run(root, lean, "-t0", "-DwarningAsError=true", "-R", base, "-o", out, path, env=env)
+        report = run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=proof).decode().splitlines()
+        require(report == [f"'{name}' does not depend on any axioms" for name in names],
+                f"missing or unexpected axiom report {report[:3]}")
+        require(git(root, "rev-parse", "HEAD").decode().strip() == batch["commit"] and
+                not git(root, "diff", "HEAD", "--name-only"), "source changed during kernel replay")
+        return dict(lean=version, proofSha256=digest(proof), axiomFreeEqualities=len(names))
+
+
+def judge(batch, data, pins, db):
+    require([digest(b) for b in data] == pins, "batch or sealed answer commitment changed")
+    review = reveal(data[1], "reviewer", batch, pins[0])
+    claimed = reveal(data[2], "producer", batch, pins[0])
+    require(encode(observe(batch, db)) == encode(claimed), "live replay changed")
+    differences = [{"id": key, "case": i} for key in review for i, v in enumerate(review[key])
+                   if v != claimed[key][i]]
+    checked = kernel(batch, claimed)
+    return dict(ok=not differences, differences=differences, pins=pins, commit=batch["commit"],
+                root=batch["root"], scope="listed inputs only", **checked)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    cmds = p.add_subparsers(dest="mode", required=True)
+    for mode in ("questions", "seal", "observe", "judge"):
+        cmd = cmds.add_parser(mode)
+        cmd.add_argument("batch", type=Path)
+        if mode in ("seal", "observe"):
+            cmd.add_argument("out", type=Path)
+        if mode in ("observe", "judge"):
+            cmd.add_argument("--db", type=Path, required=True)
+        if mode == "judge":
+            cmd.add_argument("reviewer", type=Path)
+            cmd.add_argument("producer", type=Path)
+            cmd.add_argument("--pins", nargs=3, required=True)
+            cmd.add_argument("--allow-build", action="store_true", required=True,
+                             help="authorize building the trusted pinned project outside the working tree")
+    args = p.parse_args()
+    raw = args.batch.read_bytes()
+    batch = parse(raw)
+    validate(batch)
+    if args.mode == "questions":
+        print(encode([{k: t[k] for k in ("id", "spec", "inputs")} for t in batch["tasks"]]).decode())
+    elif args.mode == "seal":
+        answers = parse(sys.stdin.buffer.read())
+        validate_answers(batch, answers)
+        seal(args.out, "reviewer", digest(raw), answers)
+    elif args.mode == "observe":
+        seal(args.out, "producer", digest(raw), observe(batch, args.db))
+    else:
+        data = [raw, args.reviewer.read_bytes(), args.producer.read_bytes()]
+        report = judge(batch, data, args.pins, args.db)
+        print(json.dumps(report))
+        return 0 if report["ok"] else 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
+        print(json.dumps(dict(ok=False, error=str(exc))))
+        sys.exit(1)

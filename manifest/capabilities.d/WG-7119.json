@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Independently challenge Lean calls with precommitted blind answers, replay against the pinned store and check each source equality in a fresh Lean build. Check universal source laws separately.",
+    "status": "partial",
+    "modules": [
+      "NoemaTests.BlindSourceLaws"
+    ],
+    "limitations": [
+      "The coordinator enforces reviewer isolation and records commitments before reveal. Hashes bind responses but cannot establish independence or identity.",
+      "The checker handles unary Nat, UInt8 and list calls in trusted projects. Exact input equalities and source laws do not establish universal correctness of the translator or equivalence of edits."
+    ]
+  }
+]
