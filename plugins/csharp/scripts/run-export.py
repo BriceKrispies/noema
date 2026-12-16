@@ -13,7 +13,10 @@
   4. (opt-in, --model-oracle) tool.dotnet-model-oracle: the runtime model oracle (NM-32) on the Depot solution, to
      OUT-model.tsv. It runs the program's own code (its ORM model), so it runs only when asked; twice, the same bytes.
 
-    python -I plugins/csharp/scripts/run-export.py OUT.nsem [--model-oracle]
+    python -I plugins/csharp/scripts/run-export.py OUT.nsem [--model-oracle] [--depot-only] [--corpus DIR]
+
+--depot-only runs steps 1 and 2c only (the change-impact head, NM-33). --corpus DIR reads the corpus sources from DIR (a
+checkout of corpus/ with a change applied) while the tools still see them as corpus/...
 
 Each RPC session commits the tool objects first (the revision is per session) and takes the revision from that
 commit's reply.
@@ -35,20 +38,29 @@ REV = 2
 PUBLISHED = "out/csharp/published.txt"
 CSPROJ = "plugins/csharp/exporter/NoemaCsExport/NoemaCsExport.csproj"
 
+def corpus_dir():
+    a = sys.argv[2:]
+    return a[a.index("--corpus") + 1].replace("\\", "/").rstrip("/") if "--corpus" in a else "corpus"
+
+def on_disk(p):
+    """The file a tool input path names: corpus/... is read from --corpus."""
+    return corpus_dir() + p[len("corpus"):] if p.startswith("corpus/") else p
+
 def source_inputs(roots):
     inputs = {}
     for root in roots:
-        for d, dirs, files in os.walk(root):
+        for d, dirs, files in os.walk(on_disk(root)):
             dirs[:] = sorted(x for x in dirs if x not in ("bin", "obj"))
             for f in sorted(files):
-                p = os.path.join(d, f).replace("\\", "/")
-                data = open(p, "rb").read()
+                q = os.path.join(d, f).replace("\\", "/")
+                p = root + q[len(on_disk(root)):]
+                data = open(q, "rb").read()
                 try:
                     inputs[p] = data.decode("utf-8")
                 except UnicodeDecodeError:
                     inputs[p] = {"hex": data.hex()}
     for p in EXTRA:
-        inputs[p] = open(p, "rb").read().decode("utf-8")
+        inputs[p] = open(on_disk(p), "rb").read().decode("utf-8")
     return inputs
 
 def session(requests):
@@ -94,34 +106,38 @@ def main():
     if missing:
         sys.exit(f"the build did not publish: {missing}")
 
+    depot_only = "--depot-only" in sys.argv[2:]
+
     # 2. the export: the built program and its references are inputs (by blob), the corpus is text; run twice, and
     # the two exports must be the same bytes
     inputs = source_inputs(TREES[2:])
     for p in published:
         inputs[p] = {"blob": blobs[p]["sha256"]}
     shas = []
-    for run in (1, 2):
+    for run in (() if depot_only else (1, 2)):
         (export,) = session([run_request(2, "tool.dotnet-csharp-export",
                                          ["out/exporter/NoemaCsExport.dll", "corpus/dotnet/Quarry.sln", "out/export.nsem"], inputs)])
         check(f"export (run {run})", export)
         o = [x for x in export["outputs"] if x["path"].endswith("export.nsem")][0]
         shas.append(o["sha256"])
-    if shas[0] != shas[1]:
-        sys.exit(f"exporting twice gave different bytes: {shas[0]} {shas[1]}")
-    shutil.copyfile(o["blob"], out)
-    print("wrote", out, o["sha256"], o["size"], "(identical in both runs)")
+    if not depot_only:
+        if shas[0] != shas[1]:
+            sys.exit(f"exporting twice gave different bytes: {shas[0]} {shas[1]}")
+        shutil.copyfile(o["blob"], out)
+        print("wrote", out, o["sha256"], o["size"], "(identical in both runs)")
 
     # 2b. the fixture export (WG-6691): the same program on the adversarial fixture project, to OUT-fixture.nsem
     finputs = {k: v for k, v in source_inputs(TREES[1:2]).items() if k.startswith("plugins/")}
     for p in published:
         finputs[p] = {"blob": blobs[p]["sha256"]}
-    (fexp,) = session([run_request(2, "tool.dotnet-csharp-export",
-                                   ["out/exporter/NoemaCsExport.dll", "plugins/csharp/fixture/Semantics/Semantics.csproj", "out/fixture.nsem"], finputs)])
-    check("fixture export", fexp)
-    fo = [x for x in fexp["outputs"] if x["path"].endswith("fixture.nsem")][0]
-    fixture_out = out.replace(".nsem", "-fixture.nsem")
-    shutil.copyfile(fo["blob"], fixture_out)
-    print("wrote", fixture_out, fo["sha256"], fo["size"])
+    if not depot_only:
+        (fexp,) = session([run_request(2, "tool.dotnet-csharp-export",
+                                       ["out/exporter/NoemaCsExport.dll", "plugins/csharp/fixture/Semantics/Semantics.csproj", "out/fixture.nsem"], finputs)])
+        check("fixture export", fexp)
+        fo = [x for x in fexp["outputs"] if x["path"].endswith("fixture.nsem")][0]
+        fixture_out = out.replace(".nsem", "-fixture.nsem")
+        shutil.copyfile(fo["blob"], fixture_out)
+        print("wrote", fixture_out, fo["sha256"], fo["size"])
 
     # 2c. the Depot solution (NM-20): six projects, two on .NET Framework 4.8 (one a non-SDK web project with
     # packages.config), to OUT-depot.nsem; it too must export to the same bytes twice
@@ -143,7 +159,7 @@ def main():
 
     # 2d. the runtime model oracle (NM-32), only when the ingest asks for it (owner decision 5 of
     # docs/design/csharp-parity.md): it loads the Depot's built assemblies and asks their ORM for its mapping
-    if "--model-oracle" in sys.argv[2:]:
+    if "--model-oracle" in sys.argv[2:] and not depot_only:
         mshas = []
         for run in (1, 2):
             (mexp,) = session([run_request(2, "tool.dotnet-model-oracle",
@@ -159,7 +175,7 @@ def main():
 
     # 3. the agreements (WG-6542): each cases file runs in the built program (its name picks the function or the
     # library models); the outputs come back as a blob and are copied next to the cases
-    for cases in CASES + FIXTURE_CASES:
+    for cases in ([] if depot_only else CASES + FIXTURE_CASES):
         agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
         agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
         # the export beside the program: the oracle applies the program's start-up state from it
