@@ -17,10 +17,10 @@
     "limitations": ["One canonical import per line, LF or CRLF, optional final newline. Other layouts, comments and files with declarations require other writer rules.", "Reconstructing imports does not establish executable meaning for every dependency."]
   },
   {
-    "capability": "Ingest one-clause-per-line Noema sources into typed term trees and line-ending facts. Verify the writer against the Git blob and check out the source through the Noema language printer, including deliberately invalid programs.",
+    "capability": "Ingest Noema sources into typed term trees, layout and spelling facts. Verify the writer against the Git blob and check out the source through the Noema language printer, including deliberately invalid programs.",
     "status": "partial",
     "modules": ["NlSource.Writer", "NoemaShell.Repo"],
-    "limitations": ["Only canonically spelled clauses, blank lines and exact LF, CRLF or absent final newlines are covered. The census records syntax. The source model can reproduce programs which require a particular spec store to elaborate."]
+    "limitations": ["Syntax requires the surface parser to accept the clauses. Programs that need a project store can still be reconstructed without an executable interpretation."]
   },
   {
     "capability": "Read and write UTF-8 tab-separated tables as ordered rows and cells, preserving empty fields, a byte order mark, mixed LF and CRLF, and a missing final newline.",
@@ -33,5 +33,41 @@
     "status": "implemented",
     "modules": ["NoemaShell.Ingest", "NoemaShell.IngestMain"],
     "limitations": ["The expanded type must belong to the existing executable subset."]
+  },
+  {
+    "capability": "Recover self-contained Noema programs as isolated canonical objects, check the definitions with the kernel and replay elaboration during checkout. Read the objects with nl.program.",
+    "status": "partial",
+    "modules": ["NlSource.Writer", "Noema.Lang.Gate"],
+    "limitations": ["Only definitions, types, values and notes in the standard library environment. Project gates, missing dependencies, shadowing and reachable holes prevent promotion. The target cannot install definitions into the host namespace."]
+  },
+  {
+    "capability": "Ingest Lean source with the installed compiler parser and reproduce tokens, trivia and physical line endings from a syntax tree. Select the installed Lake grammar from import and scope declarations.",
+    "status": "partial",
+    "modules": ["LeanElab.Grammar", "LeanElab.GrammarWorker"],
+    "limitations": ["Project commands and macros are never executed. A project-specific parser extension may cause a named refusal. Parsing does not establish elaboration or behavior."]
+  },
+  {
+    "capability": "Store and validate the lossless trees of registered syntax plugins during repository ingestion. Preserve the locations of unknown embedded languages and track worker identity for incremental reuse.",
+    "status": "partial",
+    "modules": ["SyntaxLang.Repository", "NoemaShell.Repo"],
+    "limitations": ["The pinned exporter must be installed. Parse errors and missing nodes in known regions refuse the file. Unknown languages refuse the host with their locations in the census. Syntax does not imply a semantic model of an embedded language."]
+  },
+  {
+    "capability": "Index the project import closure of compiled Lean roots in one transaction with lean.ingestClosure. Query the inventory, references, source ranges and transitive theorem dependencies with lean.closure.",
+    "status": "partial",
+    "modules": ["LeanElab.Closure", "LeanElab.ClosureWorker", "LeanElab.Export"],
+    "limitations": ["The graph omits toolchain modules. It describes the selected compiled environment and carries structural hashes, not full kernel terms or proof certificates. No source revision is inferred."]
+  },
+  {
+    "capability": "Use lean.checkDefinition to lower a compiled Lean definition and its dependencies into Noema, type check them, compare scalar applications by Lean kernel definitional equality and store the checked translation atomically.",
+    "status": "partial",
+    "modules": ["LeanElab.Definition", "LeanElab.DefinitionWorker", "NoemaShell.Ingest"],
+    "limitations": ["Safe monomorphic definitions within the translator's subset. Checks cover supplied inputs and logical definitions only. Native replacements and other inputs require separate evidence."]
+  },
+  {
+    "capability": "Read and write JSON Lines as ordered, independently parsed documents and plain UTF-8 text as Unicode strings.",
+    "status": "implemented",
+    "modules": ["DataFormats.JsonSource", "NoemaDist.Main"],
+    "limitations": ["JSON Lines requires one valid value per physical line. Consumers supply application-specific schemas and text interpretation."]
   }
 ]

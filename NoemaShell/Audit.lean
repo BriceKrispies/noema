@@ -424,7 +424,9 @@ def run (args : List String) : IO UInt32 := do
   unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := cfg.root }, { module := `NoemaShell.AuditRoots }] {} (loadExts := true)
-  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, `SqlDialect, `DataFormats, `PythonPlugin, `TypeScriptPlugin, `GhidraPlugin, `CsharpExport, `SemanticPackage, `RustThreads, cfg.root.getRoot]
+  -- Completeness and declaration checking must cover the same namespaces.
+  -- An explicitly requested audit root can only extend that set.
+  let roots := cfg.root.getRoot :: sourceRoots.map (fun (_, ns) => ns.getRoot)
   let names := env.header.moduleNames
   let audited : Array Nat := (Array.range names.size).filter fun i => roots.contains names[i]!.getRoot
   let ctx : Ctx := { env, used := ← IO.mkRef {} }

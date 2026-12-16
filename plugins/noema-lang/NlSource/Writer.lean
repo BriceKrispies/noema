@@ -1,3 +1,6 @@
+import Noema.Lang.Gate
+import Noema.Lib.Stdlib
+import NoemaShell.Repo
 import Noema.Lang.Print
 import NoemaShell.Plugin
 import Noema.Layer1.SourceSeq
@@ -85,15 +88,78 @@ def write (v : DataVal) : Option ByteArray := do
     | _ => return ← none
   return text.toUTF8
 
+/-! Multiline clauses and noncanonical spelling. The printer supplies a
+dictionary of tokens from the stored term trees. Whitespace and exceptional
+lexemes are recorded separately. We verify both the parse and the layout
+after writing, including the exact spelling of quoted literals. -/
+private def layoutId := "nl.layout.File"
+private def tokenId := "nl.layout.Token"
+
+private def tokens (text : String) : Except String (Array (String × String)) := do
+  let b := text.toUTF8
+  let mut cur : Cur := {}
+  let mut out := #[]
+  for _ in [:b.size + 1] do
+    let start := cur.i
+    cur ← (skipWs b cur).mapError Err.render
+    let some gap := String.fromUTF8? (b.extract start cur.i) | throw "invalid whitespace"
+    let some c := b[cur.i]? | return out.push (gap, "")
+    let pos := cur.i
+    if c == 34 || c == 39 then
+      cur := (← (lexQuoted b (cur.step c) c "literal").mapError Err.render).2
+    else if isAlnumB c then
+      cur := (lexBare b cur).2
+    else
+      cur := cur.step c
+    let some word := String.fromUTF8? (b.extract pos cur.i) | throw "invalid token boundary"
+    out := out.push (gap,word)
+  throw "invalid source extent"
+
+private def dictionary (terms : Array Term) : Except String (Array String) := do
+  let words ← tokens (String.join (terms.toList.map renderClause))
+  return words.map Prod.snd
+
+private def layout (bytes : ByteArray) : Except String ValueDecl := do
+  let some text := String.fromUTF8? bytes | throw "expected UTF-8"
+  let terms ← (parseSurface text).mapError Err.render
+  let words ← dictionary terms
+  let mut index : Std.HashMap String Nat := {}
+  for word in words, i in [:words.size] do index := index.insert word i
+  let items := (← tokens text).map fun (gap,t) =>
+    match index[t]? with
+    | some i => DataVal.con tokenId 0 [strD gap,natD i]
+    | none => .con tokenId 1 [strD gap,strD t]
+  return ⟨.adt layoutId [],.con layoutId 0 [SourceSeq.pack (terms.map encode),SourceSeq.pack items]⟩
+
+private def writeLayout (v : ValueDecl) : Option ByteArray := do
+  let .con _ 0 [ts,items] := v.val | none
+  let terms ← (← unlist ts).mapM decode
+  let words ← (dictionary terms.toArray).toOption
+  let mut text := ""
+  for item in ← unlist items do
+    match item with
+    | .con _ 0 [.lit (.str gap),.lit (.int i)] =>
+      guard (i >= 0)
+      text := text ++ gap ++ (← words[i.toNat]?)
+    | .con _ 1 [.lit (.str gap),.lit (.str word)] => text := text ++ gap ++ word
+    | _ => return ← none
+  let bytes := text.toUTF8
+  guard ((layout bytes).toOption == some v)
+  return bytes
+
 def sourceKey (digest : String) := "nl.source.file:" ++ digest
 
 def format : NoemaShell.SourceFormat where
   name := "noema-lang"
   claims := (·.endsWith ".nl")
   key := sourceKey
-  types := types
-  read := fun bytes => return ⟨.adt fileId [], ← read bytes⟩
-  write := fun v => write v.val
+  types := types ++ [
+    (tokenId,.type ⟨0,[⟨"Printed",[.str,.int]⟩,⟨"Spelling",[.str,.str]⟩]⟩),
+    (layoutId,.type ⟨0,[⟨"File",[listTy termTy,listTy (.adt tokenId [])]⟩]⟩)]
+  read := fun bytes => match read bytes with
+    | .ok val => .ok ⟨.adt fileId [],val⟩
+    | .error _ => layout bytes
+  write := fun v => if v.ty == .adt layoutId [] then writeLayout v else write v.val
 
 private def fixturePath := "examples/noema-lang/eidovra-slice/negative/dangling-id.nl"
 private def fixtureDigest := "f7bed6ffd07467617b336e8a1b9964934290848a27fc631d2328591347c8397f"
@@ -138,8 +204,74 @@ def negativeFixture (sources : List (String × String)) : NoemaShell.SourceElabo
        unless (← diagnostic bytes checker) == receipt do throw "stored diagnostic differs from replay"
        return bytes}
 
+/-! Preserve a program as canonical Noema objects under the source digest.
+Ingestion never installs a target's definitions in the host namespace. -/
+private def programId := "nl.program.Checked"
+private def programKey (sha : String) := "nl.program:" ++ sha
+
+private def objectsOf (v : ValueDecl) : Except String (List (ObjId × SemObject)) := do
+  let .con _ 0 [seq] := v.val | throw "invalid program"
+  let some rows := unlist seq | throw "invalid object sequence"
+  rows.mapM fun row => do
+    let some term := decode row | throw "invalid canonical term"
+    (decodeObject term).mapError Err.render
+
+private def checked (bytes : ByteArray) : Except String (ValueDecl × Nat) := do
+  let some src := String.fromUTF8? bytes | throw "expected UTF-8"
+  let lib := Noema.Stdlib.snapshot
+  let p ← (elabFile {store := some lib} src).mapError Err.render
+  let mut snap := lib
+  let mut defs := []
+  for (id,obj) in p.objs do
+    if (snap.get? id).isSome then throw s!"duplicate or shadowed definition {id}"
+    match obj with
+    | .defn _ => defs := id :: defs
+    | .type _ | .value _ | .note .. => pure ()
+    | _ => throw s!"{id}: needs a project transaction"
+    snap := ⟨snap.map.insert id obj⟩
+  if defs.isEmpty then throw "no executable definition"
+  for (id,obj) in p.objs do
+    for dep in obj.deps do
+      if (snap.get? dep).isNone then throw s!"{id}: missing dependency {dep}"
+  if let (id,diag) :: _ := Check.checkEntries snap.toProgram p.objs.toList then
+    throw s!"{id}: {reprStr diag}"
+  let gates := requiredPropsOf snap defs
+  unless gates.problems.isEmpty && gates.required.isEmpty do throw "requires project gate verification"
+  unless (reachableHoles snap defs).isEmpty do throw "reachable hole or refusal"
+  let rows := p.objs.map fun (id,obj) => encode (objectTerm id obj)
+  let v : ValueDecl := ⟨.adt programId [],.con programId 0 [SourceSeq.pack rows]⟩
+  unless (← objectsOf v) == p.objs.toList do throw "program changed during canonical reconstruction"
+  return (v,defs.length)
+
+def program : NoemaShell.SourceElaborator where
+  name := "noema-program"
+  claims := format.claims
+  read := fun _ _ bytes => pure do
+    let model ← format.read bytes
+    let (v,n) ← checked bytes
+    let sha := Hash.sha256HexBA bytes
+    return {objects := format.types ++ [(sourceKey sha,.value model),
+              (programId,.type ⟨0,[⟨"Program",[listTy termTy]⟩]⟩),(programKey sha,.value v)],
+            level := .meaning, reason := s!"{n} native definitions, kernel checked and recovered as identical Noema objects"}
+  writer := fun snap path sha => do
+    guard (format.claims path)
+    let program ← snap.get? (programKey sha)
+    return do
+      let some result := format.writer snap path sha | throw "missing source of native program"
+      let bytes ← result
+      let (v,_) ← checked bytes
+      unless program == .value v do throw "source and checked program disagree"
+      return bytes
+
 def plugin : NoemaShell.Plugin where
   name := "noema-lang-source"
   formats := [format]
+  elaborators := [program]
+  methods := fun _ => [("nl.program","Read the isolated checked objects of a native file by sha256.",fun sv p => pure do
+    let some sha := NoemaShell.Repo.param? p "sha256" | NoemaShell.Repo.errOf Api.eParams "sha256 is required"
+    let some (.value v) := (NoemaShell.Repo.headSnapshot sv).bind (·.get? (programKey sha))
+      | NoemaShell.Repo.errOf Api.eNotFound "no checked program for that digest"
+    let rows ← (objectsOf v).mapError fun e => (Api.eRejected,e,.null)
+    return .arr (rows.map fun (id,o) => .arr [.str id,Api.encObject o]))]
 
 end NlSource

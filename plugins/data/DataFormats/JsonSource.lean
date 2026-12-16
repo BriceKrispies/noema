@@ -131,4 +131,32 @@ def write (v : ValueDecl) : Option ByteArray := do
   let .con _ 0 [root,tail] := v.val | none
   return ((← printNode 4096 root) ++ (← gap tail)).toUTF8
 
+/-! JSON Lines is a sequence of complete JSON values. Keep the newline as
+part of the preceding document's trailing whitespace, including a CRLF. -/
+namespace Lines
+private def stream := "data.json.Lines"
+def types := JsonSource.types ++ [(stream,SemObject.type ⟨0,
+  [⟨"Lines",[SourceSeq.ty (.adt file [])]⟩]⟩)]
+
+def read (b : ByteArray) : Except String ValueDecl := do
+  let mut rows := #[]
+  let mut pos := 0
+  for i in [:b.size + 1] do
+    if b[i]? != some 10 && i != b.size then continue
+    if pos == b.size then break
+    let stop := min b.size (i+1)
+    let row ← (JsonSource.read (b.extract pos stop)).mapError fun e => s!"line {rows.size + 1}: {e}"
+    rows := rows.push row.val
+    pos := stop
+  return ⟨.adt stream [],.con stream 0 [SourceSeq.pack rows]⟩
+
+def write (v : ValueDecl) : Option ByteArray := do
+  let .con _ 0 [xs] := v.val | none
+  let mut bytes := ByteArray.empty
+  for row in ← SourceSeq.unpack xs do
+    bytes := bytes.append (← JsonSource.write ⟨.adt file [],row⟩)
+  guard ((read bytes).toOption == some v)
+  return bytes
+end Lines
+
 end DataFormats.JsonSource
