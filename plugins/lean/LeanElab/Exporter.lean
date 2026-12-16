@@ -2,7 +2,7 @@ import LeanElab.DefinitionWorker
 import LeanElab.CheckedWorker
 import LeanElab.NegativeWorker
 import LeanElab.GrammarWorker
-import LeanElab.ClosureWorker
+import LeanElab.CatalogWorker
 
 /-!
 # `noema-lean-index`: the Lean compiler side of the Lean plugin (WG-7048)
@@ -15,6 +15,8 @@ def main (args : List String) : IO UInt32 :=
   match args with
   | ["--check-definition", path] => LeanElab.Definition.worker path
   | "--closure" :: dest :: roots => LeanElab.Closure.worker dest roots
+  | "--build-catalog" :: dest :: root :: lib :: sysroot :: roots =>
+    LeanElab.Catalog.worker dest root lib sysroot roots
   | ["--lean-grammar-worker"] => LeanElab.Grammar.worker
   | ["--check-lean-source", mod, file] => LeanElab.Checked.worker mod file
   | ["--check-audit-fixture", file] => LeanElab.Negative.worker file
@@ -22,5 +24,5 @@ def main (args : List String) : IO UInt32 :=
   | ["--export-lean-module", mod] => LeanElab.exportModule mod none
   | ["--export-lean-module", mod, digest] => LeanElab.exportModule mod (some digest)
   | _ => do
-    IO.eprintln "usage: noema-lean-index (--check-definition REQUEST | --closure OUTPUT MODULE... | --lean-grammar-worker | --export-lean-module M [SHA] | --check-lean-source M FILE | --check-audit-fixture FILE | --audit-reconstructed-fixture)"
+    IO.eprintln "usage: noema-lean-index (--build-catalog OUTPUT PACKAGE LIB SYSROOT MODULE... [--modules EXTRA...] | --check-definition REQUEST | --closure OUTPUT MODULE... | --lean-grammar-worker | --export-lean-module M [SHA] | --check-lean-source M FILE | --check-audit-fixture FILE | --audit-reconstructed-fixture)"
     return 2

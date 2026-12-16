@@ -24,7 +24,7 @@ private def asExpr (ty : Lean.Expr) (v : Noema.Lit) : Except String Lean.Expr :=
   | _ => pure ()
   throw s!"unsupported or mismatched literal {(Api.encLit v).render} for {ty}"
 
-private def compareCall (env : Environment) (d : DefinitionVal) (prog : Program)
+def compareCall (env : Environment) (d : DefinitionVal) (prog : Program)
     (id : String) (args : List J) : Except String J := do
   let mut ty := d.type
   let mut source := mkConst d.name

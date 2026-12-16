@@ -26,7 +26,7 @@ private def strings (v : DataVal) : Except String (List String) := do
 private def rowsOf (d : DataVal) : Except String (List DataVal) :=
   match SourceSeq.unpack d with | some xs => .ok xs | none => .error "invalid declaration sequence"
 
-private def describe (graph : DataVal) (p : J) : Except String J := do
+def describe (graph : DataVal) (p : J) : Except String J := do
   let .con _ 0 [.lit (.str version),roots,modules] := graph | throw "invalid graph"
   let name := Repo.param? p "name"
   let uses := Repo.param? p "uses"
@@ -38,6 +38,7 @@ private def describe (graph : DataVal) (p : J) : Except String J := do
   let mut users : Std.HashMap String (Array String) := {}
   let mut proofs : Std.HashSet String := {}
   let mut names : Std.HashSet String := {}
+  let mut duplicates : Std.HashSet String := {}
   let mut count := 0
   for m in ← rowsOf modules do
     let .con _ 0 [.lit (.str mn),imps,ds] := m | throw "invalid module"
@@ -52,6 +53,7 @@ private def describe (graph : DataVal) (p : J) : Except String J := do
         | throw "invalid declaration"
       let refs ← strings rs
       if impact.isSome then
+        if names.contains n then duplicates := duplicates.insert n
         names := names.insert n
         if k == 2 then proofs := proofs.insert n
         for dep in refs do users := users.insert dep ((users.getD dep #[]).push n)
@@ -74,6 +76,8 @@ private def describe (graph : DataVal) (p : J) : Except String J := do
     let mut seen : Std.HashSet String := {n}
     for i in [:count+1] do
       let some dep := queue[i]? | break
+      if duplicates.contains dep then
+        throw s!"ambiguous declaration {dep} in separate module environments, select a single source path"
       if proofs.contains dep then affected := affected.push dep
       for user in users.getD dep #[] do
         unless seen.contains user do

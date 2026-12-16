@@ -2557,6 +2557,48 @@
    "capability":
    "Read and write JSON Lines as ordered, independently parsed documents and plain UTF-8 text as Unicode strings."},
   {"status": "partial",
+   "source": "WG-6996.json",
+   "modules":
+   ["LeanElab.Catalog",
+    "LeanElab.CatalogWorker",
+    "LeanElab.Grammar",
+    "NoemaShell.Repo"],
+   "limitations":
+   ["The installed catalog checks Lake source and compiled output hashes. The toolchain pin, Lake configuration and every project import must match the Git tree after line ending normalization.",
+    "Only the selected package build is indexed. The index describes compiler bindings and references. External data read by macros, foreign implementations and runtime effects need independent evidence. Separate executable environments may lack source ranges."],
+   "capability":
+   "Join a trusted Lean build to an ingested Git tree and query resolved declarations, source locations, dependencies and theorem impact through lean.sourceDeclarations."},
+  {"status": "partial",
+   "source": "WG-6996.json",
+   "modules": ["LeanElab.Proof", "LeanElab.ProofWorker"],
+   "limitations":
+   ["The accepted command subset excludes mixed executable modules. The only permitted axioms are propext, Classical.choice and Quot.sound. These Lean records cannot discharge a Noema transaction obligation."],
+   "capability":
+   "Replay theorem modules in the Lean kernel over their imports and retain their kernel terms, statements and transitive axioms. Verify import-only modules against the compiler import flags and exact writer."},
+  {"status": "partial",
+   "source": "WG-6996.json",
+   "modules":
+   ["LeanElab.Finite", "LeanElab.FiniteWorker", "LeanElab.DefinitionWorker"],
+   "limitations":
+   ["Automatic checks cover monomorphic definitions in the loaded environment with compiler ranges, at most seven Bool or Unit arguments and at most 64 input combinations. String results must be literals. Success for an individual definition confers no whole-module behavioral claim."],
+   "capability":
+   "Lower safe scalar Lean definitions, kernel-check their Noema programs and compare every call with Lean kernel equality. Replay the stored definitions and results in lean.sourceDeclarations."},
+  {"status": "partial",
+   "source": "WG-6996.json",
+   "modules": ["DataFormats.Document", "DataFormats.Oracle", "NoemaDist.Data"],
+   "limitations":
+   ["Data-language agreement does not certify consumer schemas. Duplicate JSON keys and unsupported YAML constructs cannot earn data agreement. The YAML writer covers a subset of block mappings, sequences of mappings and scalar spellings."],
+   "capability":
+   "Ingest checked JSON, JSON Lines, tabular data, Unicode lines and block YAML into typed values, replay a second decoder on exact reconstruction and query nested values through data.read."},
+  {"status": "partial",
+   "source": "WG-6996.json",
+   "modules":
+   ["SyntaxLang.Document", "SyntaxLang.Repository", "NoemaDist.Main"],
+   "limitations":
+   ["Embedded code and HTML require their own semantics. Unknown fenced languages refuse the host. C and XML grammars, operator terms and UTF-8 line regions provide syntax only. The XML reader refuses unsupported active content."],
+   "capability":
+   "Read CommonMark and tables as ordered typed document events with inline text, byte spans, links and fence metadata. Query the document with markdown.document and check the event stream on reconstructed syntax."},
+  {"status": "partial",
    "source": "WG-7009.json",
    "modules":
    ["NoemaShell.Repo",
@@ -2677,6 +2719,6 @@
    "Install isolated native Noema definitions for compiler-bound library calls. Record their required assumptions and effects as query facts. Compare exact observations with the pinned library and check a reversible property-attribute edit across two compiled projects."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 438,
+  "modules_audited": 440,
   "exported_theorems": 2233,
-  "constants_audited": 64039}}
+  "constants_audited": 64202}}

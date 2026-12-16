@@ -1,0 +1,70 @@
+import LeanElab.Index
+
+/-! Executable results are scoped to a source module. The Noema program and
+the complete table of calls are persisted together. Recheck the program and
+evaluate it on readback, independently of the compiler process. -/
+namespace LeanElab.Finite
+open Noema Noema.Layer1
+open Noema.Json (J)
+
+def callTy := "lean.checked.ScalarCall"
+def tableTy := "lean.checked.ScalarDefinition"
+def types : List (ObjId × SemObject) :=
+  [(callTy,.type ⟨0,[⟨"Call",[SourceSeq.ty .str,.str]⟩]⟩),
+   (tableTy,.type ⟨0,[⟨"Definition",[.str,.str,SourceSeq.ty .str,SourceSeq.ty (.adt callTy [])]⟩]⟩)]
+
+/-- A compact domain descriptor determines every input, including the
+singleton domain of a closed value. Do not sample larger domains. -/
+def inputs (domains : List String) : Except String (List (List Lit)) := do
+  let mut cases := [[]]
+  for d in domains.reverse do
+    let values ← match d with
+    | "Bool" => pure [Lit.bool false,.bool true]
+    | "Unit" => pure [Lit.unit]
+    | _ => throw "unknown finite input domain"
+    cases := values.flatMap fun v => cases.map (v :: ·)
+    if cases.length > 64 then throw "scalar input limit exceeded"
+  return cases
+
+private def strings (v : DataVal) : Except String (List String) := do
+  let some fields := SourceSeq.unpack v | throw "invalid scalar sequence"
+  fields.mapM fun f => do
+    let .lit (.str s) := f | throw "invalid scalar field"
+    return s
+
+def replay (snap : Snapshot) (value : DataVal) : Except String J := do
+  let .con _ 0 [.lit (.str name),.lit (.str id),dom,checks] := value | throw "invalid scalar table"
+  let cases ← inputs (← strings dom)
+  let some rows := SourceSeq.unpack checks | throw "invalid scalar calls"
+  unless cases.length == rows.length do throw "incomplete scalar calls"
+  let prog := snap.toProgram
+  let mut checked := #[]
+  for args in cases, row in rows do
+    let .con _ 0 [xs,.lit (.str expected)] := row | throw "invalid scalar call"
+    let lits := args.map Api.encLit
+    unless (← strings xs) == lits.map J.render do throw "scalar input changed"
+    let call := args.foldl (fun f a => Expr.app f (.lit a)) (.ref id [])
+    let .value (.lit result) := (Noema.run prog 20000 (Config.start call)).1
+      | throw s!"failed to evaluate {name}"
+    unless (Api.encLit result).render == expected do throw s!"scalar agreement changed for {name}"
+    checked := checked.push (J.obj [("args",.arr lits),("result",Api.encLit result)])
+  return .obj [("name",.str name),("id",.str id),("calls",.arr checked.toList)]
+
+def unpack (data : DataVal) : Except String (List (ObjId × SemObject)) := do
+  let some rows := SourceSeq.unpack data | throw "invalid scalar manifest"
+  let mut out := #[]
+  for row in rows do
+    let .con _ 0 [table,objs] := row | throw "invalid scalar program"
+    let some items := SourceSeq.unpack objs | throw "invalid scalar objects"
+    let objects ← items.mapM fun item => do
+      let .con _ 0 [.lit (.str id),.lit (.bytes b)] := item | throw "invalid scalar definition"
+      let some o := Fast.decodeCanonicalBA b | throw "noncanonical scalar object"
+      return (id,o)
+    let snap := Snapshot.ofList objects
+    if let .error _ := Check.checkSnapshot snap then throw "invalid scalar translation"
+    discard <| replay snap table
+    let key := "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA table)
+    out := (out ++ objects.toArray).push (key,SemObject.value ⟨.adt tableTy [],table⟩)
+  return if out.isEmpty then [] else types ++ out.toList
+
+end LeanElab.Finite

@@ -1,4 +1,5 @@
 import DataFormats.Value
+import Std.Data.HashSet.Basic
 /-!
 # JSON (WG-6552)
 
@@ -65,14 +66,16 @@ def isJsonNumber (cs : List Char) : Bool :=
     | _ => false
 
 /-- The body of a string after its opening quote: the raw body characters and the rest after the closing quote. -/
-def scanStr : Nat → List Char → Option (List Char × List Char)
-  | 0, _ => none
-  | _ + 1, [] => none
-  | _ + 1, '"' :: rest => some ([], rest)
-  | n + 1, '\\' :: c :: rest => (scanStr n rest).map fun (a, b) => ('\\' :: c :: a, b)
-  | n + 1, c :: rest =>
+private def scanBody : Nat → List Char → List Char → Option (List Char × List Char)
+  | 0, _, _ => none
+  | _ + 1, [], _ => none
+  | _ + 1, '"' :: rest, acc => some (acc.reverse, rest)
+  | n + 1, '\\' :: c :: rest, acc => scanBody n rest (c :: '\\' :: acc)
+  | n + 1, c :: rest, acc =>
     if c.toNat < 0x20 then none
-    else (scanStr n rest).map fun (a, b) => (c :: a, b)
+    else scanBody n rest (c :: acc)
+
+def scanStr (n : Nat) (cs : List Char) := scanBody n cs []
 
 def unhexC (c : Char) : Option Nat :=
   if '0' ≤ c && c ≤ '9' then some (c.toNat - '0'.toNat)
@@ -103,9 +106,9 @@ def simpleEsc (c : Char) : Option Char :=
   else none
 
 /-- The characters of a string body with its escapes decoded. -/
-def unesc : List Char → Option (List Char)
-  | [] => some []
-  | '\\' :: 'u' :: a :: b :: c :: d :: rest => do
+private def unescRev : List Char → List Char → Option (List Char)
+  | [], acc => some acc.reverse
+  | '\\' :: 'u' :: a :: b :: c :: d :: rest, acc => do
     let v ← hex4 a b c d
     if 0xD800 ≤ v && v ≤ 0xDBFF then
       match rest with
@@ -113,17 +116,19 @@ def unesc : List Char → Option (List Char)
         let w ← hex4 e f g h
         if 0xDC00 ≤ w && w ≤ 0xDFFF then
           let ch ← scalar (0x10000 + (v - 0xD800) * 0x400 + (w - 0xDC00))
-          (unesc rest2).map (ch :: ·)
+          unescRev rest2 (ch :: acc)
         else none
       | _ => none
     else do
       let ch ← scalar v
-      (unesc rest).map (ch :: ·)
-  | '\\' :: c :: rest => do
+      unescRev rest (ch :: acc)
+  | '\\' :: c :: rest, acc => do
     let e ← simpleEsc c
-    (unesc rest).map (e :: ·)
-  | [ '\\' ] => none
-  | c :: rest => (unesc rest).map (c :: ·)
+    unescRev rest (e :: acc)
+  | [ '\\' ], _ => none
+  | c :: rest, acc => unescRev rest (c :: acc)
+
+def unesc (cs : List Char) := unescRev cs []
 
 /-- The decoded value of a string token, whose raw text is the quoted form. -/
 def strValue (raw : String) : Option String :=
@@ -131,33 +136,32 @@ def strValue (raw : String) : Option String :=
   (unesc inner).map String.ofList
 
 /-- The lexer: every byte becomes a token. Fuel is one unit per token, and a token is at least one byte. -/
-private def lexWithBound (charBound : Nat) : Nat → List Char → Option (List Tok)
-  | 0, [] => some []
-  | 0, _ => none
-  | _ + 1, [] => some []
-  | n + 1, c :: rest =>
+private def lexWithBound (charBound : Nat) : Nat → List Char → List Tok → Option (List Tok)
+  | _, [], acc => some acc.reverse
+  | 0, _, _ => none
+  | n + 1, c :: rest, acc =>
     if isWsC c then
       let (run, after) := (c :: rest).span isWsC
-      (lexWithBound charBound n after).map fun ts => ⟨TokKind.ws, String.ofList run⟩ :: ts
+      lexWithBound charBound n after (⟨TokKind.ws, String.ofList run⟩ :: acc)
     else if c == '"' then
       match scanStr charBound rest with
       | none => none
       | some (body, after) =>
-        (lexWithBound charBound n after).map fun ts => ⟨TokKind.str, String.ofList ('"' :: body ++ ['"'])⟩ :: ts
+        lexWithBound charBound n after (⟨TokKind.str, String.ofList ('"' :: body ++ ['"'])⟩ :: acc)
     else if c == '{' || c == '}' || c == '[' || c == ']' || c == ':' || c == ',' then
-      (lexWithBound charBound n rest).map fun ts => ⟨TokKind.punct, String.ofList [c]⟩ :: ts
+      lexWithBound charBound n rest (⟨TokKind.punct, String.ofList [c]⟩ :: acc)
     else if c == '-' || isDigitC c then
       let (run, after) := (c :: rest).span isNumC
       if isJsonNumber run then
-        (lexWithBound charBound n after).map fun ts => ⟨TokKind.num, String.ofList run⟩ :: ts
+        lexWithBound charBound n after (⟨TokKind.num, String.ofList run⟩ :: acc)
       else none
     else if isLetterC c then
       let (run, after) := (c :: rest).span isLetterC
-      (lexWithBound charBound n after).map fun ts => ⟨TokKind.lit, String.ofList run⟩ :: ts
+      lexWithBound charBound n after (⟨TokKind.lit, String.ofList run⟩ :: acc)
     else none
 
 def lexAt (tokens : Nat) (cs : List Char) : Option (List Tok) :=
-  lexWithBound (cs.length + 1) tokens cs
+  lexWithBound (cs.length + 1) tokens cs []
 
 mutual
   /-- A value, from the first token on. Fuel is one unit per nesting level. -/
@@ -165,7 +169,7 @@ mutual
     | 0, _ => none
     | _ + 1, [] => none
     | n + 1, t :: ts =>
-      if t.kind == TokKind.punct && t.raw == "{" then parseMembers n ts []
+      if t.kind == TokKind.punct && t.raw == "{" then parseMembers n ts [] {}
       else if t.kind == TokKind.punct && t.raw == "[" then parseElemList n ts []
       else if t.kind == TokKind.str then (strValue t.raw).map fun s => (Value.str s, ts)
       else if t.kind == TokKind.num then some (Value.num t.raw, ts)
@@ -176,31 +180,28 @@ mutual
         else none
       else none
 
-  /-- The next object member (or the closing brace, when none has been read yet). `acc` is in reverse order. -/
-  def parseMembers : Nat → List Tok → List (Key × Value) → Option (Value × List Tok)
-    | 0, _, _ => none
-    | _ + 1, [], _ => none
-    | n + 1, t :: ts, acc =>
+  /-- Sibling fields share one loop and a set of decoded keys. Only a nested
+  value needs a new stack frame. An empty accumulator permits an empty object. -/
+  def parseMembers : Nat → List Tok → List (Key × Value) → Std.HashSet String → Option (Value × List Tok)
+    | 0, _, _, _ => none
+    | _ + 1, [], _, _ => none
+    | n + 1, t :: ts, acc, seen =>
       if t.kind == TokKind.punct && t.raw == "}" && acc.isEmpty then some (Value.obj [], ts)
       else if t.kind == TokKind.str then
         match ts with
         | colon :: vs =>
           if colon.kind == TokKind.punct && colon.raw == ":" then
             match strValue t.raw, parseValue n vs with
-            | some k, some (v, rest) =>
-              if acc.any (fun p => p.1 == Key.str k) then none
-              else memberTail n rest ((Key.str k, v) :: acc)
+            | some k, some (v, sep :: rest) =>
+              if seen.contains k || sep.kind != .punct then none
+              else
+                let fields := (Key.str k, v) :: acc
+                if sep.raw == "}" then some (Value.obj fields.reverse, rest)
+                else if sep.raw == "," then parseMembers n rest fields (seen.insert k)
+                else none
             | _, _ => none
           else none
         | [] => none
-      else none
-
-  def memberTail : Nat → List Tok → List (Key × Value) → Option (Value × List Tok)
-    | 0, _, _ => none
-    | _ + 1, [], _ => none
-    | n + 1, t :: ts, acc =>
-      if t.kind == TokKind.punct && t.raw == "}" then some (Value.obj acc.reverse, ts)
-      else if t.kind == TokKind.punct && t.raw == "," then parseMembers n ts acc
       else none
 
   /-- The next array element (or the closing bracket, when none has been read yet). `acc` is in reverse order. -/
@@ -211,16 +212,12 @@ mutual
       if t.kind == TokKind.punct && t.raw == "]" && acc.isEmpty then some (Value.arr [], ts)
       else
         match parseValue n (t :: ts) with
-        | some (v, rest) => elemTail n rest (v :: acc)
-        | none => none
-
-  def elemTail : Nat → List Tok → List Value → Option (Value × List Tok)
-    | 0, _, _ => none
-    | _ + 1, [], _ => none
-    | n + 1, t :: ts, acc =>
-      if t.kind == TokKind.punct && t.raw == "]" then some (Value.arr acc.reverse, ts)
-      else if t.kind == TokKind.punct && t.raw == "," then parseElemList n ts acc
-      else none
+        | some (v, sep :: rest) =>
+          if sep.kind != .punct then none
+          else if sep.raw == "]" then some (Value.arr (v :: acc).reverse, rest)
+          else if sep.raw == "," then parseElemList n rest (v :: acc)
+          else none
+        | _ => none
 end
 
 /-- The raw text of a token list, concatenated: the print-back of the lexer's output. -/

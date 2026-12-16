@@ -36,10 +36,12 @@ def check_tree(tmp):
         "build.lean": b"-- blank line before import\n\nimport Lake\nopen   Lake.DSL\npackage examplePkg\n",
         "example.py": b"# comment\r\nx = 42\r\n",
         "readme.md": b"Text\n\n```python\nx = 1\n```\n",
+        "guide.md": b"# Title &amp; *text*\r\n\r\n[A](page.md \"detail\")\r\n\r\n| Name | Value |\n| :--- | ---: |\n| a | 1 |\n",
         "multi.nl": b"module test.\ndef $id ::\r\n  arrow(int, [], int).\n$id(X) := X.\n",
         "hole.nl": b'module test.\ndef $id :: arrow(int, [], int).\n$id(X) := hole(int, "later").\n',
         "rows.jsonl": b'{"x": 1}\r\n[true, false]',
         "text.txt": "αβ\r\n🌍".encode(),
+        "tables/list.tsv": b"column\nentry\n",
         "values.json": b'{"a": 1, "a": 2}\n',
     }
     for name, content in good.items():
@@ -54,8 +56,16 @@ def check_tree(tmp):
     digest = hashlib.sha256(good["multi.nl"]).hexdigest()
     objects = json.loads(run(*base, "call", "nl.program", json.dumps({"sha256": digest})))["result"]
     assert any(k == "test.id" and "defn" in v for k, v in objects)
-    assert {x["path"] for x in strict["belowDepth"]} == set(good) - {"multi.nl"} and all(
-        x["level"] == "syntax" for x in strict["belowDepth"]), strict
+    guide = hashlib.sha256(good["guide.md"]).hexdigest()
+    events = json.loads(run(*base, "call", "markdown.document", json.dumps({"sha256": guide})))["result"]["events"]
+    assert any(e["kind"] == "start:heading" and e["content"] == "1" for e in events)
+    assert any(e["kind"] == "start:link" and e["content"] == "page.md" and e["extra"] == "detail" for e in events)
+    assert any(e["kind"] == "start:table" and e["content"] == "left,right" for e in events)
+    assert any(e["kind"] == "text" and e["content"] == "&" for e in events)
+    assert {x["path"] for x in strict["belowDepth"]} == set(good) - {
+        "multi.nl", "rows.jsonl", "text.txt", "guide.md", "tables/list.tsv"
+    } and all(
+        x["level"] == ("semantics" if x["path"] == "readme.md" else "syntax") for x in strict["belowDepth"]), strict
     dest = tmp / "output"
     run(*base, "checkout", strict["tree"], dest, "--writers-only")
     assert {p.relative_to(dest).as_posix(): p.read_bytes() for p in dest.rglob("*") if p.is_file()} == good
@@ -89,7 +99,12 @@ def check_tree(tmp):
     local = shutil.copy(EXE, helper)
     cli = [local, "--db", tmp / "worker.db", "ingest", root]
     missing = json.loads(run(*cli))
+    table_root = json.loads(run(*cli, "--path", "tables"))["root"]
     shutil.copy(BIN / "nsyn-export.exe", helper)
+    unaffected = json.loads(run(*cli, "--path", "tables"))
+    assert unaffected["root"] == table_root and unaffected["written"] == 0, unaffected
+    assert json.loads(run(*cli, "--path", "tables", "--plan"))["root"] == table_root
+    assert json.loads(run(*cli, "--path", "tables", "--verify", "--depth", "meaning"))["ok"]
     installed = json.loads(run(*cli))
     assert missing["root"] != installed["root"] and installed["stepsRun"] > 0
     checked = json.loads(run(*cli, "--verify", "--depth", "syntax", "--json", rc=1))["result"]

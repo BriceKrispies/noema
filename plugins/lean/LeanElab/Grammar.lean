@@ -1,4 +1,4 @@
-import LeanElab.Index
+import LeanElab.Catalog
 import NoemaShell.Plugin
 import Noema.Api.Codec
 import Noema.Layer1.SourceSeq
@@ -39,6 +39,7 @@ private def writer : SourceWriter := fun snap path sha => do
     let .value v := obj | throw "missing Lean compiler tree"
     let bytes ← render v
     unless Hash.sha256HexBA bytes == sha do throw "Lean syntax writer differs from Git"
+    Proof.verifyWriter snap path sha bytes
     return bytes
 
 private abbrev ParserProcess := IO.Process.Child {stdin := .piped,stdout := .piped}
@@ -90,20 +91,26 @@ def plugin : IO NoemaShell.Plugin := do
   let proc ← IO.mkRef none
   let some bin := (← IO.appPath).parent | throw (IO.userError "missing distribution directory")
   let exe := (bin / "noema-lean-index").addExtension System.FilePath.exeExtension
-  return {name := "lean-compiler-syntax", ingestTools := [exe], elaborators := [{
+  let catalog := bin / "lean.catalog"
+  let load ← Catalog.loader pin catalog
+  let claims := fun (p : String) => p.endsWith ".lean"
+  return {name := "lean-compiler-syntax", ingestTools := [⟨exe,claims⟩,⟨catalog,claims⟩], methods := fun _ => Catalog.methods, elaborators := [{
     name := "lean-compiler-syntax"
-    claims := fun p => p.endsWith ".lean"
+    claims
     writer
     read := fun inputs path bytes => do
       let some src := String.fromUTF8? bytes | return .error "invalid UTF-8 Lean source"
-      if let .ok b ← inputs.bytes "lean-toolchain" then
+      let toolchain ← inputs.bytes "lean-toolchain"
+      if let .ok b := toolchain then
         unless (String.fromUTF8? b).any (fun s => s.trimAscii == pin.toSlice) do
           return .error "repository Lean toolchain differs from the compiler parser"
       let parsed ← request inputs proc path src
-      return do
-        let obj ← parsed
-        return {
-          objects := types ++ [(key (Hash.sha256HexBA bytes),obj)],level := .syntax
-          reason := "Pinned Lean parser, exact syntax writer and matching compiler readback"}}]}
+      let .ok obj := parsed | return .error (match parsed with | .error msg => msg | _ => "invalid Lean syntax")
+      let sha := Hash.sha256HexBA bytes
+      let result : SourceElaboration := {
+        objects := types ++ [(key sha,obj)],level := .syntax
+        reason := "Pinned Lean parser, exact syntax writer and matching compiler readback"}
+      if toolchain.isOk then return .ok (← Catalog.enrich inputs load path sha result)
+      return .ok result}]}
 
 end LeanElab.Grammar

@@ -58,6 +58,9 @@ missing path is a read too, recorded as absent). An elaborator reads the reposit
 structure SourceInputs where
   list : String → IO (Array String)
   bytes : String → IO (Except String ByteArray)
+  /-- A traced read of a UTF-8 blob, hashing CRLF as LF. Shared across
+  dependency closures, with an independent read receipt for every caller. -/
+  textDigest : String → IO (Option String)
 
 structure SourceElaborator where
   /-- The step's name: part of every step identity, so two elaborators never share a cached result. -/
@@ -68,10 +71,16 @@ structure SourceElaborator where
   read : SourceInputs → String → ByteArray → IO (Except String SourceElaboration)
   writer : SourceWriter
 
+/-- Only tools used by a matching source step contribute to this tree's
+identity. Missing tools are still dependencies of their claimed paths. -/
+structure IngestTool where
+  path : System.FilePath
+  claims : String → Bool
+
 structure Plugin where
   name : String
   /-- Installed compiler workers whose identities affect repository ingestion, including their absence. -/
-  ingestTools : List System.FilePath := []
+  ingestTools : List IngestTool := []
   /-- The plugin's RPC methods, given the repository root the shell runs in. -/
   methods : System.FilePath → List ShellMethod := fun _ => []
   /-- The plugin's benchmark backends, suite entries and CLI flags. -/

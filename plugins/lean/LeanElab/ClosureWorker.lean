@@ -4,8 +4,8 @@ import LeanElab.Closure
 namespace LeanElab.Closure
 open Lean Noema Noema.Layer1
 
-private def declaration (env : Environment) (ci : ConstantInfo) : DataVal :=
-  let span := match rangeOf env ci with
+def declaration (env : Environment) (ci : ConstantInfo) (ranges := true) : DataVal :=
+  let span := match if ranges then rangeOf env ci else none with
     | none => #[]
     | some r => #[natD r.range.pos.line,natD r.range.pos.column,
                   natD r.range.endPos.line,natD r.range.endPos.column]
@@ -32,7 +32,7 @@ def worker (dest : System.FilePath) (roots : List String) : IO UInt32 := do
     let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name
     let imps := md.imports.map (fun i => strD i.module.toString)
     modules := modules.push (.con modTy 0 [strD mn.toString,SourceSeq.pack imps,
-      SourceSeq.pack (defs.map (declaration env))])
+      SourceSeq.pack (defs.map (fun ci => declaration env ci))])
   if modules.isEmpty then throw (IO.userError "no project modules outside the toolchain")
   let data := DataVal.con graphTy 0 [strD Lean.versionString,SourceSeq.pack (roots.toArray.map strD),
     SourceSeq.pack modules]
