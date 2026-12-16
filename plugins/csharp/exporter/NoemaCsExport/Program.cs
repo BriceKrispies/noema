@@ -1,20 +1,7 @@
 // The C# semantic exporter (WG-6542, layer 2 of the C# dialect).
-//
-// Usage: NoemaCsExport --root DIR --out FILE
-//   DIR  the corpus solution directory (corpus/dotnet): its projects are the export's compilations, in the order
-//        below. Each project's sources are its *.cs files outside bin/ and obj/, plus the files the SDK generated
-//        into its obj/ (global usings, assembly info), which the build has already written.
-//   FILE the export: NSEM version 1, tab-separated records, one per line, strings as lowercase hex (see
-//        plugins/csharp/CsharpExport/Model.lean for the decoder and the exact record shapes).
-//
-// The environment DOTNET_ROOT names the SDK installation; the framework's reference packs are read from it.
-// The compilations reference the framework reference packs and every assembly the build left in this program's
-// output folder (the projects it references, with their package dependencies), except the one being compiled.
-// Generators are run here, on the compilation, exactly as the SDK runs analyzers: SchemaGen (the one generator of
-// the solution) gets db/schema.sql as its additional text; its output is part of the compilation and is recorded
-// with the generator's name and its input.
-//
-// Nothing is written but the output file. Output is deterministic: no clock, no random order, sorted paths.
+// Usage: NoemaCsExport --load ENTRY [--root DIR] [--configuration NAME] [--property NAME=VALUE ...] [--no-restore]
+//        [--no-build] [--model] --out FILE. With --model FILE is the runtime model oracle's output (NM-32). ENTRY (.sln, .slnx or a project) is loaded through the SDK's MSBuild (Loader.cs);
+// FILE is NSEM 3 (plugins/csharp/FORMAT.md). Output is deterministic and holds no absolute path.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -30,16 +17,18 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Globalization;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace NoemaCsExport
 {
-    internal sealed class SchemaText : AdditionalText
+    /// <summary>An additional file of the compilation, as the compiler gives it to generators.</summary>
+    internal sealed class FileText : AdditionalText
     {
         private readonly string _path;
         private readonly SourceText _text;
-        public SchemaText(string path)
+        public FileText(string path)
         {
             _path = path;
             _text = SourceText.From(File.ReadAllText(path, Encoding.UTF8), Encoding.UTF8);
@@ -50,12 +39,6 @@ namespace NoemaCsExport
 
     internal static partial class Program
     {
-        // The solution's projects in dependency order; the generator runs on the one that uses it.
-        private static readonly string[] Projects = { "Quarry.Abstractions", "Quarry.SchemaGen", "Quarry.Rules", "Quarry.Service" };
-        private const string GeneratedUsing = "Quarry.Service";
-        // the adversarial fixture (plugins/csharp/fixture): a project with no connection to the corpus, exported with --fixture
-        private static readonly string[] FixtureProjects = { "Semantics" };
-
         private static readonly HashSet<OperationKind> Supported = new HashSet<OperationKind>
         {
             OperationKind.Literal, OperationKind.LocalReference, OperationKind.ParameterReference,
@@ -100,76 +83,110 @@ namespace NoemaCsExport
 
         private static int Run(string[] args)
         {
-            // --agree CASES --agree-out OUT: the oracle of the layer-3 agreement (WG-6542). Runs ClrType of
-            // Quarry.SchemaGen (private, reached by reflection) on each recorded case and writes the outputs.
+            // --agree CASES --agree-out OUT: the oracle of the layer-3 agreement (WG-6542). Runs members of the
+            // assemblies beside this program by reflection on each recorded case and writes the outputs.
             if (Array.IndexOf(args, "--agree") >= 0)
+            {
+                ResolveBeside();
                 return Agree(args[Array.IndexOf(args, "--agree") + 1], args[Array.IndexOf(args, "--agree-out") + 1]);
+            }
             string root = null, outFile = null;
-            bool fixture = false;
+            var model = false;
+            var opts = new LoadOptions();
             for (int i = 0; i < args.Length; i++)
             {
-                if (args[i] == "--fixture") fixture = true;
+                if (args[i] == "--model") model = true;
+                else if (args[i] == "--no-restore") opts.Restore = false;
+                else if (args[i] == "--no-build") opts.Build = false;
+                else if (i + 1 < args.Length && args[i] == "--load") opts.Entry = args[++i];
                 else if (i + 1 < args.Length && args[i] == "--root") root = args[++i];
                 else if (i + 1 < args.Length && args[i] == "--out") outFile = args[++i];
+                else if (i + 1 < args.Length && args[i] == "--configuration") opts.Configuration = args[++i];
+                else if (i + 1 < args.Length && args[i] == "--property")
+                {
+                    var kv = args[++i];
+                    var eq = kv.IndexOf('=');
+                    if (eq <= 0) { Console.Error.WriteLine("--property takes NAME=VALUE: " + kv); return 2; }
+                    opts.Properties[kv.Substring(0, eq)] = kv.Substring(eq + 1);
+                }
+                else { Console.Error.WriteLine("unknown argument: " + args[i]); return 2; }
             }
-            if (outFile == null)
+            if (outFile == null || opts.Entry == null)
             {
-                Console.Error.WriteLine("usage: NoemaCsExport [--root DIR] --out FILE");
+                Console.Error.WriteLine("usage: NoemaCsExport --load ENTRY [--root DIR] [--configuration NAME] [--property NAME=VALUE ...] [--no-restore] [--no-build] --out FILE");
                 return 2;
             }
-            // without --root, the corpus solution directory is found above this program's output folder: the
-            // work directory holds corpus/dotnet beside plugins/
-            root ??= fixture ? FindUp(AppContext.BaseDirectory, Path.Combine("plugins", "csharp", "fixture"), "Semantics") : FindCorpus(AppContext.BaseDirectory);
-            if (root == null)
-            {
-                Console.Error.WriteLine("corpus/dotnet not found above " + AppContext.BaseDirectory);
-                return 2;
-            }
-            var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
-            if (string.IsNullOrEmpty(dotnetRoot))
-            {
-                Console.Error.WriteLine("DOTNET_ROOT is not set");
-                return 2;
-            }
-            var refDirs = new List<string>
-            {
-                Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref", FrameworkVersion(dotnetRoot), "ref", "net10.0"),
-                Path.Combine(dotnetRoot, "packs", "Microsoft.AspNetCore.App.Ref", FrameworkVersion(dotnetRoot), "ref", "net10.0"),
-            };
-            foreach (var d in refDirs)
-                if (!Directory.Exists(d)) { Console.Error.WriteLine("missing reference pack: " + d); return 2; }
+            opts.Entry = Path.GetFullPath(opts.Entry);
+            if (!File.Exists(opts.Entry)) { Console.Error.WriteLine("no such file: " + opts.Entry); return 2; }
+            var ext = Path.GetExtension(opts.Entry).ToLowerInvariant();
+            // a solution's paths are relative to its folder; a project's to the folder above its own, so that they
+            // start with the project's folder as a solution's do
+            root = Path.GetFullPath(root ?? (ext == ".sln" || ext == ".slnx" ? Path.GetDirectoryName(opts.Entry)
+                : Path.GetDirectoryName(Path.GetDirectoryName(opts.Entry)) ?? Path.GetDirectoryName(opts.Entry)));
+            Anchors.Init(root);
 
-            var self = Assembly.GetExecutingAssembly().GetName().Name;
-            var outDir = AppContext.BaseDirectory;
-            var builtRefs = Directory.GetFiles(outDir, "*.dll").ToList();
+            // --model: the runtime model oracle (NM-32) instead of the export. The program's own code runs, so only when
+            // an ingest asks for it. Each project's output folder gets its dependencies, so that it loads on its own.
+            if (model) opts.Properties["CopyLocalLockFileAssemblies"] = "true";
+            Loader.RegisterSdk(opts.Entry);
+            var load = Loader.Load(opts);
+            if (model)
+            {
+                var built = load.Projects.Select(lp => new NoemaModelOracle.BuiltProject
+                {
+                    Name = lp.Name, AssemblyName = lp.AssemblyName, TargetPath = lp.TargetPath, FrameworkId = lp.FrameworkId, Dir = lp.Dir,
+                }).ToList();
+                var text = NoemaModelOracle.Oracle.Run(built, Path.Combine(AppContext.BaseDirectory, "NoemaModelOracle.Fx.exe"));
+                File.WriteAllBytes(outFile, new UTF8Encoding(false).GetBytes(text));
+                Console.WriteLine("model " + outFile);
+                return 0;
+            }
+            foreach (var lp in load.Projects)
+                RepoAssemblies.Add(CSharpCommandLineParser.Default.Parse(lp.CscArgs, lp.Dir, sdkDirectory: null).CompilationName is string cn
+                    ? cn : lp.Name);
 
             var sb = new StringBuilder();
-            sb.Append("nsem\t1\n");
-            // the build's source path, as the build stated it (buildroot.txt beside this program)
-            var buildRootFile = Path.Combine(outDir, "buildroot.txt");
+            sb.Append("nsem\t4\n");
+            sb.Append("load\t").Append(load.EntryKind.Length == 0 ? "file" : load.EntryKind).Append('\t').Append(Hex(Anchors.Of(opts.Entry)))
+              .Append('\t').Append(Hex(opts.Configuration)).Append('\n');
+            // the build's source path, as the build of this program stated it (buildroot.txt beside it)
+            var buildRootFile = Path.Combine(AppContext.BaseDirectory, "buildroot.txt");
             if (File.Exists(buildRootFile))
                 sb.Append("build\t").Append(Hex(File.ReadAllText(buildRootFile, Encoding.UTF8).TrimEnd('\r', '\n'))).Append('\n');
-            var schema = Path.Combine(root, "..", "db", "schema.sql");
-            var images = new ReferenceImages();
-            foreach (var name in fixture ? FixtureProjects : Projects)
+            var head = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (path, reason, detail) in load.Unloaded.OrderBy(u => Anchors.Of(u.path), StringComparer.Ordinal))
             {
-                var projDir = Path.Combine(root, name);
-                var refs = new List<MetadataReference>();
-                foreach (var d in refDirs)
-                    foreach (var dll in Directory.GetFiles(d, "*.dll").OrderBy(x => x, StringComparer.Ordinal))
-                        refs.Add(images.Load(dll));
-                foreach (var dll in builtRefs.OrderBy(x => x, StringComparer.Ordinal))
-                {
-                    var asm = Path.GetFileNameWithoutExtension(dll);
-                    if (asm == name || asm == self || asm.StartsWith("NoemaCsExport", StringComparison.Ordinal)) continue;
-                    if (!IsManagedAssembly(dll)) continue;
-                    refs.Add(images.Load(dll));
-                }
-                ExportProject(sb, name, projDir, refs, images, !fixture && name == GeneratedUsing ? schema : null);
+                head.TryGetValue("unloaded." + reason, out var n);
+                head["unloaded." + reason] = n + 1;
+                sb.Append("unloaded\t").Append(Hex(Anchors.Of(path))).Append('\t').Append(reason).Append('\t').Append(Hex(Anchors.Text(detail))).Append('\n');
             }
+            foreach (var pr in load.Problems)
+                LoadProblemRecord(sb, pr, k => { head.TryGetValue(k, out var n); head[k] = n + 1; });
+            foreach (var kv in head)
+                sb.Append("census\t").Append(Hex(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
+            var images = new ReferenceImages(RepoAssemblies);
+            foreach (var lp in load.Projects)
+                ExportProject(sb, lp, images);
             File.WriteAllBytes(outFile, new UTF8Encoding(false).GetBytes(sb.ToString()));
             Console.WriteLine("exported " + outFile);
             return 0;
+        }
+
+        /// <summary>The oracle loads the assemblies of the projects it runs from this program's folder.</summary>
+        private static void ResolveBeside()
+        {
+            System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (ctx, name) =>
+            {
+                var f = Path.Combine(AppContext.BaseDirectory, name.Name + ".dll");
+                return File.Exists(f) ? ctx.LoadFromAssemblyPath(f) : null;
+            };
+        }
+
+        private static void LoadProblemRecord(StringBuilder sb, LoadProblem p, Action<string> count)
+        {
+            count("load." + p.Kind);
+            sb.Append("loadproblem\t").Append(p.Kind).Append('\t').Append(Hex(p.Subject != null && Path.IsPathRooted(p.Subject) ? Anchors.Of(p.Subject) : Anchors.Text(p.Subject ?? ""))).Append('\t')
+              .Append(Hex(Anchors.Text(p.Detail ?? ""))).Append('\n');
         }
 
         /// <summary>
@@ -443,6 +460,7 @@ namespace NoemaCsExport
                 case "OP:Divide(System.Int64)": r = (long)a[0] / (long)a[1]; break;
                 case "M:System.String.Trim": r = ((string)a[0]).Trim(); break;
                 case "M:System.String.TrimStart": r = ((string)a[0]).TrimStart(); break;
+                case "M:System.String.TrimStart(System.Char[])": r = ((string)a[0]).TrimStart((char[])a[1]); break;
                 case "M:System.Double.ToString": r = ((double)a[0]).ToString(); break;
                 case "OP:ImplicitNumeric(System.Int64,System.Double)": r = (double)(long)a[0]; break;
                 case "OP:ImplicitNumeric(System.Int32,System.Double)": r = (double)(int)a[0]; break;
@@ -516,168 +534,155 @@ namespace NoemaCsExport
             return Enc(r);
         }
 
-        private static string FindCorpus(string start)
-        {
-            for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
-            {
-                var candidate = Path.Combine(d.FullName, "corpus", "dotnet");
-                if (File.Exists(Path.Combine(candidate, "Quarry.sln"))) return candidate;
-            }
-            return null;
-        }
-
-        private static string FindUp(string start, string rel, string marker)
-        {
-            for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
-            {
-                var candidate = Path.Combine(d.FullName, rel);
-                if (Directory.Exists(Path.Combine(candidate, marker))) return candidate;
-            }
-            return null;
-        }
-
-        private static string FrameworkVersion(string dotnetRoot)
-        {
-            // the runtime the SDK runs on (shared/Microsoft.NETCore.App/<v>); the reference pack has the same version
-            var dir = Path.Combine(dotnetRoot, "shared", "Microsoft.NETCore.App");
-            return Directory.GetDirectories(dir).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).Last();
-        }
-
-        private static bool IsManagedAssembly(string path)
-        {
-            try
-            {
-                using var fs = File.OpenRead(path);
-                using var pe = new System.Reflection.PortableExecutable.PEReader(fs);
-                return pe.HasMetadata;
-            }
-            catch (BadImageFormatException) { return false; }
-        }
-
         private static string Hex(string s) => string.IsNullOrEmpty(s) ? "" : Convert.ToHexString(Encoding.UTF8.GetBytes(s)).ToLowerInvariant();
 
         private static string Sha256Hex(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();
 
         private static string Rel(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
-        private static void ExportProject(StringBuilder sb, string name, string projDir, List<MetadataReference> refs,
-            ReferenceImages images, string schemaPath)
+        private static void ExportProject(StringBuilder sb, LoadedProject lp, ReferenceImages images)
         {
-            var root = Path.GetDirectoryName(projDir);
+            var census = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            void Count(string key) { census.TryGetValue(key, out var n); census[key] = n + 1; }
+            var problems = new List<LoadProblem>(lp.Problems);
+
+            var cl = CSharpCommandLineParser.Default.Parse(lp.CscArgs, lp.Dir, sdkDirectory: null);
+            foreach (var d in cl.Errors.OrderBy(d => d.Id, StringComparer.Ordinal))
+                problems.Add(new LoadProblem { Kind = "cmdline", Subject = d.Id, Detail = d.GetMessage(CultureInfo.InvariantCulture) });
+
+            // the sources, by their path below the root; the SDK's own generated sources (global usings, assembly
+            // info) are the ones in the project's intermediate folder
+            var objDir = lp.ObjDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var sources = new List<(string rel, string full, string kind)>();
-            foreach (var f in Directory.GetFiles(projDir, "*.cs", SearchOption.AllDirectories))
+            foreach (var sf in cl.SourceFiles)
             {
-                var rel = Rel(Path.GetDirectoryName(projDir), f);
-                var inside = rel.Split('/');
-                if (inside.Length > 1 && (inside[1] == "bin" || inside[1] == "obj"))
-                {
-                    // the SDK's own generated sources of the build (not the generator's output): global usings, assembly info
-                    if (inside[1] == "obj" && (f.EndsWith(".GlobalUsings.g.cs") || f.EndsWith(".AssemblyInfo.cs") || f.EndsWith(".AssemblyAttributes.cs")))
-                        sources.Add((rel, f, "sdk"));
-                    continue;
-                }
-                sources.Add((rel, f, "src"));
+                var full = Path.GetFullPath(sf.Path);
+                if (!File.Exists(full)) { problems.Add(new LoadProblem { Kind = "source-missing", Subject = full, Detail = "" }); continue; }
+                sources.Add((Anchors.Of(full), full, full.StartsWith(objDir, StringComparison.OrdinalIgnoreCase) ? "sdk" : "src"));
             }
-            sources = sources.OrderBy(s => s.rel, StringComparer.Ordinal).ToList();
+            sources = sources.GroupBy(s => s.rel, StringComparer.Ordinal).Select(g => g.First()).OrderBy(s => s.rel, StringComparer.Ordinal).ToList();
 
-            var exporter = Assembly.GetExecutingAssembly();
-            using var defines = exporter.GetManifestResourceStream("noema-defines/" + name)
-                ?? throw new InvalidDataException("missing compiler defines for " + name);
-            using var reader = new StreamReader(defines, Encoding.UTF8);
-            var symbols = reader.ReadToEnd().Split(new[] { ';', ',', ' ', '\t', '\r', '\n' },
-                StringSplitOptions.RemoveEmptyEntries);
-            var parseOpts = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Diagnose,
-                preprocessorSymbols: symbols);
+            var parseOpts = cl.ParseOptions;
             var trees = new List<SyntaxTree>();
+            var fullOf = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var s in sources)
+            {
                 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(s.full, Encoding.UTF8), parseOpts, path: s.rel));
+                fullOf[s.rel] = s.full;
+            }
 
-            // The SDK's implicit global usings (WG-6542). The build writes them into obj/, which the export's run does
-            // not have; the export reproduces them from the project's SDK and `ImplicitUsings`, so that the bound model
-            // is the one the build's compiler sees. A project whose obj/ already holds them is not given a second copy.
-            var synthRel = name + "/obj/" + name + ".GlobalUsings.g.cs";
-            var synthText = sources.Any(s => s.rel.EndsWith(".GlobalUsings.g.cs", StringComparison.Ordinal)) ? null : SdkGlobalUsings(projDir);
-            if (synthText != null)
-                trees.Add(CSharpSyntaxTree.ParseText(synthText, parseOpts, path: synthRel));
-
-            // Preserve the project's executable semantics (top-level statements
-            // cannot be checked as a library). Reject ambiguous configurations.
-            var projectFile = Directory.GetFiles(projDir, "*.csproj").Single();
-            var project = System.Xml.Linq.XDocument.Load(projectFile);
-            var kinds = project.Descendants().Where(e => e.Name.LocalName == "OutputType").ToArray();
-            if (kinds.Any(e => e.AncestorsAndSelf().Any(a => a.Attribute("Condition") != null)))
-                throw new InvalidDataException("conditional OutputType requires evaluated build properties");
-            var outputKind = kinds.SingleOrDefault()?.Value.Trim().ToLowerInvariant() switch
+            // the references the command line names; one whose file is not there is recorded, not guessed
+            var refs = new List<MetadataReference>();
+            foreach (var r in cl.MetadataReferences)
             {
-                "exe" => OutputKind.ConsoleApplication,
-                "winexe" => OutputKind.WindowsApplication,
-                null when (string)project.Root.Attribute("Sdk") == "Microsoft.NET.Sdk.Web" => OutputKind.ConsoleApplication,
-                "library" or null => OutputKind.DynamicallyLinkedLibrary,
-                _ => throw new InvalidDataException("unknown project OutputType")
-            };
-            var opts = new CSharpCompilationOptions(outputKind, nullableContextOptions: NullableContextOptions.Enable,
-                allowUnsafe: true, checkOverflow: false);
-            var compilation = CSharpCompilation.Create(name, trees, refs, opts);
+                var full = Path.GetFullPath(Path.Combine(lp.Dir, r.Reference));
+                if (!File.Exists(full)) { problems.Add(new LoadProblem { Kind = "reference-missing", Subject = full, Detail = "" }); continue; }
+                refs.Add(images.Load(full, r.Properties));
+            }
+            var opts = cl.CompilationOptions.WithConcurrentBuild(false);
+            var compilation = CSharpCompilation.Create(cl.CompilationName ?? lp.Name, trees, refs, opts);
 
-            var generatedFiles = new List<(string hint, string gen, string input, string text)>();
+            // the generators: every analyzer the project declares is loaded, and its source generators run
+            var analyzers = new List<(string file, string state, string gens, string detail)>();
+            var generators = new List<ISourceGenerator>();
+            var loader = new GeneratorLoader();
+            foreach (var a in cl.AnalyzerReferences)
+            {
+                var full = Path.GetFullPath(Path.Combine(lp.Dir, a.FilePath));
+                if (!File.Exists(full)) { analyzers.Add((full, "missing", "", "")); continue; }
+                loader.AddDependencyLocation(full);
+            }
+            foreach (var a in cl.AnalyzerReferences)
+            {
+                var full = Path.GetFullPath(Path.Combine(lp.Dir, a.FilePath));
+                if (!File.Exists(full)) continue;
+                var failures = new List<string>();
+                var newer = false;
+                var afr = new AnalyzerFileReference(full, loader);
+                afr.AnalyzerLoadFailed += (_, e) =>
+                {
+                    if (e.ErrorCode == AnalyzerLoadFailureEventArgs.FailureErrorCode.ReferencesNewerCompiler) newer = true;
+                    failures.Add(e.ErrorCode + (e.TypeName != null ? " " + e.TypeName : "") + (e.Exception != null ? ": " + e.Exception.GetType().Name : "") + (e.ReferencedCompilerVersion != null ? " compiler " + e.ReferencedCompilerVersion : ""));
+                };
+                ImmutableArray<ISourceGenerator> gens;
+                try { gens = afr.GetGenerators(LanguageNames.CSharp); }
+                catch (Exception e) { gens = ImmutableArray<ISourceGenerator>.Empty; failures.Add(e.GetType().Name + ": " + e.Message); }
+                var names = string.Join(";", gens.Select(GeneratorName).OrderBy(x => x, StringComparer.Ordinal));
+                var state = failures.Count > 0 ? (newer ? "newer-compiler" : "load-failed") : gens.Length > 0 ? "generators" : "no-generators";
+                analyzers.Add((full, state, names, string.Join("; ", failures.Distinct())));
+                generators.AddRange(gens);
+            }
+
+            var additional = cl.AdditionalFiles.Select(f => Path.GetFullPath(Path.Combine(lp.Dir, f.Path))).Where(File.Exists)
+                .Select(f => (AdditionalText)new FileText(f)).ToImmutableArray();
+            var input = additional.Length == 0 ? "-" : string.Join(";", additional.Select(t => Path.GetFileName(t.Path)).OrderBy(x => x, StringComparer.Ordinal));
+            var configs = new List<AnalyzerConfig>();
+            foreach (var c in cl.AnalyzerConfigPaths)
+                if (File.Exists(c)) configs.Add(AnalyzerConfig.Parse(File.ReadAllText(c, Encoding.UTF8), c));
+            var configSet = AnalyzerConfigSet.Create(configs);
+
             var generatedPaths = new Dictionary<SyntaxTree, string>();
-            if (schemaPath != null)
+            var generatedFiles = new List<(string hint, string gen, string input, string text)>();
+            if (generators.Count > 0)
             {
-                var gen = new Quarry.SchemaGen.SchemaGenerator();
-                var driver = CSharpGeneratorDriver.Create(
-                    ImmutableArray.Create<ISourceGenerator>(gen.AsSourceGenerator()),
-                    additionalTexts: ImmutableArray.Create<AdditionalText>(new SchemaText(schemaPath)),
-                    parseOptions: parseOpts);
-                driver = (CSharpGeneratorDriver)driver.RunGeneratorsAndUpdateCompilation(compilation, out var outComp, out var diags);
-                if (diags.Any(d => d.Severity == DiagnosticSeverity.Error) ||
-                    driver.GetRunResult().Results.Any(r => r.Exception != null))
-                    throw new InvalidDataException("source generator failed: " + string.Join("; ", diags));
+                var driver = CSharpGeneratorDriver.Create(generators, additional, parseOpts, new ConfigOptions(configSet, fullOf));
+                driver = (CSharpGeneratorDriver)driver.RunGeneratorsAndUpdateCompilation(compilation, out var outComp, out var genDiags);
                 compilation = (CSharpCompilation)outComp;
                 foreach (var r in driver.GetRunResult().Results)
+                {
+                    if (r.Exception != null)
+                        problems.Add(new LoadProblem { Kind = "generator-failed", Subject = GeneratorName(r.Generator), Detail = r.Exception.GetType().Name + ": " + r.Exception.Message });
                     foreach (var g in r.GeneratedSources)
                     {
                         generatedPaths.Add(g.SyntaxTree, "generated/" + g.HintName);
-                        generatedFiles.Add((g.HintName, gen.GetType().FullName, "schema.sql", g.SourceText.ToString()));
+                        generatedFiles.Add((g.HintName, GeneratorName(r.Generator), input, g.SourceText.ToString()));
                     }
+                }
             }
 
-            // The reference pack supplies the compiler's LibraryImport implementation.
-            // Bind against it as an SDK input, keeping the source declaration and
-            // its native effect as the one member identity in the exported model.
-            var sdkTrees = new HashSet<SyntaxTree>();
-            var sdkPrefix = "noema-sdk/" + name + "/";
-            foreach (var resource in exporter.GetManifestResourceNames().OrderBy(x => x, StringComparer.Ordinal))
-            {
-                var path = resource.Replace('\\', '/');
-                if (!path.StartsWith(sdkPrefix + "Microsoft.Interop.LibraryImportGenerator/", StringComparison.Ordinal)) continue;
-                using var input = exporter.GetManifestResourceStream(resource);
-                var text = SourceText.From(input, Encoding.UTF8);
-                var tree = CSharpSyntaxTree.ParseText(text, parseOpts, path: path.Substring(sdkPrefix.Length));
-                sdkTrees.Add(tree);
-                compilation = compilation.AddSyntaxTrees(tree);
-            }
-            var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToList();
-            foreach (var e in errors.Take(20)) Console.Error.WriteLine(name + ": " + e);
-            if (errors.Count != 0) throw new InvalidDataException("refusing a compilation with errors: " + name);
+            // the types the compilation cannot resolve: named, with their place
+            var unresolvedTypes = compilation.GetDiagnostics()
+                .Where(d => d.Severity == DiagnosticSeverity.Error && UnresolvedIds.Contains(d.Id))
+                .Select(d => (id: d.Id, file: d.Location.IsInSource ? Anchors.Of(d.Location.SourceTree.FilePath) : "",
+                              span: d.Location.IsInSource ? LineSpan(d.Location) : "0\t0\t0\t0", msg: d.GetMessage(CultureInfo.InvariantCulture)))
+                .Distinct().OrderBy(d => d.file, StringComparer.Ordinal).ThenBy(d => d.span, StringComparer.Ordinal).ThenBy(d => d.id, StringComparer.Ordinal)
+                .ThenBy(d => d.msg, StringComparer.Ordinal).ToList();
+            foreach (var e in compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Take(20))
+                Console.Error.WriteLine(lp.Name + ": " + e);
 
-            sb.Append("project\t").Append(Hex(name)).Append('\t').Append(sources.Count + generatedFiles.Count + sdkTrees.Count + (synthText != null ? 1 : 0)).Append('\n');
-            foreach (var tree in sdkTrees.OrderBy(t => t.FilePath, StringComparer.Ordinal))
+            sb.Append("project\t").Append(Hex(lp.Name)).Append('\t').Append(sources.Count + generatedFiles.Count).Append('\t')
+              .Append(Hex(compilation.AssemblyName ?? "")).Append('\n');
+            Count("load.mode." + lp.Mode);
+            sb.Append("loaded\t").Append(Hex(Anchors.Of(lp.File))).Append('\t').Append(Hex(lp.Tfm)).Append('\t').Append(lp.Mode)
+              .Append('\t').Append(lp.Restore).Append('\t').Append(lp.Build).Append('\n');
+            // what the restore resolved, keyed by the project file: obj/ is not in layer 1, so the rules cannot read it
+            var projAnchor = Hex(Anchors.Of(lp.File));
+            foreach (var (type, lib) in ManifestDone.Add(lp.File) ? Loader.AssetsLibraries(lp.Assets) : new List<(string, string)>())
             {
-                var bytes = Encoding.UTF8.GetBytes(tree.GetText().ToString());
-                sb.Append("file\t").Append(Hex(name + "/obj/" + tree.FilePath.Replace('\\', '/'))).Append('\t')
-                  .Append(bytes.Length).Append('\t').Append(Sha256Hex(bytes)).Append("\tsdk\t-\t-\n");
+                var slash = lib.LastIndexOf('/');
+                if (slash <= 0) continue;
+                Count("row.manifest");
+                sb.Append("row\tmanifest\t").Append(projAnchor).Append("\t0\t0\t").Append(projAnchor).Append('\t')
+                  .Append(Hex("restore." + type + ":" + lib.Substring(0, slash))).Append('\t').Append(Hex(lib.Substring(slash + 1))).Append('\n');
+            }
+            foreach (var (file, state, gens, detail) in analyzers)
+            {
+                Count("analyzer." + state);
+                sb.Append("analyzer\t").Append(Hex(Anchors.Of(file))).Append('\t').Append(state).Append('\t').Append(Hex(gens))
+                  .Append('\t').Append(Hex(Anchors.Text(detail))).Append('\n');
+            }
+            foreach (var p in problems.GroupBy(x => (x.Kind, x.Subject, x.Detail)).Select(g => g.First())) LoadProblemRecord(sb, p, Count);
+            foreach (var d in unresolvedTypes)
+            {
+                Count("diag." + d.id);
+                sb.Append("loaddiag\t").Append(d.id).Append('\t').Append(Hex(d.file)).Append('\t').Append(d.span).Append('\t')
+                  .Append(Hex(Anchors.Text(d.msg))).Append('\n');
             }
             foreach (var s in sources)
             {
                 var bytes = File.ReadAllBytes(s.full);
                 sb.Append("file\t").Append(Hex(s.rel)).Append('\t').Append(bytes.Length).Append('\t').Append(Sha256Hex(bytes))
                   .Append('\t').Append(s.kind).Append("\t-\t-\n");
-            }
-            if (synthText != null)
-            {
-                var sbytes = Encoding.UTF8.GetBytes(synthText);
-                sb.Append("file\t").Append(Hex(synthRel)).Append('\t').Append(sbytes.Length).Append('\t').Append(Sha256Hex(sbytes))
-                  .Append("\tsdk\t-\t-\n");
             }
             foreach (var g in generatedFiles.OrderBy(g => g.hint, StringComparer.Ordinal))
             {
@@ -686,14 +691,13 @@ namespace NoemaCsExport
                   .Append("\tgen\t").Append(Hex(g.gen)).Append('\t').Append(Hex(g.input)).Append('\n');
             }
 
-            var census = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            void Count(string key) { census.TryGetValue(key, out var n); census[key] = n + 1; }
+
             void Bind(string owner, int ordinal, IMethodSymbol target, string doc) =>
                 images.WriteBinding(sb, compilation, owner, ordinal, target, doc);
             var attributedProperties = new HashSet<IPropertySymbol>(SymbolEqualityComparer.Default);
-            string SourcePath(SyntaxTree tree) => generatedPaths.TryGetValue(tree, out var path) ? path :
-                sdkTrees.Contains(tree) ? name + "/obj/" + tree.FilePath.Replace('\\', '/') : tree.FilePath;
-
+            var sdkPaths = sources.Where(s => s.kind == "sdk").Select(s => s.rel).ToHashSet(StringComparer.Ordinal);
+            var sdkTrees = trees.Where(t => sdkPaths.Contains(t.FilePath)).ToHashSet();
+            string SourcePath(SyntaxTree tree) => generatedPaths.TryGetValue(tree, out var path) ? path : tree.FilePath;
             foreach (var tree in compilation.SyntaxTrees)
             {
                 if (sdkTrees.Contains(tree)) continue;
@@ -835,7 +839,7 @@ namespace NoemaCsExport
                 }
             }
 
-            // SQL text (WG-6542): the string arguments of calls to SQL sinks (Dapper's Query and Execute families, and
+            // SQL text (WG-6542): the string arguments of calls to SQL sinks (a SQL library's Query and Execute families, and
             // SqliteCommand's constructor). A constant string is its value; an interpolated string is its text with the
             // constant holes filled in, and each other hole is named (`{?}`, unresolved). A string that is not a
             // constant is recorded as dynamic, with its expression.
@@ -863,38 +867,11 @@ namespace NoemaCsExport
                 }
             }
 
+            // the resolver relations (NM-21)
+            new Rows(sb, Count, compilation, fullOf).All();
+
             foreach (var kv in census)
                 sb.Append("census\t").Append(Hex(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
-        }
-
-        /// <summary>
-        /// The text of the SDK's `GlobalUsings.g.cs` for a project: the namespaces of `ImplicitUsings`, by the project's
-        /// SDK (`Microsoft.NET.Sdk`, or `Microsoft.NET.Sdk.Web`, which adds the web namespaces). The setting is read from
-        /// the project file and the `Directory.Build.props` above it. Null when the project has no implicit usings or its
-        /// SDK is not one of these two (the export then has none, and says so by its bound model's errors).
-        /// </summary>
-        private static string SdkGlobalUsings(string projDir)
-        {
-            var csproj = Directory.GetFiles(projDir, "*.csproj").OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
-            if (csproj == null) return null;
-            var text = File.ReadAllText(csproj);
-            var sdk = Regex.Match(text, "<Project\\s+Sdk=\"([^\"]+)\"").Groups[1].Value;
-            bool on = false;
-            foreach (var f in new[] { Path.Combine(Path.GetDirectoryName(projDir), "Directory.Build.props"), csproj })
-            {
-                if (!File.Exists(f)) continue;
-                var m = Regex.Match(File.ReadAllText(f), "<ImplicitUsings>\\s*(\\w+)\\s*</ImplicitUsings>");
-                if (m.Success) on = m.Groups[1].Value == "enable" || m.Groups[1].Value == "true";
-            }
-            if (!on) return null;
-            var ns = new List<string> { "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks" };
-            if (sdk == "Microsoft.NET.Sdk.Web")
-                ns.AddRange(new[] { "System.Net.Http.Json", "Microsoft.AspNetCore.Builder", "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http",
-                    "Microsoft.AspNetCore.Routing", "Microsoft.Extensions.Configuration", "Microsoft.Extensions.DependencyInjection",
-                    "Microsoft.Extensions.Hosting", "Microsoft.Extensions.Logging" });
-            else if (sdk != "Microsoft.NET.Sdk") return null;
-            ns.Sort(StringComparer.Ordinal);
-            return "// <auto-generated/>\n" + string.Concat(ns.Select(n => "global using global::" + n + ";\n"));
         }
 
         private static string IsGenFlag(bool g) => g ? "1" : "0";
@@ -1224,5 +1201,17 @@ namespace NoemaCsExport
         }
 
         private static string LineSpan(IOperation op) => LineSpan(op.Syntax);
+
+        private static string LineSpan(Location loc)
+        {
+            var ls = loc.GetLineSpan();
+            return $"{ls.StartLinePosition.Line + 1}\t{ls.StartLinePosition.Character + 1}\t{ls.EndLinePosition.Line + 1}\t{ls.EndLinePosition.Character + 1}";
+        }
+
+        /// <summary>The diagnostics of a type or namespace the compilation cannot resolve (NM-20).</summary>
+        private static readonly HashSet<string> UnresolvedIds = new HashSet<string>(StringComparer.Ordinal) { "CS0012", "CS0234", "CS0246", "CS0518" };
+
+        private static string GeneratorName(ISourceGenerator g) => GeneratorExtensions.GetGeneratorType(g).FullName;
+
     }
 }

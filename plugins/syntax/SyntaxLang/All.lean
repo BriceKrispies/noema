@@ -13,6 +13,7 @@ import SyntaxLang.Toml
 import SyntaxLang.Markdown
 import SyntaxLang.Sql
 import SyntaxLang.Bash
+import SyntaxLang.Xml
 import SyntaxLang.Seed
 /-!
 # The registered syntax plugins (WG-6475, WG-6540)
@@ -26,8 +27,7 @@ def plugins : List SyntaxPlugin :=
   [JavaScript.plugin, TypeScript.plugin, Tsx.plugin, CSharp.plugin, Python.plugin, Go.plugin, Rust.plugin,
    Html.plugin, Css.plugin, Json.plugin, Yaml.plugin, Toml.plugin, Markdown.plugin, Sql.plugin, Bash.plugin,
    {name := "c", languages := [("c", ["c", "h", "inc"])], pin := "tree-sitter-c 0.24.2"},
-   {name := "xml", languages := [("xml", ["xml", "svg", "csproj", "fsproj", "vbproj", "props", "targets", "config"])],
-    pin := "tree-sitter-xml 0.7.0 (LANGUAGE_XML)"},
+   Xml.plugin,
    {name := "powershell", languages := [("powershell", ["ps1", "psm1"])], pin := "tree-sitter-powershell 0.26.6"},
    {name := "java", languages := [("java", ["java"])], pin := "tree-sitter-java 0.23.5"},
    {name := "command-lines", languages := [("command-lines", ["script","batch","trace","transcript"])], pin := "command-lines 2"},

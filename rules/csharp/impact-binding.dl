@@ -1,0 +1,11 @@
+% compare: base head
+% languages: csharp
+% task: NM-34
+% The children of a C# declaration that hold its body (common/impact.dl): a block, an expression body, a property's
+% accessors, a constructor's base call, and whatever follows the `=` of a field or property initialiser. The rest of a
+% declaration is its signature.
+body_kind("block").
+body_kind("arrow_expression_clause").
+body_kind("accessor_list").
+body_kind("constructor_initializer").
+body_after("=").

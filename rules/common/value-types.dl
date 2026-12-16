@@ -1,0 +1,78 @@
+% exports: may_be, unknown_unnarrowed
+% roles: value_passes, value_passes_op, value_returns, asks_type, run_type, lambda_value, run_targ
+% languages: csharp
+% task: NM-35, NM-29
+% The run-time types an expression may hold. A type starts at a creation or a constant and flows through locals,
+% parameters (from the arguments of every call of the member, and of the interface or base member it implements),
+% fields and properties assigned, returned values, and the syntax a grammar passes a value through (conditional
+% branches, `??`, parentheses, casts), which the language's rule file names as roles:
+%   value_passes(Kind, I)            a node of Kind takes the value of its I-th child
+%   value_passes_op(Kind, J, Op, I)  the same when its J-th child is the operator Op
+%   value_returns(Kind, I)           a node of Kind returns its I-th child from the member or lambda around it
+% Other rule files ask about a node with the role asks_type(Node). An asked node gets its candidate types as may_be
+% rows; when nothing narrows it, its static type stands only if that type is a concrete repository class that nothing
+% derives from. Otherwise (object, an interface, an abstract or derived-from class, a type parameter, a library type)
+% the node gets one `unnarrowed` unknown with its static type, never every type. Other shared files read run_type(N, T)
+% (the same answer as may_be), lambda_value(Lambda, ValueNode) and run_targ(Site, N, Type): the N-th type argument of a
+% call, a type parameter of the calling method followed to the type arguments of its own calls (a generic forwarder).
+
+% where a type starts
+mb(N, T) :- call(N, _, _, "create"), value_type(N, T).
+mb(N, T) :- const_value(N, _), value_type(N, T).
+% syntax that passes a value on
+mb(N, T) :- value_passes(K, I), node(N, K, _, _, _), child(N, I, C), mb(C, T).
+mb(N, T) :- value_passes_op(K, J, Op, I), node(N, K, _, _, _), child(N, J, O), text(O, Op), child(N, I, C), mb(C, T).
+% a read of a local, parameter, field or property, and a call's returned value
+mb(N, T) :- resolves(N, L), held(L, T).
+mb(N, T) :- call(N, _, M, "invoke"), returned(M, V), mb(V, T).
+
+% what a symbol holds: every value assigned to it, and for a parameter every argument passed to it
+held(L, T) :- assign(_, L, V), mb(V, T).
+held(P, T) :- decl(P, "parameter", Name, M, _), param(M, I, Name, _), passes_to(S, M), arg(S, I, _, V), mb(V, T).
+passes_to(S, M) :- call(S, _, M, _).
+passes_to(S, M) :- call(S, _, B, _), implements_member(M, B).
+passes_to(S, M) :- call(S, _, B, _), overrides(M, B).
+
+% the values a member returns: return nodes inside its declaration, not inside a lambda or local function within it
+ret_cand(M, R, V) :- decl(M, DK, _, _, D), body_kind(DK), node(D, _, F, DS, DE), value_returns(K, I), node(R, K, F, RS, RE),
+  DS <= RS, RE <= DE, child(R, I, V).
+body_kind("method").
+body_kind("property").
+body_kind("operator").
+body_kind("local_function").
+ret_nested(M, R) :- ret_cand(M, R, _), lambda(L, M, _), inside(R, L).
+ret_nested(M, R) :- ret_cand(M, R, _), decl(LF, "local_function", _, M, LD), inside(R, LD).
+returned(M, V) :- ret_cand(M, R, V), !ret_nested(M, R).
+
+% the values a lambda returns: an expression body (the exporter types it as a returned value), or its return nodes
+lambda_value(L, V) :- lambda(L, _, _), child(L, _, V), value_type(V, _).
+lam_ret(L, R, V) :- lambda(L, _, _), node(L, _, F, LS, LE), value_returns(K, I), node(R, K, F, RS, RE), LS <= RS, RE <= LE,
+  child(R, I, V).
+lam_nested(L, R) :- lam_ret(L, R, _), lambda(L, O, _), lambda(L2, O, _), L2 != L, inside(L2, L), inside(R, L2).
+lambda_value(L, V) :- lam_ret(L, R, V), !lam_nested(L, R).
+
+% the answer for an asked node
+has_mb(N) :- asks_type(N), mb(N, _).
+run_type(N, T) :- asks_type(N), mb(N, T).
+run_type(N, T) :- asks_type(N), !has_mb(N), value_type(N, T), exact(T).
+exact(T) :- type_ref(T, D), type_kind(D, K), concrete_kind(K), !modifier(D, "abstract"), !derived_from(D).
+concrete_kind("class").
+concrete_kind("record").
+concrete_kind("struct").
+concrete_kind("record_struct").
+concrete_kind("enum").
+derived_from(D) :- inherits(_, R), type_ref(R, D).
+
+may_be(N, T, N) :- run_type(N, T).
+unknown_unnarrowed(N, T, N) :- asks_type(N), !has_mb(N), value_type(N, T), !exact(T).
+
+% type arguments at run time: a method type parameter takes every type argument its callers pass, to a fixed point
+mtparam("tref:!!0", 0).
+mtparam("tref:!!1", 1).
+mtparam("tref:!!2", 2).
+mtparam("tref:!!3", 3).
+is_mtparam(R) :- mtparam(R, _).
+targ_in(M, K, T) :- call(S, _, M, _), call_type_arg(S, K, T), !is_mtparam(T).
+targ_in(M, K, T) :- call(S, C, M, _), call_type_arg(S, K, R), mtparam(R, J), targ_in(C, J, T).
+run_targ(S, N, T) :- call_type_arg(S, N, T), !is_mtparam(T).
+run_targ(S, N, T) :- call_type_arg(S, N, R), mtparam(R, J), call(S, C, _, _), targ_in(C, J, T).

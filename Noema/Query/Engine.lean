@@ -93,8 +93,9 @@ def Index.reachNames (ix : Index) (name : String) : List String :=
     | .edge "provides" s d _ _ => if s == name then some d else none
     | _ => none)
 
-/-- A source a link step names itself (an endpoint handler `route:...`, a file holding code no construct covers). -/
-def isPseudoSource (n : String) : Bool := n.startsWith "route:" || n.startsWith "file:"
+/-- A source a link step or rule names itself (an endpoint handler `route:...`, a file holding code no construct covers,
+an anonymous function `lambda:<node>` that a rule treats as a function). -/
+def isPseudoSource (n : String) : Bool := n.startsWith "route:" || n.startsWith "file:" || n.startsWith "lambda:"
 
 def callers (ix : Index) (q : String) (depth : Nat) : List String := Id.run do
   let targets := ix.matches q

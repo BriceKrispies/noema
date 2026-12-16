@@ -2,6 +2,591 @@
  "project": "noema",
  "capabilities":
  [{"status": "implemented",
+   "source": "NM-20.json",
+   "modules":
+   ["plugins/csharp/exporter/NoemaCsExport/Loader.cs",
+    "plugins/csharp/exporter/NoemaCsExport/LoadSupport.cs",
+    "plugins/csharp/exporter/NoemaCsExport/Program.cs"],
+   "limitations":
+   ["Source generators built against a newer Roslyn than the exporter's are refused by Roslyn and recorded as analyzer newer-compiler (since NM-36 the exporter uses the SDK's own Roslyn, so the SDK's generators run)",
+    "packages.config is restored by the exporter itself from local sources (RestoreSources, the global packages folder, local nuget.config sources) into the solution's packages folder; repositoryPath in nuget.config is not read",
+    "A project with no design-time command line is loaded from its evaluation (load mode evaluation), which may miss compiler arguments that targets add"],
+   "capability":
+   "C# exporter loads any .sln, .slnx or C# project through the SDK's MSBuild in its own process (restore, build, design-time Compile with the compiler command line), so sources, defines, language version, nullable, references, analyzers, generators, additional files and analyzer configs come from the project; no project names are built in"},
+  {"status": "implemented",
+   "source": "NM-20.json",
+   "modules": ["CsharpExport.Model", "CsharpMain"],
+   "limitations":
+   ["loaddiag records only the unresolved-name diagnostics CS0012, CS0234, CS0246 and CS0518"],
+   "capability":
+   "Load health as data in NSEM 2: load, unloaded, loaded, analyzer, loadproblem and loaddiag records with census keys, decoded and re-encoded byte for byte by noema-csharp and listed by noema-csharp check"},
+  {"status": "implemented",
+   "source": "NM-21.json",
+   "modules":
+   ["plugins/csharp/exporter/NoemaCsExport/Relations.cs",
+    "CsharpExport.Rows",
+    "CsharpExport.Model"],
+   "limitations":
+   ["Rows of SDK-generated and source-generated files are exported but not written as facts: those files are not in layer 1",
+    "Name references that are not calls (method groups, type names) are not exported as resolves rows",
+    "A local function has no documentation id; its id is the member's id, its name and the byte offset of its name",
+    "A file-scoped namespace's range runs to the end of the file in Roslyn, so its decl node is inexact against layer 1"],
+   "capability":
+   "C# exporter writes the resolver relations as NSEM 3 row records: decl, type_kind, modifier, inherits, implements, implements_direct, type_ref, type_ref_arg, type_param, type_param_constraint, overrides, implements_member (Roslyn's interface mapping), member_type, param, attribute (typed constant arguments on types, members, parameters, return values and the assembly), call (library targets as lib: ids), call_type_arg, receiver, arg, value_type, const_value (typeof as its tref, open generics as their definition), assign, lambda (delegate or expression_tree), catch, catch_filter, throw, metric (loc, complexity) and guard (control dependence from Roslyn's control-flow graph, capped at 8 conditions and 6 alternatives)"},
+  {"status": "implemented",
+   "source": "NM-21.json",
+   "modules": ["CsharpExport.Query", "CsharpMain", "Noema.Query.Relations"],
+   "limitations":
+   ["consumes ffi: names the import attribute's entry point in the Lean fact step; the rule file over attribute rows (rules/csharp/ffi.dl) is not written",
+    "Interface dispatch is left to rules over implements_member (NM-25); the fact step only marks interface calls as unknown"],
+   "capability":
+   "noema-csharp facts writes the resolver rows as row lines for noema-query commit-facts, and noema-csharp check decodes and re-encodes them byte for byte and checks every column against Noema.Query.Relations.schema"},
+  {"status": "implemented",
+   "source": "NM-22.json",
+   "modules":
+   ["Noema.Query.Relations",
+    "Noema.Query.Facts",
+    "Noema.Query.Datalog.Base",
+    "NoemaShell.QuerySource",
+    "NoemaShell.QueryMain"],
+   "limitations":
+   ["The type is q.Rows, not q.Row as the design wrote: q.Row is the stored report row",
+    "No exporter writes row lines yet (the C# exporter is NM-21); tested with hand-written rows on the Quarry layer-1 store"],
+   "capability":
+   "Resolver rows: `row` lines of fact files checked against the schema of Noema.Query.Relations (relation, arity, number columns, sites against layer 1, node columns mapped to layer-1 node ids with an unknown site.inexact for a range no node has), committed as one q.Rows object per relation and file and read by the Datalog as reserved base relations"},
+  {"status": "implemented",
+   "source": "NM-22.json",
+   "modules":
+   ["Noema.Query.SynRel",
+    "Noema.Layer1.Plugin",
+    "Noema.Query.Datalog.Base",
+    "SyntaxLang"],
+   "limitations":
+   ["Region trees have node ids <host node id>/<j> with offsets in the decoded text",
+    "manifest has no reader yet: configuration readers (NM-26) write it as row lines",
+    "Measured on the Quarry layer-1 store: 4.0 M rows and 413 MB of text for all six relations, built in 3.4 s, peak 1.8 GB"],
+   "capability":
+   "Syntax relations of layer 1 for every language: node, child, text, literal (cooked per grammar from each syntax plugin's LiteralForm; C# from const_value), region, encloses, materialised on demand (only the relations a program names, only the node kinds it names, only the grammars of the rule files' languages), indexed on the bound positions when first asked for"},
+  {"status": "implemented",
+   "source": "NM-22.json",
+   "modules":
+   ["Noema.Query.Derive", "Noema.Query.Derived", "NoemaShell.QuerySource"],
+   "limitations":
+   ["Exported heads have two or three columns (Src, [Dst,] Site); wider heads are refused until their storage is decided",
+    "A helper relation defined in two rule files is refused; exported relations may be derived by several files"],
+   "capability":
+   "noema-query derive: every rule file under rules/ evaluated as one stratified program, exported heads committed as q.Derived rows with rule:<file>:<line>@<object id> provenance and the rule set's id, sorted and deduplicated, a run replacing the last one whole; the derivation record with input id and digest; fired counts and the zero-rows report as stored report rows and the fired base relation; .expected fixtures checked by derive --check and written by --write-expected; the prelude unions fact and derived"},
+  {"status": "partial",
+   "source": "NM-22.json",
+   "modules": ["Noema.Query.Datalog.Eval"],
+   "limitations":
+   ["sql_touch is a base relation committed by the SQL parse pass between two derives (plugins/sql/touch.sh, NM-30), not a built-in",
+    "eval_string does not fold string.Concat/Format of constants; template holes are {}"],
+   "capability":
+   "Value built-ins inside, eval_string (depth 12), route_join, route_fill, display, lower (NM-39, idempotent, allowed in recursion); string-building built-ins refused in recursive components (datalog.constructs_in_recursion)"},
+  {"status": "implemented",
+   "source": "NM-25.json",
+   "modules": ["Noema.Query.Derive"],
+   "limitations":
+   ["A type implementing one generic interface twice is not narrowed per instantiation",
+    "Implementations inherited from a library type are not candidates",
+    "call.dynamic is not a rule: the exporter writes no row for an unbound dynamic operation, so the Lean step's dynamic unknowns stay"],
+   "capability":
+   "Dispatch as language-neutral rules (rules/common/dispatch.dl): a call of an abstract or virtual member dispatches to the concrete repository implementations (implements_member, overrides, transitively), narrowed by a closed generic receiver to the types whose own implements/inherits reference it, or open generics whose arguments and parameter constraints fit, and by the receiver hierarchy; derives dispatches(Caller, Target, Impl, Site) lowered to calls, calls_resolved, hop rows of kind call and dispatch; near misses dispatch.no_impl and dispatch.ambiguous; delegate calls (call.delegate) and C# reflection calls (rules/csharp/call.dl, call.reflection) named; calls inside expression-tree lambdas are not hops"},
+  {"status": "implemented",
+   "source": "NM-25.json",
+   "modules": ["Noema.Query.Derive"],
+   "limitations":
+   ["Implicit base-constructor chaining is not modelled",
+    "A type a container registers but no registry, pipeline or keyed hop reaches (never dispatched, or a framework callback the bindings do not name) is still a dead_override near miss"],
+   "capability":
+   "Liveness and construction hops (rules/common/liveness.dl): built(T) from object creations (value_type at every creation), used(T), callback(T, M) for members of a built type that implement or override a library contract; hop rows of kind create (constructor, instance initialisers of the type and its bases, static constructor and static initialisers) and callback (contract members, method groups from resolves); near miss liveness.dead_override"},
+  {"status": "implemented",
+   "source": "NM-25.json",
+   "modules": ["Noema.Query.Derive"],
+   "limitations": [],
+   "capability":
+   "Guards, entries and bounded reachability (rules/common/guards.dl, entry.dl, reach.dl; rules/csharp/entry.dl): guarded(Fn, Alt, Cond, Polarity, Site); entry(Fn, Kind, Name, Site) from entry_role rows a binding file exports (C#: static Main and the top-level entry point); reaches(E, Fn, Depth, Bus, Site), reach_step and sink(E, Kind, Target, Fn, Site) over hop alone, depth bound 32 and keyed-hop bound 8 (reach.truncated); a sink is any reads, writes, consumes or provides edge a rule lowers in a reached function, or a call of a sql.proc"},
+  {"status": "implemented",
+   "source": "NM-25.json",
+   "modules": ["Noema.Query.Derive", "NoemaShell.QuerySource"],
+   "limitations":
+   ["Two passes only: the edges of a head that itself reads lowered are not offered"],
+   "capability":
+   "lowered(Rel, Src, Dst, Site) inside derive: the edges the run's own declared heads lower to, read by rules in a second pass over the first pass's relations; a lowered head that reads lowered is refused (derive.lowered_cycle), and defining lowered is refused as reserved"},
+  {"status": "implemented",
+   "source": "NM-25.json",
+   "modules": ["Noema.Query.Reach", "NoemaShell.QueryMain"],
+   "limitations":
+   ["Reads the committed rows of the last derive; it does not evaluate rules itself"],
+   "capability":
+   "noema-query reach ENTRY: for an entry point the last derive found, each sink with the rule that derived it, one shortest path of hops with the guards of every hop rendered as source text, then the near misses of the reached functions and the entry's truncated hops"},
+  {"status": "implemented",
+   "source": "NM-25.json",
+   "modules": ["CsharpExport.Query"],
+   "limitations": [],
+   "capability":
+   "Native imports as a rule (rules/csharp/ffi.dl): ffi_import(Fn, Library, Entry, Site) from DllImport/LibraryImport attribute rows (EntryPoint, else the method name; an extern without an import attribute by its name), lowered to consumes Fn ffi:Entry; the Lean step's ffi consumes and virtual-dispatch unknown are deleted"},
+  {"status": "implemented",
+   "source": "NM-25.json",
+   "modules": [],
+   "limitations":
+   ["Other non-call references (a field or property named without a get) have no resolves row"],
+   "capability":
+   "C# exporter rows for non-call name references: resolves at every method group (IMethodReferenceOperation), value_type at every object creation, and decl, modifier, member_type and params of the synthesized top-level entry point"},
+  {"status": "implemented",
+   "source": "NM-26.json",
+   "modules": ["SyntaxLang.Xml", "SyntaxLang"],
+   "limitations":
+   ["A text .sln has no grammar and stays a syn.Config byte object",
+    "Files that were byte objects are trees now, so census and gap outputs that listed them as bytes change"],
+   "capability":
+   "XML syntax plugin: tree-sitter-xml 0.7.0 (LANGUAGE_XML) claims .xml, .csproj, .vbproj, .fsproj, .props, .targets, .config, .slnx, .nuspec and .resx as lossless layer-1 trees, with attribute values cooked as literals"},
+  {"status": "implemented",
+   "source": "NM-26.json",
+   "modules":
+   ["Noema.Layer1.Plugin",
+    "Noema.Query.SynRel",
+    "Noema.Query.Datalog.Eval",
+    "Noema.Query.Datalog.Base",
+    "NoemaShell.QuerySource"],
+   "limitations":
+   ["A JSON key or XML name that is not a plain literal (an escape the cooker leaves split) is keyed by its source text"],
+   "capability":
+   "Data paths of layer-1 data files: a syntax plugin's DataForm (members, sequences, scalars; JSON and XML declare one) gives each member and scalar node its path, read by the Datalog built-in data_key(Node, Sep, Key); built-ins concat and strip_prefix added, concat and data_key refused in recursion"},
+  {"status": "partial",
+   "source": "NM-26.json",
+   "modules":
+   ["rules/common/setting.dl",
+    "rules/common/xml.dl",
+    "rules/csharp/config-dotnet.dl"],
+   "limitations":
+   ["reads_setting is a declared head lowered to reads Fn setting:<key>, the settings plugin's edge, so readers and users answer from it; the edges exist only after derive has run",
+    "GetSection, Configure<T>, Get<T> and Bind have no corpus use, so those rules have no fixture rows",
+    "Keys compare exactly, while .NET configuration keys ignore case",
+    "Roles are helpers owned by the binding file (derive.helper_shared): a second language's binding needs its own role names or declared relations",
+    "A read inside a lambda is attributed to the member that holds the lambda"],
+   "capability":
+   "Configuration keys joined to their readers as rules: rules/common/setting.dl (setting, reads_setting, unread_setting and the near misses setting.key_dynamic, setting.undeclared, setting.section_nested) over roles bound for .NET by rules/csharp/config-dotnet.dl (appsettings*.json, App.config and Web.config appSettings and connectionStrings; the configuration indexer, GetValue, GetConnectionString, GetSection, ConfigurationManager.AppSettings and ConnectionStrings, EF6 name= constructors, Configure<T>, Get<T> and Bind, forwarders through a member's own key parameter). On the Depot: 21 settings, 19 reads, the three never-read keys of the scenario"},
+  {"status": "implemented",
+   "source": "NM-26.json",
+   "modules":
+   ["rules/csharp/msbuild.dl",
+    "CsharpExport.Rows",
+    "plugins/csharp/exporter/NoemaCsExport/Loader.cs",
+    "plugins/csharp/exporter/NoemaCsExport/Program.cs"],
+   "limitations":
+   ["Project files are read as written: no MSBuild evaluation, imports or property expansion; a conditioned property is the near miss msbuild.property_conditional",
+    "The fixtures need the Depot's C# export in the store (scripts/quarry-store.sh with cs/depot.nsem)"],
+   "capability":
+   "MSBuild project data as rules (rules/csharp/msbuild.dl): project_sdk, project_property, package_ref (PackageReference with Version attribute or element, packages.config), project_ref, assembly_ref (with HintPath), solution_project (.slnx), and restored_package over the exporter's restore inventory (manifest rows from obj/project.assets.json); on the Depot the restored packages and packages.config give exactly corpus/dotnet-depot/feed-packages.txt"},
+  {"status": "implemented",
+   "source": "NM-27.json",
+   "modules":
+   ["rules/common/routes.dl",
+    "rules/csharp/aspnet-mvc.dl",
+    "rules/csharp/aspnet-minimal.dl",
+    "Noema.Query.Datalog.Eval"],
+   "limitations":
+   ["Paths keep the declared case of controller and action names (ASP.NET matches paths case-insensitively); a consumer must use the same case to link",
+    "A conventional route emits every droppable trailing prefix of its filled template (/Home, /Home/Index, /Home/Index/{}); route constraints are erased to {} and not checked, so {area:exists} matches every area holder",
+    "Group prefixes are followed four MapGroup levels deep (unknown_group_too_deep past that); templates that are not constant strings are unknown_template_dynamic",
+    "MVC 5 attribute routes (MapMvcAttributeRoutes) and Razor Pages are not bound; a configured handler's verb list is read up to its first two entries"],
+   "capability":
+   "HTTP routes as rules over shared logic (rules/common/routes.dl): controller actions with attribute routes, class prefixes, ~ overrides, [controller]/[action]/[area] tokens and route names; conventional route tables with inline and object defaults, optional segments, areas (by attribute, by area table, by an area registration's namespace) and verb choice by attribute, by method name or by default; minimal-API endpoints with lambda or method-group handlers under nested group prefixes; handlers registered in an XML configuration file. Each route is a declared row route(Handler, Verb, Path, Site) lowered to `provides Handler http:VERB /path` in the compared path form, plus route_template with the raw template and name, and an entry point (entry_role \"route\") so reach starts from it. Bindings for ASP.NET Core MVC and Web API, ASP.NET Web API 2, ASP.NET MVC 5, minimal APIs and IIS handlers are role facts only (rules/csharp/aspnet-mvc.dl, rules/csharp/aspnet-minimal.dl)"},
+  {"status": "implemented",
+   "source": "NM-27.json",
+   "modules":
+   ["rules/common/anon-fn.dl", "rules/common/entry.dl", "Noema.Query.Engine"],
+   "limitations":
+   ["Calls inside a lambda stay attributed to the enclosing member as well (the resolver's attribution), so the enclosing member keeps them"],
+   "capability":
+   "Anonymous functions as first-class handlers (rules/common/anon-fn.dl): a lambda a role names becomes `lambda:<node>` with its own calls (anon_call, lowered to calls) and hops, accepted as an entry point; the query engine continues callers through `lambda:` pseudo sources like `route:` ones"},
+  {"status": "implemented",
+   "source": "NM-27.json",
+   "modules": ["rules/common/pipeline.dl", "rules/csharp/aspnet-filters.dl"],
+   "limitations":
+   ["Filter order inside one scope follows registration site or attribute index; the Order property of a filter is not read",
+    "Filters added through options callbacks other than the bound registration members are not seen"],
+   "capability":
+   "Framework wrappers around host-invoked handlers (rules/common/pipeline.dl, hosted wrappers): global filter registrations (by type argument or by the run-time type of the argument), filter attributes on a holder or a handler, and endpoint-filter lambdas on a route group and its nested groups wrap the handlers routes.dl hands over (wraps with order: global, holder, handler, group); hop pipeline from the handler to each hook and from the hook's next-delegate call back to the handler. Bindings for ASP.NET Core action and result filters, Web API 2 and MVC 5 action filters and minimal-API endpoint filters (rules/csharp/aspnet-filters.dl)"},
+  {"status": "implemented",
+   "source": "NM-27.json",
+   "modules": ["rules/common/routes.dl", "rules/csharp/aspnet-mvc.dl"],
+   "limitations":
+   ["Validation of nested members and collections is not followed; [ApiController]'s automatic 400 response is not modelled"],
+   "capability":
+   "Model binding and validation: binds_model(Handler, Type, Source) for a routed action's class parameter (source from its binding attribute, else default), validates(Type, Property, Attribute) for the checked property attributes, and hop callback from the action to the bound type's IValidatableObject.Validate"},
+  {"status": "implemented",
+   "source": "NM-27.json",
+   "modules": ["Noema.Query.Datalog.Eval"],
+   "limitations": ["split_at splits at the first occurrence only"],
+   "capability":
+   "Datalog builtins strip_suffix/3, split_at/4 and route_norm/2 (route form `/a/{}`); route_fill also replaces parameter tokens with constraints, defaults and the optional marker ({action=Index}, {id:int?})"},
+  {"status": "implemented",
+   "source": "NM-27.json",
+   "modules": ["scripts/quarry-store.sh", "plugins/csharp/CsharpMain.lean"],
+   "limitations": [],
+   "capability":
+   "The hand-coded minimal-API route extractor (CsharpExport.Routes, noema-csharp route-facts) is retired; scripts/quarry-store.sh runs noema-query derive instead"},
+  {"status": "implemented",
+   "source": "NM-28.json",
+   "modules": [],
+   "limitations":
+   ["A container is a registry root; every registry that registers by type is taken to build and inject (an in-house registry with parameterless constructors is unaffected)",
+    "Only a type with exactly one instance constructor is injected; more than one is di.ctor_ambiguous",
+    "Services of library types (loggers, buses, options) are not reported as unregistered: the library's own registration calls are not expanded",
+    "A closed generic service registered closed matches by its exact type use; a lifetime given as an argument (AddDbContext's contextLifetime) is not read",
+    "Keyed services, Except, AsSelf and spec services on scans, and Populate's late registrations have rules but no corpus case",
+    "Types built by a framework outside a registry (MVC controllers, bus consumers) are injected once another binding gives a registry, pipeline or keyed hop into them (NM-27, NM-29)"],
+   "capability":
+   "Shared dependency injection rules (rules/common/di.dl): lifetimes from the registering member or a chained lifetime call; activation by type, factory or instance; service keys on registrations, resolutions and constructor parameters; resolution of a service in its container by exact type, closed generic or open generic closed under the implementation's constraints, last registration for one service and every registration for a sequence; constructor injection of every type a container builds (at a resolution call, at a parameter of a type being built, wherever a registry, pipeline or keyed hop runs a member of a registered type) as registry hops to the constructor and built_by rows for liveness; binds(Service, Impl, Lifetime, Site) and captive (a singleton holding a scoped service, directly or through transients); never-resolved registrations, unregistered services of the repository, opaque factories, untyped resolutions, ambiguous constructors and registrations after a collection was copied as unknowns"},
+  {"status": "implemented",
+   "source": "NM-28.json",
+   "modules": [],
+   "limitations": [],
+   "capability":
+   "Liveness of container-built types: rules/common/liveness.dl takes built_by rows as creations, so a resolved type's initialisers, static constructor and library callbacks are hops and it is never a dead override"},
+  {"status": "implemented",
+   "source": "NM-28.json",
+   "modules": [],
+   "limitations": [],
+   "capability":
+   "Registry scans (rules/common/registry.dl): exclude_role (a chained exclusion), skip_iface_role (interfaces an implemented-interfaces service leaves out), a chain scan as itself or under a spec service, module callbacks by instance, and registry.scan_unresolved for a scan of an assembly the rules cannot name"},
+  {"status": "implemented",
+   "source": "NM-28.json",
+   "modules": [],
+   "limitations":
+   ["InstancePerRequest and InstancePerMatchingLifetimeScope are read as scoped",
+    "RegisterAssemblyModules, Lazy<T>, Func<T> and Owned<T> are not bound"],
+   "capability":
+   "Microsoft DI and Autofac bindings (rules/csharp/di-binding.dl): Add, AddKeyed, TryAdd and TryAddKeyed in every overload shape with their lifetimes, AddDbContext; Autofac RegisterType, Register, RegisterGeneric, RegisterInstance, RegisterAssemblyTypes with Where, Except, As, AsSelf, AsImplementedInterfaces, Keyed and Named, lifetime calls, RegisterModule by type and instance, RegisterApiControllers per request, Populate; resolution through GetService, GetRequiredService, GetServices, keyed getters, Resolve, ResolveOptional, ResolveKeyed, ResolveNamed and an MVC service filter; IEnumerable<T> as every registration; FromKeyedServices and KeyFilter parameter keys"},
+  {"status": "partial",
+   "source": "NM-29.json",
+   "modules": [],
+   "limitations":
+   ["Delivery is by identity only: the queue a send addresses and a consumer's endpoint name are not matched, and an address with a hole is keyed.address_unevaluated",
+    "A member's value is not joined to the setting it is assigned from, so the Depot's queue address stays queue:{}",
+    "Nested and generic message types are named by their display name, not MassTransit's form",
+    "Consumer definitions beyond AddConsumer<T, TDefinition>, request clients, sagas and routing slips are not bound",
+    "A type consuming two messages gives each Consume both identities; a Consume inherited from an abstract base is not found",
+    "Delivery does not require the consumer to be registered in the receiving process"],
+   "capability":
+   "Message bus binding (rules/csharp/bus-binding.dl, MassTransit 8): consumers of IConsumer<T> as keyed providers and entry points; publish, send and respond sites keyed by the type argument (followed through generic forwarders to a fixed point), the run-time type of an object argument, or a Type argument; delivery over repository base classes and interfaces; wire identities urn:message:<namespace>:<name> with [MessageUrn] overrides; consumer registrations by assembly scan with a predicate and by AddConsumer<T>; send endpoint addresses; lowered to provides P msg:<urn> and consumes C msg:<urn>; unconsumed messages and unpublished consumers as unknowns"},
+  {"status": "implemented",
+   "source": "NM-29.json",
+   "modules": [],
+   "limitations":
+   ["Supertypes are the repository's own base classes and interfaces; library ones are not names"],
+   "capability":
+   "Shared keyed rules (rules/common/keyed.dl) extended for type-keyed spaces: member providers, value- and type-argument consumers, identity forms and attribute prefixes, delivery by supertypes, key-space lowering to provides/consumes (keyed_provides, keyed_consumes), entry roles for providers, endpoint addresses (keyed_address), unknowns per site over every name it is delivered as"},
+  {"status": "implemented",
+   "source": "NM-29.json",
+   "modules": [],
+   "limitations":
+   ["Exception handlers are not ordered by the specificity of the thrown exception type; the hop to each stays, as the thrown type is decided at run time",
+    "Stream requests are bound but the corpus has none, so no fixture exercises them"],
+   "capability":
+   "Mediator completion: exception handlers and actions keyed by exception type (on_error rows, pipeline.error_unthrown when no repository throw in the chain matches), stream requests (CreateStream, stream handlers, stream behaviors), AddBehavior(Type, Type), behaviours implemented but never registered (registry.never_registered), and every registry and pipeline hop lowered to calls (rules/common/role-calls.dl)"},
+  {"status": "implemented",
+   "source": "NM-29.json",
+   "modules": [],
+   "limitations":
+   ["A type argument constructed over a method type parameter (List<T>) is not substituted"],
+   "capability":
+   "Run-time type arguments (rules/common/value-types.dl run_targ): a method type parameter at a call takes every type argument the method's callers pass, to a fixed point"},
+  {"status": "implemented",
+   "source": "NM-29.json",
+   "modules": ["Noema.Query.Datalog.Eval"],
+   "limitations": [],
+   "capability":
+   "strip_suffix(S, Suffix, Rest) built-in of the Datalog evaluator (not a string constructor)"},
+  {"status": "implemented",
+   "source": "NM-30.json",
+   "modules":
+   ["rules/common/sql.dl",
+    "rules/csharp/sql-ado.dl",
+    "rules/csharp/sql-dapper.dl",
+    "rules/csharp/sql-raw.dl",
+    "Noema.Query.Relations"],
+   "limitations":
+   ["A text with holes is a sql.dynamic unknown whose hint names what the known part touches; it is never a reads or writes row",
+    "Partial parses keep the well-formed table references and add a sql.partial unknown (SQLite INSERT OR REPLACE, NOT EXISTS subqueries in tree-sitter-sequel 0.3.13)"],
+   "capability":
+   "SQL sinks as rules: rules/common/sql.dl finds the SQL text of each sink (sql_text, folded by eval_string, Mode text, params or proc) over roles bound by rules/csharp/sql-ado.dl (ADO.NET commands of SqlClient, Microsoft.Data.SqlClient, Sqlite, SQLite, OleDb, Odbc, DbCommand: constructors, CommandText, CommandType.StoredProcedure), rules/csharp/sql-dapper.dl (SqlMapper, CommandDefinition, commandType) and rules/csharp/sql-raw.dl (EF Core FromSql*, ExecuteSql*, SqlQuery*; EF6 Database.SqlQuery, ExecuteSqlCommand, DbSet.SqlQuery); table_read, table_write, table_define and proc_call lowered to reads, writes, defines sql.table:<name> and calls sql.proc:<name>. On the Depot and Quarry: 30 texts, 21 reads, 8 writes, 1 define, 4 procedures"},
+  {"status": "implemented",
+   "source": "NM-30.json",
+   "modules":
+   ["plugins/sql/touch.sh",
+    "NoemaShell.QueryMain",
+    "Noema.Query.Datalog.Eval",
+    "Noema.Query.Relations"],
+   "limitations":
+   ["EXEC and EXECUTE are recognised by their first two words: the grammar has no statement for them",
+    "$name parameters are read as @name and {} holes as a placeholder name before parsing",
+    "sql_touch rows of texts no longer in the code stay in the store until it is rebuilt"],
+   "capability":
+   "Two-pass SQL derive: plugins/sql/touch.sh runs derive, reads the sql_text rows (noema-query rows REL), parses each distinct text with the pinned SQL grammar (nsyn-export, tree-sitter-sequel) and commits sql_touch(Text, Kind, Name) base rows, then derives again; sql_touch is a schema relation instead of a refused built-in"},
+  {"status": "partial",
+   "source": "NM-30.json",
+   "modules": ["rules/common/orm.dl", "rules/csharp/orm-ef.dl"],
+   "limitations":
+   ["Names from conventions (tables, keys, join tables) are unknowns (orm.convention_name, orm.key_by_convention), never facts",
+    "A flush is not a write of a known table: entities changed after a read are an orm.flush_tracked unknown",
+    "Set<T>() with T a type parameter is orm.entity_open; the closing types are not followed",
+    "Include paths are resolved three levels deep; indexes, required or optional, cascade and join-table columns (MapLeftKey, MapRightKey) are not rows",
+    "Controller actions are not entry points yet, so most ORM sinks of the Depot are not reached from an entry"],
+   "capability":
+   "ORM model and sinks as rules: rules/common/orm.dl (entity, table_of with runtime > fluent > attribute, entity_key, navigation, foreign_key, join_table, include_path, orm_read, orm_write, flush; table-per-type spans; model configuration excluded) over EF Core and EF6 roles in rules/csharp/orm-ef.dl; orm_read and orm_write lowered to reads and writes sql.table:<name>. On the Depot: 13 entities, 13 tables, 3 join tables, 7 include paths, 6 flushes"},
+  {"status": "implemented",
+   "source": "NM-30.json",
+   "modules": ["CsharpExport.SqlLinks", "CsharpMain"],
+   "limitations": [],
+   "capability":
+   "Retired: the link step of CsharpExport/SqlLinks.lean and the noema-csharp sql command; the text record decoder and tokenizer stay for layer 3"},
+  {"status": "implemented",
+   "source": "NM-31.json",
+   "modules": [],
+   "limitations":
+   ["Levels are one vocabulary across libraries (trace, debug, information, warning, error, critical): Serilog Verbose and Fatal and log4net Fatal are mapped onto it",
+    "Members generated from logging attributes (source-generated log methods) and logger wrappers in the repository are not recognised unless they call a bound member themselves",
+    "A level argument is read only as a compile-time constant; a writer for the error stream held in a variable is not followed"],
+   "capability":
+   "Shared log-call rules (rules/common/log.dl): calls of the members a binding names as logging, at a level fixed by the member, taken from a constant level argument, or fixed by the call's receiver (a write on the error stream); the exception argument, the message template folded by eval_string, and flush calls; log_call(Fn, Level, Member, Site) lowered to effect Fn log:<level>, so reach lists every reached log call as a sink; a non-constant level argument is the unknown log.unknown_level"},
+  {"status": "implemented",
+   "source": "NM-31.json",
+   "modules": [],
+   "limitations":
+   ["On the corpora no call takes its level from an argument, so the level-value tables and log.unknown_level are not exercised by a fixture"],
+   "capability":
+   "Logging bindings (rules/csharp/logging-binding.dl): Microsoft.Extensions.Logging extension methods and Log(LogLevel, ...), Serilog static Log and contextual ILogger (Write with LogEventLevel), log4net ILog plain and Format members, System.Diagnostics Trace and Debug, Console.Error writes; exception and template parameters per library; role data only"},
+  {"status": "implemented",
+   "source": "NM-31.json",
+   "modules": [],
+   "limitations":
+   ["Logging through a helper reached by hops is not exercised by a corpus case; every corpus catch logs directly or not at all",
+    "A caught exception passed to a helper that logs it counts as logging but not as logging the exception",
+    "Calls inside a lambda written in the catch count as the catch's own"],
+   "capability":
+   "Shared catch rules (rules/common/catches.dl): catch sites with caught type and variable; logs directly or within max_log_hops non-keyed hops; logs the caught exception; throws by rethrow, wrap (the caught exception passed to the new one) or replace, innermost catch first; empty bodies (syntax roles); exception filters; swallowing catches; silent_catch (no log, no throw); catches that keep the exception in a value or call through a delegate are the unknowns catches.exception_kept and catches.opaque_call instead of silent"},
+  {"status": "implemented",
+   "source": "NM-32.json",
+   "modules":
+   ["plugins/csharp/oracle/NoemaModelOracle/Oracle.cs",
+    "plugins/csharp/oracle/NoemaModelOracle/EfCore.cs",
+    "plugins/csharp/oracle/NoemaModelOracle/Fx/Ef6.cs",
+    "plugins/csharp/exporter/NoemaCsExport/Program.cs",
+    "plugins/csharp/scripts/export-quarry.sh",
+    "plugins/csharp/scripts/run-export.py"],
+   "limitations":
+   ["Two adapters: EF Core (late-bound, any version; a context built by design-time factory, options constructor with the single relational provider in the project's output, or parameterless constructor) and EF6 (code-first contexts: their model builder, DbSet types and OnModelCreating, run without constructing the context, so set-up done in a constructor is not seen)",
+    "EF6 runs on the host's installed .NET Framework, which is not a staged toolchain object; it is listed in the trusted base",
+    "EF6 manifest tokens are fixed for the SQL Server and SQL Server Compact providers only (orm.manifest_token_unknown otherwise); the provider is the one the configuration's connection strings name, two are orm.provider_ambiguous",
+    "Entities mapped to views, functions or SQL queries are refusals (orm.not_table), not rows; keys, indexes, navigations other than many-to-many, column store types and owned-type table splitting details are not exported",
+    "Two relational EF Core providers in one project's output are refused (orm.context_unconstructible, naming both), since the oracle cannot tell which one the program configures"],
+   "capability":
+   "Runtime model oracle: an opt-in, sandboxed tool run (tool.dotnet-model-oracle, the exporter's --model mode) builds the entry, loads each built project and asks its ORM for the mapping it really uses, written as orm_entity, orm_column, orm_join, orm_join_column and orm_inherits rows with an evidence(Ctx, oracle-run, SOURCE) row per context; ORM knowledge is adapters inside plugins/csharp/oracle, none in the exporter or in Lean"},
+  {"status": "implemented",
+   "source": "NM-32.json",
+   "modules": ["Noema.Query.Relations"],
+   "limitations":
+   ["No rule reads them yet: csharp/orm-ef.dl (table_of with Source runtime) is NM-30"],
+   "capability":
+   "Schema relations orm_entity(Ctx, ClrType, Table, Schema), orm_column(Ctx, ClrType, Property, Table, Column, Nullable), orm_join(Ctx, Table, EntityA, NavA, EntityB, NavB), orm_join_column(Ctx, Table, Entity, Column), orm_inherits(Ctx, ClrType, Base, Strategy) and evidence(Subject, Class, Source) in Noema.Query.Relations, so rules read them as base relations"},
+  {"status": "implemented",
+   "source": "NM-32.json",
+   "modules": ["CsharpExport.ModelRows", "CsharpMain"],
+   "limitations":
+   ["A row whose type and context are both outside the repository's sources is counted as model.unplaced in a comment line, not committed"],
+   "capability":
+   "noema-csharp model-check decodes the oracle's output, checks every row against the schema and that the lines are sorted and distinct, and that it re-encodes to the same bytes; noema-csharp model-facts places each row at its subject's declaration in the export (the type, else the context) as row lines for commit-facts, and each refusal as an unknown fact of relation orm"},
+  {"status": "implemented",
+   "source": "NM-34.json",
+   "modules": ["Noema.Query.Impact", "NoemaShell.QuerySource"],
+   "limitations":
+   ["A store refuses an unauthorized change of a committed layer-1 file or construct, and integration has no re-ingest that authorizes it, so two snapshots of one repository are today two stores (--base-db, --head-db); two revisions of one store work as soon as an ingest commits the changed files",
+    "Built-ins that read base relations themselves (eval_string, inside, data_key) see neither side in a comparison program"],
+   "capability":
+   "Change impact between two snapshots (noema-query impact --base REV --head REV [--base-db DB] [--head-db DB]): comparison rule files (header % compare: base head, left out by derive) evaluated over both snapshots at once, every base relation and declared head of the last derive read under its side's prefix (base_decl, head_sink); exported heads printed one row per line and checked against each file's .expected fixture (--check, --write-expected)"},
+  {"status": "implemented",
+   "source": "NM-34.json",
+   "modules": ["Noema.Query.Datalog"],
+   "limitations":
+   ["A leaf is a comment when its grammar kind contains 'comment'"],
+   "capability":
+   "Declaration hashes as base relations of every program: decl_hash(Sym, Tokens, Text), the SHA-256 of a decl row's node tokens (layout and comments left out) and of its exact bytes, and decl_part(Sym, Index, Kind, Tokens), the token hash of each syntax child with its kind"},
+  {"status": "implemented",
+   "source": "NM-34.json",
+   "modules": [],
+   "limitations":
+   ["A deleted and an added member of one container, kind and name (a parameter type change moves the documentation id) are reported as deleted and added with the unknown impact.unpaired, never paired",
+    "Entries several functions share by kind and name, one of which has no same-id counterpart, are impact.unpaired; a moved sink no changed member explains (a configuration or SQL-pass change) is impact.unexplained",
+    "Guards are compared as a count of conditions per callee, so a guard whose condition text alone changes is caught by the body hash, not by the guard rows",
+    "Types, namespaces, parameters, locals and local functions are not classified themselves; a change inside a local function or lambda is a change of its member's body"],
+   "capability":
+   "Shared impact rules (rules/common/impact.dl) with a C# binding (rules/csharp/impact-binding.dl, body kinds only): members paired by id and classified added, deleted, logic (a body part's tokens, the callee set or the guard count per callee differ), signature (parameters, type, modifiers, attributes, type parameters or a non-body part only) or mechanical (text differs, tokens do not); callee_moved; entry points paired by kind, name and function, or by kind and name when each side has one; sinks_moved per paired entry (gained, lost); explains names the changed members the entry reaches the moved sink through (hops back from the sink's function within the entry's reach, lambdas and local functions to their member); entry_moved for entries one side lacks"},
+  {"status": "implemented",
+   "source": "NM-35.json",
+   "modules": ["Noema.Query.Derive"],
+   "limitations":
+   ["A role is global to the rule set: two shared files naming the same role share it"],
+   "capability":
+   "Roles in derive: a rule file names under % roles: the relations other files fill; any file may add rules to a role, none may export one (derive.role_exported), and a relation filled by two files without the header stays refused (derive.helper_shared)"},
+  {"status": "implemented",
+   "source": "NM-35.json",
+   "modules": [],
+   "limitations":
+   ["A scan filter other than the two shapes registers nothing and is an unknown",
+    "Constraints are checked over repository types only; new(), unmanaged and library-typed constraints are unknowns"],
+   "capability":
+   "Shared registration and dispatch rules (rules/common/registry.dl): registrations by type argument, typeof pair, factory lambda, instance, chained service calls and assembly scans (filtered by t != typeof(X) or a constant name test), implied registrations of a configuration call, module callbacks; registries scoped to their build unit (the folder of the nearest project file); order by call nesting, phase and type declaration; try-add multiplicity; dispatch by run-time key with exact or subtype matching, open generics closed under their constraints, fan-out one or all; registered, dispatches_to and hop (registry) rows; unmatched keys, never-dispatched registrations, filtered scans, unchecked constraints and unordered pairs as unknowns"},
+  {"status": "implemented",
+   "source": "NM-35.json",
+   "modules": [],
+   "limitations":
+   ["Exception handlers are keyed by exception type but not ordered by the specificity of the thrown type (NM-29)"],
+   "capability":
+   "Shared wrapper chains (rules/common/pipeline.dl): wrappers of a dispatch in registration order (first or last outermost), their next call to the next wrapper or the terminal handler, inner dispatches of library wrappers (pre- and post-processors, exception handlers); wraps, next_of and hop (pipeline) rows"},
+  {"status": "implemented",
+   "source": "NM-35.json",
+   "modules": [],
+   "limitations":
+   ["An address with more than one hole, or a hole no constant or configured setting fills, stays unevaluated (keyed.address_unevaluated)"],
+   "capability":
+   "Shared string keys (rules/common/keyed.dl): attribute- and type-provided keys matched to consumed keys exactly or as routes, with identity override attributes; key_match and hop (keyed) rows; unprovided, unconsumed and dynamic keys as unknowns"},
+  {"status": "implemented",
+   "source": "NM-35.json",
+   "modules": [],
+   "limitations":
+   ["Flow is insensitive to order and branches: every value ever assigned is a candidate"],
+   "capability":
+   "Run-time value types (rules/common/value-types.dl): creations and constants carried through locals, parameters (from every call of the member and of the member it implements or overrides), fields, properties, returns and the syntax a language names as passing a value; may_be rows for the nodes other files ask about, value-types.unnarrowed when nothing narrows a node whose static type is not exact"},
+  {"status": "implemented",
+   "source": "NM-35.json",
+   "modules": [],
+   "limitations":
+   ["Autofac's exclusion of IDisposable from AsImplementedInterfaces is not bound"],
+   "capability":
+   "Bindings: MediatR 12 (requests, notifications with the scan's variance closure, behaviours, pre- and post-processors, exception handlers, publisher strategy), Microsoft DI and Autofac (open generics, lambdas, instances, As/AsSelf/AsImplementedInterfaces, assembly scans, modules), and an in-house job relay and signal board, each as role facts only (rules/csharp/*-binding.dl, rules/csharp/syntax-roles.dl)"},
+  {"status": "implemented",
+   "source": "NM-35.json",
+   "modules": [],
+   "limitations": [],
+   "capability":
+   "C# exporter rows for the shared rules: decl of kind parameter, resolves for every local and parameter reference, const_value for every typeof"},
+  {"status": "implemented",
+   "source": "NM-36.json",
+   "modules": ["plugins/csharp/exporter/NoemaCsExport/NoemaCsExport.csproj"],
+   "limitations":
+   ["The exporter's Roslyn follows the SDK that builds it; an analyzer built against a compiler newer than that SDK's is still refused and recorded as analyzer newer-compiler"],
+   "capability":
+   "C# exporter compiles against the selected SDK's own Roslyn (sdk/<version>/Roslyn/bincore), so the source generators of the SDK and its targeting packs (LibraryImport, GeneratedRegex, interop, ASP.NET Core, Razor) load and run, and their sources are exported as gen files"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules": ["Noema.Query.Derive", "Noema.Query.Derived"],
+   "limitations":
+   ["Near misses (unknown_x) keep (Src, [Hint,] Site) and cannot be declared",
+    "A node column other than the site is checked to be a layer-1 node but is stored as its node id, not placed"],
+   "capability":
+   "Declared heads in derive: an exported head of any arity, Site last, declared in the rule file header (% schema: name(Col: str|nat|node, ..., Site: node)); the declaration is checked (one per relation across files, exported, not a base or prelude relation, not a near miss, every rule of the head at its arity) and each row against it (derive.column_type, derive.column_not_node, derive.site_not_node); an undeclared head other than (Src, [Dst,] Site) is refused by name (derive.head_undeclared)"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules":
+   ["Noema.Query.Derived",
+    "Noema.Query.Datalog.Base",
+    "NoemaShell.QuerySource",
+    "NoemaShell.QueryMain"],
+   "limitations":
+   ["Checked on the Quarry layer-1 store with a scratch rule file; no shipped rule file declares a head yet (NM-25 to NM-31 do)"],
+   "capability":
+   "Typed derived row relations: the rows of a declared head stored as one q.DRows object per relation and file of the site (q.drows:<relation>:<path>, the declaration, the rule set, each row's columns, provenance and placed site), replaced whole by the next derive, and read by later query programs as a reserved base relation under the head's own name and columns; derive itself never reads them"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules":
+   ["Noema.Query.Derived", "Noema.Query.Derive", "NoemaShell.FactStore"],
+   "limitations":
+   ["A template replaces whole runs of letters, digits and _ that equal a pattern variable; a literal word spelled like a variable is replaced too",
+    "Only edges are lowered; a lowering to an unknown is not supported"],
+   "capability":
+   "Lowering: % lower: name(V1, ..., Site) -> edge Src Dst maps each row of a declared head to a q.Derived edge of the fact vocabulary at the row's site with the row's provenance (Lowering.apply_site, parseLower_edge); the prelude's calls/effect/consumes/provides/reads/writes read it through derived, and noema-query's callers, effects, users, readers, stats and check read derived edges of the vocabulary beside the link steps' facts"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules":
+   ["Noema.Query.Datalog.Eval",
+    "Noema.Query.Datalog.Base",
+    "Noema.Query.Derive"],
+   "limitations":
+   ["Format overloads with a format provider first are not declared (the format text is taken from the first argument)",
+    "An array passed for a params argument folds to {} for each placeholder or part it holds",
+    "A call whose targets carry two different fold kinds is not folded"],
+   "capability":
+   "eval_string folds calls of members a rule file declares in fold_member(Member, Kind), Kind concat, join (separator first) or format (format text first; {k}, {k,align}, {k:spec}, {{ and }}), the call's targets taken from resolves (which holds every call site and target) and its arguments from arg in order; the evaluator names no member; a rule naming eval_string reads all of fold_member (it is stratified after it), and several rule files may add to fold_member; rules/csharp/string-folds.dl declares the string members"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules": ["Noema.Query.Derive", "NoemaShell.QuerySource"],
+   "limitations":
+   ["Determinism is checked by #guard (base rows in either order) and by two derives on the Quarry layer-1 store, not proven"],
+   "capability":
+   "Determinism and fixtures for declared heads: the rows are sorted on their text and deduplicated, the run's digest covers them after the edge rows (unchanged when no head is declared), and derive --check / --write-expected compare and write derived_row lines in the file's .expected"},
+  {"status": "implemented",
+   "source": "NM-38.json",
+   "modules":
+   ["CsharpExport.Model",
+    "CsharpExport.Layer2",
+    "CsharpExport.Query",
+    "Noema.Query.Reach"],
+   "limitations":
+   ["A call target in a body record is a bare documentation id: the caller's own assembly is taken when it declares the id, else the one assembly of the export that does; several are an unknown calls fact",
+    "Fields, events and namespaces have no construct kind in the dialect, so their decl rows have no construct",
+    "A tref: is assembly-free: two repository types of one full name share their type uses"],
+   "capability":
+   "One id for every C# symbol: a repository symbol is csharp-roslyn:<assembly>:<documentation id> in the layer-2 constructs, the link-step facts and unknowns, the resolver rows, the runtime model oracle's rows, the derived rows and their lowered edges, as a library symbol is lib:<assembly>:<documentation id>; NSEM 4 names each project's assembly, so two assemblies with one documentation id (two top-level programs) give two ids"},
+  {"status": "implemented",
+   "source": "NM-38.json",
+   "modules": ["CsharpExport.Query"],
+   "limitations":
+   ["A file whose stored form is not a plain tree gives such a symbol no construct"],
+   "capability":
+   "Constructs from decl rows for declared symbols the export has no type or member record for (the synthesized entry point of top-level statements, primary constructors, indexers, operators), placed by the row's byte range in the stored layer-1 tree"},
+  {"status": "implemented",
+   "source": "NM-38.json",
+   "modules": ["Noema.Query.Derive"],
+   "limitations":
+   ["A type a container registers but nothing dispatches, or a framework callback no binding names, is still a near miss"],
+   "capability":
+   "liveness.dead_override leaves out members of a type whose member a registry, pipeline or keyed hop runs (and of its bases): the registry builds the type"},
+  {"status": "implemented",
+   "source": "NM-39.json",
+   "modules": [],
+   "limitations":
+   ["The exports take about six minutes and need the offline package feed (NUPKG_DIR) and a staged .NET SDK; --exports DIR reuses an earlier run's exports",
+    "The store holds C# only: the query examples of plugins/query/expected mix in Rust, TypeScript and Python answers and are not derived on it"],
+   "capability":
+   "One reproducible C# fixture store: scripts/csharp-fixture-store.sh builds layer 1 of the corpus with the XML grammar, the sandboxed C# exports of Quarry and the Depot and the Depot's model oracle, commits constructs, facts, resolver and model rows once, and runs the two derives around the SQL parse (plugins/sql/touch.sh, which fails on a failed or drifting second derive); every rules/**/*.expected is derived on it and derive --check passes"},
+  {"status": "implemented",
+   "source": "NM-39.json",
+   "modules": [],
+   "limitations":
+   ["A keyed site inside a generic forwarder is one site for every caller of the forwarder",
+    "Open-generic constructor parameters (IEnumerable<IValidator<TRequest>>) match no registration"],
+   "capability":
+   "Wrapper chains per dispatch site: hop_enter and hop_within (pipeline.dl, di.dl, liveness.dl, anon-fn.dl) carry the dispatch site or hosted handler a chain was entered from, and reach.dl continues a step inside a chain only in the context it was entered with, so an open-generic wrapper's next call reaches only the handler of the request dispatched at that site; plain hop rows stay for calls and liveness"},
+  {"status": "implemented",
+   "source": "NM-39.json",
+   "modules": [],
+   "limitations":
+   ["An address with two or more holes stays unevaluated (keyed.address_unevaluated)",
+    "The flow is insensitive to order: every value assigned to a member is a candidate"],
+   "capability":
+   "Addresses filled from settings and constants (keyed.dl): a one-hole address template takes the strings its hole may hold, through constants, configured setting values (setting.dl's setting_read_value), coalesce and conditional roles, locals, fields and properties, dropping a member initialiser every creation overrides"},
+  {"status": "implemented",
+   "source": "NM-39.json",
+   "modules": ["Noema.Query.Datalog.Eval"],
+   "limitations":
+   ["Lowered http: and setting: edges do not link to a mixed-case consumer key of another language: the engine compares edge names as written"],
+   "capability":
+   "Case-insensitive key spaces: key_case(Space, \"insensitive\") is declared by a binding (ASP.NET route families, .NET configuration keys); routes.dl, setting.dl and keyed.dl compare the lower-case form given by the lower built-in (Noema.Query.Datalog.Eval, idempotent, allowed in recursion)"},
+  {"status": "implemented",
    "source": "WG-6210.json",
    "modules": ["Noema.Core.Check"],
    "limitations":
@@ -2010,17 +2595,17 @@
     "Noema.Query.Engine",
     "RustGraph.Query",
     "CsharpExport.Query",
-    "CsharpExport.Routes",
     "TypeScriptPlugin.Query"],
    "limitations":
    ["Python has no constructs or facts in the store yet",
+    "Keys compare as written, except where a rule binding declares its key space case-insensitive (C# routes and configuration keys, NM-39): those edges carry the lower-case form, so a mixed-case consumer key from another language does not link to them",
     "A call into code with no construct in the store (a library, a DOM method) makes no fact; only calls between constructs, virtual calls, dynamic binding and refusals are named unknowns",
     "TypeScript calls are resolved by the callee's name text (rust.tools), not by the checker's symbols; two constructs with the same name make an unknown",
-    "Routes are read from literal registrations (the route_table! macro, .route(), MapGet and the like); a route built any other way is not seen",
-    "The SQL and settings facts come from the committed oracle outputs (plugins/sql/expected, plugins/settings/expected), not a fresh run; SQL DDL (schema.sql) defines no table construct yet",
+    "Rust and TypeScript routes are read from literal registrations (the route_table! macro, .route() and the like); a route built any other way is not seen. C# routes, settings reads and SQL touches come from the rule files (rules/common/routes.dl, setting.dl, sql.dl; NM-26, NM-27, NM-30)",
+    "The SQL and settings facts of the other languages come from the committed oracle outputs (plugins/sql/expected, plugins/settings/expected), not a fresh run; SQL DDL (schema.sql) defines no table construct yet",
     "The Rust fn construct is widened from its header span to the layer-1 item that starts there when facts are committed"],
    "capability":
-   "Cross-language queries over a store (WG-6596): the relations between constructs (calls, reads and writes of SQL tables and columns, reads of settings keys, HTTP provides and consumes, effects) are q.Fact objects written by each plugin's link step through one fact-file format (Noema.Query.Facts), with sites checked against the stored layer-1 bytes; a relation no link step could resolve is a q.Fact Unknown with a hint and a reason. `noema-query` answers callers (through HTTP routes, frontend to backend), users of a table or column, readers of a settings key and effects of a function from the store only, each answer with file, line and column and an unresolved section. Link steps: noema-rust-graph facts, noema-csharp facts and route-facts, noema-ts query-l2 and query-facts, plugins/sql/facts.sh, plugins/settings/facts.sh; scripts/quarry-store.sh builds the Quarry store and plugins/query/examples.sh checks twelve hand-checked answers"},
+   "Cross-language queries over a store (WG-6596): the relations between constructs (calls, reads and writes of SQL tables and columns, reads of settings keys, HTTP provides and consumes, effects) are q.Fact objects written by each plugin's link step through one fact-file format (Noema.Query.Facts), with sites checked against the stored layer-1 bytes; a relation no link step could resolve is a q.Fact Unknown with a hint and a reason. `noema-query` answers callers (through HTTP routes, frontend to backend), users of a table or column, readers of a settings key and effects of a function from the store only, each answer with file, line and column and an unresolved section. Link steps: noema-rust-graph facts, noema-csharp facts, the rule files (noema-query derive; HTTP routes of C# since NM-27), noema-ts query-l2 and query-facts, plugins/sql/facts.sh, plugins/settings/facts.sh; scripts/quarry-store.sh builds the Quarry store and plugins/query/examples.sh checks twelve hand-checked answers"},
   {"status": "partial",
    "source": "WG-6596.json",
    "modules":

@@ -1,0 +1,328 @@
+{
+  "slug": "dotnet-depot-web-routes-legacy",
+  "title": "Web API 2 and MVC 5 routes, an area registration, a global filter",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Legacy/App_Start/RouteConfig.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/LoansController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CountersController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/ReportsAreaRegistration.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/Controllers/SummaryController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Filters/CounterAuditAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Global.asax.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Classic ASP.NET keeps two route systems side by side: Web API attribute routes with RoutePrefix, a conventional Web API table where the HTTP verb comes from the method name, MVC MapRoute tables, and areas registered by a reflection scan.",
+  "expected": [
+    "LoansController (RoutePrefix api/v1/loans): GET api/v1/loans -> Open; GET api/v1/loans/{id:int} -> Get (route name GetLoan); POST api/v1/loans -> CheckOut; POST api/v1/loans/{id:int}/return -> Return; POST api/v1/maintenance/close-overdue/{days:int} -> CloseOverdue (~ override).",
+    "CountersController via DefaultApi api/{controller}/{id}: GET api/counters -> Get(); GET api/counters/{id} -> Get(int); PUT api/counters/{id} -> Put; PATCH api/counters?code= -> Skilled (AcceptVerbs, the name does not start with a verb).",
+    "MVC 5 routes: CatalogByBay bay/{bay} -> Catalog.Bay; Default {controller}/{action}/{id} with defaults Catalog/Index: Catalog/Index, Catalog/Bay, Catalog/Restock (POST, ValidateAntiForgeryToken).",
+    "Area Reports (ReportsAreaRegistration.RegisterArea): reports/{controller}/{action}/{id} with defaults Summary/Index -> SummaryController.Index.",
+    "CounterAuditAttribute is a global Web API filter (config.Filters.Add): it runs for LoansController and CountersController actions, not for MVC controllers.",
+    "CheckOutRequest's Range attributes are checked by Web API model binding; CheckOut tests ModelState.IsValid."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".LoansController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.CheckOut(Quarry.Depot.Legacy.Controllers.CheckOutRequest)",
+          "POST /api/v1/loans"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.CloseOverdue(System.Int32)",
+          "POST /api/v1/maintenance/close-overdue/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.Get(System.Int32)",
+          "GET /api/v1/loans/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.Open",
+          "GET /api/v1/loans"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.Return(System.Int32)",
+          "POST /api/v1/loans/{}/return"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(F, N) :- route_template(F, _, _, N, _), contains(F, \".LoansController.\"), N != \"\".",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.Get(System.Int32)",
+          "GetLoan"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".CountersController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Get",
+          "GET /api/counters"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Get(System.Int32)",
+          "GET /api/counters/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Put(System.Int32,System.String)",
+          "PUT /api/counters/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Skilled(System.String)",
+          "PATCH /api/counters"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".CatalogController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Bay(System.String)",
+          "* /bay/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Bay(System.String)",
+          "* /catalog/bay"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Bay(System.String)",
+          "* /catalog/bay/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)",
+          "* /"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)",
+          "* /catalog"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)",
+          "* /catalog/index"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)",
+          "* /catalog/index/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Restock(System.Int32,System.Int32)",
+          "POST /catalog/restock"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Restock(System.Int32,System.Int32)",
+          "POST /catalog/restock/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".SummaryController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Index",
+          "* /reports"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Index",
+          "* /reports/summary"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Index",
+          "* /reports/summary/index"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Index",
+          "* /reports/summary/index/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(W, H) :- wraps(W, H, _, _), contains(W, \"CounterAuditAttribute\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Get"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Get(System.Int32)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Put(System.Int32,System.String)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CountersController.Skilled(System.String)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.CheckOut(Quarry.Depot.Legacy.Controllers.CheckOutRequest)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.CloseOverdue(System.Int32)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.Get(System.Int32)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.Open"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Filters.CounterAuditAttribute",
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.Return(System.Int32)"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(H, T, S) :- binds_model(H, T, S, _), contains(H, \"LoansController.CheckOut\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.LoansController.CheckOut(Quarry.Depot.Legacy.Controllers.CheckOutRequest)",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.CheckOutRequest",
+          "body"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T, M, R) :- validates(T, M, R, _), contains(T, \"CheckOutRequest\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.CheckOutRequest",
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Controllers.CheckOutRequest.MemberId",
+          "lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.RangeAttribute"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.CheckOutRequest",
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Controllers.CheckOutRequest.ToolId",
+          "lib:System.ComponentModel.DataAnnotations:T:System.ComponentModel.DataAnnotations.RangeAttribute"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".LoansController.CheckOut(\"), call(S, G, T, _), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:F:Quarry.Depot.Legacy.Controllers.LoansController._repository",
+          "0",
+          "request == null"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:F:Quarry.Depot.Legacy.Controllers.LoansController._repository",
+          "1",
+          "ModelState.IsValid"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.ICounterRepository.CheckOut(System.Int32,System.Int32)",
+          "0",
+          "request == null"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.ICounterRepository.CheckOut(System.Int32,System.Int32)",
+          "1",
+          "ModelState.IsValid"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:P:.id",
+          "0",
+          "request == null"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:P:.id",
+          "1",
+          "ModelState.IsValid"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Controllers.CheckOutRequest.MemberId",
+          "0",
+          "request == null"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Controllers.CheckOutRequest.MemberId",
+          "1",
+          "ModelState.IsValid"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Controllers.CheckOutRequest.ToolId",
+          "0",
+          "request == null"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Controllers.CheckOutRequest.ToolId",
+          "1",
+          "ModelState.IsValid"
+        ],
+        [
+          "lib:System.Web.Http:M:System.Web.Http.ApiController.BadRequest(System.Web.Http.ModelBinding.ModelStateDictionary)",
+          "0",
+          "ModelState.IsValid"
+        ],
+        [
+          "lib:System.Web.Http:M:System.Web.Http.ApiController.BadRequest(System.Web.Http.ModelBinding.ModelStateDictionary)",
+          "0",
+          "request == null"
+        ],
+        [
+          "lib:System.Web.Http:M:System.Web.Http.ApiController.BadRequest(System.Web.Http.ModelBinding.ModelStateDictionary)",
+          "1",
+          "request == null"
+        ],
+        [
+          "lib:System.Web.Http:M:System.Web.Http.ApiController.CreatedAtRoute``1(System.String,System.Object,``0)",
+          "0",
+          "request == null"
+        ],
+        [
+          "lib:System.Web.Http:M:System.Web.Http.ApiController.CreatedAtRoute``1(System.String,System.Object,``0)",
+          "1",
+          "ModelState.IsValid"
+        ],
+        [
+          "lib:System.Web.Http:P:System.Web.Http.ApiController.ModelState",
+          "0",
+          "ModelState.IsValid"
+        ],
+        [
+          "lib:System.Web.Http:P:System.Web.Http.ApiController.ModelState",
+          "0",
+          "request == null"
+        ],
+        [
+          "lib:System.Web.Http:P:System.Web.Http.ApiController.ModelState",
+          "1",
+          "request == null"
+        ],
+        [
+          "lib:System.Web.Http:P:System.Web.Http.ModelBinding.ModelStateDictionary.IsValid",
+          "0",
+          "request == null"
+        ]
+      ]
+    }
+  ]
+}

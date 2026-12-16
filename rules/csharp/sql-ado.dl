@@ -1,0 +1,22 @@
+% languages: csharp
+% task: NM-30
+% ADO.NET commands bound to the roles of rules/common/sql.dl: the command text of a constructor and of the CommandText
+% property, and CommandType.StoredProcedure (the enum's constant 4) making that text a procedure name. Members are
+% named by the documentation id prefix, whatever assembly ships them.
+
+ado_command("System.Data.SqlClient.SqlCommand").
+ado_command("Microsoft.Data.SqlClient.SqlCommand").
+ado_command("Microsoft.Data.Sqlite.SqliteCommand").
+ado_command("System.Data.SQLite.SQLiteCommand").
+ado_command("System.Data.OleDb.OleDbCommand").
+ado_command("System.Data.Odbc.OdbcCommand").
+ado_command("System.Data.Common.DbCommand").
+ado_command("System.Data.IDbCommand").
+
+% new SqlCommand(text, ...): the providers name the parameter cmdText or commandText
+sql_member(Id, "cmdText", "text") :- ado_command(T), concat(":M:", T, A), concat(A, ".#ctor(", Id).
+sql_member(Id, "commandText", "text") :- ado_command(T), concat(":M:", T, A), concat(A, ".#ctor(", Id).
+% command.CommandText = text
+sql_setter(Id, "text") :- ado_command(T), concat(":P:", T, A), concat(A, ".CommandText", Id).
+% command.CommandType = CommandType.StoredProcedure
+sql_proc_setter(Id, "4") :- ado_command(T), concat(":P:", T, A), concat(A, ".CommandType", Id).

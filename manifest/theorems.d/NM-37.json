@@ -1,0 +1,18 @@
+[{"status": "proven",
+  "statement":
+  "∀ (lw : Noema.Query.Lowering) (w : Noema.Query.WRow) (d : Noema.Query.DFact), lw.apply w = some d → d.fact.site = w.at_ ∧ d.how = w.how ∧ d.ruleset = w.ruleset ∧ d.fact.rel = lw.edge",
+  "module": "Noema.Query.Derived",
+  "intent":
+  "Lowering a declared head's row to the edge vocabulary keeps its site, its rule provenance and its rule set, and gives the declared edge relation: the edge callers, effects and users read is placed where the rule matched.",
+  "id": "Noema.Query.Lowering.apply_site",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (text : String) (lw : Noema.Query.Lowering), Noema.Query.parseLower text = Except.ok lw → Noema.Query.edgeVocabulary.contains lw.edge = true",
+  "module": "Noema.Query.Derived",
+  "intent":
+  "A % lower: declaration the parser accepts names an edge relation of the fact vocabulary (calls, reads, writes, defines, provides, consumes, effect), so every lowered row is an edge the engine's questions read.",
+  "id": "Noema.Query.parseLower_edge",
+  "depends_on": [],
+  "assumptions": []}]

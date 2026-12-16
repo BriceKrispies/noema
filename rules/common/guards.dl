@@ -1,0 +1,11 @@
+% exports: guarded
+% schema: guarded(Fn: str, Alt: nat, Cond: node, Polarity: nat, Site: node)
+% languages: csharp
+% task: NM-25
+% The branch conditions a call or assignment site runs under (guard, from the resolver's control-flow graph), with the
+% function whose body holds the site: the site runs when, for some Alt, every Cond of that Alt has its Polarity (1 true,
+% 0 false; for a null test, 1 is null). An unconditional site has no row; a site past the caps has the resolver's
+% guard.capped unknown instead. The condition's text is its node's.
+guarded(F, A, C, P, S) :- guard(S, A, C, P), call(S, F, _, _).
+guarded(F, A, C, P, S) :- guard(S, A, C, P), assign(S, _, _), !call(S, _, _, _), decl(F, K, _, _, N), K != "type",
+  K != "namespace", inside(S, N).

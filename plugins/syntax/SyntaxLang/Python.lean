@@ -11,6 +11,7 @@ namespace SyntaxLang.Python
 open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
-  { name := "python", languages := [("python", ["py"])], pin := "tree-sitter-python 0.25.0" }
+  { name := "python", languages := [("python", ["py"])], pin := "tree-sitter-python 0.25.0",
+    literals := { strings := ["string"], content := ["string_content"], escapes := ["escape_sequence", "escape_interpolation"], holes := ["interpolation"] } }
 
 end SyntaxLang.Python

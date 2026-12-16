@@ -11,5 +11,30 @@
   "category": "third-party",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "The config clears every remote source and points at the global packages folder; a reader that resolves packages from a registry gets versions that do not exist here."
+  "whyHard": "The config clears every remote source and points at the global packages folder; a reader that resolves packages from a registry gets versions that do not exist here.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(P, V) :- derived(\"package_ref\", P, V, _, F, _), F = \"dotnet/Quarry.Service/Quarry.Service.csproj\".",
+      "rows": [
+        [
+          "Dapper",
+          "2.1.66"
+        ],
+        [
+          "Microsoft.Data.Sqlite",
+          "10.0.6"
+        ],
+        [
+          "Newtonsoft.Json",
+          "13.0.3"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "gap": "NM-50",
+      "why": "nuget.config (cleared sources, the one local source) is not read into rows"
+    }
+  ]
 }

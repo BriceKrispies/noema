@@ -14,7 +14,7 @@ Run these commands from the repository root with a fresh output directory.
 
 ```powershell
 python -I plugins/csharp/scripts/package_bindings.py --out out/consumer --package packages/newtonsoft-json --package packages/dapper --package packages/aspnet
-.lake/build/bin/noema-query.exe --db out/consumer/store.db effects 'csharp-roslyn:M:Quarry.Service.Reports.UtilizationReport.RunAsync(System.String,Microsoft.AspNetCore.Http.IQueryCollection)'
+.lake/build/bin/noema-query.exe --db out/consumer/store.db effects 'csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.UtilizationReport.RunAsync(System.String,Microsoft.AspNetCore.Http.IQueryCollection)'
 ```
 
 The adapter sends only the reconstructed C# bytes to the build. It commits

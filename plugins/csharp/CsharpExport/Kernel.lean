@@ -985,11 +985,18 @@ def generatorModel (name : String) (args : List V) : Except Fail V :=
       [src] => pure (.lazy "generator.collect" src [] [])
   | _, _ => .error (.stuck s!"no model for {name}/{args.length}")
 
+/-- The receiver type shared by the query argument codec and the indexer model. -/
+def queryCollectionType : String := "Microsoft.AspNetCore.Http.IQueryCollection"
+
 /-- The library models. The name is the .NET member's documentation id (or `OP:` for an operator). A member with `out`
 parameters answers a `tup` of its value and its `out` values. -/
 def model (name : String) (args : List V) : Except Fail V :=
   if name.startsWith "M:Microsoft.CodeAnalysis." || name.startsWith "P:Microsoft.CodeAnalysis." then
     generatorModel name args
+  else if name == "P:" ++ queryCollectionType ++ ".Item(System.String)" then
+    match args with
+    | [q, k] => do queryItem q (← asStr k)
+    | _ => .error (.stuck s!"no model {name}/{args.length}")
   else
   match rxAccess name args with
   | some r => r
@@ -1037,6 +1044,15 @@ def model (name : String) (args : List V) : Except Fail V :=
   | "OP:Divide(System.Int64)", [a, b] => arithDivide 64 a b
   | "M:System.String.Trim", [s] => do pure (.str (trimEnd (trimStart (← asStr s))))
   | "M:System.String.TrimStart", [s] => do pure (.str (trimStart (← asStr s)))
+  -- netstandard2.0 has only the params form; an empty array trims white space (NM-20)
+  | "M:System.String.TrimStart(System.Char[])", [s, cs] =>
+      match cs with
+      | .arr xs => do
+        let set ← xs.mapM asChr
+        let str ← asStr s
+        if set.isEmpty then pure (.str (trimStart str))
+        else pure (.str (String.ofList (str.toList.dropWhile fun c => set.contains c.toNat)))
+      | v => .error (.stuck s!"char array expected {vTag v}")
   | "M:System.Double.ToString", [x, dec, neg] =>
       match x with
       | .dbl f => do formatDouble f (← asStr dec) (← asStr neg)
@@ -1102,7 +1118,6 @@ def model (name : String) (args : List V) : Except Fail V :=
       | .str s, .int 0, .str "invariant" => tryParseUInt s
       | .null, .int 0, .str "invariant" => pure (.tup [.bool false, .int 0])
       | _, _, _ => .error (.stuck "uint.TryParse outside the modelled styles")
-  | "P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)", [q, k] => do queryItem q (← asStr k)
   | "M:Microsoft.Extensions.Primitives.StringValues.ToString", [v] => stringValues v
   | "OP:ImplicitWidening(System.Int32,System.Int64)", [a] => do pure (.int (← asInt a))
   | "OP:ImplicitWidening(System.UInt32,System.Int64)", [a] => do pure (.int (← asInt a))

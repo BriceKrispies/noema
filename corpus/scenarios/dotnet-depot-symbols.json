@@ -1,0 +1,373 @@
+{
+  "slug": "dotnet-depot-symbols",
+  "title": "Records, generic constraints, operators, an indexer and attribute arguments",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Contracts/DepotMessage.cs",
+    "dotnet-depot/Quarry.Depot.Contracts/RepairMessages.cs",
+    "dotnet-depot/Quarry.Depot.Contracts/PartsMessages.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/Clock.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/LoggingBehavior.cs",
+    "dotnet-depot/Quarry.Depot.Data/Repositories.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/AssetsController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/ReorderPolicy.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Properties/AssemblyInfo.cs"
+  ],
+  "category": "codegen",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Positional records synthesize properties, equality members and operators that have no source text, and attribute arguments mix positional, named and enum-flag constants; a symbol table built from syntax alone misses the synthesized members and mis-reads the arguments.",
+  "expected": [
+    "DepotMessage is an abstract record implementing IDepotEvent; RepairRequested, RepairEscalated, RepairCompleted, RepairCancelled and PartsReordered derive from it, so each has base chain X -> DepotMessage -> object and all-interfaces including IDepotEvent and IEquatable<DepotMessage>.",
+    "ReorderParts and InventoryCounted are records with no base record; IToolRetired is an interface with two get-only properties.",
+    "Records get compiler-synthesized positional properties, Deconstruct, Equals, GetHashCode, ToString, op_Equality and op_Inequality.",
+    "OpenWorkOrder's positional parameters carry [property: Range(1, int.MaxValue)] (AssetId) and [property: Required] (Fault): the attributes land on the synthesized properties, not on the constructor parameters.",
+    "PartsReordered has attribute MassTransit.MessageUrnAttribute(\"quarry-depot:parts-reordered\", useDefaultPrefix: false).",
+    "Cents is a readonly struct implementing IComparable<Cents> with a user-defined op_Addition and an explicit conversion to long.",
+    "WorkerSettings has an indexer this[string] and init-only properties.",
+    "ReorderPolicy has an event Low of type Action<string,int> and a readonly field of type Func<int,int,bool>.",
+    "IRepository<T> and EfRepository<T> have the constraint T : class; LoggingBehavior<TRequest,TResponse> has TRequest : notnull.",
+    "RequireDepotKeyAttribute -> ActionFilterAttribute -> Attribute, sealed, with AttributeUsage(AttributeTargets.Class | AttributeTargets.Method) (enum flags value 68).",
+    "AssetsController.Get has HttpGet(\"{id:int}\", Name = \"GetAsset\"); AssetsController.Exists has AcceptVerbs(\"GET\", \"HEAD\", Route = \"{id:int}/exists\").",
+    "The legacy assembly carries assembly attributes AssemblyTitle, AssemblyProduct, AssemblyVersion(\"1.4.0.0\") and log4net.Config.XmlConfigurator(Watch = true)."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T, K) :- type_kind(T, K), contains(T, \".DepotMessage\").\no(T, \"abstract\") :- modifier(T, \"abstract\"), contains(T, \":T:Quarry.Depot.Contracts.DepotMessage\").\no(T, B) :- inherits(T, B), contains(B, \"DepotMessage\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.DepotMessage",
+          "abstract"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.DepotMessage",
+          "record"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.PartsReordered",
+          "tref:global::Quarry.Depot.Contracts.DepotMessage"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.RepairCancelled",
+          "tref:global::Quarry.Depot.Contracts.DepotMessage"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.RepairCompleted",
+          "tref:global::Quarry.Depot.Contracts.DepotMessage"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.RepairEscalated",
+          "tref:global::Quarry.Depot.Contracts.DepotMessage"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.RepairRequested",
+          "tref:global::Quarry.Depot.Contracts.DepotMessage"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(T, I) :- implements(T, I), contains(T, \"Contracts.RepairRequested\"), o_i(Pi), contains(I, Pi).\no_i(\"IDepotEvent\").\no_i(\"IEquatable\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.RepairRequested",
+          "tref:global::Quarry.Depot.Contracts.IDepotEvent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.RepairRequested",
+          "tref:global::System.IEquatable<global::Quarry.Depot.Contracts.DepotMessage>"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.RepairRequested",
+          "tref:global::System.IEquatable<global::Quarry.Depot.Contracts.RepairRequested>"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T, K) :- type_kind(T, K), o_t(Pt), ends_with(T, Pt).\no_t(\"Contracts.ReorderParts\").\no_t(\"Contracts.InventoryCounted\").\no_t(\"Contracts.IToolRetired\").\no(T, B) :- inherits(T, B), o_t(Pt), ends_with(T, Pt).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.IToolRetired",
+          "interface"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.InventoryCounted",
+          "record"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.InventoryCounted",
+          "tref:object"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.ReorderParts",
+          "record"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:T:Quarry.Depot.Contracts.ReorderParts",
+          "tref:object"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(P) :- decl(P, \"property\", _, C, _), ends_with(C, \"Contracts.IToolRetired\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:P:Quarry.Depot.Contracts.IToolRetired.AssetId"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Contracts:P:Quarry.Depot.Contracts.IToolRetired.Reason"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(N) :- decl(M, K, N, C, _), ends_with(C, \"Contracts.RepairRequested\"), K != \"parameter\".",
+      "rows": [
+        [
+          ".ctor"
+        ],
+        [
+          "AssetId"
+        ],
+        [
+          "Fault"
+        ],
+        [
+          "WorkOrderId"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "gap": "NM-49",
+      "why": "compiler-synthesized record members (Deconstruct, Equals, GetHashCode, ToString, op_Equality, op_Inequality) are not decl rows"
+    },
+    {
+      "fact": 3,
+      "query": "o(S, A, V) :- attribute(S, A, _, _, V), contains(S, \"Mediator.OpenWorkOrder.\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 3,
+      "gap": "NM-49",
+      "why": "a [property:] attribute on a positional record parameter is not recorded on the synthesized property"
+    },
+    {
+      "fact": 4,
+      "query": "o(C, N, V) :- attribute(T, C, _, N, V), ends_with(T, \"Contracts.PartsReordered\").",
+      "rows": [
+        [
+          "lib:MassTransit.Abstractions:T:MassTransit.MessageUrnAttribute",
+          "#0",
+          "quarry-depot:parts-reordered"
+        ],
+        [
+          "lib:MassTransit.Abstractions:T:MassTransit.MessageUrnAttribute",
+          "#1",
+          "false"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T, K) :- type_kind(T, K), ends_with(T, \".Cents\").\no(T, K) :- modifier(T, K), ends_with(T, \".Cents\").\no(T, I) :- implements(T, I), ends_with(T, \".Cents\").\no(M, K) :- decl(M, K, N, C, _), ends_with(C, \".Cents\"), K = \"operator\".",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Services.Cents.op_Addition(Quarry.Depot.Web.Services.Cents,Quarry.Depot.Web.Services.Cents)",
+          "operator"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Services.Cents.op_Explicit(Quarry.Depot.Web.Services.Cents)~System.Int64",
+          "operator"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.Cents",
+          "public"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.Cents",
+          "readonly"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.Cents",
+          "sealed"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.Cents",
+          "struct"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.Cents",
+          "tref:global::System.IComparable<global::Quarry.Depot.Web.Services.Cents>"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(M, K) :- decl(M, K, _, C, _), ends_with(C, \".WorkerSettings\"), K != \"parameter\".",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.WorkerSettings.Load",
+          "method"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:P:Quarry.Depot.Worker.WorkerSettings.CountBins",
+          "property"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:P:Quarry.Depot.Worker.WorkerSettings.DepotDb",
+          "property"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:P:Quarry.Depot.Worker.WorkerSettings.EscalationPager",
+          "property"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:P:Quarry.Depot.Worker.WorkerSettings.Item(System.String)",
+          "indexer"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:P:Quarry.Depot.Worker.WorkerSettings.ReorderQueue",
+          "property"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:P:Quarry.Depot.Worker.WorkerSettings.SupplierUrl",
+          "property"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "gap": "NM-49",
+      "why": "an init-only accessor is not recorded (no modifier or accessor row tells init from set)"
+    },
+    {
+      "fact": 7,
+      "query": "o(M, K, R) :- decl(M, K, _, C, _), ends_with(C, \".ReorderPolicy\"), member_type(M, R), o_k(K).\no_k(\"event\").\no_k(\"field\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:E:Quarry.Depot.Web.Services.ReorderPolicy.Low",
+          "event",
+          "tref:global::System.Action<string, int>"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Services.ReorderPolicy._isLow",
+          "field",
+          "tref:global::System.Func<int, int, bool>"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(S, I, K, R) :- type_param_constraint(S, I, K, R), o_s(Ps), contains(S, Ps).\no_s(\"IRepository`1\").\no_s(\"EfRepository`1\").\no_s(\"LoggingBehavior`2\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.EfRepository`1",
+          "0",
+          "class",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.IRepository`1",
+          "0",
+          "class",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.LoggingBehavior`2",
+          "0",
+          "notnull",
+          ""
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(T, B) :- inherits(T, B), contains(T, \"RequireDepotKeyAttribute\").\no(T, M) :- modifier(T, M), ends_with(T, \"RequireDepotKeyAttribute\"), M = \"sealed\".\no(C, V) :- attribute(T, C, _, _, V), ends_with(T, \"RequireDepotKeyAttribute\"), contains(C, \"AttributeUsage\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Filters.RequireDepotKeyAttribute",
+          "sealed"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Filters.RequireDepotKeyAttribute",
+          "tref:global::Microsoft.AspNetCore.Mvc.Filters.ActionFilterAttribute"
+        ],
+        [
+          "lib:System.Runtime:T:System.AttributeUsageAttribute",
+          "68"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(F, C, N, V) :- attribute(F, C, _, N, V), o_f(P), contains(F, P), o_c(Pc), contains(C, Pc).\no_f(\"AssetsController.Get(System.Int32,System.Threading.CancellationToken)\").\no_f(\"AssetsController.Exists(\").\no_c(\"HttpGet\").\no_c(\"AcceptVerbs\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Exists(System.Int32,System.Threading.CancellationToken)",
+          "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.AcceptVerbsAttribute",
+          "#0[0]",
+          "GET"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Exists(System.Int32,System.Threading.CancellationToken)",
+          "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.AcceptVerbsAttribute",
+          "#0[1]",
+          "HEAD"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Exists(System.Int32,System.Threading.CancellationToken)",
+          "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.AcceptVerbsAttribute",
+          "Route",
+          "{id:int}/exists"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Get(System.Int32,System.Threading.CancellationToken)",
+          "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpGetAttribute",
+          "#0",
+          "{id:int}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Get(System.Int32,System.Threading.CancellationToken)",
+          "lib:Microsoft.AspNetCore.Mvc.Core:T:Microsoft.AspNetCore.Mvc.HttpGetAttribute",
+          "Name",
+          "GetAsset"
+        ]
+      ]
+    },
+    {
+      "fact": 11,
+      "query": "o(C, N, V) :- attribute(S, C, _, N, V), starts_with(S, \"asm:Quarry.Depot.Legacy\"), o_c(Pc), contains(C, Pc).\no_c(\"AssemblyTitle\").\no_c(\"AssemblyProduct\").\no_c(\"AssemblyVersion\").\no_c(\"XmlConfigurator\").",
+      "rows": [
+        [
+          "lib:log4net:T:log4net.Config.XmlConfiguratorAttribute",
+          "Watch",
+          "true"
+        ],
+        [
+          "lib:mscorlib:T:System.Reflection.AssemblyProductAttribute",
+          "#0",
+          "Quarry Depot counter site"
+        ],
+        [
+          "lib:mscorlib:T:System.Reflection.AssemblyTitleAttribute",
+          "#0",
+          "Quarry.Depot.Legacy"
+        ],
+        [
+          "lib:mscorlib:T:System.Reflection.AssemblyVersionAttribute",
+          "#0",
+          "1.4.0.0"
+        ]
+      ]
+    }
+  ]
+}

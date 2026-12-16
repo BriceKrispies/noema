@@ -49,8 +49,10 @@ def main():
         with zipfile.ZipFile(path) as z:
             nuspec = [n for n in z.namelist() if n.endswith('.nuspec') and '/' not in n][0]
             xml = z.read(nuspec)
-        ns = {'n': re.search(rb'xmlns="([^"]+)"', xml).group(1).decode()}
-        for dep in ET.fromstring(xml).iter('{%s}dependency' % ns['n']):
+        # the namespace from the parsed root: some nuspecs are UTF-16
+        spec = ET.fromstring(xml)
+        ns = spec.tag[1:].split('}')[0] if spec.tag.startswith('{') else ''
+        for dep in spec.iter('{%s}dependency' % ns if ns else 'dependency'):
             did, rng = dep.get('id'), dep.get('version') or '0'
             lb = lower_bound(rng)
             cands = [v for v in versions(root, did) if vkey(v) >= vkey(lb)]

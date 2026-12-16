@@ -39,18 +39,20 @@ namespace NoemaCsExport
 
         private sealed class ReferenceImages
         {
-            private readonly Dictionary<string, PortableExecutableReference> byPath = new(StringComparer.Ordinal);
+            private readonly HashSet<string> projects;
+            public ReferenceImages(IEnumerable<string> sources) => projects = new HashSet<string>(sources, StringComparer.Ordinal);
+            private readonly Dictionary<(string, MetadataReferenceProperties), PortableExecutableReference> byPath = new();
             private readonly Dictionary<MetadataReference, string> hashes = new(ReferenceEqualityComparer.Instance);
 
             // Share the snapshot across the solution. Hash the same bytes
             // supplied to Roslyn, without reopening a path at observation time.
-            public PortableExecutableReference Load(string path)
+            public PortableExecutableReference Load(string path, MetadataReferenceProperties properties)
             {
-                if (byPath.TryGetValue(path, out var reference)) return reference;
+                if (byPath.TryGetValue((path, properties), out var reference)) return reference;
                 var bytes = File.ReadAllBytes(path);
-                reference = MetadataReference.CreateFromImage(ImmutableArray.CreateRange(bytes), filePath: path);
+                reference = MetadataReference.CreateFromImage(ImmutableArray.CreateRange(bytes), properties, filePath: path);
                 hashes.Add(reference, Sha256Hex(bytes));
-                byPath.Add(path, reference);
+                byPath.Add((path, properties), reference);
                 return reference;
             }
 
@@ -63,7 +65,7 @@ namespace NoemaCsExport
                 if (SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly)) return;
                 // Cross-project calls to ingested source are already resolved by
                 // declaration. A path-dependent build image is not a package.
-                if (assembly != null && Array.IndexOf(Projects, assembly.Name) >= 0) return;
+                if (assembly != null && projects.Contains(assembly.Name)) return;
                 if (assembly == null ||
                     compilation.GetMetadataReference(assembly) is not PortableExecutableReference reference ||
                     !hashes.TryGetValue(reference, out var hash) ||

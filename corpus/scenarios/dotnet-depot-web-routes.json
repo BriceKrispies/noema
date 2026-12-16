@@ -1,0 +1,423 @@
+{
+  "slug": "dotnet-depot-web-routes",
+  "title": "Attribute routes, conventional route tables, areas, minimal APIs, filters, validation",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/HomeController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/WorkOrdersController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/AssetsController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/TechniciansController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/StockController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/AuditActionFilter.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Models/OpenWorkOrderForm.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Route templates are assembled from controller prefixes, action templates, token replacement, ~ overrides, conventional patterns with defaults and area constraints, and nested MapGroup prefixes; filters attach globally, per controller and per group.",
+  "expected": [
+    "WorkOrdersController (attribute routes): GET work-orders/{id:int} -> Details; POST work-orders -> Open; POST work-orders/{id:int}/close -> Close; POST work-orders/{id:int}/assign -> Assign; GET work-orders/overdue/{days:int=14} -> Overdue.",
+    "AssetsController ([ApiController], [Route(\"api/[controller]\")] -> api/assets): GET api/assets/{id:int} -> Get (route name GetAsset); GET api/service-due -> ServiceDue (the ~ drops the prefix); POST api/assets/powered -> AddPowered; PUT api/assets/{id:int}/retire -> Retire; PUT api/assets/{id:int}/inspect -> Inspect; GET and HEAD api/assets/{id:int}/exists -> Exists.",
+    "StockController (area Admin, attribute routes): GET admin/stock/sorted/{column}; POST admin/stock/reorder/{partNumber}; POST admin/stock/withdraw/{partNumber}.",
+    "Conventional route table, in order: areas {area:exists}/{controller=Home}/{action=Index}/{id?}; admin_technicians admin/staff/{action=Index}/{id?} (area Admin, controller Technicians); default {controller=Home}/{action=Index}/{id?}.",
+    "HomeController (no attribute routes) is reached by default: Home/Index (also /) and Home/Shortages, any verb. Banner is NonAction and is not a route.",
+    "TechniciansController (area Admin, conventional): Admin/Technicians/Index and admin/staff/Index (any verb); ArchiveOrder is POST only.",
+    "Minimal APIs: GET /api/parts/{id:int}; GET /api/parts/stock/{partNumber}; POST /api/parts/ (method group CreatePart); GET /api/parts/shortages/; POST /api/parts/shortages/check (method group CheckShortages); GET /health.",
+    "The /api/parts group's endpoint filter (a lambda) runs for every /api/parts endpoint, including the nested /shortages group.",
+    "AuditActionFilter is a global MVC filter (Filters.AddService): OnActionExecuting and OnActionExecuted run around every controller action, not around minimal API endpoints.",
+    "RequireDepotKeyAttribute applies to every AssetsController action; OnActionExecutionAsync can short-circuit with 401.",
+    "Model-binding validation: WorkOrdersController.Open binds OpenWorkOrderForm from the body; its Range and StringLength attributes and IValidatableObject.Validate run before the action, which checks ModelState.IsValid. AssetsController gets automatic 400 responses from [ApiController]."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".WorkOrdersController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Assign(System.Int32,Quarry.Depot.Web.Models.AssignTechnicianForm)",
+          "POST /work-orders/{}/assign"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Close(System.Int32,System.Threading.CancellationToken)",
+          "POST /work-orders/{}/close"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Details(System.Int32,System.Threading.CancellationToken)",
+          "GET /work-orders/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Open(Quarry.Depot.Web.Models.OpenWorkOrderForm,System.Threading.CancellationToken)",
+          "POST /work-orders"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Overdue(System.Int32)",
+          "GET /work-orders/overdue/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".AssetsController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.AddPowered(Quarry.Depot.Data.Model.PoweredTool,System.Threading.CancellationToken)",
+          "POST /api/assets/powered"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Exists(System.Int32,System.Threading.CancellationToken)",
+          "GET /api/assets/{}/exists"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Exists(System.Int32,System.Threading.CancellationToken)",
+          "HEAD /api/assets/{}/exists"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Get(System.Int32,System.Threading.CancellationToken)",
+          "GET /api/assets/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Inspect(System.Int32,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)",
+          "PUT /api/assets/{}/inspect"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Retire(System.Int32,System.String,Quarry.Depot.Web.Services.IClock,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)",
+          "PUT /api/assets/{}/retire"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.ServiceDue(System.Int32,System.Threading.CancellationToken)",
+          "GET /api/service-due"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(F, N) :- route_template(F, _, _, N, _), contains(F, \".AssetsController.\"), N != \"\".",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Get(System.Int32,System.Threading.CancellationToken)",
+          "GetAsset"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".StockController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.StockController.Reorder(System.String,System.Int32)",
+          "POST /admin/stock/reorder/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.StockController.Sorted(System.String)",
+          "GET /admin/stock/sorted/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.StockController.Withdraw(System.String,System.Int32,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)",
+          "POST /admin/stock/withdraw/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(F, V, T, N) :- route_template(F, V, T, N, _), contains(F, \"Areas.Admin.Controllers.TechniciansController.Index\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "*",
+          "Admin/Technicians/Index/{id?}",
+          "areas"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "*",
+          "admin/staff/Index/{id?}",
+          "admin_technicians"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "gap": "NM-48",
+      "why": "the conventional route table itself (names, order, {area:exists}) is not a row; only its expansion per action is"
+    },
+    {
+      "fact": 4,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".HomeController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Index",
+          "* /"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Index",
+          "* /home"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Index",
+          "* /home/index"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Index",
+          "* /home/index/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Shortages",
+          "* /home/shortages"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Shortages",
+          "* /home/shortages/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), contains(F, \".TechniciansController.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.ArchiveOrder(System.Int32,System.Threading.CancellationToken)",
+          "POST /admin/staff/archiveorder"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.ArchiveOrder(System.Int32,System.Threading.CancellationToken)",
+          "POST /admin/staff/archiveorder/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.ArchiveOrder(System.Int32,System.Threading.CancellationToken)",
+          "POST /admin/technicians/archiveorder"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.ArchiveOrder(System.Int32,System.Threading.CancellationToken)",
+          "POST /admin/technicians/archiveorder/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "* /admin/staff"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "* /admin/staff/index"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "* /admin/staff/index/{}"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "* /admin/technicians"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "* /admin/technicians/index"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)",
+          "* /admin/technicians/index/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), starts_with(P, \"/api/parts\").\no(F, N) :- entry(F, \"route\", N, _), split_at(N, \" \", V, P), route(F, V, P, _), P = \"/health\", !contains(F, \"dotnet/Quarry.Service/\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Endpoints.PartsEndpoints.CheckShortages(Quarry.Depot.Web.Services.ReorderPolicy,Quarry.Depot.Web.Services.IPartsCatalog)",
+          "POST /api/parts/shortages/check"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Endpoints.PartsEndpoints.CreatePart(Quarry.Depot.Data.Model.Part,Quarry.Depot.Data.IRepository{Quarry.Depot.Data.Model.Part},System.Threading.CancellationToken)",
+          "POST /api/parts"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#244",
+          "GET /api/parts/{}"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#341",
+          "GET /api/parts/stock/{}"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#457",
+          "GET /api/parts/shortages"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Program.cs#1023",
+          "GET /health"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(W, H) :- wraps(W, H, _, _), contains(W, \"PartsEndpoints.cs\"), starts_with(W, \"lambda:\").",
+      "rows": [
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#126",
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Endpoints.PartsEndpoints.CheckShortages(Quarry.Depot.Web.Services.ReorderPolicy,Quarry.Depot.Web.Services.IPartsCatalog)"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#126",
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Endpoints.PartsEndpoints.CreatePart(Quarry.Depot.Data.Model.Part,Quarry.Depot.Data.IRepository{Quarry.Depot.Data.Model.Part},System.Threading.CancellationToken)"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#126",
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#244"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#126",
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#341"
+        ],
+        [
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#126",
+          "lambda:dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs#457"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(H) :- wraps(W, H, _, _), contains(W, \"AuditActionFilter\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.StockController.Reorder(System.String,System.Int32)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.StockController.Sorted(System.String)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.StockController.Withdraw(System.String,System.Int32,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.ArchiveOrder(System.Int32,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.Index(System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.AddPowered(Quarry.Depot.Data.Model.PoweredTool,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Exists(System.Int32,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Get(System.Int32,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Inspect(System.Int32,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Retire(System.Int32,System.String,Quarry.Depot.Web.Services.IClock,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.ServiceDue(System.Int32,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Index"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Shortages"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Assign(System.Int32,Quarry.Depot.Web.Models.AssignTechnicianForm)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Close(System.Int32,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Details(System.Int32,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Open(Quarry.Depot.Web.Models.OpenWorkOrderForm,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Overdue(System.Int32)"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(W, H) :- wraps(W, H, _, _), contains(W, \"AuditActionFilter\"), contains(H, \"PartsEndpoints\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 9,
+      "query": "o(H, N) :- wraps(W, H, N, _), contains(W, \"RequireDepotKeyAttribute\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.AddPowered(Quarry.Depot.Data.Model.PoweredTool,System.Threading.CancellationToken)",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Exists(System.Int32,System.Threading.CancellationToken)",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Get(System.Int32,System.Threading.CancellationToken)",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Inspect(System.Int32,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.Retire(System.Int32,System.String,Quarry.Depot.Web.Services.IClock,Quarry.Depot.Web.Mediator.AssetEvents,System.Threading.CancellationToken)",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.AssetsController.ServiceDue(System.Int32,System.Threading.CancellationToken)",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(H, T, S) :- binds_model(H, T, S, _), contains(H, \"WorkOrdersController.Open(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.WorkOrdersController.Open(Quarry.Depot.Web.Models.OpenWorkOrderForm,System.Threading.CancellationToken)",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Models.OpenWorkOrderForm",
+          "body"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(T, M, R) :- validates(T, M, R, _), contains(T, \"OpenWorkOrderForm\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Models.OpenWorkOrderForm",
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Models.OpenWorkOrderForm.AssetId",
+          "lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.RangeAttribute"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Models.OpenWorkOrderForm",
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Models.OpenWorkOrderForm.Fault",
+          "lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.RequiredAttribute"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Models.OpenWorkOrderForm",
+          "csharp-roslyn:Quarry.Depot.Web:P:Quarry.Depot.Web.Models.OpenWorkOrderForm.Fault",
+          "lib:System.ComponentModel.Annotations:T:System.ComponentModel.DataAnnotations.StringLengthAttribute"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(T) :- entry(E, \"route\", \"POST /work-orders\", _), reach_step(E, _, T, \"callback\", _, _), contains(T, \"Validate(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Models.OpenWorkOrderForm.Validate(System.ComponentModel.DataAnnotations.ValidationContext)"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "gap": "NM-48",
+      "why": "the automatic 400 response of an [ApiController] is not a row"
+    }
+  ]
+}

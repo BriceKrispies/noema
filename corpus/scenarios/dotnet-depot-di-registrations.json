@@ -1,0 +1,294 @@
+{
+  "slug": "dotnet-depot-di-registrations",
+  "title": "Microsoft DI and Autofac registrations bind services to implementations",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerModule.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/App_Start/ContainerConfig.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Services/WorkerServices.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Bindings come from generic method type arguments, typeof pairs for open generics, lambdas whose return expression is the implementation, and assembly scans filtered by a name predicate; each needs a different reading to give service -> implementation.",
+  "expected": [
+    "Web (Microsoft DI): IRepository<> -> EfRepository<> scoped (open generic, typeof pair); WorkOrderQueries -> WorkOrderQueries scoped; IPartsCatalog -> PartsCatalog scoped; IClock -> SystemClock transient; AuditActionFilter and ReportPluginLoader scoped as themselves.",
+    "Web factories: IQuoteFormatter -> QuoteFormatter singleton (lambda); PartsLedger singleton (lambda); QuoteCache singleton (lambda); StockReports and ReorderPolicy singleton instances; DepotContext through AddDbContext.",
+    "Web: IQuoteFormatter is registered and never resolved.",
+    "Web: MediatorRegistration.AddDepotMediator calls AddMediatR (assembly scan for handlers and exception handlers, AddOpenBehavior x2, AddBehavior, AddOpenRequestPreProcessor, AddRequestPostProcessor) and then AddTransient(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>)); see dotnet-depot-mediator-pipelines. AddMassTransit registers IPublishEndpoint, IBus and the in-memory transport.",
+    "Worker: AddMediatR scans the worker assembly (ScheduleRepairHandler); WorkerModule adds IPipelineBehavior<,> -> ConsumerTimingBehavior<,> with Autofac RegisterGeneric.",
+    "Worker (Autofac): IRepairScheduler -> RepairScheduler (InstancePerLifetimeScope); IPartsSupplierClient -> PartsSupplierClient from the Register lambda (SingleInstance); IOutbox<> -> InMemoryOutbox<> (RegisterGeneric, SingleInstance); DepotDispatcher as itself; WorkerSettings as an instance.",
+    "Worker (Autofac assembly scan): RegisterAssemblyTypes(ThisAssembly).Where(name ends with Notifier).AsImplementedInterfaces() binds INotifier -> LogNotifier and INotifier -> PagerNotifier; IEnumerable<INotifier> in RepairEscalatedConsumer receives both.",
+    "Worker: the Microsoft DI ServiceCollection (logging, MassTransit) is moved into Autofac by ContainerBuilder.Populate.",
+    "Legacy (Autofac 4): RegisterApiControllers(executing assembly) registers LoansController and CountersController; LegacyDepotContext from a lambda; ICounterRepository -> CounterRepository; LoanSql from a lambda reading the LegacyDepot connection string; CatalogController as itself; all InstancePerRequest except LoanSql (SingleInstance).",
+    "Legacy: SummaryController is not registered; the MVC resolver lambda returns null for it and MVC constructs it with its parameterless constructor."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(S, I, L) :- binds(S, I, L, Site), node(Site, _, F, _, _), contains(F, \"Quarry.Depot.Web/Program.cs\"), o_k(Pk), contains(I, Pk).\no_k(\"EfRepository\").\no_k(\"WorkOrderQueries\").\no_k(\"PartsCatalog\").\no_k(\"SystemClock\").\no_k(\"AuditActionFilter\").\no_k(\"ReportPluginLoader\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.IRepository`1",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.EfRepository`1",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.WorkOrderQueries",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.WorkOrderQueries",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Diagnostics.ReportPluginLoader",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Diagnostics.ReportPluginLoader",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Filters.AuditActionFilter",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Filters.AuditActionFilter",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.IClock",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.SystemClock",
+          "transient"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.IPartsCatalog",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.PartsCatalog",
+          "scoped"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(S, I, L) :- binds(S, I, L, Site), node(Site, _, F, _, _), contains(F, \"Quarry.Depot.Web/Program.cs\"), o_k(Pk), contains(I, Pk).\no_k(\"QuoteFormatter\").\no_k(\"PartsLedger\").\no_k(\"QuoteCache\").\no_k(\"StockReports\").\no_k(\"ReorderPolicy\").\no_k(\"DepotContext\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.DepotContext",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Sql.PartsLedger",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Sql.PartsLedger",
+          "singleton"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Sql.QuoteCache",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Sql.QuoteCache",
+          "singleton"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Sql.StockReports",
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.Sql.StockReports",
+          "singleton"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.IQuoteFormatter",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.QuoteFormatter",
+          "singleton"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.ReorderPolicy",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.ReorderPolicy",
+          "singleton"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"di.never_resolved\", _, _), contains(H, \"IQuoteFormatter\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.QuoteFormatter",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.IQuoteFormatter"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(I, K, N) :- registered(R, C, K, I, N, _), contains(R, \"Quarry.Depot.Web:M:Program.\"), contains(C, \"IPipelineBehavior\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.LoggingBehavior`2",
+          "open",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.OpenWorkOrderThrottleBehavior",
+          "tref:global::Quarry.Depot.Web.Mediator.OpenWorkOrder",
+          "5"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.TransactionBehavior`2",
+          "open",
+          "6"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.ValidationBehavior`2",
+          "open",
+          "4"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestExceptionProcessorBehavior`2",
+          "open",
+          "0"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPostProcessorBehavior`2",
+          "open",
+          "2"
+        ],
+        [
+          "lib:MediatR:T:MediatR.Pipeline.RequestPreProcessorBehavior`2",
+          "open",
+          "1"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "gap": "NM-43",
+      "why": "the bus library's own registrations (IPublishEndpoint, IBus, the in-memory transport) are not expanded: library registration calls are not modelled"
+    },
+    {
+      "fact": 4,
+      "query": "o(C, K, I) :- registered(R, C, K, I, _, _), contains(R, \"Quarry.Depot.Worker.Program.Main\"), o_c(Pc), contains(C, Pc).\no_c(\"IRequestHandler\").\no_c(\"IPipelineBehavior\").",
+      "rows": [
+        [
+          "lib:MediatR:T:MediatR.IPipelineBehavior`2",
+          "open",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ConsumerTimingBehavior`2"
+        ],
+        [
+          "lib:MediatR:T:MediatR.IRequestHandler`2",
+          "tref:global::Quarry.Depot.Worker.Scheduling.ScheduleRepair",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ScheduleRepairHandler"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(S, I, L) :- binds(S, I, L, Site), node(Site, _, F, _, _), contains(F, \"Quarry.Depot.Worker/\"), !contains(S, \"INotifier\"), !contains(S, \"MediatR\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Dispatch.DepotDispatcher",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Dispatch.DepotDispatcher",
+          "transient"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.IOutbox`1",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.InMemoryOutbox`1",
+          "singleton"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.IPartsSupplierClient",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.PartsSupplierClient",
+          "singleton"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.IRepairScheduler",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.RepairScheduler",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.WorkerSettings",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.WorkerSettings",
+          "singleton"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(S, I, L) :- binds(S, I, L, _), contains(S, \"INotifier\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.INotifier",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.LogNotifier",
+          "transient"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.INotifier",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.PagerNotifier",
+          "transient"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(T) :- hop(F, T, \"registry\", _), contains(F, \"RepairEscalatedConsumer\"), contains(T, \"Notifier.#ctor\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Services.LogNotifier.#ctor(Microsoft.Extensions.Logging.ILogger{Quarry.Depot.Worker.Services.LogNotifier})"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(F, T) :- call(_, F, T, _), contains(F, \"Quarry.Depot.Worker.\"), contains(T, \".Populate(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.WorkerHost.BuildContainer(Quarry.Depot.Worker.WorkerSettings)",
+          "lib:Autofac.Extensions.DependencyInjection:M:Autofac.Extensions.DependencyInjection.AutofacRegistration.Populate(Autofac.ContainerBuilder,System.Collections.Generic.IEnumerable{Microsoft.Extensions.DependencyInjection.ServiceDescriptor})"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(S, I, L) :- binds(S, I, L, Site), node(Site, _, F, _, _), contains(F, \"Quarry.Depot.Legacy/\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.CatalogController",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.CatalogController",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.CountersController",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.CountersController",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.LoansController",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Controllers.LoansController",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.ICounterRepository",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.CounterRepository",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LegacyDepotContext",
+          "scoped"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LoanSql",
+          "csharp-roslyn:Quarry.Depot.Legacy:T:Quarry.Depot.Legacy.Data.LoanSql",
+          "singleton"
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(F, T) :- derived_unknown(_, F, T, \"di.resolve_untyped\", _, _).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.App_Start.ContainerConfig.Build(System.Web.Http.HttpConfiguration)",
+          "lib:Autofac:M:Autofac.ResolutionExtensions.Resolve(Autofac.IComponentContext,System.Type)"
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(I) :- binds(_, I, _, _), contains(I, \"SummaryController\").",
+      "absent": true,
+      "rows": []
+    }
+  ]
+}

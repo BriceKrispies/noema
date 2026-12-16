@@ -12,5 +12,47 @@
   "category": "embedding",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "Braces inside $$ raw strings and the interpolated table names decide the SQL and JSON text; a naive reader treats the literal as opaque text and misses the interpolated table references."
+  "whyHard": "Braces inside $$ raw strings and the interpolated table names decide the SQL and JSON text; a naive reader treats the literal as opaque text and misses the interpolated table references.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, T) :- table_read(F, T, _), o_f(P), contains(F, P).\no(F, T) :- table_write(F, T, _), o_f(P), contains(F, P).\no_f(\".SqliteMaintenanceStore.\").\no_f(\".MaintenanceRunner.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.AuditRunAsync(System.String,System.Int32)",
+          "audit_events"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)",
+          "settings"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.SqliteMaintenanceStore.OpenReservations(System.Int64)",
+          "reservations"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.SqliteMaintenanceStore.ReservedMinutes(System.Int64)",
+          "reservations"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.SqliteMaintenanceStore.Tools",
+          "tools"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.SqliteMaintenanceStore.WriteLog(System.Int64,System.String,System.String)",
+          "maintenance_logs"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(F, R) :- derived_unknown(_, F, _, R, _, _), contains(F, \".SqliteMaintenanceStore.\"), starts_with(R, \"sql.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Maintenance.SqliteMaintenanceStore.WriteLog(System.Int64,System.String,System.String)",
+          "sql.partial"
+        ]
+      ]
+    }
+  ]
 }

@@ -1,0 +1,471 @@
+{
+  "slug": "dotnet-depot-loading",
+  "title": "Six projects of one .slnx load, two of them .NET Framework 4.8",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.slnx",
+    "dotnet-depot/Directory.Build.props",
+    "dotnet-depot/global.json",
+    "dotnet-depot/nuget.config",
+    "dotnet-depot/feed-packages.txt",
+    "dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj",
+    "dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj",
+    "dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj",
+    "dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj",
+    "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+    "dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj",
+    "dotnet-depot/Quarry.Depot.Kiosk/packages.config"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The solution is an .slnx (XML) with a solution folder, mixes Microsoft.NET.Sdk and Microsoft.NET.Sdk.Web, and two projects target .NET Framework 4.8 with framework references resolved from a NuGet reference-assembly package, one of them a non-SDK project restored from packages.config; a loader that only reads .sln, only SDK-style or only net10 projects drops a third of the code.",
+  "expected": [
+    "Quarry.Depot.slnx lists 6 projects, all under the solution folder /src/.",
+    "Quarry.Depot.Web uses Microsoft.NET.Sdk.Web; Quarry.Depot.Kiosk is a non-SDK project; the other four use Microsoft.NET.Sdk.",
+    "Contracts, Data, Web and Worker target net10.0; Quarry.Depot.Legacy targets net48 with LangVersion 7.3.",
+    "Project references: Web -> Contracts, Web -> Data, Worker -> Contracts. Legacy and Kiosk reference no project.",
+    "Legacy's System.Web, System.Configuration, System.Data and System.ComponentModel.DataAnnotations <Reference> items resolve from the package Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3, not from an installed targeting pack.",
+    "Package compile references come from each SDK project's obj/project.assets.json after restore, and Kiosk's from its HintPaths into packages/; the whole restore closure is the 73 packages in feed-packages.txt.",
+    "Every project loads with no missing project and no unresolved type: the load-health report is empty.",
+    "Restore check: with only the packages of feed-packages.txt in a flat feed and an empty package cache, restore and build succeed.",
+    "The non-SDK project and its packages.config are dotnet-depot-legacy-csproj."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(P) :- derived(\"solution_project\", P, _, _, F, _), contains(F, \"Quarry.Depot.slnx\").",
+      "rows": [
+        [
+          "Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj"
+        ],
+        [
+          "Quarry.Depot.Data/Quarry.Depot.Data.csproj"
+        ],
+        [
+          "Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj"
+        ],
+        [
+          "Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj"
+        ],
+        [
+          "Quarry.Depot.Web/Quarry.Depot.Web.csproj"
+        ],
+        [
+          "Quarry.Depot.Worker/Quarry.Depot.Worker.csproj"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(F, S) :- derived(\"project_sdk\", S, _, _, F, _), starts_with(F, \"dotnet-depot/\").",
+      "rows": [
+        [
+          "dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj",
+          "Microsoft.NET.Sdk"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj",
+          "Microsoft.NET.Sdk"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+          "Microsoft.NET.Sdk"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj",
+          "Microsoft.NET.Sdk.Web"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj",
+          "Microsoft.NET.Sdk"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F, V) :- derived(\"project_property\", F0, V, _, F, _), starts_with(F, \"dotnet-depot/\"), F0 = \"TargetFramework\".\no(F, V) :- derived(\"project_property\", F0, V, _, F, _), starts_with(F, \"dotnet-depot/Quarry.Depot.Legacy\"), F0 = \"LangVersion\".",
+      "rows": [
+        [
+          "dotnet-depot/Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj",
+          "net10.0"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Data/Quarry.Depot.Data.csproj",
+          "net10.0"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+          "7.3"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+          "net48"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj",
+          "net10.0"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj",
+          "net10.0"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(F, R) :- derived(\"project_ref\", R, _, _, F, _), starts_with(F, \"dotnet-depot/\").",
+      "rows": [
+        [
+          "dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj",
+          "..\\Quarry.Depot.Contracts\\Quarry.Depot.Contracts.csproj"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj",
+          "..\\Quarry.Depot.Data\\Quarry.Depot.Data.csproj"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj",
+          "..\\Quarry.Depot.Contracts\\Quarry.Depot.Contracts.csproj"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(A, H) :- derived(\"assembly_ref\", A, H, _, F, _), contains(F, \"Quarry.Depot.Legacy.csproj\").",
+      "rows": [
+        [
+          "System.ComponentModel.DataAnnotations",
+          ""
+        ],
+        [
+          "System.Configuration",
+          ""
+        ],
+        [
+          "System.Data",
+          ""
+        ],
+        [
+          "System.Web",
+          ""
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "check": "load-health",
+      "why": "noema-csharp check: the reference assemblies resolve from the package, no unresolved reference"
+    },
+    {
+      "fact": 5,
+      "query": "o(P, V) :- derived(\"restored_package\", P, V, _, F, _), starts_with(F, \"dotnet-depot/\").",
+      "rows": [
+        [
+          "Autofac",
+          "4.8.1"
+        ],
+        [
+          "Autofac",
+          "8.1.0"
+        ],
+        [
+          "Autofac.Extensions.DependencyInjection",
+          "10.0.0"
+        ],
+        [
+          "Autofac.WebApi2",
+          "4.3.1"
+        ],
+        [
+          "Azure.Core",
+          "1.47.1"
+        ],
+        [
+          "Azure.Identity",
+          "1.14.2"
+        ],
+        [
+          "Dapper",
+          "2.1.66"
+        ],
+        [
+          "EntityFramework",
+          "6.4.4"
+        ],
+        [
+          "MassTransit",
+          "8.4.0"
+        ],
+        [
+          "MassTransit.Abstractions",
+          "8.4.0"
+        ],
+        [
+          "MediatR",
+          "12.4.1"
+        ],
+        [
+          "MediatR.Contracts",
+          "2.0.1"
+        ],
+        [
+          "Microsoft.AspNet.Mvc",
+          "5.2.6"
+        ],
+        [
+          "Microsoft.AspNet.Razor",
+          "3.2.6"
+        ],
+        [
+          "Microsoft.AspNet.WebApi.Client",
+          "5.2.6"
+        ],
+        [
+          "Microsoft.AspNet.WebApi.Core",
+          "5.2.6"
+        ],
+        [
+          "Microsoft.AspNet.WebApi.WebHost",
+          "5.2.6"
+        ],
+        [
+          "Microsoft.AspNet.WebPages",
+          "3.2.6"
+        ],
+        [
+          "Microsoft.Bcl.AsyncInterfaces",
+          "8.0.0"
+        ],
+        [
+          "Microsoft.Bcl.Cryptography",
+          "9.0.4"
+        ],
+        [
+          "Microsoft.Data.SqlClient",
+          "6.1.1"
+        ],
+        [
+          "Microsoft.Data.SqlClient.SNI.runtime",
+          "6.0.2"
+        ],
+        [
+          "Microsoft.Data.Sqlite",
+          "8.0.0"
+        ],
+        [
+          "Microsoft.Data.Sqlite.Core",
+          "8.0.0"
+        ],
+        [
+          "Microsoft.EntityFrameworkCore",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.EntityFrameworkCore.Abstractions",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.EntityFrameworkCore.Analyzers",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.EntityFrameworkCore.Relational",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.EntityFrameworkCore.SqlServer",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Caching.Abstractions",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Caching.Memory",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Configuration.Abstractions",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Configuration.Abstractions",
+          "9.0.0"
+        ],
+        [
+          "Microsoft.Extensions.DependencyInjection",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Diagnostics.Abstractions",
+          "9.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Diagnostics.HealthChecks",
+          "9.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions",
+          "9.0.0"
+        ],
+        [
+          "Microsoft.Extensions.FileProviders.Abstractions",
+          "9.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Hosting.Abstractions",
+          "9.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Logging",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Logging.Abstractions",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Options",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Extensions.Primitives",
+          "10.0.0"
+        ],
+        [
+          "Microsoft.Identity.Client",
+          "4.73.1"
+        ],
+        [
+          "Microsoft.Identity.Client.Extensions.Msal",
+          "4.73.1"
+        ],
+        [
+          "Microsoft.IdentityModel.Abstractions",
+          "7.7.1"
+        ],
+        [
+          "Microsoft.IdentityModel.JsonWebTokens",
+          "7.7.1"
+        ],
+        [
+          "Microsoft.IdentityModel.Logging",
+          "7.7.1"
+        ],
+        [
+          "Microsoft.IdentityModel.Protocols",
+          "7.7.1"
+        ],
+        [
+          "Microsoft.IdentityModel.Protocols.OpenIdConnect",
+          "7.7.1"
+        ],
+        [
+          "Microsoft.IdentityModel.Tokens",
+          "7.7.1"
+        ],
+        [
+          "Microsoft.NETFramework.ReferenceAssemblies",
+          "1.0.3"
+        ],
+        [
+          "Microsoft.NETFramework.ReferenceAssemblies.net48",
+          "1.0.3"
+        ],
+        [
+          "Microsoft.SqlServer.Server",
+          "1.0.0"
+        ],
+        [
+          "Microsoft.Web.Infrastructure",
+          "1.0.0"
+        ],
+        [
+          "Newtonsoft.Json",
+          "13.0.3"
+        ],
+        [
+          "SQLitePCLRaw.bundle_e_sqlite3",
+          "2.1.6"
+        ],
+        [
+          "SQLitePCLRaw.core",
+          "2.1.6"
+        ],
+        [
+          "SQLitePCLRaw.lib.e_sqlite3",
+          "2.1.6"
+        ],
+        [
+          "SQLitePCLRaw.provider.e_sqlite3",
+          "2.1.6"
+        ],
+        [
+          "Serilog",
+          "4.2.0"
+        ],
+        [
+          "Serilog.Extensions.Logging",
+          "9.0.0"
+        ],
+        [
+          "Serilog.Sinks.Console",
+          "6.0.0"
+        ],
+        [
+          "System.ClientModel",
+          "1.5.1"
+        ],
+        [
+          "System.Configuration.ConfigurationManager",
+          "9.0.4"
+        ],
+        [
+          "System.Diagnostics.EventLog",
+          "9.0.4"
+        ],
+        [
+          "System.IdentityModel.Tokens.Jwt",
+          "7.7.1"
+        ],
+        [
+          "System.Memory.Data",
+          "8.0.1"
+        ],
+        [
+          "System.Security.Cryptography.Pkcs",
+          "9.0.4"
+        ],
+        [
+          "System.Security.Cryptography.ProtectedData",
+          "9.0.4"
+        ],
+        [
+          "log4net",
+          "2.0.15"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "check": "load-health",
+      "why": "noema-csharp check on the Depot export lists nothing"
+    },
+    {
+      "fact": 7,
+      "check": "export",
+      "why": "the sandboxed export restores and builds from the flat feed alone (run-export.py, tool.dotnet-csharp-export)"
+    },
+    {
+      "fact": 8,
+      "outside": "a pointer to dotnet-depot-legacy-csproj"
+    }
+  ]
+}

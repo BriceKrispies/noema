@@ -1,0 +1,102 @@
+{
+  "slug": "dotnet-depot-sql-dynamic",
+  "title": "Deliberately dynamic SQL is an unknown, not a guess",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Data/Sql/PartsLedger.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/CounterRepository.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/StockController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CountersController.cs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "A column or table name concatenated from a request value cannot be folded; the statement must be reported as dynamic with the part that is known, and the injection path from the route parameter to the text is the finding.",
+  "expected": [
+    "PartsLedger.ListSorted: SqlCommand constructor text \"SELECT PartNumber FROM parts ORDER BY \" + sortColumn; sortColumn is a parameter, so the statement is dynamic. The known prefix reads parts; confidence is low.",
+    "The guard in ListSorted only logs a warning for an unknown column; the command still runs with it.",
+    "StockController.Sorted passes the route value {column} of GET admin/stock/sorted/{column} straight to ListSorted.",
+    "Legacy LoanSql.Touch: string.Format(\"UPDATE {0} SET Touched = GETUTCDATE() WHERE Id = @id\", table): the written table is unknown. CountersController.Put passes the request body to it."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(H) :- derived_unknown(_, F, H, \"sql.dynamic\", _, _), contains(F, \".PartsLedger.ListSorted(\").",
+      "rows": [
+        [
+          "read parts in: SELECT PartNumber FROM parts ORDER BY {}"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T, P, F, A, B) :- guarded(G, _, C, P, S), contains(G, \".PartsLedger.ListSorted(\"), call(S, G, T, _), node(C, _, F, A, B).",
+      "source": [
+        2,
+        3,
+        4
+      ],
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:F:Quarry.Depot.Data.Sql.PartsLedger._log",
+          "1",
+          "Array.IndexOf(SortableColumns, sortColumn) < 0"
+        ],
+        [
+          "lib:Microsoft.Data.SqlClient:M:Microsoft.Data.SqlClient.SqlDataReader.GetString(System.Int32)",
+          "1",
+          "reader.Read()"
+        ],
+        [
+          "lib:Microsoft.Extensions.Logging.Abstractions:M:Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(Microsoft.Extensions.Logging.ILogger,System.String,System.Object[])",
+          "1",
+          "Array.IndexOf(SortableColumns, sortColumn) < 0"
+        ],
+        [
+          "lib:System.Collections:M:System.Collections.Generic.List`1.Add(`0)",
+          "1",
+          "reader.Read()"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(N) :- entry(H, \"route\", N, _), split_at(N, \" \", V, P), route(H, V, P, _), contains(H, \".StockController.Sorted(\"), o_c(H).\no_c(H) :- call(_, H, T, _), contains(T, \"PartsLedger.ListSorted(\").",
+      "rows": [
+        [
+          "GET /admin/stock/sorted/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "gap": "NM-41",
+      "why": "the flow of the route value {column} into the SQL text (an injection path) is not a row"
+    },
+    {
+      "fact": 3,
+      "query": "o(H) :- derived_unknown(_, F, H, \"sql.dynamic\", _, _), contains(F, \".LoanSql.Touch(\").",
+      "rows": [
+        [
+          "write {} in: UPDATE {} SET Touched = GETUTCDATE() WHERE Id = @id"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(N) :- entry(H, \"route\", N, _), split_at(N, \" \", V, P), route(H, V, P, _), contains(H, \".CountersController.Put(\"), call(_, H, T, _), contains(T, \".LoanSql.Touch(\").",
+      "rows": [
+        [
+          "PUT /api/counters/{}"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "gap": "NM-41",
+      "why": "the flow of the request body into the table name of LoanSql.Touch is not a row"
+    }
+  ]
+}

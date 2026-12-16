@@ -1,0 +1,11 @@
+changed	csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel	logic
+explains	main	csharp-roslyn:Quarry.Depot.Web:T:Program	reads	sql.table:PartWorkOrder	csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel
+explains	route	* /home/shortages	reads	sql.table:PartWorkOrder	csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel
+explains	route	* /home/shortages/{}	reads	sql.table:PartWorkOrder	csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel
+explains	route	GET /api/parts/shortages	reads	sql.table:PartWorkOrder	csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel
+explains	route	POST /api/parts/shortages/check	reads	sql.table:PartWorkOrder	csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel
+sinks_moved	main	csharp-roslyn:Quarry.Depot.Web:T:Program	reads	sql.table:PartWorkOrder	gained
+sinks_moved	route	* /home/shortages	reads	sql.table:PartWorkOrder	gained
+sinks_moved	route	* /home/shortages/{}	reads	sql.table:PartWorkOrder	gained
+sinks_moved	route	GET /api/parts/shortages	reads	sql.table:PartWorkOrder	gained
+sinks_moved	route	POST /api/parts/shortages/check	reads	sql.table:PartWorkOrder	gained

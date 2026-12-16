@@ -1,0 +1,3 @@
+derived_row	entry_role	csharp-roslyn:Quarry.Depot.Web:M:Program.{Main}$(System.String[])	main	csharp-roslyn:Quarry.Depot.Web:T:Program	rule:csharp/entry.dl:8	dotnet-depot/Quarry.Depot.Web/Program.cs:12
+derived_row	entry_role	csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Program.Main(System.String[])	main	csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Program	rule:csharp/entry.dl:7	dotnet-depot/Quarry.Depot.Worker/Program.cs:14
+derived_row	entry_role	csharp-roslyn:Quarry.Service:M:Program.{Main}$(System.String[])	main	csharp-roslyn:Quarry.Service:T:Program	rule:csharp/entry.dl:8	dotnet/Quarry.Service/Program.cs:13
