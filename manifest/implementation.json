@@ -3651,9 +3651,36 @@
    ["scripts/check-blind-lean.py accepts Nat, UInt8, List Nat and List UInt8 within its input bounds. It requires trusted project sources and a pinned compiler.",
     "Agreement covers only the challenged inputs. The coordinator must enforce role isolation and record both commitments before revealing the answers."],
    "capability":
-   "Check precommitted blind answers and replay stored calls against exact Lean source equalities for typed rows of curried arguments. The declared domain distinguishes a single list argument from a row of several arguments."}],
+   "Check precommitted blind answers and replay stored calls against exact Lean source equalities for typed rows of curried arguments. The declared domain distinguishes a single list argument from a row of several arguments."},
+  {"status": "implemented",
+   "source": "WG-7121.json",
+   "modules": ["Noema.Ingest.CallComposition"],
+   "limitations":
+   ["Each rule requires a derivation for the callee and its arguments. These rules cover monomorphic references and do not infer termination of recursive cycles."],
+   "capability":
+   "Lift successful reference-machine runs into caller expressions at arbitrary arity. For zero, one and two arguments the call rules also transfer a proof of the stored body to every call on the specified encodings. Nested calls evaluate their arguments in the caller's environment and look up each callee in the same program."},
+  {"status": "implemented",
+   "source": "WG-7121.json",
+   "modules": ["Noema.Ingest.LinkedProgram"],
+   "limitations":
+   ["The lookup theorem requires distinct declaration identifiers. Execution requires a separate proof for the resolved bodies."],
+   "capability":
+   "Prove that Noema.Ingest.translate resolves every declaration in a list after linking and snapshot construction when lowering against the full signature succeeds with distinct identifiers."},
+  {"status": "partial",
+   "source": "WG-7121.json",
+   "modules":
+   ["LeanElab.ExtractNat",
+    "Noema.Ingest.NatEvaluation",
+    "Noema.Ingest.CallComposition",
+    "LeanElab.BoundedEval"],
+   "limitations":
+   ["Certificates validate individual extraction results. The trusted build, elaborator, quotation of the extractor output and RPC readback are outside the proof. The check does not prove the extractor correct on other declarations.",
+    "Proof search supports selected acyclic, monomorphic natural arithmetic bodies with unary and binary entries, calls to zero-, one- and two-argument helpers, and local let bindings. An unsupported shape, unsafe definition, ambiguous name, missing dependency or failed kernel check leaves the entry unverified.",
+    "The IR interpreter bounds call depth by the size of the extracted closure. Reference evaluation proves existence of sufficient fuel on every input. Bounded runs can refuse. Later edits require fresh certification."],
+   "capability":
+   "With --extraction, scripts/prove-lean-translations.py invokes the pinned Lean frontend during elaboration. For each selected natural arithmetic function and its helpers, Lean checks the source type and equality with evaluation of the quoted ingestion IR on arbitrary inputs. It checks that translation produces the exact decoded definitions read from one store revision, and proves source agreement for the linked snapshot and for every program with matching lookups."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 465,
-  "exported_theorems": 2269,
-  "constants_audited": 66190}}
+  "modules_audited": 468,
+  "exported_theorems": 2281,
+  "constants_audited": 66271}}

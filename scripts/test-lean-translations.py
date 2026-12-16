@@ -4,6 +4,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 spec = spec_from_file_location("translations", Path(__file__).with_name("prove-lean-translations.py"))
@@ -11,11 +12,13 @@ tr = module_from_spec(spec)
 spec.loader.exec_module(tr)
 
 
-def kernel(batch, records):
-    source, names = tr.generate(batch, records)
+def kernel(batch, records, extraction=False):
+    source, names = tr.generate(batch, records, extraction)
     source = source.replace(b"open Noema Noema.Ingest", b"""
 def Probe.polynomial (x : Nat) := x * x + 1
 def Probe.restricted (x : Int) := x.toNat * x.toNat + 1
+def Probe.bump (x : Nat) := x + 2
+def Probe.nested (x : Nat) := let y := Probe.bump x; Probe.bump y + x
 def Probe.total : List Nat -> Nat
   | [] => 0
   | n :: rest => n + total rest
@@ -27,6 +30,71 @@ open Noema Noema.Ingest""")
         raise ValueError((p.stdout + p.stderr).decode("utf8", "replace")[:1000])
     tr.audit(p.stdout.decode().splitlines(), names)
     return source
+
+
+class Extraction(unittest.TestCase):
+    def setUp(self):
+        sha = "b" * 64
+        prefix = "lean.eval." + sha + "."
+        self.batch = dict(tasks=[dict(id="c", module="Init", name="Probe.nested",
+                                      sha256=sha, domain="Nat", result="Nat")])
+        self.entry, self.helper = prefix + "Probe.nested", prefix + "Probe.bump"
+        self.ref = {"ref": [self.helper, []]}
+        self.outer = {"var": 1}
+        self.increment = {"lit": {"int": 2}}
+        call = {"app": [self.ref, {"var": 0}]}
+
+        def unary(body):
+            return {"defn": dict(params=0, ty={"arrow": ["int", [], "int"]},
+                                 body={"fn": dict(dom="int", eff=[], cod="int", body=body)})}
+        self.records = {
+            self.helper: unary({"prim": ["int.add", [{"var": 0}, self.increment]]}),
+            self.entry: unary({"let": [call, {"prim": ["int.add", [call, self.outer]]}]})}
+
+    def test_all_inputs_and_linked_snapshot(self):
+        s = kernel(self.batch, self.records, True)
+        self.assertIn(b"extract_nat% _root_.Probe.nested", s)
+        self.assertIn(b"theorem source0", s)
+        self.assertIn(b"theorem lowered", s)
+        self.assertIn(b"theorem linked", s)
+
+    def test_stale_helper(self):
+        self.increment["lit"]["int"] = 3
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, self.records, True)
+
+    def test_wrong_capture(self):
+        self.outer["var"] = 0
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, self.records, True)
+
+    def test_bad_reference(self):
+        for target, error in [(self.entry, "cyclic"), ("other.Probe.bump", "foreign"),
+                              (self.helper + "Missing", "missing")]:
+            self.ref["ref"][0] = target
+            with self.assertRaisesRegex(ValueError, error):
+                tr.generate(self.batch, self.records, True)
+
+    def test_cannot_shadow_transitive_import(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            out = root / "Imported.olean"
+            out.touch()
+            src = root / "Imported.lean"
+            src.write_bytes(b"pinned")
+            tr.check_import(root, src.name, out, tr.digest(b"pinned"))
+            with self.assertRaisesRegex(ValueError, "shadow"):
+                tr.check_import(root, src.name, out, tr.digest(b"different"))
+
+    def test_root_must_belong_to_claimed_module(self):
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        for name, expected in [("CallTargets.combine", True), ("CallHelpers.shift", False)]:
+            batch = dict(tasks=[dict(module="NoemaTests.CallTargets", name=name)])
+            p = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"], env=env,
+                               input=tr.base.check_owners(batch), capture_output=True)
+            self.assertEqual(p.returncode == 0, expected, p.stdout + p.stderr)
+            if not expected:
+                self.assertIn(b"wrong source module", p.stdout)
 
 
 class Agreement(unittest.TestCase):

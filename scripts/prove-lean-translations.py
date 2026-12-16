@@ -4,6 +4,13 @@ Run from a clean, trusted checkout after building noemacli. Pass a check-blind-l
 batch, its SQLite store and a new output directory. The proof uses NO sampled inputs.
 Example: python scripts/prove-lean-translations.py batch.json --db project.db --out proofs --allow-build
 
+Add --extraction for a closed, acyclic graph of natural arithmetic functions.
+The pinned frontend runs during elaboration. For each entry and its dependencies
+the kernel checks the actual source type and evaluates the resulting IR on
+symbolic inputs. The entire closure must lower to the exact retrieved objects.
+Proof search handles unary and binary entries with up to two arguments per
+helper. This validates each extracted result, not the metaprogram in general.
+
 Supported proof search is deliberately incomplete. A different expression shape,
 stale source, unsupported input carrier or unproved side condition must fail.
 The caller trusts the source checkout, Lean toolchain and the RPC readback.
@@ -215,8 +222,151 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
-def generate(batch, records):
-    modules = sorted({t["module"] for t in batch["tasks"]} | {
+def nat_dependencies(root, prefix, records):
+    """Topological order. Helpers always use this root's executable namespace."""
+    done, path, order = set(), set(), []
+
+    def visit(key):
+        require(key not in path, "cyclic call needs induction")
+        if key in done:
+            return
+        require(key.startswith(prefix) and key in records, "missing or foreign dependency")
+        name = key[len(prefix):]
+        require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", name),
+                "unsupported dependency name")
+        path.add(key)
+        for child in references(records[key]):
+            visit(child)
+        path.remove(key)
+        done.add(key)
+        order.append(key)
+    visit(root)
+    return order
+
+
+def nat_step(e, env, calls):
+    """Suggest a value and derivation. The kernel checks the exact body and every lookup."""
+    if "var" in e:
+        i = e["var"]
+        require(type(i) is int and 0 <= i < len(env) and env[i] is not None, "bad variable binding")
+        return env[i], "(ev_var rfl)"
+    if "lit" in e:
+        n = e["lit"]["int"]
+        require(type(n) is int and n >= 0, "not a natural literal")
+        return str(n), "ev_lit"
+    if "app" in e or "ref" in e:
+        args = []
+        while "app" in e:
+            e, arg = e["app"]
+            args.insert(0, nat_step(arg, env, calls))
+        key, ts = e["ref"]
+        require(not ts and key in calls, "unproved callee")
+        i, src, arity = calls[key]
+        require(len(args) == arity, "wrong callee arity")
+        if not arity:
+            return src, f"c{i}.ev"
+        xs = " ".join(x for x, _ in args)
+        proofs = " ".join(p for _, p in args)
+        return f"({src} {xs})", f"(c{i}.app {xs} {proofs})"
+    if "let" in e:
+        first, rest = e["let"]
+        x, hx = nat_step(first, env, calls)
+        if "let" in rest and "if" in rest["let"][1]:
+            second, branch = rest["let"]
+            y, hy = nat_step(second, [x, *env], calls)
+            op = branch["if"][2]["prim"][0]
+            symbol = {"int.sub": "-", "int.div": "/", "int.mod": "%"}[op]
+            return f"({x} {symbol} {y})", f"(ev_nat_{op[4:]} (x := {x}) (y := {y}) {hx} {hy})"
+        v, hv = nat_step(rest, [x, *env], calls)
+        return v, f"(ev_let (x := natValue {x}) {hx} {hv})"
+    op, (a, b) = e["prim"]
+    symbol = {"int.add": "+", "int.mul": "*"}[op]
+    x, hx = nat_step(a, env, calls)
+    y, hy = nat_step(b, env, calls)
+    return f"({x} {symbol} {y})", f"(ev_nat_{op[4:]} (x := {x}) (y := {y}) {hx} {hy})"
+
+
+def extraction_task(t, records):
+    prefix = "lean.eval." + t["sha256"] + "."
+    keys = nat_dependencies(prefix + t["name"], prefix, records)
+    ns = "Certificate_" + t["id"]
+    lines = ["namespace " + ns, f'def extracted : List IngestDecl := extract_nat% _root_.{t["name"]}']
+    checks, calls, conditions, instances, entries, steps = [], {}, [], [], [], []
+    for i, key in enumerate(keys):
+        decl = records[key]["defn"]
+        body = decl["body"]
+        arity = 0
+        while "fn" in body:
+            arity += 1
+            body = body["fn"]["body"]
+        require(arity <= 2, "call proof search supports at most two arguments")
+        name = key[len(prefix):]
+        src = "_root_." + name
+        signature = dict(name=name, domain=["Nat"] * arity, result="Nat")
+        params = ["x", "y"][:arity]
+        if key == keys[-1]:
+            require((["Nat"] if t["domain"] == "Nat" else t["domain"]) == signature["domain"]
+                    and t["result"] == "Nat", "unexpected entry signature")
+        xs = " ".join(params)
+        binders = f"({xs} : Nat)" if arity else ""
+        vs = ", ".join("natValue " + x for x in params)
+        lines += [
+            f"def key{i} : String := {string(key)}",
+            f"def wire{i} : Json.J := {quote(records[key])}",
+            f"def decl{i} : DefDecl := match Api.decObject wire{i} with | .ok (.defn d) => d | _ => default",
+            f"theorem decoded{i} : Api.decObject wire{i} = .ok (.defn decl{i}) := rfl",
+            f"theorem encoded{i} : Api.encObject (.defn decl{i}) = wire{i} := rfl",
+            f"theorem signature{i} : {base.source_signature(signature)} := rfl",
+            f"theorem source{i} {binders} : NatEvaluation.eval extracted {len(keys)} {string(name)} "
+            f"[{', '.join(params)}] = some ({src} {xs}) := rfl"]
+        checks += [f"decoded{i}", f"encoded{i}", f"signature{i}", f"source{i}"]
+        conditions.append(f"(h{i} : P.def? key{i} = some decl{i})")
+        instances.append(f"h{i}")
+        entries.append((key, f"(key{i}, SemObject.defn decl{i})"))
+        env = [v for x in reversed(params) for v in (x, None)]
+        _, proof = nat_step(body, env, calls)
+        if not arity:
+            steps.append(f"  have c{i} : NullaryCall P key{i} (natValue {src}) := by\n"
+                         f"    apply NullaryCall.of_body h{i}\n    unfold {src}\n    exact {proof}")
+        else:
+            kind = "UnaryCall" if arity == 1 else "BinaryCall"
+            steps.append(f"  have c{i} : {kind} P key{i} {'natValue ' * (arity + 1)}{src} := by\n"
+                         f"    refine {kind}.of_body h{i} rfl ?_\n    intro {xs}\n"
+                         f"    unfold {src}\n    exact {proof}")
+        calls[key] = i, src, arity
+    hypotheses = " ".join(conditions)
+    cfg = f"(callConfig key{i} [{vs}])"
+    out = f"(natValue ({src} {xs}))"
+    objects = ", ".join(v for _, v in sorted(entries))
+    lines += [f"def objects : List (ObjId × SemObject) := [{objects}]",
+              f"theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := rfl",
+              f"theorem agreement (P : Program) {hypotheses} {binders} :",
+              f"    ∃ fuel, (Noema.run P fuel {cfg}).1 = .value {out} := by",
+              *steps, f"  exact c{i}.run {xs}",
+              f"""theorem stored {binders} :
+    ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel {cfg}).1 = .value {out} :=
+  agreement _ {' '.join(['(by rfl)'] * len(keys))} {xs}
+
+theorem linked :
+    ∃ es, translate {string(prefix[:-1])} extracted = .ok es ∧
+      ∀ {xs}, ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel {cfg}).1 = .value {out} :=
+  ⟨objects, lowered, stored⟩
+
+theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
+    (accepted : LeanElab.BoundedEval.run P {cfg} = some v) :
+    v = {out} := by
+  obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
+  exact call_unique (agreement P {' '.join(instances)} {xs}) hv"""]
+    checks += ["lowered", "agreement", "stored", "linked", "bounded"]
+    lines.extend("#print axioms " + name for name in checks)
+    lines.append("end " + ns)
+    return "\n".join(lines), [ns + "." + name for name in checks]
+
+
+def generate(batch, records, extraction=False):
+    extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
+             "LeanElab.ExtractNat"} if extraction else set()
+    modules = sorted({t["module"] for t in batch["tasks"]} | extra | {
         "Noema.Api.Codec", "Noema.Ingest.Translation", "Noema.Ingest.MapSemantics",
         "Noema.Ingest.PrimitiveSemantics", "LeanElab.BoundedEval"})
     lines = ["import " + m for m in modules]
@@ -224,7 +374,7 @@ def generate(batch, records):
               "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000"]
     names = []
     for t in batch["tasks"]:
-        source, expected = proof_task(t, records)
+        source, expected = (extraction_task if extraction else proof_task)(t, records)
         lines.append(source)
         names.extend(expected)
     return ("\n".join(lines) + "\n").encode(), names
@@ -256,13 +406,27 @@ def audit(rows, names):
     return sorted(used)
 
 
-def verify(batch, records):
-    source, names = generate(batch, records)
+def check_import(root, path, out, expected):
+    # Never replace a module already used by the reviewed source or one of
+    # its imports with a different implementation from the verifier checkout.
+    if out.exists():
+        original = root / path
+        require(original.is_file() and original.resolve() == original
+                and digest(original.read_bytes()) == expected, "verifier would shadow a pinned import")
+
+
+def verify(batch, records, extraction=False):
+    source, names = generate(batch, records, extraction)
     modules = {t["module"] for t in batch["tasks"]}
     library = {"Noema.Parallel.BigStep", "Noema.Api.Codec"}
+    paths = RULES
+    if extraction:
+        library.update({"NoemaShell.Ingest", "Noema.Core.Arr"})
+        paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
+                  "plugins/lean/LeanElab/ExtractNat.lean")
     rules = {}
     with base.clean_build(batch, sorted(modules | library)) as (root, lean, env, version):
-        for path in RULES:
+        for path in paths:
             rel = Path(path.removeprefix("plugins/lean/"))
             name = ".".join(rel.with_suffix("").parts)
             require(name not in modules, "target would be shadowed by a verifier module")
@@ -271,6 +435,7 @@ def verify(batch, records):
             out = Path(env["LEAN_PATH"]) / rel.with_suffix(".olean")
             out.parent.mkdir(parents=True, exist_ok=True)
             require(out.resolve() == out, "indirect output path")
+            check_import(root, path, out, rules[path])
             base.run(root, lean, "-t0", "-DwarningAsError=true", "-R", rule.parents[len(rel.parts)-1],
                      "-o", out, rule, env=env)
             require(digest(rule.read_bytes()) == rules[path], "rule source changed during verification")
@@ -278,7 +443,7 @@ def verify(batch, records):
                         env=env, data=source).decode().splitlines()
         axioms = audit(rows, names)
     return source, dict(lean=version, rules=rules, axioms=axioms, theorems=names,
-                        proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
+                        extraction=extraction, proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
                         claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256")}
                                 for t in batch["tasks"]],
                         scope="All inputs for the listed stored definitions and encodings. "
@@ -290,6 +455,8 @@ def main():
     parser.add_argument("batch", type=Path)
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--extraction", action="store_true",
+                        help="prove the pinned frontend's natural arithmetic IR and its linked call closure")
     parser.add_argument("--allow-build", action="store_true", required=True,
                         help="authorize building the trusted pinned checkout and verification modules")
     args = parser.parse_args()
@@ -299,7 +466,7 @@ def main():
     batch = base.parse(raw)
     base.validate(batch)
     records, revision = retrieve(batch, args.db)
-    source, report = verify(batch, records)
+    source, report = verify(batch, records, args.extraction)
     objects = json.dumps(records, ensure_ascii=True, separators=(",", ":")).encode()
     report.update(batchSha256=digest(raw), objectsSha256=digest(objects), storeRevision=revision, ok=True)
     args.out.mkdir()

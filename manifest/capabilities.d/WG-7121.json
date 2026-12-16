@@ -1,0 +1,28 @@
+[
+  {
+    "capability": "Lift successful reference-machine runs into caller expressions at arbitrary arity. For zero, one and two arguments the call rules also transfer a proof of the stored body to every call on the specified encodings. Nested calls evaluate their arguments in the caller's environment and look up each callee in the same program.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.CallComposition"],
+    "limitations": [
+      "Each rule requires a derivation for the callee and its arguments. These rules cover monomorphic references and do not infer termination of recursive cycles."
+    ]
+  },
+  {
+    "capability": "Prove that Noema.Ingest.translate resolves every declaration in a list after linking and snapshot construction when lowering against the full signature succeeds with distinct identifiers.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.LinkedProgram"],
+    "limitations": [
+      "The lookup theorem requires distinct declaration identifiers. Execution requires a separate proof for the resolved bodies."
+    ]
+  },
+  {
+    "capability": "With --extraction, scripts/prove-lean-translations.py invokes the pinned Lean frontend during elaboration. For each selected natural arithmetic function and its helpers, Lean checks the source type and equality with evaluation of the quoted ingestion IR on arbitrary inputs. It checks that translation produces the exact decoded definitions read from one store revision, and proves source agreement for the linked snapshot and for every program with matching lookups.",
+    "status": "partial",
+    "modules": ["LeanElab.ExtractNat", "Noema.Ingest.NatEvaluation", "Noema.Ingest.CallComposition", "LeanElab.BoundedEval"],
+    "limitations": [
+      "Certificates validate individual extraction results. The trusted build, elaborator, quotation of the extractor output and RPC readback are outside the proof. The check does not prove the extractor correct on other declarations.",
+      "Proof search supports selected acyclic, monomorphic natural arithmetic bodies with unary and binary entries, calls to zero-, one- and two-argument helpers, and local let bindings. An unsupported shape, unsafe definition, ambiguous name, missing dependency or failed kernel check leaves the entry unverified.",
+      "The IR interpreter bounds call depth by the size of the extracted closure. Reference evaluation proves existence of sufficient fuel on every input. Bounded runs can refuse. Later edits require fresh certification."
+    ]
+  }
+]

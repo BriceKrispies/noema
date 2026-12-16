@@ -247,6 +247,17 @@ def obligations(batch, answers):
     return modules, names, ("\n".join(lines) + "\n").encode()
 
 
+def check_owners(batch):
+    """An imported helper can be called, but cannot masquerade as a root of the importing module."""
+    lines = ["import Lean", *("import " + m for m in sorted({t["module"] for t in batch["tasks"]}))]
+    for t in batch["tasks"]:
+        lines.extend(["run_meta do", "  let env ← Lean.getEnv",
+                      f'  let some m := env.getModuleIdx? "{t["module"]}".toName | throwError "missing source module"',
+                      f'  unless env.getModuleIdxFor? "{t["name"]}".toName == some m do',
+                      f'    throwError "wrong source module for {t["name"]}"'])
+    return ("\n".join(lines) + "\n").encode()
+
+
 @contextmanager
 def clean_build(batch, modules):
     # Rebuild trusted sources without reusing the plugin's catalog, worker or object files.
@@ -283,6 +294,7 @@ def clean_build(batch, modules):
             require(out.is_file() and out.resolve() == out, "missing rebuilt module")
             base = path.parents[module.count(".")]
             run(root, lean, "-t0", "-DwarningAsError=true", "-R", base, "-o", out, path, env=env)
+        run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=check_owners(batch))
         yield root, lean, env, version
         require(git(root, "rev-parse", "HEAD").decode().strip() == batch["commit"] and
                 not git(root, "diff", "HEAD", "--name-only"), "source changed during kernel replay")

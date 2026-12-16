@@ -65,6 +65,10 @@ for supported declarations in a trusted pinned revision. Retain the generated Le
 extract and report alongside the review batch. Run `scripts/test-lean-translations.py` against
 the built stack. A failed proof search leaves that declaration unproved. Never promote a
 passing example, an unsupported function or a refused bounded call to an all-input certificate.
+For acyclic natural arithmetic with calls, add `--extraction`. Check the original Lean type
+and the meaning of each extracted body, exact lowering of the entire dependency closure,
+and execution of the linked objects. Scope this result to the pinned declarations and
+objects. The extractor itself runs as metaprogram code.
 For an edit, check the original obligations and live dependencies as well as the new result.
 An agreeing reviewer, unchanged closed value or higher coverage cannot authorize an edit.
 
