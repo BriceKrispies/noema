@@ -1,4 +1,5 @@
 import Lean.Replay
+import NoemaShell.Ingest
 import LeanElab.AxiomIndex
 import LeanElab.Proof
 import LeanElab.ClosureWorker
@@ -175,6 +176,15 @@ def certify (load : Array Import → IO Environment) (parser env : Environment) 
       | .thmInfo _ => true
       | .defnInfo d => proofHelper env d
       | _ => false)
+  -- A source function only covers compiler-generated matchers that are
+  -- actually used by its kernel term. An ordinary private definition,
+  -- unrelated generated command or unverified function blocks completion.
+  let hasMatchers := covered && !links.isEmpty && defs.all (fun ci => match ci with
+      | .thmInfo _ => true
+      | .defnInfo d => links.contains d.name.toString ||
+          (d.safety == .safe && (rangeOf env ci).isNone &&
+            NoemaShell.Ingest.registeredMatcher env d.name)
+      | _ => false) && coveredMatchers m links.keys
   let mut proofs := #[]
   let mut selected := #[]
   let mut terms := DataVal.con termsTy 0 [natD 0, bytesD ByteArray.empty]
@@ -185,7 +195,7 @@ def certify (load : Array Import → IO Environment) (parser env : Environment) 
         | .thmInfo _ => pure 0
         | .defnInfo d =>
           unless d.safety == .safe do continue
-          unless hasHelpers || links.contains ci.name.toString || (rangeOf env ci).isSome do continue
+          unless hasHelpers || hasMatchers || links.contains ci.name.toString || (rangeOf env ci).isSome do continue
           pure 1
         | _ => continue
       unless env.find? ci.name == some ci && env.getModuleIdxFor? ci.name == some owner do continue
@@ -199,7 +209,8 @@ def certify (load : Array Import → IO Environment) (parser env : Environment) 
     replayIn md selected (← load md.imports)
     terms ← exportProofs env selected
   let imports := SourceSeq.pack (md.imports.map Header.importD)
-  let schema := if hasHelpers && selected.size == defs.size then proofOnlyTy else moduleTy
+  let schema := if selected.size != defs.size then moduleTy else
+    if hasHelpers then proofOnlyTy else if hasMatchers then matchedTy else moduleTy
   return some (.con schema 0 [strD mn.toString, strD Lean.versionString,
     strD (Hash.sha256HexBA src.toUTF8), .lit (.bool md.isModule), imports,
     SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m)), .lit (.bool covered)])

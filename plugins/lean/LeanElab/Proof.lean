@@ -11,6 +11,7 @@ open Noema Noema.Layer1 NoemaShell
 def proofTy := "lean.proof.CheckedDeclaration"
 def memberTy := "lean.proof.ProgramMember"
 def moduleTy := "lean.proof.ReplayedModule"
+def matchedTy := "lean.proof.CheckedMatchModule"
 def proofOnlyTy := "lean.proof.TheoremsWithMatchAuxiliaries"
 def termsTy := "lean.proof.KernelTerms"
 private def receiptTy := "lean.proof.Source"
@@ -27,6 +28,7 @@ def types : List (ObjId × SemObject) :=
      ⟨"Definition", [.str, .str, SourceSeq.ty .str, SourceSeq.ty (.adt memberTy [])]⟩]⟩),
    (termsTy, .type ⟨0, [⟨"LeanExport", [.int, .bytes]⟩]⟩),
    (moduleTy, moduleSchema "CheckedModule"),
+   (matchedTy, moduleSchema "CheckedMatchModule"),
    (proofOnlyTy, moduleSchema "CheckedProofModule"),
    (receiptTy, .type ⟨0, [⟨"Source", [.str, .str, .str, .str, .str]⟩]⟩)]
 
@@ -46,13 +48,43 @@ private def executable (snap : Snapshot) (digest name : String) (links : List Da
     let some obj := snap.get? id | throw s!"missing program member {id}"
     unless t == memberTy && Repo.contentHex obj == h do throw s!"changed program member {id}"
     return (id,obj)
+  unless (members.map Prod.fst).eraseDups.length == members.length do throw "duplicate executable member"
   let (key,.value ⟨_,table⟩) :: defs := members | throw "missing call table"
   let .con ty _ [.lit (.str n),.lit (.str id),_,_] := table | throw "invalid call table"
-  unless [Finite.tableTy,Finite.symbolicTy,Finite.dataTy].contains ty && key == Finite.tableKey table && n == name &&
+  unless [Finite.tableTy,Finite.symbolicTy,Finite.dataTy,Enumerated.tableTy,Structural.tableTy].contains ty && key == Finite.tableKey table && n == name &&
       id.startsWith ("lean.eval." ++ digest ++ ".") do throw "call table belongs to another declaration"
   let localSnap := Snapshot.ofList defs
   if let .error _ := Check.checkSnapshot localSnap then throw "invalid checked program"
   discard <| Finite.replay localSnap table
+
+/-- The compiler can generate match eliminators with no separate source
+command. For an executable module each such declaration must be reachable
+from a checked source function in this module's actual dependency graph.
+Their use is covered in context, never reported as independent agreement. -/
+def coveredMatchers (graph : DataVal) (roots : List String) : Bool := Id.run do
+  let .con _ 0 [_,_,items] := graph | return false
+  let some rows := SourceSeq.unpack items | return false
+  let mut helpers : Std.HashSet String := {}
+  let mut edges : Std.HashMap String (List String) := {}
+  for row in rows do
+    let .con _ k [.lit (.str name),.lit (.bool false),_,_,span,_,refs] := row | return false
+    if k == 2 then continue
+    unless k == 1 do return false
+    unless roots.contains name do
+      unless SourceSeq.unpack span == some [] do return false
+      helpers := helpers.insert name
+    let some children := SourceSeq.unpack refs | return false
+    let some ns := children.mapM (fun x => match x with | .lit (.str s) => some s | _ => none) | return false
+    edges := edges.insert name ns
+  if helpers.isEmpty || roots.isEmpty then return false
+  let mut pending := roots.toArray
+  for i in [:rows.length] do
+    let some name := pending[i]? | break
+    for dep in edges.getD name [] do
+      if helpers.contains dep then
+        helpers := helpers.erase dep
+        pending := pending.push dep
+  return helpers.isEmpty
 
 private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     Except String (String × Nat × Nat × Nat × Bool) := do
@@ -60,7 +92,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
                 imports, thms, terms, .lit (.str graph), .lit (.bool commands)] := v | throw "invalid proof record"
   let .con mt 0 [.lit (.str mn), deps, rows] := m | throw "invalid module graph"
   let withHelpers := t == proofOnlyTy
-  unless (t == moduleTy || withHelpers) && mt == Closure.modTy && version == Lean.versionString &&
+  unless (t == moduleTy || withHelpers || t == matchedTy) && mt == Closure.modTy && version == Lean.versionString &&
       src == digest && name == mn && Hash.sha256HexBA (Fast.encodeDataBA m) == graph do
     throw "proof module, compiler, source or declaration graph mismatch"
   let some imps := (SourceSeq.unpack imports).bind (·.mapM Header.readImport)
@@ -80,6 +112,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     if !uns && body >= 0 && (k == 1 || k == 2) then table := table.insert n k
   let mut thmCount := 0
   let mut executed := 0
+  let mut roots := []
   for proof in proofs do
     let .con ty tag [.lit (.str n), .lit (.str statement), axioms, members] := proof
       | throw "invalid checked declaration"
@@ -93,6 +126,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     else if !links.isEmpty then
       executable snap digest n links
       executed := executed + 1
+      roots := n :: roots
     let some assumptions := SourceSeq.unpack axioms | throw "invalid assumption list"
     unless assumptions.all (fun a => allowed.any (fun ax => strD ax.toString == a)) do
       throw "unapproved theorem assumption"
@@ -103,8 +137,29 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   if withHelpers then
     unless commands && thmCount > 0 && thmCount < proofs.length && executed == 0 &&
         proofs.length == decls.length do throw "incomplete proof module or executable proof helper"
-  let complete := commands && (withHelpers || thmCount + executed == decls.length)
+  if t == matchedTy then
+    unless commands && proofs.length == decls.length && coveredMatchers m roots do
+      throw "incomplete or unreferenced compiler matchers"
+  let complete := commands && (withHelpers || t == matchedTy || thmCount + executed == decls.length)
   return (mn, thmCount, proofs.length - thmCount, executed, complete)
+
+/-- No executable result may be advertised independently of its originating
+kernel declaration. Check both directions, including when the step has
+no kernel record or a caller filters the reported definition names. -/
+def checkPrograms (receipt : Option DataVal) (keys : List String) : Except String Unit := do
+  let mut remaining := Std.HashSet.ofList keys
+  unless remaining.size == keys.length do throw "duplicate executable table"
+  if let some v := receipt then
+    let .con _ 0 [_,_,_,_,_,rows,_,_,_] := v | throw "invalid kernel evidence"
+    let some decls := SourceSeq.unpack rows | throw "invalid kernel declarations"
+    for row in decls do
+      let .con _ _ [_,_,_,links] := row | throw "invalid kernel declaration"
+      let some members := SourceSeq.unpack links | throw "invalid kernel links"
+      if members.isEmpty then continue
+      let .con _ _ [.lit (.str key),_] :: _ := members | throw "invalid kernel link"
+      unless remaining.contains key do throw "missing or repeated executable agreement"
+      remaining := remaining.erase key
+  unless remaining.isEmpty do throw "executable agreement without kernel evidence"
 
 /-- Reconstruct the import modes, order and implicit prelude on every writer
 pass. Source facts such as newlines may differ between equivalent checkouts. -/
@@ -156,6 +211,8 @@ def enrich (path sha digest : String) (m v : DataVal) (result : SourceElaboratio
       s!"{mn}: checked import order, visibility, meta and prelude modes. No local declarations"
     else if schema == proofOnlyTy then
       s!"{mn}: Lean kernel replayed {count} proofs and {bodies} private match auxiliaries. Every command covered"
+    else if schema == matchedTy then
+      s!"{mn}: kernel replayed {count} proofs. Verified {executed} functions including all uses of {bodies - executed} generated matchers. Every command covered"
     else
       s!"{mn}: Lean kernel replayed {count} proofs and {bodies} definition bodies. Noema agreed on {executed} definitions. " ++
       if complete then "Every declaration and command covered" else "Incomplete behavioral or command coverage"
@@ -183,7 +240,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   let .con t 0 [.lit (.str mn), .lit (.str version), .lit (.str digest), .lit (.bool isModule),
                 imports, thms, terms, _, .lit (.bool commands)] := v | throw "invalid checked proof object"
   let .con _ 0 [.lit (.int size), .lit (.bytes data)] := terms | throw "invalid kernel export"
-  unless [moduleTy,proofOnlyTy].contains t && version == Lean.versionString do throw "invalid proof checker version"
+  unless [moduleTy,proofOnlyTy,matchedTy].contains t && version == Lean.versionString do throw "invalid proof checker version"
   let some imps := (SourceSeq.unpack imports).bind (·.mapM Header.readImport)
     | throw "invalid checked imports"
   let some proofs := SourceSeq.unpack thms | throw "invalid theorem list"
@@ -207,7 +264,8 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
       let fields := [("name", Noema.Json.J.str n), ("type", .str statement), ("axioms", .arr used)]
       if tag == 0 then rows := rows.push (Noema.Json.J.obj fields)
       else bodies := bodies.push (Noema.Json.J.obj (("executableAgreement", .bool (!links.isEmpty)) ::
-        ("proofAuxiliary", .bool (t == proofOnlyTy)) :: fields))
+        ("proofAuxiliary", .bool (t == proofOnlyTy)) ::
+        ("inlinedMatcher", .bool (t == matchedTy && links.isEmpty)) :: fields))
   let mut records := []
   if let some (.num start) := p.get? "termsFrom" then
     if start < 0 then throw "negative kernel record index"
@@ -218,6 +276,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
     ("isModule", .bool isModule), ("checked", .num count), ("matches", .arr rows.toList),
     ("checkedBodies", .num (proofs.length - count)), ("definitions", .arr bodies.toList),
     ("proofAuxiliaries", .num (if t == proofOnlyTy then proofs.length - count else 0)),
+    ("inlinedMatchers", .num (if t == matchedTy then proofs.length - count - agreements else 0)),
     ("agreements", .num agreements), ("commandsCovered", .bool commands),
     ("imports", .arr (imps.map fun i => .obj [("module", .str i.module.toString),
       ("all", .bool i.importAll), ("exported", .bool i.isExported), ("meta", .bool i.isMeta)]))]

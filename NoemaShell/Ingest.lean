@@ -237,13 +237,44 @@ def hasInstBinder : Expr → Bool
   | .forallE _ _ b bi => bi.isInstImplicit || hasInstBinder b
   | _ => false
 
+/-- A data-only environment has no assembled instance search index. For
+primitive comparisons we can build the same decision procedure from
+the pinned library, then compare the *actual* instance to it. -/
+private def primitiveDecision? (c : Expr) : Option Expr := do
+  let c := c.consumeMData
+  let .const op _ := c.getAppFn | none
+  let (ty,a,b,method) ← match op, c.getAppArgs.toList with
+    | ``Eq, [t,a,b] => some (t,a,b,"decEq")
+    | ``LT.lt, [t,_,a,b] => some (t,a,b,"decLt")
+    | ``LE.le, [t,_,a,b] => some (t,a,b,"decLe")
+    | ``GT.gt, [t,_,a,b] => some (t,b,a,"decLt")
+    | ``GE.ge, [t,_,a,b] => some (t,b,a,"decLe")
+    | _,_ => none
+  let .const n [] := ty | none
+  if n == ``Bool && op == ``Eq then return mkApp2 (mkConst ``instDecidableEqBool) a b
+  guard ([``Nat,``Int,``UInt8,``UInt16,``UInt32,``UInt64].contains n)
+  return mkApp2 (mkConst (.str n method)) a b
+
 /-- The `Decidable` instance of a proposition must be the canonical one. -/
 def checkDecidable (c inst : Expr) : M Unit := do
   let ok ← try
       let some canon ← synthInstance? (mkApp (mkConst ``Decidable) c) | pure false
       isDefEq inst canon
     catch _ => pure false
-  unless ok do fail' "Decidable" "non-canonical or unsynthesizable Decidable instance"
+  if ok then return
+  if let some canon := primitiveDecision? c then
+    if (← isDefEq (← inferType canon) (mkApp (mkConst ``Decidable) c)) && (← isDefEq inst canon) then return
+  fail' "Decidable" "non-canonical or unsynthesizable Decidable instance"
+
+/-- Imports with extension initialization disabled still carry Lean's per-module
+matcher records. Confirm the declaration there when the assembled map is absent.
+The spelling test is only the prefilter used by Lean's own matcher lookup. -/
+def registeredMatcher (env : Environment) (n : Name) : Bool := Id.run do
+  if Lean.Meta.isMatcherCore env n then return true
+  let .str _ suffix := n.eraseMacroScopes | return false
+  unless suffix.startsWith "match_" do return false
+  let some idx := env.getModuleIdxFor? n | return false
+  return (Lean.Meta.Match.Extension.extension.getModuleEntries (level := .private) env idx).any (·.name == n)
 
 mutual
 partial def trCond (tv : TV) (c : Expr) : M IngestTerm := do
@@ -332,10 +363,11 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   if let some p := primOf n then
     if args.size == primArity p then return .prim p (← args.toList.mapM (tr tv))
     else fail' n.toString "partially applied primitive"
+  if registeredMatcher env n then
+    let some (.defnInfo ci) := env.find? n | fail' n.toString "unknown matcher"
+    unless ci.safety == .safe do fail' n.toString "unsafe or partial matcher"
+    return ← tr tv ((ci.value.instantiateLevelParams ci.levelParams us).beta args)
   -- class projections: unfold through the instance
-  if (← isMatcher n) then
-    let some ci := env.find? n | fail' n.toString "unknown matcher"
-    return ← tr tv ((ci.instantiateValueLevelParams! us).beta args)
   if let some { fromClass := true, .. } ← getProjectionFnInfo? n then
     match ← unfoldProjInst? e with
     | some e' => return ← tr tv e'

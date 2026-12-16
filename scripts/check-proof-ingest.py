@@ -74,6 +74,35 @@ def check(tmp):
                  "  unfold classify\n  split <;> decide\n",
         "Private": "private def hidden (a : List Nat) := a\n"
                    "theorem hidden_nil : hidden [] = [] := rfl\n",
+        "Composed": "def cut (m n : Nat) := m - n\n"
+                    "def addBoth (m n : Nat) := m + n\n"
+                    "def larger (m n : Nat) := cut (m + 1) n\n"
+                    "def count (s : String) := s.length\n"
+                    "def mix (a b : UInt32) := a ^^^ b\n",
+        "Shapes": "inductive Hue where | red | green | blue\n"
+                  "structure Inner where\n  count : Nat\n  title : String\n"
+                  "structure Box where\n  inner : Inner\n  enabled : Bool\n",
+        "Enum": "import Fixture.Shapes\n"
+                "def flipHue : Hue → Hue | .red => .blue | .green => .green | .blue => .red\n"
+                "def tagged (x : Hue) (b : Bool) : Option Hue := if b then some x else none\n"
+                "def code : Hue → Nat | .red => 1 | .green => 2 | .blue => 3\n",
+        "Structural": "import Fixture.Shapes\n"
+                      "def makeBox (n : Nat) (s : String) (b : Bool) : Box := ⟨⟨n, s⟩, b⟩\n"
+                      "def countOf (x : Box) : Nat := x.inner.count\n"
+                      "def combine (x : Box) (y : Inner) : Box := ⟨y, x.enabled⟩\n"
+                      "def wrap (x : Inner) : Option Inner := some x\n"
+                      "def compose (x : Box) : Box := makeBox (countOf x) x.inner.title x.enabled\n",
+        "Choice": "def chooseField (p : Option Nat) (fallback : Nat) : Nat := match p with\n"
+                  "  | none => fallback\n  | some n => n\n",
+        "Rejected": "import Fixture.Shapes\n"
+                    "axiom missing : Nat\n"
+                    "noncomputable def unknownBranch : Hue → Nat | .red => 1 | _ => missing\n"
+                    "def effectful (s : String) : IO Unit := IO.println s\n"
+                    "def indirect (f : Nat → Nat) (n : Nat) := f n\n"
+                    "def untouched (x : Nat) := x + 1\n",
+        "Tables": 'abbrev Text := String\nstructure Row where\n  key : Text\n  value : Nat\n',
+        "Lists": 'import Fixture.Tables\ndef rows : List Row := [⟨"a", 42⟩]\n'
+                 'def repeated := let xs := rows ++ rows; xs ++ [⟨"b", 0⟩]\n',
     }
     for mod, text in fixture.items():
         (package / (mod + ".lean")).write_bytes(text.encode())
@@ -110,10 +139,10 @@ def check(tmp):
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional",
-                 "Payload", "Payloads", "Split"]:
+                 "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice"]:
         assert f"Fixture/{name}.lean" not in levels, levels
-    for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Partial", "Assumed", "Annotated",
-                 "Private", "Classify"]:
+    for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Assumed", "Annotated",
+                 "Rejected", "Shapes", "Tables"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
 
     def query(snapshot):
@@ -146,8 +175,9 @@ def check(tmp):
     assert mixed["matches"][0]["name"] == "negate_true", mixed
     assert any("value" in row.get("def", {}) for row in mixed["terms"]), mixed
     partial, = evidence("Partial")["kernelBodies"]
-    assert partial["checked"] == 1 and partial["agreements"] == 0, partial
-    assert not partial["definitions"][0]["executableAgreement"], partial
+    assert partial["checked"] == partial["agreements"] == 1, partial
+    assert partial["definitions"][0]["executableAgreement"], partial
+    assert "Fixture/Partial.lean" not in levels
     assert not evidence("Mixed")["proofs"][0]["commandsCovered"]
     independent, = evidence("Assumed")["proofs"]
     assert [item["name"] for item in independent["matches"]] == ["independent"], independent
@@ -170,7 +200,58 @@ def check(tmp):
     assert split["commandsCovered"] and split["proofAuxiliaries"] == split["checkedBodies"] > 0, split
     assert all(d["proofAuxiliary"] and not d["executableAgreement"] for d in split["definitions"]), split
     private, = evidence("Private")["proofs"]
-    assert private["proofAuxiliaries"] == private["agreements"] == 0, private
+    assert private["proofAuxiliaries"] == 0 and private["agreements"] == 1, private
+    assert "Fixture/Private.lean" not in levels
+    assert "Fixture/Classify.lean" not in levels
+    assert evidence("Classify")["checkedDefinitions"][0]["agreement"] == "structuralKernelDefEq"
+    rejected = evidence("Rejected")
+    assert [r["name"] for r in rejected["checkedDefinitions"]] == ["untouched"], rejected
+    assert all(not d["executableAgreement"] for d in rejected["kernelBodies"][0]["definitions"]
+               if d["name"] != "untouched")
+    enumeration = evidence("Enum")
+    by_name = {r["name"]: r for r in enumeration["checkedDefinitions"]}
+    assert set(by_name) == {"flipHue", "tagged", "code"}, by_name
+    assert {r["agreement"] for r in by_name.values()} == {"exhaustiveKernelDefEq"}
+    assert [c["result"]["con"]["ctor"] for c in by_name["flipHue"]["calls"]] == [2, 1, 0]
+    assert [c["result"]["int"] for c in by_name["code"]["calls"]] == [1, 2, 3]
+    assert len(by_name["tagged"]["calls"]) == 6
+    assert enumeration["kernelBodies"][0]["inlinedMatchers"] > 0
+    structures = evidence("Structural")["checkedDefinitions"]
+    assert {r["name"] for r in structures} == {"makeBox", "countOf", "combine", "wrap", "compose"}
+    assert all(r["agreement"] == "structuralKernelDefEq" and r["calls"] == [] for r in structures)
+
+    def invoke(module, name, args, snapshot=initial, fail=False):
+        params = dict(root=snapshot, path=f"Fixture/{module}.lean", name=name, arguments=args)
+        reply = json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))
+        if fail:
+            assert "error" in reply, reply
+            return
+        row, = reply["result"]["checkedDefinitions"]
+        return row["invocation"]["result"]
+
+    assert invoke("Composed", "larger", [{"int": 9}, {"int": 4}]) == {"int": 6}
+    assert invoke("Composed", "larger", [{"int": 2}, {"int": 99}]) == {"int": 0}
+    assert invoke("Composed", "count", [{"str": "Éλ"}]) == {"int": 2}
+    assert invoke("Composed", "mix", [{"u32": 0xFF00}, {"u32": 0xFFFF}]) == {"u32": 0xFF}
+    invoke("Composed", "cut", [{"int": -1}, {"int": 1}], fail=True)
+    invoke("Composed", "cut", [{"int": 1}], fail=True)
+    invoke("Composed", "cut", [{"int": 1}, {"bool": True}], fail=True)
+    invoke("Rejected", "unknownBranch", [], fail=True)
+    for case in by_name["flipHue"]["calls"]:
+        assert invoke("Enum", "flipHue", case["args"]) == case["result"]
+    box = invoke("Structural", "makeBox", [{"int": 7}, {"str": "seven"}, {"bool": False}])
+    assert invoke("Structural", "countOf", [box]) == {"int": 7}
+    assert invoke("Structural", "compose", [box]) == box
+    invoke("Structural", "countOf", by_name["flipHue"]["calls"][0]["args"], fail=True)
+    choice, = evidence("Choice")["checkedDefinitions"]
+    option = choice["domains"][0]["adt"][0]
+    for index, fields, expected in [(0, [], 19), (1, [{"int": 32}], 32)]:
+        arg = {"con": {"type": option, "ctor": index, "args": fields}}
+        assert invoke("Choice", "chooseField", [arg, {"int": 19}]) == {"int": expected}
+    bad = {"con": {"type": option, "ctor": 1, "args": []}}
+    invoke("Choice", "chooseField", [bad, {"int": 19}], fail=True)
+    boxes = invoke("Lists", "repeated", [])
+    assert boxes["con"]["args"][0]["con"]["args"] == [{"str": "a"}, {"int": 42}]
 
     def impact(symbol, **kwargs):
         params = dict(root=initial, impact=symbol, **kwargs)
@@ -194,6 +275,8 @@ def check(tmp):
     (package / "Seed.lean").write_bytes(fixture["Seed"].replace(":= 3", ":= 4").encode())
     run(*git, "commit", "-qam", "Change imported assumption")
     changed, levels = ingest()
+    invoke("Seed", "Fixture.n", [], snapshot=changed, fail=True)
+    assert invoke("Seed", "Fixture.n", []) == {"int": 3}
     for name in ["Evidence", "Header"]:
         assert levels[f"Fixture/{name}.lean"] == "syntax", levels
     assert "error" in query(changed)
@@ -203,6 +286,15 @@ def check(tmp):
     # snapshot still carries a correct syntax model and source fingerprint.
     def rpc(method, **params):
         return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
+
+    # Substitute a different well-typed function for a dependency, without
+    # changing the caller. Both the direct call and its caller must fail.
+    members = {d["name"]: d["id"] for d in evidence("Composed")["checkedDefinitions"]}
+    foreign = rpc("object.get", id=members["addBoth"])["object"]
+    key = members["cut"]
+    assert rpc("txn.commit", authorizedChanges=[key], ops=[{"put": [key, foreign]}])["committed"]
+    for name in ("cut", "larger"):
+        invoke("Composed", name, [{"int": 9}, {"int": 4}], fail=True)
 
     for item in rpc("object.list", prefix="lean.proof.checked:")["objects"]:
         key = item["id"]
@@ -221,4 +313,4 @@ def check(tmp):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         check(Path(folder))
-    print("PASS: proof replay, assumption and command refusals, CRLF and transitive invalidation")
+    print("PASS: kernel replay, scalar composition, enumeration, structural calls, refusals and invalidation")

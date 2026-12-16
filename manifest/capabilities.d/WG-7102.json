@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Derive a complete input product from checked Noema constructor declarations and compare every result with the corresponding Lean kernel application. Recreate the product and rerun every case on readback.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Enumerated",
+      "LeanElab.EnumeratedWorker",
+      "LeanElab.DataReflection"
+    ],
+    "limitations": [
+      "Exhaustive evaluation supports nonempty nullary enumerations, Bool and Unit with at most 64 combinations. Larger domains need independent symbolic evidence."
+    ]
+  }
+]
