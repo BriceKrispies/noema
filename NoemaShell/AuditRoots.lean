@@ -97,6 +97,7 @@ import RustGraph.Link
 import RustGraph.Layer2
 import RustGraph.Query
 import CsharpExport.Model
+import SemanticPackage.Model
 import CsharpExport.Layer2
 import CsharpExport.Query
 import CsharpExport.Routes

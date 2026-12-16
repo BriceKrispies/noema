@@ -33,14 +33,14 @@ def records(data):
     return [line.split("\t") for line in data.decode().splitlines()]
 
 
-def capture(sources, dest, suites):
+def capture(sources, dest, suites, run_project=None):
     """Only the bytes reconstructed by the syntax writer are sent to the compiler."""
     dest = dest.resolve()
     written = store({"dotnet/" + p: b for p, b in sources.items()}, dest)
     checked = {p.removeprefix("dotnet/"): b for p, b in written.items()}
     require(checked == sources, "writer changed source inventory")
     print("Printed", len(checked), "stored C# syntax trees", flush=True)
-    data, answers = tools["run_project"](checked, suites)
+    data, answers = (run_project or tools["run_project"])(checked, suites)
     nsem = dest / "project.nsem"
     nsem.write_bytes(data)
     run(CS, "check", nsem)
@@ -100,8 +100,11 @@ def token(value):
 
 def lower(sources, row, value):
     """Map a bound operation span in UTF-16 to one exact source token."""
-    name, old = unhex(row[7]), unhex(row[12])
-    sl, sc, el, ec = map(int, row[8:12])
+    return lower_string(sources, unhex(row[7]), row[8:12], unhex(row[12]), value)
+
+
+def lower_string(sources, name, span, old, value):
+    sl, sc, el, ec = map(int, span)
     require(sl == el and sl > 0 and 0 < sc < ec and old != value, "invalid or unchanged string site")
     raw = sources[name]
     bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""

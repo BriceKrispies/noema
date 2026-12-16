@@ -1,0 +1,6 @@
+module aspnet.
+def $status :: arrow(int, [], str).
+$status(N) :=
+    ( prim(intLt, [N, lit(int(100))]) -> fail(str, "status outside the HTTP profile")
+    ; prim(intLt, [lit(int(599)), N]) -> fail(str, "status outside the HTTP profile")
+    ; prim(strOfInt, [N]) ).

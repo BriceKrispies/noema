@@ -150,21 +150,22 @@ namespace NoemaCsExport
             if (File.Exists(buildRootFile))
                 sb.Append("build\t").Append(Hex(File.ReadAllText(buildRootFile, Encoding.UTF8).TrimEnd('\r', '\n'))).Append('\n');
             var schema = Path.Combine(root, "..", "db", "schema.sql");
+            var images = new ReferenceImages();
             foreach (var name in fixture ? FixtureProjects : Projects)
             {
                 var projDir = Path.Combine(root, name);
                 var refs = new List<MetadataReference>();
                 foreach (var d in refDirs)
                     foreach (var dll in Directory.GetFiles(d, "*.dll").OrderBy(x => x, StringComparer.Ordinal))
-                        refs.Add(MetadataReference.CreateFromFile(dll));
+                        refs.Add(images.Load(dll));
                 foreach (var dll in builtRefs.OrderBy(x => x, StringComparer.Ordinal))
                 {
                     var asm = Path.GetFileNameWithoutExtension(dll);
                     if (asm == name || asm == self || asm.StartsWith("NoemaCsExport", StringComparison.Ordinal)) continue;
                     if (!IsManagedAssembly(dll)) continue;
-                    refs.Add(MetadataReference.CreateFromFile(dll));
+                    refs.Add(images.Load(dll));
                 }
-                ExportProject(sb, name, projDir, refs, !fixture && name == GeneratedUsing ? schema : null);
+                ExportProject(sb, name, projDir, refs, images, !fixture && name == GeneratedUsing ? schema : null);
             }
             File.WriteAllBytes(outFile, new UTF8Encoding(false).GetBytes(sb.ToString()));
             Console.WriteLine("exported " + outFile);
@@ -178,14 +179,24 @@ namespace NoemaCsExport
         /// UTF-16 code unit), `b:0|1` (bool) or `a:N,N,...` (char[]). Each output line is `id TAB result`: `s:HEX`,
         /// `i:N`, `c:N`, `b:0|1`, `as:HEX,HEX,...` (string[]), or `x:TypeName` when the call threw.
         /// </summary>
+        static partial void ObservePackage(string[] lines, string outPath, ref bool complete);
+
         private static int Agree(string casesPath, string outPath)
         {
             var name = Path.GetFileName(casesPath);
             WorkDir = Path.GetDirectoryName(Path.GetFullPath(outPath));
+            var lines = File.ReadAllLines(casesPath, new UTF8Encoding(false, true));
+            if (lines.Any(line => line.TrimStart().StartsWith("#package", StringComparison.Ordinal)))
+            {
+                bool complete = false;
+                ObservePackage(lines, outPath, ref complete);
+                if (!complete) throw new InvalidDataException("No package oracle installed");
+                return 0;
+            }
             var asm = Assembly.Load("Quarry.SchemaGen");
             var sb = new StringBuilder();
             string target = null;
-            foreach (var line in File.ReadAllLines(casesPath))
+            foreach (var line in lines)
             {
                 if (line.StartsWith("#target ", StringComparison.Ordinal)) { target = line.Substring(8); continue; }
                 if (line.Length == 0 || line[0] == '#') continue;
@@ -549,7 +560,8 @@ namespace NoemaCsExport
 
         private static string Rel(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
-        private static void ExportProject(StringBuilder sb, string name, string projDir, List<MetadataReference> refs, string schemaPath)
+        private static void ExportProject(StringBuilder sb, string name, string projDir, List<MetadataReference> refs,
+            ReferenceImages images, string schemaPath)
         {
             var root = Path.GetDirectoryName(projDir);
             var sources = new List<(string rel, string full, string kind)>();
@@ -676,6 +688,9 @@ namespace NoemaCsExport
 
             var census = new SortedDictionary<string, int>(StringComparer.Ordinal);
             void Count(string key) { census.TryGetValue(key, out var n); census[key] = n + 1; }
+            void Bind(string owner, int ordinal, IMethodSymbol target, string doc) =>
+                images.WriteBinding(sb, compilation, owner, ordinal, target, doc);
+            var attributedProperties = new HashSet<IPropertySymbol>(SymbolEqualityComparer.Default);
             string SourcePath(SyntaxTree tree) => generatedPaths.TryGetValue(tree, out var path) ? path :
                 sdkTrees.Contains(tree) ? name + "/obj/" + tree.FilePath.Replace('\\', '/') : tree.FilePath;
 
@@ -705,13 +720,14 @@ namespace NoemaCsExport
                             if (t is RecordDeclarationSyntax rds && rds.ParameterList != null)
                                 foreach (var prm in rds.ParameterList.Parameters)
                                 {
-                                    var prop = sym.GetMembers(prm.Identifier.Text).OfType<IPropertySymbol>().FirstOrDefault();
+                                    var prop = sym.GetMembers(prm.Identifier.ValueText).OfType<IPropertySymbol>().FirstOrDefault();
                                     if (prop == null) continue;
                                     Count("member.property");
                                     sb.Append("member\t").Append(Hex(DocId(prop))).Append('\t').Append(Hex(DocId(sym)))
                                       .Append("\tproperty\t").Append(Hex(prop.Name)).Append('\t').Append(Hex(prop.Type.ToDisplayString()))
                                       .Append("\t0\t").Append(Hex(string.Join(",", Attrs(prop)))).Append('\t').Append(Hex(rel)).Append('\t')
                                       .Append(Span(prm)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                                    if (attributedProperties.Add(prop)) WritePropertyAttributes(sb, prop);
                                 }
                             break;
                         }
@@ -728,14 +744,14 @@ namespace NoemaCsExport
                             if (sym.IsPartialDefinition && sym.PartialImplementationPart == null)
                                 sb.Append("const\t").Append(Hex(DocId(sym))).Append("\tpartial-no-impl\t").Append(Hex("void")).Append('\t')
                                   .Append(Hex("")).Append('\t').Append(Hex(rel)).Append('\t').Append(Span(m)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
-                            ExportMember(sb, model, m, sym, rel, isGenerated, census, Count);
+                            ExportMember(sb, model, m, sym, rel, isGenerated, census, Count, Bind);
                             break;
                         }
                         case LocalFunctionStatementSyntax lf:
                         {
                             var sym = model.GetDeclaredSymbol(lf) as IMethodSymbol;
                             if (sym == null) break;
-                            ExportMember(sb, model, lf, sym, rel, isGenerated, census, Count);
+                            ExportMember(sb, model, lf, sym, rel, isGenerated, census, Count, Bind);
                             break;
                         }
                         case VariableDeclaratorSyntax vd:
@@ -803,7 +819,7 @@ namespace NoemaCsExport
                               .Append(Hex(stext)).Append('\t').Append(Hex(rel)).Append('\t').Append(Span(gs)).Append('\n');
                             break;
                         }
-                        case PropertyDeclarationSyntax p:
+                        case BasePropertyDeclarationSyntax p when p is PropertyDeclarationSyntax or IndexerDeclarationSyntax:
                         {
                             var sym = model.GetDeclaredSymbol(p) as IPropertySymbol;
                             if (sym == null) break;
@@ -812,6 +828,7 @@ namespace NoemaCsExport
                               .Append("\tproperty\t").Append(Hex(sym.Name)).Append('\t').Append(Hex(sym.Type.ToDisplayString()))
                               .Append("\t0\t").Append(Hex(string.Join(",", Attrs(sym)))).Append('\t').Append(Hex(rel)).Append('\t')
                               .Append(Span(p)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                            if (attributedProperties.Add(sym)) WritePropertyAttributes(sb, sym);
                             break;
                         }
                     }
@@ -883,7 +900,7 @@ namespace NoemaCsExport
         private static string IsGenFlag(bool g) => g ? "1" : "0";
 
         private static void ExportMember(StringBuilder sb, SemanticModel model, SyntaxNode decl, IMethodSymbol sym, string rel,
-            bool isGenerated, SortedDictionary<string, int> census, Action<string> count)
+            bool isGenerated, SortedDictionary<string, int> census, Action<string> count, BindInvocation bind)
         {
             var doc = DocId(sym);
             var kind = sym.MethodKind == MethodKind.Constructor ? "ctor" : "method";
@@ -910,7 +927,7 @@ namespace NoemaCsExport
             var body = model.GetOperation(decl);
             if (body == null) return;
             int idx = 0;
-            Walk(sb, body, doc, -1, ref idx, rel, census, count, Signature(sym));
+            Walk(sb, body, doc, -1, ref idx, rel, census, count, bind, Signature(sym));
         }
 
         /// <summary>The member's signature, the extra of its root operation: `async` or `sync`, then each parameter as
@@ -920,7 +937,7 @@ namespace NoemaCsExport
                 ";" + p.Name + "|" + p.RefKind + "|" + p.Type.ToDisplayString()));
 
         private static void Walk(StringBuilder sb, IOperation op, string owner, int parent, ref int idx, string fileRel,
-            SortedDictionary<string, int> census, Action<string> count, string rootExtra = "")
+            SortedDictionary<string, int> census, Action<string> count, BindInvocation bind, string rootExtra = "")
         {
             int me = idx++;
             var kind = op.Kind.ToString();
@@ -1102,11 +1119,13 @@ namespace NoemaCsExport
             sb.Append("body\t").Append(Hex(owner)).Append('\t').Append(me).Append('\t').Append(parent < 0 ? "-" : parent.ToString())
               .Append('\t').Append(kind).Append('\t').Append(Hex(op.Type?.ToDisplayString() ?? "-")).Append('\t').Append(cls)
               .Append('\t').Append(Hex(file)).Append('\t').Append(span).Append('\t').Append(Hex(extra)).Append('\n');
+            if (op is IInvocationOperation invocation)
+                bind(owner, me, invocation.TargetMethod, extra);
 
             // the operand of nameof is a name, not a value: only its constant text matters
             if (op is INameOfOperation) return;
             foreach (var child in op.ChildOperations)
-                Walk(sb, child, owner, me, ref idx, fileRel, census, count);
+                Walk(sb, child, owner, me, ref idx, fileRel, census, count, bind);
         }
 
         private static void Effect(StringBuilder sb, string owner, string kind, string detail, string file, SyntaxNode syntax,

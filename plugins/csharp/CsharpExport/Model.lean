@@ -25,6 +25,8 @@ Record shapes (the exporter writes them in this order; `schema` is the single li
 | `type` | doc id (hex), TypeKind, display name (hex), base type (hex), file (hex), line, column, end line, end column, generated (0/1) |
 | `member` | doc id (hex), containing doc id (hex), kind (`method`, `ctor`, `property`), name (hex), return type (hex), extern (0/1), attributes (hex), file (hex), span, generated |
 | `body` | owner member doc id (hex, as hex of the id), index, parent index or `-`, OperationKind, type (hex), class (`supported`, `refused`, `effect`), file (hex), span, extra (hex) |
+| `binding` | invocation owner (hex), index, target (hex), assembly name, identity and filename (hex), SHA-256 of the bound image, original declaration (hex) |
+| `attribute` | property id, attribute class, first string argument (all hex), literal span or four zeroes |
 | `effect` | owner (hex), kind (`reflection`, `dynamic`, `pinvoke`, `expression-compile`), detail (hex; a `DllImport`/`LibraryImport` declaration: `attribute|library|entry point`), file (hex), span |
 | `refusal` | owner (hex), name (hex, `op:<OperationKind>`), file (hex), span |
 | `text` | owner doc id (hex, empty outside a member), file (hex), span, kind (`literal`, `constant`, `interpolated`, `dynamic`), SQL sink (hex), unresolved holes (nat), the holes' expressions (hex, `;`-separated), text (hex) |
@@ -68,6 +70,8 @@ def clsOk : Cls → String → Bool
 def schema : String → Option (List Cls)
   | "nsem" => some [.nat]
   | "project" => some [.hex, .nat]
+  | "binding" => some [.hex, .nat, .hex, .hex, .hex, .hex, .hex, .hex]
+  | "attribute" => some [.hex, .hex, .hex, .nat, .nat, .nat, .nat]
   | "file" => some [.hex, .nat, .hex, .word, .hexOrDash, .hexOrDash]
   | "type" => some [.hex, .word, .hex, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
   | "member" => some [.hex, .hex, .word, .hex, .hex, .nat, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
@@ -82,7 +86,7 @@ def schema : String → Option (List Cls)
   | _ => none
 
 /-- The tags, in the exporter's own order of first use. -/
-def tags : List String := ["nsem", "project", "file", "type", "member", "body", "effect", "refusal", "const", "text", "build", "startup", "census"]
+def tags : List String := ["nsem", "project", "file", "type", "member", "body", "binding", "attribute", "effect", "refusal", "const", "text", "build", "startup", "census"]
 
 /-- Decodes one line.  The line must have the tag's schema exactly: every field of its class, no more, no less. -/
 def decodeLine (line : String) : Except String Rec :=
@@ -193,7 +197,20 @@ def segmentProblems (recs : List Rec) : List String :=
     match List.lookup k got with
     | some _ => none
     | none => some s!"recount {k} = {m} has no census record"
-  a ++ b
+  let bindings := recs.filter (·.tag == "binding")
+  let sites := bindings.map (fun r => r.toks.take 2)
+  let dup := if sites.eraseDups.length == sites.length then [] else ["duplicate invocation binding"]
+  let invalid := bindings.filterMap fun r =>
+    let site := r.toks.take 2
+    let calls := recs.filter fun op =>
+      op.tag == "body" && op.toks.take 2 == site && op.toks[3]? == some "Invocation" &&
+        op.toks[11]? == r.toks[2]?
+    if calls.length != 1 || (r.toks[6]?.getD "").length != 64 || r.toks.any String.isEmpty
+    then some "incomplete or unmatched invocation binding" else none
+  let attrs := (recs.filter (·.tag == "attribute")).filterMap fun r =>
+    if recs.any (fun m => m.tag == "member" && m.toks.head? == r.toks.head? && m.toks[2]? == some "property")
+    then none else some "attribute without a property"
+  a ++ b ++ dup ++ invalid ++ attrs
 
 /-- The census problems of every project of the export. -/
 def censusProblems (recs : List Rec) : List String :=
