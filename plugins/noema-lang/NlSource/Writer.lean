@@ -6,6 +6,7 @@ import NoemaShell.Plugin
 import Noema.Layer1.SourceSeq
 import Noema.Layer1.Model
 import Noema.Graph.Hash
+import NlSource.Analysis
 
 /-! An exact writer for Noema files with one canonically spelled clause per
 nonempty line. Clauses are parsed with the language's own reader. The stored
@@ -244,18 +245,32 @@ private def checked (bytes : ByteArray) : Except String (ValueDecl × Nat) := do
   unless (← objectsOf v) == p.objs.toList do throw "program changed during canonical reconstruction"
   return (v,defs.length)
 
+private def replay (snap : Snapshot) (sha : String) : Except String (ByteArray × Analysis.Report) := do
+  let some (.value model) := snap.get? (sourceKey sha) | throw "missing native syntax"
+  let some bytes := format.write model | throw "invalid native syntax"
+  unless Hash.sha256HexBA bytes == sha && (← format.read bytes) == model do
+    throw "native source no longer matches the stored syntax"
+  let report ← Analysis.analyse bytes
+  unless snap.get? (Analysis.key sha) == some (report.value sha) do throw "native gate analysis changed"
+  return (bytes,report)
+
 def program : NoemaShell.SourceElaborator where
   name := "noema-program"
   claims := format.claims
   read := fun _ _ bytes => pure do
     let model ← format.read bytes
-    let (v,n) ← checked bytes
     let sha := Hash.sha256HexBA bytes
+    let .ok (v,n) := checked bytes | do
+      let report ← Analysis.analyse bytes
+      return {objects := format.types ++ Analysis.types ++
+                [(sourceKey sha,.value model), (Analysis.key sha,report.value sha)],
+              level := if report.complete then .meaning else .semantics, reason := report.reason}
     return {objects := format.types ++ [(sourceKey sha,.value model),
               (programId,.type ⟨0,[⟨"Program",[listTy termTy]⟩]⟩),(programKey sha,.value v)],
             level := .meaning, reason := s!"{n} native definitions, kernel checked and recovered as identical Noema objects"}
   writer := fun snap path sha => do
     guard (format.claims path)
+    if (snap.get? (Analysis.key sha)).isSome then return (replay snap sha).map Prod.fst
     let program ← snap.get? (programKey sha)
     return do
       let some result := format.writer snap path sha | throw "missing source of native program"
@@ -273,6 +288,13 @@ def plugin : NoemaShell.Plugin where
     let some (.value v) := (NoemaShell.Repo.headSnapshot sv).bind (·.get? (programKey sha))
       | NoemaShell.Repo.errOf Api.eNotFound "no checked program for that digest"
     let rows ← (objectsOf v).mapError fun e => (Api.eRejected,e,.null)
-    return .arr (rows.map fun (id,o) => .arr [.str id,Api.encObject o]))]
+    return .arr (rows.map fun (id,o) => .arr [.str id,Api.encObject o])),
+    ("nl.analysis","Replay a native file's unresolved dependencies, gates and emission refusals by sha256.",fun sv p => pure do
+      let some sha := NoemaShell.Repo.param? p "sha256" | NoemaShell.Repo.errOf Api.eParams "sha256 is required"
+      let some snap := NoemaShell.Repo.headSnapshot sv | NoemaShell.Repo.errOf Api.eNotFound "missing snapshot"
+      unless (snap.get? (Analysis.key sha)).isSome do
+        NoemaShell.Repo.errOf Api.eNotFound "no native gate analysis for that source"
+      let (_,report) ← (replay snap sha).mapError fun msg => (Api.eRejected,msg,.null)
+      return report.json)]
 
 end NlSource

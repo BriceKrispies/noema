@@ -1,0 +1,8 @@
+[
+  {
+    "capability": "Apply a tracked .noemaignore policy to Git tree traversal, planning, compiler inputs, ingestion and verification. Reconstruct the policy and check its rules on replay.",
+    "status": "implemented",
+    "modules": ["Noema.Git.Repo", "NoemaShell.Ignore", "NoemaShell.Repo"],
+    "limitations": ["Only literal, case-sensitive, root-relative paths are supported. Glob patterns, negations and nested policies are outside this language."]
+  }
+]

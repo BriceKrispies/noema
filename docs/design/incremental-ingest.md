@@ -1,5 +1,24 @@
 # Incremental ingest by construction (WG-7042)
 
+## Selecting repository inputs (WG-7092)
+
+The root `.noemaignore` at the selected Git revision defines the files in scope. Planning, ingestion,
+compiler dependency reads and verification use that same selection. Checkout and census read the
+stored selection. An uncommitted edit has no effect. Without this file the entire tree is visible.
+
+Write one literal repository-relative path per line. Use a trailing slash for a directory and an
+optional leading slash for the root. For example, `docs/` prunes that root directory before walking
+it and keeps `lib/docs/` and `docs-old/`. A rule without a trailing slash selects a file. Paths are
+case-sensitive and use forward slashes. Blank lines and lines starting with `#` are ignored. The
+writer preserves comments, a UTF-8 BOM, LF or CRLF, and a missing final newline.
+
+Only the root policy applies. Unsafe paths, globs, negation and attempts to exclude the policy
+itself fail the request. A subtree request under an excluded directory fails explicitly. A compiler
+that needs an excluded input sees it as absent. The `exclusions` array reports the active rules.
+The root identity still includes the whole Git tree. Edits under ignored directories can therefore
+produce a new root while reusing unchanged steps. The `--allow-shallow` option only changes depth
+verification for files that remain in scope.
+
 ## The flaw
 
 The rejected incremental ingest (PR #3, branch `incremental-git-ingest`) decided what to redo from two change detectors

@@ -1,4 +1,5 @@
 import Lean.Replay
+import LeanElab.AxiomIndex
 import LeanElab.Proof
 import LeanElab.ClosureWorker
 
@@ -16,15 +17,18 @@ def parserEnvironment (builtin : System.FilePath) : IO Environment := do
   finally
     searchPathRef.set saved
 
-/-- A declaration command must bind an actual local theorem. Reject attributes
-and wrappers: their effects are not established by kernel theorem replay. -/
-private def theoremName (scope : Name) (cmd : Syntax) : Option Name := do
+/-- Restrict full coverage to declarations with no attached attributes,
+noncomputable/meta/unsafe modifiers, deriving commands, or external reads.
+These can have effects separate from the kernel declaration itself. -/
+private def commandName (scope : Name) (cmd : Syntax) : Option (Name × Nat) := do
   guard (cmd.isOfKind `Lean.Parser.Command.declaration)
-  guard (cmd[1].isOfKind `Lean.Parser.Command.theorem)
-  guard (cmd[0][1].getArgs.isEmpty)
+  let k ← if cmd[1].isOfKind `Lean.Parser.Command.theorem then some 2 else
+    if cmd[1].isOfKind `Lean.Parser.Command.definition && cmd[1][4].getArgs.isEmpty then some 1 else none
+  guard ([1,4,5,6].all (fun i => cmd[0][i].getArgs.isEmpty))
+  guard ((cmd.find? (fun stx => stx.isOfKind `Lean.includeStr)).isNone)
   let short := cmd[1][1][0].getId
   guard (!short.isAnonymous)
-  return scope ++ short
+  return (scope ++ short,k)
 
 /-- Empty declaration tables alone do not imply import-only files. In
 particular a command such as #eval can run with no exported constants. -/
@@ -35,7 +39,7 @@ private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src :
   let (_, state, msgs) ← Parser.parseHeader ctx
   if !msgs.toList.isEmpty then return false
   let localNames := md.constants.foldl
-    (fun (ns : NameSet) ci => ns.insert (privateToUserName ci.name)) {}
+    (fun (ns : NameMap Nat) ci => ns.insert (privateToUserName ci.name) (kind ci)) {}
   let mut named : NameSet := {}
   let mut next := state
   let mut scopes : List Name := [.anonymous]
@@ -60,36 +64,37 @@ private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src :
       let decls := if k == `Lean.Parser.Command.mutual then cmd[1].getArgs else #[cmd]
       if decls.isEmpty then return false
       for decl in decls do
-        let some n := theoremName scope decl | return false
-        unless localNames.contains n && !named.contains n do return false
+        let some (n,tag) := commandName scope decl | return false
+        unless localNames.find? n == some tag && !named.contains n do return false
         named := named.insert n
   return named.isEmpty == md.constants.isEmpty
 
-/-- Replay a closed table against precisely its imports. The kernel rejects
+/-- Replay a module against precisely its imports. The kernel rejects
 unresolved or ill-typed dependencies. No module declaration may already be
 present in that environment, even as a duplicate theorem. -/
-private def replayIn (md : ModuleData) (base : Environment) : IO Unit := do
+private def replayIn (md : ModuleData) (selected : Array ConstantInfo) (base : Environment) : IO Unit := do
   let mut decls : Std.HashMap Name ConstantInfo := {}
   for ci in md.constants do
+    if ci.isUnsafe || ci.isPartial then continue
     if decls.contains ci.name || (base.find? ci.name).isSome then
       throw (IO.userError s!"duplicate declaration before kernel replay: {ci.name}")
     decls := decls.insert ci.name ci
   let checked ← base.toKernelEnv.replay decls
-  for ci in md.constants do
-    let some (.thmInfo actual) := checked.find? ci.name | throw (IO.userError s!"missing theorem {ci.name}")
-    let .thmInfo expected := ci | throw (IO.userError "non-theorem in kernel replay")
-    unless actual == expected do throw (IO.userError s!"kernel theorem differs: {ci.name}")
+  for ci in selected do
+    -- Replay explicitly skips unsafe and partial definitions. Only retain a
+    -- declaration after checking the exact body and type in the fresh kernel.
+    unless !ci.isUnsafe && !ci.isPartial && checked.find? ci.name == some ci do
+      throw (IO.userError s!"kernel declaration differs: {ci.name}")
 
 /-- The intermediate kernel environment is used solely inside replayIn.
 Only Unit leaves the callback, so its entire import mapping can be released
 before replaying another module. No environment extensions are loaded. -/
-private def replay (md : ModuleData) : IO Unit :=
-  unsafe withImportModules md.imports {} (replayIn md)
+private def replay (md : ModuleData) (selected : Array ConstantInfo) : IO Unit :=
+  unsafe withImportModules md.imports {} (replayIn md selected)
 
-/-- A theorem-only module has no inductives, so the exporter's global
-recursor map is unnecessary. Stop exactly at the declarations used from
-imports, including the implicit dependencies of literal expressions. The
-per-module tables grow from empty, avoiding the whole-library allocation. -/
+/-- Archive the selected definitions and theorems as a shared term DAG.
+Other declarations remain named references, including unselected local
+declarations. Starting from empty tables avoids a global recursor map. -/
 private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO DataVal := do
   let localNames := defs.foldl (fun (s : NameSet) ci => s.insert ci.name) {}
   let mut external : NameHashSet := {}
@@ -114,6 +119,7 @@ private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO Da
     IO.FS.withFile path .read fun input => do
       let mut count := 0
       let mut proofs := 0
+      let mut bodies := 0
       repeat
         let line ← input.getLine
         if line.isEmpty then break
@@ -122,38 +128,61 @@ private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO Da
           unless (thm.get? "type").isSome && (thm.get? "value").isSome do
             throw (IO.userError "missing theorem statement or proof term")
           proofs := proofs + 1
+        if let some body := row.get? "def" then
+          unless (body.get? "type").isSome && (body.get? "value").isSome do
+            throw (IO.userError "missing definition type or body")
+          bodies := bodies + 1
         count := count + 1
-      unless proofs == defs.size do throw (IO.userError "incomplete proof term export")
+      unless proofs == (defs.filter (fun ci => ci matches .thmInfo _)).size &&
+          proofs + bodies == defs.size do throw (IO.userError "incomplete kernel term export")
       return .con termsTy 0 [natD count, bytesD (← IO.FS.readBinFile path)]
 
-def certify (parser env : Environment) (mn : Name) (md : ModuleData) (text : String) :
-    IO (Option DataVal) := do
-  unless md.constants.all (fun ci => ci matches .thmInfo _) do return none
+private def agreement (verified : Array DataVal) : IO (Std.HashMap String DataVal) := do
+  let mut byName := {}
+  for row in verified do
+    let (table,objects) ← IO.ofExcept (Finite.program row)
+    let .con _ _ [.lit (.str name),_,_,_] := table | throw (IO.userError "missing checked name")
+    let call := (Finite.tableKey table, Finite.tableObject table)
+    let members := (call :: objects).toArray.map fun (key,obj) =>
+      DataVal.con memberTy 0 [strD key,strD (NoemaShell.Repo.contentHex obj)]
+    byName := Std.HashMap.insert byName name (SourceSeq.pack members)
+  return byName
+
+def certify (parser env : Environment) (mn : Name) (md : ModuleData) (text : String)
+    (m : DataVal) (verified : Array DataVal) : IO (Option DataVal) := do
   let src := text.crlfToLf
-  unless ← commands parser mn md src do return none
-  let indexed := (env.getModuleIdx? mn).isSome
-  let env ← if !indexed && !md.constants.isEmpty then importModules #[{module := mn}] {} else pure env
+  let covered ← commands parser mn md src
+  if md.constants.isEmpty && !covered then return none
+  let links ← agreement verified
   let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name
   let mut proofs := #[]
+  let mut selected := #[]
   let mut terms := DataVal.con termsTy 0 [natD 0, bytesD ByteArray.empty]
   if !defs.isEmpty then
-    let ctx : Core.Context := {fileName := mn.toString, fileMap := FileMap.ofString src}
+    let some owner := env.getModuleIdx? mn | return none
     for ci in defs do
-      let some (.thmInfo current) := env.find? ci.name | return none
-      let .thmInfo compiled := ci | return none
-      unless current == compiled && env.getModuleIdxFor? ci.name == env.getModuleIdx? mn do return none
-      let (axioms, _) ← (collectAxioms ci.name : CoreM (Array Name)).toIO ctx {env}
-      unless axioms.all allowed.contains do return none
+      let tag ← match ci with
+        | .thmInfo _ => pure 0
+        | .defnInfo d =>
+          unless d.safety == .safe do continue
+          -- Do not archive the compiler's private machinery as additional
+          -- source functions. An uncovered helper blocks whole-file meaning.
+          unless links.contains ci.name.toString || (rangeOf env ci).isSome do continue
+          pure 1
+        | _ => continue
+      unless env.find? ci.name == some ci && env.getModuleIdxFor? ci.name == some owner do continue
+      let axioms := axiomDependencies env ci.name
+      unless axioms.all allowed.contains do continue
       let deps := SourceSeq.pack ((axioms.qsort Name.lt).map (fun n => strD n.toString))
-      proofs := proofs.push (.con proofTy 0 [strD ci.name.toString, strD (toString ci.type), deps])
-    replay md
-    terms ← exportProofs env defs
+      let members := if tag == 1 then links.getD ci.name.toString (SourceSeq.pack #[]) else SourceSeq.pack #[]
+      proofs := proofs.push (.con proofTy tag [strD ci.name.toString, strD (toString ci.type), deps, members])
+      selected := selected.push ci
+    if selected.isEmpty then return none
+    replay md selected
+    terms ← exportProofs env selected
   let imports := SourceSeq.pack (md.imports.map Header.importD)
-  let m := DataVal.con Closure.modTy 0 [strD mn.toString,
-    SourceSeq.pack (md.imports.map (fun i => strD i.module.toString)),
-    SourceSeq.pack (defs.map (Closure.declaration env · indexed))]
   return some (.con moduleTy 0 [strD mn.toString, strD Lean.versionString,
     strD (Hash.sha256HexBA src.toUTF8), .lit (.bool md.isModule), imports,
-    SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m))])
+    SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m)), .lit (.bool covered)])
 
 end LeanElab.Proof

@@ -10,6 +10,7 @@ pub enum Grammar {
     Terms,
     Text,
     Commands,
+    Table,
 }
 
 #[derive(Debug)]
@@ -134,6 +135,17 @@ impl Grammar {
                 "full_stop",
             ],
             Self::Text => &["document", "line", "content", "lf", "crlf", "cr"],
+            Self::Table => &[
+                "table",
+                "header",
+                "delimiter",
+                "row",
+                "pipe",
+                "cell",
+                "align",
+                "lf",
+                "crlf",
+            ],
             Self::Commands => &[
                 "script",
                 "line",
@@ -166,6 +178,7 @@ impl Grammar {
         match self {
             Self::Terms => Parser::new(s)?.clauses(),
             Self::Commands => script(s),
+            Self::Table => table(s),
             Self::Text => {
                 let mut rows = Vec::new();
                 let mut i = 0;
@@ -229,6 +242,96 @@ impl Grammar {
         encoder.emit(&tree);
         Ok((encoder.data, encoder.counts))
     }
+}
+
+/// A single GFM table with explicit outer pipes. GFM permits extra cells
+/// and empty cells, including two adjacent unescaped pipes in code spans.
+/// The reference parser establishes the table and its column alignments.
+/// The concrete tree additionally owns *all* source cells, even excess ones
+/// that CommonMark's reader does not display.
+fn table(src: &str) -> Result<Node, String> {
+    use pulldown_cmark::{Alignment, Event, Options, Parser as Markdown, Tag, TagEnd};
+    let mut events = Markdown::new_ext(src, Options::ENABLE_TABLES).into_offset_iter();
+    let Some((Event::Start(Tag::Table(alignments)), span)) = events.next() else {
+        return Err("expected a GFM table".into());
+    };
+    if span.start != 0 || !src[span.end..].trim().is_empty() {
+        return Err("table does not cover its region".into());
+    }
+    let mut closed = false;
+    for (event, _) in events {
+        if closed {
+            return Err("non-table content in table region".into());
+        }
+        match event {
+            Event::End(TagEnd::Table) => closed = true,
+            Event::Html(_)
+            | Event::InlineHtml(_)
+            | Event::Start(Tag::CodeBlock(_) | Tag::Table(_)) => {
+                return Err("embedded markup in table requires its own grammar".into())
+            }
+            _ => (),
+        }
+    }
+    if !closed {
+        return Err("unterminated GFM table".into());
+    }
+    let mut rows = Vec::new();
+    let mut start = 0;
+    for (index, line) in src.split_inclusive('\n').enumerate() {
+        let raw = line.trim_end_matches(['\r', '\n']).as_bytes();
+        if raw.first() != Some(&b'|') || raw.last() != Some(&b'|') {
+            return Err(format!("expected outer pipes at row {}", index + 1));
+        }
+        let mut fields = vec![Node::token("pipe", start, start + 1)];
+        let mut from = 1;
+        let mut columns = 0;
+        let mut backslashes = 0;
+        for (i, &c) in raw.iter().enumerate().skip(1) {
+            if c == b'|' && backslashes % 2 == 0 {
+                if index == 1 {
+                    let cell = line[from..i].trim();
+                    let align = match (cell.starts_with(':'), cell.ends_with(':')) {
+                        (false, false) => Alignment::None,
+                        (true, false) => Alignment::Left,
+                        (false, true) => Alignment::Right,
+                        (true, true) => Alignment::Center,
+                    };
+                    let dashes = cell.trim_start_matches(':').trim_end_matches(':');
+                    if dashes.is_empty()
+                        || !dashes.bytes().all(|b| b == b'-')
+                        || alignments.get(columns) != Some(&align)
+                    {
+                        return Err("GFM column alignments disagree".into());
+                    }
+                }
+                let kind = if index == 1 { "align" } else { "cell" };
+                fields.push(Node::token(kind, start + from, start + i));
+                fields.push(Node::token("pipe", start + i, start + i + 1));
+                from = i + 1;
+                columns += 1;
+            }
+            backslashes = if c == b'\\' { backslashes + 1 } else { 0 };
+        }
+        if from != raw.len() || (index < 2 && columns != alignments.len()) {
+            return Err("GFM column count or trailing delimiter mismatch".into());
+        }
+        if line.len() != raw.len() {
+            let ending = if line.ends_with("\r\n") { "crlf" } else { "lf" };
+            fields.push(Node::token(ending, start + raw.len(), start + line.len()));
+        }
+        let kind = match index {
+            0 => "header",
+            1 => "delimiter",
+            _ => "row",
+        };
+        rows.push(Node::branch(kind, fields));
+        start += line.len();
+    }
+    if rows.len() < 2 {
+        return Err("missing GFM delimiter row".into());
+    }
+    Ok(Node::root("table", src.len(), rows))
 }
 
 // One physical line, with absolute byte positions in the NSYN region.

@@ -130,6 +130,9 @@ import DataFormats.Sln
 import DataFormats.TsvStore
 import DataFormats.Oracle
 import DataFormats.Document
+import DataFormats.TomlSource
+import DataFormats.Checksum
+import DataFormats.GitRules
 import PythonPlugin.Blob
 import PythonPlugin.Ast
 import PythonPlugin.Translate
@@ -171,6 +174,7 @@ import TypeScriptPlugin.JsDateVectors
 import TypeScriptPlugin.JsTranslate
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
+import TypeScriptPlugin.Source
 import GhidraPlugin.Export
 import GhidraPlugin.Layer2
 import GhidraPlugin.Translate

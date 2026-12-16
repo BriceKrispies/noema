@@ -158,23 +158,31 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let m := DataVal.con Closure.modTy 0 [strD mn.toString,SourceSeq.pack imps,
       SourceSeq.pack (defs.map (Closure.declaration env · (env.getModuleIdx? mn).isSome))]
     let loaded := (env.getModuleIdx? mn).isSome
-    if verbose then IO.eprintln s!"{mn} proof {defs.size}"
-    let receipt ← Proof.certify parser env mn md txt
-    if verbose then IO.eprintln s!"{mn} finite"
-    let verified ← if loaded then Finite.verified env defs sha else pure #[]
-    proofs := proofs + receipt.toList.length
-    scalars := scalars + verified.size
-    let payload := DataVal.con "Module" 0 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified]
-    if verbose then IO.eprintln s!"{mn} export {verified.size}"
+    let certify : Environment → IO (Nat × Nat × ByteArray) := fun scope => do
+      if verbose then IO.eprintln s!"{mn} finite {defs.size}"
+      let verified ← Finite.verified scope defs sha
+      if verbose then IO.eprintln s!"{mn} proof {verified.size}"
+      let receipt ← try Proof.certify parser scope mn md txt m verified catch e =>
+        IO.eprintln s!"{mn}: no kernel receipt: {e}"
+        pure none
+      let payload := DataVal.con "Module" 0 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified]
+      return (receipt.toList.length, verified.size, Fast.encodeDataBA payload)
+    -- Separate executable roots may reuse the same name. Only copied bytes
+    -- and counts leave the temporary environment before its mappings close.
+    let (count,executed,payload) ← if loaded then certify env
+      else unsafe withImportModules #[{module := mn}] {} certify
+    proofs := proofs + count
+    scalars := scalars + executed
+    if verbose then IO.eprintln s!"{mn} export {payload.size}"
     mods := mods.push (.con "Entry" 0 [strD mn.toString, strD path, strD sha,
-      SourceSeq.pack deps, other, bytesD (Fast.encodeDataBA payload)])
+      SourceSeq.pack deps, other, bytesD payload])
   unless roots.all (fun s => localNames.contains s.toName) do throw (IO.userError "missing project root")
   let pin := (← IO.FS.readFile (root / "lean-toolchain")).trimAscii.toString
   unless pin == "leanprover/lean4:v" ++ Lean.versionString do throw (IO.userError "toolchain pin mismatch")
   let config := Hash.sha256HexBA (← IO.FS.readFile (root / "lakefile.lean")).crlfToLf.toUTF8
   let data := DataVal.con "Catalog" 0 [strD pin,strD config,SourceSeq.pack mods]
   IO.FS.writeBinFile dest (Fast.encodeDataBA data)
-  IO.println s!"Verified {mods.size} compiled modules against their Lake traces, {proofs} proof or import modules, {scalars} finite definitions"
+  IO.println s!"Verified {mods.size} compiled modules against their Lake traces, {proofs} modules with kernel or import evidence, {scalars} scalar definitions"
   return 0
 
 end LeanElab.Catalog

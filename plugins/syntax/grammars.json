@@ -87,6 +87,26 @@
       "license": "MIT",
       "verified": "2026-12-16",
       "defender": "4.18.26110.10-0"
+    },
+    {
+      "plugin": "powershell",
+      "crate": "tree-sitter-powershell",
+      "version": "0.26.6",
+      "sha256": "fa49d15e5b291030a548447445e0547992eff1438e7cd9133bfec99a9ba962a9",
+      "repository": "https://github.com/airbus-cert/tree-sitter-powershell",
+      "license": "MIT",
+      "verified": "2026-12-16",
+      "defender": "4.18.26110.10-0"
+    },
+    {
+      "plugin": "java",
+      "crate": "tree-sitter-java",
+      "version": "0.23.5",
+      "sha256": "0aa6cbcdc8c679b214e616fd3300da67da0e492e066df01bcf5a5921a71e90d6",
+      "repository": "https://github.com/tree-sitter/tree-sitter-java",
+      "license": "MIT",
+      "verified": "2026-12-16",
+      "defender": "4.18.26110.10-0"
     }
   ],
   "compatibility": "Every grammar's normal dependency is tree-sitter-language ^0.1 (the ABI interface, compatible with tree-sitter 0.25.2). The tree-sitter requirement in each grammar is a dev-dependency, except tree-sitter-md's optional one, so no second tree-sitter version enters the build. tree-sitter-yaml 0.7.1 names tree-sitter ^0.25.4 only in its dev-dependencies; the exporter builds and runs with 0.25.2."

@@ -56,6 +56,12 @@ def check_tree(tmp):
     digest = hashlib.sha256(good["multi.nl"]).hexdigest()
     objects = json.loads(run(*base, "call", "nl.program", json.dumps({"sha256": digest})))["result"]
     assert any(k == "test.id" and "defn" in v for k, v in objects)
+    blocked = hashlib.sha256(good["hole.nl"]).hexdigest()
+    observation = json.loads(run(*base, "call", "nl.analysis", json.dumps({"sha256": blocked})))["result"]
+    assert observation["complete"] and any(
+        row == {"kind": "ReachableHole", "root": "test.id", "definition": "test.id", "reason": "hole:later"}
+        for row in observation["facts"]), observation
+    assert "error" in json.loads(run(*base, "call", "nl.program", json.dumps({"sha256": blocked})))
     guide = hashlib.sha256(good["guide.md"]).hexdigest()
     events = json.loads(run(*base, "call", "markdown.document", json.dumps({"sha256": guide})))["result"]["events"]
     assert any(e["kind"] == "start:heading" and e["content"] == "1" for e in events)
@@ -63,7 +69,7 @@ def check_tree(tmp):
     assert any(e["kind"] == "start:table" and e["content"] == "left,right" for e in events)
     assert any(e["kind"] == "text" and e["content"] == "&" for e in events)
     assert {x["path"] for x in strict["belowDepth"]} == set(good) - {
-        "multi.nl", "rows.jsonl", "text.txt", "guide.md", "tables/list.tsv"
+        "multi.nl", "hole.nl", "rows.jsonl", "text.txt", "guide.md", "tables/list.tsv"
     }, strict
     for x in strict["belowDepth"]:
         if x["path"] == "example.py":
