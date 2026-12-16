@@ -46,6 +46,7 @@ import Noema.Ingest.NatTranslation
 import Noema.Ingest.NatFunction
 import Noema.Ingest.LinkedTranslation
 import Noema.Ingest.CallComposition
+import Noema.Ingest.FieldSemantics
 import Noema.Ingest.LinkedProgram
 import Noema.Ingest.NatEvaluation
 import Noema.Git.Sha1

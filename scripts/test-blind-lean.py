@@ -54,6 +54,19 @@ class Challenges(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate_inputs(["Nat", "Nat"], [[0, 1]])
 
+    def test_typed_record_is_one_argument(self):
+        domain = dict(record="Probe.Frame", fields=["Nat", "UInt8"])
+        self.validate_inputs(domain, [[256, 255], [1, 0]])
+        self.assertEqual(blind.wire(domain, [256, 255], "p."), {
+            "con": dict(type="p.Probe.Frame", ctor=0, args=[{"int": 256}, {"u8": 255}])})
+        _, _, proof = blind.obligations(self.batch, self.answers)
+        self.assertIn(b"@_root_.Probe.Frame.mk (256 : Nat) (255 : UInt8)", proof)
+        for row in [[1], [0, 256], [True, 1], [0, 1, 2]]:
+            with self.assertRaises(ValueError):
+                self.validate_inputs(domain, [row])
+        with self.assertRaises(ValueError):
+            self.validate_inputs(dict(domain, record="X)\n#eval 0"), [[1, 2]])
+
     def test_curried_rpc_preserves_argument_order_and_list_boundaries(self):
         self.validate_inputs(["UInt8", "List Nat", "Nat"], [[255, [7], 300]])
         t = self.task

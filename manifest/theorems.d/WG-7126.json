@@ -1,0 +1,79 @@
+[
+  {
+    "id": "Noema.Ingest.ev_field",
+    "statement": "∀ {P : Noema.Program} {t : Noema.TypeId} {i : Nat} {vs : List Noema.Value} {v : Noema.Value} {env : List Noema.Value} {s : Noema.Expr} {n : Nat}, Noema.Parallel.Ev P env s (Noema.Value.con t 0 vs) → vs.length = n → vs[i]? = some v → Noema.Parallel.Ev P env (s.case [Noema.Expr.var (n - 1 - i)]) v",
+    "module": "Noema.Ingest.FieldSemantics",
+    "intent": "Read a computed record field by its source position in any caller environment, accounting for the reversed case bindings.",
+    "depends_on": [
+      "Noema.Ingest.ev_case",
+      "Noema.Parallel.ev_var"
+    ],
+    "assumptions": [
+      "The scrutinee evaluates to constructor zero with the stated field count and the selected field exists."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.field_typed",
+    "statement": "∀ {P : Noema.Program} {t : Noema.TypeId} {i : Nat} {vs : List Noema.Value} {v : Noema.Value} {ctor : String} {types : List Noema.Ty} {result : Noema.Ty}, P.type? t = some { arity := 0, ctors := [{ name := ctor, fields := types }] } → types[i]? = some result → Noema.Ty.closedList types = true → Noema.Forall2 (Noema.ValTy P) vs types → vs[i]? = some v → Noema.ValTy P (Noema.Value.con t 0 vs) (Noema.Ty.adt t []) ∧ Noema.ValTy P v result",
+    "module": "Noema.Ingest.FieldSemantics",
+    "intent": "Type the encoded record and its selected field against the same program's constructor layout.",
+    "depends_on": [
+      "Noema.Ty.substList_closed",
+      "Noema.forall2_getElem?"
+    ],
+    "assumptions": [
+      "The program contains the specified monomorphic single-constructor type. Its field types are closed, the field values have those types in order, and the selected value and type occupy the same position."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.field_checked",
+    "statement": "∀ {P : Noema.Program} {t : Noema.TypeId} {i : Nat} {ctor : String} {types : List Noema.Ty} {result : Noema.Ty} {id : Noema.DefId} {α β : Type} (fields : α → List Noema.Value) (out : β → Noema.Value) (f : α → β), P.type? t = some { arity := 0, ctors := [{ name := ctor, fields := types }] } → P.def? id = some { params := 0, ty := (Noema.Ty.adt t []).arrow [] result, body := Noema.Expr.fn (Noema.Ty.adt t []) [] result ((Noema.Expr.var 0).case [Noema.Expr.var (types.length - 1 - i)]) } → types[i]? = some result → (∀ (x : α), (fields x).length = types.length) → (∀ (x : α), (fields x)[i]? = some (out (f x))) → Noema.HasType P [] [] (Noema.Expr.fn (Noema.Ty.adt t []) [] (Noema.Ty.subst [] result) ((Noema.Expr.var 0).case [Noema.Expr.var (types.length - 1 - i)])) ((Noema.Ty.adt t []).arrow [] (Noema.Ty.subst [] result)) ∧ Noema.Ingest.UnaryCall P id (fun x => Noema.Value.con t 0 (fields x)) out f",
+    "module": "Noema.Ingest.FieldSemantics",
+    "intent": "Prove that the instantiated body has the stored function type and that the reference machine implements the source accessor on all encoded inputs.",
+    "depends_on": [
+      "Noema.Ingest.ev_field",
+      "Noema.Ingest.UnaryCall.of_body",
+      "Noema.Ty.substList_eq_map",
+      "Noema.Ty.substList_length"
+    ],
+    "assumptions": [
+      "The program contains the specified monomorphic single-constructor type and unary definition. The selected field has the declared result type.",
+      "For every source input the field encoding has the declared length and stores the encoded source result at the specified position."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.field_call",
+    "statement": "∀ {P : Noema.Program} {t : Noema.TypeId} {i : Nat} {ctor : String} {types : List Noema.Ty} {result : Noema.Ty} {id : Noema.DefId} {α β : Type} (fields : α → List Noema.Value) (out : β → Noema.Value) (f : α → β), P.type? t = some { arity := 0, ctors := [{ name := ctor, fields := types }] } → P.def? id = some { params := 0, ty := (Noema.Ty.adt t []).arrow [] result, body := Noema.Expr.fn (Noema.Ty.adt t []) [] result ((Noema.Expr.var 0).case [Noema.Expr.var (types.length - 1 - i)]) } → types[i]? = some result → (∀ (x : α), (fields x).length = types.length) → (∀ (x : α), (fields x)[i]? = some (out (f x))) → Noema.Ingest.UnaryCall P id (fun x => Noema.Value.con t 0 (fields x)) out f",
+    "module": "Noema.Ingest.FieldSemantics",
+    "intent": "Use the stored accessor in a closed call or as an application inside another expression in the same program.",
+    "depends_on": [
+      "Noema.Ingest.field_checked"
+    ],
+    "assumptions": [
+      "The program contains the specified monomorphic single-constructor type and unary definition. The selected field has the declared result type.",
+      "For every source input the field encoding has the declared length and stores the encoded source result at the specified position."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  }
+]

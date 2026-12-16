@@ -47,6 +47,22 @@ def mixedAxes : Bool :=
   (Structural.certificate "walk" "walk" objs (some {graph with roots := [0,1,1]})).isSome
 #guard !mixedAxes
 
+-- A nullary row consumes a unit too. Splitting a symbolic value has a
+-- separate limit even when every constructor fits in the carrier graph.
+#guard Structural.chargeConstructor 4095 0 == some 4096
+#guard (Structural.chargeConstructor 4096 0).isNone
+#guard (Structural.chargeConstructor 4095 1).isNone
+def splitFits (width : Nat) : Bool :=
+  let cs := (List.range width).map fun i => CtorDecl.mk (toString i) []
+  let input := Ty.adt "Color" []
+  let fn : DefDecl := ⟨0,.arrow input [] .int,
+    .fn input [] .int (.case (.var 0) (List.replicate width zero))⟩
+  let objs := [("Color",SemObject.type ⟨0,cs⟩),("code",SemObject.defn fn)]
+  let g : Structural.Layout := ⟨[0,1],#[⟨"Nat",[],[]⟩,⟨"Color",[],List.replicate width []⟩]⟩
+  (Structural.symbolic (Snapshot.ofList objs).toProgram "code" (some g)).isSome
+#guard splitFits 32
+#guard !splitFits 33
+
 -- Ignoring an argument cannot erase an unguarded partial computation.
 def strict : Bool := Id.run do
   let bad := Expr.prim .intDiv [.lit (.int 1),zero]
@@ -112,6 +128,13 @@ def check(tmp):
         "Conditional": "def bump (n : Nat) : Nat := n + 1\n"
                        "theorem bump_zero : bump 0 = 1 := rfl\n",
         "Record": "structure Packet where\n  name : String\n  pairs : List (String × List String)\n",
+        "Routes": ("inductive Route where\n" + "".join(f"  | stop{i}\n" for i in range(96))
+                   + "  | custom (delta : Int) (rank : Nat)\n"
+                     "structure Envelope where\n  route : Route\n  stamp : Nat\n"),
+        "Routing": "import Fixture.Routes\n"
+                   "def routeOf (e : Envelope) := e.route\n"
+                   "def stampOf (e : Envelope) := e.stamp\n"
+                   "def customRoute (d : Int) (r : Nat) : Route := .custom d r\n",
         "Payload": 'import Fixture.Record\n'
                    'def nested : Packet := {name := "demo", pairs := [("x", ["one","two"])]}\n'
                    'theorem payload_name : nested.name = "demo" := rfl\n',
@@ -268,7 +291,7 @@ def check(tmp):
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
-                 "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections"]:
+                 "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections", "Routing"]:
         assert f"Fixture/{name}.lean" not in levels, levels
     for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Assumed", "Annotated",
                  "Rejected", "Shapes", "Tables", "Combinators"]:
@@ -393,6 +416,26 @@ def check(tmp):
 
     def checked(module):
         return {row["name"]: row for row in evidence(module)["checkedDefinitions"]}
+
+    routing = checked("Routing")
+    assert set(routing) == {"routeOf", "stampOf", "customRoute"}, routing
+    assert all(r["agreement"] == "structuralKernelDefEq" and not r["calls"] for r in routing.values())
+    envelope = routing["routeOf"]["domains"][0]["adt"][0]
+    route = routing["routeOf"]["returns"]["adt"][0]
+    custom = con(route, 96, {"int": -3}, {"int": 5})
+    assert invoke("Routing", "customRoute", [{"int": -3}, {"int": 5}]) == custom
+
+    def envelope_value(r):
+        return con(envelope, 0, r, {"int": 41})
+
+    for value in [con(route, 0), con(route, 64), con(route, 95), custom]:
+        assert invoke("Routing", "routeOf", [envelope_value(value)]) == value
+    assert invoke("Routing", "stampOf", [envelope_value(custom)]) == {"int": 41}
+    # Validate even the field the function discards, including the Nat
+    # refinement after the erased signed field in the final constructor.
+    for value in [con(route, 97), con(route, 96), con(route, 95, {"int": 1}),
+                  con(route, 96, {"int": 5}, {"int": -3})]:
+        invoke("Routing", "stampOf", [envelope_value(value)], fail=True)
 
     recursive = checked("Recursive")
     assert {n: r["decreasingArgument"] for n, r in recursive.items()} == {
@@ -560,6 +603,16 @@ def check(tmp):
     # snapshot still carries a correct syntax model and source fingerprint.
     def rpc(method, **params):
         return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
+
+    # Swapping two nullary constructors changes no machine field type.
+    # Both readers must still invalidate their receipts for the old layout.
+    obj = rpc("object.get", id=route)["object"]
+    ctors = obj["type"]["ctors"]
+    assert len(ctors) == 97 and ctors[95]["name"] == "Route.stop95"
+    ctors[64], ctors[95] = ctors[95], ctors[64]
+    assert rpc("txn.commit", authorizedChanges=[route], ops=[{"put": [route, obj]}])["committed"]
+    for name in ("routeOf", "stampOf"):
+        invoke("Routing", name, [envelope_value(custom)], fail=True)
 
     # Substitute a different well-typed function for a dependency, without
     # changing the caller. Both the direct call and its caller must fail.

@@ -68,7 +68,7 @@ private def carrier (ctx : Context) : Nat → Lean.Expr → Option Ty
     let id := obj ctx.pre n
     let td ← ctx.prog.type? id
     guard (!ind.isUnsafe && ind.numIndices == 0 && us.length == ind.levelParams.length &&
-      ind.numParams == args.length && td.arity == ind.numParams && td.ctors.length == ind.ctors.length)
+      ind.numParams == args.length && td.arity == ind.numParams)
     return .adt id args
 
 private structure Constructor where
@@ -78,16 +78,11 @@ private structure Constructor where
 
 /-- Recover the actual constructor and every closed, nondependent field type
 from the environment. Cross-check index, arity and order against Noema. -/
-private def constructor (ctx : Context) (ty : Lean.Expr) (k : Nat) : Option Constructor := do
-  let ty ← expose ctx.env 16 ty
+private def checkConstructor (ctx : Context) (ty : Lean.Expr) (ts : List Ty)
+    (k : Nat) (cname : Name) (cd : CtorDecl) : Option Constructor := do
   let .const n us := ty.getAppFn | none
-  let .adt id ts ← carrier ctx 32 ty | none
-  let td ← ctx.prog.type? id
-  let cd ← td.ctors[k]?
-  let some (.inductInfo ind) := ctx.env.find? n | none
-  let cname ← ind.ctors[k]?
   let some (.ctorInfo c) := ctx.env.find? cname | none
-  guard (!c.isUnsafe && c.induct == n && c.cidx == k && c.numParams == ind.numParams &&
+  guard (!c.isUnsafe && c.induct == n && c.cidx == k && c.numParams == ts.length &&
     c.levelParams.length == us.length && c.numFields == cd.fields.length && cname.toString == cd.name)
   let mut sig := c.type.instantiateLevelParams c.levelParams us
   let mut head := mkConst cname us
@@ -104,10 +99,19 @@ private def constructor (ctx : Context) (ty : Lean.Expr) (k : Nat) : Option Cons
   guard (sig == ty)
   return ⟨n,head,fields⟩
 
+private def constructor (ctx : Context) (ty : Lean.Expr) (k : Nat) : Option Constructor := do
+  let ty ← expose ctx.env 16 ty
+  let .const n _ := ty.getAppFn | none
+  let .adt id ts ← carrier ctx 32 ty | none
+  let td ← ctx.prog.type? id
+  let some (.inductInfo ind) := ctx.env.find? n | none
+  guard (td.ctors.length == ind.ctors.length)
+  checkConstructor ctx ty ts k (← ind.ctors[k]?) (← td.ctors[k]?)
+
 private structure Builder where
   seen : Std.HashMap Lean.Expr Nat := {}
   nodes : Array Shape := #[]
-  edges : Nat := 0
+  work : Nat := 0
 
 /-- A carrier's identity includes its instantiated source arguments. Expose
 safe abbreviations there too, without erasing distinctions such as Nat and
@@ -128,24 +132,32 @@ tail of a cons cell reuses the same concrete carrier. -/
 private def intern (ctx : Context) : Nat → Lean.Expr → StateT Builder Option Nat
   | 0,_ => failure
   | depth+1,x => do
+    let b ← get
+    guard (b.work < maxLayoutWork)
+    set {b with work := b.work + 1}
     let some ty := (normalizeCarrier ctx.env 32 x).run' 4096 | failure
     guard (ty == x || Lean.Kernel.isDefEqGuarded ctx.env {} ty x)
-    modify fun b => {b with edges := b.edges + 1}
     let state ← get
-    guard (state.edges ≤ 4096)
     if let some i := state.seen[ty]? then return i
     let some t := carrier ctx 32 ty | failure
     let i := state.nodes.size
-    guard (i < 512)
+    guard (i < maxLayoutNodes)
     set {state with seen := state.seen.insert ty i, nodes := state.nodes.push default}
     let params ← ty.getAppArgs.toList.mapM (intern ctx depth)
     let mut branches := #[]
     let mut tag := ty.getAppFn.constName!.toString
-    if let .adt id _ := t then
+    if let .adt id ts := t then
       tag := id
       let some td := ctx.prog.type? id | failure
-      for k in [:td.ctors.length] do
-        let some c := constructor ctx ty k | failure
+      let some (.inductInfo ind) := ctx.env.find? ty.getAppFn.constName! | failure
+      -- Check both lengths before the lockstep traversal. Indexing two
+      -- linked lists once per constructor would be quadratic in the width.
+      let count := td.ctors.length
+      let b ← get
+      guard (count == ind.ctors.length && b.work + count ≤ maxLayoutWork)
+      set {b with work := b.work + count}
+      for cname in ind.ctors, cd in td.ctors, k in [:count] do
+        let some c := checkConstructor ctx ty ts k cname cd | failure
         branches := branches.push (← c.fields.toList.mapM (intern ctx depth))
     modify fun b => {b with nodes := b.nodes.set! i ⟨tag,params,branches.toList⟩}
     return i
@@ -242,7 +254,7 @@ private def eliminator (ctx : Context) (subject result : Lean.Expr) (shapes : Ar
   let .ok (.sort u) := Lean.Kernel.check ctx.env {} result | none
   let motive := mkLambda `x .default ty result
   let elim := mkApp (mkAppN (mkConst n (u :: us)) ty.getAppArgs) motive
-  guard (!shapes.isEmpty && shapes.size ≤ 32)
+  guard (!shapes.isEmpty && shapes.size ≤ maxCaseArms)
   let minors := shapes.map fun c => arrows c.fields result
   for c in shapes, k in [:shapes.size] do
     let count := c.fields.size
@@ -318,7 +330,7 @@ private def equations (ctx : Context) (d : DefinitionVal) (term : Lean.Expr) (ax
   let subject ← ctx.domains[axis]?
   let .adt id _ ← carrier ctx 32 subject | none
   let td ← ctx.prog.type? id
-  guard (!td.ctors.isEmpty && td.ctors.length ≤ 32)
+  guard (!td.ctors.isEmpty && td.ctors.length ≤ maxCaseArms)
   let root ← ctx.recursiveRoot
   let before := ctx.domains.extract 0 axis
   let after := ctx.domains.extract (axis+1) ctx.domains.size
@@ -364,6 +376,7 @@ private def collect (root : Name) : ExceptT Blocker MetaM (List Noema.Ingest.Ing
   let mut st : NoemaShell.Ingest.St := {pending := [root],seen := {root}}
   let mut names : Std.HashSet String := {}
   let mut recursiveHelper := false
+  let mut used := 0
   for _ in [:65] do
     let n :: rest := st.pending | return st.decls.toList
     let ir := NoemaShell.Ingest.irName n
@@ -374,14 +387,18 @@ private def collect (root : Name) : ExceptT Blocker MetaM (List Noema.Ingest.Ing
     | some (.inductInfo ind) =>
       if ind.isUnsafe then stop "dependency" "unsafe-inductive" "Unsafe inductive declaration" n.toString
       if ind.numIndices != 0 then stop "signature" "indexed-type" "Indexed inductive family" n.toString
-      unless ind.numParams ≤ 32 && ind.ctors.length ≤ 64 do
-        stop "dependency" "layout-limit" "Structural type exceeds 32 parameters or 64 constructors" n.toString
+      used := used + ind.numParams
+      unless ind.numParams ≤ maxLayoutParams && used ≤ maxLayoutWork do
+        stop "dependency" "layout-limit" s!"Exceeded {maxLayoutParams} parameters or {maxLayoutWork} layout units" n.toString
       for name in ind.ctors do
         let some (.ctorInfo c) := env.find? name
           | stop "dependency" "missing-constructor" "Missing constructor metadata" name.toString
         if c.isUnsafe then stop "dependency" "unsafe-constructor" "Unsafe constructor" name.toString
-        unless c.numFields ≤ 64 && bounded c.type do
-          stop "dependency" "layout-limit" "Constructor exceeds 64 fields or structural type bounds" name.toString
+        let some next := chargeConstructor used c.numFields
+          | stop "dependency" "layout-limit" s!"Exceeded {maxLayoutFields} fields or {maxLayoutWork} layout units" name.toString
+        used := next
+        unless bounded c.type do
+          stop "dependency" "layout-limit" "Constructor type exceeds depth 96 or 1024 nodes" name.toString
     | some (.defnInfo fn) =>
       unless fn.safety == .safe do
         stop "dependency" "unsafe-dependency" "Expected a safe total definition" n.toString

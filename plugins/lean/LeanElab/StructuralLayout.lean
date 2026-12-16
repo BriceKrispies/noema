@@ -17,6 +17,25 @@ structure Layout where
   roots : List Nat -- return type followed by each argument
   nodes : Array Shape
 
+/-- Charge the declaration closure and the concrete carrier graph separately.
+Each parameter, constructor (even a nullary one) and field costs one unit.
+The concrete graph also pays for its roots. Multiple instantiations of a
+generic declaration must fit together, even when their fields are shared. -/
+def maxLayoutWork := 4096
+def maxLayoutNodes := 512
+def maxLayoutParams := 32
+def maxLayoutFields := 64
+
+/-- Splitting a symbolic value creates one handler per constructor and
+requires checking all the eliminator equations. Merely carrying the type
+through a record or constructing one of its values does neither. -/
+def maxCaseArms := 32
+
+def chargeConstructor (used fields : Nat) : Option Nat := do
+  let next := used + 1 + fields
+  guard (fields ≤ maxLayoutFields && next ≤ maxLayoutWork)
+  return next
+
 def tableTy := "lean.checked.StructuralDefinitionV2"
 def legacyTy := "lean.checked.StructuralDefinition"
 def isTable (s : String) : Bool := s == tableTy || s == legacyTy
@@ -38,6 +57,16 @@ def Layout.encode (g : Layout) (ids : DataVal) : DataVal :=
     [strD s.tag,indices s.params,SourceSeq.pack (s.branches.toArray.map indices)]
   .con scopeTy 0 [ids,indices g.roots,SourceSeq.pack nodes]
 
+private def Layout.checkSize (g : Layout) : Option Unit := do
+  guard (g.nodes.size ≤ maxLayoutNodes)
+  let mut used := g.roots.length
+  for n in g.nodes do
+    used := used + n.params.length
+    guard (n.params.length ≤ maxLayoutParams && used ≤ maxLayoutWork)
+    for row in n.branches do
+      used ← chargeConstructor used row.length
+  guard (used ≤ maxLayoutWork)
+
 def Layout.decode (v : DataVal) : Option (DataVal × Layout) := do
   let .con t 0 [ids,roots,fields] := v | none
   guard (t == scopeTy)
@@ -47,6 +76,7 @@ def Layout.decode (v : DataVal) : Option (DataVal × Layout) := do
     let cs ← (← SourceSeq.unpack rows).mapM readIndices
     return Shape.mk tag (← readIndices ps) cs
   let g := Layout.mk (← readIndices roots) nodes
+  g.checkSize
   guard (g.encode ids == v)
   return (ids,g)
 
@@ -63,10 +93,10 @@ private def pair (xs : List Nat) (ys : List Ty) : Option (List (Nat × Ty)) := d
 /-- Check the erased machine type on every edge of the graph. Traversing
 from the result and arguments also excludes detached, unverified nodes. -/
 def Layout.check (g : Layout) (prog : Program) (ts : List Ty) : Option Unit := do
-  guard (g.nodes.size ≤ 512)
+  g.checkSize
   let mut pending ← pair g.roots ts
   let mut seen : Std.HashMap Nat Ty := {}
-  for _ in [:4096] do
+  for _ in [:maxLayoutWork] do
     let (i,t) :: rest := pending | break
     pending := rest
     if let some prev := seen[i]? then
