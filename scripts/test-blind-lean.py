@@ -30,6 +30,17 @@ class Challenges(unittest.TestCase):
         with patch.object(blind, "git", side_effect=[b"1" * 40, b"source"]):
             blind.validate(self.batch)
 
+    def test_subtree_pins(self):
+        self.task["path"] = "src/Init.lean"
+        original = self.batch["root"]
+        for scope in ("src", "src/Init.lean"):
+            self.batch["root"] = original[:-65] + ":" + scope + original[-65:]
+            self.validate_inputs("Nat", [1, 2])
+        for scope in ("s", "src2", "src/..", "/src", "src//", "src\\bad", ".", "src:other"):
+            self.batch["root"] = original[:-65] + ":" + scope + original[-65:]
+            with self.assertRaises(ValueError):
+                self.validate_inputs("Nat", [1, 2])
+
     def test_unary_list_and_curried_arguments(self):
         self.validate_inputs("List Nat", [[], [1, 2]])
         self.assertEqual(blind.typed_arguments("List Nat", [1, 2]), [("List Nat", [1, 2])])
