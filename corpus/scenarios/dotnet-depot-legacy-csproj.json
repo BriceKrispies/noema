@@ -24,5 +24,169 @@
     "Release defines TRACE only, so the X-Kiosk-Debug header line is not compiled; Debug defines DEBUG;TRACE.",
     "QueueStatusHandler is registered by name in Web.config (system.webServer/handlers) and nowhere in code.",
     "Unknowns: none. With the packages in the feed, the load-health report for this project is empty."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(P, V) :- derived(\"project_property\", P, V, _, F, _), contains(F, \"Quarry.Depot.Kiosk.csproj\"), o_p(P).\no_p(\"TargetFrameworkVersion\").\no_p(\"LangVersion\").\no_p(\"ProjectTypeGuids\").",
+      "rows": [
+        [
+          "LangVersion",
+          "7.3"
+        ],
+        [
+          "ProjectTypeGuids",
+          "{349c5851-65df-11da-9384-00065b846f21};{fae04ec0-301f-11d3-bf4b-00c04f79efbc}"
+        ],
+        [
+          "TargetFrameworkVersion",
+          "v4.8"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(S) :- derived(\"project_sdk\", S, _, _, F, _), contains(F, \"Kiosk\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 1,
+      "query": "o(P, V) :- derived(\"package_ref\", P, V, _, F, _), contains(F, \"Kiosk\").",
+      "rows": [
+        [
+          "MSBuild.Microsoft.VisualStudio.Web.targets",
+          "14.0.0.3"
+        ],
+        [
+          "Microsoft.NETFramework.ReferenceAssemblies.net48",
+          "1.0.3"
+        ],
+        [
+          "Newtonsoft.Json",
+          "13.0.3"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(A, H) :- derived(\"assembly_ref\", A, H, _, F, _), contains(F, \"Kiosk\").",
+      "rows": [
+        [
+          "Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed, processorArchitecture=MSIL",
+          "..\\packages\\Newtonsoft.Json.13.0.3\\lib\\net45\\Newtonsoft.Json.dll"
+        ],
+        [
+          "System",
+          ""
+        ],
+        [
+          "System.Configuration",
+          ""
+        ],
+        [
+          "System.Core",
+          ""
+        ],
+        [
+          "System.Web",
+          ""
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "check": "load-health",
+      "why": "noema-csharp check on the Depot export lists no unresolved reference for the Kiosk"
+    },
+    {
+      "fact": 3,
+      "query": "o(F) :- file(F), starts_with(F, \"dotnet-depot/Quarry.Depot.Kiosk/\"), ends_with(F, \".cs\").",
+      "rows": [
+        [
+          "dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueSlots.cs"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueStatusHandler.cs"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Kiosk/Properties/AssemblyInfo.cs"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(P, Cond) :- derived_unknown(_, P, Cond, \"msbuild.property_conditional\", F, _), contains(F, \"Kiosk\").",
+      "rows": [
+        [
+          "Configuration",
+          " '$(Configuration)' == '' "
+        ],
+        [
+          "DebugSymbols",
+          " '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' "
+        ],
+        [
+          "DebugType",
+          " '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' "
+        ],
+        [
+          "DebugType",
+          " '$(Configuration)|$(Platform)' == 'Release|AnyCPU' "
+        ],
+        [
+          "DefineConstants",
+          " '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' "
+        ],
+        [
+          "DefineConstants",
+          " '$(Configuration)|$(Platform)' == 'Release|AnyCPU' "
+        ],
+        [
+          "Optimize",
+          " '$(Configuration)|$(Platform)' == 'Release|AnyCPU' "
+        ],
+        [
+          "OutputPath",
+          " '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' "
+        ],
+        [
+          "OutputPath",
+          " '$(Configuration)|$(Platform)' == 'Release|AnyCPU' "
+        ],
+        [
+          "Platform",
+          " '$(Platform)' == '' "
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(T) :- call(_, F, T, _), contains(F, \"Quarry.Depot.Kiosk\"), contains(T, \"AppendHeader\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 5,
+      "query": "o(F, V, P) :- route(F, V, P, _), contains(F, \"QueueStatusHandler\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Kiosk:M:Quarry.Depot.Kiosk.Handlers.QueueStatusHandler.ProcessRequest(System.Web.HttpContext)",
+          "GET",
+          "/queue.ashx"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(T) :- call(_, _, T, \"create\"), contains(T, \"QueueStatusHandler\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 6,
+      "check": "load-health",
+      "why": "noema-csharp check on the Depot export: no load problem for the Kiosk"
+    }
   ]
 }

@@ -17,5 +17,53 @@
     "Depot:Plugins:ReportFormatter is \"Quarry.Depot.Web.Diagnostics.CsvReportFormatter, Quarry.Depot.Web\", which names a type that exists.",
     "ReportPluginLoader.Render invokes the public instance method Render of that type through MethodInfo.Invoke.",
     "Without the configuration join the call is a reflection unknown; with it the candidate target is CsvReportFormatter.Render."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(K, V, F) :- derived(\"setting\", K, V, _, F, _), contains(K, \"ReportFormatter\").",
+      "rows": [
+        [
+          "Depot:Plugins:ReportFormatter",
+          "Quarry.Depot.Web.Diagnostics.CsvReportFormatter, Quarry.Depot.Web",
+          "dotnet-depot/Quarry.Depot.Web/appsettings.json"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(T) :- decl(T, \"type\", N, _, _), N = \"CsvReportFormatter\".",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Diagnostics.CsvReportFormatter"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T) :- derived_unknown(_, F, T, \"call.reflection\", _, _), contains(F, \".ReportPluginLoader.Render(\"), contains(T, \"Invoke\").",
+      "rows": [
+        [
+          "lib:System.Runtime:M:System.Reflection.MethodBase.Invoke(System.Object,System.Object[])"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(T) :- derived_unknown(_, F, T, \"call.reflection\", _, _), contains(F, \".ReportPluginLoader.Render(\").",
+      "rows": [
+        [
+          "lib:System.Runtime:M:System.Activator.CreateInstance(System.Type)"
+        ],
+        [
+          "lib:System.Runtime:M:System.Reflection.MethodBase.Invoke(System.Object,System.Object[])"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "gap": "NM-47",
+      "why": "the configuration join (a type name read from a setting, then CreateInstance and Invoke) is not a rule: CsvReportFormatter.Render is not a candidate target"
+    }
   ]
 }

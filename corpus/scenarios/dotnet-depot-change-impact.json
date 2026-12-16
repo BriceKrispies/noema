@@ -21,5 +21,31 @@
     "Its SQL now reads parts and PartWorkOrder (before: parts only).",
     "Entry points whose sink sets change (they gain a read of PartWorkOrder): GET /api/parts/shortages/, POST /api/parts/shortages/check, Home/Shortages.",
     "Entry points not affected include POST work-orders, every admin/stock route, every legacy route and every worker entry point."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "outside": "how the second snapshot is made: scripts/csharp-impact.sh applies the patch"
+    },
+    {
+      "fact": 1,
+      "check": "impact",
+      "why": "rules/common/impact.expected: changed(BelowReorderLevel, logic) is the only changed member"
+    },
+    {
+      "fact": 2,
+      "check": "impact",
+      "why": "rules/common/impact.expected: sinks_moved reads sql.table:PartWorkOrder gained"
+    },
+    {
+      "fact": 3,
+      "check": "impact",
+      "why": "rules/common/impact.expected: the shortages routes and Home/Shortages gain the read"
+    },
+    {
+      "fact": 4,
+      "check": "impact",
+      "why": "rules/common/impact.expected: no work-orders, admin, stock, legacy or worker entry moves"
+    }
   ]
 }

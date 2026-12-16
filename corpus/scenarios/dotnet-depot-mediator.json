@@ -25,5 +25,79 @@
     "ArchiveWorkOrder (IRequest, ICommand) has no handler: it is an unhandled request, sent by TechniciansController.ArchiveOrder through ISender.Send.",
     "ScheduleRepair (IRequest<string>) -> ScheduleRepairHandler.Handle in the worker; sent by RepairRequestedConsumer.Consume through ISender.Send.",
     "WorkOrderOpened (INotification) is published by OpenWorkOrderHandler.Handle through IPublisher.Publish and fans out to PublishRepairRequest.Handle, CacheOpeningQuote.Handle and the open generic NotificationJournal<WorkOrderOpened> (twice). Notifications do not pass through pipeline behaviors; full delivery rules are in dotnet-depot-mediator-notifications."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(K, I) :- dispatches_to(_, C, K, I, _, S), contains(C, \"IRequestHandler\"), call(S, F, _, _), contains(F, \".WorkOrdersController.Open(\").",
+      "rows": [
+        [
+          "tref:global::Quarry.Depot.Web.Mediator.OpenWorkOrder",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.OpenWorkOrderHandler"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(K, I) :- dispatches_to(_, C, K, I, _, S), contains(C, \"IRequestHandler\"), call(S, F, _, _), contains(F, \".WorkOrdersController.Details(\").",
+      "rows": [
+        [
+          "tref:global::Quarry.Depot.Web.Mediator.GetWorkOrder",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.GetWorkOrderHandler"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(K, I) :- dispatches_to(_, C, K, I, _, S), contains(C, \"IRequestHandler\"), call(S, F, _, _), contains(F, \".WorkOrdersController.Close(\").",
+      "rows": [
+        [
+          "tref:global::Quarry.Depot.Web.Mediator.CloseWorkOrder",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.CloseWorkOrderHandler"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"registry.unmatched\", _, _), contains(H, \"ArchiveWorkOrder\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Areas.Admin.Controllers.TechniciansController.ArchiveOrder(System.Int32,System.Threading.CancellationToken)",
+          "tref:global::Quarry.Depot.Web.Mediator.ArchiveWorkOrder"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(K, I) :- dispatches_to(_, C, K, I, _, S), contains(C, \"IRequestHandler\"), call(S, F, _, _), contains(F, \".RepairRequestedConsumer.Consume(\").",
+      "rows": [
+        [
+          "tref:global::Quarry.Depot.Worker.Scheduling.ScheduleRepair",
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Scheduling.ScheduleRepairHandler"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(I, N) :- dispatches_to(_, C, K, I, N, S), call(S, F, _, _), contains(F, \".OpenWorkOrderHandler.Handle(\"), contains(K, \"WorkOrderOpened\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.CacheOpeningQuote",
+          "1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "2"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.NotificationJournal`1",
+          "3"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.PublishRepairRequest",
+          "0"
+        ]
+      ]
+    }
   ]
 }

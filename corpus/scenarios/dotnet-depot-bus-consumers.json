@@ -31,5 +31,242 @@
     "Unconsumed message: InventoryCounted (published by the worker, no consumer of it or of any type it derives from).",
     "Unpublished consumer: ToolRetiredConsumer (nothing publishes or sends IToolRetired or a type implementing it).",
     "Consumer registration: AddConsumers(filter, assembly) scans the worker assembly except ReorderPartsConsumer, which AddConsumer<ReorderPartsConsumer> registers separately."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(C, K) :- keyed_consumes(C, K, _).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IDepotEvent})",
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.PartsReorderedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.PartsReordered})",
+          "msg:urn:quarry-depot:parts-reordered"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})",
+          "msg:urn:message:Quarry.Depot.Contracts:ReorderParts"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairEscalatedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairEscalated})",
+          "msg:urn:message:Quarry.Depot.Contracts:RepairEscalated"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})",
+          "msg:urn:message:Quarry.Depot.Contracts:RepairRequested"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ToolRetiredConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IToolRetired})",
+          "msg:urn:message:Quarry.Depot.Contracts:IToolRetired"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(K) :- keyed_provides(F, K, _), contains(F, \".PublishRepairRequest.Handle(\").",
+      "rows": [
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:DepotMessage"
+        ],
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:RepairEscalated"
+        ],
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:RepairRequested"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(K) :- keyed_provides(F, K, _), contains(F, \".PublishRepairRequest.Handle(\"), contains(K, \"Repair\").",
+      "rows": [
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:RepairEscalated"
+        ],
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:RepairRequested"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F, K) :- keyed_provides(F, K, _), o_f(Pf), contains(F, Pf).\no_f(\".RepairRequestedConsumer.Consume(\").\no_f(\".ReorderPartsConsumer.Consume(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})",
+          "msg:urn:message:Quarry.Depot.Contracts:DepotMessage"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})",
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})",
+          "msg:urn:quarry-depot:parts-reordered"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})",
+          "msg:urn:message:Quarry.Depot.Contracts:DepotMessage"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})",
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})",
+          "msg:urn:message:Quarry.Depot.Contracts:RepairCompleted"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})",
+          "msg:urn:quarry-depot:parts-reordered"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(K) :- keyed_provides(F, K, _), contains(F, \".DepotDispatcher.Forward``1(\").",
+      "rows": [
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:DepotMessage"
+        ],
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:IDepotEvent"
+        ],
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:InventoryCounted"
+        ],
+        [
+          "msg:urn:message:Quarry.Depot.Contracts:RepairCancelled"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(K, A) :- keyed_address(F, K, A, _), contains(F, \".DepotDispatcher.RunOnceAsync(\").",
+      "rows": [
+        [
+          "urn:message:Quarry.Depot.Contracts:ReorderParts",
+          "queue:parts-reorder"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(K) :- reads_setting(F, K, _), contains(F, \".WorkerSettings.Load\"), K = \"depot.reorderqueue\".",
+      "rows": [
+        [
+          "depot.reorderqueue"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(P) :- key_match(C, P, K, _), contains(C, \".DepotEventAuditConsumer.Consume(\"), contains(K, \"IDepotEvent\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.PublishRepairRequest.Handle(Quarry.Depot.Web.Mediator.WorkOrderOpened,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.Forward``1(``0,System.Threading.CancellationToken)"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(K) :- keyed_consumes(_, K, _), o_k(Pk), contains(K, Pk).\no_k(\"RepairCompleted\").\no_k(\"RepairCancelled\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 6,
+      "query": "o(C) :- keyed_consumes(C, K, _), contains(K, \":IDepotEvent\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IDepotEvent})"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(K) :- keyed_consumes(F, K, _), contains(F, \".PartsReorderedConsumer.Consume(\").",
+      "rows": [
+        [
+          "msg:urn:quarry-depot:parts-reordered"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(V) :- attribute(T, C, _, N, V), contains(T, \".PartsReordered\"), contains(C, \"MessageUrnAttribute\").",
+      "rows": [
+        [
+          "false"
+        ],
+        [
+          "quarry-depot:parts-reordered"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"keyed.unprovided\", _, _), contains(H, \"urn:\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.Forward``1(``0,System.Threading.CancellationToken)",
+          "urn:message:Quarry.Depot.Contracts:InventoryCounted"
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"keyed.unconsumed\", _, _), contains(H, \"urn:\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ToolRetiredConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IToolRetired})",
+          "urn:message:Quarry.Depot.Contracts:IToolRetired"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(I, K) :- registered(R, _, K, I, _, _), contains(R, \"Quarry.Depot.Worker.Program.Main\"), contains(I, \".Consumers.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Consumers.PartsReorderedConsumer",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Consumers.RepairEscalatedConsumer",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer",
+          ""
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Consumers.ToolRetiredConsumer",
+          ""
+        ]
+      ]
+    }
   ]
 }

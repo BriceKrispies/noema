@@ -12,5 +12,33 @@
   "category": "bytes",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "The native call writes UTF-8 bytes into a pointer and returns the full length; the retry path must reallocate by the returned length, not the buffer size, or the text is cut."
+  "whyHard": "The native call writes UTF-8 bytes into a pointer and returns the full length; the retry path must reallocate by the returned length, not the buffer size, or the text is cut.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, L, E) :- ffi_import(F, L, E, _).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Native.FeeNative.NativeVersion",
+          "quarry_fees",
+          "quarry_fee_version"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Native.FeeNative.quarry_fee_explain(System.UInt32,System.UInt32,System.UInt32,System.UInt32,System.Byte*,System.UIntPtr)",
+          "quarry_fees",
+          "quarry_fee_explain"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Native.FeeNative.quarry_fee_quote(System.UInt32,System.UInt32,System.UInt32,System.UInt32)",
+          "quarry_fees",
+          "quarry_fee_quote"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "check": "agreement",
+      "why": "the retry by the returned length is exercised by the layer-3 agreement runs"
+    }
+  ]
 }

@@ -28,5 +28,184 @@
     "Legacy LoanSql.CloseOverdue: SqlCommand constructor with procedure dbo.usp_close_overdue_loans. LoanSql.MembersWithSkill: two concatenated literals fold to a SELECT joining members, member_skills and skills; reads all three.",
     "Legacy CounterRepository.OpenLoanCount: Database.SqlQuery<int> SELECT COUNT(*) FROM loans WHERE ReturnedUtc IS NULL; reads loans.",
     "Every statement above is constant after folding (high confidence) except the two in dotnet-depot-sql-dynamic."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(T) :- table_read(F, T, _), contains(F, \".PartsLedger.OnHand(\").",
+      "rows": [
+        [
+          "parts"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(T) :- table_write(F, T, _), contains(F, \".PartsLedger.Withdraw(\").",
+      "rows": [
+        [
+          "parts"
+        ],
+        [
+          "parts_audit"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(X) :- sql_text(F, X, _, _), contains(F, \".PartsLedger.Withdraw(\"), starts_with(X, \"INSERT\").",
+      "rows": [
+        [
+          "INSERT INTO parts_audit (part_number, delta, logged_utc) VALUES (@pn, @delta, SYSUTCDATETIME())"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(X, T) :- sql_text(F, X, _, _), contains(F, \".PartsLedger.CountByStatus(\"), table_read(F, T, _).",
+      "rows": [
+        [
+          "SELECT COUNT(*) FROM work_orders WHERE Status = @s",
+          "work_orders"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(P) :- proc_call(F, P, _), contains(F, \".PartsLedger.Reorder(\").",
+      "rows": [
+        [
+          "dbo.usp_reorder_parts"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(F, \"read\", T) :- table_read(F, T, _), contains(F, \".StockReports.\").\no(F, \"write\", T) :- table_write(F, T, _), contains(F, \".StockReports.\").\no(F, \"proc\", T) :- proc_call(F, T, _), contains(F, \".StockReports.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.AssignTechnician(System.Int32,System.Int32)",
+          "write",
+          "work_orders"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel",
+          "read",
+          "parts"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.OverdueAsync(System.Int32)",
+          "proc",
+          "dbo.usp_overdue_work_orders"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.PurgeAudit(System.DateTime)",
+          "write",
+          "parts_audit"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F, \"read\", T) :- table_read(F, T, _), contains(F, \".QuoteCache.\").\no(F, \"write\", T) :- table_write(F, T, _), contains(F, \".QuoteCache.\").\no(F, \"define\", T) :- table_define(F, T, _), contains(F, \".QuoteCache.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.QuoteCache.Get(System.Int32)",
+          "read",
+          "cached_quotes"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.QuoteCache.Put(System.Int32,System.Int64)",
+          "define",
+          "cached_quotes"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.QuoteCache.Put(System.Int32,System.Int64)",
+          "write",
+          "cached_quotes"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(T) :- table_read(F, T, _), contains(F, \".WorkOrderQueries.OutOfStock\").",
+      "rows": [
+        [
+          "parts"
+        ]
+      ]
+    },
+    {
+      "fact": 7,
+      "query": "o(T, X) :- table_write(F, T, _), contains(F, \".WorkOrderQueries.SetStatusAsync(\"), sql_text(F, X, _, _).",
+      "rows": [
+        [
+          "work_orders",
+          "UPDATE work_orders SET Status = {} WHERE Id = {}"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(P) :- proc_call(F, P, _), contains(F, \".WorkOrderQueries.ArchiveClosed\").",
+      "rows": [
+        [
+          "dbo.usp_archive_closed_orders"
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(F, \"proc\", T) :- proc_call(F, T, _), contains(F, \".LoanSql.\").\no(F, \"read\", T) :- table_read(F, T, _), contains(F, \".LoanSql.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LoanSql.CloseOverdue(System.Int32)",
+          "proc",
+          "dbo.usp_close_overdue_loans"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LoanSql.MembersWithSkill(System.String)",
+          "read",
+          "member_skills"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LoanSql.MembersWithSkill(System.String)",
+          "read",
+          "members"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LoanSql.MembersWithSkill(System.String)",
+          "read",
+          "skills"
+        ]
+      ]
+    },
+    {
+      "fact": 10,
+      "query": "o(T) :- table_read(F, T, _), contains(F, \".CounterRepository.OpenLoanCount\").",
+      "rows": [
+        [
+          "loans"
+        ]
+      ]
+    },
+    {
+      "fact": 11,
+      "query": "o(F, R) :- derived_unknown(_, F, _, R, _, _), starts_with(R, \"sql.\"), contains(F, \"Quarry.Depot.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.PartsLedger.ListSorted(System.String)",
+          "sql.dynamic"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.QuoteCache.Put(System.Int32,System.Int64)",
+          "sql.partial"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LoanSql.Touch(System.String,System.Int32)",
+          "sql.dynamic"
+        ]
+      ]
+    }
   ]
 }

@@ -33,5 +33,225 @@
     "App.config appSettings and readers: Depot.SupplierUrl (WorkerSettings.Load and DepotDispatcher through the WorkerSettings indexer), Depot.ReorderQueue, Depot.CountBins (WorkerSettings.Load), Depot.EscalationPager (WorkerSettings.Load through AppSettings.Get); connection string DepotDb (WorkerSettings.Load). Depot.Unused is never read.",
     "Web.config appSettings and readers: Counter:PageSize and Counter:ShowRetired (CatalogController.Index), Counter:ReportsEnabled (SummaryController.Index). Counter:Obsolete is never read.",
     "Web.config connection string LegacyDepot is read by LegacyDepotContext's base(\"name=LegacyDepot\") and by ContainerConfig through ConfigurationManager.ConnectionStrings."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, P, V) :- derived(\"project_property\", P, V, _, F, _), F = \"dotnet-depot/Directory.Build.props\".\no(F, P, V) :- derived(\"project_property\", P, V, _, F, _), contains(F, \"Quarry.Depot.Legacy.csproj\"), o_p(P).\no_p(\"Nullable\").\no_p(\"ImplicitUsings\").\no_p(\"LangVersion\").",
+      "rows": [
+        [
+          "dotnet-depot/Directory.Build.props",
+          "Authors",
+          "Quarry makerspace"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "Company",
+          "Quarry"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "DepotProductVersion",
+          "2.3.0"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "ImplicitUsings",
+          "enable"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "LangVersion",
+          "latest"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "NuGetAudit",
+          "false"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "Nullable",
+          "enable"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "TreatWarningsAsErrors",
+          "false"
+        ],
+        [
+          "dotnet-depot/Directory.Build.props",
+          "Version",
+          "$(DepotProductVersion)"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+          "ImplicitUsings",
+          "disable"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+          "LangVersion",
+          "7.3"
+        ],
+        [
+          "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+          "Nullable",
+          "disable"
+        ]
+      ]
+    },
+    {
+      "fact": 1,
+      "query": "o(P, V) :- derived(\"package_ref\", P, V, _, F, _), contains(F, \"Quarry.Depot.Web.csproj\").",
+      "rows": [
+        [
+          "MassTransit",
+          "8.4.0"
+        ],
+        [
+          "MediatR",
+          "12.4.1"
+        ],
+        [
+          "Serilog",
+          "4.2.0"
+        ],
+        [
+          "Serilog.Extensions.Logging",
+          "9.0.0"
+        ],
+        [
+          "Serilog.Sinks.Console",
+          "6.0.0"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(F, K) :- reads_setting(F, K, _), contains(F, \"Quarry.Depot.Web\"), o_k(Pk), starts_with(K, Pk).\no_k(\"depot:\").\no_k(\"connectionstrings:depot\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Program.{Main}$(System.String[])",
+          "connectionstrings:depot"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Program.{Main}$(System.String[])",
+          "depot:currency"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Program.{Main}$(System.String[])",
+          "depot:quotecachepath"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Program.{Main}$(System.String[])",
+          "depot:reorderthreshold"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Diagnostics.ReportPluginLoader.Render(System.Collections.Generic.IEnumerable{Quarry.Depot.Data.Sql.PartLevel})",
+          "depot:plugins:reportformatter"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Filters.RequireDepotKeyAttribute.OnActionExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext,Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate)",
+          "depot:apikey"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "query": "o(F, K) :- derived(\"unread_setting\", K, _, _, F, _), contains(F, \"appsettings\").",
+      "rows": [
+        [
+          "dotnet-depot/Quarry.Depot.Web/appsettings.json",
+          "Depot:LegacyBanner"
+        ]
+      ]
+    },
+    {
+      "fact": 3,
+      "outside": "Logging:LogLevel:Default is read by the host, not by project code (no reader is expected)"
+    },
+    {
+      "fact": 4,
+      "query": "o(F, K) :- reads_setting(F, K, _), contains(F, \"Quarry.Depot.Worker\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.RunOnceAsync(System.Boolean,System.Threading.CancellationToken)",
+          "depot.supplierurl"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.WorkerSettings.Load",
+          "connectionstrings:depotdb"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.WorkerSettings.Load",
+          "depot.countbins"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.WorkerSettings.Load",
+          "depot.escalationpager"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.WorkerSettings.Load",
+          "depot.reorderqueue"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.WorkerSettings.Load",
+          "depot.supplierurl"
+        ]
+      ]
+    },
+    {
+      "fact": 4,
+      "query": "o(F, K) :- derived(\"unread_setting\", K, _, _, F, _), contains(F, \"App.config\").",
+      "rows": [
+        [
+          "dotnet-depot/Quarry.Depot.Worker/App.config",
+          "Depot.Unused"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F, K) :- reads_setting(F, K, _), contains(F, \"Quarry.Depot.Legacy\"), starts_with(K, \"counter:\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Index",
+          "counter:reportsenabled"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)",
+          "counter:pagesize"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)",
+          "counter:showretired"
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F, K) :- derived(\"unread_setting\", K, _, _, F, _), contains(F, \"Web.config\").",
+      "rows": [
+        [
+          "dotnet-depot/Quarry.Depot.Legacy/Web.config",
+          "Counter:Obsolete"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(F, K) :- reads_setting(F, K, _), K = \"connectionstrings:legacydepot\".",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.App_Start.ContainerConfig.Build(System.Web.Http.HttpConfiguration)",
+          "connectionstrings:legacydepot"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LegacyDepotContext.#ctor",
+          "connectionstrings:legacydepot"
+        ]
+      ]
+    }
   ]
 }

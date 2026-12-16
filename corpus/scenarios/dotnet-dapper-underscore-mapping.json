@@ -11,5 +11,21 @@
   "category": "third-party",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "A static global mapping setting, set in Program, is what makes tool_class bind to the generated ToolClass parameter; without it the rows silently come back with defaults."
+  "whyHard": "A static global mapping setting, set in Program, is what makes tool_class bind to the generated ToolClass parameter; without it the rows silently come back with defaults.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, T) :- call(_, F, T, _), contains(T, \"MatchNamesWithUnderscores\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Program.{Main}$(System.String[])",
+          "lib:Dapper:P:Dapper.DefaultTypeMap.MatchNamesWithUnderscores"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "outside": "which columns bind to which parameters is decided by the mapper at run time"
+    }
+  ]
 }

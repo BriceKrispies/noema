@@ -10,5 +10,25 @@
   "category": "dynamic-eval",
   "runtimeOnly": true,
   "intentionalBadPractice": false,
-  "whyHard": "The property and the threshold come from the request at runtime and become a compiled delegate; the predicate exists in no source file as a whole."
+  "whyHard": "The property and the threshold come from the request at runtime and become a compiled delegate; the predicate exists in no source file as a whole.",
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(F, H) :- unknown(\"calls\", F, _, H, _, _), contains(F, \".UtilizationFilter.FromQuery(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.UtilizationFilter.FromQuery(Microsoft.AspNetCore.Http.IQueryCollection)",
+          "expression-compile: M:System.Linq.Expressions.Expression{System.Func{Quarry.Service.Reports.UtilizationRow,System.Boolean}}.Compile, the target is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.UtilizationFilter.FromQuery(Microsoft.AspNetCore.Http.IQueryCollection)",
+          "reflection: M:System.Type.GetProperty(System.String,System.Reflection.BindingFlags), the target is chosen at run time"
+        ],
+        [
+          "csharp-roslyn:Quarry.Service:M:Quarry.Service.Reports.UtilizationFilter.FromQuery(Microsoft.AspNetCore.Http.IQueryCollection)",
+          "reflection: P:System.Reflection.PropertyInfo.PropertyType, the target is chosen at run time"
+        ]
+      ]
+    }
+  ]
 }

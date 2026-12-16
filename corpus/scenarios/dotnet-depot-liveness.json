@@ -31,5 +31,329 @@
     "CachingBehavior<,> implements IPipelineBehavior<,> but is registered nowhere: implementing the contract does not make it live.",
     "The static readonly Log fields (log4net, Serilog ForContext) run their initialisers when their type is first used.",
     "Members with no caller and no framework contract (dead): WorkOrderQueries.MatchingAsync, OutOfStock, SetStatusAsync and ArchiveClosed; ReorderPolicy.OpenOlderThan, ForBay and Describe; StockReports.PurgeAudit; QuoteCache.Get."
+  ],
+  "oracle": [
+    {
+      "fact": 0,
+      "query": "o(M) :- derived(\"callback\", _, M, _, _, _), contains(M, \"Quarry.Depot.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.DepotContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Data.LegacyDepotContext.OnModelCreating(System.Data.Entity.DbModelBuilder)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Filters.CounterAuditAttribute.OnActionExecuted(System.Web.Http.Filters.HttpActionExecutedContext)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Filters.CounterAuditAttribute.OnActionExecuting(System.Web.Http.Controllers.HttpActionContext)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Filters.AuditActionFilter.OnActionExecuted(Microsoft.AspNetCore.Mvc.Filters.ActionExecutedContext)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Filters.AuditActionFilter.OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.AssetEventHandler.Handle(Quarry.Depot.Web.Mediator.IAssetEvent,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.AssetEventJournal`1.Handle(`0,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.AssetNotificationAuditHandler.Handle(Quarry.Depot.Web.Mediator.AssetNotification,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.AssetRetiredHandler.Handle(Quarry.Depot.Web.Mediator.AssetRetired,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.CacheOpeningQuote.Handle(Quarry.Depot.Web.Mediator.WorkOrderOpened,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.CloseWorkOrderHandler.Handle(Quarry.Depot.Web.Mediator.CloseWorkOrder,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.CloseWorkOrderMissingHandler.Handle(Quarry.Depot.Web.Mediator.CloseWorkOrder,System.InvalidOperationException,MediatR.Pipeline.RequestExceptionHandlerState{System.Boolean},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.CloseWorkOrderPostProcessor.Process(Quarry.Depot.Web.Mediator.CloseWorkOrder,System.Boolean,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.GetWorkOrderHandler.Handle(Quarry.Depot.Web.Mediator.GetWorkOrder,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.LoggingBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.NotificationJournal`1.Handle(`0,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.OpenWorkOrderHandler.Handle(Quarry.Depot.Web.Mediator.OpenWorkOrder,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.OpenWorkOrderThrottleBehavior.Handle(Quarry.Depot.Web.Mediator.OpenWorkOrder,MediatR.RequestHandlerDelegate{System.Int32},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.PublishRepairRequest.Handle(Quarry.Depot.Web.Mediator.WorkOrderOpened,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.RetirementPolicyHandler.Handle(Quarry.Depot.Web.Mediator.AssetRetired,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.StampRequestPreProcessor`1.Process(`0,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.TransactionBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.ValidationBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Services.Cents.CompareTo(Quarry.Depot.Web.Services.Cents)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IDepotEvent})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.PartsReorderedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.PartsReordered})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ReorderPartsConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.ReorderParts})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairEscalatedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairEscalated})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.RepairRequestedConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.RepairRequested})"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.BayAssignedGuardHandler.Handle(Quarry.Depot.Worker.Scheduling.BayAssigned,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.BayAssignedLogHandler.Handle(Quarry.Depot.Worker.Scheduling.BayAssigned,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.BayAssignedPagerHandler.Handle(Quarry.Depot.Worker.Scheduling.BayAssigned,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.ConsumerTimingBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.ContinueOnErrorPublisher.Publish(System.Collections.Generic.IEnumerable{MediatR.NotificationHandlerExecutor},MediatR.INotification,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Scheduling.ScheduleRepairHandler.Handle(Quarry.Depot.Worker.Scheduling.ScheduleRepair,System.Threading.CancellationToken)"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "query": "o(F) :- derived_unknown(_, F, _, \"liveness.dead_override\", _, _), contains(F, \"Quarry.Depot.\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Kiosk:M:Quarry.Depot.Kiosk.Handlers.QueueStatusHandler.ProcessRequest(System.Web.HttpContext)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Kiosk:P:Quarry.Depot.Kiosk.Handlers.QueueStatusHandler.IsReusable"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:M:Quarry.Depot.Legacy.Areas.Reports.ReportsAreaRegistration.RegisterArea(System.Web.Mvc.AreaRegistrationContext)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:P:Quarry.Depot.Legacy.Areas.Reports.ReportsAreaRegistration.AreaName"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.CachingBehavior`2.Handle(`0,MediatR.RequestHandlerDelegate{`1},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Mediator.TechnicianCertifiedHandler.Handle(Quarry.Depot.Web.Mediator.TechnicianCertified,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Models.OpenWorkOrderForm.Validate(System.ComponentModel.DataAnnotations.ValidationContext)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ToolRetiredConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IToolRetired})"
+        ]
+      ]
+    },
+    {
+      "fact": 0,
+      "gap": "NM-44",
+      "why": "framework callbacks no binding names stay liveness.dead_override: the IIS handler, MVC 5 area registration, IValidatableObject.Validate, the never-delivered consumer and two handlers nothing dispatches"
+    },
+    {
+      "fact": 1,
+      "gap": "NM-44",
+      "why": "CounterApplication.Application_Start and Application_Error are host conventions no binding names (no liveness row, no entry)"
+    },
+    {
+      "fact": 2,
+      "query": "o(T) :- derived(\"built\", T, _, _, _, _), o_t(Pt), contains(T, Pt).\no_t(\".SystemClock\").\no_t(\".PartsCatalog\").\no_t(\".EfRepository`1\").\no_t(\".RepairScheduler\").\no_t(\".LogNotifier\").\no_t(\".PagerNotifier\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:T:Quarry.Depot.Data.EfRepository`1"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.SystemClock"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.LogNotifier"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.PagerNotifier"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:T:Quarry.Depot.Worker.Services.RepairScheduler"
+        ]
+      ]
+    },
+    {
+      "fact": 2,
+      "query": "o(T) :- call(_, _, T, \"create\"), o_t(Pt), contains(T, Pt).\no_t(\".SystemClock.#ctor\").\no_t(\".PartsCatalog.#ctor\").\no_t(\".RepairScheduler.#ctor\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 3,
+      "query": "o(T) :- call(_, _, T, \"create\"), contains(T, \"CsvReportFormatter\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 3,
+      "query": "o(T) :- derived(\"built\", T, _, _, _, _), contains(T, \"CsvReportFormatter\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 4,
+      "query": "o(F) :- route(F, _, _, _), contains(F, \"HomeController.Banner\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 4,
+      "query": "o(F, V) :- attribute(F, C, _, _, V), contains(F, \"HomeController.Banner\"), contains(C, \"NonAction\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Controllers.HomeController.Banner",
+          ""
+        ]
+      ]
+    },
+    {
+      "fact": 5,
+      "query": "o(F) :- derived_unknown(_, F, _, \"keyed.unconsumed\", _, _), contains(F, \"ToolRetiredConsumer\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:M:Quarry.Depot.Worker.Consumers.ToolRetiredConsumer.Consume(MassTransit.ConsumeContext{Quarry.Depot.Contracts.IToolRetired})"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"di.never_resolved\", _, _), contains(F, \"QuoteFormatter\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.QuoteFormatter",
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Services.IQuoteFormatter"
+        ]
+      ]
+    },
+    {
+      "fact": 6,
+      "query": "o(E) :- entry(E, _, _, _), reaches(E, F, _, _, _), contains(F, \"QuoteFormatter.Format(\").",
+      "absent": true,
+      "rows": []
+    },
+    {
+      "fact": 7,
+      "query": "o(F, H) :- derived_unknown(_, F, H, \"registry.never_registered\", _, _), contains(F, \"CachingBehavior\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Web:T:Quarry.Depot.Web.Mediator.CachingBehavior`2",
+          "lib:MediatR:T:MediatR.IPipelineBehavior`2"
+        ]
+      ]
+    },
+    {
+      "fact": 8,
+      "query": "o(X) :- hop(_, X, \"create\", _), modifier(X, \"static\"), contains(X, \"Quarry.Depot.\"), decl(X, \"field\", _, _, _).",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:F:Quarry.Depot.Data.Sql.PartsLedger.AuditTable"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:F:Quarry.Depot.Data.Sql.PartsLedger.OrdersTable"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:F:Quarry.Depot.Data.Sql.PartsLedger.SortableColumns"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:F:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Log"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:F:Quarry.Depot.Legacy.CounterApplication.Log"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:F:Quarry.Depot.Legacy.Data.CounterRepository.Log"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:F:Quarry.Depot.Legacy.Data.LoanSql.Log"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Legacy:F:Quarry.Depot.Legacy.Filters.CounterAuditAttribute.Log"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Filters.RequireDepotKeyAttribute.HeaderName"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Mediator.CachingBehavior`2.Cache"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:F:Quarry.Depot.Web.Mediator.OpenWorkOrderThrottleBehavior.LastUrgent"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:F:Quarry.Depot.Worker.Consumers.DepotEventAuditConsumer.Audit"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Worker:F:Quarry.Depot.Worker.Services.RepairScheduler.Bays"
+        ]
+      ]
+    },
+    {
+      "fact": 9,
+      "query": "o(F) :- decl(F, \"method\", _, _, _), o_f(Pf), contains(F, Pf), !o_r(F).\no_r(F) :- reaches(_, F, _, _, _).\no_f(\".WorkOrderQueries.MatchingAsync(\").\no_f(\".WorkOrderQueries.OutOfStock\").\no_f(\".WorkOrderQueries.SetStatusAsync(\").\no_f(\".WorkOrderQueries.ArchiveClosed\").\no_f(\".ReorderPolicy.OpenOlderThan\").\no_f(\".ReorderPolicy.ForBay(\").\no_f(\".ReorderPolicy.Describe(\").\no_f(\".StockReports.PurgeAudit(\").\no_f(\".QuoteCache.Get(\").",
+      "rows": [
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.QuoteCache.Get(System.Int32)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.Sql.StockReports.PurgeAudit(System.DateTime)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.ArchiveClosed"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.MatchingAsync(System.Linq.Expressions.Expression{System.Func{Quarry.Depot.Data.Model.WorkOrder,System.Boolean}},System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.OutOfStock"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Data:M:Quarry.Depot.Data.WorkOrderQueries.SetStatusAsync(System.Int32,Quarry.Depot.Data.Model.WorkOrderStatus,System.Threading.CancellationToken)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Services.ReorderPolicy.Describe(System.Linq.Expressions.Expression{System.Func{Quarry.Depot.Data.Model.WorkOrder,System.Boolean}},Quarry.Depot.Data.Model.WorkOrder)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Services.ReorderPolicy.ForBay(System.String)"
+        ],
+        [
+          "csharp-roslyn:Quarry.Depot.Web:M:Quarry.Depot.Web.Services.ReorderPolicy.OpenOlderThan(System.DateTime)"
+        ]
+      ]
+    }
   ]
 }
