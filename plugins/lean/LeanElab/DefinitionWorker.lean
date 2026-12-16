@@ -1,3 +1,4 @@
+import LeanElab.BoundedEval
 import LeanElab.Index
 import NoemaShell.Ingest
 
@@ -37,7 +38,7 @@ def compareCall (env : Environment) (d : DefinitionVal) (prog : Program)
     ty := body.instantiate1 arg
     call := .app call (.lit x)
   if ty.isForall then throw "too few arguments"
-  let .value (.lit result) := (Noema.run prog 20000 (Noema.Config.start call)).1
+  let some (.lit result) := BoundedEval.run prog (Noema.Config.start call)
     | throw "Noema did not return a scalar within the evaluation budget"
   let expected ← asExpr ty result
   unless Lean.Kernel.isDefEqGuarded env {} source expected do

@@ -66,4 +66,37 @@ def packProgram (table : DataVal) (objects : List (ObjId × SemObject)) : DataVa
     DataVal.con "Object" 0 [strD key,bytesD (Fast.encObjectBA o)]
   .con "Program" 0 [table,SourceSeq.pack members]
 
+/-- Use the same bounded reference evaluator during both certification
+and replay. Only complete, well-typed results may be reified. -/
+def closedResult (prog : Noema.Program) (id : String) (ty : Ty) : Option DataVal := do
+  let value ← BoundedEval.run prog (Noema.Config.start (.ref id []))
+  let data ← DataVal.ofValue? value
+  guard (DataVal.check prog ty data)
+  return data
+
+/-- The native kernel counts heartbeats per thread, independently of the
+Lean IO allocation counter. Each temporary check gets its own bounded
+worker, joined immediately. Prior catalog entries cannot consume that
+check's allowance and the temporary environment never leaves the worker. -/
+def checkTemporary (env : Environment) (fuel depth : USize) (d : Declaration) : Bool :=
+  (Task.spawn (fun _ => (env.toKernelEnv.addDeclCore fuel depth d none).isOk)
+    Task.Priority.dedicated).get
+
+/-- Ask the kernel to accept a closed reflexivity proof against the original
+constant. Checking in a discarded environment provides a heartbeat and
+recursion bound for conversion. No generated recursion twin or implementation
+annotation appears in the proposition or the proof. -/
+def checkedClosed (env : Environment) (d : DefinitionVal) (pre : String) (v : DataVal) : Bool := Id.run do
+  unless d.safety == .safe && d.levelParams.isEmpty && env.find? d.name == some (.defnInfo d) do return false
+  let some term := dataTerm env pre 512 d.type v | return false
+  let .ok (.sort u) := Lean.Kernel.check env {} d.type | return false
+  let statement := mkApp3 (mkConst ``Eq [u]) d.type (mkConst d.name) term
+  let proof := mkApp2 (mkConst ``Eq.refl [u]) d.type term
+  let cert := Declaration.thmDecl {
+    name := d.name ++ `_noemaClosedAgreement
+    levelParams := []
+    type := statement
+    value := proof }
+  return checkTemporary env 4000000 2048 cert
+
 end LeanElab.DataReflection

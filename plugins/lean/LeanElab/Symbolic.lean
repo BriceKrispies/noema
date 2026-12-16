@@ -1,4 +1,5 @@
 import LeanElab.Index
+import LeanElab.Specialize
 
 /-! Reify a checked Noema scalar program as a Lean lambda. This is an
 inverse of a *subset* of the lowering in Noema.Ingest.IR. A successful
@@ -307,7 +308,7 @@ private partial def reflectTerm (form : BranchForm) (snap : Snapshot) (path : Li
     reflectTerm form snap (id :: path) inner (depth - 1) body
   | _ => failure
 
-private def reify (form : BranchForm) (d : DefDecl) (domains : List String) (result : String) (snap : Snapshot) :
+private def direct (form : BranchForm) (d : DefDecl) (domains : List String) (result : String) (snap : Snapshot) :
     Option Lean.Expr := do
   guard (d.params == 0 && domains.length <= 7)
   let mut body := d.body
@@ -325,6 +326,15 @@ private def reify (form : BranchForm) (d : DefDecl) (domains : List String) (res
   let mut term ← asType expected answer
   for n in binders do term := Lean.mkLambda `x .default (mkConst n) term
   return term
+
+private def reify (form : BranchForm) (d : DefDecl) (domains : List String) (result : String)
+    (snap : Snapshot) : Option Lean.Expr := do
+  if let some term := direct form d domains result snap then return term
+  let body ← Specialize.specializeBody snap.toProgram d.body
+  direct form {d with body} domains result snap
+
+def needsSpecialization (d : DefDecl) (domains : List String) (result : String) (snap : Snapshot) :=
+  (direct .operators d domains result snap).isNone
 
 /-- Independent readback accepts the same closed, total grammar. Branch
 forms change only the spelling of a term after both arms have succeeded. -/

@@ -1,10 +1,12 @@
 import LeanElab.StructuralLayout
+import LeanElab.RecSpecialize
 import Noema.Graph.DataEval
 
 /-! Symbolic execution of the structural fragment of the checked Noema
 machine. Inputs denote arbitrary values of their carrier. A split introduces
 fresh variables for every field of every alternative, in declaration order.
-A function's self slot is deliberately uninhabited. -/
+A direct recursive reference must decrease on a common algebraic argument
+on every path. A local function's self slot remains uninhabited. -/
 namespace LeanElab.Structural
 open Noema Noema.Layer1
 open Noema.Json (J)
@@ -33,10 +35,11 @@ inductive Symbol where
   | split (major : Symbol) (arms : List Symbol) (type : Ty) (scalar : Option Lean.Name)
   | compute (code : Calculation) (operands : List Symbol) (source : Lean.Name) (type : Ty)
   | branch (condition yes no : Symbol)
+  | recur (args : List Symbol) (type : Ty)
   deriving Inhabited
 
 def Symbol.ty : Symbol → Ty
-  | .arg _ t | .field _ _ t | .split _ _ t _ => t
+  | .arg _ t | .field _ _ t | .split _ _ t _ | .recur _ t => t
   | .lit l => l.ty
   | .ctor id ts _ _ => .adt id ts
   | .compute _ _ _ t => t
@@ -45,19 +48,31 @@ def Symbol.ty : Symbol → Ty
 private structure Scope where
   layout : Layout
   binders : Array Nat
+  -- For each fresh case field, the input of which it is a strict part.
+  smaller : Array (Option Nat) := #[]
 
 private def Scope.path (s : Scope) : Symbol → Option Nat
   | .arg i _ => s.binders[i]?
+  | .recur .. => s.layout.roots.head?
   | .field parent i _ => do
     let n ← s.layout.nodes[← s.path parent]?
     let [fields] := n.branches | none
     fields[i]?
   | _ => none
 
+private def Scope.origin (s : Scope) : Symbol → Option Nat
+  | .arg i _ =>
+    let arity := s.layout.roots.length - 1
+    if i < arity then some i else s.smaller[i - arity]?.join
+  | .field x .. => s.origin x
+  | _ => none
+
 private def Scope.extend (s : Scope) (major : Symbol) (index : Nat) : Option Scope := do
   let n ← s.layout.nodes[← s.path major]?
   let fields ← n.branches[index]?
-  return { s with binders := s.binders ++ fields.toArray }
+  return { s with
+    binders := s.binders ++ fields.toArray
+    smaller := s.smaller ++ Array.replicate fields.length (s.origin major) }
 
 /-- A free variable at the exact source carrier suffices to check the
 operation's domain. Only the catalog worker supplies actual Lean terms. -/
@@ -122,6 +137,8 @@ structure Result where
   result : Ty
   body : Symbol
   size : Nat
+  recArg : Option Nat
+  specialized : Bool
 
 private def firstOrder (t : Ty) : Bool := Id.run do
   -- Polymorphic instantiation can duplicate a type argument. Charge each
@@ -139,15 +156,64 @@ private def firstOrder (t : Ty) : Bool := Id.run do
   return work.isEmpty
 
 private abbrev Slots := List (Option Symbol)
-private abbrev M := StateT Nat Option
+private structure Budget where
+  left : Nat := 1024
+  decreasing : Option (List Nat) := none
+
+private abbrev M := StateT Budget Option
 
 private def spend : M Unit := do
-  let n+1 ← get | failure
-  set n
+  let n+1 := (← get).left | failure
+  modify fun b => { b with left := n }
+
+/-- Substitution may share a subtree. Bound the expanded syntax before
+constructing a Lean term, not just the number of machine reductions. -/
+private def measure : Nat → Symbol → M Nat
+  | 0,_ => failure
+  | n+1,x => do
+    spend
+    match x with
+    | .field parent .. => measure n parent
+    | .ctor _ _ _ fields | .compute _ fields .. | .recur fields _ =>
+      return (← fields.mapM (measure n)).sum
+    | .branch cond yes no =>
+      return 2 + (← measure n cond) + (← measure n yes) + (← measure n no)
+    | .split major arms .. =>
+      return arms.length + (← measure n major) + (← arms.mapM (measure n)).sum
+    | _ => return 0
+
+/-- Validate even calls discarded by strict lets. Reconstructed expressions
+are never evidence of descent: only a variable bound by eliminating an
+input, or a projection rooted in such a variable, is smaller. The same
+argument must decrease for every call, including calls in different arms. -/
+private def Scope.recursiveCall (s : Scope) (prog : Program) (id : String) (args : List Symbol) :
+    M Symbol := do
+  let some d := prog.def? id | failure
+  let roots := s.layout.roots.tail
+  guard (args.length == roots.length)
+  let mut ty := d.ty
+  let mut candidates := #[]
+  for a in args, r in roots, i in [:args.length] do
+    let .arrow t [] rest := ty | failure
+    guard (a.ty == t)
+    discard <| measure 96 a
+    let some () := s.conforms 96 r a | failure
+    if (t matches .adt ..) && s.origin a == some i && s.path a == some r then
+      match a with
+      | .arg j _ => if j ≥ roots.length then candidates := candidates.push i
+      | .field .. => candidates := candidates.push i
+      | _ => pure ()
+    ty := rest
+  let common := match (← get).decreasing with
+    | none => candidates.toList
+    | some prev => prev.filter candidates.contains
+  guard (!common.isEmpty)
+  modify fun b => { b with decreasing := some common }
+  return .recur args ty
 
 /-- Saturate first-order calls in a fresh environment. The checked fragment
 is pure and total, so collecting all arguments before a beta step is sound.
-No call on the expanding path can be made a second time. -/
+Only the root may call itself, on a structural subterm. -/
 private def reduce (prog : Program) : Nat → Option Scope → Nat → List ObjId → Slots → Expr → List Symbol → M Symbol
   | 0,_,_,_,_,_,_ => failure
   | depth+1,scope,base,path,slots,e,args => do
@@ -189,6 +255,10 @@ private def reduce (prog : Program) : Nat → Option Scope → Nat → List ObjI
       let x ← reduce prog depth scope base path slots a []
       reduce prog depth scope base path slots f (x :: args)
     | .ref id ts =>
+      if path == [id] then
+        let some s := scope | failure
+        guard ts.isEmpty
+        return ← s.recursiveCall prog id args
       guard (!path.contains id && ts.all (fun t => firstOrder t && t.closed))
       let some d := prog.def? id | failure
       guard (d.params == ts.length)
@@ -209,7 +279,7 @@ private def reduce (prog : Program) : Nat → Option Scope → Nat → List ObjI
       let x ← reduce prog depth scope base path slots src []
       let .adt id ts := x.ty | failure
       let some td := prog.type? id | failure
-      guard (alts.length == td.ctors.length && !alts.isEmpty && alts.length ≤ 16)
+      guard (alts.length == td.ctors.length && !alts.isEmpty && alts.length ≤ 32)
       if let .ctor _ _ k values := x then
         let some alt := alts[k]? | failure
         let some c := td.ctors[k]? | failure
@@ -239,21 +309,6 @@ private def reduce (prog : Program) : Nat → Option Scope → Nat → List ObjI
       return .split x arms.toList first.ty (scope.bind (·.join x arms))
     | _ => failure
 
-/-- Substitution may share a subtree. Bound the expanded syntax before
-constructing a Lean term, not just the number of machine reductions. -/
-private def measure : Nat → Symbol → M Nat
-  | 0,_ => failure
-  | n+1,x => do
-    spend
-    match x with
-    | .field parent .. => measure n parent
-    | .ctor _ _ _ fields | .compute _ fields .. => return (← fields.mapM (measure n)).sum
-    | .branch cond yes no =>
-      return 2 + (← measure n cond) + (← measure n yes) + (← measure n no)
-    | .split major arms .. =>
-      return arms.length + (← measure n major) + (← arms.mapM (measure n)).sum
-    | _ => return 0
-
 def symbolic (prog : Program) (id : String) (layout : Option Layout) : Option Result := do
   let d ← prog.def? id
   guard (d.params == 0)
@@ -268,13 +323,23 @@ def symbolic (prog : Program) (id : String) (layout : Option Layout) : Option Re
   let domains := args.toList.map Symbol.ty
   guard ((result :: domains).any (fun t => t matches .adt ..))
   if let some g := layout then g.check prog (result :: domains)
-  let scope := layout.map fun g => Scope.mk g g.roots.tail.toArray
-  let (body,_) ← (reduce prog 128 scope args.size [id] [] d.body args.toList).run 1024
+  let scope := layout.map fun g => Scope.mk g g.roots.tail.toArray #[]
+  let execute := fun e => (reduce prog 128 scope args.size [id] [] e args.toList).run {}
+  let ((body,budget),specialized) ← match execute d.body with
+    | some ok => some (ok,false)
+    | none => do
+      -- The stored program and all its dependencies remain the original
+      -- checked objects. Recompute the specialization on every replay.
+      guard layout.isSome
+      let adapted ← Specialize.specializeOpen prog d.body id <|>
+        RecSpecialize.unfoldWrapper prog id
+      let r ← execute adapted
+      pure (r,true)
   guard (body.ty == result)
-  let (branches,remaining) ← (measure 96 body).run 1024
+  let (branches,remaining) ← (measure 96 body).run {}
   guard (branches ≤ 64)
   if let some s := scope then s.conforms 96 (← s.layout.roots.head?) body
-  return ⟨domains,result,body,1024 - remaining⟩
+  return ⟨domains,result,body,1024 - remaining.left,budget.decreasing.bind List.head?,specialized⟩
 
 /-- Check the entire translated closure, including the type declarations
 used only by a projection or a call. Its digest covers names as well as
@@ -315,8 +380,10 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
     return (k,o)
   let some (rebuilt,result) := certificate name id objects layout | throw "invalid structural program"
   unless rebuilt == value do throw "structural certificate or dependency changed"
-  return .obj [("name",.str name),("id",.str id),("agreement",.str "structuralKernelDefEq"),
+  return .obj <| [("name",.str name),("id",.str id),("agreement",.str "structuralKernelDefEq"),
     ("domains",.arr (result.domains.map Api.encTy)),("returns",Api.encTy result.result),
-    ("members",.num objects.length),("symbolicNodes",.num result.size),("calls",.arr [])]
+    ("members",.num objects.length),("symbolicNodes",.num result.size),("calls",.arr [])] ++
+    (result.recArg.map fun i => [("decreasingArgument", J.num i)]).getD [] ++
+    (if result.specialized then [("specialized",.bool true)] else [])
 
 end LeanElab.Structural

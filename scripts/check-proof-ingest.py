@@ -11,6 +11,54 @@ import subprocess
 import tempfile
 
 
+def check_descent(root):
+    # Construct well-typed machine terms that Lean's termination checker would
+    # never emit. Exercise the independent reader before building the fixture.
+    source = """
+import LeanElab.Structural
+open LeanElab Noema Noema.Layer1
+
+def chainTy : Ty := .adt "Chain" []
+def chain := SemObject.type ⟨0,[⟨"end",[]⟩,⟨"next",[chainTy]⟩]⟩
+def graph : Structural.Layout := ⟨[0,1],#[⟨"Nat",[],[]⟩,⟨"Chain",[],[[],[1]]⟩]⟩
+def zero : Expr := .lit (.int 0)
+def call (x : Expr) : Expr := .app (.ref "walk" []) x
+def accepts (arm : Expr) : Bool :=
+  let d : DefDecl := ⟨0,.arrow chainTy [] .int,
+    .fn chainTy [] .int (.case (.var 0) [zero,arm])⟩
+  let objects := [("Chain",chain),("walk",SemObject.defn d)]
+  (Structural.certificate "walk" "walk" objects (some graph)).isSome
+
+-- In the second arm slot 0 is the child and slot 1 is the original node.
+#guard accepts (call (.var 0))
+#guard !accepts (call (.var 1))
+#guard !accepts (.letE (call (.var 1)) zero)
+#guard !accepts (call (.con "Chain" [] 1 [.var 0]))
+
+-- Each of these calls descends, but in different argument positions.
+def both (a b : Expr) := Expr.app (call a) b
+def mixedAxes : Bool :=
+  let inner := Expr.prim .intAdd [both (.var 1) (.var 2), both (.var 4) (.var 0)]
+  let rest := Ty.arrow chainTy [] .int
+  let body := Expr.case (.var 2) [zero, .case (.var 1) [zero, inner]]
+  let d : DefDecl := ⟨0,.arrow chainTy [] rest,
+    .fn chainTy [] rest (.fn chainTy [] .int body)⟩
+  let objs := [("Chain",chain),("walk",SemObject.defn d)]
+  (Structural.certificate "walk" "walk" objs (some {graph with roots := [0,1,1]})).isSome
+#guard !mixedAxes
+
+-- Ignoring an argument cannot erase an unguarded partial computation.
+def strict : Bool := Id.run do
+  let bad := Expr.prim .intDiv [.lit (.int 1),zero]
+  let input := Expr.app (.fn .int [] .int zero) bad
+  let some out := Specialize.specializeBody (Snapshot.ofList []).toProgram input | return false
+  return out == Expr.letE bad zero
+#guard strict
+"""
+    env = dict(os.environ, LEAN_PATH=str(root / ".lake/build/lib/lean"))
+    subprocess.run(["lean", "--stdin"], input=source.encode(), cwd=root, env=env, check=True)
+
+
 def check(tmp):
     project = tmp / "example"
     package = project / "Fixture"
@@ -18,6 +66,7 @@ def check(tmp):
     binaries = tmp / "bin"
     binaries.mkdir()
     root = Path(__file__).resolve().parents[1]
+    check_descent(root)
     system = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip())
     exe = ".exe" if os.name == "nt" else ""
     env = dict(os.environ, LEAN_SYSROOT=str(system))
@@ -79,7 +128,35 @@ def check(tmp):
                     "def larger (m n : Nat) := cut (m + 1) n\n"
                     "def count (s : String) := s.length\n"
                     "def mix (a b : UInt32) := a ^^^ b\n",
+        "Combinators": "def repeatFn (f : Nat → Nat) (n : Nat) := f (f n)\n"
+                       "def composeFn {α β γ : Type} (f : β → γ) (g : α → β) (a : α) := f (g a)\n"
+                       "def applyOnce (f : Nat → Nat) (n : Nat) := f n\n",
+        "Higher": "import Fixture.Combinators\n"
+                  "def capture (k n : Nat) := repeatFn (fun x => x + k) n\n"
+                  "def partially (k n : Nat) := repeatFn (Nat.add k) n\n"
+                  "def piped (a b n : Nat) := composeFn (Nat.add a) (Nat.mul b) n\n"
+                  "def localCapture (a : Option Nat) : Nat := match a with\n"
+                  "  | none => 0 | some x => applyOnce (fun y => y + x) x\n",
+        "Recursive": "import Fixture.Shapes\n"
+                     "def tally : List Nat → Nat | [] => 0 | x :: xs => x + tally xs\n"
+                     "def addFrom (a : Nat) : List Nat → Nat\n"
+                     "  | [] => a | x :: xs => addFrom (a + x) xs\n"
+                     "def totalTree : Branch → Nat\n"
+                     "  | .leaf n => n | .fork a b => totalTree a + totalTree b\n"
+                     "def keepList : List Nat → List Nat | [] => [] | x :: xs => x :: keepList xs\n"
+                     "def doubleText (s : String) : List Nat → String\n"
+                     "  | [] => s | _ :: xs => doubleText (s ++ s) xs\n",
+        "Traversal": "def increment (xs : List Nat) := xs.map (fun x => x + 1)\n"
+                     "def shifted (k : Nat) (xs : List Nat) := xs.map (fun x => x + k)\n"
+                     "def collectSum (init : Nat) (xs : List Nat) := xs.foldl (fun a x => a + x) init\n"
+                     "def countRight (init : Nat) (xs : List Nat) := xs.foldr (fun _x a => a + 1) init\n",
+        "Collections": "import Fixture.Shapes\n"
+                       "def mapped : List Nat := [1,2,3].map (fun n => n + 1)\n"
+                       "def filtered : List Bool := [true,false,true].filter (fun b => b)\n"
+                       "def folded : List Nat := [1,2,3].foldl (fun acc x => x :: acc) []\n"
+                       "def leaves : List Branch := [1,2,3].map Branch.leaf\n",
         "Shapes": "inductive Hue where | red | green | blue\n"
+                  "inductive Branch where | leaf (n : Nat) | fork (a b : Branch)\n"
                   "abbrev Count := Nat\n"
                   "structure Grid where\n  rows : Array (Array Nat)\n  offsets : Array Int\n"
                   "structure Inner where\n  count : Nat\n  title : String\n"
@@ -140,6 +217,10 @@ def check(tmp):
                     "def effectful (s : String) : IO Unit := IO.println s\n"
                     "def indirect (f : Nat → Nat) (n : Nat) := f n\n"
                     "def alternate (a b : Char) := @BEq.beq Char ⟨fun _ _ => true⟩ a b\n"
+                    "def captureWhole (xs : List Nat) := xs.map (fun _ => xs)\n"
+                    "def varying (f : Nat → Nat) : List Nat → List Nat\n"
+                    "  | [] => [] | x :: xs => f x :: varying (fun y => f y + 1) xs\n"
+                    "def changedCallback (xs : List Nat) := varying Nat.succ xs\n"
                     "def untouched (x : Nat) := x + 1\n",
         "Tables": 'abbrev Text := String\nstructure Row where\n  key : Text\n  value : Nat\n',
         "Lists": 'import Fixture.Tables\ndef rows : List Row := [⟨"a", 42⟩]\n'
@@ -181,10 +262,10 @@ def check(tmp):
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
-                 "Products", "Scalar", "Carriers"]:
+                 "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections"]:
         assert f"Fixture/{name}.lean" not in levels, levels
     for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Assumed", "Annotated",
-                 "Rejected", "Shapes", "Tables"]:
+                 "Rejected", "Shapes", "Tables", "Combinators"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
 
     def query(snapshot):
@@ -287,6 +368,70 @@ def check(tmp):
     assert invoke("Composed", "larger", [{"int": 2}, {"int": 99}]) == {"int": 0}
     assert invoke("Composed", "count", [{"str": "Éλ"}]) == {"int": 2}
     assert invoke("Composed", "mix", [{"u32": 0xFF00}, {"u32": 0xFFFF}]) == {"u32": 0xFF}
+    def con(ty, k, *fields):
+        return {"con": {"type": ty, "ctor": k, "args": list(fields)}}
+
+    def seq(ty, ns):
+        out = con(ty, 0)
+        for n in reversed(ns):
+            out = con(ty, 1, {"int": n}, out)
+        return out
+
+    def unpack(v):
+        fields = []
+        while v["con"]["ctor"] == 1:
+            head, v = v["con"]["args"]
+            fields.append(head)
+        assert v["con"]["ctor"] == 0 and not v["con"]["args"]
+        return fields
+
+    def checked(module):
+        return {row["name"]: row for row in evidence(module)["checkedDefinitions"]}
+
+    recursive = checked("Recursive")
+    assert {n: r["decreasingArgument"] for n, r in recursive.items()} == {
+        "tally": 0, "addFrom": 1, "totalTree": 0, "keepList": 0, "doubleText": 1}
+    assert all(r["agreement"] == "structuralKernelDefEq" and not r["calls"]
+               for r in recursive.values())
+    numbers = recursive["tally"]["domains"][0]["adt"][0]
+    for values in [[], [1], [7, 9, 13, 4]]:
+        arg = seq(numbers, values)
+        assert invoke("Recursive", "tally", [arg]) == {"int": sum(values)}
+        assert invoke("Recursive", "addFrom", [{"int": 17}, arg]) == {"int": sum(values) + 17}
+        assert invoke("Recursive", "keepList", [arg]) == arg
+    invoke("Recursive", "tally", [seq(numbers, [0, -1])], fail=True)
+    assert invoke("Recursive", "doubleText", [{"str": "X"}, seq(numbers, [1, 2, 3])]) == {"str": "XXXXXXXX"}
+    invoke("Recursive", "doubleText", [{"str": "X"}, seq(numbers, [0] * 21)], fail=True)
+    branch = recursive["totalTree"]["domains"][0]["adt"][0]
+    a, b, c = [con(branch, 0, {"int": n}) for n in (2, 3, 5)]
+    assert invoke("Recursive", "totalTree", [con(branch, 1, a, con(branch, 1, b, c))]) == {"int": 10}
+
+    assert not checked("Combinators")
+    higher = checked("Higher")
+    assert set(higher) == {"capture", "partially", "piped", "localCapture"}
+    assert all(r["specialized"] for r in higher.values())
+    for name in ["capture", "partially"]:
+        assert invoke("Higher", name, [{"int": 7}, {"int": 19}]) == {"int": 33}
+    assert invoke("Higher", "piped", [{"int": 5}, {"int": 3}, {"int": 7}]) == {"int": 26}
+    opt = higher["localCapture"]["domains"][0]["adt"][0]
+    assert invoke("Higher", "localCapture", [con(opt, 1, {"int": 11})]) == {"int": 22}
+    assert invoke("Higher", "localCapture", [con(opt, 0)]) == {"int": 0}
+    traversal = checked("Traversal")
+    assert {n: r["decreasingArgument"] for n, r in traversal.items()} == {
+        "increment": 0, "shifted": 1, "collectSum": 1, "countRight": 1}
+    assert all(r["specialized"] for r in traversal.values())
+    list_type = traversal["increment"]["domains"][0]["adt"][0]
+    xs = seq(list_type, [1, 4, 10])
+    assert invoke("Traversal", "increment", [xs]) == seq(list_type, [2, 5, 11])
+    assert invoke("Traversal", "shifted", [{"int": 8}, xs]) == seq(list_type, [9, 12, 18])
+    assert invoke("Traversal", "collectSum", [{"int": 5}, xs]) == {"int": 20}
+    assert invoke("Traversal", "countRight", [{"int": 5}, xs]) == {"int": 8}
+    assert invoke("Traversal", "collectSum", [{"int": 5}, seq(list_type, [])]) == {"int": 5}
+    assert [v["int"] for v in unpack(invoke("Collections", "mapped", []))] == [2, 3, 4]
+    assert [v["bool"] for v in unpack(invoke("Collections", "filtered", []))] == [True, True]
+    assert [v["int"] for v in unpack(invoke("Collections", "folded", []))] == [3, 2, 1]
+    leaves = unpack(invoke("Collections", "leaves", []))
+    assert [v["con"]["args"] for v in leaves] == [[{"int": n}] for n in [1, 2, 3]]
     invoke("Composed", "cut", [{"int": -1}, {"int": 1}], fail=True)
     invoke("Composed", "cut", [{"int": 1}], fail=True)
     invoke("Composed", "cut", [{"int": 1}, {"bool": True}], fail=True)
@@ -408,6 +553,14 @@ def check(tmp):
     for name in ("cut", "larger"):
         invoke("Composed", name, [{"int": 9}, {"int": 4}], fail=True)
 
+    # The callback helper is not callable as a first-order root. Its
+    # implementation must still be bound by every caller's certificate.
+    selected = higher["localCapture"]["id"].removesuffix("localCapture") + "applyOnce"
+    original = rpc("object.get", id=selected)["object"]
+    original["defn"]["body"]["fn"]["body"]["fn"]["body"] = {"lit": {"int": 0}}
+    assert rpc("txn.commit", authorizedChanges=[selected], ops=[{"put": [selected, original]}])["committed"]
+    invoke("Higher", "localCapture", [con(opt, 1, {"int": 11})], fail=True)
+
     for item in rpc("object.list", prefix="lean.proof.checked:")["objects"]:
         key = item["id"]
         obj = rpc("object.get", id=key)["object"]
@@ -425,4 +578,4 @@ def check(tmp):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         check(Path(folder))
-    print("PASS: kernel replay, scalar composition, enumeration, structural calls, refusals and invalidation")
+    print("PASS: kernel replay, recursion, specialization, collections, refusals and invalidation")

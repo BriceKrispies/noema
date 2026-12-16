@@ -1,0 +1,16 @@
+[
+  {
+    "capability": "Verify open traversals by specializing one recursive combinator at an invariant callback and checking the resulting structural induction. For closed collection expressions, evaluate the full translated program and require kernel equality of the complete result.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.RecSpecialize",
+      "LeanElab.Structural",
+      "LeanElab.StructuralWorker",
+      "LeanElab.DataReflection",
+      "LeanElab.FiniteWorker"
+    ],
+    "limitations": [
+      "Open specialization requires a fixed callback independent of the varying argument suffix. Closed results must fit the execution, data and kernel budgets. A closed application does not certify the underlying helper for arbitrary inputs."
+    ]
+  }
+]

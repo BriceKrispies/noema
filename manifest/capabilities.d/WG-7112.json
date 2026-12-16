@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Verify direct structural recursion by checking every constructor equation against Lean's logical definition on arbitrary fields and remaining parameters. Replay the common decreasing argument from the translated machine program, including calls in strict bindings.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Structural",
+      "LeanElab.StructuralWorker"
+    ],
+    "limitations": [
+      "A single algebraic argument must decrease by a strict subterm at every recursive call. The checker bounds expansion and kernel conversion. Mutual recursion, arbitrary well-founded measures and unsupported eliminators are refused."
+    ]
+  }
+]
