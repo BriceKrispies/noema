@@ -1,0 +1,85 @@
+% languages: csharp
+% task: NM-30
+% Entity Framework Core and Entity Framework 6 bound to the roles of rules/common/orm.dl. Role facts only: which types
+% are contexts and sets, which calls name tables, keys, navigations, join tables, includes, writes and flushes, and
+% which members configure the model. Members are named by documentation id prefix (types by suffix), whatever
+% assembly ships them; an extension method's arguments count its receiver as 0.
+
+% contexts, sets, and the set of a type argument
+orm_context_base(":T:Microsoft.EntityFrameworkCore.DbContext").
+orm_context_base(":T:System.Data.Entity.DbContext").
+orm_set_type(":T:Microsoft.EntityFrameworkCore.DbSet`1").
+orm_set_type(":T:System.Data.Entity.DbSet`1").
+orm_set_type(":T:System.Data.Entity.IDbSet`1").
+orm_set_member(":M:Microsoft.EntityFrameworkCore.DbContext.Set``1").
+orm_set_member(":M:System.Data.Entity.DbContext.Set``1").
+
+% model configuration: OnModelCreating, IEntityTypeConfiguration<T>.Configure
+orm_config_member(":M:Microsoft.EntityFrameworkCore.DbContext.OnModelCreating(").
+orm_config_member(":M:System.Data.Entity.DbContext.OnModelCreating(").
+orm_config_member(":M:Microsoft.EntityFrameworkCore.IEntityTypeConfiguration`1.Configure(").
+orm_entity_role(":M:Microsoft.EntityFrameworkCore.ModelBuilder.Entity``1").
+orm_entity_role(":M:System.Data.Entity.DbModelBuilder.Entity``1").
+
+% tables: ToTable on an entity builder, [Table]
+orm_table_role(":M:Microsoft.EntityFrameworkCore.RelationalEntityTypeBuilderExtensions.ToTable``1(", "name", "targ:0").
+orm_table_role(":M:Microsoft.EntityFrameworkCore.RelationalEntityTypeBuilderExtensions.ToTable(", "name", "recv:0").
+orm_table_role(":M:System.Data.Entity.ModelConfiguration.EntityTypeConfiguration`1.ToTable(", "tableName", "recv:0").
+orm_table_attr(":T:System.ComponentModel.DataAnnotations.Schema.TableAttribute").
+
+% keys: [Key], HasKey(x => x.Id)
+orm_key_attr(":T:System.ComponentModel.DataAnnotations.KeyAttribute").
+orm_key_role(":M:Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder`1.HasKey(").
+orm_key_role(":M:System.Data.Entity.ModelConfiguration.EntityTypeConfiguration`1.HasKey``1(").
+
+% inheritance mapping (EF Core 7 and later; EF6 maps a hierarchy to one table per type when each type has its own)
+orm_strategy_role(":M:Microsoft.EntityFrameworkCore.RelationalEntityTypeBuilderExtensions.UseTptMappingStrategy``1(", "tpt").
+orm_strategy_role(":M:Microsoft.EntityFrameworkCore.RelationalEntityTypeBuilderExtensions.UseTpcMappingStrategy``1(", "tpc").
+orm_strategy_role(":M:Microsoft.EntityFrameworkCore.RelationalEntityTypeBuilderExtensions.UseTphMappingStrategy``1(", "tph").
+
+% navigations and foreign keys: HasOne/HasMany (EF Core), HasRequired/HasOptional/HasMany (EF6), then HasForeignKey
+orm_nav_start(":M:Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder`1.HasOne``1(").
+orm_nav_start(":M:Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder`1.HasMany``1(").
+orm_nav_start(":M:System.Data.Entity.ModelConfiguration.EntityTypeConfiguration`1.HasRequired``1(").
+orm_nav_start(":M:System.Data.Entity.ModelConfiguration.EntityTypeConfiguration`1.HasOptional``1(").
+orm_nav_start(":M:System.Data.Entity.ModelConfiguration.EntityTypeConfiguration`1.HasMany``1(").
+orm_fk_role(":M:Microsoft.EntityFrameworkCore.Metadata.Builders.ReferenceCollectionBuilder`2.HasForeignKey(").
+orm_fk_role(":M:Microsoft.EntityFrameworkCore.Metadata.Builders.ReferenceReferenceBuilder`2.HasForeignKey(").
+orm_fk_role(":M:System.Data.Entity.ModelConfiguration.Configuration.DependentNavigationPropertyConfiguration`1.HasForeignKey``1(").
+orm_collection(":T:System.Collections.Generic.List`1").
+orm_collection(":T:System.Collections.Generic.ICollection`1").
+orm_collection(":T:System.Collections.Generic.IList`1").
+orm_collection(":T:System.Collections.Generic.IEnumerable`1").
+orm_collection(":T:System.Collections.Generic.IReadOnlyCollection`1").
+orm_collection(":T:System.Collections.Generic.HashSet`1").
+orm_collection(":T:System.Collections.Generic.ISet`1").
+
+% many-to-many join tables: UsingEntity("name") after WithMany (EF Core), Map(m => m.ToTable("name")) (EF6)
+orm_join_role(":M:Microsoft.EntityFrameworkCore.Metadata.Builders.CollectionCollectionBuilder.UsingEntity(System.String)", "joinEntityName", "chain").
+orm_join_role(":M:System.Data.Entity.ModelConfiguration.Configuration.ManyToManyAssociationMappingConfiguration.ToTable(", "tableName", "lambda").
+
+% writes on a set, and the flush
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.Add(").
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.AddAsync(").
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.AddRange(").
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.AddRangeAsync(").
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.Remove(").
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.RemoveRange(").
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.Update(").
+orm_write_role(":M:Microsoft.EntityFrameworkCore.DbSet`1.UpdateRange(").
+orm_write_role(":M:System.Data.Entity.DbSet`1.Add(").
+orm_write_role(":M:System.Data.Entity.DbSet`1.AddRange(").
+orm_write_role(":M:System.Data.Entity.DbSet`1.Remove(").
+orm_write_role(":M:System.Data.Entity.DbSet`1.RemoveRange(").
+orm_write_role(":M:System.Data.Entity.IDbSet`1.Add(").
+orm_write_role(":M:System.Data.Entity.IDbSet`1.Remove(").
+orm_flush_role(":M:Microsoft.EntityFrameworkCore.DbContext.SaveChanges").
+orm_flush_role(":M:System.Data.Entity.DbContext.SaveChanges").
+
+% includes: Include(x => x.Nav), Include("Nav.Sub"), ThenInclude(y => y.Sub)
+orm_include_role(":M:Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.Include``2(", "navigationPropertyPath", "lambda").
+orm_include_role(":M:Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.Include``1(", "navigationPropertyPath", "path").
+orm_include_role(":M:Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ThenInclude``3(", "navigationPropertyPath", "then").
+orm_include_role(":M:System.Data.Entity.QueryableExtensions.Include``2(", "path", "lambda").
+orm_include_role(":M:System.Data.Entity.QueryableExtensions.Include``1(", "path", "path").
+orm_include_role(":M:System.Data.Entity.Infrastructure.DbQuery`1.Include(", "path", "path").

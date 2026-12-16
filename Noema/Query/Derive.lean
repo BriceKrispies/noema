@@ -406,7 +406,9 @@ def fixtureLines (r : Result) (path : String) : List String :=
   let strip (l : String) : String := match l.splitOn "@q.rule:" with
     | [a, b] => a ++ ((b.splitOn "\t").drop 1 |>.foldl (fun acc x => acc ++ "\t" ++ x) "")
     | _ => l
-  ((mine.map DFact.line ++ wide.map WRow.line).map strip).mergeSort fun a b => decide (a ≤ b)
+  -- a column may hold a line break (a multi-line SQL text): kept on one fixture line
+  let flat (l : String) : String := l.foldl (fun acc c => if c == '\n' then acc ++ "\\n" else if c == '\r' then acc ++ "\\r" else acc.push c) ""
+  ((mine.map DFact.line ++ wide.map WRow.line).map (flat ∘ strip)).mergeSort fun a b => decide (a ≤ b)
 
 /-- Compare a file's rows with its fixture: the lines only expected (`-`) and only derived (`+`). -/
 def diffFixture (expected got : List String) : List String :=

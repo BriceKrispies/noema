@@ -80,7 +80,7 @@ The exporter loads any `.sln`, `.slnx` or project file (`Loader.cs`), with no li
 * `text` (WG-6542): a string argument of a SQL sink (Dapper's `Query`/`Execute` families, `SqliteCommand`), as its
   owner, file, span, sink (hex), the kind (`constant`, `interpolated` or `dynamic`), the count of unresolved holes, the
   hole list (hex) and the folded text (hex). An interpolated string's constant holes are folded into the text; a hole
-  that is not a constant is `{?}` and is counted as unresolved. `noema-csharp sql` links each statement to the schema.
+  that is not a constant is `{?}` and is counted as unresolved. The rules link each statement to its tables (`rules/common/sql.dl`, NM-30).
 * `body` (the operation tree of a member): `owner, index, parent, kind, type, class, file, span, extra`. The extra is
   per kind: an invocation or a property read the member's documentation id; a literal its value (a string its text, a
   char its UTF-16 code unit, other constants their invariant text); a local, parameter or field reference its name (a

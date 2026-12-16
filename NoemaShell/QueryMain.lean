@@ -22,6 +22,8 @@ noema-query --db DB derive --repo R [--rules DIR] [--check | --write-expected] [
                                                `--check` compares each file's rows with its `.expected` fixture instead
 noema-query --db DB [--repo R] reach ENTRY     an entry point's sinks, each with its rule, one shortest path and the guards on it,
                                                then the near misses of what it reaches (`Noema.Query.Reach`; reads the last derive)
+noema-query --db DB [--repo R] rows REL        the rows of a declared head as the last derive gave them, one per line, each
+                                               column escaped as in a fact file (the SQL parse pass reads `sql_text` so)
 noema-query --db DB file-census [--repo R]     per file of layer 1: its form, its constructs, the facts and unknowns sited in it (WG-6553)
 noema-query --db DB constructs                 every construct: name, kind, file, extent (widened to the layer-1 item), the reason it has no node
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
@@ -251,6 +253,17 @@ def main (args : List String) : IO UInt32 := do
         | none => id
       | .error _ => id
     for l in Reach.answer rows text arg do IO.println l
+    return 0
+  | "rows" :: rel :: _ =>
+    -- a declared head's rows of the last derive, one per line, columns escaped as a fact file's
+    let (db, sv) ← openServer c.db
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+    Sqlite.close db
+    let src := QuerySource.sourceOf snap es ix repo (wide := true)
+    for w in src.wide do
+      if w.schema.name == rel then
+        for r in w.rows do IO.println ("\t".intercalate (r.cols.map escape))
     return 0
   | "literals" :: qs =>
     match ← withSnap c with

@@ -87,7 +87,10 @@ def schema : List RelSpec := [
   ⟨"orm_join_column", [t "Ctx", t "Table", t "Entity", t "Column"]⟩,
   ⟨"orm_inherits", [t "Ctx", t "ClrType", t "Base", t "Strategy"]⟩,
   -- how a subject's rows were obtained, when not from the sources alone: the trust ledger's entry (`oracle-run`)
-  ⟨"evidence", [t "Subject", t "Class", t "Source"]⟩]
+  ⟨"evidence", [t "Subject", t "Class", t "Source"]⟩,
+  -- what an SQL text touches, as the pinned SQL grammar parses it (NM-30, `plugins/sql/touch.sh`): Kind `read`,
+  -- `write`, `define`, `proc`, `statement` (Name the statement's kind), `error` or `unparsed` (Name the reason)
+  ⟨"sql_touch", [t "Text", t "Kind", t "Name"]⟩]
 
 def spec? (rel : String) : Option RelSpec := schema.find? (·.name == rel)
 
