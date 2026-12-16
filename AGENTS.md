@@ -60,6 +60,11 @@ before reporting new behavior as independently verified. The coordinator owns th
 Report pointwise tests, source theorems, translation proofs and coverage measurements separately.
 For a universal claim require a kernel-checked theorem quantifying over its stated domain and,
 for translated behavior, a proof relating the actual stored program to the source. Audit axioms.
+Use `python -B scripts/prove-lean-translations.py BATCH --db STORE --out NEW_DIR --allow-build`
+for supported declarations in a trusted pinned revision. Retain the generated Lean file, object
+extract and report alongside the review batch. Run `scripts/test-lean-translations.py` against
+the built stack. A failed proof search leaves that declaration unproved. Never promote a
+passing example, an unsupported function or a refused bounded call to an all-input certificate.
 For an edit, check the original obligations and live dependencies as well as the new result.
 An agreeing reviewer, unchanged closed value or higher coverage cannot authorize an edit.
 

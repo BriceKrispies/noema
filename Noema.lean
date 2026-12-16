@@ -37,6 +37,14 @@ import Noema.Meta.Propose
 import Noema.Meta.Examples
 import Noema.Ingest.IR
 import Noema.Ingest.Steps
+import Noema.Ingest.CallSemantics
+import Noema.Ingest.ConstructorSemantics
+import Noema.Ingest.MapSemantics
+import Noema.Ingest.PrimitiveSemantics
+import Noema.Ingest.Translation
+import Noema.Ingest.NatTranslation
+import Noema.Ingest.NatFunction
+import Noema.Ingest.LinkedTranslation
 import Noema.Git.Sha1
 import Noema.Git.Inflate
 import Noema.Git.Object

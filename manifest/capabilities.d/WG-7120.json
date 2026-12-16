@@ -1,0 +1,58 @@
+[
+  {
+    "capability": "Generate all-input Lean proofs for selected stored definitions with scripts/prove-lean-translations.py. The verifier matches the source path, module, hash and declaration name to the checked executable identifier. It reads definition objects and their references at one store revision. Lean checks the object codec round trips, execution against the source in any program with the specified lookups, execution in a snapshot built from those objects, and agreement of successful bounded runs.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.CallSemantics",
+      "Noema.Ingest.ConstructorSemantics",
+      "Noema.Ingest.MapSemantics",
+      "Noema.Ingest.PrimitiveSemantics",
+      "Noema.Ingest.Translation",
+      "Noema.Api.Codec",
+      "LeanElab.BoundedEval"
+    ],
+    "limitations": [
+      "The generator handles selected bodies of type Nat → Nat, Nat → Nat → Nat, List Nat → Nat, List UInt8 → Nat, List Nat → List Nat and List UInt8 → List Nat. Proof search covers arithmetic, structural list cases and map with a supported callback. It rejects unproved shapes or references beyond the entry and its optional map helper.",
+      "The proof binds the exact objects read through RPC and assumes the pinned source checkout, compiler and RPC readback are trusted. It covers the specified input encodings and definitions. It does not verify the frontend, arbitrary intermediate representations or later edits.",
+      "The structural rule uses nil and cons at indices 0 and 1. The map rule requires the specified instantiated body and agreement of the callback on every encoded element.",
+      "A successful reference run at some fuel does not imply that the bounded evaluator will accept the call."
+    ]
+  },
+  {
+    "capability": "Prove translation and reference execution for the natural arithmetic fragment of the ingestion IR. NatMeaning defines source results for variables, literals, lets, addition, multiplication, saturating subtraction, division and remainder. For a single monomorphic Nat → Nat or curried Nat → Nat → Nat declaration, an all-input NatMeaning derivation establishes successful lowering, linking and execution on every input in the same translated snapshot.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Ingest.NatTranslation",
+      "Noema.Ingest.NatFunction",
+      "Noema.Ingest.LinkedTranslation"
+    ],
+    "limitations": [
+      "Source variable occurrences cannot read the translator temporary $a. The first parameter of a binary function must differ from $self. A later parameter or let binding may shadow an earlier binding.",
+      "The expression theorem requires matching source and machine environments. The declaration theorems require the stated source relation for every input. The linked theorems prove lookup for one source declaration with its linked helpers and require no assumption of translation success.",
+      "The proof starts at the ingestion IR. It gives no guarantee for extraction from Lean, multiple source declarations or terms outside NatMeaning."
+    ]
+  },
+  {
+    "capability": "LeanElab.BoundedEval.run_sound proves that every accepted bounded evaluation returns the same value as Noema.run on the same program and configuration. Its induction checks each reference step and witnesses 20000 units of fuel.",
+    "status": "implemented",
+    "modules": [
+      "LeanElab.BoundedEval"
+    ],
+    "limitations": [
+      "The theorem assumes a successful bounded run. Resource and result checks can reject terminating computations.",
+      "The Lean plugin is outside the default theorem registry. A separate Lean axiom check of LeanElab.BoundedEval.run_sound reports only propext, Classical.choice and Quot.sound."
+    ]
+  },
+  {
+    "capability": "Check precommitted blind answers and replay stored calls against exact Lean source equalities for typed rows of curried arguments. The declared domain distinguishes a single list argument from a row of several arguments.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Finite",
+      "LeanElab.FiniteWorker"
+    ],
+    "limitations": [
+      "scripts/check-blind-lean.py accepts Nat, UInt8, List Nat and List UInt8 within its input bounds. It requires trusted project sources and a pinned compiler.",
+      "Agreement covers only the challenged inputs. The coordinator must enforce role isolation and record both commitments before revealing the answers."
+    ]
+  }
+]
