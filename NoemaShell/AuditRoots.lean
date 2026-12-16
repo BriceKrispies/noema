@@ -108,6 +108,7 @@ import CsharpExport.Claims
 import CsharpExport.Kernel
 import CsharpExport.Translate
 import SyntaxLang.All
+import SyntaxLang.Repository
 import SqlDialect.Dump
 import SqlDialect.Schema
 import SqlDialect.Seeds

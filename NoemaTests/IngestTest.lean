@@ -112,7 +112,9 @@ def main : IO UInt32 := do
     check failures "incremental: B's head closure equals A, id and content id" (cloB == allA)
     check failures "history kept: B holds nothing its roots do not reach" (allB == rootsB)
     check failures s!"incremental reran only changed steps (full ran {num full "stepsRun"}; incremental ran {num incr "stepsRun"}, reused {num incr "stepsReused"})"
-      (num incr "stepsReused" == 1 && num incr "stepsRun" == 3)
+      -- The unchanged table and the expectation's text are reused. The oracle
+      -- itself depends on the changed corpus. Three text paths changed identity.
+      (num incr "stepsReused" == 2 && num incr "stepsRun" == 6)
     discard <| ingest d repo c2
     let [allD] ← idsMany d ["all"] | throw (IO.userError "listing of D")
     check failures "equal trees give an identical store" (allD == allA)

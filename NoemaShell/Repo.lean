@@ -111,9 +111,18 @@ def ioErr {α : Type} (x : IO α) : IO (Except (Int × String × J) α) := do
 
 /-! ## The toolchain, roots and the run snapshot (WG-7042) -/
 
-/-- The identity of the running ingest: the SHA-256 of its executable, which holds the core and every plugin. -/
-def toolSha : IO String := do
-  pure (Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath)))
+/-- Cached refusals from absent workers expire on installation. A parser upgrade
+also invalidates cached trees even when the shell is unchanged. -/
+def toolSha (tools : List System.FilePath := []) : IO String := do
+  let main := Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath))
+  if tools.isEmpty then return main
+  let mut hashes := [main]
+  for path in tools do
+    let digest ← if ← path.pathExists then
+      pure (Hash.sha256HexBA (← IO.FS.readBinFile path))
+    else pure "absent"
+    hashes := digest :: hashes
+  return Hash.sha256HexBA ("\n".intercalate hashes.reverse).toUTF8
 
 /-- Every ingest root of a snapshot (a scan of the store: for status, checkout and verification, not for ingest). -/
 def roots (snap : Snapshot) : List (ObjId × RootRec) :=
@@ -169,7 +178,7 @@ subtree's own id: a step reads any file of the tree by its full path, so a subtr
 def treeKeyOf (src : Noema.Git.Source IO) (t : Target) : IO String := do
   pure ((← GitDir.run (treeAt src t.commit "")) ++ (if t.path.isEmpty then "" else ":" ++ t.path))
 
-def planH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def planH (tools : List System.FilePath) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.plan: 'root' (a repository directory) is required")
   | some root =>
@@ -178,7 +187,7 @@ def planH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
       let files ← readTree t (fun _ => false)
       let snap := (headSnapshot sv).getD Snapshot.empty
       let fresh := (sourceIds t.repo files).filter fun i => (snap.get? i).isNone
-      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) (← toolSha)
+      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) (← toolSha tools)
       pure (.obj [("repo", .str t.repo), ("commit", .str t.key), ("files", .num files.length),
         ("newSources", .num fresh.length), ("reusedSources", .num (files.length - fresh.length)),
         ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
@@ -225,14 +234,14 @@ private def step (snap : Snapshot) (prev : Std.HashMap String (Array (ObjId × S
     pure { sid := rec_.id, index, path, name, outputs := r.outputs, level := r.level, reason := r.reason,
            ran := some rec_.toValue }
 
-def runH (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def runH (tools : List System.FilePath) (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.run: 'root' (a repository directory) is required")
   | some root =>
     ioErr do
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
-      let tool ← toolSha
+      let tool ← toolSha tools
       let src ← GitDir.openRepo t.root
       let treeKey ← treeKeyOf src t
       let rid := rootId t.repo treeKey tool
@@ -296,7 +305,9 @@ def runH (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElab
                   if fmt.write v != some bytes then { level := "bytes", reason := s!"{fmt.name}: writer differs from Git blob" }
                   else { outputs := fmt.types ++ [(fmt.key (Hash.sha256HexBA bytes), .value v)], level := "syntax",
                          reason := s!"{fmt.name}: parsed source model and exact writer" })
-          if let some compiler := es.find? (·.claims path) then
+          -- A semantic checker and a syntax reader can both own the same
+          -- source. Each has an independent trace, writer and refusal.
+          for compiler in es.filter (·.claims path) do
             done := done.push (← step snap prev holds tool s!"elaborator:{compiler.name}" path f.mode f.gitBlob index do
               let trace ← IO.mkRef (#[] : Array Read)
               let inputs : SourceInputs := {
@@ -444,9 +455,21 @@ def statusH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
       | [(_, c)] => pure (.obj [("census", censusSummary c), ("entries", censusEntries c)])
       | _ => throw (IO.userError s!"'{k}' names more than one census")
 
-def writeSource (writers : List SourceWriter) (snap : Snapshot) (path sha : String) :
-    Option (Except String ByteArray) :=
-  writers.findSome? fun write => write snap path sha
+abbrev RegisteredWriters := List (String × SourceWriter)
+
+/-- A blob may have parsed under a different imported grammar in an older
+tree. Only this root's successful steps can supply a writer for this path.
+Independent post-ingest writers (empty step name) verify their own provenance. -/
+def rootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) : SourceWriter := Id.run do
+  let mut active : Std.HashSet (String × String) := {}
+  for sid in root.steps do
+    let some step := (snap.get? sid).bind StepRec.ofObject | continue
+    if step.level != "bytes" && !step.outputs.isEmpty then
+      active := active.insert (step.path,step.name)
+  return fun store path sha =>
+    let full := if root.path.isEmpty then path else root.path ++ "/" ++ path
+    writers.findSome? fun (name,write) =>
+      if name.isEmpty || active.contains (full,name) then write store full sha else none
 
 /-- What verification finds wrong with a root's step records: an output no longer stored with the content the step
 produced (another toolchain overwrote it), or a step record missing. -/
@@ -457,7 +480,7 @@ def staleSteps (snap : Snapshot) (r : RootRec) : List String :=
       | some o => if contentHex o == c then none else some s!"'{s.path}': output '{i}' of step {s.name} is stale"
       | none => some s!"'{s.path}': output '{i}' of step {s.name} is not stored"
 
-def verifyH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def verifyH (tools : List System.FilePath) (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.verify: 'root' (a repository directory) is required")
   | some root =>
@@ -480,7 +503,7 @@ def verifyH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (In
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
       let key ← treeKeyOf (← GitDir.openRepo t.root) t
-      let rid := rootId t.repo key (← toolSha)
+      let rid := rootId t.repo key (← toolSha tools)
       let found : Option RootRec := match (snap.get? rid).bind RootRec.ofObject with
         | some r => some r
         | none => ((roots snap).find? fun ((_, r) : ObjId × RootRec) => r.repo == t.repo && r.tree == key).map (·.2)
@@ -495,12 +518,13 @@ def verifyH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (In
           | some (.source s) => some (e.path, s.mode, s.gitBlob)
           | _ => none
         if want != got then problems := problems ++ ["census entries do not match the tree at this commit"]
+        let writer := rootWriter writers snap r
         let mut exact : Std.HashSet String := {}
         for f in files do
           match get (sourceId t.repo f.mode f.gitBlob f.path) with
           | some (.source s) =>
             if s.bytes != f.bytes then problems := problems ++ [s!"'{f.path}': stored bytes differ from the repository"]
-            match writeSource writers snap f.path s.sha256 with
+            match writer snap f.path s.sha256 with
             | some (.ok printed) =>
               if printed.toList == f.bytes then exact := exact.insert f.path
               else problems := problems ++ [s!"'{f.path}': writer output differs from the Git blob"]
@@ -564,13 +588,14 @@ def caseCollision (c : CensusDecl) : Option (String × String) := Id.run do
     seen := seen.insert k e.path
   return none
 
-def checkoutH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def checkoutH (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   let snap := (headSnapshot sv).getD Snapshot.empty
   match param? p "commit", param? p "dir" with
   | some k, some dir =>
     ioErr do
       match withCensus snap (rootsOfKey snap (← keyOf p k)) with
-      | [(_, c)] =>
+      | [(r, c)] =>
+        let writer := rootWriter writers snap r
         if let some (a, b) := caseCollision c then
           throw (IO.userError s!"checkout: '{a}' and '{b}' differ only in case")
         let only := p.get? "writersOnly" matches some (.bool true)
@@ -579,7 +604,7 @@ def checkoutH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (
           unless safePath path do throw (IO.userError s!"unsafe checkout path: {path}")
           let some (.source s) := snap.get? entry.source | throw (IO.userError s!"{path}: missing source")
           unless s.path == path do throw (IO.userError s!"{path}: source is for {s.path}")
-          match writeSource writers snap path s.sha256 with
+          match writer snap path s.sha256 with
           | some (.ok printed) =>
             if Hash.sha256HexBA printed != s.sha256 then throw (IO.userError s!"{path}: writer output has the wrong digest")
             return (path, s.mode, printed.toList)
@@ -594,17 +619,18 @@ def checkoutH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (
   | _, _ => pure (errOf eParams "checkout.print: 'commit' and 'dir' are required")
 
 def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (formats : List SourceFormat := [])
-    (es : List SourceElaborator := []) : List ShellMethod :=
-  let writers := es.map (·.writer) ++ extraWriters ++ formats.map SourceFormat.writer
+    (es : List SourceElaborator := []) (tools : List System.FilePath := []) : List ShellMethod :=
+  let writers := es.map (fun e => ("elaborator:" ++ e.name, e.writer)) ++
+    extraWriters.map (fun w => ("",w)) ++ formats.map (fun f => ("format:" ++ f.name, f.writer))
   [
   ("ingest.plan", "Plan an ingest of a repository tree without writing: files, sources already stored and new, whether the census is stored. Params: root, rev (default HEAD), path (subtree).",
-    fun sv p => planH sv p),
+    fun sv p => planH tools sv p),
   ("ingest.run", "Ingest a repository tree at a commit (docs/design/incremental-ingest.md): every file becomes a source object, each plugin step runs or is reused when every read it recorded still holds, and the census, the root and the head are committed in one transaction. Params: root, rev, path.",
-    fun sv p => runH cs formats es sv p),
+    fun sv p => runH tools cs formats es sv p),
   ("ingest.status", "The census of a tree (levels and reasons, every entry) or, without 'commit', the censuses of the store. Params: commit (a tree key or a prefix; with root, a revision of that repository), root, path.",
     fun sv p => statusH sv p),
   ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check).",
-    fun sv p => verifyH writers sv p),
+    fun sv p => verifyH tools writers sv p),
   ("checkout.print", "Print a stored tree to an absent or empty directory. Set writersOnly to require every file to be reconstructed by its writer. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly.",
     fun sv p => checkoutH writers sv p)]
 

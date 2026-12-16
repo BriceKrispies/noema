@@ -55,8 +55,20 @@ extern_lib noemasqlite pkg := do
   let e ← noema_telemetry.o.fetch
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d, e]
 
+target syntaxExporter pkg : FilePath := do
+  let dir := pkg.dir / "plugins" / "syntax" / "exporter"
+  let files := #["Cargo.toml", "Cargo.lock", "src/main.rs", "src/serve.rs", "src/tel.rs"]
+  let deps := Job.collectArray (← files.mapM fun (f : String) => inputTextFile (dir / f))
+  let name := (FilePath.mk "nsyn-export").addExtension FilePath.exeExtension
+  let dest := pkg.binDir / name
+  buildFileAfterDep dest deps fun _ => do
+    proc {cmd := "cargo", cwd := dir, args := #["build", "--locked", "--release", "--target-dir", "target"]}
+    IO.FS.createDirAll pkg.binDir
+    IO.FS.writeBinFile dest (← IO.FS.readBinFile (dir / "target" / "release" / name))
+
 /-- `noema`, the command people run: the shell with every plugin (WG-6539, `dist/NoemaDist/Main.lean`). -/
 lean_exe noemacli where
+  needs := #[syntaxExporter]
   exeName := "noema"
   root := `NoemaDist.Main
   srcDir := "dist"

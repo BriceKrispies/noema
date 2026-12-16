@@ -18,6 +18,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 mod tel;
+mod serve;
 use tree_sitter::{Language, Node, Parser, Point, Range};
 
 const FORM_TOKEN: u64 = 0;
@@ -947,6 +948,12 @@ fn run(args: &[String]) -> i32 {
     let rest = &args[1.min(args.len())..];
     let base = PathBuf::from(arg_value(rest, "--base").unwrap_or_else(|| ".".into()));
     match cmd {
+        "serve" => {
+            if let Err(e) = serve::run() {
+                eprintln!("nsyn-export: {e}");
+                return 1;
+            }
+        }
         "describe" => {
             for p in PLUGINS {
                 let l = (p.language)();

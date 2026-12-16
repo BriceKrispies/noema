@@ -70,6 +70,8 @@ structure SourceElaborator where
 
 structure Plugin where
   name : String
+  /-- Installed compiler workers whose identities affect repository ingestion, including their absence. -/
+  ingestTools : List System.FilePath := []
   /-- The plugin's RPC methods, given the repository root the shell runs in. -/
   methods : System.FilePath → List ShellMethod := fun _ => []
   /-- The plugin's benchmark backends, suite entries and CLI flags. -/

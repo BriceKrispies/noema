@@ -25,7 +25,7 @@ def toolchainPrefix : IO System.FilePath := do
 
 /-- Run the exporter executable `noema-lean-index`, next to this executable, with the toolchain's `bin` directory first on
 `PATH` (its runtime libraries) and `LEAN_SYSROOT` set. -/
-def exporterOutput (args : Array String) : IO IO.Process.Output := do
+def exporterArgs (args : Array String) : IO IO.Process.SpawnArgs := do
   let some dir := (← IO.appPath).parent | throw (IO.userError "missing executable directory")
   let exe := (dir / "noema-lean-index").addExtension System.FilePath.exeExtension
   unless ← exe.pathExists do throw (IO.userError s!"missing the Lean index exporter {exe}")
@@ -34,8 +34,10 @@ def exporterOutput (args : Array String) : IO IO.Process.Output := do
   let sep := toString System.SearchPath.separator
   let newPath := (sysroot / "bin").toString ++ sep ++ path
   let env : Array (String × Option String) := #[("PATH", some newPath), ("LEAN_SYSROOT", some sysroot.toString)]
-  let spec : IO.Process.SpawnArgs := {cmd := exe.toString, args := args, env := env}
-  IO.Process.output spec
+  return {cmd := exe.toString, args, env}
+
+def exporterOutput (args : Array String) : IO IO.Process.Output := do
+  IO.Process.output (← exporterArgs args)
 
 private def items (v : DataVal) := (SourceSeq.unpack v).getD []
 

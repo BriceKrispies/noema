@@ -36,24 +36,30 @@ private def types : List (ObjId × SemObject) :=
    (Header.importId, Header.importType), (Header.layoutId, Header.layoutType),
    (Header.headerId, .type ⟨0, [⟨"Header", [.bool, seqTy (.adt Header.importId []), .adt Header.layoutId []]⟩]⟩)]
 
-private def kind : ConstantInfo → Nat
+def kind : ConstantInfo → Nat
   | .axiomInfo _ => 0 | .defnInfo _ => 1 | .thmInfo _ => 2 | .opaqueInfo _ => 3
   | .quotInfo _ => 4 | .inductInfo _ => 5 | .ctorInfo _ => 6 | .recInfo _ => 7
 
-private def namesD (ns : NameSet) : DataVal :=
+def namesD (ns : NameSet) : DataVal :=
   seqD ((ns.toList.toArray.qsort Name.quickLt).map fun n => strD n.toString)
 
-private def declD (env : Environment) (ci : ConstantInfo) : DataVal := Id.run do
-  let ranges := declRangeExt.find? (level := .exported) env ci.name <|>
+def rangeOf (env : Environment) (ci : ConstantInfo) : Option DeclarationRanges :=
+  declRangeExt.find? (level := .exported) env ci.name <|>
     declRangeExt.find? (level := .server) env ci.name
+
+def references (ci : ConstantInfo) : NameSet :=
+  match ci with
+  | .recInfo r => r.rules.foldl (fun s rule => s ++ rule.rhs.getUsedConstantsAsSet) ci.getUsedConstantsAsSet
+  | _ => ci.getUsedConstantsAsSet
+
+private def declD (env : Environment) (ci : ConstantInfo) : DataVal := Id.run do
+  let ranges := rangeOf env ci
   let range := match ranges with
     | none => DataVal.con rangeId 0 []
     | some r => .con rangeId 1 [natD r.range.pos.line, natD r.range.pos.column,
         natD r.range.endPos.line, natD r.range.endPos.column]
   -- A recursor's reduction rules have bodies even though ConstantInfo.value? is none.
-  let refs := match ci with
-    | .recInfo r => r.rules.foldl (fun s rule => s ++ rule.rhs.getUsedConstantsAsSet) ci.getUsedConstantsAsSet
-    | _ => ci.getUsedConstantsAsSet
+  let refs := references ci
   let body := match ci.value? (allowOpaque := true) with
     | none => DataVal.con bodyId 0 []
     | some term => .con bodyId 1 [natD term.hash.toNat]
