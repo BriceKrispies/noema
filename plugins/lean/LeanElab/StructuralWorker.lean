@@ -1,5 +1,6 @@
 import LeanElab.Structural
 import LeanElab.DataReflection
+import LeanElab.BlockerWorker
 
 /-! Invert a checked Noema structural program at its Lean domain and range.
 Compare the result against the original safe kernel declaration, either as
@@ -7,6 +8,7 @@ a whole or by all its constructor equations at the decreasing parameter. -/
 namespace LeanElab.Structural
 open Lean Noema Noema.Layer1
 open LeanElab.DataReflection
+open Blocker (stop)
 
 private structure Root where
   name : Name
@@ -357,63 +359,90 @@ twin for recursive definitions. Permit one such helper in addition to the
 root, each at the safe declaration's polymorphic type. The reducer must
 eliminate the helper or establish structural descent after specialization.
 All kernel equations use the original safe root. -/
-private def collect (root : Name) : MetaM (Option (List Noema.Ingest.IngestDecl)) := do
+private def collect (root : Name) : ExceptT Blocker MetaM (List Noema.Ingest.IngestDecl) := do
   let env ← getEnv
   let mut st : NoemaShell.Ingest.St := {pending := [root],seen := {root}}
   let mut names : Std.HashSet String := {}
   let mut recursiveHelper := false
   for _ in [:65] do
-    let n :: rest := st.pending | return some st.decls.toList
+    let n :: rest := st.pending | return st.decls.toList
     let ir := NoemaShell.Ingest.irName n
-    if names.contains ir || NoemaShell.Ingest.baseName n != n then return none
+    if names.contains ir || NoemaShell.Ingest.baseName n != n then
+      stop "dependency" "ambiguous-name" "A dependency lacks a unique canonical IR name" n.toString
     names := names.insert ir
     match env.find? n with
     | some (.inductInfo ind) =>
-      unless !ind.isUnsafe && ind.numIndices == 0 && ind.numParams ≤ 32 && ind.ctors.length ≤ 64 do
-        return none
+      if ind.isUnsafe then stop "dependency" "unsafe-inductive" "Unsafe inductive declaration" n.toString
+      if ind.numIndices != 0 then stop "signature" "indexed-type" "Indexed inductive family" n.toString
+      unless ind.numParams ≤ 32 && ind.ctors.length ≤ 64 do
+        stop "dependency" "layout-limit" "Structural type exceeds 32 parameters or 64 constructors" n.toString
       for name in ind.ctors do
-        let some (.ctorInfo c) := env.find? name | return none
-        unless !c.isUnsafe && c.numFields ≤ 64 && bounded c.type do return none
+        let some (.ctorInfo c) := env.find? name
+          | stop "dependency" "missing-constructor" "Missing constructor metadata" name.toString
+        if c.isUnsafe then stop "dependency" "unsafe-constructor" "Unsafe constructor" name.toString
+        unless c.numFields ≤ 64 && bounded c.type do
+          stop "dependency" "layout-limit" "Constructor exceeds 64 fields or structural type bounds" name.toString
     | some (.defnInfo fn) =>
-      unless fn.safety == .safe && bounded fn.value && bounded fn.type &&
-          !NoemaShell.Ingest.hasInstBinder fn.type && !NoemaShell.Ingest.isMachinery n do return none
+      unless fn.safety == .safe do
+        stop "dependency" "unsafe-dependency" "Expected a safe total definition" n.toString
+      unless bounded fn.value && bounded fn.type do
+        stop "dependency" "expression-limit" "Structural type or body exceeds depth 96 or 1024 nodes" n.toString
+      if NoemaShell.Ingest.hasInstBinder fn.type then
+        stop "signature" "instance-binder" "The function has an implicit typeclass argument" n.toString
+      if NoemaShell.Ingest.isMachinery n then
+        stop "dependency" "recursor" "Recursion machinery cannot supply executable code" n.toString
       if let some ci := env.find? (n ++ `_unsafe_rec) then
-        let .defnInfo twin := ci | return none
+        let .defnInfo twin := ci
+          | stop "dependency" "recursion-companion" "Expected a recursive definition" ci.name.toString
         if n != root then
-          if recursiveHelper then return none
+          if recursiveHelper then
+            stop "dependency" "recursive-helper-limit" "More than one recursive structural helper" n.toString
           recursiveHelper := true
         unless twin.safety == .partial && twin.all == [twin.name] &&
             twin.levelParams.length == fn.levelParams.length && twin.levelParams.length ≤ 32 &&
-            bounded twin.type && bounded twin.value do return none
+            bounded twin.type && bounded twin.value do
+          stop "dependency" "recursion-companion" "Recursive companion failed shape or size checks" twin.name.toString
         let original := mkConst n (twin.levelParams.map Level.param)
-        unless (checked env twin.levelParams twin.type original).isSome do return none
-    | _ => return none
-    let (.ok (),next) ← (NoemaShell.Ingest.ingestOne n).run.run {st with pending := rest} | return none
-    unless next.seen.size ≤ 64 && next.unsupported.isEmpty do return none
-    st := next
-  return none
+        unless (checked env twin.levelParams twin.type original).isSome do
+          stop "kernel" "recursion-companion" "Cannot confirm the recursive companion type" twin.name.toString
+    | _ => stop "dependency" "unsupported-dependency" "Expected an inductive type or definition" n.toString
+    st ← Blocker.ingest n {st with pending := rest}
+    unless st.seen.size ≤ 64 do
+      stop "dependency" "dependency-limit" "More than 64 structural members" n.toString
+  stop "dependency" "dependency-limit" "Unprocessed structural declarations"
 
-def lower? (env : Environment) (d : DefinitionVal) (pre : String) : IO (Option DataVal) := do
-  unless env.find? d.name == some (.defnInfo d) do return none
-  let some (domains,range) := signature env d | return none
+def attempt (env : Environment) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+  unless env.find? d.name == some (.defnInfo d) do
+    stop "eligibility" "declaration-mismatch" "Declaration differs from the environment"
+  let some (domains,range) := signature env d
+    | stop "signature" "structural-signature" "Expected a closed first-order signature with an algebraic data type"
   let core : Lean.Core.Context := {fileName := d.name.toString,fileMap := FileMap.ofString ""}
-  let (some decls,_) ← (collect d.name).run'.toIO core {env} | return none
-  let .ok objects := Noema.Ingest.translate pre decls | return none
+  let (found,_) ← (collect d.name).run.run'.toIO core {env}
+  let objects ← Blocker.translate pre (← ofExcept found)
   let id := obj pre d.name
   let ctx : Context := {env,pre,prog := (Snapshot.ofList objects).toProgram,domains}
-  let some graph := layout ctx (range :: domains.toList) | return none
-  let some (table,result) := certificate d.name.toString id objects (some graph) | return none
+  let some graph := layout ctx (range :: domains.toList)
+    | stop "validation" "structural-layout" "Cannot establish matching bounded Lean and Noema carrier graphs"
+  let some (table,result) := certificate d.name.toString id objects (some graph)
+    | stop "validation" "structural-certificate" "The program did not pass bounded structural certification"
   unless domains.toList.mapM (carrier ctx 32) == some result.domains &&
       carrier ctx 32 range == some result.result do
-    return none
+    stop "validation" "structural-signature-mismatch" "The checked program and Lean signature disagree"
   let ctx := {ctx with recursiveRoot := result.recArg.map fun _ => ⟨d.name,domains,range⟩}
-  let some body := reflect ctx 96 range result.body | return none
+  let some body := reflect ctx 96 range result.body
+    | stop "reflection" "structural-body" "Could not reconstruct a Lean term within the structural bounds"
   let term := lambdas domains body
   if let some axis := result.recArg then
-    unless (checked env [] d.type term).isSome do return none
-    unless (equations ctx d term axis).isSome do return none
+    unless (checked env [] d.type term).isSome do
+      stop "kernel" "structural-type" "Could not certify the reflected recursive function's type"
+    unless (equations ctx d term axis).isSome do
+      stop "kernel" "structural-equations" s!"Could not certify every constructor equation at argument {axis+1}"
   else
-    unless (equality env d.type term d.value).isSome do return none
-  return some (packProgram table objects)
+    unless (equality env d.type term d.value).isSome do
+      stop "kernel" "structural-agreement" "Could not certify equality of the reflected structural body"
+  return packProgram table objects
+
+def lower? (env : Environment) (d : DefinitionVal) (pre : String) : IO (Option DataVal) := do
+  return (← (attempt env d pre).run).toOption
 
 end LeanElab.Structural

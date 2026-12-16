@@ -1,5 +1,6 @@
 import LeanElab.Enumerated
 import LeanElab.DataReflection
+import LeanElab.BlockerWorker
 import LeanElab.AxiomIndex
 
 /-! Check every application of a translated finite-domain Lean function
@@ -7,6 +8,7 @@ against its logical definition. No compiled implementation is invoked. -/
 namespace LeanElab.Enumerated
 open Lean Noema Noema.Layer1
 open LeanElab.DataReflection
+open Blocker (stop)
 
 private structure Domain where
   source : Lean.Expr
@@ -133,25 +135,30 @@ private def signature? (env : Environment) (d : DefinitionVal) (pre : String) :
 /-- Follow the normal ingestion worklist up to a fixed closure bound. No
 unsafe recursion twin, unresolved dependency or unsupported declaration can
 supply an executable member. The kernel checks the original application. -/
-private def decls? (root : Name) : MetaM (Option (List Noema.Ingest.IngestDecl)) := do
+private def decls (root : Name) : ExceptT Blocker MetaM (List Noema.Ingest.IngestDecl) := do
   let env ← getEnv
   let mut st : NoemaShell.Ingest.St := {pending := [root],seen := {root}}
   let mut names : Std.HashSet String := {}
   for _ in [:maxMembers] do
     let n :: rest := st.pending | break
     let ir := NoemaShell.Ingest.irName n
-    if names.contains ir || NoemaShell.Ingest.baseName n != n then return none
+    if names.contains ir || NoemaShell.Ingest.baseName n != n then
+      stop "dependency" "ambiguous-name" "A dependency lacks a unique canonical IR name" n.toString
     names := names.insert ir
     match env.find? n with
-    | some (.inductInfo ind) => if ind.isUnsafe then return none
+    | some (.inductInfo ind) =>
+      if ind.isUnsafe then stop "dependency" "unsafe-inductive" "Unsafe inductive declaration" n.toString
     | some (.defnInfo d) =>
-      if d.safety != .safe || (env.find? (n ++ `_unsafe_rec)).isSome then return none
-    | _ => return none
-    let (.ok (),next) ← (NoemaShell.Ingest.ingestOne n).run.run {st with pending := rest} | return none
-    if next.seen.size > maxMembers then return none
-    st := next
-  unless st.pending.isEmpty && st.unsupported.isEmpty do return none
-  return some st.decls.toList
+      if d.safety != .safe then
+        stop "dependency" "unsafe-dependency" "Expected a safe total definition" n.toString
+      if (env.find? (n ++ `_unsafe_rec)).isSome then
+        stop "dependency" "enumerated-recursion" "A recursive companion cannot supply an enumeration" n.toString
+    | _ => stop "dependency" "unsupported-dependency" "Expected an inductive type or definition" n.toString
+    st ← Blocker.ingest n {st with pending := rest}
+    if st.seen.size > maxMembers then
+      stop "dependency" "dependency-limit" s!"More than {maxMembers} enumerated members" n.toString
+  unless st.pending.isEmpty do stop "dependency" "dependency-limit" "Unprocessed enumerated declarations"
+  return st.decls.toList
 
 private def agrees (env : Environment) (pre : String) (d : DefinitionVal)
     (domains : List Domain) (resultTy : Lean.Expr) (args : List DataVal) (result : DataVal) : Bool := Id.run do
@@ -167,25 +174,40 @@ private def agrees (env : Environment) (pre : String) (d : DefinitionVal)
     Lean.Kernel.isDefEqGuarded env {} expectedTy resultTy &&
     Lean.Kernel.isDefEqGuarded env {} source expected
 
-def lower? (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : IO (Option DataVal) := do
-  let some (domains,resultTy,target,cases) := signature? env d pre | return none
-  unless env.find? d.name == some (.defnInfo d) && (Proof.axiomDependencies env d.name).isEmpty do return none
+def attempt (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+  let some (domains,resultTy,target,cases) := signature? env d pre
+    | stop "signature" "enumerated-signature" "Cannot derive a bounded finite input product and data result"
+  unless env.find? d.name == some (.defnInfo d) do
+    stop "eligibility" "declaration-mismatch" "Declaration differs from the environment"
+  if let some ax := ((Proof.axiomDependencies env d.name).qsort Name.lt)[0]? then
+    stop "dependency" "enumeration-axiom" "Enumeration requires an axiom-free definition" ax.toString
   let ctx : Lean.Core.Context := {fileName := d.name.toString,fileMap := FileMap.ofString ""}
-  let (some decls,_) ← (decls? d.name).run'.toIO ctx {env} | return none
-  let .ok objects := Noema.Ingest.translate pre decls | return none
+  let (found,_) ← (decls d.name).run.run'.toIO ctx {env}
+  let objects ← Blocker.translate pre (← ofExcept found)
   let id := Noema.Ingest.objId pre (NoemaShell.Ingest.irName d.name)
-  let .ok p := plan (Snapshot.ofList objects) d.name.toString id | return none
-  unless p.domains == domains.map (·.target) && p.result == target && p.cases == cases do return none
+  let p ← match plan (Snapshot.ofList objects) d.name.toString id with
+    | .ok p => pure p
+    | .error msg => stop "validation" "enumeration-plan" msg
+  unless p.domains == domains.map (·.target) && p.result == target && p.cases == cases do
+    stop "validation" "enumeration-product" "The independent Noema and Lean domains or result carriers differ"
   for dom in domains do
     for (name,td) in dom.declarations do
-      unless p.program.get? name == some (.type td) do return none
+      unless p.program.get? name == some (.type td) do
+        stop "validation" "enumeration-layout" s!"Mismatched enumeration type {name}"
   let mut calls := #[]
   for args in p.cases do
-    let .ok result := evaluate p args | return none
-    unless (Fast.encodeDataBA result).size <= maxResultBytes &&
-        agrees env pre d domains resultTy args result do return none
+    let result ← match evaluate p args with
+      | .ok result => pure result
+      | .error msg => stop "evaluation" "enumerated-call" s!"Case {calls.size+1}: {msg}"
+    unless (Fast.encodeDataBA result).size <= maxResultBytes do
+      stop "evaluation" "result-limit" s!"Case {calls.size+1} exceeds {maxResultBytes} result bytes"
+    unless agrees env pre d domains resultTy args result do
+      stop "kernel" "enumerated-agreement" s!"Could not reflect and certify case {calls.size+1}"
     calls := calls.push (row args result)
   let table := DataVal.con tableTy 0 [strD d.name.toString,strD id,strD p.digest,SourceSeq.pack calls]
-  return some (packProgram table p.program.entries)
+  return packProgram table p.program.entries
+
+def lower? (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : IO (Option DataVal) := do
+  return (← (attempt env d pre).run).toOption
 
 end LeanElab.Enumerated

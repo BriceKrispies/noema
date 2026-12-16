@@ -108,6 +108,34 @@ private def source (root file : FilePath) (mn : Name) : IO (String × String × 
           ← extras root (path.dropEnd rel.length).toString inputs)
   throw (IO.userError s!"{mn}: missing or stale source in build trace")
 
+/-- A suggested constant is not a translated program. Try only small source
+literals and the two base cases, and keep a candidate only when the kernel
+accepts equality to the original safe definition. Never run target code. -/
+private def witness (env : Environment) (d : DefinitionVal) : Option DataVal := do
+  guard (d.safety == .safe && d.levelParams.isEmpty &&
+    (d.type.isConstOf ``Nat || d.type.isConstOf ``Bool))
+  guard ((Proof.axiomDependencies env d.name).all Proof.allowed.contains)
+  let mut candidates : Array Noema.Lit := #[]
+  if d.type.isConstOf ``Bool then candidates := #[.bool false,.bool true]
+  else
+    candidates := #[.int 0,.int 1]
+    let mut work := [d.value]
+    for _ in [:256] do
+      let h :: tail := work | break
+      work := tail
+      match h with
+      | .app f x => work := x :: f :: work
+      | .letE _ _ v b _ => work := b :: v :: work
+      | .mdata _ v | .lam _ _ v _ => work := v :: work
+      | .lit (.natVal n) =>
+        if n < 65536 && !candidates.contains (.int n) then candidates := candidates.push (.int n)
+        if candidates.size == 6 then break
+      | _ => pure ()
+  for l in candidates do
+    if DataReflection.checkedClosed env d "" (.lit l) then
+      return .con "Literal" 0 [strD d.name.toString,.lit l]
+  none
+
 def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 := do
   let roots := args.takeWhile (· != "--modules")
   let extra := args.drop (roots.length + 1)
@@ -141,13 +169,32 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let loaded := (env.getModuleIdx? mn).isSome
     let certify : Environment → IO (Nat × Nat × ByteArray) := fun scope => do
       if verbose then IO.eprintln s!"{mn} finite {defs.size}"
-      let verified ← Finite.verified scope defs sha
+      let (verified,failures) ← Finite.diagnose scope defs sha
       if verbose then IO.eprintln s!"{mn} proof {verified.size}"
-      let receipt ← try Proof.certify pool.environment parser scope mn md txt m verified catch e =>
-        IO.eprintln s!"{mn}: no kernel receipt: {e}"
-        pure none
+      let (covered,theoremOnly,why) ← try Proof.commands parser mn md txt.crlfToLf
+        catch _ => pure (false,false,"parser-exception")
+      let receipt ← try
+          if why == "parser-exception" then pure none
+          else Proof.certify pool.environment scope mn md txt m verified covered theoremOnly
+        catch e =>
+          IO.eprintln s!"{mn}: no kernel receipt: {e}"
+          pure none
       let verified := if receipt.isSome then verified else #[]
-      let payload := DataVal.con "Module" 0 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified]
+      let mut notes := failures
+      if !covered then
+        notes := notes.push (.con "Blocker" 0 [strD "",strD "command",strD ("command/" ++ why),
+          strD s!"First uncovered command or parsing step in {mn}: {why}",strD ""])
+      if receipt.isNone then
+        notes := notes.push (.con "Blocker" 0 [strD "",strD "kernel",strD "missing-receipt",
+          strD "No kernel receipt was produced for this module",strD ""])
+      else
+        for failure in failures do
+          let .con "Blocker" 0 [.lit (.str n),_,_,_,_] := failure | continue
+          let some (.defnInfo d) := scope.find? n.toName | continue
+          unless d.name.toString == n && scope.getModuleIdxFor? d.name == scope.getModuleIdx? mn do continue
+          if let some val := witness scope d then notes := notes.push val
+      let payload := DataVal.con "Module" 1 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified,
+        SourceSeq.pack notes]
       return (receipt.toList.length, verified.size, Fast.encodeDataBA payload)
     -- Executable roots may reuse the same declaration names.
     let (count,executed,payload) ← if loaded then certify env

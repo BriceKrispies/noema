@@ -31,15 +31,23 @@ private def commandName (scope : Name) (cmd : Syntax) : Option (Name × Nat) := 
   guard (!short.isAnonymous)
   return (scope ++ short,k)
 
+private def commandReason (cmd : Syntax) : String := Id.run do
+  unless cmd.isOfKind `Lean.Parser.Command.declaration do return cmd.getKind.toString
+  if (cmd.find? (·.isOfKind `Lean.includeStr)).isSome then return "external-read"
+  if [1,4,5,6].any (fun i => !cmd[0][i].getArgs.isEmpty) then return "declaration-modifier"
+  if cmd[1].isOfKind `Lean.Parser.Command.definition && !cmd[1][4].getArgs.isEmpty then
+    return "deriving"
+  return cmd[1].getKind.toString
+
 /-- Empty declaration tables alone do not imply import-only files. In
 particular a command such as #eval can run with no exported constants. -/
-private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String) :
-    IO (Bool × Bool) := do
+def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String) :
+    IO (Bool × Bool × String) := do
   let hdr ← Lean.parseImports' src mn.toString
-  unless hdr.imports == md.imports && hdr.isModule == md.isModule do return (false,false)
+  unless hdr.imports == md.imports && hdr.isModule == md.isModule do return (false,false,"import-header")
   let ctx := Parser.mkInputContext src mn.toString
   let (_, state, msgs) ← Parser.parseHeader ctx
-  if !msgs.toList.isEmpty then return (false,false)
+  if !msgs.toList.isEmpty then return (false,false,"parse-header")
   let localNames := md.constants.foldl
     (fun (ns : NameMap Nat) ci => ns.insert (privateToUserName ci.name) (kind ci)) {}
   let mut named : NameSet := {}
@@ -48,7 +56,7 @@ private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src :
   let mut scopes : List Name := [.anonymous]
   repeat
     let (cmd, st, errs) := Parser.parseCommand ctx {env := parser, options := {}} next {}
-    unless errs.toList.isEmpty do return (false,false)
+    unless errs.toList.isEmpty do return (false,false,"parse-command")
     next := st
     let k := cmd.getKind
     if k == `Lean.Parser.Command.eoi then break
@@ -65,14 +73,15 @@ private def commands (parser : Environment) (mn : Name) (md : ModuleData) (src :
       continue
     else
       let decls := if k == `Lean.Parser.Command.mutual then cmd[1].getArgs else #[cmd]
-      if decls.isEmpty then return (false,false)
+      if decls.isEmpty then return (false,false,k.toString)
       for decl in decls do
-        let some (n,tag) := commandName scope decl | return (false,false)
-        unless localNames.find? n == some tag && !named.contains n do return (false,false)
+        let some (n,tag) := commandName scope decl | return (false,false,commandReason decl)
+        unless localNames.find? n == some tag && !named.contains n do return (false,false,"declaration-binding")
         theoremOnly := theoremOnly && tag == 2 &&
           (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
-  return (named.isEmpty == md.constants.isEmpty, theoremOnly && !named.isEmpty)
+  let covered := named.isEmpty == md.constants.isEmpty
+  return (covered, theoremOnly && !named.isEmpty, if covered then "" else "declaration-count")
 
 /-- Match equation generation can introduce private matchers, sparse
 eliminators and abbreviations of an existing matcher in a theorem module.
@@ -164,10 +173,9 @@ private def agreement (verified : Array DataVal) : IO (Std.HashMap String DataVa
     byName := Std.HashMap.insert byName name (SourceSeq.pack members)
   return byName
 
-def certify (load : Array Import → IO Environment) (parser env : Environment) (mn : Name) (md : ModuleData) (text : String)
-    (m : DataVal) (verified : Array DataVal) : IO (Option DataVal) := do
+def certify (load : Array Import → IO Environment) (env : Environment) (mn : Name) (md : ModuleData) (text : String)
+    (m : DataVal) (verified : Array DataVal) (covered theoremOnly : Bool) : IO (Option DataVal) := do
   let src := text.crlfToLf
-  let (covered,theoremOnly) ← commands parser mn md src
   if md.constants.isEmpty && !covered then return none
   let links ← agreement verified
   let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name

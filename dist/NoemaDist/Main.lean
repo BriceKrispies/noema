@@ -4,6 +4,7 @@ import NynPlugin.Plugin
 import LeanElab.Checked
 import LeanElab.Negative
 import LeanElab.Grammar
+import LeanElab.Proposal
 import LeanElab.Closure
 import SyntaxLang.Document
 import NlSource.Writer
@@ -140,7 +141,16 @@ private def configOracle : NoemaShell.Plugin where
 private def nlSource : NoemaShell.Plugin :=
   {NlSource.plugin with elaborators := [NlSource.negativeFixture (linked_source_inputs% Noema.Lang.File "../.."), NlSource.program]}
 
+private def leanEdits : NoemaShell.Plugin where
+  name := "lean-proposals"
+  methods := fun _ => [("lean.proposeEdit",
+    "Preview an unverified Lean definition body edit. Params root, path, name, optional sourceSha256 and replacement. Omit replacement to synthesize a candidate. Never writes or runs the proposed code.",
+    fun sv p => pure do
+      let some snap := NoemaShell.Repo.headSnapshot sv | NoemaShell.Repo.errOf Noema.Api.eNotFound "no snapshot"
+      (LeanElab.Proposal.preview snap p).mapError (fun msg => (Noema.Api.eRejected,msg,.null)))]
+
 def main (args : List String) : IO UInt32 := do
   mainWith [NynPlugin.plugin, LeanElab.plugin, LeanElab.Checked.plugin, LeanElab.Negative.plugin,
             nlSource, DataFormats.Repository.plugin, configOracle, ← NoemaDist.Models.plugin, NoemaDist.Toolchain.plugin,
-            LeanElab.Closure.plugin, LeanElab.Definition.plugin, ← LeanElab.Grammar.plugin, ← SyntaxLang.Repository.plugin] args
+            LeanElab.Closure.plugin, LeanElab.Definition.plugin, ← LeanElab.Grammar.plugin, leanEdits,
+            ← SyntaxLang.Repository.plugin] args

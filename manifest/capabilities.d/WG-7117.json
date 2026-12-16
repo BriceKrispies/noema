@@ -1,0 +1,34 @@
+[
+  {
+    "capability": "Query source-bound Lean verification failures and their transitive impact with lean.blockers. Compare replayed declaration, proof, command and executable coverage between ingest roots with lean.compareCoverage.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.BlockerWorker",
+      "LeanElab.FiniteWorker",
+      "LeanElab.EnumeratedWorker",
+      "LeanElab.StructuralWorker",
+      "LeanElab.ProofWorker",
+      "LeanElab.CatalogWorker",
+      "LeanElab.Catalog",
+      "LeanElab.Closure",
+      "LeanElab.Coverage"
+    ],
+    "limitations": [
+      "Diagnostics report the first observed refusal and first unhandled command. Older snapshots can lack reasons. Dependency reach overlaps across capabilities and cannot predict which callers will verify.",
+      "Coverage comparison requires intact evidence for both roots in the same store. It measures coverage and does not prove semantic equivalence."
+    ]
+  },
+  {
+    "capability": "Preview an explicit or synthesized Lean definition body with lean.proposeEdit. Verify a reviewed candidate using scripts/verify-lean-proposal.py, a separate checkout, a fixed baseline worker and re-ingestion. Compare closed results when available and never automatically adopt edits.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Proposal",
+      "LeanElab.CatalogWorker",
+      "NoemaDist.Main"
+    ],
+    "limitations": [
+      "Ordinary definitions with unambiguous compiler ranges and simple source bodies only. Synthesis uses checked scalar results, inferred scalar result types, or kernel-checked small Nat and Bool candidates.",
+      "Building requires explicit authorization and trusted project code. Checkout isolation is not a security sandbox. Other behaviors may remain unproved."
+    ]
+  }
+]
