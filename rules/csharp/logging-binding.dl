@@ -1,0 +1,90 @@
+% languages: csharp
+% task: NM-31
+% The .NET logging libraries, bound to the roles of rules/common/log.dl, and the C# syntax rules/common/catches.dl
+% reads. Members are named by documentation id parts; a level is one of trace, debug, information, warning, error,
+% critical. Another library needs only its rows here.
+
+% Microsoft.Extensions.Logging: the extension methods, and Log with a LogLevel argument
+log_member(":M:Microsoft.Extensions.Logging.LoggerExtensions.LogTrace(", "trace").
+log_member(":M:Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(", "debug").
+log_member(":M:Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(", "information").
+log_member(":M:Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(", "warning").
+log_member(":M:Microsoft.Extensions.Logging.LoggerExtensions.LogError(", "error").
+log_member(":M:Microsoft.Extensions.Logging.LoggerExtensions.LogCritical(", "critical").
+log_level_arg(":M:Microsoft.Extensions.Logging.LoggerExtensions.Log(", "logLevel", "LogLevel").
+log_level_arg(":M:Microsoft.Extensions.Logging.ILogger.Log``1(", "logLevel", "LogLevel").
+level_value("LogLevel", "0", "trace").
+level_value("LogLevel", "1", "debug").
+level_value("LogLevel", "2", "information").
+level_value("LogLevel", "3", "warning").
+level_value("LogLevel", "4", "error").
+level_value("LogLevel", "5", "critical").
+log_exception_param(":M:Microsoft.Extensions.Logging.", "exception").
+log_template_param(":M:Microsoft.Extensions.Logging.LoggerExtensions.", "message").
+
+% Serilog: the static Log and a contextual ILogger alike
+log_member(":M:Serilog.Log.Verbose", "trace").
+log_member(":M:Serilog.Log.Debug", "debug").
+log_member(":M:Serilog.Log.Information", "information").
+log_member(":M:Serilog.Log.Warning", "warning").
+log_member(":M:Serilog.Log.Error", "error").
+log_member(":M:Serilog.Log.Fatal", "critical").
+log_member(":M:Serilog.ILogger.Verbose", "trace").
+log_member(":M:Serilog.ILogger.Debug", "debug").
+log_member(":M:Serilog.ILogger.Information", "information").
+log_member(":M:Serilog.ILogger.Warning", "warning").
+log_member(":M:Serilog.ILogger.Error", "error").
+log_member(":M:Serilog.ILogger.Fatal", "critical").
+log_level_arg(":M:Serilog.Log.Write", "level", "LogEventLevel").
+log_level_arg(":M:Serilog.ILogger.Write", "level", "LogEventLevel").
+level_value("LogEventLevel", "0", "trace").
+level_value("LogEventLevel", "1", "debug").
+level_value("LogEventLevel", "2", "information").
+level_value("LogEventLevel", "3", "warning").
+level_value("LogEventLevel", "4", "error").
+level_value("LogEventLevel", "5", "critical").
+log_exception_param(":M:Serilog.", "exception").
+log_template_param(":M:Serilog.", "messageTemplate").
+log_flush_member(":M:Serilog.Log.CloseAndFlush").
+
+% log4net: ILog, plain and Format
+log_member(":M:log4net.ILog.Debug(", "debug").
+log_member(":M:log4net.ILog.DebugFormat(", "debug").
+log_member(":M:log4net.ILog.Info(", "information").
+log_member(":M:log4net.ILog.InfoFormat(", "information").
+log_member(":M:log4net.ILog.Warn(", "warning").
+log_member(":M:log4net.ILog.WarnFormat(", "warning").
+log_member(":M:log4net.ILog.Error(", "error").
+log_member(":M:log4net.ILog.ErrorFormat(", "error").
+log_member(":M:log4net.ILog.Fatal(", "critical").
+log_member(":M:log4net.ILog.FatalFormat(", "critical").
+log_exception_param(":M:log4net.ILog.", "exception").
+log_template_param(":M:log4net.ILog.", "message").
+log_template_param(":M:log4net.ILog.", "format").
+
+% System.Diagnostics: Trace and Debug
+log_member(":M:System.Diagnostics.Trace.TraceError(", "error").
+log_member(":M:System.Diagnostics.Trace.TraceWarning(", "warning").
+log_member(":M:System.Diagnostics.Trace.TraceInformation(", "information").
+log_member(":M:System.Diagnostics.Trace.Write", "trace").
+log_member(":M:System.Diagnostics.Trace.Fail(", "error").
+log_member(":M:System.Diagnostics.Debug.Write", "debug").
+log_member(":M:System.Diagnostics.Debug.Print(", "debug").
+log_member(":M:System.Diagnostics.Debug.Fail(", "error").
+log_template_param(":M:System.Diagnostics.Trace.", "message").
+log_template_param(":M:System.Diagnostics.Trace.", "format").
+log_template_param(":M:System.Diagnostics.Debug.", "message").
+log_template_param(":M:System.Diagnostics.Debug.", "format").
+log_flush_member(":M:System.Diagnostics.Trace.Flush").
+log_flush_member(":M:System.Diagnostics.Debug.Flush").
+
+% the standard error stream: a write on Console.Error
+log_on_receiver(":M:System.IO.TextWriter.Write", ":P:System.Console.Error", "error").
+log_template_param(":M:System.IO.TextWriter.Write", "value").
+log_template_param(":M:System.IO.TextWriter.Write", "format").
+
+% catches.dl: a catch clause's body, and the tokens that leave a body empty
+catch_body("catch_clause", "block").
+catch_trivia("{").
+catch_trivia("}").
+catch_trivia("comment").
