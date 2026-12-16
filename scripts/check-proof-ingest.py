@@ -226,6 +226,12 @@ def check(tmp):
         "Lists": 'import Fixture.Tables\ndef rows : List Row := [⟨"a", 42⟩]\n'
                  'def repeated := let xs := rows ++ rows; xs ++ [⟨"b", 0⟩]\n',
     }
+    # Nested products repeat their type arguments in Lean's elaborated
+    # expression. The compact result must still fit the ordinary replay limits.
+    rows = ["[" + ",".join(f"({i}, {j}, some {i+j}, false)" for j in range(12)) + "]"
+            for i in range(32)]
+    fixture["Collections"] += ("def gridData : List (List (Nat × Nat × Option Nat × Bool)) := ["
+                               + ",".join(rows) + "]\n")
     for mod, text in fixture.items():
         (package / (mod + ".lean")).write_bytes(text.encode())
     (project / "Fixture.lean").write_bytes(
@@ -432,6 +438,17 @@ def check(tmp):
     assert [v["int"] for v in unpack(invoke("Collections", "folded", []))] == [3, 2, 1]
     leaves = unpack(invoke("Collections", "leaves", []))
     assert [v["con"]["args"] for v in leaves] == [[{"int": n}] for n in [1, 2, 3]]
+    grid_data = unpack(invoke("Collections", "gridData", []))
+    assert len(grid_data) == 32
+    for i, row in enumerate(grid_data):
+        cells = unpack(row)
+        assert len(cells) == 12
+        for j, cell in enumerate(cells):
+            first, rest = cell["con"]["args"]
+            second, rest = rest["con"]["args"]
+            total, flag = rest["con"]["args"]
+            assert (first, second, flag) == ({"int": i}, {"int": j}, {"bool": False})
+            assert total["con"]["ctor"] == 1 and total["con"]["args"] == [{"int": i + j}]
     invoke("Composed", "cut", [{"int": -1}, {"int": 1}], fail=True)
     invoke("Composed", "cut", [{"int": 1}], fail=True)
     invoke("Composed", "cut", [{"int": 1}, {"bool": True}], fail=True)

@@ -30,10 +30,10 @@ private def closedData (env : Environment) (d : DefinitionVal) : Bool := Id.run 
   let some (.inductInfo ind) := env.find? ty | return false
   return !ind.isUnsafe && ind.numIndices == 0 && !ind.type.isProp && t.getAppNumArgs == ind.numParams
 
-private def bounded (e : Lean.Expr) : Bool := Id.run do
+private def bounded (e : Lean.Expr) (nodes : Nat := 16384) : Bool := Id.run do
   if e.approxDepth > 1024 then return false
   let mut work := [e]
-  for _ in [:16384] do
+  for _ in [:nodes] do
     let v :: rest := work | return true
     work := match v with
       | .app a b | .lam _ a b _ | .forallE _ a b _ => a :: b :: rest
@@ -42,9 +42,13 @@ private def bounded (e : Lean.Expr) : Bool := Id.run do
       | _ => rest
   return work.isEmpty
 
-private def supported (env : Environment) (d : DefinitionVal) (finite : Bool) : Bool := Id.run do
+private def supported (env : Environment) (d : DefinitionVal) (finite closedRoot : Bool) : Bool := Id.run do
+  -- A closed table repeats implicit type arguments at each constructor.
+  -- Allow extra source nodes once at the entry point, never per dependency.
+  -- Evaluation and the expanded value still have independent limits.
+  let nodes := if closedRoot then 65536 else 16384
   unless d.safety == .safe && !NoemaShell.Ingest.isMachinery d.name &&
-      !NoemaShell.Ingest.hasInstBinder d.type && bounded d.type && bounded d.value &&
+      !NoemaShell.Ingest.hasInstBinder d.type && bounded d.type && bounded d.value nodes &&
       (Proof.axiomDependencies env d.name).all Proof.allowed.contains do return false
   -- The frontend can recover recursive equations from a compiler companion.
   -- This only supplies a candidate for bounded, exhaustive evaluation.
@@ -89,7 +93,7 @@ private def declarations (root : Name) (finite : Bool) : MetaM (Option (List Noe
         let some (.ctorInfo c) := env.find? ctor | return none
         if c.isUnsafe || c.numFields > 128 || !bounded c.type then return none
     | some (.defnInfo d) =>
-      unless supported env d finite do return none
+      unless supported env d finite (n == root && finite && !d.type.isForall) do return none
     | _ => return none
     let (.ok (),next) ← (NoemaShell.Ingest.ingestOne n).run.run {st with pending := rest} | return none
     if next.seen.size > 128 || !next.unsupported.isEmpty then return none
