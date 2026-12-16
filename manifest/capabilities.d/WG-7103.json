@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Verify composed scalar definitions by reflecting typed Noema operations and calls into Lean and checking the resulting lambda against the source kernel definition.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Symbolic",
+      "LeanElab.Finite",
+      "LeanElab.FiniteWorker"
+    ],
+    "limitations": [
+      "Only supported pure operations with complete domain guards and bounded, acyclic call expansion qualify. Integer representations of naturals must preserve nonnegativity."
+    ]
+  }
+]

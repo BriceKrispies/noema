@@ -1,4 +1,7 @@
 import LeanElab.Index
+import LeanElab.Symbolic
+import LeanElab.Enumerated
+import LeanElab.Structural
 import Noema.Graph.DataEval
 
 /-! Executable results are scoped to a source module. The Noema program and
@@ -13,6 +16,7 @@ def tableTy := "lean.checked.ScalarDefinition"
 def symbolicTy := "lean.checked.ScalarBody"
 def dataTy := "lean.checked.ClosedData"
 def types : List (ObjId × SemObject) :=
+  Enumerated.types ++ Structural.types ++
   [(callTy,.type ⟨0,[⟨"Call",[SourceSeq.ty .str,.str]⟩]⟩),
    (dataTy,.type ⟨0,[⟨"Result",[.str,.str,.str,.bytes]⟩]⟩),
    (symbolicTy,.type ⟨0,[⟨"Body",[.str,.str,SourceSeq.ty .str,.str]⟩]⟩),
@@ -37,64 +41,9 @@ private def strings (v : DataVal) : Except String (List String) := do
     let .lit (.str s) := f | throw "invalid scalar field"
     return s
 
-/-- Reconstruct a closed Lean lambda from the actual translated Noema
-program. The deliberately small grammar is pure and total. A Nat argument
-is represented by a nonnegative integer. Addition and multiplication keep
-that invariant. In particular Int subtraction cannot stand for Nat.sub.
-No self references, effects, unchecked primitives, calls or recursion. -/
-private def carrier : String → Option (Lean.Name × Ty)
-  | "Nat" => some (``Nat,.int)
-  | "Int" => some (``Int,.int)
-  | "String" => some (``String,.str)
-  | "Bool" => some (``Bool,.bool)
-  | "Unit" => some (``Unit,.unit)
-  | _ => none
-
-open Lean in
-private partial def reflectTerm (args : List String) (result : String) (e : Noema.Expr) :
-    Option Lean.Expr := do
-  match e with
-  | .var i =>
-    guard (i % 2 == 0 && args[i / 2]? == some result)
-    return mkBVar (i / 2)
-  | .lit (.int n) =>
-    if result == "Nat" && n >= 0 then return mkNatLit n.toNat
-    guard (result == "Int")
-    return toExpr n
-  | .lit (.bool b) => guard (result == "Bool"); return toExpr b
-  | .lit (.str s) => guard (result == "String"); return mkStrLit s
-  | .lit .unit => guard (result == "Unit"); return mkConst ``Unit.unit
-  | .prim op [a,b] =>
-    let n ← match op,result with
-      | .intAdd,"Nat" => some ``Nat.add
-      | .intMul,"Nat" => some ``Nat.mul
-      | .intAdd,"Int" => some ``Int.add
-      | .intMul,"Int" => some ``Int.mul
-      | .intSub,"Int" => some ``Int.sub
-      | .strAppend,"String" => some ``String.append
-      | _,_ => none
-    return mkApp2 (mkConst n) (← reflectTerm args result a) (← reflectTerm args result b)
-  | .prim .boolNot [a] =>
-    guard (result == "Bool")
-    return mkApp (mkConst ``Bool.not) (← reflectTerm args result a)
-  | .prim .intNeg [a] =>
-    guard (result == "Int")
-    return mkApp (mkConst ``Int.neg) (← reflectTerm args result a)
-  | _ => none
-
-def reflectBody (d : DefDecl) (domains : List String) (result : String) : Option Lean.Expr := do
-  guard (d.params == 0)
-  let mut body := d.body
-  let mut binders := []
-  for arg in domains do
-    let .fn ty [] _ b := body | none
-    let (n,t) ← carrier arg
-    guard (ty == t)
-    binders := n :: binders
-    body := b
-  let mut term ← reflectTerm domains.reverse result body
-  for n in binders do term := Lean.mkLambda `x .default (Lean.mkConst n) term
-  return term
+/-- The worker and readback use the same bounded, typed grammar, including
+the actual linked definitions reached by a fully applied scalar call. -/
+def reflectBody := Symbolic.reflectBody
 
 /-- The singleton input domain of a closed definition. Require a completely
 first-order result, checked against the actual Noema type of the definition. -/
@@ -109,6 +58,8 @@ def dataResult (snap : Snapshot) (id : String) : Option DataVal := do
 
 def replay (snap : Snapshot) (value : DataVal) : Except String J := do
   let .con ty 0 [.lit (.str name),.lit (.str id),dom,checks] := value | throw "invalid scalar table"
+  if ty == Enumerated.tableTy then return ← Enumerated.replay snap value
+  if ty == Structural.tableTy then return ← Structural.replay snap value
   if ty == dataTy then
     let .lit (.str digest) := dom | throw "missing closed program digest"
     let .lit (.bytes expected) := checks | throw "invalid closed data result"
@@ -122,7 +73,7 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
     let result :: domains ← strings dom | throw "missing symbolic signature"
     let some (.defn d) := snap.get? id | throw "missing symbolic definition"
     let .lit (.str digest) := checks | throw "missing symbolic digest"
-    unless (Hash.contentIdOfBA (.defn d)).hex == digest && (reflectBody d domains result).isSome do
+    unless (Hash.contentIdOfBA (.defn d)).hex == digest && (reflectBody d domains result snap).isSome do
       throw "symbolic lowering differs from checked body"
     return .obj [("name",.str name),("id",.str id),("calls",.arr []),
       ("domains", .arr (domains.map J.str)), ("returns", .str result), ("agreement",.str "kernelDefEq")]
@@ -144,6 +95,41 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
   return .obj [("name",.str name),("id",.str id),("calls",.arr checked.toList),("agreement",.str "exhaustive")]
 
 def tableKey (table : DataVal) := "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA table)
+
+/-- Nat and Int share an integer representation. For structural carriers
+whose fields have been erased, only accept the common nonnegative subset.
+This restriction applies to a user-provided argument, never to a result. -/
+private def commonInput : Nat → DataVal → Bool
+  | 0,_ => false
+  | _+1,.lit (.int n) => n >= 0
+  | _+1,.lit _ => true
+  | depth+1,.con _ _ xs => xs.all (commonInput depth)
+
+/-- Run the stored program, after its kernel receipt and agreement have
+been replayed. No project code is loaded. The caller cannot supply a body,
+an untyped closure, a foreign constructor or a partial application. -/
+def invoke (snap : Snapshot) (table : DataVal) (args : List J) : Except String J := do
+  let .con tag 0 [_,.lit (.str id),signature,_] := table | throw "invalid checked definition"
+  let some (.defn d) := snap.get? id | throw "missing executable body"
+  unless d.params == 0 && args.length <= 12 do throw "expected a monomorphic first-order call"
+  let domains ← if tag == symbolicTy then pure (← strings signature).tail else pure []
+  let prog := snap.toProgram
+  let mut ty := d.ty
+  let mut inputs := #[]
+  for arg in args, i in [:args.length] do
+    let .arrow dom [] rest := ty | throw "unexpected argument or effect"
+    let some data := DataVal.ofValue? (← Api.decValue 128 arg) | throw "expected a first-order argument"
+    unless DataVal.check prog dom data do throw s!"mistyped argument {i}"
+    if domains[i]? != some "Int" && !commonInput 128 data then
+      throw s!"argument {i} could be outside the Lean natural number domain"
+    inputs := inputs.push data.toValue
+    ty := rest
+  if ty matches .arrow .. then throw "missing argument"
+  let call := Config.eval (.ref id []) [] (inputs.toList.map fun v => .appArg [v] (.var 0))
+  let .value result := (Noema.run prog 20000 call).1 | throw "checked call exceeded the execution bound"
+  let some out := DataVal.ofValue? result | throw "expected a data result"
+  unless DataVal.check prog ty out do throw "ill-typed checked result"
+  return .obj [("args",.arr args),("result",Api.encValue result)]
 
 def tableObject (v : DataVal) : SemObject :=
   let ty := match v with | .con t _ _ => t | _ => tableTy

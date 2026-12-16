@@ -1,0 +1,16 @@
+[
+  {
+    "capability": "Bind verified translations to replayed source declarations and allow first-order calls by path and name through lean.sourceDeclarations. Check compiled matcher metadata and trace generated matchers to the verified functions that use them.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Catalog",
+      "LeanElab.CatalogWorker",
+      "LeanElab.Proof",
+      "LeanElab.ProofWorker",
+      "NoemaShell.Ingest"
+    ],
+    "limitations": [
+      "Agreement is with the logical Lean definition. A generated matcher is covered only in its verified callers. Requests with structural integer fields accept the shared nonnegative subset of Nat and Int. No compiled project initialization or IO is evaluated."
+    ]
+  }
+]

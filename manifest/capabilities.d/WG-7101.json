@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Verify pure structural Lean functions for all inputs by symbolic execution of the translated Noema definitions, reconstruction of the corresponding Lean term and kernel equality. Check constructor order, field types, projections, branch equations and the complete translated dependency set.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Structural",
+      "LeanElab.StructuralWorker"
+    ],
+    "limitations": [
+      "Bounded, monomorphic first-order programs only. Recursive calls, dependent fields, effects and branches that cannot be reflected are refused."
+    ]
+  }
+]

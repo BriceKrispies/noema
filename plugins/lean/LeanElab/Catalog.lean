@@ -103,7 +103,8 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
   let .con ty 0 [.lit (.str mn),_,_] := m | return fallback "invalid module"
   unless ty == Closure.modTy && mn == e.name do return fallback "wrong compiled module"
   let .ok checked := Finite.unpack scalars | return fallback "failed executable readback"
-  let count := (checked.filter (fun (k,_) => k.startsWith "lean.calls:")).length
+  let calls := checked.filterMap fun (k,_) => if k.startsWith "lean.calls:" then some k else none
+  let count := calls.length
   let val := DataVal.con linkedTy 0 [strD path,strD sha,strD Lean.versionString,m]
   let schema := SemObject.type ⟨0,[⟨"SourceModule",[.str,.str,.str,.adt Closure.modTy []]⟩]⟩
   let objects := syntaxResult.objects ++ Closure.types ++
@@ -112,8 +113,9 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
     objects, level := .semantics,
     reason := s!"{mn}: resolved imports, bindings and references matched to Git. {count} executable definitions verified. No whole-module behavioral agreement"}
   match SourceSeq.unpack proofs with
-  | some [] => return result
+  | some [] => return if calls.isEmpty then result else fallback "missing kernel evidence"
   | some [v] =>
+    if let .error msg := Proof.checkPrograms (some v) calls then return fallback msg
     match Proof.enrich path sha e.digest m v result with
     | .ok r => return r
     | .error msg => return fallback msg
@@ -124,6 +126,12 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
   let some r := (snap.get? id).bind RootRec.ofObject | throw "unknown ingest root"
   unless id.startsWith "ingest.root:" do throw "expected an ingest root"
   let path := Repo.param? p "path"
+  let invocation ← match p.get? "arguments" with
+    | none => pure none
+    | some (.arr values) =>
+      unless path.isSome && (Repo.param? p "name").isSome do throw "a checked call requires path and name"
+      pure (some values)
+    | _ => throw "arguments must be a JSON array"
   let mut modules := #[]
   let mut sources := #[]
   let mut proofs := #[]
@@ -172,6 +180,7 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
     if checks.isEmpty && proof.isNone && receipt.isNone then continue
     let some (mn,link,sha,src) := owner | throw "missing compiler link for checked outputs"
     unless proof.isSome == receipt.isSome do throw "incomplete proof receipt"
+    Proof.checkPrograms (proof.map Prod.snd) (checks.toList.map Finite.tableKey)
     if let some (k,v) := proof then
       unless receipt == some (Proof.receiptKey s.path sha) do throw "wrong proof source"
       let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
@@ -193,7 +202,11 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
       let row := J.obj (("module",.str mn) :: fields)
       unless (Repo.param? row "id").any (·.startsWith pre) do throw "scalar program belongs to another source"
       if (Repo.param? p "name").all (fun n => Repo.param? row "name" == some n) then
-        definitions := definitions.push row
+        if let some args := invocation then
+          let call ← Finite.invoke localSnap v args
+          definitions := definitions.push (J.obj (("invocation",call) :: ("module",.str mn) :: fields))
+        else definitions := definitions.push row
+  if invocation.isSome && definitions.size != 1 then throw "expected one source-bound executable agreement"
   if modules.isEmpty then throw "no verified compiler records for this selection"
   let graph := DataVal.con Closure.graphTy 0 [strD Lean.versionString,SourceSeq.pack #[],SourceSeq.pack modules]
   let .obj fields ← Closure.describe graph p | throw "invalid compiler graph"
@@ -201,7 +214,7 @@ private def query (snap : Snapshot) (p : J) : Except String J := do
     ("kernelBodies",.arr bodies.toList), ("checkedDefinitions",.arr definitions.toList)] ++ fields)
 
 def methods : List ShellMethod := [("lean.sourceDeclarations",
-  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory.",
+  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Supply path, name and arguments to run one verified definition on first-order data.",
   fun sv p => pure do
     let some snap := Repo.headSnapshot sv | Repo.errOf Api.eNotFound "no snapshot"
     (query snap p).mapError (fun msg => (Api.eRejected,msg,.null)))]
