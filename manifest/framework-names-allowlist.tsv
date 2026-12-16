@@ -1,0 +1,9 @@
+# Framework-name allowlist (NM-33): lines of the C# exporter and the Lean C# plugin that still name a framework namespace.
+# Row: path<TAB>lines allowed<TAB>blocking task. noemaaudit refuses a file with more such lines than allowed, and an
+# allowance larger than the file (framework-allowlist-stale): lower the count when a line is retired. All are layer 3
+# (translation and the agreement oracle), which the parity design left untouched.
+plugins/csharp/CsharpExport/Kernel.lean	3	NM-40 (library models as data)
+plugins/csharp/CsharpExport/Translate.lean	9	NM-40 (host-effect table as data)
+plugins/csharp/exporter/NoemaCsExport/Generic.cs	4	NM-40 (agreement oracle host objects)
+plugins/csharp/exporter/NoemaCsExport/NoemaCsExport.csproj	2	NM-40 (agreement oracle references)
+plugins/csharp/exporter/NoemaCsExport/Program.cs	4	NM-40 (agreement oracle host calls)

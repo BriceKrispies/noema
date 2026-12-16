@@ -10,3 +10,8 @@ echo "audit fixture: all expected violation classes detected"
 lake exe noemaaudit --cutover-list NoemaAuditFixture/cutover-list.txt --cutover-allowlist /nonexistent \
   --expect-violations cutover-reference > /dev/null
 echo "audit fixture: cut-over reference refused"
+# Framework-name rule (NM-33): an exporter or Lean plugin file naming a framework namespace is refused when it has no
+# allowlist entry.
+lake exe noemaaudit --framework-list NoemaAuditFixture/framework-list.txt --framework-allowlist /nonexistent \
+  --expect-violations framework-name > /dev/null
+echo "audit fixture: framework namespace refused"
