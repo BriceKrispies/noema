@@ -1,4 +1,6 @@
 import DataFormats.JsonSource
+import DataFormats.Assignments
+import DataFormats.RegistryManifest
 import DataFormats.Checksum
 import DataFormats.GitRules
 import DataFormats.TomlSource
@@ -16,15 +18,17 @@ open Noema Noema.Layer1
 open Noema.Json (J)
 
 inductive Format where
-  | json | jsonl | tsv | text | yaml | toml | sha256 | gitignore | gitattributes
+  | json | jsonl | tsv | text | yaml | toml | sha256 | gitignore | gitattributes | assignments | manifest
   deriving BEq
 
 def Format.name : Format → String
   | .json => "json" | .jsonl => "jsonl" | .tsv => "tsv" | .text => "text" | .yaml => "yaml"
   | .toml => "toml"
   | .sha256 => "sha256" | .gitignore => "gitignore" | .gitattributes => "gitattributes"
+  | .assignments => "assignments" | .manifest => "manifest"
 
-def Format.all : List Format := [.json,.jsonl,.tsv,.text,.yaml,.toml,.sha256,.gitignore,.gitattributes]
+def Format.all : List Format :=
+  [.json,.jsonl,.tsv,.text,.yaml,.toml,.sha256,.gitignore,.gitattributes,.assignments,.manifest]
 
 def Format.ofPath (path : String) : Option Format := do
   -- Cargo specifies TOML for its lockfile. Other lock formats have no
@@ -39,6 +43,8 @@ def Format.ofPath (path : String) : Option Format := do
   | "tsv" => some .tsv
   | "toml" => some .toml
   | "sha256" => some .sha256
+  | "scene" => some .assignments
+  | "manifest" => some .manifest
   | "yaml" | "yml" => some .yaml
   | "txt" => some .text
   | _ => none
@@ -63,6 +69,8 @@ private def types (f : Format) := Oracle.valueTypes ++
   | .tsv => TsvStore.types
   | .toml => TomlSource.types
   | .sha256 => Checksum.types
+  | .assignments => Assignments.types
+  | .manifest => RegistryManifest.types
   | .gitignore | .gitattributes => GitRules.types
   | .text => endTypes
   | .yaml => yamlTypes
@@ -76,6 +84,8 @@ private def sourceKey (f : Format) (sha : String) :=
   | .tsv => "tsv.source:" ++ sha
   | .toml => "data.toml.source:" ++ sha
   | .sha256 => "data.sha256.source:" ++ sha
+  | .assignments => "data.assignments.source:" ++ sha
+  | .manifest => "data.registry.source:" ++ sha
   | .gitignore | .gitattributes => "data.git.source:" ++ f.name ++ ":" ++ sha
   | .text => "data.text.endings:" ++ sha
   | .yaml => "data.yaml.layout:" ++ sha
@@ -260,6 +270,8 @@ private def read : Format → ByteArray → Except String (ValueDecl × Value)
   | .tsv => TsvStore.readDocument
   | .toml => TomlSource.readDocument
   | .sha256 => Checksum.readDocument
+  | .assignments => Assignments.readDocument
+  | .manifest => RegistryManifest.readDocument
   | .gitignore => GitRules.readDocument false
   | .gitattributes => GitRules.readDocument true
   | .text => readText
@@ -340,6 +352,8 @@ private def reference (f : Format) (b : ByteArray) : Except String Value := do
   match f with
   | .text => scan false b
   | .sha256 => Checksum.reference b
+  | .assignments => Assignments.reference b
+  | .manifest => RegistryManifest.reference b
   | .gitignore | .gitattributes => GitRules.reference b
   | .toml =>
     let some s := String.fromUTF8? b | throw "invalid TOML encoding"
@@ -382,6 +396,8 @@ def replay (f : Format) (snap : Snapshot) (sha : String) : Except String (ByteAr
     | .tsv => TsvStore.write source
     | .toml => TomlSource.write source
     | .sha256 => Checksum.write source
+    | .assignments => Assignments.write source
+    | .manifest => RegistryManifest.write source
     | .gitignore | .gitattributes => GitRules.write source
     | .yaml => writeYaml source value
     | .text => writeText source value) | throw "invalid data layout"
@@ -397,8 +413,14 @@ def query (value : Value) (path : List J) : Except String J := do
   let mut v := value
   for part in path do
     match v,part with
-    | .obj fields,.str k =>
-      let some (_,item) := fields.find? (fun (key,_) => key == Key.str k) | throw s!"unknown key {k}"
+    | .obj fields,k =>
+      let wanted ← match k with
+        | .str s => pure (Key.str s)
+        | .bool b => pure (.bool b)
+        | .null => pure .null
+        | .obj [("number",.str n)] => pure (.num n)
+        | _ => throw "expected a string, boolean, null or tagged number key"
+      let some (_,item) := fields.find? (fun (key,_) => key == wanted) | throw "unknown key"
       v := item
     | .arr items,.num n =>
       if n < 0 then throw "negative index"
@@ -413,9 +435,11 @@ def query (value : Value) (path : List J) : Except String J := do
   | .num s => return scalar "number" (.str s)
   | .arr items => return .obj [("kind",.str "array"),("length",.num items.length)]
   | .obj fields =>
-    let keys ← fields.mapM fun (k,_) => do
-      let .str name := k | throw "expected string key"
-      return J.str name
+    let keys := fields.map fun (k,_) => match k with
+      | .str s => J.str s
+      | .bool b => .bool b
+      | .null => .null
+      | .num n => .obj [("number",.str n)]
     return .obj [("kind",.str "object"),("keys",.arr keys)]
 
 end DataFormats.Document

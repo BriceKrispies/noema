@@ -1,0 +1,8 @@
+[
+  {
+    "capability": "Compare closed algebraic data with the source Lean definition by reconstructing a typed constructor expression from the Noema result and checking kernel equality. Replay compiler-identified private match helpers in theorem-only modules.",
+    "status": "partial",
+    "modules": ["LeanElab.Finite", "LeanElab.FiniteWorker", "LeanElab.Proof", "LeanElab.ProofWorker", "LeanElab.ImportPool"],
+    "limitations": ["Closed constructor values must be first-order. Private definitions without the required compiler evidence still require executable agreement."]
+  }
+]

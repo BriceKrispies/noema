@@ -48,6 +48,8 @@ def check(root):
     }
     for name, source in files.items():
         (project / (name + ".nl")).write_bytes(source.encode())
+    (project / "library.noema").write_bytes(
+        b"module math.\r\ndef $same :: arrow(int, [], int).\r\n$same(X) := X.\r\n")
     run(*git, "add", ".")
     run(*git, "commit", "-qm", "Native inputs")
     run(*cli, "ingest", project)
@@ -56,6 +58,7 @@ def check(root):
     assert not report["problems"], report
     levels = {row["path"]: row["level"] for row in report["belowDepth"]}
     assert "lean-toolchain" not in levels and "blocked.nl" not in levels, levels
+    assert "library.noema" not in levels, levels
     assert levels["nested/lean-toolchain"] == "semantics", levels
     assert levels["unknown/lean-toolchain"] == "bytes", levels
     assert levels["broken.nl"] == "syntax", levels

@@ -14,6 +14,14 @@ const compiler = path.join(libDir, "typescript.js");
 if (hash(fs.readFileSync(compiler)) !== "a7c60341ad521ea4212d623efa39e6bf3650dd6cf9626693d317a08abee1e23a")
   throw Error("unexpected compiler content");
 const ts = require(compiler);
+// The launcher embeds the same TSX1 writer as the project CLI. The host
+// supplies data only. Output and module resolution never touch disk here.
+const writeExport = checkedWriter({crypto, path, T: (_name, f) => f(), tel: {attr() {}},
+  u16(s) {
+    let out = "";
+    for (let i = 0; i < s.length; i++) out += s.charCodeAt(i).toString(16).padStart(4, "0");
+    return out;
+  }});
 if (ts.version !== "5.0.2" || process.versions.node !== "24.15.0") throw Error("wrong toolchain");
 const standard = new Map();
 let manifest = "";
@@ -175,13 +183,17 @@ function programFor(files) {
   };
   return {program, globals, configuration: {settings, roots: [...program.getRootFileNames()].sort()}};
 }
-function checked(p, name) {
+function checked(p, name, replay) {
   const sf = p.program.getSourceFile(name);
   if (!sf) throw Error("config omits " + name);
   const diagnostics = [...p.globals, ...p.program.getSyntacticDiagnostics(sf).map(diagnostic),
     ...p.program.getSemanticDiagnostics(sf).map(diagnostic)];
   const emitted = [];
-  const result = p.program.emit(sf, (file, source) => emitted.push([file, hash(source)]));
+  const js = [];
+  const result = p.program.emit(sf, (file, source) => {
+    emitted.push([file, hash(source)]);
+    if (/\.m?js$/.test(file)) js.push(source);
+  });
   diagnostics.push(...result.diagnostics.map(diagnostic));
   const checker = p.program.getTypeChecker();
   const bindings = [];
@@ -198,7 +210,23 @@ function checked(p, name) {
     ts.forEachChild(n, visit);
   }
   visit(sf);
-  return {bindings, mode: "project", parser: "typescript:5.0.2", tree: treeDigest(sf), diagnostics, emitted, skipped: result.emitSkipped};
+  const report = {bindings, mode: "project", parser: "typescript:5.0.2", tree: treeDigest(sf), diagnostics, emitted, skipped: result.emitSkipped};
+  if (replay && !diagnostics.length && !result.emitSkipped && js.length === 1 && ts.isExternalModule(sf) &&
+      sf.statements.every(s => ts.isFunctionDeclaration(s) || ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)) &&
+      sf.statements.some(s => ts.isFunctionDeclaration(s) && s.body)) {
+    // Only closed modules. No execution of project initializers, resolution
+    // of target imports, or loading project code in the compiler process.
+    const out = ts.createSourceFile("unit.mjs", js[0], ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    if (!out.parseDiagnostics.length && out.statements.every(s => ts.isFunctionDeclaration(s) &&
+        s.name && s.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) &&
+        !s.modifiers.some(m => m.kind === ts.SyntaxKind.DefaultKeyword))) {
+      report.tsx = writeExport({ts, program: p.program, checker, options: p.program.getCompilerOptions(), files: [sf],
+        relPath: f => f.slice(9), bytesOf: f => Buffer.from(f.text), resolve: () => undefined,
+        diagnostics: () => []}).text;
+      report.js = js[0];
+    }
+  }
+  return report;
 }
 
 function moduleMode(name, packages) {
@@ -277,11 +305,11 @@ function checkProject(input) {
     const rebuilt = print(tokenFacts(sf));
     if (rebuilt !== text) throw Error("TypeScript token round trip failed for " + name);
     rewritten.set(name, rebuilt);
-    results.push([name, checked(first, name)]);
+    results.push([name, checked(first, name, input.replay)]);
   }
   const second = programFor(rewritten);
   for (const [name, check] of results) {
-    if (JSON.stringify(checked(second, name)) !== JSON.stringify(check))
+    if (JSON.stringify(checked(second, name, input.replay)) !== JSON.stringify(check))
       throw Error("TypeScript compiler results differ for " + name);
     if (input.inferred) check.mode = "inferred";
   }

@@ -13,6 +13,8 @@ import NoemaDist.Models
 import NoemaDist.TypeScript
 import NoemaDist.Toolchain
 import NoemaDist.ClangSyntax
+import NoemaDist.Archive
+import NoemaDist.Datalog
 import DataFormats.Oracle
 /-!
 # `noema`: the shell with every plugin (WG-6539)
@@ -64,41 +66,6 @@ private def request (exe : System.FilePath) (cache : IO.Ref (Option Worker))
     cache.set none
     return .error e.toString
 
-private def archivePath (p : String) := p.endsWith ".nsyn"
-private def archiveKey (sha : String) := "syn.archive:" ++ sha
-
-/-- For a serialized syntax tree the data value is the tree itself. Require
-the independent exporter to reproduce it from the printed source. This
-doesn't certify the behavior of the program described by the tree. -/
-private def archive (exe : System.FilePath) (cache : IO.Ref (Option Worker)) : SourceElaborator where
-  name := "syntax-archive"
-  claims := archivePath
-  read := fun _ _ bytes => do
-    let .ok t := decode bytes | return .error "invalid NSYN archive"
-    unless t.base == 0 && plugins.any (fun g => g.name == t.grammar && g.pin == t.pin) do
-      return .error "unknown NSYN grammar, pin or nonzero offset"
-    let .ok src := printE 64 t | return .error "invalid NSYN source ranges"
-    let some v := fileOfTree t "" "" | return .error "unsupported NSYN tree"
-    let some back := dataToTree v | return .error "missing NSYN child or invalid tree"
-    unless src.size == t.length && encode back == bytes do return .error "noncanonical NSYN archive"
-    let regenerated ← request exe cache t.grammar src
-    return do
-      unless (← regenerated) == bytes do throw "parser disagrees with archived tree"
-      return {
-        objects := typeObjects ++ [(archiveKey (Hash.sha256HexBA bytes), .value ⟨.adt tFile [],v⟩)]
-        level := .meaning
-        reason := s!"{t.pin}: regenerated the archived syntax tree from printed source. Program behavior unverified"}
-  writer := fun snap path sha => do
-    guard (archivePath path)
-    let obj ← snap.get? (archiveKey sha)
-    return do
-      let .value ⟨.adt ty [],v⟩ := obj | throw "invalid NSYN file"
-      unless ty == tFile do throw "wrong NSYN type"
-      let some tree := dataToTree v | throw "invalid NSYN tree value"
-      let bytes := encode tree
-      unless Hash.sha256HexBA bytes == sha do throw "NSYN archive digest mismatch"
-      return bytes
-
 def plugin : IO Plugin := do
   let some bin := (← IO.appPath).parent | throw (IO.userError "missing distribution directory")
   let exe := (bin / "nsyn-export").addExtension System.FilePath.exeExtension
@@ -114,9 +81,9 @@ def plugin : IO Plugin := do
   let claims := fun path => (claimFirst plugins path).isSome
   return {
     name := "syntax"
-    ingestTools := ⟨exe,fun p => claims p || archivePath p⟩ :: NoemaDist.PythonSource.tools ++ ts.tools ++ NoemaDist.ClangSyntax.tools clang
-    methods := fun _ => methods ++ NoemaDist.PythonSource.methods ++ NoemaDist.TypeScript.methods
-    elaborators := [archive exe cache, {
+    ingestTools := ⟨exe,fun p => claims p || NoemaDist.Archive.claims p⟩ :: NoemaDist.PythonSource.tools ++ ts.tools ++ NoemaDist.ClangSyntax.tools clang
+    methods := fun _ => methods ++ NoemaDist.PythonSource.methods ++ NoemaDist.TypeScript.methods ++ NoemaDist.Archive.methods ++ NoemaDist.Datalog.methods
+    elaborators := [NoemaDist.Datalog.elaborator, NoemaDist.Archive.elaborator (request exe cache), {
     name := "syntax"
     claims
     writer := NoemaDist.ClangSyntax.writer (NoemaDist.PythonSource.writer Document.writer)

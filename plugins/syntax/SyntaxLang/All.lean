@@ -30,8 +30,8 @@ def plugins : List SyntaxPlugin :=
     pin := "tree-sitter-xml 0.7.0 (LANGUAGE_XML)"},
    {name := "powershell", languages := [("powershell", ["ps1", "psm1"])], pin := "tree-sitter-powershell 0.26.6"},
    {name := "java", languages := [("java", ["java"])], pin := "tree-sitter-java 0.23.5"},
-   {name := "command-lines", languages := [("command-lines", ["script","batch","trace","transcript"])], pin := "command-lines 1"},
-   {name := "operator-terms", languages := [("operator-terms", ["noema"])], pin := "operator-terms 1"},
+   {name := "command-lines", languages := [("command-lines", ["script","batch","trace","transcript"])], pin := "command-lines 2"},
+   {name := "operator-terms", languages := [("operator-terms", ["noema"])], pin := "operator-terms 2"},
    -- Region grammars have no file extensions. A fence's language selects the
    -- reader, while standalone files retain their normal plugin and evidence.
    {name := "gfm-table", languages := [("gfm-table", [])], pin := "pulldown-cmark 0.12.2 + pipe cells 1"},

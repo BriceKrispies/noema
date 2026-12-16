@@ -133,6 +133,7 @@ impl Grammar {
                 "operator",
                 "punctuation",
                 "full_stop",
+                "relative_atom",
             ],
             Self::Text => &["document", "line", "content", "lf", "crlf", "cr"],
             Self::Table => &[
@@ -168,6 +169,15 @@ impl Grammar {
                 "tail_text",
                 "lf",
                 "crlf",
+                "qualified",
+                "scope",
+                "dot",
+                "slash",
+                "scheme_separator",
+                "wildcard",
+                "at",
+                "marked_integer",
+                "colon",
             ],
         }
     }
@@ -381,6 +391,40 @@ impl CommandLine<'_> {
         Ok(())
     }
 
+    // Fields are lexical compounds, not resolved paths, symbols or URLs.
+    // Keep the separators and require a segment on each side.
+    fn compound(&mut self) -> Result<Node, String> {
+        let first = if self.b[self.i..].starts_with(b"*.") {
+            self.i += 1;
+            Node::token("wildcard", self.i - 1, self.i)
+        } else {
+            self.word("word")?
+        };
+        let mut parts = vec![first];
+        loop {
+            let remaining = &self.b[self.i..];
+            let (kind, n) = if remaining.starts_with(b"::") {
+                ("scope", 2)
+            } else if parts.len() == 1 && remaining.starts_with(b"://") {
+                ("scheme_separator", 3)
+            } else if self.peek() == Some(b'.') {
+                ("dot", 1)
+            } else if self.peek() == Some(b'/') {
+                ("slash", 1)
+            } else {
+                break;
+            };
+            parts.push(Node::token(kind, self.i, self.i + n));
+            self.i += n;
+            parts.push(self.word("word")?);
+        }
+        Ok(if parts.len() == 1 {
+            parts.pop().unwrap()
+        } else {
+            Node::branch("qualified", parts)
+        })
+    }
+
     fn number(&mut self) -> Result<Node, String> {
         let lo = self.i;
         let mut kind = "integer";
@@ -449,7 +493,19 @@ impl CommandLine<'_> {
                 Ok(Node::token("hex_color", lo, self.i))
             }
             Some(b'0'..=b'9' | b'-' | b'+') => self.number(),
-            _ => self.word("word"),
+            Some(b'@') => {
+                let at = self.i;
+                self.i += 1;
+                self.digits()?;
+                Ok(Node::branch(
+                    "marked_integer",
+                    vec![
+                        Node::token("at", at, at + 1),
+                        Node::token("integer", at + 1, self.i),
+                    ],
+                ))
+            }
+            _ => self.compound(),
         }
     }
 
@@ -489,10 +545,13 @@ impl CommandLine<'_> {
             }
             let value = self.value()?;
             let mut arg = vec![value];
-            if arg[0].kind == "word" && self.peek() == Some(b'=') {
+            if matches!(arg[0].kind, "word" | "qualified") && self.peek() == Some(b'=') {
                 arg.push(Node::token("equals", self.i, self.i + 1));
                 self.i += 1;
                 arg.push(self.value()?);
+            } else if arg[0].kind == "word" && self.peek() == Some(b':') {
+                arg.push(Node::token("colon", self.i, self.i + 1));
+                self.i += 1;
             }
             fields.push(Node::branch("argument", arg));
             spaced = self.spaces();
@@ -594,9 +653,24 @@ fn lex(s: &str) -> Result<Vec<Token<'_>>, String> {
     let mut i = 0;
     while i < b.len() {
         let start = i;
+        let relative = b[i] == b'$';
+        if relative {
+            i += 1;
+            if !b.get(i).is_some_and(word) && b.get(i) != Some(&b'\'') {
+                return Err(format!("expected an atom after '$' at byte {i}"));
+            }
+        }
         let c = b[i];
         i += 1;
         let kind = match c {
+            _ if relative && word(&c) => {
+                while b.get(i).is_some_and(word)
+                    || (b.get(i) == Some(&b'.') && b.get(i + 1).is_some_and(word))
+                {
+                    i += 1;
+                }
+                "relative_atom"
+            }
             b'"' | b'\'' => {
                 loop {
                     let Some(&ch) = b.get(i) else {
@@ -610,8 +684,12 @@ fn lex(s: &str) -> Result<Vec<Token<'_>>, String> {
                         i += 1;
                     }
                 }
-                if c == b'"' {
+                if relative {
+                    "relative_atom"
+                } else if c == b'"' {
                     "string"
+                } else if b.get(start + 1) == Some(&b'$') {
+                    return Err(format!("reserved atom at byte {start}"));
                 } else {
                     "quoted_atom"
                 }
@@ -752,12 +830,12 @@ impl<'a> Parser<'a> {
         }
         match tok.kind {
             "number" | "string" | "variable" => Ok((tok.node(), 0)),
-            "quoted_atom" | "atom" if self.peek().text == "(" => {
+            "quoted_atom" | "atom" | "relative_atom" if self.peek().text == "(" => {
                 let mut children = vec![tok.node(), self.take().node()];
                 self.args(&mut children, ")", depth)?;
                 Ok((Node::branch("call", children), 0))
             }
-            "atom" | "quoted_atom" => {
+            "atom" | "quoted_atom" | "relative_atom" => {
                 let next = self.peek();
                 if matches!(
                     tok.text,

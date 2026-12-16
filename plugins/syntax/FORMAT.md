@@ -32,15 +32,44 @@ record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 | `java` | Java | java | tree-sitter-java 0.23.5 |
 | `powershell` | PowerShell | ps1 psm1 | tree-sitter-powershell 0.26.6 |
 | `gfm-table` | GFM table | regions only | pulldown-cmark 0.12.2 + pipe cells 1 |
-| `command-lines` | command lines | script | command-lines 1 |
-| `operator-terms` | Prolog operator clauses | regions only | operator-terms 1 |
+| `command-lines` | command lines | script batch trace transcript | command-lines 2 |
+| `operator-terms` | Prolog operator clauses | noema and regions | operator-terms 2 |
 | `utf8-lines` | Unicode text | regions only | utf8-lines 1 |
 
 The external grammars use tree-sitter 0.25.2. Native region parsers in `exporter/src/embedded.rs` use ABI 1
 and publish their kind tables through the same `kinds` command. Operator terms implement the fixed operator
 table of [mechanical forms §2](../../projects/eidovra/spec/traceability/mechanical-forms.md). The tree records
-associativity, calls, lists, quotes, terminators and layout. It makes no claim about type checking, evidence
+associativity, calls, lists, quotes, module-relative atoms (`$name`, `$'name'`), terminators and layout.
+It makes no claim about type checking, evidence
 or the outcome of tests. UTF-8 text regions record individual lines and their line endings.
+
+## Datalog query programs
+
+The `.dl` reader stores native query terms, arithmetic, predicates, literal order, aggregate scopes,
+sorting and limits as typed Noema values. The writer reconstitutes the evaluator input first, then
+interleaves its token spellings with whitespace and comments. Both the native parser's program and
+the source bytes must agree on readback. The checked fragment uses canonical literal spellings, rules
+before queries, parenthesized aggregate bodies and implicit ascending order. The native prelude, base
+relation reservations, variable safety and stratification checks apply. The `datalog.program` query
+returns the checked rules, dependencies, strata and questions by source digest. Ingestion supplies
+no database and does not run a query. The recovered program accepts the same base relations as
+`Noema.Query.Datalog.evaluate`.
+
+## Parser archives and grammar metadata
+
+Repository ingestion interprets a flat, zero-based `.nsyn` archive as a parser result. The Lean reader
+decodes the ordered tree into `syn.File`, reconstructs its source and requests a fresh export with the same
+pinned grammar. The canonical encoding, emitted byte stream and diagnostic counts must all agree. Recovered
+trees retain ERROR and MISSING nodes. Their archived data can be verified even when the source language
+reader rejects the source. A successful archive check says nothing about running the source program.
+Unregistered pins, unknown embedded languages and archives requiring separate region objects are refused.
+
+Each line of a `.describe` file is a complete registered grammar manifest. Its languages, extension lists,
+ABI and kind count have to agree with both the registered language table and the exporter. A `.kinds`
+file must match exactly one exported grammar table. Each row stores a consecutive integer code, named flag
+and symbol name. The writer reconstructs both formats from typed values and checks model readback.
+`syntax.archive` takes `sha256` and returns the manifest list, kind rows, or tree summary with the source
+digest and zero-based diagnostic node indices and byte ranges.
 
 ## C preprocessing tokens
 
@@ -62,13 +91,16 @@ token sequence cannot establish valid C declarations or executable meaning.
 
 ## Command lines
 
-The `command-lines 1` grammar reads UTF-8 with LF or CRLF, including a final line without a terminator.
+The `command-lines 2` grammar reads UTF-8 with LF or CRLF, including a final line without a terminator.
 A nonblank line holds a hash comment or one command. Verbs and bare words start with an ASCII letter or
 underscore and continue with letters, digits, underscores or hyphens. Spaces and tabs separate a verb from
 its arguments. Arguments are separated by spaces, tabs or commas. An argument can be a value or `word=value`.
 Values include bare words, signed decimal integers, decimals with a fraction or exponent, and the lexical
 color forms `#RRGGBB` and `#RRGGBBAA`. Single and double quotes delimit strings. A backslash can escape a
 quote, another backslash, `n`, `r` or `t`. Each quote, escape and separator has a source span.
+Qualified fields retain the segments and punctuation of `a::b`, `a.b`, `dir/file`, `*.ext` and
+`scheme://host/path`. A segment must follow every separator. An at sign can mark an unsigned integer,
+and a standalone word can end in a colon. These forms leave lookup and dispatch to the interpreter.
 
 At the beginning of a line after indentation, a standalone `#` introduces a comment. After command fields
 the same marker starts a `hash_tail`, whose text is kept intact. This distinction lets an interpreter treat

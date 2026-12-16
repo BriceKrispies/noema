@@ -11,8 +11,14 @@ open Noema Noema.Layer1 NoemaShell
 def proofTy := "lean.proof.CheckedDeclaration"
 def memberTy := "lean.proof.ProgramMember"
 def moduleTy := "lean.proof.ReplayedModule"
+def proofOnlyTy := "lean.proof.TheoremsWithMatchAuxiliaries"
 def termsTy := "lean.proof.KernelTerms"
 private def receiptTy := "lean.proof.Source"
+
+private def moduleSchema (ctor : String) : SemObject :=
+  .type ⟨0, [⟨ctor, [.str, .str, .str, .bool,
+    SourceSeq.ty (.adt Header.importId []), SourceSeq.ty (.adt proofTy []),
+    .adt termsTy [], .str, .bool]⟩]⟩
 
 def types : List (ObjId × SemObject) :=
   [SourceSeq.object, (Header.importId, Header.importType),
@@ -20,9 +26,8 @@ def types : List (ObjId × SemObject) :=
    (proofTy, .type ⟨0, [⟨"Theorem", [.str, .str, SourceSeq.ty .str, SourceSeq.ty (.adt memberTy [])]⟩,
      ⟨"Definition", [.str, .str, SourceSeq.ty .str, SourceSeq.ty (.adt memberTy [])]⟩]⟩),
    (termsTy, .type ⟨0, [⟨"LeanExport", [.int, .bytes]⟩]⟩),
-   (moduleTy, .type ⟨0, [⟨"CheckedModule", [.str, .str, .str, .bool,
-      SourceSeq.ty (.adt Header.importId []), SourceSeq.ty (.adt proofTy []),
-      .adt termsTy [], .str, .bool]⟩]⟩),
+   (moduleTy, moduleSchema "CheckedModule"),
+   (proofOnlyTy, moduleSchema "CheckedProofModule"),
    (receiptTy, .type ⟨0, [⟨"Source", [.str, .str, .str, .str, .str]⟩]⟩)]
 
 def receiptKey (path sha : String) := "lean.proof.source:" ++ sha ++ ":" ++ path
@@ -43,7 +48,7 @@ private def executable (snap : Snapshot) (digest name : String) (links : List Da
     return (id,obj)
   let (key,.value ⟨_,table⟩) :: defs := members | throw "missing call table"
   let .con ty _ [.lit (.str n),.lit (.str id),_,_] := table | throw "invalid call table"
-  unless (ty == Finite.tableTy || ty == Finite.symbolicTy) && key == Finite.tableKey table && n == name &&
+  unless [Finite.tableTy,Finite.symbolicTy,Finite.dataTy].contains ty && key == Finite.tableKey table && n == name &&
       id.startsWith ("lean.eval." ++ digest ++ ".") do throw "call table belongs to another declaration"
   let localSnap := Snapshot.ofList defs
   if let .error _ := Check.checkSnapshot localSnap then throw "invalid checked program"
@@ -54,7 +59,8 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   let .con t 0 [.lit (.str name), .lit (.str version), .lit (.str src), .lit (.bool _),
                 imports, thms, terms, .lit (.str graph), .lit (.bool commands)] := v | throw "invalid proof record"
   let .con mt 0 [.lit (.str mn), deps, rows] := m | throw "invalid module graph"
-  unless t == moduleTy && mt == Closure.modTy && version == Lean.versionString &&
+  let withHelpers := t == proofOnlyTy
+  unless (t == moduleTy || withHelpers) && mt == Closure.modTy && version == Lean.versionString &&
       src == digest && name == mn && Hash.sha256HexBA (Fast.encodeDataBA m) == graph do
     throw "proof module, compiler, source or declaration graph mismatch"
   let some imps := (SourceSeq.unpack imports).bind (·.mapM Header.readImport)
@@ -65,9 +71,12 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   let some decls := SourceSeq.unpack rows | throw "invalid declaration list"
   let mut table : Std.HashMap String Nat := {}
   for decl in decls do
-    let .con row k [.lit (.str n), .lit (.bool uns), _, .lit (.int body), _, _, _] := decl
+    let .con row k [.lit (.str n), .lit (.bool uns), _, .lit (.int body), span, _, _] := decl
       | throw "invalid compiler declaration"
     unless row == Closure.rowTy do throw "wrong compiler declaration type"
+    if withHelpers && k == 1 then
+      unless Lean.isPrivateName n.toName && SourceSeq.unpack span == some [] do
+        throw "a proof helper must be private and have no source declaration range"
     if !uns && body >= 0 && (k == 1 || k == 2) then table := table.insert n k
   let mut thmCount := 0
   let mut executed := 0
@@ -91,7 +100,10 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   unless termType == termsTy && size >= (proofs.length : Int) &&
       (size == 0) == proofs.isEmpty && (data.size == 0) == proofs.isEmpty do
     throw "proof term coverage mismatch"
-  let complete := commands && thmCount + executed == decls.length
+  if withHelpers then
+    unless commands && thmCount > 0 && thmCount < proofs.length && executed == 0 &&
+        proofs.length == decls.length do throw "incomplete proof module or executable proof helper"
+  let complete := commands && (withHelpers || thmCount + executed == decls.length)
   return (mn, thmCount, proofs.length - thmCount, executed, complete)
 
 /-- Reconstruct the import modes, order and implicit prelude on every writer
@@ -136,11 +148,14 @@ def enrich (path sha digest : String) (m v : DataVal) (result : SourceElaboratio
   let some (link, obj) := result.objects.find? (fun (id,_) => id.startsWith "lean.resolved:")
     | throw "missing compiler graph for checked module"
   let k := proofKey v
+  let .con schema _ _ := v | throw "invalid checked module"
   let source := DataVal.con receiptTy 0 [strD path, strD sha, strD k, strD link, strD (Repo.contentHex obj)]
-  let objects := result.objects ++ types ++ [(k, .value ⟨.adt moduleTy [], v⟩),
+  let objects := result.objects ++ types ++ [(k, .value ⟨.adt schema [], v⟩),
     (receiptKey path sha, .value ⟨.adt receiptTy [], source⟩)]
   let reason := if count + bodies == 0 && complete then
       s!"{mn}: checked import order, visibility, meta and prelude modes. No local declarations"
+    else if schema == proofOnlyTy then
+      s!"{mn}: Lean kernel replayed {count} proofs and {bodies} private match auxiliaries. Every command covered"
     else
       s!"{mn}: Lean kernel replayed {count} proofs and {bodies} definition bodies. Noema agreed on {executed} definitions. " ++
       if complete then "Every declaration and command covered" else "Incomplete behavioral or command coverage"
@@ -168,7 +183,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   let .con t 0 [.lit (.str mn), .lit (.str version), .lit (.str digest), .lit (.bool isModule),
                 imports, thms, terms, _, .lit (.bool commands)] := v | throw "invalid checked proof object"
   let .con _ 0 [.lit (.int size), .lit (.bytes data)] := terms | throw "invalid kernel export"
-  unless t == moduleTy && version == Lean.versionString do throw "invalid proof checker version"
+  unless [moduleTy,proofOnlyTy].contains t && version == Lean.versionString do throw "invalid proof checker version"
   let some imps := (SourceSeq.unpack imports).bind (·.mapM Header.readImport)
     | throw "invalid checked imports"
   let some proofs := SourceSeq.unpack thms | throw "invalid theorem list"
@@ -191,7 +206,8 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
         return Noema.Json.J.str ax
       let fields := [("name", Noema.Json.J.str n), ("type", .str statement), ("axioms", .arr used)]
       if tag == 0 then rows := rows.push (Noema.Json.J.obj fields)
-      else bodies := bodies.push (Noema.Json.J.obj (("executableAgreement", .bool (!links.isEmpty)) :: fields))
+      else bodies := bodies.push (Noema.Json.J.obj (("executableAgreement", .bool (!links.isEmpty)) ::
+        ("proofAuxiliary", .bool (t == proofOnlyTy)) :: fields))
   let mut records := []
   if let some (.num start) := p.get? "termsFrom" then
     if start < 0 then throw "negative kernel record index"
@@ -201,6 +217,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
     ("termCount", .num size), ("terms", .arr records),
     ("isModule", .bool isModule), ("checked", .num count), ("matches", .arr rows.toList),
     ("checkedBodies", .num (proofs.length - count)), ("definitions", .arr bodies.toList),
+    ("proofAuxiliaries", .num (if t == proofOnlyTy then proofs.length - count else 0)),
     ("agreements", .num agreements), ("commandsCovered", .bool commands),
     ("imports", .arr (imps.map fun i => .obj [("module", .str i.module.toString),
       ("all", .bool i.importAll), ("exported", .bool i.isExported), ("meta", .bool i.isMeta)]))]

@@ -553,7 +553,53 @@ function hostModuleText(spec, names) {
   return text;
 }
 
-if (mode === "instrument") {
+if (mode === "closed") {
+  // The launcher places only Node and this driver in an OS sandbox. Each
+  // case also gets a fresh module realm with no host bindings or imports.
+  // Decode arguments inside that realm so even arrays have local prototypes.
+  const vm = await import("node:vm");
+  const input = JSON.parse(readFileSync(0, "utf8"));
+  const codec = [bitsToNumber, numberToBits, stringOfHex, hexOfString, parseAt, render,
+    renderThrow].map(fn => fn.toString()).join("\n");
+  const call = new vm.Script(`(() => {
+    "use strict";
+    ${codec}
+    const fields = JSON.parse(argumentsJSON);
+    const args = fields.map(s => {
+      const [v, end] = parseAt(s, 0);
+      if (end !== s.length) throw Error("trailing argument data");
+      return v;
+    });
+    const fn = entry;
+    delete globalThis.argumentsJSON;
+    delete globalThis.entry;
+    return (async () => {
+      let result;
+      try {
+        result = fn(...args);
+        if (result instanceof Promise) result = await result;
+      } catch (err) { return renderThrow(err); }
+      return render(result);
+    })();
+  })()`);
+  const answers = [];
+  for (const row of input.cases) {
+    const [id, key, ...args] = row.split("\t");
+    const name = key.slice(key.lastIndexOf(":") + 1);
+    const context = vm.createContext(Object.create(null), {codeGeneration: {strings: false, wasm: false}});
+    const mod = new vm.SourceTextModule(input.js, {context});
+    await mod.link(() => { throw Error("closed module required"); });
+    await mod.evaluate({timeout: 1000});
+    if (!Object.hasOwn(mod.namespace, name) || typeof mod.namespace[name] !== "function")
+      throw Error("missing exported function");
+    context.entry = mod.namespace[name];
+    context.argumentsJSON = JSON.stringify(args);
+    const result = await call.runInContext(context, {timeout: 1000});
+    if (typeof result !== "string" || /[\r\n\t]/.test(result)) throw Error("invalid observation");
+    answers.push(id + "\t" + result);
+  }
+  process.stdout.write(answers.join("\n") + "\n");
+} else if (mode === "instrument") {
   // node driver.mjs instrument SRC DST PROJECT BOUNDARY
   const src = first;
   const dst = second;

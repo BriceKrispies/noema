@@ -85,8 +85,8 @@ pub const PLUGINS: &[Plugin] = &[
     Plugin { name: "xml", grammar: Grammar::Tree(lang_xml), languages: &[("xml", &["xml", "svg", "csproj", "fsproj", "vbproj", "props", "targets", "config"])], crate_pin: "tree-sitter-xml 0.7.0 (LANGUAGE_XML)" },
     Plugin { name: "powershell", grammar: Grammar::Tree(lang_powershell), languages: &[("powershell", &["ps1", "psm1"])], crate_pin: "tree-sitter-powershell 0.26.6" },
     Plugin { name: "java", grammar: Grammar::Tree(lang_java), languages: &[("java", &["java"])], crate_pin: "tree-sitter-java 0.23.5" },
-    Plugin { name: "command-lines", grammar: Grammar::Native(embedded::Grammar::Commands), languages: &[("command-lines", &["script", "batch", "trace", "transcript"])], crate_pin: "command-lines 1" },
-    Plugin { name: "operator-terms", grammar: Grammar::Native(embedded::Grammar::Terms), languages: &[("operator-terms", &["noema"])], crate_pin: "operator-terms 1" },
+    Plugin { name: "command-lines", grammar: Grammar::Native(embedded::Grammar::Commands), languages: &[("command-lines", &["script", "batch", "trace", "transcript"])], crate_pin: "command-lines 2" },
+    Plugin { name: "operator-terms", grammar: Grammar::Native(embedded::Grammar::Terms), languages: &[("operator-terms", &["noema"])], crate_pin: "operator-terms 2" },
     Plugin { name: "gfm-table", grammar: Grammar::Native(embedded::Grammar::Table), languages: &[("gfm-table", &[])], crate_pin: "pulldown-cmark 0.12.2 + pipe cells 1" },
     Plugin { name: "utf8-lines", grammar: Grammar::Native(embedded::Grammar::Text), languages: &[("utf8-lines", &[])], crate_pin: "utf8-lines 1" },
 ];
@@ -1057,6 +1057,43 @@ fn named_paths(args: &[String], base: &Path) -> Vec<(String, PathBuf)> {
     v
 }
 
+fn description(p: &Plugin) -> String {
+    let (abi, kinds) = match p.grammar {
+        Grammar::Tree(make) => {
+            let l = make();
+            (l.abi_version(), l.node_kind_count())
+        }
+        Grammar::Native(g) => (embedded::ABI, g.kinds().len()),
+    };
+    let langs: Vec<String> = p
+        .languages
+        .iter()
+        .map(|(n, e)| format!("{{\"language\":\"{}\",\"extensions\":{:?}}}", n, e))
+        .collect();
+    format!(
+        "{{\"plugin\":\"{}\",\"pin\":\"{}\",\"abi\":{},\"nodeKinds\":{},\"languages\":[{}]}}",
+        p.name,
+        p.crate_pin,
+        abi,
+        kinds,
+        langs.join(",")
+    )
+}
+
+fn kind_table(plugin: &Plugin) -> String {
+    let l = match plugin.grammar {
+        Grammar::Tree(make) => make(),
+        Grammar::Native(g) => return g.kinds().iter().enumerate()
+            .map(|(i, k)| format!("{i}\t1\t{k}\n")).collect(),
+    };
+    let mut s = String::new();
+    for id in 0..l.node_kind_count() as u16 {
+        let k = l.node_kind_for_id(id).unwrap_or("");
+        s.push_str(&format!("{}	{}	{}\n", id, if l.node_kind_is_named(id) { 1 } else { 0 }, k));
+    }
+    s
+}
+
 fn main() {
     // `--telemetry=PATH [--telemetry-run=ID]` (WG-6711): taken out of the arguments before the command reads them
     let args: Vec<String> = tel::init(std::env::args().skip(1).collect());
@@ -1086,44 +1123,14 @@ fn run(args: &[String]) -> i32 {
         }
         "describe" => {
             for p in PLUGINS {
-                let (abi, kinds) = match p.grammar {
-                    Grammar::Tree(make) => {
-                        let l = make();
-                        (l.abi_version(), l.node_kind_count())
-                    }
-                    Grammar::Native(g) => (embedded::ABI, g.kinds().len()),
-                };
-                let langs: Vec<String> = p
-                    .languages
-                    .iter()
-                    .map(|(n, e)| format!("{{\"language\":\"{}\",\"extensions\":{:?}}}", n, e))
-                    .collect();
-                println!(
-                    "{{\"plugin\":\"{}\",\"pin\":\"{}\",\"abi\":{},\"nodeKinds\":{},\"languages\":[{}]}}",
-                    p.name,
-                    p.crate_pin,
-                    abi,
-                    kinds,
-                    langs.join(",")
-                );
+                println!("{}", description(p));
             }
         }
         "kinds" => {
             // the grammar's node-kind table: code, named (1) or anonymous (0), name; one row per line, tab separated
             // with --out-dir, every --grammar given is written to DIR/<grammar>.tsv in this one process
             let table = |name: &str| -> String {
-                let plugin = plugin_by_name(name).unwrap_or_else(|| panic!("no plugin {name}"));
-                let l = match plugin.grammar {
-                    Grammar::Tree(make) => make(),
-                    Grammar::Native(g) => return g.kinds().iter().enumerate()
-                        .map(|(i, k)| format!("{i}\t1\t{k}\n")).collect(),
-                };
-                let mut s = String::new();
-                for id in 0..l.node_kind_count() as u16 {
-                    let k = l.node_kind_for_id(id).unwrap_or("");
-                    s.push_str(&format!("{}	{}	{}\n", id, if l.node_kind_is_named(id) { 1 } else { 0 }, k));
-                }
-                s
+                kind_table(plugin_by_name(name).unwrap_or_else(|| panic!("no plugin {name}")))
             };
             match arg_value(rest, "--out-dir") {
                 Some(dir) => {

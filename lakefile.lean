@@ -79,12 +79,15 @@ lean_exe noemaleanindex where
 input_file pythonSourceExporter where
   path := "plugins/python/exporter/export.py"
 
-input_file tsSourceExporter where
-  path := "plugins/typescript/export/source.cjs"
+input_dir tsExporter where
+  path := "plugins/typescript/export"
+
+input_file tsAgreementDriver where
+  path := "plugins/typescript/agreement/driver.mjs"
 
 lean_lib NoemaDist where
   srcDir := "dist"
-  needs := #[pythonSourceExporter,tsSourceExporter]
+  needs := #[pythonSourceExporter,tsExporter,tsAgreementDriver]
   globs := #[.submodules `NoemaDist]
 
 /-- Produce an index from our own trusted build. Repository ingestion never loads
@@ -98,12 +101,18 @@ target leanCatalog pkg : FilePath := do
   let mut modules := #[]
   for lib in pkg.leanLibs do
     modules := modules ++ (← lib.getModuleArray)
+  -- Executables that embed inputs can be indexed just like libraries.
+  -- Exclude only executable roots whose own build requires this catalog.
+  let needsCatalog := fun (e : LeanExe) => e.config.needs.any fun k =>
+    match (k : BuildKey) with
+    | .packageTarget _ targetName => targetName == `leanCatalog
+    | _ => false
   for exe in pkg.leanExes do
-    if exe.config.needs.isEmpty then modules := modules.push exe.root
+    unless needsCatalog exe do modules := modules.push exe.root
   for m in modules.qsort (fun a b => a.name.toString < b.name.toString) do
     -- An executable may also live under a library glob. Its own setup
     -- depends on the artifacts requested by that executable.
-    if pkg.leanExes.any (fun e => e.config.root == m.name && !e.config.needs.isEmpty) then continue
+    if pkg.leanExes.any (fun e => e.config.root == m.name && needsCatalog e) then continue
     if names.contains m.name.toString || !(← m.leanFile.pathExists) then continue
     jobs := jobs.push (← m.olean.fetch)
     names := names.push m.name.toString
@@ -732,12 +741,6 @@ lean_lib TypeScriptPlugin where
 -- TypeScriptMain embeds these inputs in the binary with include_str.
 input_dir tsProjectFrontend where
   path := "plugins/typescript/project"
-
-input_dir tsExporter where
-  path := "plugins/typescript/export"
-
-input_file tsAgreementDriver where
-  path := "plugins/typescript/agreement/driver.mjs"
 
 input_file tsCompilerPins where
   path := "plugins/typescript/pins.json"

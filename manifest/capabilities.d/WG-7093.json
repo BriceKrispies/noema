@@ -1,0 +1,8 @@
+[
+  {
+    "capability": "Translate a closed TypeScript module from its checked TSX1 export, check all function bodies, and compare the reference machine with both recorded results and the emitted module running in an isolated Node sandbox.",
+    "status": "partial",
+    "modules": ["TypeScriptPlugin.Agreement", "NoemaDist.TypeScript"],
+    "limitations": ["Agreement covers the project cases, with at least one call required for every translated function. Imports, initializers, host effects and nested callables need further evidence. The independent runtime check requires the Windows sandbox."]
+  }
+]

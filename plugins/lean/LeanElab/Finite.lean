@@ -1,4 +1,5 @@
 import LeanElab.Index
+import Noema.Graph.DataEval
 
 /-! Executable results are scoped to a source module. The Noema program and
 the complete table of calls are persisted together. Recheck the program and
@@ -10,8 +11,10 @@ open Noema.Json (J)
 def callTy := "lean.checked.ScalarCall"
 def tableTy := "lean.checked.ScalarDefinition"
 def symbolicTy := "lean.checked.ScalarBody"
+def dataTy := "lean.checked.ClosedData"
 def types : List (ObjId × SemObject) :=
   [(callTy,.type ⟨0,[⟨"Call",[SourceSeq.ty .str,.str]⟩]⟩),
+   (dataTy,.type ⟨0,[⟨"Result",[.str,.str,.str,.bytes]⟩]⟩),
    (symbolicTy,.type ⟨0,[⟨"Body",[.str,.str,SourceSeq.ty .str,.str]⟩]⟩),
    (tableTy,.type ⟨0,[⟨"Definition",[.str,.str,SourceSeq.ty .str,SourceSeq.ty (.adt callTy [])]⟩]⟩)]
 
@@ -93,8 +96,28 @@ def reflectBody (d : DefDecl) (domains : List String) (result : String) : Option
   for n in binders do term := Lean.mkLambda `x .default (Lean.mkConst n) term
   return term
 
+/-- The singleton input domain of a closed definition. Require a completely
+first-order result, checked against the actual Noema type of the definition. -/
+def dataResult (snap : Snapshot) (id : String) : Option DataVal := do
+  let some (.defn d) := snap.get? id | none
+  guard (d.params == 0 && (d.ty matches .adt ..))
+  let prog := snap.toProgram
+  let .value v := (Noema.run prog 20000 (Config.start (.ref id []))).1 | none
+  let data ← DataVal.ofValue? v
+  guard (DataVal.check prog d.ty data)
+  return data
+
 def replay (snap : Snapshot) (value : DataVal) : Except String J := do
   let .con ty 0 [.lit (.str name),.lit (.str id),dom,checks] := value | throw "invalid scalar table"
+  if ty == dataTy then
+    let .lit (.str digest) := dom | throw "missing closed program digest"
+    let .lit (.bytes expected) := checks | throw "invalid closed data result"
+    let some (.defn d) := snap.get? id | throw "missing closed definition"
+    let some actual := dataResult snap id | throw "closed definition did not return typed data"
+    unless (Hash.contentIdOfBA (.defn d)).hex == digest && Fast.encodeDataBA actual == expected do
+      throw "closed definition or its evaluated data changed"
+    return .obj [("name",.str name),("id",.str id),("agreement",.str "closedKernelDefEq"),
+      ("returns",Api.encTy d.ty),("calls",.arr [.obj [("args",.arr []),("result",Api.encValue actual.toValue)]])]
   if ty == symbolicTy then
     let result :: domains ← strings dom | throw "missing symbolic signature"
     let some (.defn d) := snap.get? id | throw "missing symbolic definition"
@@ -123,7 +146,7 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
 def tableKey (table : DataVal) := "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA table)
 
 def tableObject (v : DataVal) : SemObject :=
-  let ty := if v matches .con "lean.checked.ScalarBody" _ _ then symbolicTy else tableTy
+  let ty := match v with | .con t _ _ => t | _ => tableTy
   .value ⟨.adt ty [],v⟩
 
 def program (row : DataVal) : Except String (DataVal × List (ObjId × SemObject)) := do
@@ -136,15 +159,24 @@ def program (row : DataVal) : Except String (DataVal × List (ObjId × SemObject
   return (table,objects)
 
 def unpack (data : DataVal) : Except String (List (ObjId × SemObject)) := do
-  let some rows := SourceSeq.unpack data | throw "invalid scalar manifest"
+  let some rows := SourceSeq.unpack data | throw "invalid executable manifest"
+  let mut seen : Std.HashMap ObjId SemObject := {}
   let mut out := #[]
   for row in rows do
     let (table,objects) ← program row
     let snap := Snapshot.ofList objects
-    if let .error _ := Check.checkSnapshot snap then throw "invalid scalar translation"
+    if let .error _ := Check.checkSnapshot snap then throw "invalid executable translation"
     discard <| replay snap table
     let key := tableKey table
-    out := (out ++ objects.toArray).push (key,tableObject table)
+    -- Multiple checked definitions can share imported values and types.
+    -- Conflicting translations of the same member invalidate the module.
+    for (id,obj) in objects do
+      if let some prev := seen[id]? then
+        unless Fast.encObjectBA prev == Fast.encObjectBA obj do throw "conflicting executable members"
+      else
+        seen := seen.insert id obj
+        out := out.push (id,obj)
+    out := out.push (key,tableObject table)
   return if out.isEmpty then [] else types ++ out.toList
 
 end LeanElab.Finite
