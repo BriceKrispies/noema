@@ -15,7 +15,7 @@
     "limitations": [
       "The scoring interface accepts proof terms indexed by the exact reference. It cannot turn an RPC response, a bounded check or an unverified proof label into a witness.",
       "The verifier must supply complete independent source roles and interpretations. Each role has its own live object key. The proof does not authenticate the external compiler, Git enumerator or tool installation.",
-      "The supported executable fragment consists of pure, terminating, monomorphic calls. Other roles without an appropriate proof rule remain open."
+      "The supported executable fragment consists of pure, terminating, fully applied monomorphic calls. Function arguments and function results are excluded. Encoded inputs and outputs cannot contain closures, including inside arrays and constructor fields."
     ]
   }
 ]
