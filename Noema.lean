@@ -36,6 +36,7 @@ import Noema.Meta.Quote
 import Noema.Meta.Propose
 import Noema.Meta.Examples
 import Noema.Ingest.IR
+import Noema.Ingest.FormalCoverage
 import Noema.Ingest.Steps
 import Noema.Ingest.CallSemantics
 import Noema.Ingest.ConstructorSemantics

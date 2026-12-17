@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Check file coverage against an independently supplied graph of obligations. The checker compares each certificate with its live object, complete obligation and context pins, then replays the proof. It requires exact reconstruction and semantic evidence for the file and checked evidence along every dependency edge, including cycles.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.FormalCoverage"],
+    "limitations": [
+      "The caller supplies an authenticated snapshot, expected context, complete inventory, intended meaning and a checker proved sound for that meaning. This module does not derive these inputs from a repository.",
+      "Both tables must have strictly increasing keys. The submitted certificates must form a closed subset of the inventory. An invalid certificate invalidates the batch."
+    ]
+  }
+]

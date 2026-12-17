@@ -1,0 +1,14 @@
+[
+  {
+    "id": "Noema.Ingest.FormalCoverage.formalFile_sound",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates α}, Noema.Ingest.FormalCoverage.formalFile checker p s items path certs = true → p.present = true ∧ p.snapshotRoot = (Noema.Hash.snapshotId s).hex ∧ Noema.SortedL items ∧ Noema.SortedL certs ∧ (∃ e, e ∈ items ∧ e.snd.owner = path ∧ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.reconstruction) ∧ (∃ e, e ∈ items ∧ e.snd.owner = path ∧ (e.snd.kind = Noema.Ingest.FormalCoverage.Kind.semantics ∨ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.allInputs)) ∧ ∀ (k : String), Noema.Ingest.FormalCoverage.Required items path k → ∃ c, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c",
+    "intent": "A passing file has reconstruction and semantic obligations. Every obligation reachable from any of its owned items has a submitted certificate for the exact inventory entry, current pins and live object, replayed by a sound checker.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": ["Noema.OMap.get?_eq_lookup", "Noema.OMap.toList_ofList", "Noema.lookup_eq_some_iff_mem"],
+    "assumptions": [
+      "The caller supplies the intended semantic predicate and a checker with a proof that successful replay on the exact object establishes that predicate.",
+      "Coverage is relative to the independently supplied inventory, snapshot and pins. The theorem does not establish that an external enumerator captured every source construct or that a remote store supplied the intended snapshot."
+    ],
+    "status": "proven"
+  }
+]
