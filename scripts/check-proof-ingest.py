@@ -70,6 +70,34 @@ def checkEquationFamilies : Lean.CoreM Unit := do
   if bad.contains root.name then throwError "accepted a modified sparse eliminator"
 
 #eval checkEquationFamilies
+
+-- Keep every name and kernel body, but replace the predicate by a helper
+-- and remove the remaining logical roles. The theorem remains a proof.
+def checkRoleLoss : Except String Unit := do
+  let empty := SourceSeq.pack #[]
+  let label := fun (i : Nat) => DataVal.lit (.str (toString i))
+  let kinds := #[2, 1, 1, 5, 6, 7]
+  let rows := kinds.mapIdx fun i kind => DataVal.con LeanElab.Closure.rowTy kind
+    [label i,.lit (.bool false),label i,label i,empty,empty,empty]
+  let verified := kinds.mapIdx fun i _ => DataVal.con LeanElab.Proof.logicDeclTy i
+    [label i,label i,empty,empty]
+  let graph := DataVal.con LeanElab.Closure.modTy 0 [.lit (.str "M"),empty,SourceSeq.pack rows]
+  let receipt := DataVal.con LeanElab.Proof.logicTy 0
+    [.lit (.str "M"),empty,empty,empty,empty,SourceSeq.pack verified,empty,empty,.lit (.bool true)]
+  let old ← Coverage.index #[⟨"M.lean","sha",graph,some receipt,none⟩] false
+  unless old.checked.isEmpty && old.proofs.size == 1 && old.bodies.size == 2 do
+    throw "logical coverage changed executable, proof or body counts"
+  let changed := {old with logicalRoles := ({} : Std.HashMap Coverage.Key String).insert ("M","1") "ProofHelper"}
+  let delta := Coverage.compare "before" "after" old changed
+  let some (.arr []) := delta.get? "lostBodies" | throw "unexpected body loss"
+  let some (.arr lost) := delta.get? "lostLogicalRoles" | throw "missing logical role diff"
+  let roles := lost.filterMap fun r => (r.get? "kind").bind Json.J.getStr?
+  unless roles == ["Predicate","ProofHelper","Inductive","Constructor","Recursor"] do
+    throw "missing or misclassified role loss"
+  let some (.arr []) := (Coverage.compare "before" "same" old old).get? "lostLogicalRoles"
+    | throw "unchanged logical roles were reported lost"
+
+#guard checkRoleLoss.toOption.isSome
 """
 
 
@@ -79,6 +107,7 @@ def check_descent(root):
     source = """
 import LeanElab.Structural
 import LeanElab.ProofWorker
+import LeanElab.Coverage
 open LeanElab Noema Noema.Layer1
 
 def chainTy : Ty := .adt "Chain" []

@@ -63,6 +63,7 @@ structure Index where
   checked : Keys := {}
   proofs : Keys := {}
   bodies : Keys := {}
+  logicalRoles : Std.HashMap Key String := {}
   commands : Std.HashSet String := {}
   issues : Array (Key × Reason) := #[]
   proposals : Keys := {}
@@ -87,6 +88,7 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
   let mut checks : Keys := {}
   let mut proofs : Keys := {}
   let mut bodies : Keys := {}
+  let mut logicalRoles : Std.HashMap Key String := {}
   let mut commands : Std.HashSet String := {}
   let mut issues := #[]
   let mut proposals : Keys := {}
@@ -98,7 +100,6 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
     sources := Std.HashMap.insert sources f.path f.sha
     imports := Std.HashMap.insert imports mn (← strings imps)
     let mut explained : Std.HashSet String := {}
-    let mut logicalMembers : Std.HashSet String := {}
     let mut auxiliary := false
     if let some v := f.receipt then
       let .con schema 0 [_,_,_,_,_,ps,_,_,.lit (.bool covered)] := v | throw "invalid proof"
@@ -108,8 +109,14 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
       for a in verified do
         let .con _ tag [.lit (.str n),_,_,ms] := a | throw "invalid proof member"
         let some members := SourceSeq.unpack ms | throw "invalid executable members"
+        if schema == Proof.logicTy then
+          unless members.isEmpty do throw "executable attached to a logical declaration"
+          let some role := Proof.logicKinds[tag]? | throw "invalid logical declaration"
+          if tag != 0 then logicalRoles := logicalRoles.insert (mn,n) role
+          -- Predicates and helpers have kernel bodies. Family declarations
+          -- are replayed without one. Neither carries executable agreement.
+          if tag >= 3 then continue
         if tag == 0 then proofs := proofs.insert (mn,n)
-        else if schema == Proof.logicTy && tag >= 3 then logicalMembers := logicalMembers.insert n
         else
           bodies := bodies.insert (mn,n)
           if !members.isEmpty then checks := checks.insert (mn,n)
@@ -119,7 +126,7 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
         let k := (mn,b.name)
         if !b.name.isEmpty then
           if checks.contains k || proofs.contains k then throw "conflicting refusal and agreement"
-          if logicalMembers.contains b.name || (auxiliary && bodies.contains k) then continue
+          if logicalRoles.contains k || (auxiliary && bodies.contains k) then continue
           explained := explained.insert b.name
         issues := issues.push (k,b)
       for (n,_) in (f.notes.getD {}).literals do
@@ -136,7 +143,7 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
       for dep in ← strings refs do
         let old := users.getD dep #[]
         users := users.insert dep (old.push k)
-      if explained.contains n || logicalMembers.contains n || proofs.contains k || checks.contains k ||
+      if explained.contains n || logicalRoles.contains k || proofs.contains k || checks.contains k ||
           (auxiliary && bodies.contains k) then continue
       let generated := SourceSeq.unpack span == some []
       let kindName := (kinds[kind]?).getD "unknown"
@@ -144,14 +151,23 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
       issues := issues.push (k,⟨n,"declaration",code,"No independent agreement or covered auxiliary", ""⟩)
     for n in explained do
       unless decls.contains (mn,n) do throw "refusal outside compiler graph"
-  return ⟨paths,sources,imports,decls,users,owners,checks,proofs,bodies,commands,issues,proposals,legacy⟩
+  return ⟨paths,sources,imports,decls,users,owners,checks,proofs,bodies,logicalRoles,commands,issues,proposals,legacy⟩
 
-private def identityRow (idx : Index) (k : Key) : J :=
-  .obj [("module",.str k.1),("name",.str k.2),("path",.str (idx.paths.getD k.1 ""))]
+private def identityRow (idx : Index) (k : Key) (fields : List (String × J) := []) : J :=
+  .obj ([("module",.str k.1),("name",.str k.2),("path",.str (idx.paths.getD k.1 ""))] ++ fields)
+
+private def keyLt (a b : Key) : Bool := a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)
 
 private def diff (idx : Index) (a b : Keys) : J :=
   let xs := a.toArray.filter fun k => !b.contains k
-  .arr ((xs.qsort (fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 < b.2))).toList.map (identityRow idx))
+  .arr ((xs.qsort keyLt).toList.map fun k => identityRow idx k)
+
+/-- Keeping a declaration or its kernel body does not preserve its logical
+role. Report the original role even if the candidate reuses the name. -/
+private def lostLogicalRoles (a b : Index) : J :=
+  let xs := a.logicalRoles.toArray.filter fun (k,role) => b.logicalRoles[k]? != some role
+  .arr ((xs.qsort (fun x y => keyLt x.1 y.1)).toList.map fun (k,role) =>
+    identityRow a k [("kind",.str role)])
 
 private def pathsJson (xs : List String) : J := .arr ((xs.mergeSort (· ≤ ·)).map J.str)
 
@@ -163,6 +179,7 @@ def compare (before after : String) (a b : Index) : J :=
     ("gained",diff b b.checked a.checked),("lost",diff a a.checked b.checked),
     ("removedDeclarations",diff a a.declarations b.declarations),
     ("lostProofs",diff a a.proofs b.proofs),("lostBodies",diff a a.bodies b.bodies),
+    ("lostLogicalRoles",lostLogicalRoles a b),
     ("lostCommandCoverage",pathsJson (a.commands.toList.filter (!b.commands.contains ·))),
     ("lostModules",pathsJson (a.paths.toList.filterMap fun (m,p) => if b.paths[m]? == some p then none else some p)),
     ("changedSources",pathsJson changed),("behaviorEquivalent",.null)]
