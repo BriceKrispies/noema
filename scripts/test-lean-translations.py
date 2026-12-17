@@ -36,6 +36,7 @@ structure Probe.Packet (A B : Type) where
   label : Probe.Label
   payload : B
   previous : A
+  spare : B
 def Probe.nested (x : Nat) := let y := Probe.bump x; Probe.bump y + x
 def Probe.total : List Nat -> Nat
   | [] => 0
@@ -158,14 +159,14 @@ example (P : Program) (h : Layout_2.Links P)
         tid = "lean.eval." + sha + "." + record
         first, second = {"tvar": 0}, {"tvar": 1}
         dom = {"adt": [tid, [first, second]]}
-        ctor = dict(name=record + ".mk", fields=["str", second, first])
-        fn = dict(dom=dom, eff=[], cod=second, body={"case": [{"var": 0}, [{"var": 1}]]})
+        ctor = dict(name=record + ".mk", fields=["str", second, first, second])
+        fn = dict(dom=dom, eff=[], cod=second, body={"case": [{"var": 0}, [{"var": 2}]]})
         records = {
             tid: {"type": dict(arity=2, ctors=[ctor])},
             tid + ".payload": {"defn": dict(params=2, ty={"arrow": [dom, [], second]}, body={"fn": fn})}}
         batch = dict(tasks=[])
         for i, (a, b) in enumerate([("Int", "Nat"), ("Nat", "Int"), ("Bool", "UInt8")]):
-            domain = dict(record=record, args=[a, b], fields=["String", b, a])
+            domain = dict(record=record, args=[a, b], fields=["String", b, a, b])
             batch["tasks"].append(dict(id=f"instance{i}", module="Init", name=name,
                                        sha256=sha, domain=domain, result=b))
         proof = kernel(batch, records, True)
@@ -179,6 +180,8 @@ example (P : Program) (h : Layout_2.Links P)
         bad[tid]["type"]["ctors"][0]["fields"][2] = second
         with self.assertRaisesRegex(ValueError, "error:"):
             kernel(batch, bad, True)
+        # Both payload and spare have type B even before instantiation.
+        # The carrier check passes, leaving Lean to reject the wrong position.
         bad = deepcopy(records)
         bad[tid + ".payload"]["defn"]["body"]["fn"]["body"]["case"][1][0]["var"] = 0
         with self.assertRaisesRegex(ValueError, "error:"):
