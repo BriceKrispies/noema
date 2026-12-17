@@ -3757,7 +3757,23 @@
    "limitations":
    ["A predicate describes a proposition. Its declaration supplies neither a proof that the proposition holds nor an executable decision procedure. The logical module check refuses partial or unsafe declarations, unsupported assumptions and unaccounted bodies."],
    "capability":
-   "Recognize logical modules whose predicate definitions end directly in Prop and whose declarations all have kernel evidence. Recheck logical roles against the archived term graph, distinguish logical coverage from executable agreement and report lost roles across ingestions."}],
+   "Recognize logical modules whose predicate definitions end directly in Prop and whose declarations all have kernel evidence. Recheck logical roles against the archived term graph, distinguish logical coverage from executable agreement and report lost roles across ingestions."},
+  {"status": "partial",
+   "source": "WG-7136.json",
+   "modules": ["LeanElab.ProofWorker", "LeanElab.Proof", "LeanElab.Coverage"],
+   "limitations":
+   ["Only supported direct relation syntax is eligible. Nested inductive families and unsupported source binders remain unverified. The source trace and pinned compiler supply implicit arguments, notation and elaborated compound terms.",
+    "The trusted worker replays the declarations in the Lean kernel. The reader validates the content-addressed archive and its internal references. Logical evidence supplies no executable decision procedure."],
+   "capability":
+   "Check indexed Lean relations and direct mutual groups in Prop. Rebuild inductives, constructors, recursors, recursion helpers and below families from their pinned signatures and imports. Check family membership, indices and ordered reduction rules in the stored kernel export."},
+  {"status": "partial",
+   "source": "WG-7137.json",
+   "modules": ["LeanElab.ProofWorker", "LeanElab.Proof", "LeanElab.Coverage"],
+   "limitations":
+   ["Full record evidence requires supported monomorphic field carriers, checked projections and agreement for ordinary source definitions. Unsupported layouts retain individual evidence. Inheritance, defaults, recursive data, deriving and dependent fields are outside this record check.",
+    "Compiler-generated helpers, including SizeOf instances, have kernel evidence only. The declaration checker establishes roles, types, ownership and assumptions. Universal translated behavior requires separate proofs on the stored objects."],
+   "capability":
+   "Check plain data records against their Lean source, regenerate compiler declarations, and link eligible monomorphic projections to the ordered constructor fields and exact typed Noema case expressions. Check named data and relation declarations independently against rebuilt Lean sources."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 469,
