@@ -50,6 +50,11 @@ import Noema.Ingest.LinkedTranslation
 import Noema.Ingest.CallComposition
 import Noema.Ingest.FieldSemantics
 import Noema.Ingest.LinkedProgram
+import Noema.Ingest.LiveLink
+import Noema.Ingest.LiveBytes
+import Noema.Ingest.ScalarCoverage
+import Noema.Ingest.LogicalRelation
+import Noema.Ingest.RecursiveCalls
 import Noema.Ingest.NatEvaluation
 import Noema.Git.Sha1
 import Noema.Git.Inflate

@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Replay closed Lean extraction against authenticated live objects for signed quotient and remainder calls, unary list recursion and mapped natural arithmetic. Reconstruct the intended propositions from pinned sources, types and canonical bytes before checking derivations and their axiom dependencies.",
+    "status": "partial",
+    "modules": ["LeanElab.ExtractClosure", "Noema.Ingest.LiveBytes", "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage"],
+    "limitations": [
+      "The verifier trusts the pinned checkout, toolchain, command templates and independent snapshot reader. The proof concerns the resulting closed declarations. It does not verify the frontend metaprogram itself.",
+      "The signed integer argument bridge proves exhaustive input coverage. List proofs range over the source element type. A natural element excludes negative machine integers.",
+      "A replay can identify direct executable obligations in an independently pinned inventory. Complete file coverage also requires source, reconstruction and transitive evidence."
+    ]
+  }
+]

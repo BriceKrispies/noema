@@ -88,7 +88,7 @@ def _task(t, records, canonical):
     ident, name, sha = t["id"], t["name"], t["sha256"]
     domain, result = t["domain"], t["result"]
     if not (re.fullmatch("[a-z0-9]{1,24}", ident) and _NAME.fullmatch(name)
-            and re.fullmatch("[0-9a-f]{64}", sha) and (domain, result) in _TYPES):
+            and _NAME.fullmatch(t["module"]) and re.fullmatch("[0-9a-f]{64}", sha) and (domain, result) in _TYPES):
         raise ValueError("unsupported linked source claim")
     ns = "Expected_" + ident
     cert = "_root_.Certificate_" + ident
@@ -158,7 +158,8 @@ def _task(t, records, canonical):
         if type(raw) not in (bytes, list) or not raw or any(
                 type(v) is not int or not 0 <= v < 256 for v in raw):
             raise ValueError("invalid canonical linked object bytes")
-        check(f"bytes{i}", f"Canon.encObject {obj} = {list(raw)}")
+        lines.append(f"def raw{i} : Canon.Bytes := {list(raw)}")
+        check(f"bytes{i}", f"Canon.encObject {obj} = raw{i}")
 
     entries = ", ".join(f"({k}, {obj})" for _, (k, obj) in sorted(rows.items()))
     out = "natValue" if result == "Nat" else "listValue tid natValue"
@@ -197,7 +198,32 @@ def _task(t, records, canonical):
     {source} ∧ {lowered} ∧
     ({success("live.toProgram")}) ∧
     ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src}""")
-    replay = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls", *proofs, f"end {ns}"]
+    # The only live premises are the independently authenticated byte lookups.
+    # Bind by key in sorted slice order, never by the producer's object order.
+    pins = ".nil"
+    for key, (key_name, _) in reversed(sorted(rows.items())):
+        index = list(rows).index(key)
+        pins = f"(.cons bytes{index} h{index} {pins})"
+    pinned = " ".join(f"(h{i} : (live.get? {k}).map Canon.encObject = some raw{i})"
+                      for i, (k, _) in enumerate(rows.values()))
+    args = " ".join(f"h{i}" for i in range(len(rows)))
+    checks = f"""theorem authenticated (live : Snapshot) {pinned} :
+    LiveLink.checkContext slice live key0 [] {roots} = true ∧
+    LiveLink.checkLowering {pre} extracted slice live key0 = true := by
+  have pins : LiveBytes.Pins live objects := {pins}
+  exact LiveBytes.checks closed linked pins
+theorem execution (live : Snapshot) {pinned} (x : {domain}) :
+    ({success("live.toProgram")}) ∧
+    ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src} :=
+  (total live (authenticated live {args}).1 x).2.2"""
+    names.extend([ns + ".authenticated", ns + ".execution"])
+    if domain == "Int":
+        checks += f"""
+theorem coverage (live : Snapshot) {pinned} (origin : SourceDecl) :
+    FormalCoverage.AllInputs live key0 origin (FormalCoverage.intNatSpec _root_.{name} decl0) :=
+  FormalCoverage.intNat_allInputs rfl rfl (fun x => (execution live {args} x).1)"""
+        names.append(ns + ".coverage")
+    replay = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls", *proofs, checks, f"end {ns}"]
     replay.extend("#print axioms " + label for label in names)
     return "\n".join(lines), "\n".join(replay), names
 
