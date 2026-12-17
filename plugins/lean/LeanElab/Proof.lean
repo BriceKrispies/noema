@@ -29,6 +29,56 @@ def derivedDeclTy := "lean.proof.DerivedDeclaration"
 def termsTy := "lean.proof.KernelTerms"
 private def receiptTy := "lean.proof.Source"
 
+/-- A projection is an observation of a checked value. The dictionary has
+no program link of its own, and the method keeps its one original link. -/
+structure Observation where
+  dictionary : String
+  carrier : String
+  method : String
+  key : String
+
+private def observationTy := "lean.proof.BEqProjection"
+private def observedTy := "lean.proof.WithObservations"
+private def observedSchemas := [moduleTy,derivedTy,derivedFamilyTy]
+private def observationTypes : List (ObjId × SemObject) :=
+  [(observationTy,.type ⟨0,[⟨"BEq",[.str,.str,.str,.str]⟩]⟩),
+   (observedTy,.type ⟨0,observedSchemas.map fun t =>
+      ⟨t,[.adt t [],SourceSeq.ty (.adt observationTy [])]⟩⟩)]
+
+def withObservations (v : DataVal) (obs : Array Observation) : DataVal := Id.run do
+  if obs.isEmpty then return v
+  let .con t 0 _ := v | return v
+  let some i := observedSchemas.idxOf? t | return v
+  let rows := obs.map fun o => DataVal.con observationTy 0
+    [strD o.dictionary,strD o.carrier,strD o.method,strD o.key]
+  return .con observedTy i [v,SourceSeq.pack rows]
+
+def unpackObservations (v : DataVal) : Except String (DataVal × List Observation) := do
+  let .con ty tag fields := v | throw "invalid kernel receipt"
+  if ty != observedTy then return (v,[])
+  let [base@(.con t 0 _),rows] := fields | throw "missing observed module"
+  let some items := SourceSeq.unpack rows | throw "invalid observations"
+  unless observedSchemas[tag]? == some t && !items.isEmpty do throw "wrong observed module"
+  let mut seen : Std.HashSet String := {}
+  let mut obs := #[]
+  for item in items do
+    let .con kind 0 [.lit (.str d),.lit (.str r),.lit (.str m),.lit (.str k)] := item
+      | throw "invalid BEq observation"
+    unless kind == observationTy && !seen.contains d && d != m do throw "ambiguous BEq observation"
+    seen := seen.insert d
+    obs := obs.push (Observation.mk d r m k)
+  return (base,obs.toList)
+
+def Observation.program (o : Observation) (snap : Snapshot) (digest : String) (table : DataVal) : Bool :=
+  Id.run do
+    let .con ty 0 [.lit (.str n),.lit (.str id),_,_] := table | return false
+    let some (.defn d) := snap.get? id | return false
+    let pre := "lean.eval." ++ digest ++ "."
+    let carrier := Ty.adt (pre ++ o.carrier) []
+    return (ty == Structural.tableTy || ty == Enumerated.tableTy) && n == o.method &&
+      id == pre ++ n && Finite.tableKey table == o.key && d.params == 0 &&
+      d.ty == .arrow carrier [] (.arrow carrier [] .bool)
+
 private def moduleSchema (ctor : String) (row : String := proofTy) : SemObject :=
   .type ⟨0, [⟨ctor, [.str, .str, .str, .bool,
     SourceSeq.ty (.adt Header.importId []), SourceSeq.ty (.adt row []),
@@ -326,12 +376,46 @@ private def familyBlock (names : Array Lean.Name) (terms : Array Term) (prop : A
   unless remaining.isEmpty do throw "extra constructor"
   return (members,required,fields)
 
+private def requireConst (names : Array Lean.Name) (e : Term) (n : Lean.Name)
+    (atZero := false) : Except String Unit := do
+  let some c := e.get? "const" | throw "expected a constant in BEq evidence"
+  let some (.arr us) := c.get? "us" | throw "missing constant universes"
+  unless (← entryAt names c "name") == n && (if atZero then us matches [.num 0] else us.isEmpty) do
+    throw "different BEq constant or universes"
+
+/-- Independently follow the *actual* archived constructor argument and
+the two binders of its method. No convention about generated names enters
+this check. A different, even equally typed, method invalidates the link. -/
+private def Observation.checkTerms (o : Observation) (names : Array Lean.Name) (terms : Array Term)
+    (defs : Std.HashMap String Term) : Except String Unit := do
+  let some dict := defs[o.dictionary]? | throw "missing BEq dictionary body"
+  let some method := defs[o.method]? | throw "missing BEq method body"
+  for (entry,n) in [(dict,o.dictionary),(method,o.method)] do
+    let some (.arr []) := entry.get? "levelParams" | throw "polymorphic BEq observation"
+    let some (.str "safe") := entry.get? "safety" | throw "unsafe BEq observation"
+    unless (← entryAt names entry "name") == n.toName do throw "ambiguous BEq declaration"
+  let some ty := (← entryAt terms dict "type").get? "app" | throw "missing BEq type"
+  let some value := (← entryAt terms dict "value").get? "app" | throw "missing BEq constructor"
+  let some ctor := (← entryAt terms value "fn").get? "app" | throw "missing BEq carrier"
+  requireConst names (← entryAt terms ty "fn") ``BEq true
+  requireConst names (← entryAt terms ctor "fn") ``BEq.mk true
+  requireConst names (← entryAt terms value "arg") o.method.toName
+  for app in [ty,ctor] do requireConst names (← entryAt terms app "arg") o.carrier.toName
+  let mut result ← entryAt terms method "type"
+  for _ in [:2] do
+    let some b := result.get? "forallE" | throw "missing BEq argument"
+    let some (.str "default") := b.get? "binderInfo" | throw "implicit BEq argument"
+    requireConst names (← entryAt terms b "type") o.carrier.toName
+    result ← entryAt terms b "body"
+  requireConst names result ``Bool
+
 /-- Recompute logical roles from the numbered kernel export. In particular,
 changing a declaration's receipt tag cannot turn a computational definition
-into a predicate. The type must end in Sort 0 through forall binders only. -/
-private def checkLogicTerms (data : ByteArray) (size : Nat)
+into a predicate. For a mixed module only check the selected declarations
+and observations, without claiming complete family or command coverage. -/
+private def checkTerms (data : ByteArray) (size : Nat)
     (roles : Std.HashMap String Nat) (noRange : Std.HashSet String)
-    (extended : Bool) : Except String (Std.HashMap String Field) := do
+    (logical extended : Bool) (obs : List Observation) : Except String (Std.HashMap String Field) := do
   let mut names : Array Lean.Name := #[.anonymous]
   let mut prop : Array Bool := #[]
   let mut pending := roles
@@ -339,6 +423,7 @@ private def checkLogicTerms (data : ByteArray) (size : Nat)
   let mut fields : Std.HashMap String Field := {}
   let mut projections : Std.HashMap String Nat := {}
   let mut terms : Array Term := #[]
+  let mut defs : Std.HashMap String Term := {}
   let mut helpers := #[]
   let mut start := 0
   let mut count := 0
@@ -367,8 +452,10 @@ private def checkLogicTerms (data : ByteArray) (size : Nat)
       let some isPredicate := prop[← termIndex entry "type"]? | throw "invalid declaration type"
       let some tag := pending[n.toString]? | throw "unbound logical declaration"
       unless (← termIndex entry "value") < prop.size do throw "missing logical declaration value"
+      if field == "def" && !obs.isEmpty then defs := defs.insert n.toString entry
       if field == "thm" then
         unless tag == 0 do throw "theorem role mismatch"
+      else if !logical then unless tag == 1 || tag == 14 do throw "invalid observed definition"
       else if tag == 2 || tag == 9 then helpers := helpers.push (n,tag)
       else if tag == 10 then projections := projections.insert n.toString (← termIndex entry "value")
       else if tag == 14 then pure ()
@@ -405,10 +492,12 @@ private def checkLogicTerms (data : ByteArray) (size : Nat)
       throw "projection differs from constructor field"
   unless pending.isEmpty && allowedHelpers.isEmpty && start == data.size && count == size do
     throw "incomplete logical kernel archive"
+  for o in obs do o.checkTerms names terms defs
   return fields
 
 private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     Except String (String × Nat × Nat × Nat × Bool) := do
+  let (v,obs) ← unpackObservations v
   let .con t 0 [.lit (.str name), .lit (.str version), .lit (.str src), .lit (.bool _),
                 imports, thms, terms, .lit (.str graph), .lit (.bool commands)] := v | throw "invalid proof record"
   let .con mt 0 [.lit (.str mn), deps, rows] := m | throw "invalid module graph"
@@ -428,10 +517,19 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   let mut table : Std.HashMap String Nat := {}
   let mut noRange : Std.HashSet String := {}
   for decl in decls do
-    let .con row k [.lit (.str n), .lit (.bool uns), _, .lit (.int body), span, _, _] := decl
+    let .con row k [.lit (.str n), .lit (.bool uns), typeHash, .lit (.int body), span, _, refs] := decl
       | throw "invalid compiler declaration"
     unless row == Closure.rowTy do throw "wrong compiler declaration type"
     if logical && SourceSeq.unpack span == some [] then noRange := noRange.insert n
+    if !obs.isEmpty && obs.any (fun o => o.dictionary == n || o.method == n) then
+      let some [_,_,_,_] := SourceSeq.unpack span | throw "missing BEq source range"
+      if let some o := obs.find? (·.dictionary == n) then
+        let some used := SourceSeq.unpack refs | throw "invalid BEq reference list"
+        let carrier := Lean.mkConst o.carrier.toName
+        let ty := Lean.mkApp (Lean.mkConst ``BEq [.zero]) carrier
+        let ctor := Lean.mkApp2 (Lean.mkConst ``BEq.mk [.zero]) carrier (Lean.mkConst o.method.toName)
+        unless used.contains (strD o.method) && typeHash == natD ty.hash.toNat &&
+            body == (ctor.hash.toNat : Int) do throw "BEq observation differs from compiler graph"
     if withHelpers && k == 1 then
       unless Lean.isPrivateName n.toName && SourceSeq.unpack span == some [] do
         throw "a proof helper must be private and have no source declaration range"
@@ -451,6 +549,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   let mut executed := 0
   let mut roots := []
   let mut roles : Std.HashMap String Nat := {}
+  let mut linked : Std.HashMap String String := {}
   for proof in proofs do
     let .con ty tag [.lit (.str n), .lit (.str statement), axioms, members] := proof
       | throw "invalid checked declaration"
@@ -468,8 +567,8 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     if tag == 14 then
       if links.isEmpty then missingOperation := true
       derivedCount := derivedCount + 1
+    if logical || !obs.isEmpty then roles := roles.insert n tag
     if logical then
-      roles := roles.insert n tag
       unless tag == 14 || (tag == 10 || tag == 11) == !links.isEmpty do throw "wrong executable role"
       if tag == 0 || tag == 1 || tag == 13 then proofRoots := proofRoots.push n
       match tag with
@@ -482,6 +581,9 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
       unless links.isEmpty do throw "unexpected executable attached to theorem"
       thmCount := thmCount + 1
     else if !links.isEmpty then
+      if !obs.isEmpty then
+        let .con _ 0 [.lit (.str key),_] :: _ := links | throw "invalid observed program"
+        linked := linked.insert n key
       if extended then programs := programs.push (n,links)
       else executable snap digest n links
       executed := executed + 1
@@ -499,12 +601,18 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   if t == matchedTy then
     unless commands && proofs.length == decls.length && coveredMatchers m roots do
       throw "incomplete or unreferenced compiler matchers"
+  if logical || !obs.isEmpty then
+    let fields ← checkTerms data size.toNat roles noRange logical extended obs
+    for (n,links) in programs do executable snap digest n links fields[n]?
+    for o in obs do
+      unless !linked.contains o.dictionary && linked[o.method]? == some o.key do
+        throw "BEq observation differs from the checked method link"
+      let some (.value ⟨_,callTable⟩) := snap.get? o.key | throw "missing BEq method table"
+      unless o.program snap digest callTable do throw "different BEq method program"
   if logical then
     unless commands && proofs.length == decls.length && table.isEmpty &&
         predicates + families > 0 && families <= recursors && (!extended || families > 0) do
       throw "incomplete logical module"
-    let fields ← checkLogicTerms data size.toNat roles noRange extended
-    for (n,links) in programs do executable snap digest n links fields[n]?
     if !embedded.isEmpty then
       let mut edges : Std.HashMap String (List DataVal) := {}
       for row in decls do
@@ -530,6 +638,7 @@ def checkPrograms (receipt : Option DataVal) (keys : List String) : Except Strin
   let mut remaining := Std.HashSet.ofList keys
   unless remaining.size == keys.length do throw "duplicate executable table"
   if let some v := receipt then
+    let (v,_) ← unpackObservations v
     let .con _ 0 [_,_,_,_,_,rows,_,_,_] := v | throw "invalid kernel evidence"
     let some decls := SourceSeq.unpack rows | throw "invalid kernel declarations"
     for row in decls do
@@ -560,6 +669,7 @@ def verifyWriter (snap : Snapshot) (path sha : String) (bytes : ByteArray) : Exc
   let some raw := String.fromUTF8? bytes | throw "invalid proof module encoding"
   let text := raw.crlfToLf
   discard <| check snap (Hash.sha256HexBA text.toUTF8) m v
+  let (v,_) ← unpackObservations v
   let .con _ 0 [_, _, _, .lit (.bool isModule), imports, _, _, _, _] := v | throw "missing proof header"
   let parsed := Lean.ParseImports.main text (Lean.ParseImports.whitespace text {})
   unless parsed.error?.isNone && parsed.isModule == isModule &&
@@ -583,9 +693,11 @@ def enrich (path sha digest : String) (m v : DataVal) (result : SourceElaboratio
   let some (link, obj) := result.objects.find? (fun (id,_) => id.startsWith "lean.resolved:")
     | throw "missing compiler graph for checked module"
   let k := proofKey v
-  let .con schema _ _ := v | throw "invalid checked module"
+  let .con outer _ _ := v | throw "invalid checked module"
+  let (.con schema _ _,obs) ← unpackObservations v | throw "invalid checked module"
   let source := DataVal.con receiptTy 0 [strD path, strD sha, strD k, strD link, strD (Repo.contentHex obj)]
-  let objects := result.objects ++ types ++ [(k, .value ⟨.adt schema [], v⟩),
+  let extra := if obs.isEmpty then [] else observationTypes
+  let objects := result.objects ++ types ++ extra ++ [(k, .value ⟨.adt outer [], v⟩),
     (receiptKey path sha, .value ⟨.adt receiptTy [], source⟩)]
   let reason := if count + bodies == 0 && complete then
       s!"{mn}: checked import order, visibility, meta and prelude modes. No local declarations"
@@ -624,6 +736,7 @@ private def termPage (data : ByteArray) (start : Nat) : Except String (List Noem
 /-- Query the checked import surface and theorem assumptions of a specific
 ingest. The caller selects outputs from the root's validated step records. -/
 def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
+  let (v,_) ← unpackObservations v
   let .con t 0 [.lit (.str mn), .lit (.str version), .lit (.str digest), .lit (.bool isModule),
                 imports, thms, terms, _, .lit (.bool commands)] := v | throw "invalid checked proof object"
   let .con _ 0 [.lit (.int size), .lit (.bytes data)] := terms | throw "invalid kernel export"
