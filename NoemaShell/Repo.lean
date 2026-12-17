@@ -576,10 +576,19 @@ private def inventorySteps (snap : Snapshot) (files : List FileIn) (tool : Strin
 /-- A census label is a summary of the registered readers' steps. Recompute it in
 dispatch order (last equal level wins), appending any refusals in root order. -/
 private def checkInventoryLevel (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator)
-    (f : FileIn) (e : CensusEntry) (steps : List StepRec) : Except String Unit := do
-  let names := ((formats.find? (·.claims f.path)).toList.map ("format:" ++ ·.name)) ++
+    (f : FileIn) (sha : String) (e : CensusEntry) (steps : List StepRec) : Except String Unit := do
+  let format := formats.find? (·.claims f.path)
+  let names := (format.toList.map ("format:" ++ ·.name)) ++
     ((es.filter (·.claims f.path)).map ("elaborator:" ++ ·.name))
   unless steps.map (·.name) == names.mergeSort (· < ·) do throw s!"'{f.path}': wrong reader inventory"
+  -- Format steps have a fixed output schema. Elaborators may repeat shared type
+  -- objects when combining reader results. Preserve those occurrences verbatim.
+  if let some fmt := format then
+    let some s := steps.find? (·.name == "format:" ++ fmt.name) | throw s!"'{f.path}': missing format step"
+    let expected := fmt.types.map Prod.fst ++ [fmt.key sha]
+    unless (s.level == "bytes" && s.outputs.isEmpty) ||
+        (s.level == "syntax" && s.outputs.map Prod.fst == expected) do
+      throw s!"'{f.path}': invalid format level or outputs"
   let (initial, why) := levelOf cs f.path
   let mut level := initial.name
   let mut reason := why
@@ -622,7 +631,7 @@ private def inventoryFields (sv : Server) (cs : List Claimer) (formats : List So
       throw s!"'{f.path}': wrong source provenance"
     let steps := (byPath.getD f.path #[]).toList
     byPath := byPath.erase f.path
-    checkInventoryLevel cs formats es f e (steps.map Prod.fst)
+    checkInventoryLevel cs formats es f s.sha256 e (steps.map Prod.fst)
     rows := rows.push (J.obj [("path", .str f.path), ("mode", .str s.mode), ("gitBlob", .str s.gitBlob),
       ("source", .str e.source), ("sha256", .str s.sha256), ("sourceContent", .str (contentHex (.source s))),
       ("level", .str m.level), ("reason", .str m.reason), ("exactWrite", .bool (exact.contains f.path)),
@@ -816,7 +825,7 @@ def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (format
     fun sv p => runH tools cs formats es sv p),
   ("ingest.status", "The census of a tree (levels and reasons, every entry) or, without 'commit', the censuses of the store. Params: commit (a tree key or a prefix; with root, a revision of that repository), root, path.",
     fun sv p => statusH sv p),
-  ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check). With inventory=true, require the full repository and current tools and return each source, writer, reader trace and output. No path or allowShallow permitted.",
+  ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check). With inventory=true, require the full repository and current tools and return each source, writer, reader trace and output. No path or allowShallow permitted. Levels summarize stored reader claims. Verification reruns writers but does not rerun elaborators or certify formal coverage.",
     fun sv p => verifyH tools writers cs formats es sv p),
   ("checkout.print", "Print a stored tree to an absent or empty directory. Set writersOnly to require every file to be reconstructed by its writer. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly.",
     fun sv p => checkoutH writers sv p)]
