@@ -1,0 +1,249 @@
+r"""Double-blind checks of stored Lean declaration roles against a clean build.
+
+Use the pins, task fields and reviewer isolation of check-blind-lean.py.
+Each task has domain "Nat", inputs [0] and result "String". The zero is a
+placeholder. No function is called. An answer is {"id":["role"]} per task.
+Roles are predicate, theorem, inductive, constructor, recursor and definition.
+Generated definition helpers are unsupported. A predicate ends directly in
+Prop after its forall binders. A theorem includes a theorem-valued projection.
+
+  python scripts/check-logical-claims.py questions BATCH
+  python scripts/check-logical-claims.py seal BATCH REVIEWER < answers.json
+  python scripts/check-logical-claims.py observe BATCH PRODUCER --db STORE
+  python scripts/check-logical-claims.py judge BATCH REVIEWER PRODUCER --db STORE \
+      --pins BATCH_HASH REVIEWER_HASH PRODUCER_HASH --allow-build
+
+Record the batch hash before either role answers and both sealed hashes before
+revealing either answer. Use only trusted source revisions and toolchains.
+The judge checks the listed declaration roles, types and axiom dependencies.
+It establishes no execution, translation equivalence or edit authorization.
+"""
+import argparse
+import importlib.util
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("challenge", Path(__file__).with_name("check-blind-lean.py"))
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+require = base.require
+
+FAMILY = {"Inductive": "inductive", "Constructor": "constructor", "Recursor": "recursor"}
+ROLES = {"predicate", "theorem", "definition", *FAMILY.values()}
+AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+
+
+def validate(batch):
+    base.validate(batch)
+    for t in batch["tasks"]:
+        require(t["domain"] == "Nat" and t["result"] == "String" and t["inputs"] == [0],
+                "role challenges require Nat, [0] and String")
+
+
+def validate_answers(batch, answers):
+    base.validate_answers(batch, answers)
+    require(all(rows[0] in ROLES for rows in answers.values()), "unsupported declaration role")
+
+
+def stored_claim(task, report):
+    """Only the checked receipt can supply a role. The graph is a cross-check."""
+    require(report["sources"] == [{k: task[k] for k in ("path", "module", "sha256")}],
+            "unexpected source")
+    # A mixed module appears in both views of the same receipt.
+    receipts = report["proofs"] + report["kernelBodies"]
+    require(receipts and len(report["proofs"]) <= 1 and len(report["kernelBodies"]) <= 1 and
+            all(base.encode(r) == base.encode(receipts[0]) for r in receipts), "ambiguous kernel receipt")
+    receipt = receipts[0]
+    require(receipt["module"] == task["module"] and receipt["compiler"] == report["compiler"],
+            "unexpected kernel module or compiler")
+    (section, row), = [(key, row) for key in ("matches", "definitions", "logicalDeclarations")
+                       for row in receipt[key]]
+    require(row["name"] == task["name"] and type(row["type"]) is str and row["type"],
+            "missing or mismatched checked declaration")
+    axioms = row["axioms"]
+    require(type(axioms) is list and set(axioms) <= AXIOMS and len(set(axioms)) == len(axioms),
+            "unexpected axiom dependencies")
+    if section == "matches":
+        role = "theorem"
+    elif section == "logicalDeclarations":
+        require(row["kind"] in FAMILY, "unknown logical family member")
+        role = FAMILY[row["kind"]]
+    else:
+        require(row["proofAuxiliary"] is False and row.get("inlinedMatcher", False) is False and
+                type(row["logicalPredicate"]) is bool and type(row["executableAgreement"]) is bool,
+                "ambiguous definition or unsupported compiler helper")
+        role = "predicate" if row["logicalPredicate"] else "definition"
+    executable = row.get("executableAgreement", False)
+    if role != "definition":
+        require(executable is False, "logical declaration has executable evidence")
+    if executable:
+        program, = report["checkedDefinitions"]
+        require(program["name"] == task["name"] and program["module"] == task["module"],
+                "unexpected executable declaration")
+    else:
+        require(report["checkedDefinitions"] == [], "conflicting executable declaration")
+    graph, = report["matches"]
+    require(graph["module"] == task["module"] and graph["name"] == task["name"] and
+            graph["unsafe"] is False and graph["kind"] == ("definition" if role == "predicate" else role),
+            "declaration graph differs from receipt")
+    return dict(name=row["name"], role=role, type=row["type"], axioms=sorted(axioms),
+                compiler=receipt["compiler"])
+
+
+def observe(batch, db, evidence=None):
+    exe = base.REPO / ".lake/build/bin" / ("noema" + base.EXE)
+    answers = {}
+    with subprocess.Popen([exe, "--db", db.resolve(strict=True), "rpc"], cwd=base.REPO,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        try:
+            for serial, t in enumerate(batch["tasks"], 1):
+                params = dict(root=batch["root"], path=t["path"], module=t["module"], name=t["name"])
+                request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
+                proc.stdin.write(base.encode(request) + b"\n")
+                proc.stdin.flush()
+                reply = base.parse(proc.stdout.readline())
+                require(type(reply) is dict and reply.get("jsonrpc") == "2.0" and
+                        type(reply.get("id")) is int and reply["id"] == serial and "error" not in reply,
+                        f"declaration query {serial} refused")
+                claim = stored_claim(t, reply["result"])
+                answers[t["id"]] = [claim["role"]]
+                if evidence is not None:
+                    evidence[t["id"]] = claim
+        finally:
+            proc.stdin.close()
+            require(proc.wait() == 0, "query process failed")
+    validate_answers(batch, answers)
+    return answers
+
+
+# This probe receives identifiers alone. The source type, reported role,
+# reviewer text and stored axioms never enter the Lean input.
+PROBE = r"""
+open Lean
+run_meta do
+  let env ← getEnv
+  for (modName, declName) in TARGETS do
+    let n := declName.toName
+    let some owner := env.getModuleIdx? modName.toName | throwError "missing module"
+    let some ci := env.find? n | throwError "missing declaration"
+    unless env.getModuleIdxFor? n == some owner && !ci.isUnsafe && !ci.isPartial do
+      throwError "invalid declaration owner or safety"
+    let family := fun (i : Name) => Id.run do
+      let some (.inductInfo d) := env.find? i | return false
+      return !d.isUnsafe && d.type.getForallBody.isProp && d.all == [i] &&
+        d.ctors.length == 1 && env.getModuleIdxFor? i == some owner
+    let role ← match ci with
+      | .thmInfo _ => pure "theorem"
+      | .defnInfo d => do
+        unless d.safety == .safe && (← findDeclarationRangesCore? n).isSome &&
+            !env.isProjectionFn n && !isAuxRecursor env n && !isNoConfusion env n &&
+            !Meta.isMatcherCore env n && !isSparseCasesOn env n do
+          throwError "unsupported definition helper"
+        pure (if d.type.getForallBody.isProp then "predicate" else "definition")
+      | .inductInfo _ => do
+        unless family n do throwError "unsupported logical family"
+        pure "inductive"
+      | .ctorInfo c => do
+        unless family c.induct && c.cidx == 0 do throwError "unexpected constructor"
+        pure "constructor"
+      | .recInfo r => do
+        let [i] := r.all | throwError "unsupported recursor family"
+        unless family i && r.rules.length == 1 do throwError "unexpected recursor"
+        pure "recursor"
+      | _ => throwError "unsupported declaration"
+    let axioms ← collectAxioms n
+    unless axioms.all (fun a => [``propext, ``Classical.choice, ``Quot.sound].contains a) do
+      throwError "unapproved axiom"
+    IO.println (Json.mkObj [("name", toJson n.toString), ("role", toJson role),
+      ("type", toJson (toString ci.type)), ("axioms", toJson (axioms.map (·.toString))),
+      ("compiler", toJson Lean.versionString)]).compress
+"""
+
+
+def probe(batch):
+    pairs = [(t["module"], t["name"]) for t in batch["tasks"]]
+    for pair in pairs:
+        for name in pair:
+            require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", name),
+                    "unsupported Lean identifier")
+    imports = ["import Lean", *("import " + m for m in sorted({m for m, _ in pairs}))]
+    targets = "[" + ", ".join(f'("{m}", "{n}")' for m, n in pairs) + "]"
+    return ("\n".join(imports) + PROBE.replace("TARGETS", targets)).encode()
+
+
+def kernel(batch, evidence):
+    source = probe(batch)
+    modules = sorted({t["module"] for t in batch["tasks"]})
+    # clean_build validates the Git blobs, module origins and pinned Lean,
+    # recompiles the selected sources and runs check_owners before yielding.
+    with base.clean_build(batch, modules) as (root, lean, env, version):
+        raw = base.run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=source)
+        rows = [base.parse(line) for line in raw.splitlines()]
+        require(len(rows) == len(batch["tasks"]), "unexpected kernel answer count")
+        for t, row in zip(batch["tasks"], rows):
+            row["axioms"] = sorted(row["axioms"])
+            require(base.encode(row) == base.encode(evidence[t["id"]]),
+                    f"fresh kernel declaration differs for {t['id']}")
+        return dict(lean=version, probeSha256=base.digest(source), declarations=len(rows),
+                    axioms=sorted({a for row in rows for a in row["axioms"]}))
+
+
+def judge(batch, data, pins, db):
+    require([base.digest(b) for b in data] == pins, "batch or sealed answer commitment changed")
+    review = base.reveal(data[1], "reviewer", batch, pins[0])
+    claimed = base.reveal(data[2], "producer", batch, pins[0])
+    for answers in (review, claimed):
+        validate_answers(batch, answers)
+    evidence = {}
+    require(observe(batch, db, evidence) == claimed, "live replay changed")
+    differences = [key for key in review if review[key] != claimed[key]]
+    checked = kernel(batch, evidence)
+    return dict(ok=not differences, differences=differences, pins=pins, commit=batch["commit"],
+                root=batch["root"], scope="listed kernel declarations only", **checked)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    modes = p.add_subparsers(dest="mode", required=True)
+    for mode in ("questions", "seal", "observe", "judge"):
+        cmd = modes.add_parser(mode)
+        cmd.add_argument("batch", type=Path)
+        if mode in ("seal", "observe"):
+            cmd.add_argument("out", type=Path)
+        if mode in ("observe", "judge"):
+            cmd.add_argument("--db", type=Path, required=True)
+        if mode == "judge":
+            cmd.add_argument("reviewer", type=Path)
+            cmd.add_argument("producer", type=Path)
+            cmd.add_argument("--pins", nargs=3, required=True)
+            cmd.add_argument("--allow-build", action="store_true", required=True,
+                             help="authorize a clean build of the trusted pinned revision")
+    args = p.parse_args()
+    raw = args.batch.read_bytes()
+    batch = base.parse(raw)
+    validate(batch)
+    if args.mode == "questions":
+        print(base.encode([{k: t[k] for k in ("id", "spec", "inputs")} for t in batch["tasks"]]).decode())
+    elif args.mode == "seal":
+        answers = base.parse(sys.stdin.buffer.read())
+        validate_answers(batch, answers)
+        base.seal(args.out, "reviewer", base.digest(raw), answers)
+    elif args.mode == "observe":
+        base.seal(args.out, "producer", base.digest(raw), observe(batch, args.db))
+    else:
+        report = judge(batch, [raw, args.reviewer.read_bytes(), args.producer.read_bytes()], args.pins, args.db)
+        print(json.dumps(report))
+        return 0 if report["ok"] else 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
+        print(json.dumps(dict(ok=False, error=str(exc))))
+        sys.exit(1)
