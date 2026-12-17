@@ -429,6 +429,109 @@ class Extraction(unittest.TestCase):
                 self.assertIn(b"wrong source module", p.stdout)
 
 
+class LinkedReplay(unittest.TestCase):
+    def test_live_mutations(self):
+        # A control that always rejects is not evidence. Require successful
+        # checks of both the baseline and an unrelated live extension.
+        source = r"""import Noema.Ingest.LiveLink
+import Noema.Ingest.LogicalRelation
+open Noema Noema.Ingest Noema.Ingest.LiveLink Noema.Ingest.LogicalRelation
+def h (n : Nat) : SemObject := .defn ⟨0, .int, .lit (.int n)⟩
+def entry : SemObject := .defn ⟨0, .int, .ref "middle" []⟩
+def mid : SemObject := .defn ⟨0, .int, .ref "leaf" []⟩
+def db (n : Nat) : Snapshot := Snapshot.ofList
+  [("root", entry), ("middle", mid), ("leaf", h n), ("f", .defn (forward .int .int)),
+   ("t", .type ⟨0, [⟨"a", []⟩, ⟨"b", []⟩]⟩)]
+def cb (x y : Nat) : Value := .clo [natValue x, natValue y] (.ref "leaf" [])
+def xs := [cb 1 2, natValue 5]
+def same := checkOccurrence (db 4) (db 4) "f" [] xs "f"
+example : checkContext (db 4) (db 4) "root" [] [] = true := by decide +kernel
+example : checkContext (db 4) (Snapshot.ofList (("extra", h 1) :: (db 4).entries))
+    "root" [] [] = true := by decide +kernel
+example : checkContext (db 4) (db 5) "root" [] [] = false := by decide +kernel
+example : LiveLink.check (db 4) (db 5) "f" [] xs = false := by decide +kernel
+example : same [] xs = true := by decide +kernel
+example : same [] [natValue 5, cb 1 2] = false := by decide +kernel
+example : same [] [cb 2 1, natValue 5] = false := by decide +kernel
+example : same [] [cb 1 2, natValue 6] = false := by decide +kernel
+example : same [] [cb 1 2] = false := by decide +kernel
+example : same [.int] xs = false := by decide +kernel
+example : checkOccurrence (db 4) (db 4) "f" [] [.con "t" 0 []]
+    "f" [] [.con "t" 1 []] = false := by decide +kernel
+example : ¬ (Code.atom (α := Empty) (a := .int) (fun _ => .int 0)
+    (fun _ => rfl) (fun x => nomatch x)).Valid (db 4).toProgram := by
+  rintro ⟨x⟩
+  exact nomatch x
+"""
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        p = subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=source.encode(),
+                           env=env, capture_output=True)
+        self.assertEqual(p.returncode, 0, (p.stdout + p.stderr).decode("utf8", "replace"))
+
+    def test_independent_signed_target(self):
+        import linked_obligations
+        sha = "c" * 64
+        key = "lean.eval." + sha + ".Probe.rem"
+        t = dict(id="signed", name="Probe.rem", module="Init", domain="Int", result="Nat", sha256=sha)
+        z = {"lit": {"int": 0}}
+        x, y = {"var": 0}, {"var": 1}
+        mod = {"if": [{"prim": ["int.eq", [x, z]]}, y, {"prim": ["int.mod", [y, x]]}]}
+        value = {"let": [x, {"let": [{"lit": {"int": 3}}, mod]}]}
+        body = {"let": [value, {"if": [{"prim": ["int.lt", [x, z]]}, z, x]}]}
+        fn = {"fn": dict(dom="int", eff=[], cod="int", body=body)}
+        wire = {key: {"defn": dict(params=0, ty={"arrow": ["int", [], "int"]}, body=fn)}}
+        canonical = {key: bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 4, 4, 0, 0, 4, 1, 0, 0, 3,
+                                9, 8, 8, 2, 0, 0, 1, 0, 0, 0, 0, 1, 8, 4, 2, 0, 1, 0, 0, 9, 8, 6, 2,
+                                0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0])}
+        batch = dict(tasks=[t])
+        with self.assertRaisesRegex(ValueError, "unsupported linked source"):
+            tr.render_linked(dict(tasks=[dict(t, module="Init\n#eval 1")]), wire, canonical)
+        expected = linked_obligations.emit(batch, wire, canonical)
+        self.assertEqual(expected, linked_obligations.emit(dict(tasks=[dict(t, inputs=[-1])]), wire, canonical))
+        proof, names = tr.generate(batch, wire, True, canonical)
+        self.assertIn("Expected_signed.coverage", names)
+        # A replacement generator cannot smuggle a command or choose the
+        # statements checked by authenticated replay.
+        from unittest.mock import patch
+        with patch.object(tr, "generate", return_value=(b"theorem fake : True := trivial", ["fake"])), \
+                patch.object(tr, "check_source") as verify:
+            tr.verify(batch, wire, True, canonical)
+            verify.assert_called_once_with(batch, proof, names, True)
+        proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
+                              b"def Probe.rem (n : Int) := (n % 3).toNat\nopen Noema Noema.Ingest Noema.Parallel")
+        proof += """
+open Expected_signed
+example : True := by
+  have sampled := Expected_signed.execution slice
+    (by rw [show slice.get? key0 = some (.defn decl0) from rfl]; exact congrArg some bytes0) 0
+  fail_if_success have : (x : Int) -> x = x := True.intro
+  fail_if_success have : (x : Int) -> (∃ n, (Noema.run slice.toProgram n (intended x)).1 =
+    .value (output (Probe.rem x))) := sampled.1
+  fail_if_success have : (x : Int) -> (∃ n, (Noema.run slice.toProgram n (intended x)).1 =
+    .value (output (Probe.rem x + 1))) := Expected_signed.stored
+  exact True.intro
+""".encode()
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        result = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
+                                env=env, input=proof, capture_output=True)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf8", "replace"))
+        tr.audit(result.stdout.decode().splitlines(), names)
+
+    def test_missing_replay_and_restricted_claims(self):
+        prefix = "lean.eval." + "b" * 64 + "."
+        key = prefix + "Probe.entry"
+        entry = dict(id="probe", domain="Int", result="Nat", name="Probe.entry",
+                     sha256="b" * 64, module="Init")
+        records = {key: {"defn": {}}}
+        batch = dict(tasks=[entry])
+        with self.assertRaisesRegex(ValueError, "canonical"):
+            tr.verify(batch, records, True)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            tr.audit([], [])
+        with self.assertRaisesRegex(ValueError, "separate linked"):
+            tr.verify(dict(tasks=[entry, dict(entry, domain="Nat")]), records, True, {key: b"abc"})
+
+
 class Agreement(unittest.TestCase):
     def setUp(self):
         sha = "a" * 64

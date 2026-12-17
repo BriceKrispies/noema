@@ -3895,9 +3895,64 @@
     "The verifier must supply complete independent source roles and interpretations. Each role has its own live object key. The proof does not authenticate the external compiler, Git enumerator or tool installation.",
     "The supported executable fragment consists of pure, terminating, fully applied monomorphic calls. Function arguments and function results are excluded. Encoded inputs and outputs cannot contain closures, including inside arrays and constructor fields."],
    "capability":
-   "Score independently identified file roles with kernel-checked witnesses. The score requires a syntax writer that reproduces the pinned Git file and an independent semantic interpretation. Live snapshot references add mandatory dependencies. Every executable needs faithful encodings, a nonempty input type, coverage of every typed argument tuple and a proof of agreement on all inputs."}],
+   "Score independently identified file roles with kernel-checked witnesses. The score requires a syntax writer that reproduces the pinned Git file and an independent semantic interpretation. Live snapshot references add mandatory dependencies. Every executable needs faithful encodings, a nonempty input type, coverage of every typed argument tuple and a proof of agreement on all inputs."},
+  {"status": "implemented",
+   "source": "WG-7157-credit.json",
+   "modules": ["Noema.Ingest.ScalarCoverage"],
+   "limitations":
+   ["The verifier identifies the Lean constant in the pinned source. The bridge does not recover a function from source bytes or establish its origin.",
+    "The caller must prove execution at the selected key for every integer, including negatives. The result is represented as a nonnegative kernel integer.",
+    "This proves one executable role. File reconstruction, other roles and dependency closure require separate witnesses."],
+   "capability":
+   "Turn a proof of successful reference-machine calls for every signed integer into all-input evidence for a pure monomorphic Int → Nat declaration. Combine it with the source and definition lookups to prove the executable role accurate."},
+  {"status": "partial",
+   "source": "WG-7157-extract.json",
+   "modules":
+   ["LeanElab.ExtractClosure",
+    "Noema.Ingest.LiveBytes",
+    "Noema.Ingest.RecursiveCalls",
+    "Noema.Ingest.ScalarCoverage"],
+   "limitations":
+   ["The verifier trusts the pinned checkout, toolchain, command templates and independent snapshot reader. The proof concerns the resulting closed declarations. It does not verify the frontend metaprogram itself.",
+    "The signed integer argument bridge proves exhaustive input coverage. List proofs range over the source element type. A natural element excludes negative machine integers.",
+    "A replay can identify direct executable obligations in an independently pinned inventory. Complete file coverage also requires source, reconstruction and transitive evidence."],
+   "capability":
+   "Replay closed Lean extraction against authenticated live objects for signed quotient and remainder calls, unary list recursion and mapped natural arithmetic. Reconstruct the intended propositions from pinned sources, types and canonical bytes before checking derivations and their axiom dependencies."},
+  {"status": "implemented",
+   "source": "WG-7157-induction.json",
+   "modules": ["Noema.Ingest.RecursiveCalls"],
+   "limitations":
+   ["The source judgement covers the listed scalar operations, list cases, unary closures and saturated global calls. It erases type arguments after checking arity. Exact generic declaration equality, lowering and typing remain separate obligations.",
+    "The general well-founded machine rule covers references without type arguments. The map reference rule separately handles arbitrary element codes and related callback carriers."],
+   "capability":
+   "Interpret named recursive list equations, polymorphic list map and signed quotient calls in the extracted IR, and derive related applications against linked declarations."},
+  {"status": "implemented",
+   "source": "WG-7157-link.json",
+   "modules": ["Noema.Ingest.LiveLink"],
+   "limitations":
+   ["The verifier supplies the original declarations, authenticated snapshot and intended calls. Source extraction, value encoding, typing and termination require their own evidence.",
+    "A slice must resolve every dependency of the call and supplied values. The lowering check requires every translated row and injected helper to match the live snapshot."],
+   "capability":
+   "Check the linked translation and transport stored calls to the live snapshot at every fuel. Compare complete reachable objects and pin each submitted application, including type arguments, constructor tags and closures nested in arrays, fields or environments."},
+  {"status": "implemented",
+   "source": "WG-7157-pins.json",
+   "modules": ["Noema.Ingest.LiveBytes"],
+   "limitations":
+   ["The verifier must authenticate every live byte lookup for the same snapshot. Byte agreement alone establishes neither source extraction nor the meaning of the source program."],
+   "capability":
+   "Derive the live context and lowering checks for a translated slice from its two self-checks and the canonical bytes at each live key."},
+  {"status": "implemented",
+   "source": "WG-7157-relation.json",
+   "modules": ["Noema.Ingest.LogicalRelation"],
+   "limitations":
+   ["The verifier fixes the authenticated snapshot, occurrence, lowering, source denotation and representation independently. This module does not authenticate an extractor or infer that a supplied interpretation is the original source.",
+    "The representation language covers typed literals, pure arrows, two-field constructors and lists. All input carriers must be nonempty and every member must have a machine realization. The natural-number representation admits exactly nonnegative kernel integers.",
+    "A callback domain describes the source functions in scope. It does not cover arbitrary mathematical functions on infinite sets or assert termination of all well-typed machine closures.",
+    "The forwarder is a structural example conditional on its exact live declaration. It provides no production coverage by itself."],
+   "capability":
+   "Replay kernel-checked source derivations against an exact live declaration. Prove existence of fuel, uniqueness and faithful results for every well-formed type substitution and related sequence of arguments, including callbacks, returned functions and functions in constructor fields."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 477,
-  "exported_theorems": 2326,
-  "constants_audited": 67332}}
+  "modules_audited": 482,
+  "exported_theorems": 2403,
+  "constants_audited": 67834}}

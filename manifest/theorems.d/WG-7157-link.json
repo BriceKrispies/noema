@@ -1,0 +1,184 @@
+[
+  {
+    "id": "Noema.Ingest.LiveLink.check_of_rows",
+    "statement": "∀ {slice : Noema.Snapshot} {id : Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl} {rows : List (Noema.ObjId × Noema.SemObject)}, Noema.Ingest.LiveLink.lowerRows pre (Noema.Ingest.Sig.ofDecls ds) ds = some rows → Noema.Ingest.translate pre ds = Except.ok slice.entries → id ∈ List.map Prod.fst rows → (List.map Prod.fst (Noema.Ingest.StrBytes.link rows ++ rows)).Nodup → slice.entries = (Noema.Snapshot.ofList (Noema.Ingest.StrBytes.link rows ++ rows)).entries → Noema.Ingest.LiveLink.checkLowering pre ds slice slice id = true",
+    "intent": "Construct the complete lowering check from ordered source rows and the translated snapshot.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": ["Noema.Ingest.get?_of_objects"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.call_context_eq",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {extra : List Noema.ObjId} {args : List Noema.Value}, Noema.Ingest.LiveLink.checkContext slice live id [] extra = true → Noema.Ingest.LiveLink.argRoots args ⊆ extra → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.callConfig id args) = Noema.run live.toProgram fuel (Noema.Ingest.callConfig id args)",
+    "intent": "Apply the finite context theorem directly to monomorphic stored calls.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.run_context_eq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.call_eq",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {args : List Noema.Value}, Noema.Ingest.LiveLink.check slice live id [] args = true → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.callConfig id args) = Noema.run live.toProgram fuel (Noema.Ingest.callConfig id args)",
+    "intent": "Transport a monomorphic stored call with captured environments checked recursively.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.run_eq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.closed_live",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → Noema.Closed live (Noema.Ingest.LiveLink.dependencies slice id targs extra)",
+    "intent": "Show that live dependencies stay inside the checked slice closure.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.resolved",
+      "Noema.Snapshot.closure_closed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.entry",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∃ d, live.toProgram.def? id = some d ∧ d.params = targs.length",
+    "intent": "Ensure the live entry resolves and has the required type parameter count.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.lookup"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.linked_result",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value} {submittedId : Noema.ObjId} {submittedTypes : List Noema.Ty} {submittedArgs : List Noema.Value} {pre : String} {ds : List Noema.Ingest.IngestDecl} {v : Noema.Value}, Noema.Ingest.LiveLink.checkLowering pre ds slice live id = true → Noema.Ingest.LiveLink.checkOccurrence slice live id targs args submittedId submittedTypes submittedArgs = true → (∃ n, (Noema.run slice.toProgram n (Noema.Ingest.LiveLink.config submittedId submittedTypes submittedArgs)).fst = Noema.Outcome.value v) → Noema.Ingest.translate pre ds = Except.ok slice.entries ∧ (∃ n, (Noema.run live.toProgram n (Noema.Ingest.LiveLink.config id targs args)).fst = Noema.Outcome.value v) ∧ ∀ (n : Nat) (w : Noema.Value), (Noema.run live.toProgram n (Noema.Ingest.LiveLink.config id targs args)).fst = Noema.Outcome.value w → w = v",
+    "intent": "Combine checked lowering, occurrence identity and successful slice execution to prove existence and uniqueness for the intended live call.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.lowering",
+      "Noema.Ingest.LiveLink.occurrence_eq",
+      "Noema.Parallel.halts_of_run",
+      "Noema.Parallel.Halts.unique"
+    ],
+    "assumptions": [
+      "The verifier supplies the original declarations, authenticated live snapshot and intended call. The derivation proves the result on the exact submitted slice."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.listRoots",
+    "statement": "∀ {α : Type} {tid : Noema.TypeId} {enc : α → Noema.Value} {S : List Noema.ObjId} (xs : List α), tid ∈ S → (∀ (x : α), Noema.Ingest.LiveLink.valueRoots (enc x) ⊆ S) → Noema.Ingest.LiveLink.valueRoots (Noema.Ingest.listValue tid enc xs) ⊆ S",
+    "intent": "Reuse a finite set of dependency roots for list inputs of every length.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.lookup",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → live.toProgram.def? id = slice.toProgram.def? id",
+    "intent": "Transfer the definition lookup from the slice to the actual program.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.resolved",
+      "Noema.Snapshot.agreeOn_of_get"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.lowering",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl}, Noema.Ingest.LiveLink.checkLowering pre ds slice live id = true → Noema.Ingest.translate pre ds = Except.ok slice.entries ∧ ∃ rows, Noema.Forall2 (fun d o => Noema.Ingest.IngestDecl.toObject pre (Noema.Ingest.Sig.ofDecls ds) d = Except.ok o) ds rows ∧ id ∈ List.map Prod.fst rows ∧ (List.map Prod.fst (Noema.Ingest.StrBytes.link rows ++ rows)).Nodup ∧ ∀ (key : Noema.ObjId) (o : Noema.SemObject), (key, o) ∈ Noema.Ingest.StrBytes.link rows ++ rows → slice.get? key = some o ∧ live.get? key = some o",
+    "intent": "Recover the full translation, the declaration order, collision freedom and each live object including injected helpers.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.get?_of_objects"
+    ],
+    "assumptions": [
+      "The verifier supplies the original language-neutral declarations and prefix."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.object_check",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∀ {key : Noema.ObjId}, key ∈ Noema.Ingest.LiveLink.dependencies slice id targs extra → ∀ {o : Noema.SemObject}, slice.get? key = some o → Noema.Check.checkObject slice.toProgram key o = Noema.Check.checkObject live.toProgram key o",
+    "intent": "Preserve the kernel's per-object check for every reached object.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.resolved",
+      "Noema.checkObject_local"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.occurrence",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value} {submittedId : Noema.ObjId} {submittedTypes : List Noema.Ty} {submittedArgs : List Noema.Value}, Noema.Ingest.LiveLink.checkOccurrence slice live id targs args submittedId submittedTypes submittedArgs = true → id = submittedId ∧ targs = submittedTypes ∧ args = submittedArgs ∧ Noema.Ingest.LiveLink.check slice live id targs args = true",
+    "intent": "Bind the submitted reference, type arguments and ordered arguments to the verifier's intended call, including tags and nested captures.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.occurrence_eq",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value} {submittedId : Noema.ObjId} {submittedTypes : List Noema.Ty} {submittedArgs : List Noema.Value}, Noema.Ingest.LiveLink.checkOccurrence slice live id targs args submittedId submittedTypes submittedArgs = true → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.LiveLink.config submittedId submittedTypes submittedArgs) = Noema.run live.toProgram fuel (Noema.Ingest.LiveLink.config id targs args)",
+    "intent": "Transport the submitted call only to the matching live occurrence.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.occurrence",
+      "Noema.Ingest.LiveLink.run_eq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.reachable",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∀ {r key : Noema.ObjId}, r ∈ Noema.Ingest.LiveLink.roots id targs extra → Noema.Reach live r key → ∃ o, slice.get? key = some o ∧ live.get? key = some o",
+    "intent": "Recover the exact object even through a path traversed in the live snapshot.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.closed_live",
+      "Noema.Ingest.LiveLink.resolved",
+      "Noema.Closed.reach"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.resolved",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∀ {key : Noema.ObjId}, key ∈ Noema.Ingest.LiveLink.dependencies slice id targs extra → ∃ o, slice.get? key = some o ∧ live.get? key = some o",
+    "intent": "Recover the same present object at each key in the computed dependency closure.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.run_context_eq",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId} {args : List Noema.Value}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → Noema.Ingest.LiveLink.argRoots args ⊆ extra → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.LiveLink.config id targs args) = Noema.run live.toProgram fuel (Noema.Ingest.LiveLink.config id targs args)",
+    "intent": "Transport the complete machine outcome and step count for all inputs covered by a finite context.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.resolved",
+      "Noema.run_local_snapshot"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.run_eq",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value}, Noema.Ingest.LiveLink.check slice live id targs args = true → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.LiveLink.config id targs args) = Noema.run live.toProgram fuel (Noema.Ingest.LiveLink.config id targs args)",
+    "intent": "Transport a polymorphic call using the dependencies of its exact argument values.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.run_context_eq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

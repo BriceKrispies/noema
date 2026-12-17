@@ -1,0 +1,343 @@
+[
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Eval.max",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {env : Noema.Ingest.RecursiveCalls.Bindings} {a b : Noema.Ingest.IngestTerm} {x y : Nat}, Noema.Ingest.RecursiveCalls.Eval ds env a (Noema.Ingest.RecursiveCalls.Datum.nat x) → Noema.Ingest.RecursiveCalls.Eval ds env b (Noema.Ingest.RecursiveCalls.Datum.nat y) → Noema.Ingest.RecursiveCalls.Eval ds env ((Noema.Ingest.IngestTerm.prim \"Nat.le\" [a, b]).ite b a) (Noema.Ingest.RecursiveCalls.Datum.nat (max x y))",
+    "intent": "Interpret a comparison and conditional as the maximum of two natural operands.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [
+      "Both operands evaluate to the specified naturals."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.list_eval",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {α : Type} {elem : Noema.Ingest.IngestTy} {arg x xs : String} {base branch : Noema.Ingest.IngestTerm} (enc : α → Noema.Ingest.RecursiveCalls.Datum) (f : List α → Nat),\n  List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(arg, Noema.Ingest.IngestTy.adt \"List\" [elem])] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.matchE \"List\" (Noema.Ingest.IngestTerm.var arg) [Noema.Ingest.IngestAlt.mk \"List.nil\" [] base, Noema.Ingest.IngestAlt.mk \"List.cons\" [x, xs] branch])) →\n    Noema.Ingest.RecursiveCalls.Eval ds [(arg, Noema.Ingest.RecursiveCalls.Datum.nil)] base (Noema.Ingest.RecursiveCalls.Datum.nat (f [])) →\n      (∀ (y : α) (ys : List α),\n          have env := [(xs, Noema.Ingest.RecursiveCalls.sequence enc ys), (x, enc y), (arg, Noema.Ingest.RecursiveCalls.sequence enc (y :: ys))];\n          Noema.Ingest.RecursiveCalls.Eval ds env (Noema.Ingest.IngestTerm.call name [] [Noema.Ingest.IngestTerm.var xs]) (Noema.Ingest.RecursiveCalls.Datum.nat (f ys)) → Noema.Ingest.RecursiveCalls.Eval ds env branch (Noema.Ingest.RecursiveCalls.Datum.nat (f (y :: ys)))) →\n        ∀ (ys : List α), Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.sequence enc ys] (Noema.Ingest.RecursiveCalls.Datum.nat (f ys))",
+    "intent": "Interpret the extracted list equations by induction on every source list.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [
+      "Exact declaration lookup, a base case and a branch proof given only the recursive call on the tail."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.map_eval",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {α β : Type} {a b fn arg x xs z : String} {body : Noema.Ingest.IngestTerm} {captured : Noema.Ingest.RecursiveCalls.Bindings} (enc : α → Noema.Ingest.RecursiveCalls.Datum) (out : β → Noema.Ingest.RecursiveCalls.Datum) (g : α → β), List.find? (fun x => x.name == name) ds = some (Noema.Ingest.RecursiveCalls.mapDecl name a b fn arg x xs) → fn ≠ xs ∧ fn ≠ x ∧ fn ≠ arg ∧ x ≠ xs → (∀ (y : α), Noema.Ingest.RecursiveCalls.Eval ds ((z, enc y) :: captured) body (out (g y))) → ∀ (ys : List α) (dom cod : Noema.Ingest.IngestTy), Noema.Ingest.RecursiveCalls.Invoke ds name [dom, cod] [Noema.Ingest.RecursiveCalls.Datum.closure captured z body, Noema.Ingest.RecursiveCalls.sequence enc ys] (Noema.Ingest.RecursiveCalls.sequence out (List.map g ys))",
+    "intent": "Apply the extracted polymorphic map to a closure on arbitrary lists.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [
+      "Exact helper syntax, distinct relevant binders and a body proof for every callback argument in the captured environment."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.map_lambda_eval",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {α β : Type} {arg z a b fn l x xs : String} {body : Noema.Ingest.IngestTerm} {dom cod : Noema.Ingest.IngestTy} (enc : α → Noema.Ingest.RecursiveCalls.Datum) (out : β → Noema.Ingest.RecursiveCalls.Datum) (g : α → β), List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(arg, Noema.Ingest.IngestTy.adt \"List\" [dom])] (Noema.Ingest.IngestTy.adt \"List\" [cod]) (Noema.Ingest.IngestTerm.call \"List.map\" [dom, cod] [Noema.Ingest.IngestTerm.lam z dom cod body, Noema.Ingest.IngestTerm.var arg])) → List.find? (fun x => x.name == \"List.map\") ds = some (Noema.Ingest.RecursiveCalls.mapDecl \"List.map\" a b fn l x xs) → fn ≠ xs ∧ fn ≠ x ∧ fn ≠ l ∧ x ≠ xs → ∀ (ys : List α), (∀ (y : α), Noema.Ingest.RecursiveCalls.Eval ds [(z, enc y), (arg, Noema.Ingest.RecursiveCalls.sequence enc ys)] body (out (g y))) → Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.sequence enc ys] (Noema.Ingest.RecursiveCalls.sequence out (List.map g ys))",
+    "intent": "Interpret a stored list wrapper and its lambda through the extracted helper.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.map_eval"
+    ],
+    "assumptions": [
+      "Exact wrapper and helper lookup, unshadowed helper bindings and the lambda's body proof."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.low_eval",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {m : Nat} {v : String}, List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(v, Noema.Ingest.IngestTy.int)] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.prim \"Int.toNat\" [Noema.Ingest.IngestTerm.prim \"Int.mod\" [Noema.Ingest.IngestTerm.var v, Noema.Ingest.IngestTerm.prim \"Int.ofNat\" [Noema.Ingest.IngestTerm.natLit m]]])) → ∀ (x : Int), Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.Datum.int x] (Noema.Ingest.RecursiveCalls.Datum.nat (x % Int.ofNat m).toNat)",
+    "intent": "Interpret signed remainder followed by conversion to a natural.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [
+      "The IR lookup returns the specified remainder declaration."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.high_eval",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {m : Nat} {low v w : String}, List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(v, Noema.Ingest.IngestTy.int)] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.call low [] [Noema.Ingest.IngestTerm.prim \"Int.div\" [Noema.Ingest.IngestTerm.var v, Noema.Ingest.IngestTerm.prim \"Int.ofNat\" [Noema.Ingest.IngestTerm.natLit m]]])) → List.find? (fun x => x.name == low) ds = some (Noema.Ingest.IngestDecl.func low [] [(w, Noema.Ingest.IngestTy.int)] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.prim \"Int.toNat\" [Noema.Ingest.IngestTerm.prim \"Int.mod\" [Noema.Ingest.IngestTerm.var w, Noema.Ingest.IngestTerm.prim \"Int.ofNat\" [Noema.Ingest.IngestTerm.natLit m]]])) → ∀ (x : Int), Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.Datum.int x] (Noema.Ingest.RecursiveCalls.Datum.nat (x / Int.ofNat m % Int.ofNat m).toNat)",
+    "intent": "Interpret a cross-function call passing the signed quotient as a runtime argument.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.low_eval"
+    ],
+    "assumptions": [
+      "Exact IR lookup of both caller and callee."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.sequence_injective",
+    "statement": "∀ {α : Type} {enc : α → Noema.Ingest.RecursiveCalls.Datum}, Function.Injective enc → Function.Injective (Noema.Ingest.RecursiveCalls.sequence enc)",
+    "intent": "Recover a source list uniquely from its named IR representation.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [
+      "The element encoding is injective."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.low_run",
+    "statement": "∀ {P : Noema.Program} {low : Noema.DefId} {helper : Noema.DefDecl} {m : Nat}, P.def? low = some helper → Noema.Expr.substTy [] helper.body = Noema.Ingest.RecursiveCalls.lowBody m → ∀ (x : Int), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig low [Noema.Value.lit (Noema.Lit.int x)])).fst = Noema.Outcome.value (Noema.Ingest.natValue (x % Int.ofNat m).toNat)",
+    "intent": "Execute signed remainder and conversion on the reference machine, including zero modulus.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.unary_run",
+      "Noema.Ingest.ev_int_mod"
+    ],
+    "assumptions": [
+      "The callee's looked-up body matches the specified lowering."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.high_run",
+    "statement": "∀ {P : Noema.Program} {entry low : Noema.DefId} {d helper : Noema.DefDecl} {m : Nat}, P.def? entry = some d → Noema.Expr.substTy [] d.body = Noema.Ingest.RecursiveCalls.highBody low m → P.def? low = some helper → Noema.Expr.substTy [] helper.body = Noema.Ingest.RecursiveCalls.lowBody m → ∀ (x : Int), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig entry [Noema.Value.lit (Noema.Lit.int x)])).fst = Noema.Outcome.value (Noema.Ingest.natValue (x / Int.ofNat m % Int.ofNat m).toNat)",
+    "intent": "Execute the stored quotient caller and its actual callee on every signed input.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.low_run",
+      "Noema.Ingest.ev_call",
+      "Noema.Ingest.ev_int_div"
+    ],
+    "assumptions": [
+      "The two body shapes hold in the same program."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.map_apply",
+    "statement": "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {R : α → Noema.Value → Prop} {S : β → Noema.Value → Prop}, P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → ∃ f, (∀ (env : List Noema.Value), Noema.Parallel.Ev P env (Noema.Expr.ref entry [a, b]) f) ∧ ∀ (g : α → β) (cb : Noema.Value), (∀ (x : α) (v : Noema.Value), R x v → ∃ u, Noema.Parallel.ApV P cb v u ∧ S (g x) u) → ∃ h, Noema.Parallel.ApV P f cb h ∧ ∀ (xs : List α) (vs : List Noema.Value), Noema.Forall2 R xs vs → ∃ ws, Noema.Parallel.ApV P h (Noema.Ingest.listValue t id vs) (Noema.Ingest.listValue t id ws) ∧ Noema.Forall2 S (List.map g xs) ws",
+    "intent": "Relate both applications of a polymorphic map, including closures as elements or results.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.ev_case",
+      "Noema.Ingest.ev_con2"
+    ],
+    "assumptions": [
+      "A matching instantiated map declaration and a callback related on every input element."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.ev_map_related",
+    "statement": "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {R : α → Noema.Value → Prop} {S : β → Noema.Value → Prop} {env : List Noema.Value} {fn arg : Noema.Expr} {g : α → β} {cb : Noema.Value} {xs : List α} {vs : List Noema.Value}, P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → Noema.Parallel.Ev P env fn cb → Noema.Parallel.Ev P env arg (Noema.Ingest.listValue t id vs) → Noema.Forall2 R xs vs → (∀ (x : α) (v : Noema.Value), R x v → ∃ u, Noema.Parallel.ApV P cb v u ∧ S (g x) u) → ∃ ws, Noema.Parallel.Ev P env (((Noema.Expr.ref entry [a, b]).app fn).app arg) (Noema.Ingest.listValue t id ws) ∧ Noema.Forall2 S (List.map g xs) ws",
+    "intent": "Compose related map applications in an arbitrary caller environment.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.map_apply"
+    ],
+    "assumptions": [
+      "The actual map lookup and instantiation, related lists and an applicable callback evaluated by the caller."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.map_call_derive",
+    "statement": "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {F : Type} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} {g : F} {env : List Noema.Value} {fn arg : Noema.Expr} {xs : List α}, P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → Noema.Ingest.LogicalRelation.ListLayout P t b → Noema.Ingest.LogicalRelation.Deriv P env fn (A.fn B act inj) g → Noema.Ingest.LogicalRelation.Deriv P env arg (Noema.Ingest.LogicalRelation.Code.list t A) xs → Noema.Ingest.LogicalRelation.Deriv P env (((Noema.Expr.ref entry [a, b]).app fn).app arg) (Noema.Ingest.LogicalRelation.Code.list t B) (List.map (act g) xs)",
+    "intent": "Derive a map call from proofs for the callback and the list argument.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.ev_map_related",
+      "Noema.Ingest.LogicalRelation.Deriv.sound"
+    ],
+    "assumptions": [
+      "The map lookup and shape, output layout and derivations of each actual argument."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.map_derive",
+    "statement": "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {F : Type} (A : Noema.Ingest.LogicalRelation.Code α a) (B : Noema.Ingest.LogicalRelation.Code β b) (act : F → α → β) (inj : Function.Injective act), P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → Noema.HasType P [] [] (Noema.Expr.substTy [a, b] d.body) ((a.arrow [] b).arrow [] ((Noema.Ty.adt t [a]).arrow [] (Noema.Ty.adt t [b]))) → Noema.Ingest.LogicalRelation.ListLayout P t b → Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Expr.substTy [a, b] d.body) ((A.fn B act inj).arrow ((Noema.Ingest.LogicalRelation.Code.list t A).arrow (Noema.Ingest.LogicalRelation.Code.list t B))) fun g => List.map (act g)",
+    "intent": "Derive both curried abstractions of the instantiated map body.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.ev_map_related",
+      "Noema.Ingest.LogicalRelation.Code.typed"
+    ],
+    "assumptions": [
+      "The instantiated body matches the live helper and is typed. The list layout and injective callback interpretation are supplied."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.map_reference",
+    "statement": "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {t : Noema.TypeId} {a b : Noema.Ty} {F : Type} (A : Noema.Ingest.LogicalRelation.Code α a) (B : Noema.Ingest.LogicalRelation.Code β b) (act : F → α → β) (inj : Function.Injective act), P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → P.def? entry = some (Noema.Ingest.RecursiveCalls.mapDefinition t entry) → Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Expr.ref entry [a, b]) ((A.fn B act inj).arrow ((Noema.Ingest.LogicalRelation.Code.list t A).arrow (Noema.Ingest.LogicalRelation.Code.list t B))) fun g => List.map (act g)",
+    "intent": "Derive the polymorphic map reference at arbitrary input and output codes.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.map_derive"
+    ],
+    "assumptions": [
+      "Exact generic list and map lookups and an injective callback interpretation."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.map_add_run",
+    "statement": "∀ {P : Noema.Program} {entry : Noema.DefId} {t : Noema.TypeId}, P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → P.def? entry = some (Noema.Ingest.RecursiveCalls.mapDefinition t entry) → ∀ (n : Nat) (xs : List Nat), (∃ v, Noema.Ingest.LogicalRelation.Code.adder.Rel P n v) ∧ ∀ (v : Noema.Value), Noema.Ingest.LogicalRelation.Code.adder.Rel P n v → (∃ fuel, (Noema.run P fuel (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.int, Noema.Ty.int] [v, Noema.Ingest.listValue t Noema.Ingest.natValue xs])).fst = Noema.Outcome.value (Noema.Ingest.listValue t Noema.Ingest.natValue (List.map n.add xs))) ∧ ∀ (fuel : Nat) (w : Noema.Value), (Noema.run P fuel (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.int, Noema.Ty.int] [v, Noema.Ingest.listValue t Noema.Ingest.natValue xs])).fst = Noema.Outcome.value w → w = Noema.Ingest.listValue t Noema.Ingest.natValue (List.map n.add xs)",
+    "intent": "Prove callback coverage, existence of fuel and unique results for mapping addition with every captured natural.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.map_reference",
+      "Noema.Ingest.LogicalRelation.adder_total",
+      "Noema.Ingest.LogicalRelation.run_inst",
+      "Noema.Ingest.LogicalRelation.unique_inst"
+    ],
+    "assumptions": [
+      "The program resolves the exact polymorphic list and map declarations."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.group_run",
+    "statement": "∀ {P : Noema.Program} {ι : Type} {before : ι → ι → Prop}, WellFounded before → ∀ (target : ι → Noema.DefId) (args : ι → List Noema.Value) (post : ι → Noema.Value → Prop), (∀ (i : ι), (∀ (j : ι), before j i → ∀ (env : List Noema.Value) (es : List Noema.Expr), Noema.Forall2 (Noema.Parallel.Ev P env) es (args j) → ∃ u, Noema.Parallel.Ev P env (List.foldl Noema.Expr.app (Noema.Expr.ref (target j) []) es) u ∧ post j u) → ∃ d f v, P.def? (target i) = some d ∧ Noema.Parallel.Ev P [] (Noema.Expr.substTy [] d.body) f ∧ Noema.Ingest.ApArgs P f (args i) v ∧ post i v) → ∀ (i : ι), ∃ v, post i v ∧ (∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig (target i) (args i))).fst = Noema.Outcome.value v) ∧ ∀ (fuel : Nat) (w : Noema.Value), (Noema.run P fuel (Noema.Ingest.callConfig (target i) (args i))).fst = Noema.Outcome.value w → w = v",
+    "intent": "Use a well-founded order to derive termination, the result relation and uniqueness across a recursive group.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [
+      "Noema.Ingest.ev_call",
+      "Noema.Ingest.call_iff",
+      "Noema.Ingest.call_unique"
+    ],
+    "assumptions": [
+      "Each step evaluates the looked-up declaration and may call only smaller indices via the supplied induction hypothesis."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Eval.brecOn",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : Noema.Ingest.RecursiveCalls.Bindings} {a_1 : Noema.Ingest.IngestTerm} {a_2 : Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_3 a_4), t.below → motive_1 a a_3 a_4 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : List Noema.Ingest.IngestTerm) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_3 a_4), t.below → motive_2 a a_3 a_4 t) → (∀ (a : String) (a_3 : List Noema.Ingest.IngestTy) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_3 a_4 a_5), t.below → motive_3 a a_3 a_4 a_5 t) → motive_1 a a_1 a_2 t",
+    "intent": "Generated recursion principle for finite evaluation and call derivations.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.EvalArgs.brecOn",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : Noema.Ingest.RecursiveCalls.Bindings} {a_1 : List Noema.Ingest.IngestTerm} {a_2 : List Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_3 a_4), t.below → motive_1 a a_3 a_4 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : List Noema.Ingest.IngestTerm) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_3 a_4), t.below → motive_2 a a_3 a_4 t) → (∀ (a : String) (a_3 : List Noema.Ingest.IngestTy) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_3 a_4 a_5), t.below → motive_3 a a_3 a_4 a_5 t) → motive_2 a a_1 a_2 t",
+    "intent": "Generated recursion principle for finite evaluation and call derivations.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Invoke.brecOn",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : String} {a_1 : List Noema.Ingest.IngestTy} {a_2 : List Noema.Ingest.RecursiveCalls.Datum} {a_3 : Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_4 : Noema.Ingest.IngestTerm) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_4 a_5), t.below → motive_1 a a_4 a_5 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_4 : List Noema.Ingest.IngestTerm) (a_5 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_4 a_5), t.below → motive_2 a a_4 a_5 t) → (∀ (a : String) (a_4 : List Noema.Ingest.IngestTy) (a_5 : List Noema.Ingest.RecursiveCalls.Datum) (a_6 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_4 a_5 a_6), t.below → motive_3 a a_4 a_5 a_6 t) → motive_3 a a_1 a_2 a_3 t",
+    "intent": "Generated recursion principle for finite evaluation and call derivations.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn.eq",
+    "statement": "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), t.brecOn F_1 F_2 F_3 = F_1 t (Noema.Ingest.RecursiveCalls.Datum.brecOn.go t F_1 F_2 F_3).2",
+    "intent": "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn_1.eq",
+    "statement": "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), Noema.Ingest.RecursiveCalls.Datum.brecOn_1 t F_1 F_2 F_3 = F_2 t (Noema.Ingest.RecursiveCalls.Datum.brecOn_1.go t F_1 F_2 F_3).2",
+    "intent": "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn_2.eq",
+    "statement": "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : String × Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), Noema.Ingest.RecursiveCalls.Datum.brecOn_2 t F_1 F_2 F_3 = F_3 t (Noema.Ingest.RecursiveCalls.Datum.brecOn_2.go t F_1 F_2 F_3).2",
+    "intent": "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

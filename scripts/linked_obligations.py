@@ -1,0 +1,245 @@
+"""Independent Lean obligations for linked translation certificates (WG-7157).
+
+The verifier calls emit with its original batch, object readback and authenticated
+bytes, before asking proof search for any evidence. Only the *terms* on the
+right of := in replay refer to the proof namespace. No proposed statement,
+dependency list, theorem inventory or example enters the expected propositions.
+As with the rest of the verifier, only trusted templates may emit Lean commands.
+"""
+import json
+import re
+
+
+_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*")
+_TYPES = {("Int", "Nat"), ("List Nat", "Nat"), ("List UInt8", "Nat"),
+          ("List Nat", "List Nat")}
+
+
+def _symbol(s):
+    if type(s) is not str or not re.fullmatch(r"[a-zA-Z0-9_.'-]*", s):
+        raise ValueError("invalid linked object symbol")
+    return json.dumps(s)
+
+
+def _wire(v):
+    # Reconstruct Json.J independently of the proof searcher's quotation.
+    if type(v) is dict:
+        fields = (f"({_symbol(k)}, {_wire(x)})" for k, x in v.items())
+        return ".obj [" + ", ".join(fields) + "]"
+    if type(v) is list:
+        return ".arr [" + ", ".join(map(_wire, v)) + "]"
+    if type(v) is str:
+        return ".str " + _symbol(v)
+    if type(v) is int and 0 <= v < 2 ** 256:
+        return ".num " + str(v)
+    if type(v) is bool:
+        return ".bool " + json.dumps(v)
+    raise ValueError("invalid linked object data")
+
+
+def _refs(v):
+    if type(v) is dict:
+        if "ref" in v:
+            yield v["ref"][0]
+        for x in v.values():
+            yield from _refs(x)
+    elif type(v) is list:
+        for x in v:
+            yield from _refs(x)
+
+
+def _keys(t, prefix, records):
+    """Roles in certificate order. Lean checks the entire sorted lowering too."""
+    root = prefix + t["name"]
+    deps = set(_refs(records[root])) - {root}
+    if t["domain"] == "Int":
+        if len(deps) > 1:
+            raise ValueError("unsupported signed helper closure")
+        for key in deps:
+            if not key.startswith(prefix) or not _NAME.fullmatch(key[len(prefix):]):
+                raise ValueError("invalid signed helper identity")
+        return [root, *deps]
+    helper = [prefix + "List.map"] if t["result"] == "List Nat" else []
+    if deps != set(helper):
+        raise ValueError("unsupported list helper closure")
+    return [root, *helper]
+
+
+def _signature(name, domain, result):
+    # Infer before applying, so a coercible proper subdomain cannot pass.
+    return f"(fun {{α : Type}} (_ : α) => α) (@_root_.{name}) = ({domain} → {result})"
+
+
+def _map_claim():
+    # The explicitly ordered frames pin *both* applications of the
+    # polymorphic reference, including type arguments and captured values.
+    return """∀ (P : Program), P.type? tid = some (listDefinition tid) →
+    P.def? key1 = some decl1 → ∀ (n : Nat) (xs : List Nat),
+    (∃ v, LogicalRelation.Code.adder.Rel P n v) ∧
+    ∀ v, LogicalRelation.Code.adder.Rel P n v →
+      let c := Config.eval (.ref key1 [.int, .int]) []
+        [.appArg [v] (.var 0), .appArg [listValue tid natValue xs] (.var 0)]
+      let y := listValue tid natValue (xs.map (Nat.add n))
+      (∃ fuel, (Noema.run P fuel c).1 = .value y) ∧
+      ∀ fuel w, (Noema.run P fuel c).1 = .value w → w = y"""
+
+
+def _task(t, records, canonical):
+    ident, name, sha = t["id"], t["name"], t["sha256"]
+    domain, result = t["domain"], t["result"]
+    if not (re.fullmatch("[a-z0-9]{1,24}", ident) and _NAME.fullmatch(name)
+            and _NAME.fullmatch(t["module"]) and re.fullmatch("[0-9a-f]{64}", sha) and (domain, result) in _TYPES):
+        raise ValueError("unsupported linked source claim")
+    ns = "Expected_" + ident
+    cert = "_root_.Certificate_" + ident
+    prefix = "lean.eval." + sha + "."
+    keys = _keys(t, prefix, records)
+    listed = domain != "Int"
+    src = f"(_root_.{name} x)"
+    lines = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls",
+             f"def extracted : List IngestDecl := extract_closure% _root_.{name}"]
+    proofs = []
+    names = []
+
+    def check(label, prop, field=None, term=None):
+        witness = term or f"@{cert}.{field or label}"
+        proofs.append(f"theorem {label} : {prop} :=\n  {witness}")
+        names.append(ns + "." + label)
+
+    check("signature", _signature(name, domain, result))
+    rows = {}
+    premises = []
+    for i, key in enumerate(keys):
+        if set(records[key]) != {"defn"} or not set(_refs(records[key])) <= set(keys):
+            raise ValueError("incomplete linked definition closure")
+        lines.extend([f"def key{i} : String := {_symbol(key)}",
+                      f"def wire{i} : Json.J := {_wire(records[key])}",
+                      f"def decl{i} : DefDecl := match Api.decObject wire{i} with "
+                      "| .ok (.defn d) => d | _ => default"])
+        check(f"decoded{i}", f"Api.decObject wire{i} = .ok (.defn decl{i})")
+        check(f"encoded{i}", f"Api.encObject (.defn decl{i}) = wire{i}")
+        premises.append(f"P.def? key{i} = some decl{i} → ")
+        rows[key] = (f"key{i}", f"(SemObject.defn decl{i})")
+    defs = ", ".join(f"({k}, {obj})" for k, obj in rows.values())
+    if listed:
+        tag = prefix + "List"
+        layout = "ListLayout_" + ident
+        lines.extend([f"def tid : String := {_symbol(tag)}",
+                      f"def listWire : Json.J := {_wire(records[tag])}"])
+        rows[tag] = ("tid", "(SemObject.type (listDefinition tid))")
+        check("listDecoded", "Api.decObject listWire = .ok (.type (listDefinition tid))",
+              layout + ".decoded")
+        check("listEncoded", "Api.encObject (.type (listDefinition tid)) = listWire",
+              layout + ".encoded")
+        check("listFaithful", "∀ {α : Type} (enc : α → Value), Function.Injective enc → "
+              "Function.Injective (listValue tid enc)", layout + ".faithful")
+        # The lookup premise is fixed here. Build the proof template's Links
+        # record from it, so a vacuous replacement premise cannot slip through.
+        check("listTyped", """∀ {α : Type} (P : Program), P.type? tid = some (listDefinition tid) →
+    ∀ (a : Ty) (enc : α → Value), (∀ x, ValTy P (enc x) a) →
+    ∀ xs, ValTy P (listValue tid enc xs) (.adt tid [a])""",
+              term=f"fun {{α}} P h a enc he xs => @{cert}.{layout}.typed α P ⟨h⟩ a enc he xs")
+        if domain == "List Nat":
+            inp, datum = "listValue tid natValue", "sequence Datum.nat x"
+        else:
+            inp = "listValue tid (fun y : UInt8 => Value.lit (.u8 y))"
+            datum = "sequence Datum.byte x"
+        if result == "List Nat":
+            check("mapCaptured", _map_claim())
+    else:
+        inp, datum = "fun y : Int => Value.lit (.int y)", "Datum.int x"
+        if len(keys) == 2:
+            helper = keys[1][len(prefix):]
+            check("helperSignature", _signature(helper, "Int", "Nat"))
+            check("helperSource", f"∀ x : Int, Call extracted {_symbol(helper)} [.int x] "
+                  f"(.nat (_root_.{helper} x))")
+    for i, (key, (_, obj)) in enumerate(rows.items()):
+        raw = canonical[key]
+        if type(raw) not in (bytes, list) or not raw or any(
+                type(v) is not int or not 0 <= v < 256 for v in raw):
+            raise ValueError("invalid canonical linked object bytes")
+        lines.append(f"def raw{i} : Canon.Bytes := {list(raw)}")
+        check(f"bytes{i}", f"Canon.encObject {obj} = raw{i}")
+
+    entries = ", ".join(f"({k}, {obj})" for _, (k, obj) in sorted(rows.items()))
+    out = "natValue" if result == "Nat" else "listValue tid natValue"
+    ir_out = f"(.nat {src})" if result == "Nat" else f"(sequence Datum.nat {src})"
+    lines.extend([f"def objects : List (ObjId × SemObject) := [{entries}]",
+                  "def slice := Snapshot.ofList objects",
+                  f"def actual := (Snapshot.ofList [{defs}]).toProgram",
+                  f"def input : {domain} → Value := {inp}",
+                  f"def output : {result} → Value := {out}",
+                  f"def intended (x : {domain}) : Config := "
+                  ".eval (.ref key0 []) [] [.appArg [input x] (.var 0)]",
+                  f"end {ns}"])
+    check("inputFaithful", "Function.Injective input")
+    check("outputFaithful", "Function.Injective output")
+    pre = _symbol(prefix[:-1])
+    roots = "[tid]" if listed else "[]"
+    on_input = f"∀ x : {domain}, "
+    on_program = "∀ P : Program, " + "".join(premises) + on_input
+    on_live = f"∀ live : Snapshot, LiveLink.checkContext slice live key0 [] {roots} = true → "
+    source = f"Call extracted {_symbol(name)} [{datum}] {ir_out}"
+    lowered = f"translate {pre} extracted = .ok objects"
+
+    def success(program):
+        return f"∃ n, (Noema.run {program} n (intended x)).1 = .value (output {src})"
+
+    check("agreement", on_program + success("P"))
+    check("stored", on_input + success("actual"))
+    check("bounded", on_program + "∀ v : Value, LeanElab.BoundedEval.run P (intended x) = "
+          f"some v → v = output {src}")
+    check("source", on_input + source)
+    check("linked", f"LiveLink.checkLowering {pre} extracted slice slice key0 = true")
+    check("lowered", lowered)
+    check("closed", f"LiveLink.checkContext slice slice key0 [] {roots} = true")
+    check("liveAgreement", on_live + on_input + success("live.toProgram"))
+    check("total", on_live + on_input.rstrip() + f"""
+    {source} ∧ {lowered} ∧
+    ({success("live.toProgram")}) ∧
+    ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src}""")
+    # The only live premises are the independently authenticated byte lookups.
+    # Bind by key in sorted slice order, never by the producer's object order.
+    pins = ".nil"
+    for key, (key_name, _) in reversed(sorted(rows.items())):
+        index = list(rows).index(key)
+        pins = f"(.cons bytes{index} h{index} {pins})"
+    pinned = " ".join(f"(h{i} : (live.get? {k}).map Canon.encObject = some raw{i})"
+                      for i, (k, _) in enumerate(rows.values()))
+    args = " ".join(f"h{i}" for i in range(len(rows)))
+    checks = f"""theorem authenticated (live : Snapshot) {pinned} :
+    LiveLink.checkContext slice live key0 [] {roots} = true ∧
+    LiveLink.checkLowering {pre} extracted slice live key0 = true := by
+  have pins : LiveBytes.Pins live objects := {pins}
+  exact LiveBytes.checks closed linked pins
+theorem execution (live : Snapshot) {pinned} (x : {domain}) :
+    ({success("live.toProgram")}) ∧
+    ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src} :=
+  (total live (authenticated live {args}).1 x).2.2"""
+    names.extend([ns + ".authenticated", ns + ".execution"])
+    if domain == "Int":
+        checks += f"""
+theorem coverage (live : Snapshot) {pinned} (origin : SourceDecl) :
+    FormalCoverage.AllInputs live key0 origin (FormalCoverage.intNatSpec _root_.{name} decl0) :=
+  FormalCoverage.intNat_allInputs rfl rfl (fun x => (execution live {args} x).1)"""
+        names.append(ns + ".coverage")
+    replay = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls", *proofs, checks, f"end {ns}"]
+    replay.extend("#print axioms " + label for label in names)
+    return "\n".join(lines), "\n".join(replay), names
+
+
+def emit(batch, records, canonical):
+    """Return (trusted prologue, trusted replay, replay audit names) as text and a list."""
+    if not batch["tasks"] or canonical is None or set(canonical) != set(records):
+        raise ValueError("missing linked obligations or canonical evidence")
+    before, after, names = [], [], []
+    seen = set()
+    for t in batch["tasks"]:
+        if t["id"] in seen:
+            raise ValueError("duplicate linked challenge")
+        seen.add(t["id"])
+        prologue, replay, audits = _task(t, records, canonical)
+        before.append(prologue)
+        after.append(replay)
+        names.extend(audits)
+    return "\n".join(before) + "\n", "\n".join(after) + "\n", names
