@@ -10,5 +10,44 @@
       "Coverage is relative to the independently supplied inventory, snapshot and pins. The theorem does not establish that an external enumerator captured every source construct or that a remote store supplied the intended snapshot."
     ],
     "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.score_sound",
+    "statement": "∀ {a : Noema.Ingest.FormalCoverage.Reference} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Witness a)}, Noema.Ingest.FormalCoverage.score a path certs = true → (∃ e, e ∈ a.inventory ∧ e.snd.owner = path ∧ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.reconstruction) ∧ (∃ e, e ∈ a.inventory ∧ e.snd.owner = path ∧ (e.snd.kind = Noema.Ingest.FormalCoverage.Kind.semantics ∨ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.allInputs)) ∧ ∀ (k : String), Noema.Ingest.FormalCoverage.Required a.inventory path k → (∃ c, Noema.Ingest.FormalCoverage.Verified (Noema.Ingest.FormalCoverage.replayWitness a) a.pins a.snapshot a.inventory certs k c) ∧ (∀ (r : Noema.Ingest.FormalCoverage.Subject), (k, r) ∈ a.subjects → Noema.Ingest.FormalCoverage.Accurate a k r) ∧ ∀ (obj : Noema.SemObject), a.snapshot.get? k = some obj → ∀ (d : Noema.ObjId), d ∈ obj.deps → Noema.Ingest.FormalCoverage.Required a.inventory path d",
+    "intent": "Every reachable row in a passing score has a checked witness for its role and every dependency of its live object is reachable.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.formalFile_sound"
+    ],
+    "assumptions": [
+      "The reference supplies the authenticated source inventory, role assignments, independent source interpretations, snapshot and context."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.score_covers",
+    "statement": "∀ {a : Noema.Ingest.FormalCoverage.Reference} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Witness a)} (authoritative : Noema.ObjId → Noema.Ingest.FormalCoverage.Subject → Prop), (∀ (k : Noema.ObjId) (r : Noema.Ingest.FormalCoverage.Subject), authoritative k r → (k, r) ∈ a.subjects) → Noema.Ingest.FormalCoverage.score a path certs = true → ∀ (k : Noema.ObjId) (r : Noema.Ingest.FormalCoverage.Subject), authoritative k r → r.owner = path → Noema.Ingest.FormalCoverage.Accurate a k r",
+    "intent": "Transfer coverage to every obligation of the file in an independent authoritative enumeration.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.score_sound"
+    ],
+    "assumptions": [
+      "Every authoritative item must be a subject of the reference, with the same object ID, owner, role, interpretation and dependencies."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.score_executable",
+    "statement": "∀ {a : Noema.Ingest.FormalCoverage.Reference} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Witness a)} {k : Noema.ObjId} {r : Noema.Ingest.FormalCoverage.Subject} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.score a path certs = true → (k, r) ∈ a.subjects → r.owner = path → r.role = Noema.Ingest.FormalCoverage.Role.executable f → (k, a.obligation k r) ∈ a.inventory ∧ (a.obligation k r).kind = Noema.Ingest.FormalCoverage.Kind.allInputs ∧ a.snapshot.get? k = some (Noema.SemObject.defn f.translation) ∧ (∃ args, Noema.ValsTy a.snapshot.toProgram args f.domains) ∧ ∃ src, a.files.get? path = some src ∧ Noema.Ingest.FormalCoverage.AllInputs a.snapshot k src f",
+    "intent": "Every owned executable requires an all-input proof of successful reference calls against its source interpretation. The live definition matches the translation and its typed input domain has an inhabitant.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.score_sound"
+    ],
+    "assumptions": [
+      "The reference supplies the executable's independently specified source meaning and translation. The theorem covers monomorphic, pure, terminating calls."
+    ],
+    "status": "proven"
   }
 ]

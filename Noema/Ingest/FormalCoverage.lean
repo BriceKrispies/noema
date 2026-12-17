@@ -1,7 +1,12 @@
-import Noema.Graph.Hash
+import Noema.Graph.DataEval
+import Noema.Ingest.CallSemantics
+import Noema.Layer1.Model
 
 /-!
 # Formal file coverage (WG-7156)
+
+Use `score` for formal credit. The generic `formalFile` below proves only
+closure relative to a supplied checker. It cannot select the meaning of a file.
 
 The verifier owns the inventory, the live snapshot, the expected pins and the
 meaning of each obligation. Only the certificates are untrusted input. The
@@ -165,5 +170,179 @@ theorem formalFile_sound {checker : Checker α holds} {p : Pins} {s : Snapshot}
   obtain ⟨⟨⟨⟨⟨pin, row⟩, supported⟩, live⟩, _⟩, replay⟩ := checked _ submitted
   exact ⟨c, submitted, pin, (indexed ordered).mp row, supported, live, replay,
     checker.sound _ _ _ _ _ _ live replay⟩
+
+/-! ## Scoring against an independent source and role inventory
+
+The table is keyed by logical object identity. A statement and its class are
+derived from the trusted row, never from the certificate. An object with no
+supported role or no independent source interpretation must remain open.
+The supported executable fragment consists of pure, monomorphic, total calls.
+-/
+
+structure FunctionSpec where
+  Input : Type
+  Output : Type
+  exampleInput : Input
+  domains : List Ty
+  codomain : Ty
+  arguments : Input → List Value
+  result : Output → Value
+  source : SourceDecl → Input → Output
+  translation : DefDecl
+
+/-- Faithful representations on both sides, an inhabited domain, coverage
+of every typed argument tuple, and success in the actual snapshot. -/
+structure AllInputs (s : Snapshot) (key : ObjId) (src : SourceDecl) (f : FunctionSpec) : Prop where
+  monomorphic : f.translation.params = 0
+  signature : f.translation.ty = f.domains.foldr (fun t u => .arrow t [] u) f.codomain
+  inputs : Function.Injective f.arguments
+  outputs : Function.Injective f.result
+  wellTyped : ∀ x, ValsTy s.toProgram (f.arguments x) f.domains
+  exhaustive : ∀ args, ValsTy s.toProgram args f.domains → ∃ x, f.arguments x = args
+  resultTyped : ∀ y, ValTy s.toProgram (f.result y) f.codomain
+  agrees : ∀ x, ∃ fuel, (run s.toProgram fuel (callConfig key (f.arguments x))).1 =
+    .value (f.result (f.source src x))
+
+inductive Role where
+  | writer (grammar pin : String)
+  | data (read : SourceDecl → Option ValueDecl)
+  | schema (decl : TypeDecl)
+  | executable (spec : FunctionSpec)
+  | unsupported
+
+structure Subject where
+  owner : String
+  statement : String
+  role : Role
+  /-- Additional source, item, region and build dependencies. -/
+  deps : List ObjId
+
+structure Reference where
+  pins : Pins
+  snapshot : Snapshot
+  files : OMap SourceDecl
+  subjects : List (ObjId × Subject)
+
+def Role.kind : Role → Kind
+  | .writer .. => .reconstruction
+  | .data .. => .semantics
+  | .schema .. => .source
+  | .executable .. => .allInputs
+  | .unsupported => .unsupported
+
+def Reference.obligation (a : Reference) (k : ObjId) (r : Subject) : Obligation :=
+  let live := ((a.snapshot.get? k).map SemObject.deps).getD []
+  -- Repeated calls produce repeated live references. Preserve duplicates
+  -- in the independent list so the inventory check can reject them.
+  let extra := live.eraseDups.filter fun d => !r.deps.contains d
+  ⟨r.owner, r.role.kind, r.statement, k, r.deps ++ extra⟩
+
+def Reference.inventory (a : Reference) : Inventory :=
+  a.subjects.map fun e => (e.1, a.obligation e.1 e.2)
+
+private def fileValue (s : Snapshot) (allowed : List ObjId) (k : ObjId) : Option DataVal := do
+  guard (k ∈ allowed)
+  let .value v ← s.get? k | none
+  return v.val
+
+/-- A writer can read only objects listed as required dependencies. It must
+print the whole file from a syntax model owned by the designated Git source. -/
+def Reconstructs (s : Snapshot) (key : ObjId) (deps : List ObjId) (src : SourceDecl)
+    (grammar pin : String) (obj : SemObject) : Prop :=
+  key = Layer1.fileId src.repo src.path ∧ grammar ≠ "" ∧ pin ≠ "" ∧
+  ∃ v info, obj = .value ⟨.adt Layer1.tFile [], v⟩ ∧ Layer1.fileInfo? v = some info ∧
+    info.head.grammar = grammar ∧ info.head.pin = pin ∧ info.head.base = 0 ∧
+    info.head.length = src.bytes.length ∧
+    info.head.source = sourceId src.repo src.mode src.gitBlob src.path ∧
+    Layer1.printFile (fileValue s deps) v = .ok ⟨src.bytes.toArray⟩
+
+/-- The scoring relation has no caller-supplied predicate or success flag. -/
+def Accurate (a : Reference) (key : ObjId) (r : Subject) : Prop :=
+  ∃ src obj, a.files.get? r.owner = some src ∧ src.path = r.owner ∧
+    Layer1.sourceObject src.repo src.mode src.path ⟨src.bytes.toArray⟩ = .source src ∧
+    a.snapshot.get? (sourceId src.repo src.mode src.gitBlob src.path) = some (.source src) ∧
+    a.snapshot.get? key = some obj ∧
+    match r.role with
+    | .writer grammar pin => Reconstructs a.snapshot key r.deps src grammar pin obj
+    | .data read => ∃ v, read src = some v ∧ obj = .value v ∧
+        DataVal.check a.snapshot.toProgram v.ty v.val = true
+    | .schema decl => obj = .type decl
+    | .executable f => obj = .defn f.translation ∧ AllInputs a.snapshot key src f
+    | .unsupported => False
+
+/-- Only a kernel-checked term at this exact reference can supply a witness.
+The payload cannot be constructed by decoding a verdict from the store. -/
+structure Witness (a : Reference) where
+  key : ObjId
+  present : ∃ r, (key, r) ∈ a.subjects
+  checked : ∀ r, (key, r) ∈ a.subjects → Accurate a key r
+
+def replayWitness (a : Reference) : Checker (Witness a)
+    (fun _ _ k _ => ∀ r, (k, r) ∈ a.subjects → Accurate a k r) where
+  replay := fun _ _ k _ _ w => decide (k = w.key)
+  sound := by
+    intro _ _ k _ _ w _ same
+    exact (of_decide_eq_true same : k = w.key).symm ▸ w.checked
+
+/-- The public scoring entry point fixes both the required graph and the
+meaning of each row before accepting any proof-carrying certificates. -/
+def score (a : Reference) (path : String) (certs : Certificates (Witness a)) : Bool :=
+  formalFile (replayWitness a) a.pins a.snapshot a.inventory path certs
+
+private theorem in_inventory {a : Reference} {k : ObjId} {r : Subject}
+    (mem : (k, r) ∈ a.subjects) : (k, a.obligation k r) ∈ a.inventory :=
+  List.mem_map.mpr ⟨(k, r), mem, rfl⟩
+
+/-- Every reachable subject has checked evidence at the pinned reference.
+Every live object edge leads to another required subject, even when the
+independent table supplied no additional edge for it. -/
+theorem score_sound {a : Reference} {path : String} {certs : Certificates (Witness a)}
+    (ok : score a path certs = true) :
+    (∃ e ∈ a.inventory, e.2.owner = path ∧ e.2.kind = .reconstruction) ∧
+    (∃ e ∈ a.inventory, e.2.owner = path ∧ (e.2.kind = .semantics ∨ e.2.kind = .allInputs)) ∧
+    ∀ k, Required a.inventory path k →
+      (∃ c, Verified (replayWitness a) a.pins a.snapshot a.inventory certs k c) ∧
+      (∀ r, (k, r) ∈ a.subjects → Accurate a k r) ∧
+      (∀ obj, a.snapshot.get? k = some obj → ∀ d ∈ obj.deps, Required a.inventory path d) := by
+  obtain ⟨_, _, _, _, write, meaning, proof⟩ := formalFile_sound ok
+  refine ⟨write, meaning, ?_⟩
+  intro k needed
+  obtain ⟨c, checked⟩ := proof k needed
+  refine ⟨⟨c, checked⟩, checked.proven, ?_⟩
+  intro obj live d dep
+  obtain ⟨⟨key, r⟩, mem, eq⟩ := List.mem_map.mp checked.identified
+  have same : key = k := congrArg Prod.fst eq
+  subst key
+  apply Required.edge needed (in_inventory mem)
+  by_cases declared : d ∈ r.deps <;> simp [Reference.obligation, live, dep, declared]
+
+/-- Lift to the authoritative enumeration. Completeness is an explicit
+external premise, never inferred from a catalog's own list of successes. -/
+theorem score_covers {a : Reference} {path : String} {certs : Certificates (Witness a)}
+    (authoritative : ObjId → Subject → Prop)
+    (complete : ∀ k r, authoritative k r → (k, r) ∈ a.subjects)
+    (ok : score a path certs = true) :
+    ∀ k r, authoritative k r → r.owner = path → Accurate a k r := by
+  intro k r required owner
+  have mem := complete k r required
+  exact ((score_sound ok).2.2 k (.root (in_inventory mem) owner)).2.1 r mem
+
+/-- A data or writer proof cannot stand in for an executable. Even the
+argument types of the actual stored call have an explicit inhabitant. -/
+theorem score_executable {a : Reference} {path : String} {certs : Certificates (Witness a)}
+    {k : ObjId} {r : Subject} {f : FunctionSpec}
+    (ok : score a path certs = true) (mem : (k, r) ∈ a.subjects) (owner : r.owner = path)
+    (role : r.role = .executable f) :
+    (k, a.obligation k r) ∈ a.inventory ∧ (a.obligation k r).kind = .allInputs ∧
+    a.snapshot.get? k = some (.defn f.translation) ∧
+    (∃ args, ValsTy a.snapshot.toProgram args f.domains) ∧
+    ∃ src, a.files.get? path = some src ∧ AllInputs a.snapshot k src f := by
+  have proof := ((score_sound ok).2.2 k (.root (in_inventory mem) owner)).2.1 r mem
+  obtain ⟨src, obj, file, _, _, _, live, actual⟩ := proof
+  rw [role] at actual
+  obtain ⟨object, all⟩ := actual
+  rw [owner] at file
+  exact ⟨in_inventory mem, by simp [Reference.obligation, role, Role.kind],
+    live.trans (congrArg some object), ⟨_, all.wellTyped f.exampleInput⟩, src, file, all⟩
 
 end Noema.Ingest.FormalCoverage
