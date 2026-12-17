@@ -355,52 +355,116 @@ def relationHelper (env : Environment) (ci : ConstantInfo) : Bool := Id.run do
     env.getModuleIdxFor? d.name == some owner && isAuxRecursor env d.name &&
     (d.name == mkCasesOnName n || d.name == mkRecOnName n)
 
-/-- Bind bare source indices to the exact kernel variables or constants.
-For compound indices check the referenced parameters in the elaborated
-expression. Their elaboration (including coercions and notation) is supplied
-by the source-pinned compiler, as for compound proof record fields. -/
-private def relationTerm (stx : Syntax) (e : Lean.Expr) (vars : List Name) : Bool := Id.run do
-  let t := Parser.Term.dropParens stx
-  if t.isIdent then
-    if vars.contains t.getId then return e == .bvar (vars.idxOf t.getId)
-    -- Field notation such as x.f is one source identifier. Require every
-    -- projection in the path to consume the exact previous receiver.
-    if vars.contains t.getId.getRoot then
-      let mut receiver := e
-      for field in (t.getId.components.drop 1).reverse do
-        let .app f arg := receiver | return false
-        let some n := f.getAppFn.constName? | return false
-        unless field.isSuffixOf n do return false
-        receiver := arg
-      return receiver == .bvar (vars.idxOf t.getId.getRoot)
-    if let .const n _ := e then return t.getId.isSuffixOf n
-    return false
-  if t.isOfKind `Lean.Parser.Term.dotIdent then
-    let .const n _ := e | return false
-    return t[1].isIdent && t[1].getId.isSuffixOf n
-  if let some v := t.isNatLit? then
-    let lit : Option Nat := (Meta.Sym.getNatValue? e).run
-    return lit == some v || e == mkRawNatLit v
-  if e.isBVar || e.isConst then return false
-  if t.isOfKind `Lean.Parser.Term.app && t[0].isIdent && t[0].getId.isAtomic then
-    let head := t[0].getId
-    if vars.contains head then
-      unless e.getAppFn == .bvar (vars.idxOf head) do return false
-    else
-      let some f := e.getAppFn.constName? | return false
-      unless head.isSuffixOf f do return false
-    if e.getAppNumArgs == t[1].getNumArgs then
-      for arg in t[1].getArgs, actual in e.getAppArgs do
-        let arg := Parser.Term.dropParens arg
-        if arg.isIdent && vars.contains arg.getId && actual != .bvar (vars.idxOf arg.getId) then
-          return false
-  for x in vars, i in [:vars.length] do
-    if x.isAtomic && !x.isAnonymous && mentions t x && !e.hasLooseBVar i then return false
+/-- A source name may omit parameters inserted by elaboration. Every
+argument left after consuming the written ones must be implicit. -/
+private def relationConstant (env : Environment) (name : Name) (e : Lean.Expr) : Bool := Id.run do
+  let some n := e.getAppFn.constName? | return false
+  unless name.isSuffixOf n do return false
+  let some ci := env.find? n | return false
+  let mut ty := ci.type
+  for _ in [:e.getAppNumArgs] do
+    let .forallE _ _ rest bi := ty | return false
+    if bi == .default then return false
+    ty := rest
+  return true
+
+/-- Bind source arguments in order, including qualified constants, field
+receivers, numerals and nested applications. Other notation and implicit
+elaboration come from the source-pinned compiler. For those still check
+that the elaborated term references every named parameter. -/
+private def relationTerm (env : Environment) (stx : Syntax) (e : Lean.Expr) (vars : List Name) : Bool := Id.run do
+  let mut pending := [(stx, e)]
+  while let (s, term) :: rest := pending do
+    pending := rest
+    let t := Parser.Term.dropParens s
+    let e := term.consumeMData
+    if t.isIdent then
+      let root := t.getId.getRoot
+      if vars.contains root then
+        -- A dotted path is one source identifier. Every projection must
+        -- consume the exact receiver, ending with the named variable.
+        let mut receiver := e
+        for field in (t.getId.components.drop 1).reverse do
+          let .app f arg := receiver | return false
+          unless relationConstant env field f do return false
+          receiver := arg
+        unless receiver == .bvar (vars.idxOf root) do return false
+      else unless relationConstant env t.getId e do return false
+      continue
+    if t.isOfKind `Lean.Parser.Term.dotIdent then
+      unless t[1].isIdent && relationConstant env t[1].getId e do return false
+      continue
+    if let some v := t.isNatLit? then
+      let lit : Option Nat := (Meta.Sym.getNatValue? e).run
+      unless lit == some v || e == mkRawNatLit v do return false
+      continue
+    if let some v := t.isStrLit? then
+      unless e == mkStrLit v do return false
+      continue
+    if e.isBVar || e.isConst then return false
+    -- A section with a centered dot elaborates to a lambda. Its written
+    -- arguments occur under an additional compiler-introduced binder.
+    let sectionFn := e.isLambda && (t.find? (·.isOfKind `Lean.Parser.Term.cdot)).isSome
+    if t.isOfKind `Lean.Parser.Term.app && !sectionFn then
+      -- In field notation the receiver occupies the first explicit slot
+      -- of the owning type. It can come after the written arguments.
+      let path := t[0].getId
+      if t[0].isIdent && !path.isAtomic && vars.contains path.getRoot then
+        let .str receiver method := path | return false
+        let some n := e.getAppFn.constName? | return false
+        unless n == .str n.getPrefix method do return false
+        let some ci := env.find? n | return false
+        let mut ty := ci.type
+        let mut found := false
+        let mut i := 0
+        let args := t[1].getArgs
+        for a in e.getAppArgs do
+          let .forallE _ dom body bi := ty | return false
+          if bi == .default then
+            if !found && dom.getAppFn.isConstOf n.getPrefix then
+              found := true
+              pending := (mkIdent receiver, a) :: pending
+            else
+              let some arg := args[i]? | return false
+              pending := (arg, a) :: pending
+              i := i + 1
+          ty := body
+        unless found && i == args.size do return false
+        continue
+      let mut head := e
+      for arg in t[1].getArgs.reverse do
+        let .app f a := head | return false
+        pending := (arg, a) :: pending
+        head := f
+      pending := (t[0], head) :: pending
+      continue
+    if t.getNumArgs == 3 then
+      let op := match t[1].getAtomVal with
+        | "+" => some ``HAdd.hAdd
+        | "-" => some ``HSub.hSub
+        | "*" => some ``HMul.hMul
+        | "/" => some ``HDiv.hDiv
+        | "%" => some ``HMod.hMod
+        | "::" => some ``List.cons
+        | "=" => some ``Eq
+        | _ => none
+      if let some n := op then
+        let .app (.app f a) b := e | return false
+        unless relationConstant env n f do return false
+        pending := (t[0], a) :: (t[2], b) :: pending
+        continue
+    if t.isOfKind `«term-_» then
+      let .app f a := e | return false
+      unless relationConstant env ``Neg.neg f do return false
+      pending := (t[1], a) :: pending
+      continue
+    for x in vars, i in [:vars.length] do
+      if x.isAtomic && !x.isAnonymous && mentions t x && !e.hasLooseBVar i then return false
   return true
 
 /-- Accept an explicit arrow spine ending in Prop. Check both the fixed
 parameter prefix and the varying argument types against the kernel. -/
-private def relationHeader (stx : Syntax) (iv : InductiveVal) : Option Unit := do
+private def relationHeader (env : Environment) (stx : Syntax) (iv : InductiveVal) : Option Unit := do
   let params ← addBinders {} stx[2][0]
   guard (iv.numIndices > 0 && iv.numParams == params.vars.size &&
     !iv.isUnsafe && iv.numNested == 0 && iv.type.getForallBody.isProp)
@@ -408,14 +472,14 @@ private def relationHeader (stx : Syntax) (iv : InductiveVal) : Option Unit := d
   let mut vars := []
   for p in params.vars do
     let .forallE n dom rest bi := ty | none
-    guard (n == p.name && bi == p.info && relationTerm p.type[1] dom vars)
+    guard (n == p.name && bi == p.info && relationTerm env p.type[1] dom vars)
     ty := rest
     vars := n :: vars
   let mut sig := Parser.Term.dropParens stx[2][1][0][1]
   for _ in [:iv.numIndices] do
     let .forallE n dom rest bi := ty | none
     guard (sig.isOfKind `Lean.Parser.Term.arrow && bi == .default &&
-      relationTerm sig[0] dom vars)
+      relationTerm env sig[0] dom vars)
     sig := Parser.Term.dropParens sig[2]
     ty := rest
     vars := n :: vars
@@ -424,7 +488,7 @@ private def relationHeader (stx : Syntax) (iv : InductiveVal) : Option Unit := d
 /-- Constructors can have auto-implicit arguments. Compare the explicit
 premise spine at the end of the telescope and bind each result index in
 the full kernel context, including the auto-implicit arguments. -/
-private def relationConstructor (src : Syntax) (iv : InductiveVal) (cv : ConstructorVal) :
+private def relationConstructor (env : Environment) (src : Syntax) (iv : InductiveVal) (cv : ConstructorVal) :
     Option Unit := do
   guard (src.isOfKind `Lean.Parser.Command.ctor && plainModifiers src[2] &&
     src[3].isIdent && src[3].getId.isAtomic && cv.name == iv.name ++ src[3].getId &&
@@ -457,11 +521,11 @@ private def relationConstructor (src : Syntax) (iv : InductiveVal) (cv : Constru
     let .forallE n dom rest bi := ty | none
     if i >= start then
       let some term := premises[i - start]? | none
-      guard (bi == .default && relationTerm term dom vars)
+      guard (bi == .default && relationTerm env term dom vars)
     else if i >= own then
       let some v := binders[i - own]? | none
       guard (n == v.name && bi == v.info && !vars.contains n &&
-        (v.type.getArgs.isEmpty || relationTerm v.type[1] dom vars))
+        (v.type.getArgs.isEmpty || relationTerm env v.type[1] dom vars))
     else if i >= cv.numParams then
       guard (bi == .implicit && mentions src[4] n)
     ty := rest
@@ -476,7 +540,7 @@ private def relationConstructor (src : Syntax) (iv : InductiveVal) (cv : Constru
     let .forallE _ _ rest bi := sig | none
     if bi == .default then
       let some term := args[j]? | none
-      guard (relationTerm term a vars)
+      guard (relationTerm env term a vars)
       j := j + 1
     sig := rest
   guard (j == args.size)
@@ -484,7 +548,7 @@ private def relationConstructor (src : Syntax) (iv : InductiveVal) (cv : Constru
 /-- A source group determines the exact ordered family and constructors.
 Reject unsupported syntax before attempting generation. Check all generated
 members against the original module and reject any ownership ambiguity. -/
-private def relationGroup (s : Scope) (decls : Array Syntax)
+private def relationGroup (env : Environment) (s : Scope) (decls : Array Syntax)
     (localNames : NameMap ConstantInfo) : Option Declaration := do
   guard (s.vars.isEmpty && !decls.isEmpty)
   let names := decls.map fun decl => s.ns ++ decl[1][1][0].getId
@@ -500,12 +564,12 @@ private def relationGroup (s : Scope) (decls : Array Syntax)
     guard (iv.name == n && !isPrivateName n && iv.all == names.toList &&
       iv.levelParams == root.levelParams && iv.numParams == root.numParams &&
       iv.ctors.length == stx[4].getNumArgs && !iv.ctors.isEmpty)
-    relationHeader stx iv
+    relationHeader env stx iv
     let mut ctors := #[]
     for src in stx[4].getArgs, name in iv.ctors, i in [:iv.ctors.length] do
       let some (.ctorInfo cv) := localNames.find? name | none
       guard (cv.cidx == i)
-      relationConstructor src iv cv
+      relationConstructor env src iv cv
       ctors := ctors.push { name, type := cv.type : Constructor }
     types := types.push { name := n, type := iv.type, ctors := ctors.toList : InductiveType }
   return .inductDecl root.levelParams root.numParams types.toList false
@@ -950,7 +1014,7 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
       if decls.isEmpty then return (false,false,k.toString)
       if decls.any (fun d => d.isOfKind `Lean.Parser.Command.declaration &&
           d[1].isOfKind `Lean.Parser.Command.inductive) then
-        let some group := relationGroup current decls localNames | return (false,false,"indexed-relation")
+        let some group := relationGroup env current decls localNames | return (false,false,"indexed-relation")
         relations := relations.push group
         continue
       for decl in decls do
