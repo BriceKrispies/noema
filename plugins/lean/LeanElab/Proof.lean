@@ -1,5 +1,6 @@
 import LeanElab.Closure
 import LeanElab.Finite
+import LeanElab.Decision
 
 /-! Lean proof and import records for a trusted compiler catalog (WG-6996).
 The worker supplies full kernel terms for the declarations it replayed.
@@ -29,44 +30,68 @@ def derivedDeclTy := "lean.proof.DerivedDeclaration"
 def termsTy := "lean.proof.KernelTerms"
 private def receiptTy := "lean.proof.Source"
 
-/-- A projection is an observation of a checked value. The dictionary has
-no program link of its own, and the method keeps its one original link. -/
+/-- A dictionary stays a source declaration. A BEq projection uses the
+method's existing table. A decision bit owns a separate executable entry. -/
 structure Observation where
   dictionary : String
   carrier : String
   method : String
   key : String
+  decision : Option Decision.Shape := none
+
+def Observation.operation (o : Observation) : String :=
+  if o.decision.isSome then Decision.operation else "BEq.beq"
 
 private def observationTy := "lean.proof.BEqProjection"
 private def observedTy := "lean.proof.WithObservations"
+private def operationTy := "lean.proof.EqualityObservation"
+private def operationsTy := "lean.proof.WithEqualityObservations"
 private def observedSchemas := [moduleTy,derivedTy,derivedFamilyTy]
-private def observationTypes : List (ObjId × SemObject) :=
-  [(observationTy,.type ⟨0,[⟨"BEq",[.str,.str,.str,.str]⟩]⟩),
-   (observedTy,.type ⟨0,observedSchemas.map fun t =>
-      ⟨t,[.adt t [],SourceSeq.ty (.adt observationTy [])]⟩⟩)]
+private def observationTypes (decisions : Bool) : List (ObjId × SemObject) :=
+  let (outer,row) := if decisions then (operationsTy,operationTy) else (observedTy,observationTy)
+  let extra := if decisions then [CtorDecl.mk "Decision" [.str,.str,.str,.str,.str,SourceSeq.ty .str]] else []
+  [(row,.type ⟨0,⟨"BEq",[.str,.str,.str,.str]⟩ :: extra⟩),
+   (outer,.type ⟨0,observedSchemas.map fun t =>
+      ⟨t,[.adt t [],SourceSeq.ty (.adt row [])]⟩⟩)]
 
 def withObservations (v : DataVal) (obs : Array Observation) : DataVal := Id.run do
   if obs.isEmpty then return v
   let .con t 0 _ := v | return v
   let some i := observedSchemas.idxOf? t | return v
-  let rows := obs.map fun o => DataVal.con observationTy 0
-    [strD o.dictionary,strD o.carrier,strD o.method,strD o.key]
-  return .con observedTy i [v,SourceSeq.pack rows]
+  let decisions := obs.any (·.decision.isSome)
+  let rows := obs.map fun o =>
+    let base := [strD o.dictionary,strD o.carrier,strD o.method,strD o.key]
+    match o.decision with
+    | none => DataVal.con (if decisions then operationTy else observationTy) 0 base
+    | some s => .con operationTy 1 (base ++ [strD s.ctor,SourceSeq.pack (s.fields.toArray.map strD)])
+  return .con (if decisions then operationsTy else observedTy) i [v,SourceSeq.pack rows]
 
 def unpackObservations (v : DataVal) : Except String (DataVal × List Observation) := do
   let .con ty tag fields := v | throw "invalid kernel receipt"
-  if ty != observedTy then return (v,[])
+  let decisions := ty == operationsTy
+  if !decisions && ty != observedTy then return (v,[])
   let [base@(.con t 0 _),rows] := fields | throw "missing observed module"
   let some items := SourceSeq.unpack rows | throw "invalid observations"
   unless observedSchemas[tag]? == some t && !items.isEmpty do throw "wrong observed module"
   let mut seen : Std.HashSet String := {}
   let mut obs := #[]
   for item in items do
-    let .con kind 0 [.lit (.str d),.lit (.str r),.lit (.str m),.lit (.str k)] := item
-      | throw "invalid BEq observation"
-    unless kind == observationTy && !seen.contains d && d != m do throw "ambiguous BEq observation"
+    let .con kind i (.lit (.str d) :: .lit (.str r) :: .lit (.str m) :: .lit (.str k) :: rest) := item
+      | throw "invalid equality observation"
+    unless kind == (if decisions then operationTy else observationTy) && !seen.contains d && d != m do
+      throw "ambiguous equality observation"
+    let shape ← match i,rest with
+      | 0,[] => pure none
+      | 1,[.lit (.str ctor),fs] => do
+        let some xs := SourceSeq.unpack fs | throw "missing decision fields"
+        let fields ← xs.mapM fun x => do
+          let .lit (.str f) := x | throw "invalid decision field"
+          pure f
+        pure (some (Decision.Shape.mk ctor fields))
+      | _,_ => throw "invalid observation payload"
     seen := seen.insert d
-    obs := obs.push (Observation.mk d r m k)
+    obs := obs.push (Observation.mk d r m k shape)
+  unless decisions == obs.any (·.decision.isSome) do throw "wrong equality observation schema"
   return (base,obs.toList)
 
 def Observation.program (o : Observation) (snap : Snapshot) (digest : String) (table : DataVal) : Bool :=
@@ -378,22 +403,73 @@ private def familyBlock (names : Array Lean.Name) (terms : Array Term) (prop : A
 
 private def requireConst (names : Array Lean.Name) (e : Term) (n : Lean.Name)
     (atZero := false) : Except String Unit := do
-  let some c := e.get? "const" | throw "expected a constant in BEq evidence"
+  let some c := e.get? "const" | throw "expected a constant in equality evidence"
   let some (.arr us) := c.get? "us" | throw "missing constant universes"
   unless (← entryAt names c "name") == n && (if atZero then us matches [.num 0] else us.isEmpty) do
-    throw "different BEq constant or universes"
+    throw "different equality constant or universes"
+
+/-- A DecidableEq instance is a direct alias of a dependent method. Check
+both de Bruijn indices and the universe of Eq, and recover the ordered
+field types from both halves of the actual generated matcher arm. -/
+private def Observation.checkDecision (o : Observation) (s : Decision.Shape)
+    (names : Array Lean.Name) (terms : Array Term) (dict method : Term)
+    (one : Option Nat) (roles : Std.HashMap String Nat) : Except String Unit := do
+  let some u := one | throw "missing type universe"
+  let atOne := fun (e : Term) (n : Lean.Name) => do
+    let some c := e.get? "const" | throw "missing decision constant"
+    let some (.arr [level]) := c.get? "us" | throw "wrong decision universe arity"
+    unless level.getNat? == some u && (← entryAt names c "name") == n do throw "wrong decision constant"
+  let binder := fun (e : Term) (kind : String) (ty : Lean.Name) => do
+    let some b := e.get? kind | throw "missing decision binder"
+    let some (.str "default") := b.get? "binderInfo" | throw "implicit decision argument"
+    requireConst names (← entryAt terms b "type") ty
+    entryAt terms b "body"
+  let app := fun (e : Term) => do
+    let some a := e.get? "app" | throw "missing decision application"
+    pure (← entryAt terms a "fn", ← entryAt terms a "arg")
+  let arguments := fun (e : Term) => do
+    let (fx,y) ← app e
+    let (f,x) ← app fx
+    unless (← termIndex x "bvar") == 1 && (← termIndex y "bvar") == 0 do
+      throw "wrong decision operands"
+    pure f
+  let (cls,r) ← app (← entryAt terms dict "type")
+  atOne cls ``DecidableEq
+  requireConst names r o.carrier.toName
+  requireConst names (← entryAt terms dict "value") o.method.toName
+  let mut ty ← entryAt terms method "type"
+  let mut body ← entryAt terms method "value"
+  for _ in [:2] do
+    ty ← binder ty "forallE" o.carrier.toName
+    body ← binder body "lam" o.carrier.toName
+  let (dec,p) ← app ty
+  requireConst names dec ``Decidable
+  let (eq,carrier) ← app (← arguments p)
+  atOne eq ``Eq
+  requireConst names carrier o.carrier.toName
+  let (call,arm) ← app body
+  let (matcher,_) ← app (← arguments call)
+  let some c := matcher.get? "const" | throw "missing decision matcher"
+  let n ← entryAt names c "name"
+  atOne matcher n
+  unless roles[n.toString]? == some 14 && n != o.method.toName && n != o.dictionary.toName do
+    throw "unreplayed decision matcher"
+  let mut branch := arm
+  for f in s.fields ++ s.fields do branch ← binder branch "lam" f.toName
+  unless (branch.get? "app").isSome do throw "incorrect decision field count"
 
 /-- Independently follow the *actual* archived constructor argument and
 the two binders of its method. No convention about generated names enters
 this check. A different, even equally typed, method invalidates the link. -/
 private def Observation.checkTerms (o : Observation) (names : Array Lean.Name) (terms : Array Term)
-    (defs : Std.HashMap String Term) : Except String Unit := do
-  let some dict := defs[o.dictionary]? | throw "missing BEq dictionary body"
-  let some method := defs[o.method]? | throw "missing BEq method body"
+    (defs : Std.HashMap String Term) (one : Option Nat) (roles : Std.HashMap String Nat) : Except String Unit := do
+  let some dict := defs[o.dictionary]? | throw "missing equality dictionary body"
+  let some method := defs[o.method]? | throw "missing equality method body"
   for (entry,n) in [(dict,o.dictionary),(method,o.method)] do
-    let some (.arr []) := entry.get? "levelParams" | throw "polymorphic BEq observation"
-    let some (.str "safe") := entry.get? "safety" | throw "unsafe BEq observation"
-    unless (← entryAt names entry "name") == n.toName do throw "ambiguous BEq declaration"
+    let some (.arr []) := entry.get? "levelParams" | throw "polymorphic equality observation"
+    let some (.str "safe") := entry.get? "safety" | throw "unsafe equality observation"
+    unless (← entryAt names entry "name") == n.toName do throw "ambiguous equality declaration"
+  if let some s := o.decision then return ← o.checkDecision s names terms dict method one roles
   let some ty := (← entryAt terms dict "type").get? "app" | throw "missing BEq type"
   let some value := (← entryAt terms dict "value").get? "app" | throw "missing BEq constructor"
   let some ctor := (← entryAt terms value "fn").get? "app" | throw "missing BEq carrier"
@@ -417,6 +493,7 @@ private def checkTerms (data : ByteArray) (size : Nat)
     (roles : Std.HashMap String Nat) (noRange : Std.HashSet String)
     (logical extended : Bool) (obs : List Observation) : Except String (Std.HashMap String Field) := do
   let mut names : Array Lean.Name := #[.anonymous]
+  let mut one := none
   let mut prop : Array Bool := #[]
   let mut pending := roles
   let mut allowedHelpers : Std.HashMap String Nat := {}
@@ -433,6 +510,9 @@ private def checkTerms (data : ByteArray) (size : Nat)
     let j ← Noema.Json.parse line
     start := i + 1
     count := count + 1
+    if (j.get? "succ").bind Noema.Json.J.getNat? == some 0 then
+      if one.isSome then throw "duplicate kernel universe"
+      one := some (← termIndex j "il")
     if (j.get? "in").isSome then
       unless (← termIndex j "in") == names.size do throw "noncanonical kernel name index"
       let some part := j.get? "str" <|> j.get? "num" | throw "missing name component"
@@ -492,8 +572,33 @@ private def checkTerms (data : ByteArray) (size : Nat)
       throw "projection differs from constructor field"
   unless pending.isEmpty && allowedHelpers.isEmpty && start == data.size && count == size do
     throw "incomplete logical kernel archive"
-  for o in obs do o.checkTerms names terms defs
+  for o in obs do o.checkTerms names terms defs one roles
   return fields
+
+private def Observation.checkGraph (o : Observation) (s : Decision.Shape)
+    (decls : List DataVal) (digest : String) : Except String Unit := do
+  let source := fun (n : String) (kind : Nat) (t : Lean.Expr) => do
+    let [.con _ k [_,.lit (.bool false),h,b,span,_,refs]] := decls.filter (fun x => match x with
+      | .con _ _ (.lit (.str name) :: _) => name == n
+      | _ => false) | throw "missing or ambiguous decision source"
+    unless k == kind && h == natD t.hash.toNat do throw "different decision source type"
+    return (b,span,refs)
+  let r := Lean.mkConst o.carrier.toName
+  let (body,span,refs) ← source o.dictionary 1 (Lean.mkApp (Lean.mkConst ``DecidableEq [.one]) r)
+  let some [_,_,_,_] := SourceSeq.unpack span | throw "missing deriving range"
+  let some used := SourceSeq.unpack refs | throw "missing decision references"
+  unless used.contains (strD o.method) && body == natD (Lean.mkConst o.method.toName).hash.toNat do
+    throw "different decision method"
+  let eq := Lean.mkApp3 (Lean.mkConst ``Eq [.one]) r (.bvar 1) (.bvar 0)
+  let binder := Lean.mkForall .anonymous .default r
+  discard <| source o.method 1 (binder (binder (Lean.mkApp (Lean.mkConst ``Decidable) eq)))
+  discard <| source o.carrier 5 (Lean.mkSort .one)
+  let ctor := s.fields.foldr (fun f t => Lean.mkForall .anonymous .default (Lean.mkConst f.toName) t) r
+  discard <| source s.ctor 6 ctor
+  let entry := Decision.entry o.method
+  unless o.key == "lean.eval." ++ digest ++ "." ++ entry && !decls.any (fun x => match x with
+      | .con _ _ (.lit (.str name) :: _) => name == entry
+      | _ => false) do throw "wrong or shadowed decision entry"
 
 private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     Except String (String × Nat × Nat × Nat × Bool) := do
@@ -521,7 +626,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
       | throw "invalid compiler declaration"
     unless row == Closure.rowTy do throw "wrong compiler declaration type"
     if logical && SourceSeq.unpack span == some [] then noRange := noRange.insert n
-    if !obs.isEmpty && obs.any (fun o => o.dictionary == n || o.method == n) then
+    if !obs.isEmpty && obs.any (fun o => o.decision.isNone && (o.dictionary == n || o.method == n)) then
       let some [_,_,_,_] := SourceSeq.unpack span | throw "missing BEq source range"
       if let some o := obs.find? (·.dictionary == n) then
         let some used := SourceSeq.unpack refs | throw "invalid BEq reference list"
@@ -605,6 +710,13 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     let fields ← checkTerms data size.toNat roles noRange logical extended obs
     for (n,links) in programs do executable snap digest n links fields[n]?
     for o in obs do
+      if let some s := o.decision then
+        unless derived && roles[o.dictionary]? == some 14 && roles[o.method]? == some 14 &&
+            !linked.contains o.dictionary && !linked.contains o.method do throw "wrong decision source role"
+        o.checkGraph s decls digest
+        let some objects := s.program digest o.carrier o.method | throw "unsupported decision program"
+        unless objects.all (fun (k,obj) => snap.get? k == some obj) do throw "different decision program"
+        continue
       unless !linked.contains o.dictionary && linked[o.method]? == some o.key do
         throw "BEq observation differs from the checked method link"
       let some (.value ⟨_,callTable⟩) := snap.get? o.key | throw "missing BEq method table"
@@ -689,15 +801,26 @@ writer. The receipt owns a content-addressed module, so old revisions remain
 queryable alongside new revisions of the same module. -/
 def enrich (path sha digest : String) (m v : DataVal) (result : SourceElaboration) :
     Except String SourceElaboration := do
-  let (mn, count, bodies, executed, complete) ← check (Snapshot.ofList result.objects) digest m v
+  let (.con schema _ _,obs) ← unpackObservations v | throw "invalid checked module"
+  let mut snap := Snapshot.ofList result.objects
+  let mut added := #[]
+  for o in obs do
+    let some s := o.decision | continue
+    let some entries := s.program digest o.carrier o.method | throw "invalid decision layout"
+    for (id,obj) in entries do
+      if let some prev := snap.get? id then
+        unless prev == obj do throw "conflicting decision program member"
+      else
+        snap := snap.insert id obj
+        added := added.push (id,obj)
+  let (mn, count, bodies, executed, complete) ← check snap digest m v
   let some (link, obj) := result.objects.find? (fun (id,_) => id.startsWith "lean.resolved:")
     | throw "missing compiler graph for checked module"
   let k := proofKey v
   let .con outer _ _ := v | throw "invalid checked module"
-  let (.con schema _ _,obs) ← unpackObservations v | throw "invalid checked module"
   let source := DataVal.con receiptTy 0 [strD path, strD sha, strD k, strD link, strD (Repo.contentHex obj)]
-  let extra := if obs.isEmpty then [] else observationTypes
-  let objects := result.objects ++ types ++ extra ++ [(k, .value ⟨.adt outer [], v⟩),
+  let extra := if obs.isEmpty then [] else observationTypes (outer == operationsTy)
+  let objects := result.objects ++ added.toList ++ types ++ extra ++ [(k, .value ⟨.adt outer [], v⟩),
     (receiptKey path sha, .value ⟨.adt receiptTy [], source⟩)]
   let reason := if count + bodies == 0 && complete then
       s!"{mn}: checked import order, visibility, meta and prelude modes. No local declarations"
