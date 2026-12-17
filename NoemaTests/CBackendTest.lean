@@ -255,9 +255,9 @@ def main (args : List String) : IO UInt32 := do
       failures := failures + 1
       IO.println s!"[{sub}] FAIL {c.name}: {e}"
   IO.println s!"[{sub}] timing: prepare {(← IO.monoMsNow) - tp} ms for {prepared.size} cases"
-  -- gcc -O2 over the whole corpus is the longest step of the run, so the corpus is two batches (the
-  -- cases alternate between them) compiled and run side by side, two gcc jobs at once (WG-6324); the
-  -- input entries are in the first batch.  Each batch is exactly the one-program-per-build design.
+  -- Each of the four independent batches may block on a compiler or a
+  -- sandboxed program. Give each its own worker and output directory.
+  -- The input entries are in the first batch.
   let groupCount := 4
   let mut tasks : Array (Task (Except IO.Error (Except String (List (String × String))))) := #[]
   let mut members : Array (Array (Nat × Prepared)) := #[]
@@ -282,7 +282,7 @@ def main (args : List String) : IO UInt32 := do
         let te ← IO.monoMsNow
         let src ← batchSource rt progs entries mk
         IO.println s!"[{gsub}] timing: emit {(← IO.monoMsNow) - te} ms"
-        batchRun repo snap gsub src entries stdin grants buildOnly : ExceptT String IO _).run)
+        batchRun repo snap gsub src entries stdin grants buildOnly : ExceptT String IO _).run) Task.Priority.dedicated
     tasks := tasks.push t
     members := members.push ms
   for g in [0:groupCount] do
