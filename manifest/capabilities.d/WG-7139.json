@@ -1,0 +1,10 @@
+[
+  {
+    "capability": "Replay nested indexed relations in Prop together with their local predicate dependencies. Bind auxiliary recursors, container rules and below families to the regenerated kernel declarations and check the archived major premises, motives and minor counts.",
+    "status": "partial",
+    "modules": ["LeanElab.ProofWorker", "LeanElab.Proof"],
+    "limitations": [
+      "Restricted to supported proposition-valued families and source expressions. The pinned Lean compiler supplies elaboration and reduction rules. A checked relation does not by itself compute a decision procedure."
+    ]
+  }
+]

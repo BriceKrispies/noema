@@ -224,6 +224,17 @@ def main (args : List String) : IO UInt32 := do
   -- batch inside an AppContainer already, so the broker runs the cases directly (the nested case)
   let rt := rt ++ "\n" ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_appc.c")) ++ "\n" ++
     (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_broker.c"))
+  -- The reference runs use only the source cases. Start them while the
+  -- compiler pins and backend are read, then join in corpus order.
+  let sub := "cbackend"
+  let cases := NoemaTests.AgreementCorpus.cases
+  let tp ← IO.monoMsNow
+  -- every case's reference run and backend program; program `i` of the batch is case `i`
+  let mut prepared : Array Prepared := #[]
+  -- the reference runs are independent (the deep tail-call cases take seconds each), so they run side by side
+  let mut prep : Array (Task (Except IO.Error (Except String Prepared))) := #[]
+  for c in cases do
+    prep := prep.push (← IO.asTask (prepare repo sub c).run Task.Priority.dedicated)
   let ti ← IO.monoMsNow
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
@@ -232,8 +243,6 @@ def main (args : List String) : IO UInt32 := do
   let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [(tool, toolFlags)] with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
-  let sub := "cbackend"
-  let cases := NoemaTests.AgreementCorpus.cases
   let idS ← match snapshotOf NoemaTests.CBackendCorpus.identityCase with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL input: construction: {e}"; return 1
@@ -241,13 +250,6 @@ def main (args : List String) : IO UInt32 := do
     | .ok x => pure x
     | .error e => do IO.println s!"FAIL input: backend: {e}"; return 1
   let mut failures := 0
-  let tp ← IO.monoMsNow
-  -- every case's reference run and backend program; program `i` of the batch is case `i`
-  let mut prepared : Array Prepared := #[]
-  -- the reference runs are independent (the deep tail-call cases take seconds each), so they run side by side
-  let mut prep : Array (Task (Except IO.Error (Except String Prepared))) := #[]
-  for c in cases do
-    prep := prep.push (← IO.asTask (prepare repo sub c).run Task.Priority.dedicated)
   for (c, t) in cases.toArray.zip prep do
     match ← IO.ofExcept (← IO.wait t) with
     | .ok p => prepared := prepared.push p
@@ -255,9 +257,9 @@ def main (args : List String) : IO UInt32 := do
       failures := failures + 1
       IO.println s!"[{sub}] FAIL {c.name}: {e}"
   IO.println s!"[{sub}] timing: prepare {(← IO.monoMsNow) - tp} ms for {prepared.size} cases"
-  -- gcc -O2 over the whole corpus is the longest step of the run, so the corpus is two batches (the
-  -- cases alternate between them) compiled and run side by side, two gcc jobs at once (WG-6324); the
-  -- input entries are in the first batch.  Each batch is exactly the one-program-per-build design.
+  -- Each of the four independent batches may block on a compiler or a
+  -- sandboxed program. Give each its own worker and output directory.
+  -- The input entries are in the first batch.
   let groupCount := 4
   let mut tasks : Array (Task (Except IO.Error (Except String (List (String × String))))) := #[]
   let mut members : Array (Array (Nat × Prepared)) := #[]
@@ -282,7 +284,7 @@ def main (args : List String) : IO UInt32 := do
         let te ← IO.monoMsNow
         let src ← batchSource rt progs entries mk
         IO.println s!"[{gsub}] timing: emit {(← IO.monoMsNow) - te} ms"
-        batchRun repo snap gsub src entries stdin grants buildOnly : ExceptT String IO _).run)
+        batchRun repo snap gsub src entries stdin grants buildOnly : ExceptT String IO _).run) Task.Priority.dedicated
     tasks := tasks.push t
     members := members.push ms
   for g in [0:groupCount] do

@@ -7,7 +7,9 @@ Prop family roles are inductive, constructor and recursor. Type record roles
 are data-inductive, data-constructor, data-recursor and projection. The other
 roles are predicate, theorem and definition. A predicate ends directly in Prop
 after its forall binders. A theorem includes a theorem-valued projection.
-Generated definition helpers are unsupported. A data projection must have a
+The derived-operation role covers regenerated bodies. Independent checking
+currently requires the operation itself to be a registered class instance
+anchored to the deriving token. Generated subroutines are refused. A data projection must have a
 structural or exhaustive agreement for the named source and record.
 
   python scripts/check-logical-claims.py questions BATCH
@@ -37,7 +39,7 @@ require = base.require
 
 FAMILY = {"Inductive": "inductive", "Constructor": "constructor", "Recursor": "recursor"}
 DATA = {k: "data-" + role for k, role in FAMILY.items()}
-ROLES = {"predicate", "theorem", "definition", "projection", *FAMILY.values(), *DATA.values()}
+ROLES = {"predicate", "theorem", "definition", "projection", "derived-operation", *FAMILY.values(), *DATA.values()}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
 
@@ -84,7 +86,9 @@ def stored_claim(task, report):
                 (row["name"] == family if kind == "inductive" else row["name"].rpartition(".")[0] == family),
                 "inconsistent family owner")
         if kind == "recursor":
-            require(row["name"] == family + ".rec", "noncanonical family recursor")
+            require(row["name"] == family + ".rec" or section == "logicalDeclarations" and
+                    re.fullmatch(re.escape(family) + r"\.rec_[1-9][0-9]*", row["name"]),
+                    "noncanonical family recursor")
     else:
         require(row["proofAuxiliary"] is False and row.get("inlinedMatcher", False) is False and
                 row["dataAuxiliary"] is False and type(row["dataProjection"]) is str and
@@ -92,7 +96,11 @@ def stored_claim(task, report):
                 "ambiguous definition or unsupported compiler helper")
         kind = "definition"
         family = row["dataProjection"]
-        if family:
+        if row.get("derivedOperation", False):
+            require(row["derivedOperation"] is True and not family and not row["logicalPredicate"],
+                    "invalid regenerated operation")
+            role = "derived-operation"
+        elif family:
             require(not row["logicalPredicate"] and row["executableAgreement"] and
                     receipt["commandsCovered"] is True and row["name"].rpartition(".")[0] == family,
                     "invalid data projection")
@@ -100,18 +108,27 @@ def stored_claim(task, report):
         else:
             role = "predicate" if row["logicalPredicate"] else "definition"
     executable = row.get("executableAgreement", False)
-    if role not in ("definition", "projection"):
+    if role not in ("definition", "projection", "derived-operation"):
         require(executable is False, "unexpected executable evidence")
     if executable:
         program, = report["checkedDefinitions"]
         require(program["name"] == task["name"] and program["module"] == task["module"],
                 "unexpected executable declaration")
+        if role == "derived-operation":
+            require(program["id"] == "lean.eval." + receipt["sourceLF"] + "." + row["name"],
+                    "wrong derived program origin")
         if role == "projection":
             prefix = "lean.eval." + receipt["sourceLF"] + "."
-            require(program["agreement"] in ("structuralKernelDefEq", "exhaustiveKernelDefEq") and
-                    program["id"] == prefix + row["name"] and
-                    program["domains"] == [{"adt": [prefix + family, []]}],
-                    "projection agreement differs from source record")
+            require(program["id"] == prefix + row["name"], "projection origin differs")
+            if program["agreement"] == "parametricProjection":
+                k, fields = program.get("parameters"), program.get("fields")
+                require(type(k) is int and 0 < k <= 32 and type(fields) is list and 0 < len(fields) <= 64 and
+                        all(type(f) is str and (f in base.SCALARS or f in {f"${j}" for j in range(k)})
+                            for f in fields), "invalid generic projection layout")
+            else:
+                require(program["agreement"] in ("structuralKernelDefEq", "exhaustiveKernelDefEq") and
+                        program["domains"] == [{"adt": [prefix + family, []]}],
+                        "projection agreement differs from source record")
     else:
         require(report["checkedDefinitions"] == [], "conflicting executable declaration")
     graph, = report["matches"]
@@ -160,7 +177,7 @@ PROBE = r"""
 open Lean
 run_meta do
   let env ← getEnv
-  for (modName, declName) in TARGETS do
+  for (modName, declName, sourcePath) in TARGETS do
     let n := declName.toName
     let some owner := env.getModuleIdx? modName.toName | throwError "missing module"
     let some ci := env.find? n | throwError "missing declaration"
@@ -174,7 +191,7 @@ run_meta do
       let mut minors := 0
       for family in first.all do
         let some (.inductInfo d) := env.find? family | throwError "missing inductive"
-        unless !d.isUnsafe && d.numNested == 0 && env.getModuleIdxFor? family == some owner &&
+        unless !d.isUnsafe && d.numNested == first.numNested && env.getModuleIdxFor? family == some owner &&
             d.all == first.all && d.numParams == first.numParams && !d.ctors.isEmpty do
           throwError "unsupported family group"
         if data then
@@ -184,6 +201,26 @@ run_meta do
             throwError "unsupported data record"
         else unless d.type.getForallBody.isProp do throwError "expected a logical relation"
         minors := minors + d.ctors.length
+      let root := first.all.headD i
+      let mut extras := #[]
+      for j in [:first.numNested] do
+        let aux := (mkRecName root).appendIndexAfter (j + 1)
+        let some (.recInfo r) := env.find? aux | throwError "missing nested recursor"
+        let .forallE _ major _ _ := r.type.getForallBodyMaxDepth r.getMajorIdx
+          | throwError "missing nested major premise"
+        let some head := major.getAppFn.constName? | throwError "missing nested container"
+        let some (.inductInfo container) := env.find? head | throwError "not an inductive container"
+        unless !data && !r.isUnsafe && !container.isUnsafe && env.getModuleIdxFor? aux == some owner &&
+            r.all == first.all && r.numParams == first.numParams && r.numIndices == container.numIndices &&
+            r.numMotives == first.all.length + first.numNested && (r.rules.map (·.ctor)) == container.ctors do
+          throwError "inconsistent nested recursor"
+        for rule in r.rules, idx in [:r.rules.length] do
+          let some (.ctorInfo c) := env.find? rule.ctor | throwError "missing nested rule constructor"
+          unless c.induct == head && c.cidx == idx && !c.isUnsafe && c.numFields == rule.nfields do
+            throwError "invalid nested recursor rule"
+        extras := extras.push r
+        minors := minors + r.rules.length
+      unless extras.all (·.numMinors == minors) do throwError "wrong nested minor count"
       for family in first.all do
         let some (.inductInfo d) := env.find? family | throwError "missing inductive"
         let recName := mkRecName family
@@ -192,7 +229,7 @@ run_meta do
           | throwError "missing major premise"
         unless env.getModuleIdxFor? recName == some owner && !r.isUnsafe && r.all == d.all &&
             r.numParams == d.numParams && r.numIndices == d.numIndices && major.isAppOf family &&
-            r.numMotives == d.all.length && r.numMinors == minors && r.rules.length == d.ctors.length do
+            r.numMotives == d.all.length + d.numNested && r.numMinors == minors && r.rules.length == d.ctors.length do
           throwError "inconsistent recursor"
         for ctor in d.ctors, idx in [:d.ctors.length] do
           let some rule := r.rules.find? (·.ctor == ctor) | throwError "missing recursor rule"
@@ -220,9 +257,20 @@ run_meta do
         if let some pi := env.getProjectionFnInfo? n then
           let some (.ctorInfo c) := env.find? pi.ctorName | throwError "missing projection constructor"
           let some info := getStructureInfo? env c.induct | throwError "missing projection owner"
-          unless (← checkFamily c.induct) && c.numParams == 0 && info.getProjFn? pi.i == some n do
+          unless (← checkFamily c.induct) && c.numParams == pi.numParams && info.getProjFn? pi.i == some n do
             throwError "unsupported data projection"
           pure ("projection", c.induct.toString)
+        else if ← Meta.isInstance n then
+          let .app (.const cls _) arg := d.type.getForallBody | throwError "unsupported instance"
+          let some record := arg.getAppFn.constName? | throwError "missing record"
+          let some ranges ← findDeclarationRangesCore? n | throwError "missing instance range"
+          let source ← IO.FS.readFile sourcePath
+          let map := FileMap.ofString source
+          let span := ranges.selectionRange
+          let token := String.Pos.Raw.extract source (map.ofPosition span.pos) (map.ofPosition span.endPos)
+          unless [``BEq,``DecidableEq,``Repr,``Inhabited].contains cls && token == cls.toString &&
+              (← checkFamily record) do throwError "unsupported deriving clause"
+          pure ("derived-operation", "")
         else
           unless d.safety == .safe && (← findDeclarationRangesCore? n).isSome &&
               !isAuxRecursor env n && !isNoConfusion env n &&
@@ -237,7 +285,9 @@ run_meta do
         pure ((if ← checkFamily c.induct then "data-constructor" else "constructor"), c.induct.toString)
       | .recInfo _ => do
         let i := n.getPrefix
-        unless n == mkRecName i do throwError "unexpected recursor"
+        let some (.inductInfo d) := env.find? i | throwError "missing recursor owner"
+        unless n == mkRecName i || (d.all.head? == some i && (List.range d.numNested).any
+          (fun j => n == (mkRecName i).appendIndexAfter (j+1))) do throwError "unexpected recursor"
         pure ((if ← checkFamily i then "data-recursor" else "recursor"), i.toString)
       | _ => throwError "unsupported declaration"
     let axioms ← collectAxioms n
@@ -257,7 +307,13 @@ def probe(batch):
             require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", name),
                     "unsupported Lean identifier")
     imports = ["import Lean", *("import " + m for m in sorted({m for m, _ in pairs}))]
-    targets = "[" + ", ".join(f'("{m}", "{n}")' for m, n in pairs) + "]"
+    rows = []
+    for (m, n), t in zip(pairs, batch["tasks"]):
+        suffix = m.replace(".", "/") + ".lean"
+        path = t.get("path", suffix)
+        require(re.fullmatch(r"(?:[A-Za-z0-9_'\-]+/)*" + re.escape(suffix), path), "unsupported source path")
+        rows.append(f'("{m}", "{n}", "{path}")')
+    targets = "[" + ", ".join(rows) + "]"
     return ("\n".join(imports) + PROBE.replace("TARGETS", targets)).encode()
 
 

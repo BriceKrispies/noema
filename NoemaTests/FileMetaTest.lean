@@ -1,5 +1,5 @@
 import Noema
-import NoemaShell.Sandbox
+import NoemaTests.SandboxBatch
 import NoemaTests.PinnedGcc
 /-!
 # `noema-filemeta-test`: `host.file.meta` and `host.file.list` (WG-6519)
@@ -92,13 +92,18 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.writeFile (A / "é.txt") "accent"
   IO.FS.writeFile (A / "sub" / "c.txt") "0123456789"
   IO.FS.writeFile (O / "secret.txt") "secret"
-  for (link, target) in [(A / "esc", O), (A / "inner", A / "sub")] do
-    -- a junction needs no privilege (a symbolic link does); both are name-surrogate reparse points
-    let r ← IO.Process.output { cmd := "powershell.exe", args := #["-NoProfile", "-NonInteractive", "-Command",
-      s!"New-Item -ItemType Junction -Path '{link}' -Target '{target}' | Out-Null"] }
-    if r.exitCode != 0 then
-      IO.println s!"FAIL junction {link}: {r.stderr}"
-      return 1
+  -- Create both junctions in one process. Pass the fixture root as data,
+  -- so quoting in a checkout path cannot change the PowerShell commands.
+  let setup ← IO.Process.output {
+    cmd := "powershell.exe",
+    env := #[("NOEMA_META_FIXTURE", some root.toString)],
+    args := #["-NoProfile", "-NonInteractive", "-Command",
+      "$ErrorActionPreference='Stop'; $a=Join-Path $env:NOEMA_META_FIXTURE 'allowed'; " ++
+      "New-Item -ItemType Junction -Path (Join-Path $a 'esc') -Target (Join-Path $env:NOEMA_META_FIXTURE 'outside') | Out-Null; " ++
+      "New-Item -ItemType Junction -Path (Join-Path $a 'inner') -Target (Join-Path $a 'sub') | Out-Null"] }
+  if setup.exitCode != 0 then
+    IO.println s!"FAIL junctions: {setup.stderr}"
+    return 1
   let grant := ["--allow-read", A.toString]
   -- the last argument is a path: the driver takes it as the hex of its UTF-8 bytes
   let hexLast (args : List String) : List String :=
@@ -118,14 +123,16 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"  got exit {r.exitCode} stdout {(cap r.stdout).quote} stderr {(cap r.stderr).quote}"
     return false
   -- meta against the operating system: kind for everything, length for files
-  for (p, follow) in [(A / "a.txt", true), (A / "empty.bin", true), (A / "é.txt", true), (A / "sub", true),
+  let paths := [(A / "a.txt", true), (A / "empty.bin", true), (A / "é.txt", true), (A / "sub", true),
                       (A / "sub" / "c.txt", true), (A / "inner", true), (A / "a.txt", false), (A / "sub", false),
-                      (A / "esc", false), (A / "inner", false), (A, true)] do
+                      (A / "esc", false), (A / "inner", false), (A, true)]
+  let results ← NoemaTests.sandboxBatch paths fun (p, follow) =>
+    run ["meta", if follow then "1" else "0", p.toString]
+  for ((p, follow), r) in results do
     let md ← if follow then p.metadata else p.symlinkMetadata
     -- a junction not followed is a link (a name-surrogate reparse point, as Rust's `symlink_metadata` says);
     -- Lean's `symlinkMetadata` reports it as a directory, so the two junctions are stated
     let k := if !follow && junctions.contains p.toString then 2 else kindOf md.type
-    let r ← run ["meta", if follow then "1" else "0", p.toString]
     let ok ← if k == 0 then
         check s!"meta {follow} {p}" r s!"OUT 0 0 {metaData 0 md.byteSize.toNat}" 0
       else

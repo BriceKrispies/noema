@@ -27,11 +27,13 @@ def dist : IO String := do pure ((← IO.appDir) / "noema.exe").toString
 /-- `PATH` with the Lean toolchain's `bin` first: the Lean index exporter `noema` starts finds the toolchain there, as under `lake env`. -/
 def toolchainPath : IO String := do
   let r ← IO.Process.output { cmd := "lean", args := #["--print-prefix"] }
+  unless r.exitCode == 0 do throw (IO.userError s!"lean --print-prefix: {r.stderr}")
   let bin := (System.FilePath.mk r.stdout.trimAscii.toString) / "bin"
   pure (bin.toString ++ System.SearchPath.separator.toString ++ ((← IO.getEnv "PATH").getD ""))
 
-def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := none) : IO String := do
-  let r ← IO.Process.output { cmd, args, cwd, env := #[("PATH", some (← toolchainPath))] }
+def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := none)
+    (env : Array (String × Option String) := #[]) : IO String := do
+  let r ← IO.Process.output { cmd, args, cwd, env }
   unless r.exitCode == 0 do
     throw (IO.userError s!"{cmd} {args}: exit {r.exitCode}: {r.stderr}")
   pure r.stdout
@@ -46,15 +48,17 @@ def write (repo : System.FilePath) (path : String) (text : String) : IO Unit := 
   IO.FS.writeFile f text
 
 /-- The last JSON line of an ingest's output. -/
-def ingest (db repo : System.FilePath) (rev : String) : IO Noema.Json.J := do
+def ingest (path : String) (db repo : System.FilePath) (rev : String) : IO Noema.Json.J := do
   let out ← run (← dist) #["--db", db.toString, "ingest", repo.toString, "--rev", rev]
+    (env := #[("PATH", some path)])
   let line := ((out.splitOn "\n").filter (·.startsWith "{")).getLastD "{}"
   IO.ofExcept (Noema.Json.parse line)
 
 /-- The listings `whats` of one store, from one load: one list of lines per listing (as the coordinator check reads them). -/
-def idsMany (db : System.FilePath) (whats : List String) : IO (List (List String)) := do
+def idsMany (path : String) (db : System.FilePath) (whats : List String) : IO (List (List String)) := do
   let arg := String.intercalate "," whats ++ (if whats.length == 1 then "," else "")
-  let lines := ((← run (← dist) #["--db", db.toString, "ingest", "--ids", arg]).splitOn "\n").filter (· != "")
+  let out ← run (← dist) #["--db", db.toString, "ingest", "--ids", arg] (env := #[("PATH", some path)])
+  let lines := (out.splitOn "\n").filter (· != "")
   pure <| whats.map fun w => lines.filterMap fun ln =>
     match ln.splitOn "\t" with
     | k :: rest => if k == w then some (String.intercalate "\t" rest) else none
@@ -100,14 +104,28 @@ def main : IO UInt32 := do
     let c1 := (← git repo #["rev-parse", "HEAD"]).trimAscii.toString
     discard <| git repo #["commit", "-q", "--allow-empty", "-m", "C2, the tree of C1"]
     let c2 := (← git repo #["rev-parse", "HEAD"]).trimAscii.toString
-    let a := tmp / "a.db"
-    let b := tmp / "b.db"
-    let d := tmp / "d.db"
-    let full ← ingest a repo c1
-    discard <| ingest b repo c0
-    let incr ← ingest b repo c1
-    let [allA, cloA] ← idsMany a ["all", "closure"] | throw (IO.userError "listings of A")
-    let [cloB, allB, rootsB] ← idsMany b ["closure", "all", "roots"] | throw (IO.userError "listings of B")
+    -- The Git fixture is now read-only. Each independent database gets a
+    -- task, with a fresh CLI process for each ingest and listing. B alone
+    -- needs a prior revision. Join all tasks before checking results so a
+    -- failed command cannot race another task's temporary directory cleanup.
+    let path ← toolchainPath
+    let build := fun (db root : System.FilePath) (rev : String) (whats : List String)
+        (prev : Option String) => IO.asTask (do
+      if let some base := prev then discard <| ingest path db root base
+      let result ← ingest path db root rev
+      pure (result, ← idsMany path db whats)) Task.Priority.dedicated
+    let b ← build (tmp / "b.db") repo c1 ["closure", "all", "roots"] (some c0)
+    let a ← build (tmp / "a.db") repo c1 ["all", "closure"] none
+    let d ← build (tmp / "d.db") repo c2 ["all"] none
+    let e ← build (tmp / "e.db") (repo / "other") c1 ["all"] none
+    let ra ← IO.wait a
+    let rb ← IO.wait b
+    let rd ← IO.wait d
+    let re ← IO.wait e
+    let (full, [allA, cloA]) ← IO.ofExcept ra | throw (IO.userError "listings of A")
+    let (incr, [cloB, allB, rootsB]) ← IO.ofExcept rb | throw (IO.userError "listings of B")
+    let (_, [allD]) ← IO.ofExcept rd | throw (IO.userError "listing of D")
+    let (_, [allE]) ← IO.ofExcept re | throw (IO.userError "listing of E")
     check failures "full: A holds nothing its head does not reach" (allA == cloA)
     check failures "incremental: B's head closure equals A, id and content id" (cloB == allA)
     check failures "history kept: B holds nothing its roots do not reach" (allB == rootsB)
@@ -115,15 +133,10 @@ def main : IO UInt32 := do
       -- The unchanged table and the expectation's text are reused. The oracle
       -- itself depends on the changed corpus. Three text paths changed identity.
       (num incr "stepsReused" == 2 && num incr "stepsRun" == 6)
-    discard <| ingest d repo c2
-    let [allD] ← idsMany d ["all"] | throw (IO.userError "listing of D")
     check failures "equal trees give an identical store" (allD == allA)
     check failures "the census lists the case-only rename and the non-ASCII path"
       ((allA.any (·.endsWith ":foo.txt")) && (allA.any (·.endsWith ":é.txt")) && !(allA.any (·.endsWith ":Foo.txt")))
     -- a project inside the repository (WG-7063): ingested by its directory, named and rooted as its own repository
-    let e := tmp / "e.db"
-    discard <| ingest e (repo / "other") c1
-    let [allE] ← idsMany e ["all"] | throw (IO.userError "listing of E")
     check failures "a project directory inside a repository is ingested as a subtree named for the project"
       (allE.any (·.contains "source:other:") && allE.any (·.endsWith ":m.txt") && !(allE.any (·.endsWith ":other/m.txt")))
   catch e =>

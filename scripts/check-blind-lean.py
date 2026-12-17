@@ -10,6 +10,10 @@ A single {"record":"M.R","fields":["Nat","UInt8"]} domain takes one array
 of constructor fields per input. The source constructor is M.R.mk.
 Records can contain Nat, Int, UInt8, Bool, String and other finite records.
 The same schema can describe a result, with fields in constructor order.
+For a flat parameterized projection, include the concrete scalar arguments
+in binder order, e.g. {"record":"M.Box","args":["Nat"],"fields":["Nat"]}.
+All fields must be the instantiated source types, including unused fields.
+The result of a parameterized projection must be a scalar.
 Keep the batch and both sealed files outside the project. Record its digest BEFORE
 running either role. Record both sealed digests externally BEFORE opening either.
 This tool checks commitments, not the identities or isolation of the participants.
@@ -98,10 +102,15 @@ def record_types(ty):
         if type(t) is str:
             require(t in (SCALARS if visiting else TYPES), "unsupported type")
             return
-        require(type(t) is dict and set(t) == {"record", "fields"} and type(t["record"]) is str and
+        require(type(t) is dict and set(t) in ({"record", "fields"}, {"record", "fields", "args"})
+                and type(t["record"]) is str and
                 re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", t["record"]) and
                 type(t["fields"]) is list and 0 < len(t["fields"]) <= 64, "invalid record domain")
         name = t["record"]
+        if "args" in t:
+            require(not visiting and type(t["args"]) is list and 0 < len(t["args"]) <= 32 and
+                    all(type(a) is str and a in SCALARS for a in t["args"] + t["fields"]),
+                    "expected a flat record with scalar parameters and fields")
         require(name not in visiting, "cyclic record description")
         visiting.add(name)
         for field in t["fields"]:
@@ -194,6 +203,9 @@ def validate(batch):
         domains = t["domain"] if type(t["domain"]) is list else [t["domain"]]
         for ty in [*domains, t["result"]]:
             for rec in record_types(ty):
+                if "args" in rec:
+                    require(rec is t["domain"] and type(t["result"]) is str and t["result"] in SCALARS,
+                            "expected a unary parameterized projection")
                 require(layouts.setdefault(rec["record"], rec) == rec, "conflicting record layouts")
         require(type(t["inputs"]) is list and t["inputs"], "no inputs")
         for v in t["inputs"]:
@@ -256,6 +268,15 @@ def unpack(ty, value, prefix):
     return value[SCALARS[ty]]
 
 
+def type_arguments(t):
+    return t["domain"].get("args", []) if type(t["domain"]) is dict else []
+
+
+def check_agreement(t, row):
+    require((row.get("agreement") == "parametricProjection") == bool(type_arguments(t)),
+            "wrong projection agreement for type arguments")
+
+
 def observe(batch, db):
     # No reviewer answers, descriptions or result hints go to this process.
     exe = REPO / ".lake/build/bin" / ("noema" + EXE)
@@ -271,6 +292,8 @@ def observe(batch, db):
                     prefix = "lean.eval." + t["sha256"] + "."
                     args = [wire(ty, arg, prefix) for ty, arg in typed_arguments(t["domain"], v)]
                     params = dict(root=batch["root"], path=t["path"], name=t["name"], arguments=args)
+                    inst = {"typeArguments": type_arguments(t)} if type_arguments(t) else {}
+                    params.update(inst)
                     # The constructor decoder reads type, ctor, args in wire order.
                     request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
                     proc.stdin.write(json.dumps(request, ensure_ascii=False).encode() + b"\n")
@@ -284,10 +307,11 @@ def observe(batch, db):
                     row, = report["checkedDefinitions"]
                     require(row["module"] == t["module"] and row["name"] == t["name"] and
                             row["id"] == prefix + t["name"], "unexpected definition")
+                    check_agreement(t, row)
                     call = row["invocation"]
                     result = unpack(t["result"], call["result"], prefix)
                     check_value(t["result"], result)
-                    require(encode(call) == encode(dict(args=args, result=wire(t["result"], result, prefix))),
+                    require(encode(call) == encode(dict(args=args, result=wire(t["result"], result, prefix), **inst)),
                             "noncanonical result or different input")
                     rows.append(result)
         finally:
@@ -298,7 +322,18 @@ def observe(batch, db):
 
 
 def source_type(ty):
-    return "_root_." + ty["record"] if type(ty) is dict else ty
+    if type(ty) is not dict:
+        return ty
+    name = "_root_." + ty["record"]
+    return f"({name} {' '.join(ty['args'])})" if "args" in ty else name
+
+
+def constructor(ty):
+    return " ".join(["@_root_." + ty["record"] + ".mk", *ty.get("args", [])])
+
+
+def source_function(t):
+    return " ".join(["@_root_." + t["name"], *type_arguments(t)])
 
 
 def source_signature(task):
@@ -307,13 +342,13 @@ def source_signature(task):
     domain = task["domain"]
     inputs = domain if type(domain) is list else [domain]
     sig = " → ".join(map(source_type, [*inputs, task["result"]]))
-    return f"(fun {{α : Type}} (_ : α) => α) (@_root_.{task['name']}) = ({sig})"
+    return f"(fun {{α : Type}} (_ : α) => α) ({source_function(task)}) = ({sig})"
 
 
 def source_arg(ty, arg):
     if type(ty) is dict:
         fields = " ".join(source_arg(f, v) for f, v in zip(ty["fields"], arg))
-        return f"(@_root_.{ty['record']}.mk {fields})"
+        return f"({constructor(ty)} {fields})"
     if ty == "String":
         # Only emit numeric literals. A source string may itself contain Lean
         # commands, quotes, newlines, NUL, or non-BMP characters.
@@ -337,13 +372,13 @@ def obligations(batch, answers):
                 # silently restrict the claimed input domain.
                 sig = " → ".join(map(source_type, [*ty["fields"], ty]))
                 lines.append(f"example : (fun {{α : Type}} (_ : α) => α) "
-                             f"(@_root_.{ty['record']}.mk) = ({sig}) := rfl")
+                             f"({constructor(ty)}) = ({sig}) := rfl")
         for i, v in enumerate(t["inputs"]):
             name = f"blindCheck_{t['id']}_{i}"
             names.append(name)
             out = answers[t["id"]][i]
             args = " ".join(source_arg(ty, arg) for ty, arg in typed_arguments(t["domain"], v))
-            lines.append(f"theorem {name} : _root_.{t['name']} {args} = "
+            lines.append(f"theorem {name} : {source_function(t)} {args} = "
                          f"{source_arg(t['result'], out)} := rfl")
             lines.append(f"#print axioms {name}")
     return modules, names, ("\n".join(lines) + "\n").encode()

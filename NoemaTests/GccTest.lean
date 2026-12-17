@@ -152,13 +152,15 @@ def main : IO UInt32 := do
   let rtC ← IO.FS.readFile (repo / "examples" / "gcc" / "rt.c")
   let spawnC ← IO.FS.readFile (repo / "examples" / "gcc" / "spawner.c")
   -- 1. compile and link two translation units inside the sandbox
-  -- (WG-6324: the two compiles are independent, so they run side by side, the probe's compile too;
-  -- the checks are made in the order of the numbering)
-  let h1 ← IO.asTask (run hooks st 2 "tool.gcc2" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
-  let h4 ← IO.asTask (run hooks st 6 "tool.gcc1" ["in/spawner.c", "out/noemaspawn.exe"] [("in/spawner.c", spawnC)])
+  -- These four calls block in the sandbox launcher. Use dedicated tasks
+  -- so a pool worker blocked on a child cannot serialize the others.
+  -- They share the read-only tool data and each has its own work directory.
+  let submit := fun (job : IO J) => IO.asTask job Task.Priority.dedicated
+  let h1 ← submit (run hooks st 2 "tool.gcc2" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  let h4 ← submit (run hooks st 6 "tool.gcc1" ["in/spawner.c", "out/noemaspawn.exe"] [("in/spawner.c", spawnC)])
   -- the two refusals (3a, 3b) are independent of the compiles too: they run beside them
-  let h3a ← IO.asTask (run hooks st 3 "tool.gcc-nokids" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
-  let h3b ← IO.asTask (run hooks st 4 "tool.gcc-badkid" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  let h3a ← submit (run hooks st 3 "tool.gcc-nokids" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  let h3b ← submit (run hooks st 4 "tool.gcc-badkid" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
   let work := repo / "out" / "gcctest"
   IO.FS.createDirAll (work / "data")
   -- 4. a process-tree probe, compiled by the same tool; it is the executable the tree run starts as its pinned
@@ -179,7 +181,7 @@ def main : IO UInt32 := do
       { cpuLimitMs := 10000, wallTimeoutMs := 1500, maxProcs := n,
         grants := [{ path := (work / "data").toString, data := true }], tree := [("pinned.exe", spawn.toString)] }
     -- both tree runs end on the wall limit: run side by side, not one after the other (WG-6324)
-    let bTask ← IO.asTask (Sandbox.launch spawn.toString probeArgs "" (treeCfg 2))
+    let bTask ← IO.asTask (Sandbox.launch spawn.toString probeArgs "" (treeCfg 2)) Task.Priority.dedicated
     let t0 ← IO.monoMsNow
     let a ← Sandbox.launch spawn.toString probeArgs "" (treeCfg 4)
     let t1 ← IO.monoMsNow

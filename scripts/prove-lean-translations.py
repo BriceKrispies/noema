@@ -6,7 +6,10 @@ Example: python scripts/prove-lean-translations.py batch.json --db project.db --
 
 Add --extraction for a closed, acyclic graph of natural arithmetic functions
 or projections from acyclic monomorphic records with Nat, Int, UInt8, Bool
-and String leaves. Each referenced record has a shared injective encoding,
+and String leaves, or flat records instantiated at scalar types. Supply
+"args" in the record domain in declaration order. The proof checks the
+generic stored layout and body before specializing the call. Each referenced
+source instance has a shared injective encoding,
 checked constructor order and a checked type object.
 The pinned frontend runs during elaboration. The kernel checks the source type
 and exact lowering of the entire closure to the retrieved objects. Arithmetic
@@ -93,6 +96,7 @@ def retrieve(batch, db):
                 key = "lean.eval." + task["sha256"] + "." + task["name"]
                 require(row["id"] == key and row["module"] == task["module"] and row["name"] == task["name"],
                         "wrong executable binding")
+                base.check_agreement(task, row)
                 pending = [(key, "defn")]
                 if type(task["domain"]) is dict:
                     prefix = "lean.eval." + task["sha256"] + "."
@@ -409,22 +413,35 @@ def record_layout(domain, key, obj, layouts):
             proof = f"({child}.typed P h.h{child} x.{i+1})"
         typed = f"(.cons {proof} {typed})"
     src = base.source_type(domain)
+    constructor = base.constructor(domain)
     sig = " → ".join([*map(base.source_type, fields), src])
+    scheme, actual = "types", "[]"
+    layout = "def layout : TypeDecl := ⟨0, [⟨ctor, types⟩]⟩"
+    checks = []
+    if "args" in domain:
+        scheme, actual = "scheme", "targs"
+        params = ", ".join(encoding(a, layouts)[0] for a in domain["args"])
+        layout = f"""def targs : List Ty := [{params}]
+def layout : TypeDecl := match Api.decObject wire with | .ok (.type l) => l | _ => default
+def scheme : List Ty := (layout.ctors.headD default).fields
+theorem genericLayout : layout = ⟨targs.length, [⟨ctor, scheme⟩]⟩ := rfl
+theorem substitution : Ty.substList targs scheme = types := rfl"""
+        checks.extend(["genericLayout", "substitution"])
     lines = [f"""namespace {ns}
 def tid : String := {string(key)}
 def ctor : String := {string(record + ".mk")}
 def types : List Ty := [{types}]
 def wire : Json.J := {quote(obj)}
-def layout : TypeDecl := ⟨0, [⟨ctor, types⟩]⟩
+{layout}
 structure Links (P : Program) : Prop where
   root : P.type? tid = some layout{links}
 theorem decoded : Api.decObject wire = .ok (.type layout) := rfl
 theorem encoded : Api.encObject (.type layout) = wire := rfl
-theorem signature : (fun {{α : Type}} (_ : α) => α) (@{src}.mk) = ({sig}) := rfl
+theorem signature : (fun {{α : Type}} (_ : α) => α) ({constructor}) = ({sig}) := rfl
 def fields (x : {src}) : List Value := [{enc}]
 def pack (x : {src}) : Value := .con tid 0 (fields x)
 theorem constructorOrder {args} :
-    pack (@{src}.mk {xs}) = .con tid 0 [{values}] := rfl
+    pack ({constructor} {xs}) = .con tid 0 [{values}] := rfl
 theorem faithful : Function.Injective pack := by
   intro x y
   cases x
@@ -433,11 +450,11 @@ theorem faithful : Function.Injective pack := by
 theorem wellTyped (P : Program) ({"h" if children else "_h"} : Links P) (x : {src}) :
     Forall2 (ValTy P) (fields x) types :=
   {typed}
-theorem typed (P : Program) (h : Links P) (x : {src}) : ValTy P (pack x) (.adt tid []) := by
+theorem typed (P : Program) (h : Links P) (x : {src}) : ValTy P (pack x) (.adt tid {actual}) := by
   have hx : pack x = .con tid 0 (fields x) := constructorOrder {projections}
   rw [hx]
-  exact .con (c := ⟨ctor, types⟩) h.root rfl (wellTyped P h x)"""]
-    return finish(ns, lines, ["decoded", "encoded", "signature", "constructorOrder", "faithful",
+  exact .con (c := ⟨ctor, {scheme}⟩) h.root rfl (wellTyped P h x)"""]
+    return finish(ns, lines, checks + ["decoded", "encoded", "signature", "constructorOrder", "faithful",
                               "wellTyped", "typed"])
 
 
@@ -473,6 +490,12 @@ def field_task(t, records, layouts, closure):
         links.append(f"  have l{layout} : {layout}.Links actual := ⟨typeAt _ _ rfl{children}⟩")
     lookups = "\n".join(links)
     src, typ = "_root_." + t["name"], "_root_." + record
+    extraction = f"""theorem position : (record_fields% {typ}.mk)[{i}]? = some {string(t["name"])} := rfl
+def extracted : List IngestDecl := extract_field% {src}"""
+    if base.type_arguments(t):
+        extraction = f"""def generic : List String × List IngestDecl := param_field% {src}
+theorem position : generic.1[{i}]? = some {string(t["name"])} := rfl
+def extracted : List IngestDecl := generic.2"""
     cfg = "(callConfig key [pack x])"
     lines = [f"""namespace {ns}
 open {layouts[record]}
@@ -482,8 +505,7 @@ def decl : DefDecl := match Api.decObject defWire with | .ok (.defn d) => d | _ 
 theorem defDecoded : Api.decObject defWire = .ok (.defn decl) := rfl
 theorem defEncoded : Api.encObject (.defn decl) = defWire := rfl
 theorem sourceType : {base.source_signature(t)} := rfl
-theorem position : (record_fields% {typ}.mk)[{i}]? = some {string(t["name"])} := rfl
-def extracted : List IngestDecl := extract_field% {src}
+{extraction}
 def objects : List (ObjId × SemObject) := [{objects}]
 theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := rfl
 def actual := (Snapshot.ofList objects).toProgram
@@ -496,8 +518,13 @@ theorem lookup : Links actual ∧ actual.def? key = some decl := by
 {lookups}
   refine ⟨l{layouts[record]}, ?_⟩
   have hd : objects.lookup key = some (.defn decl) := rfl
-  simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, hd]
-theorem values (P : Program) (ht : Links P) (x : {typ}) :
+  simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, hd]"""]
+    checks = ["defDecoded", "defEncoded", "sourceType", "position", "lowered", "lookup",
+              "values", "storedValues", "checked", "nested", "stored", "linked", "bounded"]
+    if base.type_arguments(t):
+        lines.append(instance_proof(t, i, result, out, prefix))
+        return finish(ns, lines, checks + ["instanceType", "selected", "execution"])
+    lines.append(f"""theorem values (P : Program) (ht : Links P) (x : {typ}) :
     ValTy P (pack x) (.adt tid []) ∧ ValTy P ({out} ({src} x)) {result} :=
   field_typed (i := {i}) (types := types) (ctor := ctor) ht.root rfl rfl (wellTyped P ht x) rfl
 theorem storedValues (x : {typ}) :
@@ -524,10 +551,68 @@ theorem bounded (P : Program) (ht : Links P) (hd : P.def? key = some decl)
     (x : {typ}) (v : Value) (accepted : LeanElab.BoundedEval.run P {cfg} = some v) :
     v = {out} ({src} x) := by
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
-  exact call_unique ((checked P ht hd).2.run x) hv"""]
-    return finish(ns, lines, ["defDecoded", "defEncoded", "sourceType", "position", "lowered",
-                              "lookup", "values", "storedValues", "checked", "nested", "stored",
-                              "linked", "bounded"])
+  exact call_unique ((checked P ht hd).2.run x) hv""")
+    return finish(ns, lines, checks)
+
+
+def instance_proof(t, i, result, out, prefix):
+    """Keep the polymorphic declaration in the snapshot. Instantiate at the reference."""
+    typ, src = base.source_type(t["domain"]), base.source_function(t)
+    y = f"({out} ({src} x))"
+    return f"""theorem instanceType :
+    decl.params = targs.length ∧ decl.ty.subst targs = .arrow (.adt tid targs) [] {result} ∧
+      decl.body.substTy targs = .fn (.adt tid targs) [] {result}
+        (.case (.var 0) [.var (types.length - 1 - {i})]) := ⟨rfl, rfl, rfl⟩
+theorem selected (x : {typ}) : (fields x)[{i}]? = some {y} := rfl
+theorem values (P : Program) (ht : Links P) (x : {typ}) :
+    ValTy P (pack x) (.adt tid targs) ∧ ValTy P {y} {result} :=
+  ⟨typed P ht x, .lit⟩
+theorem storedValues (x : {typ}) :
+    ValTy actual (pack x) (.adt tid targs) ∧ ValTy actual {y} {result} :=
+  values actual lookup.1 x
+theorem checked (P : Program) (ht : Links P) (hd : P.def? key = some decl) :
+    HasType P [] [] decl.body decl.ty ∧
+    HasType P [] [] (.ref key targs) (.arrow (.adt tid targs) [] {result}) := by
+  refine ⟨?_, ?_⟩
+  · exact .fn (.case (t := tid) (targs := (List.range decl.params).map Ty.tvar)
+      (.var rfl) ht.root (.cons (.var rfl) .nil))
+  · rw [← instanceType.2.1]
+    exact .ref hd instanceType.1.symm
+theorem nested (P : Program) (hd : P.def? key = some decl)
+    (env : List Value) (arg : Expr) (x : {typ}) (h : Ev P env arg (pack x)) :
+    Ev P env (.app (.ref key targs) arg) {y} := by
+  let body : Expr := .case (.var 0) [.var (types.length - 1 - {i})]
+  have href : Ev P env (.ref key targs) (.clo [] body) := by
+    refine .next (c' := .eval (decl.body.substTy targs) [] []) (by simp [step, hd]) ?_
+    rw [instanceType.2.2]
+    exact ev_fn
+  exact ev_app href h (apv_clo (ev_field (t := tid) (n := types.length)
+    (ev_var rfl) rfl (selected x)))
+def call (x : {typ}) : Config :=
+  .eval (.ref key targs) [] [.appArg [pack x] (.var 0)]
+theorem execution (P : Program) (hd : P.def? key = some decl) (x : {typ}) :
+    ∃ fuel, (Noema.run P fuel (call x)).1 = .value {y} := by
+  have h := nested P hd [pack x] (.var 0) x (ev_var rfl)
+  unfold Ev at h
+  rw [halts_iff_step] at h
+  change Halts P (.eval (.ref key targs) [pack x] [.appArg [pack x] (.var 0)]) _ at h
+  apply (halts_iff_run P _ (.value {y})).mp
+  rw [halts_iff_step] at h ⊢
+  exact h
+theorem stored (x : {typ}) :
+    ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel (call x)).1 = .value {y} :=
+  execution actual lookup.2 x
+theorem linked :
+    ∃ es, translate {string(prefix[:-1])} extracted = .ok es ∧
+      ∀ x : {typ}, ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel (call x)).1 =
+        .value {y} :=
+  ⟨objects, lowered, stored⟩
+theorem bounded (P : Program) (hd : P.def? key = some decl)
+    (x : {typ}) (v : Value) (accepted : LeanElab.BoundedEval.run P (call x) = some v) :
+    v = {y} := by
+  obtain ⟨fuel, hv⟩ := LeanElab.BoundedEval.run_sound accepted
+  exact Res.value.inj ((halts_of_run P fuel _ (.value v) hv).unique
+    ((halts_iff_run P _ (.value {y})).mpr (execution P hd x)))"""
 
 
 def has_records(batch):
@@ -555,13 +640,14 @@ def generate(batch, records, extraction=False):
             for ty in closure:
                 name = ty["record"]
                 key = "lean.eval." + t["sha256"] + "." + name
-                if key not in shared:
+                instance = (key, tuple(ty.get("args", [])))
+                if instance not in shared:
                     layouts[name] = "Layout_" + str(len(shared))
                     source, expected = record_layout(ty, key, records[key], layouts)
-                    shared[key] = layouts[name], ty
+                    shared[instance] = layouts[name], ty
                     lines.append(source)
                     names.extend(expected)
-                ns, domain = shared[key]
+                ns, domain = shared[instance]
                 require(domain == ty, "conflicting record layouts")
                 layouts[name] = ns
             source, expected = field_task(t, records, layouts, closure)
@@ -645,7 +731,8 @@ def verify(batch, records, extraction=False):
                         extraction=extraction, proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
                         claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256")}
                                 for t in batch["tasks"]],
-                        scope="All inputs for the listed stored definitions and encodings. "
+                        scope="All inputs for the listed stored definitions, concrete source types and encodings. "
+                              "Each parameterized claim covers only its listed type arguments. "
                               "A bounded evaluation may refuse. No claim about other translations.")
 
 
