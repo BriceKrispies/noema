@@ -224,6 +224,17 @@ def main (args : List String) : IO UInt32 := do
   -- batch inside an AppContainer already, so the broker runs the cases directly (the nested case)
   let rt := rt ++ "\n" ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_appc.c")) ++ "\n" ++
     (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_broker.c"))
+  -- The reference runs use only the source cases. Start them while the
+  -- compiler pins and backend are read, then join in corpus order.
+  let sub := "cbackend"
+  let cases := NoemaTests.AgreementCorpus.cases
+  let tp ← IO.monoMsNow
+  -- every case's reference run and backend program; program `i` of the batch is case `i`
+  let mut prepared : Array Prepared := #[]
+  -- the reference runs are independent (the deep tail-call cases take seconds each), so they run side by side
+  let mut prep : Array (Task (Except IO.Error (Except String Prepared))) := #[]
+  for c in cases do
+    prep := prep.push (← IO.asTask (prepare repo sub c).run Task.Priority.dedicated)
   let ti ← IO.monoMsNow
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
@@ -232,8 +243,6 @@ def main (args : List String) : IO UInt32 := do
   let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [(tool, toolFlags)] with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
-  let sub := "cbackend"
-  let cases := NoemaTests.AgreementCorpus.cases
   let idS ← match snapshotOf NoemaTests.CBackendCorpus.identityCase with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL input: construction: {e}"; return 1
@@ -241,13 +250,6 @@ def main (args : List String) : IO UInt32 := do
     | .ok x => pure x
     | .error e => do IO.println s!"FAIL input: backend: {e}"; return 1
   let mut failures := 0
-  let tp ← IO.monoMsNow
-  -- every case's reference run and backend program; program `i` of the batch is case `i`
-  let mut prepared : Array Prepared := #[]
-  -- the reference runs are independent (the deep tail-call cases take seconds each), so they run side by side
-  let mut prep : Array (Task (Except IO.Error (Except String Prepared))) := #[]
-  for c in cases do
-    prep := prep.push (← IO.asTask (prepare repo sub c).run Task.Priority.dedicated)
   for (c, t) in cases.toArray.zip prep do
     match ← IO.ofExcept (← IO.wait t) with
     | .ok p => prepared := prepared.push p

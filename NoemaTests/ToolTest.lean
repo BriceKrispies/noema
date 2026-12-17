@@ -87,7 +87,7 @@ def main : IO UInt32 := do
     resps := resps.push (l0, resp)
   let stAfter := st
   let tasks ← lines.tail.mapM fun l => do
-    let t ← IO.asTask (do let (_, resp) ← Rpc.step hooks stAfter l; pure resp)
+    let t ← IO.asTask (do let (_, resp) ← Rpc.step hooks stAfter l; pure resp) .dedicated
     pure (l, t)
   for (l, t) in tasks do
     resps := resps.push (l, ← IO.ofExcept (← IO.wait t))
