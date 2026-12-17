@@ -197,23 +197,13 @@ private def invokeProjection (snap : Snapshot) (table : DataVal) (args : List J)
     throw "projection result mismatch"
   return .obj [("args",.arr args),("typeArguments",.arr inputs),("result",Api.encValue out)]
 
-/-- Run the stored program, after its kernel receipt and agreement have
-been replayed. No project code is loaded. The caller cannot supply a body,
-an untyped closure, a foreign constructor or a partial application. -/
-def invoke (snap : Snapshot) (table : DataVal) (args : List J)
-    (typeArgs : Option (List J) := none) : Except String J := do
-  let .con tag 0 [_,.lit (.str id),signature,_] := table | throw "invalid checked definition"
-  if tag == projectionTy then return ← invokeProjection snap table args typeArgs
-  if typeArgs.isSome then throw "unexpected type arguments"
+/-- Shared execution for checked definitions and separately bound observations.
+No project code is loaded. Check all inputs before running the stored body. -/
+def invokeMono (snap : Snapshot) (id : String) (args : List J)
+    (domains : List String) (layout : Option Structural.Layout) : Except String J := do
   let some (.defn d) := snap.get? id | throw "missing executable body"
   unless d.params == 0 && args.length <= 12 do throw "expected a monomorphic first-order call"
-  let domains ← if tag == symbolicTy then pure (← strings signature).tail else pure []
   let prog := snap.toProgram
-  let layout ← if tag == Structural.tableTy then do
-    let some g := Structural.Layout.forCall signature prog d.ty args.length
-      | throw "invalid structural call signature"
-    pure (some g)
-  else pure none
   let mut ty := d.ty
   let mut inputs := #[]
   for arg in args, i in [:args.length] do
@@ -237,6 +227,23 @@ def invoke (snap : Snapshot) (table : DataVal) (args : List J)
     let some out := DataVal.ofValue? result | throw "expected a data result"
     unless DataVal.check prog ty out do throw "ill-typed checked result"
   return .obj [("args",.arr args),("result",Api.encValue result)]
+
+/-- Run the stored program after its kernel receipt and agreement have
+been replayed. The caller cannot supply a body, an untyped closure, a
+foreign constructor or a partial application. -/
+def invoke (snap : Snapshot) (table : DataVal) (args : List J)
+    (typeArgs : Option (List J) := none) : Except String J := do
+  let .con tag 0 [_,.lit (.str id),signature,_] := table | throw "invalid checked definition"
+  if tag == projectionTy then return ← invokeProjection snap table args typeArgs
+  if typeArgs.isSome then throw "unexpected type arguments"
+  let domains ← if tag == symbolicTy then pure (← strings signature).tail else pure []
+  let layout ← if tag == Structural.tableTy then do
+    let some (.defn d) := snap.get? id | throw "missing executable body"
+    let some g := Structural.Layout.forCall signature snap.toProgram d.ty args.length
+      | throw "invalid structural call signature"
+    pure (some g)
+  else pure none
+  invokeMono snap id args domains layout
 
 def tableObject (v : DataVal) : SemObject :=
   let ty := match v with | .con t _ _ => t | _ => tableTy
