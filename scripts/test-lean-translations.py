@@ -27,6 +27,10 @@ structure Flags where
   a : Bool
   b : Bool
   deriving Inhabited
+structure Log where
+  rows : List (List String)
+  limit : Option Nat
+  deriving Inhabited
 structure ByteItem where
   label : String
   byte : UInt8
@@ -161,6 +165,43 @@ class DerivedExtraction(unittest.TestCase):
         self.batch["tasks"][1]["dictionary"] = "Probe.always"
         with self.assertRaisesRegex(ValueError, "error:"):
             kernel(self.batch, self.records, True)
+
+    def test_closed_containers_check_empty_and_nonempty_constructors(self):
+        name = "Probe.instInhabitedLog.default"
+        record = dict(record="Probe.Log", fields=[{"list": {"list": "String"}}, {"option": "Nat"}])
+        batch = dict(tasks=[dict(self.batch["tasks"][0], name=name, result=record)])
+        key, ls, opt = (self.prefix + ty for ty in ("Probe.Log", "List", "Option"))
+        a = {"tvar": 0}
+        cons = dict(name="List.cons", fields=[a, {"adt": [ls, [a]]}])
+        some = dict(name="Option.some", fields=[a])
+        rows = {"adt": [ls, [{"adt": [ls, ["str"]]}]]}
+        limit = {"adt": [opt, ["int"]]}
+        ctor = dict(name="Probe.Log.mk", fields=[rows, limit])
+        args = [{"con": dict(type=ty, targs=params, ctor=0, args=[])}
+                for ty, params in (rows["adt"], limit["adt"])]
+        body = {"con": dict(type=key, targs=[], ctor=0, args=args)}
+        objects = {
+            ls: {"type": dict(arity=1, ctors=[dict(name="List.nil", fields=[]), cons])},
+            opt: {"type": dict(arity=1, ctors=[dict(name="Option.none", fields=[]), some])},
+            key: {"type": dict(arity=0, ctors=[ctor])},
+            self.prefix + name: {"defn": dict(params=0, ty={"adt": [key, []]}, body=body)},
+        }
+        proof = kernel(batch, objects, True)
+        self.assertEqual(proof.count(b"theorem faithful"), 3)
+        self.assertIn(b"theorem linked", proof)
+        # An empty value cannot witness the recursive tail type of List.cons.
+        cons["fields"][1] = a
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(batch, objects, True)
+        cons["fields"][1] = {"adt": [ls, [a]]}
+        # Nat and Int both lower to int, so the source signature must distinguish them.
+        record["fields"][1] = {"option": "Int"}
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(batch, objects, True)
+        record["fields"][1] = {"option": "Nat"}
+        args[1]["con"]["ctor"] = 1
+        with self.assertRaisesRegex(ValueError, "empty List or Option"):
+            tr.generate(batch, objects, True)
 
 
 class RecordExtraction(unittest.TestCase):
