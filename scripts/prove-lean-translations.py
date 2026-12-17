@@ -15,7 +15,12 @@ The pinned frontend runs during elaboration. The kernel checks the source type
 and exact lowering of the entire closure to the retrieved objects. Arithmetic
 also checks symbolic IR evaluation. Record proofs relate the source projection
 directly to execution with the checked field position and constructor encoding.
-Proof search handles unary and binary entries with up to two arguments per
+For a closed record constructor with literal fields or direct references to
+scalar literals, give an empty domain and a flat monomorphic result.
+For fieldwise Boolean equality, supply two identical
+flat monomorphic record domains with String, Nat, Int, UInt8 or Bool fields.
+The proof also checks that true means equality
+of the source records. Proof search handles up to two arguments per entry or
 helper. This validates each extracted result, not the metaprogram in general.
 
 Supported proof search is deliberately incomplete. A different expression shape,
@@ -49,7 +54,9 @@ def string(s):
 def quote(v):
     """Quote data only. Lean's own codec reconstructs the syntax and confirms the round trip."""
     if type(v) is str:
-        return ".str " + string(v)
+        return ".str " + (string(v) if v else '""')
+    if type(v) is bool:
+        return ".bool " + json.dumps(v)
     if type(v) is int and 0 <= v < 2 ** 256:
         return ".num " + str(v)
     if type(v) is list:
@@ -67,6 +74,33 @@ def references(v):
     elif isinstance(v, list):
         for child in v:
             yield from references(child)
+
+
+def type_references(v):
+    if isinstance(v, dict):
+        if "adt" in v:
+            yield v["adt"][0]
+        if "con" in v:
+            yield v["con"]["type"]
+        for child in v.values():
+            yield from type_references(child)
+    elif isinstance(v, list):
+        for child in v:
+            yield from type_references(child)
+
+
+def record_domain(t):
+    domain = t["domain"]
+    if type(domain) is dict:
+        return domain
+    if domain == [] and type(t["result"]) is dict:
+        return t["result"]
+    if type(domain) is list and any(type(arg) is dict for arg in domain):
+        require(len(domain) == 2 and domain[0] == domain[1] and t["result"] == "Bool" and
+                "args" not in domain[0] and all(type(f) is str for f in domain[0]["fields"]),
+                "expected matching flat record domains for equality")
+        return domain[0]
+    return None
 
 
 def retrieve(batch, db):
@@ -89,18 +123,15 @@ def retrieve(batch, db):
             records = {}
             revision = None
             for task in batch["tasks"]:
-                report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], name=task["name"])
+                report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], **base.query_binding(task))
                 require(report["sources"] == [{k: task[k] for k in ("path", "module", "sha256")}],
                         "different compiler source")
-                row, = report["checkedDefinitions"]
-                key = "lean.eval." + task["sha256"] + "." + task["name"]
-                require(row["id"] == key and row["module"] == task["module"] and row["name"] == task["name"],
-                        "wrong executable binding")
-                base.check_agreement(task, row)
+                key = base.checked_row(task, report)["id"]
                 pending = [(key, "defn")]
-                if type(task["domain"]) is dict:
+                domain = record_domain(task)
+                if domain is not None:
                     prefix = "lean.eval." + task["sha256"] + "."
-                    pending.extend((prefix + ty["record"], "type") for ty in base.record_types(task["domain"]))
+                    pending.extend((prefix + ty["record"], "type") for ty in base.record_types(domain))
                 while pending:
                     oid, kind = pending.pop()
                     if oid in records:
@@ -115,6 +146,8 @@ def retrieve(batch, db):
                     require(set(obj) == {kind}, "unexpected stored object")
                     records[oid] = obj
                     pending.extend((ref, "defn") for ref in references(obj))
+                    if task["domain"] == []:
+                        pending.extend((ref, "type") for ref in type_references(obj))
             return records, revision
         finally:
             proc.stdin.close()
@@ -464,21 +497,16 @@ def finish(ns, lines, checks):
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
-def field_task(t, records, layouts, closure):
+def record_program(t, records, layouts, closure, extraction, lowering="rfl", dependencies=()):
+    """Relate the complete extracted declaration and its layouts to the stored snapshot."""
     ns = "Certificate_" + t["id"]
     prefix = "lean.eval." + t["sha256"] + "."
     key = prefix + t["name"]
     obj = records[key]
-    record, fields = t["domain"]["record"], t["domain"]["fields"]
-    fn = obj["defn"]["body"]["fn"]
-    scrutinee, (arm,) = fn["body"]["case"]
-    require(scrutinee == {"var": 0} and set(arm) == {"var"} and type(arm["var"]) is int and
-            0 <= arm["var"] < len(fields), "invalid record field binding")
-    i = len(fields) - 1 - arm["var"]
-    require(fields[i] == t["result"], "wrong field carrier")
-    result, out = encoding(t["result"], layouts)
+    record = record_domain(t)["record"]
     entries = [(prefix + r, f"({n}.tid, .type {n}.layout)") for r, n in layouts.items()]
     entries.append((key, "(key, .defn decl)"))
+    entries.extend((oid, f"(key{i}, .defn decl{i})") for i, oid in enumerate(dependencies))
     entries.sort()
     objects = ", ".join(v for _, v in entries)
     # Prove each lookup once via the sorted listing. Reducing the dependency
@@ -489,14 +517,6 @@ def field_task(t, records, layouts, closure):
         children = "".join(", l" + child for child in child_layouts(ty, layouts))
         links.append(f"  have l{layout} : {layout}.Links actual := ⟨typeAt _ _ rfl{children}⟩")
     lookups = "\n".join(links)
-    src, typ = "_root_." + t["name"], "_root_." + record
-    extraction = f"""theorem position : (record_fields% {typ}.mk)[{i}]? = some {string(t["name"])} := rfl
-def extracted : List IngestDecl := extract_field% {src}"""
-    if base.type_arguments(t):
-        extraction = f"""def generic : List String × List IngestDecl := param_field% {src}
-theorem position : generic.1[{i}]? = some {string(t["name"])} := rfl
-def extracted : List IngestDecl := generic.2"""
-    cfg = "(callConfig key [pack x])"
     lines = [f"""namespace {ns}
 open {layouts[record]}
 def key : String := {string(key)}
@@ -507,20 +527,42 @@ theorem defEncoded : Api.encObject (.defn decl) = defWire := rfl
 theorem sourceType : {base.source_signature(t)} := rfl
 {extraction}
 def objects : List (ObjId × SemObject) := [{objects}]
-theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := rfl
+theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := {lowering}
 def actual := (Snapshot.ofList objects).toProgram
+theorem listing : (Snapshot.ofList objects).entries = objects :=
+  Snapshot.ofList_entries ((Snapshot.chainB_iff objects.tail {string(entries[0][0])}).mp rfl)
+theorem defAt (k : DefId) (d : DefDecl) (h : objects.lookup k = some (.defn d)) :
+    actual.def? k = some d := by
+  simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, h]
 theorem lookup : Links actual ∧ actual.def? key = some decl := by
-  have listing : (Snapshot.ofList objects).entries = objects :=
-    Snapshot.ofList_entries ((Snapshot.chainB_iff objects.tail {string(entries[0][0])}).mp rfl)
   have typeAt (k : TypeId) (d : TypeDecl) (h : objects.lookup k = some (.type d)) :
       actual.type? k = some d := by
     simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, h]
 {lookups}
-  refine ⟨l{layouts[record]}, ?_⟩
-  have hd : objects.lookup key = some (.defn decl) := rfl
-  simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, hd]"""]
-    checks = ["defDecoded", "defEncoded", "sourceType", "position", "lowered", "lookup",
-              "values", "storedValues", "checked", "nested", "stored", "linked", "bounded"]
+  exact ⟨l{layouts[record]}, defAt _ _ rfl⟩"""]
+    return ns, lines, ["defDecoded", "defEncoded", "sourceType", "lowered", "listing", "defAt", "lookup"]
+
+
+def field_task(t, records, layouts, closure):
+    prefix = "lean.eval." + t["sha256"] + "."
+    record, fields = t["domain"]["record"], t["domain"]["fields"]
+    fn = records[prefix + t["name"]]["defn"]["body"]["fn"]
+    scrutinee, (arm,) = fn["body"]["case"]
+    require(scrutinee == {"var": 0} and set(arm) == {"var"} and type(arm["var"]) is int and
+            0 <= arm["var"] < len(fields), "invalid record field binding")
+    i = len(fields) - 1 - arm["var"]
+    require(fields[i] == t["result"], "wrong field carrier")
+    result, out = encoding(t["result"], layouts)
+    src, typ = "_root_." + t["name"], "_root_." + record
+    extraction = f"""theorem position : (record_fields% {typ}.mk)[{i}]? = some {string(t["name"])} := rfl
+def extracted : List IngestDecl := extract_field% {src}"""
+    if base.type_arguments(t):
+        extraction = f"""def generic : List String × List IngestDecl := param_field% {src}
+theorem position : generic.1[{i}]? = some {string(t["name"])} := rfl
+def extracted : List IngestDecl := generic.2"""
+    cfg = "(callConfig key [pack x])"
+    ns, lines, checks = record_program(t, records, layouts, closure, extraction)
+    checks += ["position", "values", "storedValues", "checked", "nested", "stored", "linked", "bounded"]
     if base.type_arguments(t):
         lines.append(instance_proof(t, i, result, out, prefix))
         return finish(ns, lines, checks + ["instanceType", "selected", "execution"])
@@ -615,15 +657,242 @@ theorem bounded (P : Program) (hd : P.def? key = some decl)
     ((halts_iff_run P _ (.value {y})).mpr (execution P hd x)))"""
 
 
+def closed_dependencies(prefix, fields, args, records):
+    """Each referenced scalar needs one definition and one unambiguous source carrier."""
+    deps = {}
+    for ty, arg in zip(fields, args):
+        if set(arg) == {"lit"}:
+            continue
+        require(set(arg) == {"ref"} and type(arg["ref"]) is list and len(arg["ref"]) == 2
+                and arg["ref"][1] == [], "expected a literal or a closed scalar reference")
+        key = arg["ref"][0]
+        require(type(key) is str and key.startswith(prefix) and key in records and
+                re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", key[len(prefix):]),
+                "missing or foreign scalar dependency")
+        decl = records[key]["defn"]
+        require(decl["params"] == 0 and decl["ty"] == base.SCALARS[ty] and
+                set(decl["body"]) == {"lit"}, "expected a monomorphic scalar literal")
+        _, prior = deps.setdefault(key, (len(deps), ty))
+        require(prior == ty, "conflicting source types for scalar dependency")
+    return deps
+
+
+def closed_task(t, records, layouts, closure):
+    """Recheck a closed constructor and every directly referenced literal."""
+    require(len(closure) == 1 and "args" not in t["result"], "expected one flat closed record")
+    prefix = "lean.eval." + t["sha256"] + "."
+    body = records[prefix + t["name"]]["defn"]["body"]
+    fields = t["result"]["fields"]
+    require(set(body) == {"con"} and len(body["con"]["args"]) == len(fields), "expected constructor fields")
+    args = body["con"]["args"]
+    deps = closed_dependencies(prefix, fields, args, records)
+    typed = evaluated = ".nil"
+    for arg in reversed(args):
+        ht, ev = ".lit", "ev_lit"
+        if "ref" in arg:
+            i, _ = deps[arg["ref"][0]]
+            ht = f"(.ref (dd := decl{i}) h{i} rfl)"
+            ev = f"(scalar{i} P h{i}).2.ev"
+        typed = f"(.cons {ht} {typed})"
+        evaluated = f"(.cons {ev} {evaluated})"
+    extraction = f'def extracted : List IngestDecl := extract_record% _root_.{t["name"]}'
+    for key, (i, ty) in deps.items():
+        name = key[len(prefix):]
+        sig = base.source_signature(dict(name=name, domain=[], result=ty))
+        _, encode = encoding(ty, layouts)
+        extraction += f"""
+def key{i} : String := {string(key)}
+def wire{i} : Json.J := {quote(records[key])}
+def decl{i} : DefDecl := match Api.decObject wire{i} with | .ok (.defn d) => d | _ => default
+theorem decoded{i} : Api.decObject wire{i} = .ok (.defn decl{i}) := rfl
+theorem encoded{i} : Api.encObject (.defn decl{i}) = wire{i} := rfl
+theorem signature{i} : {sig} := rfl
+theorem lowered{i} : translate {string(prefix[:-1])} (extract_record% _root_.{name}) =
+    .ok [(key{i}, .defn decl{i})] := rfl
+theorem scalar{i} (P : Program) (h : P.def? key{i} = some decl{i}) :
+    HasType P [] [] decl{i}.body decl{i}.ty ∧
+    NullaryCall P key{i} ({encode} (@_root_.{name})) :=
+  ⟨.lit, NullaryCall.of_body h ev_lit⟩"""
+    ns, lines, checks = record_program(t, records, layouts, closure, extraction, dependencies=deps)
+    hypotheses = actual = supplied = ""
+    for i in range(len(deps)):
+        lines.append(f"theorem lookup{i} : actual.def? key{i} = some decl{i} := defAt _ _ rfl")
+        checks.extend(f"{name}{i}" for name in ("decoded", "encoded", "signature", "lowered", "scalar", "lookup"))
+        hypotheses += f" (h{i} : P.def? key{i} = some decl{i})"
+        actual += f" lookup{i}"
+        supplied += f" h{i}"
+    y = f"(pack ({base.source_function(t)}))"
+    lines.append(f"""theorem storedValue : ValTy actual {y} (.adt tid []) := typed actual lookup.1 _
+theorem checked (P : Program) (ht : Links P) (hd : P.def? key = some decl){hypotheses} :
+    HasType P [] [] decl.body decl.ty ∧ HasType P [] [] (.ref key []) (.adt tid []) :=
+  ⟨.con (c := ⟨ctor, types⟩) ht.root rfl rfl {typed}, .ref (dd := decl) hd rfl⟩
+theorem nested (P : Program) (hd : P.def? key = some decl){hypotheses} (env : List Value) :
+    Ev P env (.ref key []) {y} :=
+  ev_ref hd (ev_con {evaluated})
+theorem stored :
+    ∃ fuel, (Noema.run actual fuel (callConfig key [])).1 = .value {y} :=
+  (halts_iff_run _ _ _).mp (nested actual lookup.2{actual} [])
+theorem linked :
+    ∃ es, translate {string(prefix[:-1])} extracted = .ok es ∧
+      ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel (callConfig key [])).1 = .value {y} :=
+  ⟨objects, lowered, stored⟩
+theorem bounded (P : Program) (hd : P.def? key = some decl){hypotheses} (v : Value)
+    (accepted : LeanElab.BoundedEval.run P (callConfig key []) = some v) :
+    v = {y} := by
+  obtain ⟨fuel, hv⟩ := LeanElab.BoundedEval.run_sound accepted
+  exact Res.value.inj ((halts_of_run P fuel _ (.value v) hv).unique (nested P hd{supplied} []))""")
+    return finish(ns, lines, checks + ["storedValue", "checked", "nested", "stored", "linked", "bounded"])
+
+
+def equality_task(t, records, layouts, closure):
+    """Check both case binders, every short-circuit guard and the final comparison."""
+    domain = record_domain(t)
+    fields = domain["fields"]
+    src, typ = base.source_function(t), base.source_type(domain)
+    extraction = f'def extracted : List IngestDecl := extract_record% _root_.{t["name"]}'
+    lowering = "rfl"
+    if "UInt8" in fields:
+        # The fixed-width dispatcher uses well-founded String.splitOn.
+        # Prove the closed split by its equations, leaving both operands symbolic.
+        extraction += """
+theorem byteEqPrim (xs : List NExpr) : trPrim "UInt8.eq" xs = trUIntPrim .u8 "eq" xs := by
+  have split : uintSplit "UInt8.eq" = some (.u8, "eq") := by cbv
+  have branch (fallback : Except String NExpr) :
+      (match uintSplit "UInt8.eq" with
+       | some (w, op) => trUIntPrim w op xs
+       | none => fallback) = trUIntPrim .u8 "eq" xs := by rw [split]
+  exact branch _"""
+        lowering = """by
+  simp only [translate, extracted, List.map_cons, List.map_nil, IngestDecl.toObject,
+    IngestTerm.tr, IngestTerm.trAlts, IngestTerm.trList, byteEqPrim]
+  rfl"""
+    ns, lines, checks = record_program(t, records, layouts, closure, extraction, lowering)
+    if "UInt8" in fields:
+        checks.append("byteEqPrim")
+    ops = {"String": ".strEq", "Nat": ".intEq", "Int": ".intEq",
+           "Bool": ".boolEq", "UInt8": "(.iCmp .eq .u8)"}
+    require(all(f in ops for f in fields), "unsupported record equality carrier")
+    for ty in dict.fromkeys(fields):
+        _, encode = encoding(ty, layouts)
+        conversion = ""
+        if ty != "Bool":
+            lhs, rhs, simp = "x", "y", ""
+            if ty == "Nat":
+                lhs, rhs, simp = "Int.ofNat x", "Int.ofNat y", " [Int.ofNat_inj]"
+            if ty == "UInt8":
+                lhs, rhs = "Int.ofNat x.toNat", "Int.ofNat y.toNat"
+                simp = " [Int.ofNat_inj, UInt8.toNat_inj]"
+            conversion = f"""  rw [show (x == y) = decide ({lhs} = {rhs}) by apply Bool.eq_iff_iff.mpr; simp{simp}]
+"""
+        lines.append(f"""theorem compare{ty} {{P : Program}} {{env : List Value}} {{a b : Expr}} (x y : {ty})
+    (ha : Ev P env a ({encode} x)) (hb : Ev P env b ({encode} y)) :
+    Ev P env (.prim {ops[ty]} [a, b]) (.lit (.bool (x == y))) := by
+{conversion}  exact ev_prim2 ha hb rfl""")
+        checks.append("compare" + ty)
+    lines.append("""theorem shortCircuit {P : Program} {env : List Value} {a b : Expr} {x y : Bool}
+    (ha : Ev P env a (.lit (.bool x))) (hb : Ev P env b (.lit (.bool y))) :
+    Ev P env (.ite a b (.lit (.bool false))) (.lit (.bool (x && y))) := by
+  refine ev_ite ha ?_
+  cases x
+  · exact ev_lit
+  · exact hb
+theorem destructure {P : Program} {env : List Value} {s arm : Expr} {fs : List Value} {v : Value}
+    (hs : Ev P env s (.con tid 0 fs)) (h : Ev P (fs.reverse ++ env) arm v) :
+    Ev P env (.case s [arm]) v :=
+  ev_case hs rfl h""")
+    # Each case prepends a reversed constructor vector. The right-hand
+    # argument therefore occupies indices 0 .. n-1 and the left n .. 2n-1.
+    n = len(fields)
+    body = source = typing = execution = None
+    for i, ty in reversed(list(enumerate(fields, 1))):
+        test = f"(.prim {ops[ty]} [.var {2*n-i}, .var {n-i}])"
+        pair = f"(x.{i} == y.{i})"
+        typed = f"(.prim (p := {ops[ty]}) (.cons (.var rfl) (.cons (.var rfl) .nil)))"
+        step = f"(compare{ty} x.{i} y.{i} (ev_var rfl) (ev_var rfl))"
+        if body is None:
+            body, source, typing, execution = test, pair, typed, step
+        else:
+            body = f"(.ite {test} {body} (.lit (.bool false)))"
+            source = f"({pair} && {source})"
+            typing = f"(.ite {typed} {typing} .lit)"
+            execution = f"(shortCircuit {step} {execution})"
+    for var in [n, 2]:
+        body = f"(.case (.var {var}) [{body}])"
+        typing = f"(.case (t := tid) (targs := []) (.var rfl) ht.root (.cons {typing} .nil))"
+    value = f"(.lit (.bool ({src} x y)))"
+    cfg = "(callConfig key [pack x, pack y])"
+    lines.append(f"""def body : Expr := {body}
+theorem shape : decl = ⟨0, .arrow (.adt tid []) [] (.arrow (.adt tid []) [] .bool),
+    .fn (.adt tid []) [] (.arrow (.adt tid []) [] .bool) (.fn (.adt tid []) [] .bool body)⟩ := rfl
+theorem equation (x y : {typ}) : {src} x y = {source} := by
+  cases x
+  cases y
+  rfl
+theorem correct (x y : {typ}) : {src} x y = true ↔ x = y := by
+  cases x
+  cases y
+  simp [equation]
+theorem values (P : Program) (ht : Links P) (x y : {typ}) :
+    ValTy P (pack x) (.adt tid []) ∧ ValTy P (pack y) (.adt tid []) ∧ ValTy P {value} .bool :=
+  ⟨typed P ht x, typed P ht y, .lit⟩
+theorem storedValues (x y : {typ}) :
+    ValTy actual (pack x) (.adt tid []) ∧ ValTy actual (pack y) (.adt tid []) ∧
+      ValTy actual {value} .bool :=
+  values actual lookup.1 x y
+theorem checked (P : Program) (ht : Links P) (hd : P.def? key = some decl) :
+    HasType P [] [] decl.body decl.ty ∧
+    BinaryCall P key pack pack (fun b => .lit (.bool b)) ({src}) := by
+  constructor
+  · rw [shape]
+    exact .fn (.fn {typing})
+  · refine BinaryCall.of_body (a := .adt tid []) (b := .adt tid []) (c := .bool)
+      (body := body) hd rfl ?_
+    intro x y
+    rw [equation]
+    exact destructure (fs := fields x) (ev_var rfl)
+      (destructure (fs := fields y) (ev_var rfl) {execution})
+theorem nested (P : Program) (ht : Links P) (hd : P.def? key = some decl)
+    (env : List Value) (a b : Expr) (x y : {typ})
+    (ha : Ev P env a (pack x)) (hb : Ev P env b (pack y)) :
+    Ev P env (.app (.app (.ref key []) a) b) {value} :=
+  (checked P ht hd).2.app x y ha hb
+theorem stored (x y : {typ}) :
+    ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel {cfg}).1 = .value {value} :=
+  (checked actual lookup.1 lookup.2).2.run x y
+theorem linked :
+    ∃ es, translate {string("lean.eval." + t["sha256"])} extracted = .ok es ∧
+      ∀ x y : {typ}, ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel {cfg}).1 = .value {value} :=
+  ⟨objects, lowered, stored⟩
+theorem bounded (P : Program) (ht : Links P) (hd : P.def? key = some decl)
+    (x y : {typ}) (v : Value) (accepted : LeanElab.BoundedEval.run P {cfg} = some v) :
+    v = {value} := by
+  obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
+  exact call_unique ((checked P ht hd).2.run x y) hv""")
+    if "dictionary" in t:
+        observed = f"@BEq.beq {typ} (@_root_.{t['dictionary']})"
+        lines.append(f"""theorem dictionaryProjection : {base.projection_equation(t)} := rfl
+theorem dictionaryStored (x y : {typ}) :
+    ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel {cfg}).1 =
+      .value (.lit (.bool ({observed} x y))) := by
+  rw [dictionaryProjection]
+  exact stored x y
+theorem dictionaryCorrect (x y : {typ}) : {observed} x y = true ↔ x = y := by
+  rw [dictionaryProjection]
+  exact correct x y""")
+        checks.extend(["dictionaryProjection", "dictionaryStored", "dictionaryCorrect"])
+    return finish(ns, lines, checks + ["shortCircuit", "destructure", "shape", "equation", "correct",
+                                      "values", "storedValues", "checked", "nested", "stored", "linked", "bounded"])
+
+
 def has_records(batch):
-    return any(type(t["domain"]) is dict for t in batch["tasks"])
+    return any(record_domain(t) is not None for t in batch["tasks"])
 
 
 def generate(batch, records, extraction=False):
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
              "LeanElab.ExtractNat"} if extraction else set()
     if has_records(batch):
-        require(extraction, "record projections require --extraction")
+        require(extraction, "record proofs require --extraction")
         extra.update({"Noema.Ingest.FieldSemantics", "LeanElab.ExtractField"})
     modules = sorted({t["module"] for t in batch["tasks"]} | extra | {
         "Noema.Api.Codec", "Noema.Ingest.Translation", "Noema.Ingest.MapSemantics",
@@ -634,9 +903,10 @@ def generate(batch, records, extraction=False):
     names = []
     shared = {}
     for t in batch["tasks"]:
-        if type(t["domain"]) is dict:
+        domain = record_domain(t)
+        if domain is not None:
             layouts = {}
-            closure = base.record_types(t["domain"])
+            closure = base.record_types(domain)
             for ty in closure:
                 name = ty["record"]
                 key = "lean.eval." + t["sha256"] + "." + name
@@ -650,7 +920,12 @@ def generate(batch, records, extraction=False):
                 ns, domain = shared[instance]
                 require(domain == ty, "conflicting record layouts")
                 layouts[name] = ns
-            source, expected = field_task(t, records, layouts, closure)
+            if t["domain"] == []:
+                source, expected = closed_task(t, records, layouts, closure)
+            elif type(t["domain"]) is list:
+                source, expected = equality_task(t, records, layouts, closure)
+            else:
+                source, expected = field_task(t, records, layouts, closure)
         else:
             source, expected = (extraction_task if extraction else proof_task)(t, records)
         lines.append(source)
@@ -729,7 +1004,8 @@ def verify(batch, records, extraction=False):
         axioms = audit(rows, names)
     return source, dict(lean=version, rules=rules, axioms=axioms, theorems=names,
                         extraction=extraction, proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
-                        claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256")}
+                        claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256", "dictionary")
+                                 if k in t}
                                 for t in batch["tasks"]],
                         scope="All inputs for the listed stored definitions, concrete source types and encodings. "
                               "Each parameterized claim covers only its listed type arguments. "
