@@ -1,0 +1,8 @@
+[{
+  "capability": "Select a unique typed Nyn literal in a named function or one of its anonymous functions using the stored layer-2 source link and recomputed source containment.",
+  "status": "implemented",
+  "modules": ["NynStore.Inverse"],
+  "limitations": [
+    "Requires the named function's exact link and a unique candidate body. Only compiler-generated literal functions with a matching containment link qualify."
+  ]
+}]

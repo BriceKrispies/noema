@@ -202,13 +202,49 @@ def Goal.matches (g : Goal) (p : Program) (d : DefDecl) : Bool :=
     | .ok (got,_) => got.data == expected.data
     | .error _ => false
 
+/-- A literal in multiple kernel bodies is ambiguous even when one of them
+is the top-level declaration. -/
+def uniqueBody (bodies : Array Nat) : Result Nat := do
+  match bodies.toList with
+  | [k] => return k
+  | [] => throw "inverse.no_change: literal absent"
+  | _ => throw s!"inverse.ambiguous: literal in {bodies.size} bodies"
+
+/-- Reject stale evidence in either direction, including a stored link that
+would otherwise conceal a second matching body. -/
+def ownsClosure (owner : String) (actual : Layer2.Link) (stored : Option Layer2.Link) : Result Bool := do
+  let belongs := fun (l : Layer2.Link) => match l.down with
+    | [.node item 3 ..] => item == owner
+    | _ => false
+  if !belongs actual && !stored.any belongs then return false
+  unless stored == some actual do throw "inverse.stale: closure source link"
+  return true
+
+/-- A source declaration can own several anonymous functions. Recompute
+containment from the file skeleton and require the stored link to agree.
+Never select by a compiler-assigned closure number. -/
+private def literalBody (values : Field.Values) (r : Request) (m : NMIR.Module)
+    (parent file : Nat) (path mod prev : String) : Result Nat := do
+  let old ← Literal.parse r.path prev
+  let some (_,parts) := values.get? (fileId r.repo path) >>= fileParts? | throw "inverse.parts"
+  let positions := filePositions (itemId r.repo "") parts values.get?
+  let mut bodies := #[]
+  for (f,k) in m.functions.zipIdx do
+    if k != parent && !f.symbol.startsWith s!"nyn.{mod}.literal." then continue
+    unless f.instructions.any (fun i =>
+      i.span.file == file && i.immediate == old.bits && isLiteral m f old i) do continue
+    if k != parent then
+      let actual := L2.linkOf r.repo r.program f (resolveDir "")
+        (fun src => if src == path then some positions else none)
+      let stored := values.get? (Layer2.linkId "nmir" actual.key) >>= Layer2.Link.ofD
+      unless ← ownsClosure (itemId r.repo r.item) actual stored do continue
+    bodies := bodies.push k
+  uniqueBody bodies
+
 /-- Select a unique preimage by exact kernel definition or full return value. -/
 def locate (values : Field.Values) (p : Program) (r : Request) : Result Change := do
   let [mod,fnName] := r.item.splitOn "#" | throw "expected module#function"
   let sym := s!"nyn.{mod}.{fnName}"
-  let id := Nmir3.fnDefId r.program sym
-  let (old,v,goal) ← target values p r id
-  if v.bits == old then throw "inverse.no_change"
   let h ← header values r.program
   let root ← programRoot values r.repo r.program
   let m ← readModule values h
@@ -221,6 +257,13 @@ def locate (values : Field.Values) (p : Program) (r : Request) : Result Change :
   let some (path,_,_) := L2.splitSpan f.span | throw "inverse.span"
   let path := resolveDir "" path
   let some file ← onlyFile h root path | throw s!"inverse.file: {path}"
+  let k ← match r.oldLiteral with
+    | some prev => literalBody values r m k file path mod prev
+    | none => pure k
+  let some f := m.functions[k]? | throw "inverse.function"
+  let id := Nmir3.fnDefId r.program f.symbol
+  let (old,v,goal) ← target values p r id
+  if v.bits == old then throw "inverse.no_change"
   let source ← sourceBytes values r.repo path
   let (_,env) := Nmir3.translateWithEnv r.program (m.functions.map (·.symbol)) (Nmir3.adaptEach m)
   let nv := Nmir3.toNV {m with functions := #[]}
