@@ -1,4 +1,5 @@
 import Noema.Rev.Store
+import Noema.Coherent
 /-!
 # The transaction pipeline
 
@@ -57,6 +58,13 @@ def typeProblems (s : Snapshot) : List Problem :=
   | .ok () => []
   | .error ds => [.typeErrors ds]
 
+/-- A stale inventory names a specific version of a member that the result
+does not supply, even if an object with that logical id is present. -/
+def inventoryProblems (s : Snapshot) : List Problem :=
+  match Coherent.check s with
+  | .ok () => []
+  | .error reason => [.danglingRef "coherent.inventory" reason]
+
 def propStmt (s : Snapshot) (id : ObjId) : Option PropExpr :=
   match s.get? id with
   | some (.prop p) => some p.stmt
@@ -66,6 +74,7 @@ def propStmt (s : Snapshot) (id : ObjId) : Option PropExpr :=
 def problems (base : Snapshot) (t : Txn) : List Problem :=
   let r := applyOps base t.ops
   opProblems base t.ops ++ (if r.WF then [] else [.notWF]) ++ refProblems r ++ typeProblems r ++
+    inventoryProblems r ++
     (t.requiredProps.filter fun p => !(propStmt r p).isSome).map .requiredMissing
 
 /-- Every dependency of every object resolves. -/
@@ -93,14 +102,15 @@ theorem refProblems_nil {s : Snapshot} (h : refProblems s = []) : RefsResolve s 
 structure ValidResult (r : Snapshot) (t : Txn) : Prop where
   wf : r.WF
   typed : Check.checkSnapshot r = .ok ()
+  coherent : Coherent.check r = .ok ()
   refs : RefsResolve r
   required : ∀ p ∈ t.requiredProps, (propStmt r p).isSome = true
 
 theorem problems_nil {base : Snapshot} {t : Txn} (h : problems base t = []) :
     ValidResult (applyOps base t.ops) t := by
   simp only [problems, List.append_eq_nil_iff] at h
-  obtain ⟨⟨⟨⟨_, h2⟩, h3⟩, h4⟩, h5⟩ := h
-  refine ⟨?_, ?_, refProblems_nil h3, ?_⟩
+  obtain ⟨⟨⟨⟨⟨_, h2⟩, h3⟩, h4⟩, hi⟩, h5⟩ := h
+  refine ⟨?_, ?_, ?_, refProblems_nil h3, ?_⟩
   · by_cases hw : (applyOps base t.ops).WF
     · exact hw
     · simp [hw] at h2
@@ -108,6 +118,10 @@ theorem problems_nil {base : Snapshot} {t : Txn} (h : problems base t = []) :
     split at h4
     · assumption
     · simp at h4
+  · unfold inventoryProblems at hi
+    split at hi
+    · assumption
+    · simp at hi
   · intro p hp
     rw [List.map_eq_nil_iff, List.filter_eq_nil_iff] at h5
     exact Option.isSome_iff_ne_none.2 (by simpa using h5 p hp)
@@ -437,8 +451,10 @@ theorem untouched_first {s : Store} {h : RevId} {br : Revision} (hbr : s.getRev 
   intro op hop e
   exact hk (e ▸ Txn.mem_touched hop)
 
-/-- Commit with the given approvals (used by `land`). -/
-def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : Store) (t : Txn) :
+/-- Producer scope is supplied by the checked integration, never taken from
+transaction data, a caller's role, an approval or the list of authorized changes. -/
+private def commitUsing (producer : Option String) (V : Verifier) (P : CommitPolicy)
+    (approvals : List String) (s : Store) (t : Txn) :
     Except Rejection (Store × RevId) :=
   match s.head t.branch with
   | none => .error (.noBranch t.branch)
@@ -452,9 +468,23 @@ def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : 
           let pv := preview V br.snapshot t
           match firstFailure (gates P approvals t br.snapshot pv) with
           | some r => .error r
-          | none => .ok (s.commitRevT t.branch (h :: t.extraParents) pv.result
-              t.author t.message t.time (summaryOf pv.verified) t.touched (untouched_first hbr t t.extraParents))
+          | none =>
+            match Coherent.denied? producer br.snapshot pv.result with
+            | some id => .error (.unauthorizedWrite [id])
+            | none => .ok (s.commitRevT t.branch (h :: t.extraParents) pv.result
+                t.author t.message t.time (summaryOf pv.verified) t.touched (untouched_first hbr t t.extraParents))
     else .error (.conflict h)
+
+/-- Commit with the given approvals (used by `land`). -/
+def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : Store) (t : Txn) :
+    Except Rejection (Store × RevId) :=
+  commitUsing none V P approvals s t
+
+/-- Checked producers may replace the seal of their own unit. All validation,
+approval and verification requirements of an ordinary direct commit apply. -/
+def commitCoherent (unit : String) (V : Verifier) (P : CommitPolicy) (s : Store) (t : Txn) :
+    Except Rejection (Store × RevId) :=
+  commitUsing (some unit) V P [] s t
 
 /-- Commit without approvals (direct commit). -/
 def commit (V : Verifier) (P : CommitPolicy) (s : Store) (t : Txn) : Except Rejection (Store × RevId) :=
@@ -473,7 +503,7 @@ theorem commitWith_ok {V : Verifier} {P : CommitPolicy} {approvals : List String
       GatesPass P approvals t br.snapshot (preview V br.snapshot t) ∧
       (s', id) = s.commitRev t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
         t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) := by
-  unfold commitWith at hc
+  unfold commitWith commitUsing at hc
   split at hc
   · simp at hc
   · next h hh =>
@@ -490,10 +520,12 @@ theorem commitWith_ok {V : Verifier} {P : CommitPolicy} {approvals : List String
           split at hc
           · simp at hc
           · next hf =>
-            simp only [Except.ok.injEq] at hc
-            have hc' := (Store.commitRevT_eq s t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
-              t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) t.touched _).symm.trans hc
-            exact ⟨br, hh, hbr, by simpa using hd, gates_pass hf, hc'.symm⟩
+            split at hc
+            · simp at hc
+            · simp only [Except.ok.injEq] at hc
+              have hc' := (Store.commitRevT_eq s t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
+                t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) t.touched _).symm.trans hc
+              exact ⟨br, hh, hbr, by simpa using hd, gates_pass hf, hc'.symm⟩
     · simp at hc
 
 /-! ## Commit theorems -/
@@ -511,7 +543,7 @@ theorem commitOrKeep_accept (h : commit V P s t = .ok (s', id)) : commitOrKeep V
 /-- **Optimistic concurrency**: a transaction whose base is not the branch head is rejected. -/
 theorem conflict_detected {h : RevId} (hh : s.head t.branch = some h) (hne : t.base ≠ h) :
     commitWith V P approvals s t = .error (.conflict h) := by
-  simp [commitWith, hh, hne]
+  simp [commitWith, commitUsing, hh, hne]
 
 /-- Drafts never commit. -/
 theorem commit_draft_rejected (hd : t.draft = true) (approvals : List String) :

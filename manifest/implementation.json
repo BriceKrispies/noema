@@ -3775,6 +3775,18 @@
    "capability":
    "Check plain data records against their Lean source, regenerate compiler declarations, and link eligible monomorphic projections to the ordered constructor fields and exact typed Noema case expressions. Check named data and relation declarations independently against rebuilt Lean sources."},
   {"status": "partial",
+   "source": "WG-7138.json",
+   "modules":
+   ["Noema.Query.Branches",
+    "NoemaShell.QueryMain",
+    "TypeScriptPlugin.RuntimeQuery"],
+   "limitations":
+   ["Pairwise contradiction checking is proven. Extraction and replay have differential tests.",
+    "Opaque conditions, general arithmetic and caller restrictions do not imply dead code.",
+    "Evidence is local to a checked definition and revision. Native replay uses scalar arguments and responses."],
+   "capability":
+   "Trace native conditional and case arms and check conflicting necessary bounds"},
+  {"status": "partial",
    "source": "WG-7139.json",
    "modules": ["LeanElab.ProofWorker", "LeanElab.Proof"],
    "limitations":
@@ -3799,6 +3811,6 @@
    "Store generic record layouts and projections and execute them with explicit scalar type arguments. Check case-arm positions, carrier substitutions and natural-number boundaries. Prove the stored projection against the source at selected concrete type arguments. Regenerate supported Lean deriving clauses in an isolated compiler environment."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 469,
-  "exported_theorems": 2285,
-  "constants_audited": 66278}}
+  "modules_audited": 474,
+  "exported_theorems": 2287,
+  "constants_audited": 66787}}

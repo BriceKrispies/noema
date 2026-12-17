@@ -9,6 +9,7 @@ import TypeScriptPlugin.Query
 import TypeScriptPlugin.ProjectQuery
 import TypeScriptPlugin.ProjectSource
 import TypeScriptPlugin.NativeEdit
+import TypeScriptPlugin.ProjectRuntime
 import Noema.Lang.Gate
 import NoemaShell.FactStore
 import NoemaShell.Telemetry
@@ -52,8 +53,9 @@ private structure Inventory where
   name : String
   contents : Std.HashMap ObjId SemObject
   ids : Array ObjId
+  reused : Nat
 
-private def inventory (j : Lean.Json) (rev : Revision) : Except String Inventory := do
+private def inventory (j : Lean.Json) (rev : Revision) (verified : Option String := none) : Except String Inventory := do
   let name ← j.getObjValAs? String "project"
   unless validName name do throw "invalid TypeScript project name"
   let base ← j.getObjValAs? Nat "base"
@@ -62,18 +64,25 @@ private def inventory (j : Lean.Json) (rev : Revision) : Except String Inventory
     unless (← sid.getStr?) == rev.snapId.hex do throw "stale project snapshot"
   let source ← ProjectSource.encode j
   let tokenObjects := source.tokens.map fun (path,tokens) => QuerySources.tokenObject name path tokens
-  let graph ← objects name source.texts (← j.getObjVal? "query")
+  let query ← j.getObjVal? "query"
+  let graph ← objects name source.texts query
+  let .ok payload := j.getObjVal? "runtime" | throw "missing checked runtime export"
+  let (runtime,reused) ← ProjectRuntime.build name source.texts query payload
+    (if verified == some name then some rev.snapshot else none)
   let mut contents : Std.HashMap ObjId SemObject := {}
   let mut ids := #[]
   let anchors := source.texts.toList.map fun (path,_) => QuerySources.object (fileKey name path) path
-  for (id,obj) in source.objects ++ graph ++ (QuerySources.tokenSchema :: tokenObjects.toList) ++ (QuerySources.typeObject :: anchors) do
+  for (id,obj) in source.objects ++ graph ++ (QuerySources.tokenSchema :: tokenObjects.toList) ++
+      (QuerySources.typeObject :: anchors) ++ Coherent.typeObjects ++ runtime do
     if let some previous := contents[id]? then
       unless previous == obj do throw s!"conflicting TypeScript compiler products for {id}"
       continue
-    unless owned name id || obj.kind == "type" do throw s!"object outside TypeScript project: {id}"
+    unless owned name id || obj.kind == "type" || id == JsHost.hostEff do
+      throw s!"object outside TypeScript project: {id}"
     contents := contents.insert id obj
     ids := ids.push id
-  return ⟨name,contents,ids⟩
+  let (sealKey,inventorySeal) := Coherent.seal (ProjectRuntime.unitId name) contents.toList
+  return ⟨name,contents.insert sealKey inventorySeal,ids.push sealKey,reused⟩
 
 private def verifyOriginal (original : Inventory) (snap : Snapshot) : Except String Unit := do
   for (id,obj) in original.contents do
@@ -87,6 +96,10 @@ private def prepare (rev : Revision) (original? : Option Inventory) (next : Inve
   let name := next.name
   if let some original := original? then
     unless original.name == name do throw "base verification belongs to a different project"
+    let previous ← ProjectRuntime.status name snap
+    let current ← ProjectRuntime.status name (Snapshot.ofList next.contents.toList)
+    if (← previous.getObjValAs? Bool "complete") && !(← current.getObjValAs? Bool "complete") then
+      throw ("runtime.translation-regression: " ++ (← current.getObjValAs? String "refusal"))
   let mut ops : Array Op := #[]
   let mut authority := #[]
   let mut defs := #[]
@@ -111,7 +124,7 @@ private def prepare (rev : Revision) (original? : Option Inventory) (next : Inve
   for id in before do
     if owned name id && !next.contents.contains id then
       let some obj := snap.get? id | throw s!"missing project object {id}"
-      let kind := if id.startsWith "ts.project.constant:" then "defn" else "value"
+      let kind := if id.startsWith "ts.project.constant:" || id.startsWith "ts.runtime:" then "defn" else "value"
       unless obj.kind == kind do throw s!"unexpected stored object kind at {id}"
       if let .defn _ := obj then defs := defs.push id
       authority := authority.push id
@@ -178,8 +191,12 @@ private def readProject (db name : String) (file? : Option String := none) (with
     IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),
       ("snapshot",.str sid),("files",.arr files)]).compress
 
-private def commitReceipt (db name : String) (rev : Nat) (changed readback : Bool) : IO Unit := do
-  IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("changed",.bool changed)]).render
+private def commitReceipt (db : String) (product : Inventory) (rev : Nat) (changed readback : Bool) : IO Unit := do
+  let name := product.name
+  let info ← IO.ofExcept (ProjectRuntime.status name (Snapshot.ofList product.contents.toList))
+  IO.println (Lean.Json.mkObj [("project",.str name),("rev",Lean.toJson rev),("changed",.bool changed),
+    ("runtimeComplete",info.getObjValD "complete"),("runtimeRefusal",info.getObjValD "refusal"),
+    ("reusedEffectSummaries",Lean.toJson product.reused)]).compress
   if readback then
     (← IO.getStdout).flush
     try Telemetry.span "ts.project.persisted-readback" do
@@ -209,7 +226,9 @@ private def checkOrCommit (db file : String) (verify : Bool) (checked := false)
       if line.isEmpty then return
       unless line.endsWith "\n" do throw (IO.userError "truncated checked edit candidate")
       let j ← IO.ofExcept (Lean.Json.parse line)
-      candidate ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.candidate") fun _ => inventory j rev)
+      candidate ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.candidate") fun _ =>
+        inventory j rev (some first.name))
+      Telemetry.attrNat "ts.runtime.reused-effect-summaries" (fun _ => candidate.reused)
     let original := if checked then some first else none
     let txn ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.prepare") fun _ => prepare rev original candidate)
     Telemetry.attrNat "ts.project.changed-objects" (fun _ => txn.ops.length)
@@ -218,17 +237,18 @@ private def checkOrCommit (db file : String) (verify : Bool) (checked := false)
     if txn.ops.isEmpty then
       let current ← orFail (NoemaShell.Store.openLazy handle)
       unless current.head txn.branch == some rev.id do throw (IO.userError "stale project revision")
-      commitReceipt db first.name rev.id false readback
+      commitReceipt db candidate rev.id false readback
       return
     let store := sv.api.store
     let txn := { txn with time := store.clock }
     let r ← Telemetry.span "ts.project.publication" do
-      let (updated,r) ← IO.ofExcept ((Txn.commit Api.verifier sv.api.policy store txn).mapError
+      let (updated,r) ← IO.ofExcept ((Txn.commitCoherent (ProjectRuntime.unitId first.name)
+        Api.verifier sv.api.policy store txn).mapError
         (fun rejection => (Api.encRejection rejection).render))
       -- Check branch heads, clock and revision count inside BEGIN IMMEDIATE.
       orFail (NoemaShell.Store.appendCommit handle store updated)
       pure r
-    commitReceipt db first.name r true readback
+    commitReceipt db candidate r true readback
   finally Sqlite.close handle
 
 /-- Render a single verified source directly. Other option forms go through
@@ -256,6 +276,41 @@ def showDirect? (args : List String) : Option (IO UInt32) := do
     catch err =>
       IO.eprintln err.toString
       return 1
+
+def runtime (db name : String) (args : List String) : IO UInt32 := do
+  try
+    unless validName name do throw (IO.userError "invalid project name")
+    let (handle,sv) ← openServer db
+    try
+      let (rev,cmd) ← match args with
+        | "--base" :: value :: rest => do
+          let some n := value.toNat? | throw (IO.userError "invalid revision")
+          let some r := sv.api.store.getRev n | throw (IO.userError "missing revision")
+          pure (r,rest)
+        | _ => do pure (← IO.ofExcept (head sv),args)
+      let stamp := Lean.Json.mkObj [("revision",Lean.toJson rev.id),("snapshot",.str rev.snapId.hex),
+        ("project",.str name)]
+      if cmd == ["status"] then
+        IO.ofExcept (ProjectRuntime.checkUnit rev.snapshot name)
+        let metadata ← IO.ofExcept (ProjectRuntime.status name rev.snapshot)
+        IO.println (metadata.mergeObj stamp).compress
+      else
+        let (program,rows,_) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.runtime.load") fun _ =>
+          ProjectRuntime.load rev.snapshot name)
+        let result ← Telemetry.span "ts.runtime.query" do
+          match cmd with
+          | ["branches", key] => IO.ofExcept (RuntimeQuery.branches program rows key none stamp)
+          | ["branches", key, "--cases", path] =>
+            IO.ofExcept (RuntimeQuery.branches program rows key (some (← IO.FS.readFile path)) stamp)
+          | ["observe", "--cases", path] =>
+            IO.ofExcept (RuntimeQuery.observe program (← IO.FS.readFile path) stamp)
+          | _ => IO.ofExcept (RuntimeQuery.run program (rows.map fun row => row.mergeObj stamp) cmd)
+        IO.print result
+      return 0
+    finally Sqlite.close handle
+  catch e =>
+    IO.eprintln s!"TypeScript runtime: {e}"
+    return 1
 
 def run (args : List String) : IO UInt32 := do
   try
@@ -517,6 +572,9 @@ set-constant --file PATH --symbol NAME --value JSON
 observe --cases FILE | census        inspect the checked project
 native-census                        list native definitions and edit candidates
 native-export                        print the verified native runtime as Noema
+runtime --db DB --repo NAME [--base REV] COMMAND
+  status | export | read KEY | origins KEY | effects [KEY] | observe --cases FILE | branches KEY [--cases TSV]
+  Query or execute a committed runtime without the compiler or a source checkout.
 native-read --file PATH (--symbol NAME | --key KEY)
 native-probe --file PATH --symbol NAME [--cases TSV]
 native-preview --plan PLAN --cases TSV [--regression JSON]
@@ -548,6 +606,13 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     return 0
   | "project" :: "show" :: rest =>
     (TypeScriptPlugin.ProjectCommand.showDirect? rest).getD (projectFrontend ("show" :: rest))
+  | "project" :: "runtime" :: "--db" :: db :: "--repo" :: name :: rest =>
+    TypeScriptPlugin.ProjectCommand.runtime db name rest
+  | "project" :: "runtime" :: "--repo" :: name :: "--db" :: db :: rest =>
+    TypeScriptPlugin.ProjectCommand.runtime db name rest
+  | "project" :: "runtime" :: _ => do
+    IO.eprintln "usage: noema-ts project runtime --db DB --repo NAME [--base REV] COMMAND"
+    return 2
   | "project" :: rest => projectFrontend rest
   | ["project-native-view"] => nativeView
   | "project-read" :: _ | "project-commit" :: _ | "project-verify" :: _ | "project-checked-edit" :: _ =>

@@ -1,0 +1,8 @@
+[{"capability": "Trace native conditional and case arms and check conflicting necessary bounds",
+  "status": "partial",
+  "modules": ["Noema.Query.Branches", "NoemaShell.QueryMain", "TypeScriptPlugin.RuntimeQuery"],
+  "limitations": [
+    "Pairwise contradiction checking is proven. Extraction and replay have differential tests.",
+    "Opaque conditions, general arithmetic and caller restrictions do not imply dead code.",
+    "Evidence is local to a checked definition and revision. Native replay uses scalar arguments and responses."
+  ]}]
