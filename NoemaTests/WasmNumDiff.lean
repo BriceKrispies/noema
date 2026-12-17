@@ -135,8 +135,17 @@ def runCase (p : Prim) (args : List Lit) : Report :=
 /-- Every case is compared; those that complete on the IR machine are packed into shared modules
 (`Noema.Wasm.Diff.diffMany`), the rest and any tuple that disagrees run one case at a time. -/
 def runCases (name : String) (cases : List (Prim × List Lit)) : Tally :=
-  let reports := diffMany Snapshot.empty (cases.map fun (p, args) => .prim p (args.map Expr.lit))
-  (cases.zip reports).foldl (fun t (c, r) => classify t c.1 c.2 r) { name }
+  -- Split only at diffMany module boundaries. The worker pool can share
+  -- the large groups without changing any module, case or report order.
+  let es := cases.toArray.map fun (p, args) => Expr.prim p (args.map Expr.lit)
+  let stride := 8 * batchSize
+  let jobs := (List.range ((es.size + stride - 1) / stride)).map fun i =>
+    Task.spawn fun _ => diffMany Snapshot.empty (es.extract (i*stride) ((i+1)*stride)).toList
+  let reports := jobs.flatMap Task.get
+  if reports.length != cases.length then
+    { name, bad := [s!"{name}: expected {cases.length} reports, got {reports.length}"] }
+  else
+    (cases.zip reports).foldl (fun t (c, r) => classify t c.1 c.2 r) { name }
 
 /-! ## Case generators -/
 
@@ -298,7 +307,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   for g in groups do
     IO.println s!"{g.name}: {g.total} cases, {g.agree} agree ({g.failed} structured failures, {g.nan} NaN results), {g.range} documented range traps, {g.total - g.agree - g.range} disagree"
     for b in g.bad do IO.println s!"  DISAGREE {b}"
-    bad := bad + (g.total - g.agree - g.range)
+    bad := bad + max g.bad.length (g.total - g.agree - g.range)
     total := total + g.total
     agree := agree + g.agree
     range := range + g.range

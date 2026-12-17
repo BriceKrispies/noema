@@ -117,11 +117,22 @@ rm -f out-test-build.log
 mkdir -p out/test
 rm -f out/test/*.log out/test/*.result
 
+# Avoid launching a separate date process twice per executable on Windows.
+# Keep the outer budget clock independent of these per-test measurements.
+test_clock_us() {
+  if [[ -n ${EPOCHREALTIME:-} ]]; then
+    clock_us=${EPOCHREALTIME/./}
+    clock_us=${clock_us/,/}
+  else
+    clock_us=$(( $(date +%s%N) / 1000 ))
+  fi
+}
+
 # Runs one exe; writes "<rc> <wall_ms>" to out/test/<exe>.result.
 run_one() {
   local exe=$1
   local s e rc
-  s=$(date +%s%N)
+  test_clock_us; s=$clock_us
   if [ "$exe" = typescript-rename-golden ]; then
     python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then
@@ -132,8 +143,8 @@ run_one() {
     "./.lake/build/bin/$exe.exe" > "out/test/$exe.log" 2>&1
   fi
   rc=$?
-  e=$(date +%s%N)
-  echo "$rc $(( (e - s) / 1000000 ))" > "out/test/$exe.result"
+  test_clock_us; e=$clock_us
+  echo "$rc $(( (e - s) / 1000 ))" > "out/test/$exe.result"
 }
 
 # Runs every test of one lane, one after another.

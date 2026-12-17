@@ -1,5 +1,6 @@
 """Try to refute native dead-branch verdicts using independent reference-machine executions."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -190,13 +191,14 @@ def check(tmp):
 
     mixed(db, batch)
     repeated(db, batch)
-    arms = 8
     effects = [(name, [], "", EFFECT_CASES, SPLIT) for name in EFFECT_TARGETS]
-    for name, _, _, cases, expected in [*effects, *FIXTURES]:
+
+    def check_fixture(fixture):
+        name, _, _, cases, expected = fixture
+        batch = tmp / f"cases-{name}.json"
         static = query(name)
         if Counter(r["arm"] for r in static) != Counter(arm for arm, _ in expected):
             raise ValueError(("missing or unexpected arm", name, static))
-        arms += len(static)
         requests = [{"id": chr(97+i), **({"args": [False], "answers": args} if name in EFFECT_TARGETS
                                           else {"args": args})} for i, (args, _) in enumerate(cases)]
         batch.write_text(json.dumps(requests), encoding="utf8")
@@ -212,6 +214,12 @@ def check(tmp):
                     raise ValueError(("false arm credited to true sibling", row))
                 if "/F/" in row["id"] and not set(row["witnesses"]) <= {"c", "d"}:
                     raise ValueError(("true arm credited to false sibling", row))
+        return len(static)
+
+    # The committed store is read-only for every query. Each fixture owns its
+    # cases file, and consuming map propagates all worker failures.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        arms = 8 + sum(pool.map(check_fixture, [*effects, *FIXTURES]))
     print(f"Verified {arms} reachable arms against {executions} independent reference-machine executions.")
 
 

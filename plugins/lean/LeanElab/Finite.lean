@@ -16,10 +16,12 @@ open Noema.Json (J)
 def callTy := "lean.checked.ScalarCall"
 def tableTy := "lean.checked.ScalarDefinition"
 def symbolicTy := "lean.checked.ScalarBody"
+def projectionTy := "lean.checked.ParametricProjection"
 def dataTy := "lean.checked.ClosedData"
 def types : List (ObjId × SemObject) :=
   Enumerated.types ++ Structural.types ++
   [(callTy,.type ⟨0,[⟨"Call",[SourceSeq.ty .str,.str]⟩]⟩),
+   (projectionTy,.type ⟨0,[⟨"Projection",[.str,.str,.str,SourceSeq.ty .str]⟩]⟩),
    (dataTy,.type ⟨0,[⟨"Result",[.str,.str,.str,.bytes]⟩]⟩),
    (symbolicTy,.type ⟨0,[⟨"Body",[.str,.str,SourceSeq.ty .str,.str]⟩]⟩),
    (tableTy,.type ⟨0,[⟨"Definition",[.str,.str,SourceSeq.ty .str,SourceSeq.ty (.adt callTy [])]⟩]⟩)]
@@ -43,6 +45,55 @@ private def strings (v : DataVal) : Except String (List String) := do
     let .lit (.str s) := f | throw "invalid scalar field"
     return s
 
+def projectionCarriers := ["Nat","Int","String","Bool","UInt8"]
+
+/-- The source carriers remain explicit because Nat and Int lower to the same Ty.
+Parameter i is encoded by "$i" in declaration order. -/
+structure Projection where
+  ctor : String
+  params : Nat
+  names : List String
+  fields : List String
+  deriving BEq
+
+def Projection.table (p : Projection) (name id : String) : DataVal :=
+  .con projectionTy 0 [strD name,strD id,strD p.ctor,SourceSeq.pack
+    ((toString p.params :: (p.names ++ p.fields)).map strD).toArray]
+
+private def projectionType (params : Nat) (s : String) : Option Ty := do
+  if projectionCarriers.contains s then return (← Symbolic.carrier s).2
+  let i ← (s.drop 1).toString.toNat?
+  guard (s == "$" ++ toString i && i < params)
+  return .tvar i
+
+def Projection.objects (p : Projection) (name id : String) : Option (List (ObjId × SemObject)) := do
+  let owner := name.toName.getPrefix
+  let n := p.names.length
+  guard (p.params > 0 && p.params <= 32 && n <= 64 && n == p.fields.length &&
+    !owner.isAnonymous && id.endsWith ("." ++ name) && p.ctor.toName.getPrefix == owner &&
+    p.names.all (fun x => x.toName.getPrefix == owner && x.toName.toString == x) &&
+    p.names.eraseDups.length == n)
+  let idx ← p.names.idxOf? name
+  let fields ← p.fields.mapM (projectionType p.params)
+  let result ← fields[idx]?
+  let t := (id.dropEnd name.length).toString ++ owner.toString
+  let dom := Ty.adt t ((List.range p.params).map Ty.tvar)
+  return [(t,.type ⟨p.params,[⟨p.ctor,fields⟩]⟩),
+    (id,.defn ⟨p.params,.arrow dom [] result,
+      .fn dom [] result (.case (.var 0) [.var (n - 1 - idx)])⟩)]
+
+def readProjection (snap : Snapshot) (table : DataVal) : Except String Projection := do
+  let .con t 0 [.lit (.str name),.lit (.str id),.lit (.str ctor),sig] := table
+    | throw "invalid projection"
+  let arity :: tail ← strings sig | throw "missing parameter count"
+  let some params := arity.toNat? | throw "invalid parameter count"
+  let n := tail.length / 2
+  let p : Projection := ⟨ctor, params, tail.take n, tail.drop n⟩
+  let some objects := p.objects name id | throw "invalid projection layout"
+  unless t == projectionTy && arity == toString params &&
+      objects.all (fun (k,v) => snap.get? k == some v) do throw "projection changed"
+  return p
+
 /-- The worker and readback use the same bounded, typed grammar, including
 the actual linked definitions reached by a fully applied scalar call. -/
 def reflectBody := Symbolic.reflectBody
@@ -62,6 +113,10 @@ def replay (snap : Snapshot) (value : DataVal) : Except String J := do
   let .con ty 0 [.lit (.str name),.lit (.str id),dom,checks] := value | throw "invalid scalar table"
   if ty == Enumerated.tableTy then return ← Enumerated.replay snap value
   if Structural.isTable ty then return ← Structural.replay snap value
+  if ty == projectionTy then
+    let shape ← readProjection snap value
+    return .obj [("name",.str name),("id",.str id),("agreement",.str "parametricProjection"),
+      ("parameters",.num shape.params),("fields",.arr (shape.fields.map J.str)),("calls",.arr [])]
   if ty == dataTy then
     let .lit (.str digest) := dom | throw "missing closed program digest"
     let .lit (.bytes expected) := checks | throw "invalid closed data result"
@@ -108,11 +163,48 @@ private def commonInput : Nat → DataVal → Bool
   | _+1,.lit _ => true
   | depth+1,.con _ _ xs => xs.all (commonInput depth)
 
+private def invokeProjection (snap : Snapshot) (table : DataVal) (args : List J)
+    (typeArgs : Option (List J)) : Except String J := do
+  let p ← readProjection snap table
+  let .con _ _ [.lit (.str name),.lit (.str id),_,_] := table | throw "invalid projection"
+  let some inputs := typeArgs | throw "missing typeArguments"
+  unless inputs.length == p.params do throw "wrong number of type arguments"
+  let carriers ← inputs.mapM fun j => do
+    let .str s := j | throw "expected a scalar type name"
+    unless projectionCarriers.contains s do throw "unsupported projection carrier"
+    let some (_,ty) := Symbolic.carrier s | throw "unknown type argument"
+    return (s,ty)
+  let ts := carriers.map Prod.snd
+  let some (.defn d) := snap.get? id | throw "missing projection"
+  let .arrow dom [] result := Ty.subst ts d.ty | throw "invalid projection type"
+  let [arg] := args | throw "expected a single record"
+  let v ← Api.decValue 128 arg
+  let some data@(.con _ 0 fields) := DataVal.ofValue? v | throw "expected record data"
+  let prog := snap.toProgram
+  unless DataVal.check prog dom data && fields.length == p.fields.length do throw "mistyped record"
+  for f in p.fields, x in fields do
+    let actual ← if f.startsWith "$" then do
+      let some i := (f.drop 1).toString.toNat? | throw "missing parameter"
+      let some (s,_) := carriers[i]? | throw "missing type argument"
+      pure s
+    else pure f
+    if actual == "Nat" && !commonInput 1 x then throw "negative natural field"
+  let some out := BoundedEval.run prog (.eval (.ref id ts) [] [.appArg [v] (.var 0)])
+    | throw "projection exceeded execution bound"
+  let some value := DataVal.ofValue? out | throw "non-data projection result"
+  let some expected := fields[p.names.idxOf name]? | throw "missing projected field"
+  unless DataVal.check prog result value && Fast.encodeDataBA value == Fast.encodeDataBA expected do
+    throw "projection result mismatch"
+  return .obj [("args",.arr args),("typeArguments",.arr inputs),("result",Api.encValue out)]
+
 /-- Run the stored program, after its kernel receipt and agreement have
 been replayed. No project code is loaded. The caller cannot supply a body,
 an untyped closure, a foreign constructor or a partial application. -/
-def invoke (snap : Snapshot) (table : DataVal) (args : List J) : Except String J := do
+def invoke (snap : Snapshot) (table : DataVal) (args : List J)
+    (typeArgs : Option (List J) := none) : Except String J := do
   let .con tag 0 [_,.lit (.str id),signature,_] := table | throw "invalid checked definition"
+  if tag == projectionTy then return ← invokeProjection snap table args typeArgs
+  if typeArgs.isSome then throw "unexpected type arguments"
   let some (.defn d) := snap.get? id | throw "missing executable body"
   unless d.params == 0 && args.length <= 12 do throw "expected a monomorphic first-order call"
   let domains ← if tag == symbolicTy then pure (← strings signature).tail else pure []

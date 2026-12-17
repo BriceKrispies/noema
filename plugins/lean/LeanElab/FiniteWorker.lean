@@ -242,6 +242,67 @@ private def signatureReason (env : Environment) (d : DefinitionVal) : Blocker :=
   return ⟨"signature","unsupported-signature",
     s!"No supported scalar, finite or structural signature for {args.size} arguments and result {name}",""⟩
 
+/-- Recognize the kernel projection itself. Neither the declaration name nor
+its erased type determines which of two same-typed fields it returns. -/
+private def parametricProjection (env : Environment) (d : DefinitionVal) (pre : String) :
+    Option DataVal := do
+  let pr ← env.getProjectionFnInfo? d.name
+  guard (pr.numParams > 0 && pr.numParams <= 32 && !pr.fromClass)
+  let .ctorInfo cv ← env.find? pr.ctorName | none
+  let .inductInfo iv ← env.find? cv.induct | none
+  let info ← getStructureInfo? env iv.name
+  let n := iv.numParams
+  guard (iv.all == [iv.name] && iv.ctors == [cv.name] && !iv.isRec && !iv.isUnsafe &&
+    !iv.isReflexive && iv.numIndices == 0 && iv.numNested == 0 && iv.levelParams.isEmpty &&
+    cv.levelParams.isEmpty && !cv.isUnsafe && n == pr.numParams && n == cv.numParams &&
+    cv.numFields <= 64 && info.parentInfo.isEmpty && info.fieldNames.size == cv.numFields &&
+    info.getProjFn? pr.i == some d.name && env.getModuleIdxFor? d.name == env.getModuleIdxFor? iv.name)
+  let mut family := iv.type
+  let mut ctor := cv.type
+  let mut ty := d.type
+  let mut value := d.value
+  for _ in [:n] do
+    let .forallE _ a r _ := family | none
+    let .forallE _ b s .implicit := ctor | none
+    let .forallE _ c u .implicit := ty | none
+    let .lam _ e v .default := value | none
+    guard (a == mkSort .one && b == a && c == a && e == a)
+    family := r
+    ctor := s
+    ty := u
+    value := v
+  let dom := mkAppN (mkConst iv.name) ((Array.range n).reverse.map mkBVar)
+  let .forallE _ arg result .default := ty | none
+  let .lam _ input body .default := value | none
+  guard (family == mkSort .one && dom == arg && dom == input &&
+    body == .proj iv.name pr.i (.bvar 0))
+  let mut fields := #[]
+  let mut names := #[]
+  for x in info.fieldNames, i in [:cv.numFields] do
+    let .forallE y a rest _ := ctor | none
+    let p := iv.name ++ x
+    guard (x == y && info.getProjFn? i == some p)
+    let carrier ← match a with
+      | .bvar j => do
+        guard (i <= j && j < n + i)
+        pure ("$" ++ toString (n + i - 1 - j))
+      | .const _ [] => projectionCarriers.find? fun c =>
+        Lean.Kernel.isDefEqGuarded env {} a (mkConst c.toName)
+      | _ => none
+    if i == pr.i then guard (result == (a.lowerLooseBVars i i).liftLooseBVars 0 1)
+    fields := fields.push carrier
+    names := names.push p.toString
+    ctor := rest
+  guard (ctor == dom.liftLooseBVars 0 cv.numFields)
+  let shape : Projection := ⟨cv.name.toString,n,names.toList,fields.toList⟩
+  let name := d.name.toString
+  let id := pre ++ "." ++ name
+  let objects ← shape.objects name id
+  let snapshot := Snapshot.ofList objects
+  guard ((Check.wfSnapshot snapshot).isEmpty)
+  discard (Check.checkSnapshot snapshot).toOption
+  return packProgram (shape.table name id) objects
+
 private def attempt (env : Environment) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
   unless env.find? d.name == some (.defnInfo d) do
     stop "eligibility" "declaration-mismatch" "Compiler declaration differs from the environment"
@@ -251,6 +312,7 @@ private def attempt (env : Environment) (d : DefinitionVal) (pre : String) : Exc
   | .safe => pure ()
   unless d.levelParams.isEmpty do
     stop "signature" "polymorphic-definition" s!"Entry point has {d.levelParams.length} universe parameters"
+  if let some program := parametricProjection env d pre then return program
   let mut failure? := none
   if let some dom := domains d then
     match ← liftM (m := IO) (lower env d dom pre).run with

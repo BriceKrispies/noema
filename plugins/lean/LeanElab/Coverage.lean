@@ -109,8 +109,10 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
       for a in verified do
         let .con _ tag [.lit (.str n),_,_,ms] := a | throw "invalid proof member"
         let some members := SourceSeq.unpack ms | throw "invalid executable members"
-        if schema == Proof.logicTy || schema == Proof.familyTy then
-          let extended := schema == Proof.familyTy
+        -- A regenerated operation still needs executable evidence. Keep
+        -- its diagnostic visible even in a fully reconstructed family.
+        let extended := schema == Proof.familyTy || schema == Proof.derivedFamilyTy
+        if (schema == Proof.logicTy || extended) && tag != 14 then
           unless (extended && (tag == 10 || tag == 11)) == !members.isEmpty do
             throw "inconsistent executable family evidence"
           let kinds := if extended then Proof.familyKinds else Proof.logicKinds

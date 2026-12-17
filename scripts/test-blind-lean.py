@@ -124,6 +124,38 @@ structure Pair where
         with self.assertRaisesRegex(ValueError, "conflicting"):
             self.validate_inputs(a, [[3]])
 
+    def test_concrete_projection_requires_exact_type_arguments(self):
+        domain = dict(record="Probe.Box", args=["Nat"], fields=["String", "Nat"])
+        self.task.update(name="Probe.Box.val")
+        for args in [[], "Nat", ["List Nat"], ["Nat)\n#eval 1"], [1]]:
+            with self.assertRaisesRegex(ValueError, "scalar parameters"):
+                self.validate_inputs(dict(domain, args=args), [["", 1]])
+        self.validate_inputs(domain, [["", 1]])
+        _, _, source = blind.obligations(self.batch, {"z": [1]})
+        self.assertIn(b"@_root_.Probe.Box.val Nat", source)
+        self.assertIn(b"@_root_.Probe.Box.mk Nat", source)
+        t = self.task
+        prefix = "lean.eval." + t["sha256"] + "."
+        pin = {k: t[k] for k in ("path", "module", "sha256")}
+        call = dict(args=[blind.wire(domain, t["inputs"][0], prefix)],
+                    typeArguments=["Nat"], result={"int": 1})
+        row = dict(module=t["module"], name=t["name"], id=prefix + t["name"],
+                   agreement="parametricProjection", invocation=call)
+        with patch.object(blind.subprocess, "Popen") as popen:
+            proc = popen.return_value.__enter__.return_value
+            proc.wait.return_value = 0
+            proc.stdout.readline.side_effect = lambda: blind.encode(
+                dict(id=1, result=dict(sources=[pin], checkedDefinitions=[row])))
+            self.assertEqual(blind.observe(self.batch, Path(__file__)), {"z": [1]})
+            request = blind.parse(proc.stdin.write.call_args.args[0])
+            self.assertEqual(request["params"]["typeArguments"], ["Nat"])
+            call["typeArguments"] = ["Int"]
+            with self.assertRaisesRegex(ValueError, "different input"):
+                blind.observe(self.batch, Path(__file__))
+            row["agreement"] = "kernelDefEq"
+            with self.assertRaisesRegex(ValueError, "wrong projection agreement"):
+                blind.observe(self.batch, Path(__file__))
+
     def test_curried_rpc_preserves_argument_order_and_list_boundaries(self):
         self.validate_inputs(["UInt8", "List Nat", "Nat"], [[255, [7], 300]])
         t = self.task

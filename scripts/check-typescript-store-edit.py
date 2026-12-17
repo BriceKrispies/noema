@@ -4,6 +4,7 @@ Run with Python 3.9+, the built noema-ts and noema-query in NOEMA_BIN_DIR
 (default .lake/build/bin), and the pinned compiler's lib directory in TSLIB.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -111,7 +112,7 @@ def regression_queries_and_rollback(tmp, api, config):
         refusal="stale project revision")
     rows = json.loads(api.calls("measure", decl, "--also-prefix", "measure"))["calls"]
     # The astral symbol takes two UTF-16 code units before either callee.
-    line = '  return ["🛠", read(1), measureCallback(2)];'
+    line = '  return ["ðŸ› ", read(1), measureCallback(2)];'
     def position(token):
         return 1 + len(line[:line.index(token)].encode("utf-16-le")) // 2
     expected = [(client, 4, position("read"), "read", "target"),
@@ -235,20 +236,24 @@ def regression_compiler_rename(tmp, api, source):
     api.project("ingest", "--root", source)
     reference = tmp / "reference"
     source.rename(reference)
-    result = compiler("rename", reference)
+    checkout = tmp / "checkout"
+    journal = tmp / "edit-journal"
+    env = {**os.environ, "NOEMA_RUNS_DIR": str(journal)}
+    for inherited in ("NOEMA_RUN_DIR", "NOEMA_JOURNAL"):
+        env.pop(inherited, None)
+    # The compiler works on the detached reference tree. Noema can only read
+    # the store and writes its own checkout, so their executions are independent.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        oracle = pool.submit(compiler, "rename", reference)
+        receipt = api.edit([{"op": "rename", "file": SETTINGS, "symbol": OLD, "name": NEW}],
+                           "--out", checkout, env=env)
+        result = oracle.result()
     gold = result["snapshot"]
     if (result["edit"] != {"locations": 7, "changedFiles": 5} or gold["diagnostics"]
             or gold["emitSkipped"] or len(gold["emitted"]) != 34
             or len(gold["calls"]) != 7 or sum(c[-1] == "target" for c in gold["calls"]) != 4):
         raise ValueError(f"Unexpected compiler result on the frozen Quarry fixture: {result}")
 
-    checkout = tmp / "checkout"
-    journal = tmp / "edit-journal"
-    env = {**os.environ, "NOEMA_RUNS_DIR": str(journal)}
-    for inherited in ("NOEMA_RUN_DIR", "NOEMA_JOURNAL"):
-        env.pop(inherited, None)
-    receipt = api.edit([{"op": "rename", "file": SETTINGS, "symbol": OLD, "name": NEW}],
-                       "--out", checkout, env=env)
     # The real CLI must put the compiler, verifier and launcher in the same run.
     manifest, = journal.glob("*/run.json")
     spans = set()
@@ -258,7 +263,7 @@ def regression_compiler_rename(tmp, api, source):
         spans.update(r["n"] for r in records if r.get("k") == "b" and r["id"] in ended)
     required = {"ts.project.launch-frontend", "ts.project.compile-original", "ts.project.compile-edited",
                 "ts.compiler.diagnostics", "ts.compiler.query-facts", "ts.project.await-commit",
-                "ts.project.persisted-readback", "ts.project.write-checkout"}
+                "ts.project.validate-commit", "ts.project.persisted-readback", "ts.project.write-checkout"}
     if required - spans:
         raise ValueError(f"Missing completed edit telemetry spans: {sorted(required - spans)}")
     _, summary = map(json.loads, receipt.splitlines())
@@ -266,13 +271,6 @@ def regression_compiler_rename(tmp, api, source):
         raise ValueError("Noema's reported emit hashes differ from TypeScript's reference emit")
     if contents(checkout) != contents(reference):
         raise ValueError("Rename checkout differs from TypeScript's reference source tree")
-    if compiler("snapshot", checkout) != gold:
-        raise ValueError("Post-rename compiler roots, diagnostics, bindings or emitted bytes differ")
-    calls = json.loads(api.calls(NEW, SETTINGS, "--also-prefix", "weekendDay"))["calls"]
-    fields = ["file", "line", "column", "callee", "kind"]
-    if sorted([r[k] for k in fields] for r in calls) != sorted(gold["calls"]):
-        raise ValueError("Stored post-rename calls differ from the TypeScript checker")
-
     # Both functions accept a string. Type checking alone accepts this accidental capture.
     calendar = reference / "src/test-clients/calendar.ts"
     data = calendar.read_bytes()
@@ -280,7 +278,18 @@ def regression_compiler_rename(tmp, api, source):
     if data.count(old) != 1:
         raise ValueError("Missing shadowed call for the negative control")
     calendar.write_bytes(data.replace(old, b"return parseWeekendDays(region)"))
-    wrong = compiler("snapshot", reference)
+    # Both compiler inputs are now immutable. The call query reads the store.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        actual = pool.submit(compiler, "snapshot", checkout)
+        control = pool.submit(compiler, "snapshot", reference)
+        calls = json.loads(api.calls(NEW, SETTINGS, "--also-prefix", "weekendDay"))["calls"]
+        wrong = control.result()
+        if actual.result() != gold:
+            raise ValueError("Post-rename compiler roots, diagnostics, bindings or emitted bytes differ")
+    fields = ["file", "line", "column", "callee", "kind"]
+    if sorted([r[k] for k in fields] for r in calls) != sorted(gold["calls"]):
+        raise ValueError("Stored post-rename calls differ from the TypeScript checker")
+
     if wrong["diagnostics"] or wrong["emitSkipped"] or wrong["calls"] == gold["calls"] or wrong["emitted"] == gold["emitted"]:
         raise ValueError("Compiler reference failed to distinguish a type-correct wrong binding")
     print("Compiler rename matches all source bytes, emitted files and stored call sites; wrong-binding control detected.")
