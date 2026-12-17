@@ -258,7 +258,7 @@ def regression_compiler_rename(tmp, api, source):
         spans.update(r["n"] for r in records if r.get("k") == "b" and r["id"] in ended)
     required = {"ts.project.launch-frontend", "ts.project.compile-original", "ts.project.compile-edited",
                 "ts.compiler.diagnostics", "ts.compiler.query-facts", "ts.project.await-commit",
-                "ts.project.persisted-readback", "ts.project.write-checkout"}
+                "ts.project.validate-commit", "ts.project.persisted-readback", "ts.project.write-checkout"}
     if required - spans:
         raise ValueError(f"Missing completed edit telemetry spans: {sorted(required - spans)}")
     _, summary = map(json.loads, receipt.splitlines())

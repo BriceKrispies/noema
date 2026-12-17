@@ -1,0 +1,4 @@
+[{"status": "implemented",
+  "modules": ["Noema.Txn.Types"],
+  "limitations": [],
+  "capability": "Enumerate a transaction's distinct write targets in first-occurrence order using an index, with a kernel proof that the result equals the list specification."}]
