@@ -7,6 +7,66 @@ journal (WG-6760, below). `--telemetry[=PATH]` still writes one process's trace 
 Code: `ffi/noema_telemetry.c` (the recording runtime), `NoemaShell/Telemetry.lean` (the Lean API,
 the switch and the summary), and the call sites in `NoemaShell/` and `Noema/Backend/LeanGen.lean`.
 
+## Automatic recording and Datalog (WG-7147)
+
+Lake links `ffi/noema_entry.c` into the package executables. The shared entry
+point opens one `process.main` span around the Lean main callback, including
+tools with no explicit spans. It keeps the program's arguments, output and
+exit code. Existing spans supply detail. This boundary excludes runtime
+initialization and finalization. CPU gauges include process startup.
+The test driver groups both lanes, warm-ups and child tools into one run.
+It measures the build separately and prints the journal folder. Journal
+inspection commands skip default recording so reading a run cannot evict it.
+
+```sh
+noema runs list
+noema-query telemetry RUN
+noema-query telemetry RUN scripts/profile-tests.dl
+noema-query telemetry RUN -e 'slow(T,M) :- telemetry_test(_,_,T,M,_), M > 2000. ? slow(T,M).'
+noema-query datalog --run BEFORE --run AFTER -e 'slower(A,B,T,X,Y) :- telemetry_test(A,_,T,X,0), telemetry_test(B,_,T,Y,0), Y > X. ? slower(A,B,T,X,Y).'
+noema-query --db store.db --repo project datalog --run RUN -e 'observed(K,F) :- telemetry_attr(_,_,_,"path",F), construct(K,_,F,_,_). ? observed(K,F).'
+```
+
+Use a journal id or a folder path containing a separator. Relations are
+read-only and scoped to this query. A run key is the folder name, a file key
+is the trace basename within it. A matching path alone does not establish
+revision identity. Check the recorded revision or snapshot before drawing
+conclusions about a particular checkout. Trace data never enters the checker.
+
+| Relation | Columns in order |
+| --- | --- |
+| `telemetry_run` | run, status, exit as text or `unknown` |
+| `telemetry_process` | run, file, label, pid, epoch ns, last event ns |
+| `telemetry_gauge` | run, file, metric, last value, maximum |
+| `telemetry_span` | run, file, id, parent, thread, name, start ns, elapsed ns, self ns, closed/truncated |
+| `telemetry_attr` | run, file, span id, key, value as text |
+| `telemetry_count` | run, file, counter, sum |
+| `telemetry_coverage` | run, file, covered ns, uncovered ns, open spans, dropped records, bad lines |
+| `telemetry_sample` | run, file, thread, time ns, function RVA, resolution, symbol |
+| `telemetry_group` | run, file, test group |
+| `telemetry_revision` | run, file, driver-supplied Git revision |
+| `telemetry_test` | run, lane, test group, elapsed ms, exit code |
+| `telemetry_phase` | run, phase, elapsed ms |
+
+Coverage is the union of closed detail spans on a process timeline. It
+excludes the main envelope. Self time subtracts direct children on a nested
+span stack. Do not add child-process durations to a parent's elapsed time
+or sum concurrent lanes to get suite wall time. Inspect drops, malformed
+lines and open spans before interpreting results. Driver phases are outer
+measurements. The timed phase includes both lanes.
+
+On Windows x64, the existing drain thread periodically checks threads of
+its own process for advancing CPU time, then captures their instruction
+pointers. `NOEMA_SAMPLE_MS` selects the requested period (20 by default,
+5–1000, or 0 to disable sampling). Scheduling and CPU accounting are coarse.
+A `sample` record has `t`, `tid` and `rva`. At exit, `symbol` records map
+exact executable function starts to COFF names. Samples with no matching
+name remain `unresolved`, including leaf functions without unwind info.
+Addresses outside the executable are `outside-image`. The counter
+`sampling.missed` reports collection failures and capacity limits.
+Samples indicate where a thread was observed. Counts cannot establish
+exact durations, call counts or execution of an unobserved branch.
+
 ## Run journal (WG-6760)
 
 Each run is recorded by default in the run journal:
@@ -26,7 +86,7 @@ The run id is `YYYYMMDDTHHMMSSmmm-PID` (UTC), so the folder names sort by start 
   top-level process reserves the folder and its lock on the calling thread, exports `NOEMA_RUN_DIR`, and arms the
   recorder: records are kept in memory until the trace file is open. Opening the trace, appending the start line to
   `peaks.log` and retention run on a background task that the exit waits for. Its unsandboxed children join the run
-  through that variable, each writing the next free `NN-<process>.jsonl`.
+  through that variable, each writing a separate `NN-<process>.jsonl`. After eight occupied names the prefix uses a PID and a collision counter.
 - The exit writes the peaks and CPU time the process kept in memory, and the peaks of each child from its stop line in
   `peaks.log`. A process with no stop line (killed, or a non-Lean writer) is summarised from its trace at that point.
 - A sandboxed child gets `NOEMA_JOURNAL=off` (the sandbox environment is otherwise minimal, so it cannot join): it
