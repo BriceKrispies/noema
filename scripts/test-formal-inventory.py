@@ -71,6 +71,17 @@ class Audit(unittest.TestCase):
                 self.assertEqual(get("a"), raw)
                 with self.assertRaises(ValueError):
                     get("a", "0" * 64)
+            replica = Path(d) / "replica.db"
+            with snapshot(path, 2, head, base, copy_to=replica) as (_, original):
+                with snapshot(replica, 2, head, base) as (_, duplicate):
+                    self.assertEqual(duplicate("a"), original("a"))
+                with closing(sqlite3.connect(replica, timeout=0)) as writer:
+                    writer.execute("BEGIN IMMEDIATE")
+                    writer.execute("UPDATE objects SET bytes='00'")
+                    writer.commit()
+                self.assertEqual(original("a"), raw)
+            with self.assertRaises(FileExistsError), snapshot(path, 2, head, base, copy_to=replica):
+                self.fail("reused a nonempty target")
             for rev, pin, genesis in ((1, head, base), (2, base, base), (2, head, head)):
                 with self.assertRaises(ValueError), snapshot(path, rev, pin, genesis):
                     self.fail("untrusted anchor")

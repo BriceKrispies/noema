@@ -123,6 +123,9 @@ def verify(cmd, folder, replay):
     if not replay:
         (folder / "response.json").write_bytes(process.stdout)
         (folder / "verify.err").write_bytes(process.stderr)
+    if not process.stdout.strip():
+        raise ValueError("verifier returned no result (exit " + str(process.returncode) + "): " +
+                         process.stderr.decode(errors="replace")[-500:])
     response = parse(process.stdout)
     require("result" in response and "error" not in response, "inventory refused: " + str(response.get("error")))
     r = verified_result(response)
@@ -161,9 +164,11 @@ def collect(args, policy):
         previous = pinned(folder / "report.json", args.report_pin)
         head = previous["snapshot"]
         require(previous["policySha256"] == args.pin, "wrong replay policy")
-        with snapshot(folder / "store.db", 2, head, policy["foundation"]):
-            report = verify([EXE, "--db", folder / "store.db", "ingest", repo, "--rev", commit, "--json"],
-                            folder, True)
+        with tempfile.TemporaryDirectory() as directory:
+            replica = Path(directory) / "verified.db"
+            with snapshot(folder / "store.db", 2, head, policy["foundation"], copy_to=replica):
+                report = verify([EXE, "--db", replica, "ingest", repo, "--rev", commit, "--json"],
+                                folder, True)
     response = parse((folder / "response.json").read_bytes())
     require(encode(verified_result(response)) == encode(report), "forged verification response")
     require("error" not in response and report["snapshot"] == head and report["revision"] == 2,
