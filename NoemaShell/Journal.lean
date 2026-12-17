@@ -323,8 +323,13 @@ def beginRun (root : FilePath) (command : List String) (owner : UInt32) : IO (Fi
 /-- The trace file a process of a run writes: the first free `NN-PROCESS.jsonl` of the folder (NN counts from 01). -/
 def joinFile (folder : FilePath) (proc : String) : IO (Option FilePath) := do
   -- the first free number: a probe with an exclusive create (no listing of the folder, which costs more than a probe)
-  for i in [1:65] do
+  -- Avoid quadratic probing in a driver with many invocations of one tool.
+  for i in [1:9] do
     let p := folder / s!"{pad i 2}-{proc}.jsonl"
+    if ← createExclusive p "" then return some p
+  let pid := pidRaw ()
+  for i in [0:64] do
+    let p := folder / s!"{pid}-{i}-{proc}.jsonl"
     if ← createExclusive p "" then return some p
   pure none
 

@@ -1,5 +1,5 @@
 import NoemaShell.FactStore
-import NoemaShell.Telemetry
+import NoemaShell.TelemetryQuery
 import Noema.Query.Branches
 import Noema.Query.SemanticDiff
 import Noema.Query.CallSites
@@ -59,6 +59,7 @@ structure Cfg where
   head : String := ""
   baseDb : String := ""
   headDb : String := ""
+  runs : List String := []
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -67,6 +68,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--rules" :: v :: r, c => parseArgs r { c with rules := v }
   | "--check" :: r, c => parseArgs r { c with check := true }
   | "--write-expected" :: r, c => parseArgs r { c with write := true }
+  | "--run" :: v :: r, c => parseArgs r { c with runs := c.runs ++ [v] }
   | "--stats" :: r, c => parseArgs r { c with stats := true }
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
   | "--head" :: v :: r, c => parseArgs r { c with head := v }
@@ -305,6 +307,9 @@ private def semanticQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
         pure (p, J.obj [("revision", .num id), ("snapshot", .str rev.snapId.hex)])
       let (p, base) ← Telemetry.span "semantic-diff.base" (load cfg.base)
       let (q, head) ← Telemetry.span "semantic-diff.head" (load cfg.head)
+      Telemetry.attr "definition" (fun _ => name)
+      Telemetry.attr "base.snapshot" (fun _ => (TelProfile.fStr base "snapshot").getD "")
+      Telemetry.attr "head.snapshot" (fun _ => (TelProfile.fStr head "snapshot").getD "")
       Telemetry.count "semantic-diff.cases" inputs.length
       let rows ← IO.ofExcept (← Telemetry.spanPure (fun _ => "semantic-diff.replay") fun _ =>
         SemanticDiff.analyze p q name fuel inputs)
@@ -324,10 +329,16 @@ private def semanticQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
+  let c := match c.rest with
+    | "telemetry" :: run :: rest =>
+      let src := if rest.isEmpty then ["-e", "? telemetry_run(R,S,E). ? telemetry_phase(R,P,Ms). ? telemetry_test(R,L,T,Ms,E)."] else rest
+      { c with runs := run :: c.runs, rest := "datalog" :: src }
+    | _ => c
   match c.rest with
   | ["--help"] | ["-h"] =>
     IO.println "noema-query --db DB (callers|references|types|users|readers|effects) NAME"
     IO.println "Other commands: unknowns, stats, check, constructs, file-census, literals, datalog, batch, commit-facts, report, commit-report."
+    IO.println "noema-query telemetry RUN [-e PROGRAM | FILE]  or  [--db DB] datalog --run RUN... -e PROGRAM"
     IO.println branchUsage
     IO.println diffUsage
     IO.println callSiteHelp
@@ -386,23 +397,30 @@ def main (args : List String) : IO UInt32 := do
       | [] => do IO.eprintln "usage: datalog FILE... | -e TEXT"; return 2
       | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
     let t0 ← IO.monoMsNow
-    let (db, sv) ← openServer c.db
-    let repo := if c.repo.isEmpty then "quarry" else c.repo
-    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
-    Sqlite.close db
-    let t1 ← IO.monoMsNow
-    let src := QuerySource.sourceOf snap es ix repo (wide := true)
-    let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
-      | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
-      | .error e => do IO.eprintln e; return 1
-    let (base, badTrees) := Datalog.baseFor src rules
-    for b in badTrees do IO.eprintln s!"TREE {b}"
+    let obs ← try TelemetryQuery.load c.runs catch e => do IO.eprintln e; return 1
+    let mut base : List (String × Datalog.Rel) := [("fact", #[]), ("derived", #[]), ("construct", #[])]
+    if !c.db.isEmpty || c.runs.isEmpty then
+      let (db, sv) ← openServer c.db
+      let repo := if c.repo.isEmpty then "quarry" else c.repo
+      let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+      Sqlite.close db
+      let t1 ← IO.monoMsNow
+      if c.stats then IO.eprintln s!"store opened in {t1 - t0} ms"
+      let src := QuerySource.sourceOf snap es ix repo (wide := true)
+      let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
+        | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
+        | .error e => do IO.eprintln e; return 1
+      let (stored, badTrees) := Datalog.baseFor src rules
+      for b in badTrees do IO.eprintln s!"TREE {b}"
+      base := stored
+    for (key, _) in obs do
+      if base.any (·.1 == key) then IO.eprintln s!"conflicting stored relation {key}"; return 1
+    base := base ++ obs
     if c.stats then
-      IO.eprintln s!"store opened in {t1 - t0} ms"
       for (n, r) in base do
         let (k, b) := QuerySource.relSize r
         if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
-      IO.eprintln s!"base built in {(← IO.monoMsNow) - t1} ms"
+      IO.eprintln s!"base ready in {(← IO.monoMsNow) - t0} ms"
     let t2 ← IO.monoMsNow
     match Datalog.run base text with
       | .error e => do IO.eprintln e; return 1

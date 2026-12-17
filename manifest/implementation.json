@@ -3828,9 +3828,22 @@
    "modules": ["Noema.Txn.Types"],
    "limitations": [],
    "capability":
-   "Enumerate a transaction's distinct write targets in first-occurrence order using an index, with a kernel proof that the result equals the list specification."}],
+   "Enumerate a transaction's distinct write targets in first-occurrence order using an index, with a kernel proof that the result equals the list specification."},
+  {"status": "partial",
+   "source": "WG-7147.json",
+   "modules":
+   ["NoemaShell.AutoTelemetry",
+    "NoemaShell.Telemetry",
+    "NoemaShell.TelemetryQuery",
+    "NoemaShell.TelProfile",
+    "NoemaShell.QueryMain"],
+   "limitations":
+   ["Automatic entry instrumentation covers package-linked Lean programs. External runtimes must contribute their own traces.",
+    "Native function samples are statistical observations on Windows x64. Waiting, short calls and unnamed frames may remain unattributed."],
+   "capability":
+   "Record Noema executables automatically and query run observations with Datalog"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 474,
+  "modules_audited": 475,
   "exported_theorems": 2288,
-  "constants_audited": 66801}}
+  "constants_audited": 66878}}

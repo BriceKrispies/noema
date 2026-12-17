@@ -56,6 +56,8 @@ def methodOf (line : String) : String :=
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
   let parsed ← Telemetry.spanPure (fun _ => "rpc.parse") fun _ => parse line
   if let .ok req := parsed then
+    if let some (.str method) := req.get? "method" then
+      Telemetry.attr "method" (fun _ => method)
     let shellOwns := match req.get? "method" with
       | some (.str m) => (h.shell.find? (·.1 == m)).isSome
       | _ => false
