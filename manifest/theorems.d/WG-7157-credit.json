@@ -1,0 +1,37 @@
+[
+  {
+    "id": "Noema.Ingest.FormalCoverage.intArgs_iff",
+    "statement": "∀ {P : Noema.Program} {args : List Noema.Value}, Noema.ValsTy P args [Noema.Ty.int] ↔ ∃ x, [Noema.Value.lit (Noema.Lit.int x)] = args",
+    "intent": "Characterize every well-typed singleton integer argument list independently of the definition or its behavior.",
+    "module": "Noema.Ingest.ScalarCoverage",
+    "depends_on": [
+      "Noema.ValTy.int_inv"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.intNat_allInputs",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {source : Int → Nat} {decl : Noema.DefDecl}, decl.params = 0 → decl.ty = Noema.Ty.int.arrow [] Noema.Ty.int → (∀ (x : Int), ∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig key [Noema.Value.lit (Noema.Lit.int x)])).fst = Noema.Outcome.value (Noema.Ingest.natValue (source x))) → Noema.Ingest.FormalCoverage.AllInputs s key src (Noema.Ingest.FormalCoverage.intNatSpec source decl)",
+    "intent": "Discharge every all-input encoding and typing requirement for an Int → Nat translation given successful calls on all signed integers.",
+    "module": "Noema.Ingest.ScalarCoverage",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.intArgs_iff"
+    ],
+    "assumptions": [
+      "The resolved declaration is monomorphic, has pure kernel type int → int and returns the canonical natural result for every signed input at the given key."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.intNat_accurate",
+    "statement": "∀ {a : Noema.Ingest.FormalCoverage.Reference} {key : Noema.ObjId} {r : Noema.Ingest.FormalCoverage.Subject} {src : Noema.SourceDecl} {source : Int → Nat} {decl : Noema.DefDecl}, r.role = Noema.Ingest.FormalCoverage.Role.executable (Noema.Ingest.FormalCoverage.intNatSpec source decl) → a.files.get? r.owner = some src → src.path = r.owner → Noema.Layer1.sourceObject src.repo src.mode src.path { data := src.bytes.toArray } = Noema.SemObject.source src → a.snapshot.get? (Noema.Ingest.sourceId src.repo src.mode src.gitBlob src.path) = some (Noema.SemObject.source src) → a.snapshot.get? key = some (Noema.SemObject.defn decl) → Noema.Ingest.FormalCoverage.AllInputs a.snapshot key src (Noema.Ingest.FormalCoverage.intNatSpec source decl) → Noema.Ingest.FormalCoverage.Accurate a key r",
+    "intent": "Construct the scoring relation for an executable Int → Nat role with the original source and definition present in the live snapshot.",
+    "module": "Noema.Ingest.ScalarCoverage",
+    "depends_on": [],
+    "assumptions": [
+      "The independent inventory assigns the Lean constant from the pinned source to this role. Its translation and the source record must match the live objects, and the executable must have all-input evidence."
+    ],
+    "status": "proven"
+  }
+]
