@@ -401,6 +401,36 @@
    "capability":
    "noema-csharp model-check decodes the oracle's output, checks every row against the schema and that the lines are sorted and distinct, and that it re-encodes to the same bytes; noema-csharp model-facts places each row at its subject's declaration in the export (the type, else the context) as row lines for commit-facts, and each refusal as an unknown fact of relation orm"},
   {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": [],
+   "limitations":
+   ["A full run takes about 25 minutes (two layer-1 ingests, four derives, the head Depot export); --head-depot reuses a head export",
+    "Without --exports the agreement cases run inside the gate; with it they are taken from the earlier run and reported so",
+    "The cross-language query examples are not part of the gate: they need the full Quarry store and its toolchains (NM-51)"],
+   "capability":
+   "The C# parity gate: scripts/csharp-parity.sh validates the scenarios, builds the fixture store (sandboxed exports, model oracle and agreement cases on the pinned SDK, or --exports DIR), runs derive --check on every rule fixture, checks load health of both exports, runs every scenario oracle, runs the two-store change-impact check and prints the capability checklist (scripts/csharp-parity.json: implemented, partial with named gap tasks, or missing); any drift fails it"},
+  {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": [],
+   "limitations":
+   ["Rows are exact strings, so a change of ids or of a rule's output shows as drift and is refrozen with --freeze-oracle after review",
+    "Scenario files are layer-1 sources too: an oracle row that is itself a literal a rule matches (a string starting /api/) would change that rule's fixture, so route oracles answer with entry names"],
+   "capability":
+   "Scenario oracles: every corpus/scenarios/dotnet-*.json maps each expected fact (or its whyHard) to Datalog queries with frozen rows, a named gap task, a gate check (impact, load-health, export, agreement) or an outside-the-store note; corpus/tools/check_scenarios.py validates the coverage, emits one program and compares the answers (format in corpus/CONTRACT.md)"},
+  {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": [],
+   "limitations": [],
+   "capability":
+   "Two-store change impact as a script: scripts/csharp-impact.sh applies corpus/dotnet-depot/changes/shortages-join-work-orders.patch in a detached worktree, exports the head Depot (run-export.py --depot-only --corpus), builds the head store (scripts/quarry-layer1.sh with CORPUS) and runs impact --check against rules/common/impact.expected"},
+  {"status": "implemented",
+   "source": "NM-33.json",
+   "modules": ["NoemaShell.Audit"],
+   "limitations":
+   ["The layer-3 translation and agreement code still names its host libraries (allowlisted under NM-40)"],
+   "capability":
+   "Framework-name audit rule: noemaaudit refuses a framework namespace (a fixed list of web, mediator, bus, ORM, data, DI and logging namespaces) named in plugins/csharp/exporter, plugins/csharp/CsharpExport or CsharpMain.lean; plugins/csharp/oracle is the declared exception; per-file counts are allowlisted in manifest/framework-names-allowlist.tsv with a blocking task, stale rows are refused"},
+  {"status": "implemented",
    "source": "NM-34.json",
    "modules": ["Noema.Query.Impact", "NoemaShell.QuerySource"],
    "limitations":
@@ -3119,9 +3149,118 @@
    "limitations":
    ["The expectation name must identify one corpus input using the existing oracle's filename convention. The meaning gate checks the exact expected decoder result for that input."],
    "capability":
-   "Regenerate tracked decoder expectations during repository ingestion from the corresponding Git input through the JSON, TOML, YAML, INI, XML or solution decoder. Store typed keys, values and diagnostics and write the canonical expected output from them."}],
+   "Regenerate tracked decoder expectations during repository ingestion from the corresponding Git input through the JSON, TOML, YAML, INI, XML or solution decoder. Store typed keys, values and diagnostics and write the canonical expected output from them."},
+  {"status": "implemented",
+   "source": "WG-7069.json",
+   "modules":
+   ["TypeScriptPlugin.NativeEdit",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.ProjectSource",
+    "TypeScriptMain"],
+   "limitations":
+   ["One directly bound string parameter read in a named synchronous exported return tree, with strict null checking and a supported inverse.",
+    "Requires a complete translatable project, the pinned compiler and the sandboxed Node runner. Runtime evidence covers the supplied cases and replayed host answers."],
+   "capability":
+   "Edit a native TypeScript function result through a checked project transaction and recover its source through the exact writer."},
+  {"status": "implemented",
+   "source": "WG-7070.json",
+   "modules":
+   ["TypeScriptPlugin.NativeEdit",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptMain"],
+   "limitations":
+   ["Requires complete translation of the project. Exact source checkout requires the stored syntax trees."],
+   "capability":
+   "Export a verified TypeScript runtime in Noema syntax and check source-backed definitions by printing and re-elaborating them."},
+  {"status": "implemented",
+   "source": "WG-7070.json",
+   "modules":
+   ["TypeScriptPlugin.NativeDelta",
+    "TypeScriptPlugin.NativeEdit",
+    "TypeScriptPlugin.ProjectSource",
+    "TypeScriptMain"],
+   "limitations":
+   ["Supports bounded, unambiguous literal, operator and parameter-result edits within one source owner. A candidate in the census can still fail validation.",
+    "Runtime evidence covers the supplied observations with the pinned compiler and sandboxed Node. Indirect witnesses identify tested entry points."],
+   "capability":
+   "Invert native expression changes to checked TypeScript terminals, including linked equations for lifted and inlined callbacks."},
+  {"status": "implemented",
+   "source": "WG-7071.json",
+   "modules":
+   ["TypeScriptPlugin.NativeDelta",
+    "TypeScriptPlugin.NativeEdit",
+    "TypeScriptMain"],
+   "limitations":
+   ["Uses checked primitive data reads with unambiguous declarations in the TypeScript plugin. Computed names, getters and new captures are excluded.",
+    "Requires a unique bounded inverse, unchanged public declarations and runtime observations for the transaction."],
+   "capability":
+   "Resolve typed value substitutions by source binding, verify their inverse and compare the resulting program to the requested native definitions."},
+  {"status": "implemented",
+   "source": "WG-7072.json",
+   "modules": ["TypeScriptMain", "TypeScriptPlugin.NativeEdit"],
+   "limitations":
+   ["Counts primary targets with evidence from trusted checkout harnesses for this compiler manifest and executable. Unobserved inputs and alternative changes have no behavioral guarantee."],
+   "capability":
+   "Reconcile TypeScript native edit census rows with recorded behavior and forward and reverse transaction receipts."},
+  {"status": "implemented",
+   "source": "WG-7073.json",
+   "modules":
+   ["TypeScriptMain",
+    "TypeScriptPlugin.NativeEdit",
+    "TypeScriptPlugin.JsDate",
+    "TypeScriptPlugin.JsLib"],
+   "limitations":
+   ["Bounded direct samples cover a subset of argument types and do not establish universal behavior.",
+    "Recorded host interactions remain a separate evidence class. Ambiguous nonblank date formats outside the supported ISO grammar are refused."],
+   "capability":
+   "Generate checked TypeScript calls and compare sandboxed compiler output with native execution. Bind reversible edit observations to the source definition and both compiler revisions."},
+  {"status": "partial",
+   "source": "WG-7077.json",
+   "modules":
+   ["CsharpMain",
+    "CsharpExport.Layer3",
+    "CsharpExport.Translate",
+    "CsharpExport.Kernel"],
+   "limitations":
+   ["The writer accepts a unique ordinary single-line UTF-8 string token with an exact UTF-16 span. It rejects edits with additional semantic changes outside the predicted operation and shifted spans.",
+    "Each state has its own store. The C# operation interpreter executes a supported subset. It does not provide a general inverse for native Noema language clauses.",
+    "Only members with recorded cases have direct observation evidence. The body count excludes implicit and top-level code without a body record. Dynamic and external effects can remain unresolved.",
+    "The build requires the staged Windows SDK, AppContainer, the offline feed and the pinned Roslyn exporter. The project model covers the Quarry build and the C# fixtures."],
+   "capability":
+   "Check reversible C# string edits at an identified Roslyn operation against the stored Quarry syntax, a fresh compiler export and ordered runtime observations. Model the console string WriteLine overload and include its output in the effect trace."},
+  {"status": "partial",
+   "source": "WG-7078.json",
+   "modules":
+   ["CsharpExport.Kernel", "CsharpExport.Translate", "CsharpExport.Layer3"],
+   "limitations":
+   ["The driver models a fresh, uncancelled invocation. Incremental cache reuse and invalidation are outside the model.",
+    "Provider overloads are limited to the supported AdditionalText and immutable string array forms. The writer accepts simple C# hints, UTF-8 text and the supported source checksum algorithm.",
+    "The checks compare source emissions and named exceptions on the recorded inputs. They do not prove equivalence for arbitrary generators."],
+   "capability":
+   "Translate and observe the incremental generator pipeline over ordered additional files with deferred registration, filtering, selection, collection and source production. Compare all emitted text with a fresh Roslyn driver and the project export."},
+  {"status": "partial",
+   "source": "WG-7085.json",
+   "modules": ["SemanticPackage.Model", "CsharpExport.Model", "PackageMain"],
+   "limitations":
+   ["The C# adapter uses the Quarry build, literal project declarations, explicit source mappings and pinned Windows tool images. A source candidate is not a verified implementation.",
+    "The native input wire supports a single pure monomorphic function returning a string. The examples cover a report serializer, row materialization and status observation. The caller's other code and effects remain separate obligations.",
+    "Differential evidence is specific to the recorded inputs and outputs. Bounded evidence requires an exhaustive declared integer interval. Neither establishes a general proof."],
+   "capability":
+   "Install isolated native Noema definitions for compiler-bound library calls. Record their required assumptions and effects as query facts. Compare exact observations with the pinned library and check a reversible property-attribute edit across two compiled projects."},
+  {"status": "partial",
+   "source": "WG-7138.json",
+   "modules":
+   ["Noema.Query.Branches",
+    "NoemaShell.QueryMain",
+    "TypeScriptPlugin.RuntimeQuery"],
+   "limitations":
+   ["Pairwise contradiction checking is proven. Extraction and replay have differential tests.",
+    "Opaque conditions, general arithmetic and caller restrictions do not imply dead code.",
+    "Evidence is local to a checked definition and revision. Native replay uses scalar arguments and responses."],
+   "capability":
+   "Trace native conditional and case arms and check conflicting necessary bounds"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 412,
-  "exported_theorems": 2233,
-  "constants_audited": 62889}}
+  "modules_audited": 432,
+  "exported_theorems": 2239,
+  "constants_audited": 65337}}

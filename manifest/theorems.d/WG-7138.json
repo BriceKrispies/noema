@@ -1,0 +1,9 @@
+[{"status": "proven",
+  "statement":
+  "∀ (a b : Noema.Query.Branches.Bound), a.clash b = true → ∀ (x : Int), ¬(Noema.Query.Branches.Bound.holds x a ∧ Noema.Query.Branches.Bound.holds x b)",
+  "module": "Noema.Query.Branches",
+  "intent":
+  "No integer satisfies both bounds of a reported contradiction on the same binding.",
+  "id": "Noema.Query.Branches.clash_sound",
+  "depends_on": [],
+  "assumptions": []}]

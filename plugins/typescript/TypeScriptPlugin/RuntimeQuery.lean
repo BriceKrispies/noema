@@ -86,6 +86,38 @@ def observe (programSnap : Snapshot) (input : String) (stamp : J) : Except Strin
       ("caseDigest",.str digest)])).compress ++ "\n"
   return output
 
+/-- Use the same kernel observer for a checked JS program. Preserve the
+module initializer, host tape, callbacks and microtask checkpoint. Replay
+without observation as an independent check on each reported outcome. -/
+def branches (programSnap : Snapshot) (origins : List J) (key : String)
+    (input : Option String) (stamp : J) : Except String String := do
+  let p := SnapIndex.toProgram (SnapIndex.of programSnap)
+  let [row] ← select origins key | throw s!"runtime.ambiguous-origin {key}"
+  let (name,_) ← lookup p row
+  unless (Check.checkEntries p programSnap.entries).isEmpty do throw "runtime.invalid-branch-program"
+  let pl ← Noema.Query.Branches.plan p name
+  let mut runs := #[]
+  if let some text := input then
+    let mut seen : Std.HashSet String := {}
+    for line in JsAgree.caseLines text do
+      let some c := JsAgree.parseCase line | throw "runtime.invalid-case"
+      if c.id.isEmpty || seen.contains c.id then throw s!"runtime.duplicate-case {c.id}"
+      seen := seen.insert c.id
+      let entry := if c.key.startsWith "new:" then JsAgree.dropStr c.key 4 else c.key
+      let found := if entry.startsWith "lib:" then (p.def? ("js.lib." ++ JsAgree.dropStr entry 4)).isSome
+        else (p.def? (JsTranslate.unboundId entry)).isSome || (p.def? (JsTranslate.defId entry)).isSome
+      unless found do throw s!"runtime.unknown-entry {c.key}"
+      let (outcome,some trace) := JsAgree.runCallObserved pl.program c.key c.args c.answers (some {})
+        | throw "runtime.missing-trace"
+      unless outcome == JsAgree.runCall p c.key c.args c.answers do
+        throw s!"runtime.trace-divergence {c.id}"
+      let complete := !["fuel","nohost","invalid-host-event","stuck:"].any (outcome.startsWith ·)
+      let evidence := Lean.Json.mkObj [("key",.str c.key),("caseDigest",.str (Hash.sha256HexBA line.toUTF8))]
+      runs := runs.push (⟨c.id,trace,outcome,evidence,complete⟩ : Noema.Query.Branches.Observation)
+    if runs.isEmpty then throw "runtime.empty-cases"
+  let result ← Noema.Query.Branches.report pl runs
+  return ((result.mergeObj stamp).mergeObj (Lean.Json.mkObj [("origin",row)])).compress ++ "\n"
+
 def run (programSnap : Snapshot) (origins : List J) (args : List String) : Except String String := do
   let p := SnapIndex.toProgram (SnapIndex.of programSnap)
   match args with

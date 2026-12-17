@@ -19,8 +19,11 @@ noema-ts project runtime --db web.db --repo web export > stored.noema
 noema-ts project runtime --db web.db --repo web origins src/widgets/load.ts
 noema-ts project runtime --db web.db --repo web read src/widgets/load.ts:resolveWidgetName
 noema-ts project runtime --db web.db --repo web effects src/widgets/load.ts:loadWidget
+noema-ts project runtime --db web.db --repo web branches src/widgets/load.ts:resolveWidgetName --cases plugins/typescript/agreement/web.cases.tsv
 noema-ts project runtime --db web.db --repo web observe --cases plugins/typescript/agreement/web.cases.tsv
 ```
+
+See [native branch queries](../../docs/design/native-branches.md) for path conditions, witnesses and replay.
 
 The stable key uses the project-relative file and the path of enclosing
 declarations and roles. Siblings of the same role can move when reordered.
