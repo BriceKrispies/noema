@@ -98,16 +98,18 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
     sources := Std.HashMap.insert sources f.path f.sha
     imports := Std.HashMap.insert imports mn (← strings imps)
     let mut explained : Std.HashSet String := {}
+    let mut logicalMembers : Std.HashSet String := {}
     let mut auxiliary := false
     if let some v := f.receipt then
       let .con schema 0 [_,_,_,_,_,ps,_,_,.lit (.bool covered)] := v | throw "invalid proof"
       if covered then commands := commands.insert f.path
-      auxiliary := schema == Proof.proofOnlyTy || schema == Proof.matchedTy
+      auxiliary := schema == Proof.proofOnlyTy || schema == Proof.matchedTy || schema == Proof.logicTy
       let some verified := SourceSeq.unpack ps | throw "invalid kernel rows"
       for a in verified do
         let .con _ tag [.lit (.str n),_,_,ms] := a | throw "invalid proof member"
         let some members := SourceSeq.unpack ms | throw "invalid executable members"
         if tag == 0 then proofs := proofs.insert (mn,n)
+        else if schema == Proof.logicTy && tag >= 3 then logicalMembers := logicalMembers.insert n
         else
           bodies := bodies.insert (mn,n)
           if !members.isEmpty then checks := checks.insert (mn,n)
@@ -117,7 +119,7 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
         let k := (mn,b.name)
         if !b.name.isEmpty then
           if checks.contains k || proofs.contains k then throw "conflicting refusal and agreement"
-          if auxiliary && bodies.contains k then continue
+          if logicalMembers.contains b.name || (auxiliary && bodies.contains k) then continue
           explained := explained.insert b.name
         issues := issues.push (k,b)
       for (n,_) in (f.notes.getD {}).literals do
@@ -134,7 +136,7 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
       for dep in ← strings refs do
         let old := users.getD dep #[]
         users := users.insert dep (old.push k)
-      if explained.contains n || proofs.contains k || checks.contains k ||
+      if explained.contains n || logicalMembers.contains n || proofs.contains k || checks.contains k ||
           (auxiliary && bodies.contains k) then continue
       let generated := SourceSeq.unpack span == some []
       let kindName := (kinds[kind]?).getD "unknown"
