@@ -1536,13 +1536,55 @@ private def beqObservation (env : Environment) (digest : String) (selected : Nam
     | .con "Program" 0 [.con _ 0 [.lit (.str name),_,_,_],_] => name == m.toString
     | _ => false
   let (table,objects) ← (Finite.program row).toOption
-  let o := Observation.mk d.name.toString r.toString m.toString (Finite.tableKey table)
+  let o := Observation.mk d.name.toString r.toString m.toString (Finite.tableKey table) none
   guard (o.program (Snapshot.ofList objects) digest table)
   let projected := mkApp2 (mkConst ``BEq.beq [.zero]) carrier (mkConst d.name)
   let .ok ty := Lean.Kernel.check env {} projected | none
   guard (Lean.Kernel.isDefEqGuarded env {} ty f.type &&
     Lean.Kernel.isDefEqGuarded env {} projected method)
   return o
+
+/-- Only definitions regenerated from the validated deriving clause are
+eligible. Follow the dictionary value to the real dependent method, check
+its argument order, and kernel-check the exact Boolean observation. -/
+private def decisionObservation (env : Environment) (digest : String) (selected derived : NameSet)
+    (ci : ConstantInfo) : Option Observation := do
+  let .defnInfo d := ci | none
+  let .app (.const ``DecidableEq [.succ .zero]) carrier@(.const r []) := d.type | none
+  let method@(.const m []) := d.value | none
+  let some (.defnInfo f) := env.find? m | none
+  let some (.inductInfo iv) := env.find? r | none
+  let [ctor] := iv.ctors | none
+  let some (.ctorInfo cv) := env.find? ctor | none
+  guard (derived.contains d.name && derived.contains m && selected.contains m &&
+    (rangeOf env ci).isSome && d.levelParams.isEmpty && f.levelParams.isEmpty &&
+    [d.name,r,m,ctor].all (fun n => n.toString.toName == n) &&
+    iv.numParams == 0 && iv.numIndices == 0 && iv.levelParams.isEmpty &&
+    cv.induct == r && cv.numParams == 0 && cv.numFields ≤ Structural.maxLayoutFields)
+  let eq := mkApp3 (mkConst ``Eq [.one]) carrier (.bvar 1) (.bvar 0)
+  let bind := mkForall .anonymous .default carrier
+  guard (f.type == bind (bind (mkApp (mkConst ``Decidable) eq)))
+  let observe := fun (source : Lean.Expr) =>
+    let lam := mkLambda .anonymous .default carrier
+    lam (lam (mkApp2 (mkConst ``Decidable.decide) eq (mkApp2 source (.bvar 1) (.bvar 0))))
+  let actual := observe (mkConst d.name)
+  let .ok observedTy := Lean.Kernel.check env {} actual | none
+  guard (Lean.Kernel.isDefEqGuarded env {} observedTy (bind (bind (mkConst ``Bool))) &&
+    Lean.Kernel.isDefEqGuarded env {} actual (observe method))
+  let matcher ← f.value.getLambdaBody.getAppFn.constName?
+  guard (derived.contains matcher && selected.contains matcher && matcher != d.name && matcher != m)
+  let mut fields := #[]
+  let mut ty := cv.type
+  for _ in [:cv.numFields] do
+    let .forallE _ (.const n []) next .default := ty | none
+    guard (n.toString.toName == n)
+    fields := fields.push n.toString
+    ty := next
+  let name := Decision.entry m.toString
+  guard (ty == carrier && !env.contains name.toName)
+  let shape := Decision.Shape.mk ctor.toString fields.toList
+  discard <| shape.program digest r.toString m.toString
+  return ⟨d.name.toString,r.toString,m.toString,"lean.eval." ++ digest ++ "." ++ name,some shape⟩
 
 def certify (load : Array Import → IO Environment) (env : Environment) (mn : Name) (md : ModuleData) (text : String)
     (m : DataVal) (verified : Array DataVal) (covered theoremOnly : Bool)
@@ -1626,6 +1668,8 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
     strD digest, .lit (.bool md.isModule), imports,
     SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m)), .lit (.bool covered)]
   let names := selected.foldl (fun (s : NameSet) ci => s.insert ci.name) {}
-  return some (withObservations receipt (selected.filterMap (beqObservation env digest names verified)))
+  let observations := selected.filterMap fun ci =>
+    beqObservation env digest names verified ci <|> decisionObservation env digest names derived ci
+  return some (withObservations receipt observations)
 
 end LeanElab.Proof
