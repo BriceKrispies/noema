@@ -1,6 +1,7 @@
 import Noema.Graph.DataEval
 import Noema.Ingest.CallSemantics
 import Noema.Layer1.Model
+import Noema.Semantics.Equiv
 
 /-!
 # Formal file coverage (WG-7156)
@@ -176,7 +177,8 @@ theorem formalFile_sound {checker : Checker α holds} {p : Pins} {s : Snapshot}
 The table is keyed by logical object identity. A statement and its class are
 derived from the trusted row, never from the certificate. An object with no
 supported role or no independent source interpretation must remain open.
-The supported executable fragment consists of pure, monomorphic, total calls.
+The supported executable fragment consists of fully applied, pure, monomorphic,
+total calls with first-order arguments and results.
 -/
 
 structure FunctionSpec where
@@ -190,11 +192,16 @@ structure FunctionSpec where
   source : SourceDecl → Input → Output
   translation : DefDecl
 
-/-- Faithful representations on both sides, an inhabited domain, coverage
-of every typed argument tuple, and success in the actual snapshot. -/
+/-- The signature must be saturated. Stopping at a closure would prove only
+that the machine constructs a function. Recursive checks also exclude
+callbacks hidden in constructors and arrays on either side of the call. -/
 structure AllInputs (s : Snapshot) (key : ObjId) (src : SourceDecl) (f : FunctionSpec) : Prop where
   monomorphic : f.translation.params = 0
   signature : f.translation.ty = f.domains.foldr (fun t u => .arrow t [] u) f.codomain
+  saturated : ∀ dom eff cod, f.codomain ≠ .arrow dom eff cod
+  noCallbacks : ∀ dom eff cod, Ty.arrow dom eff cod ∉ f.domains
+  argumentData : ∀ x, ∀ v ∈ f.arguments x, v.observe.firstOrder = true
+  resultData : ∀ y, (f.result y).observe.firstOrder = true
   inputs : Function.Injective f.arguments
   outputs : Function.Injective f.result
   wellTyped : ∀ x, ValsTy s.toProgram (f.arguments x) f.domains

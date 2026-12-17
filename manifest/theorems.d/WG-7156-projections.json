@@ -1,5 +1,41 @@
 [
   {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.argumentData",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (x : f.Input) (v : Noema.Value), v ∈ f.arguments x → v.observe.firstOrder = true",
+    "intent": "Exclude closures at every depth of each encoded input, including constructor fields and arrays.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.noCallbacks",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (dom : Noema.Ty) (eff : List Noema.EffId) (cod : Noema.Ty), ¬dom.arrow eff cod ∈ f.domains",
+    "intent": "Exclude function-typed arguments from this first-order agreement rule.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.resultData",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (y : f.Output), (f.result y).observe.firstOrder = true",
+    "intent": "Exclude closures at every depth of each encoded output, including constructor fields and arrays.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.saturated",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (dom : Noema.Ty) (eff : List Noema.EffId) (cod : Noema.Ty), f.codomain ≠ dom.arrow eff cod",
+    "intent": "Exclude residual function results so partial application cannot receive execution credit.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
     "id": "Noema.Ingest.FormalCoverage.AllInputs.agrees",
     "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (x : f.Input), ∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig key (f.arguments x))).fst = Noema.Outcome.value (f.result (f.source src x))",
     "intent": "Apply the universal agreement proof to any source input to obtain a successful stored execution.",
