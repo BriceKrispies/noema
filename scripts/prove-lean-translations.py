@@ -853,7 +853,9 @@ theorem decisionMethod : (@_root_.{t['name']}) = (@_root_.{t['name']}.decEq) := 
 def candidate := LeanElab.Decision.declarations {string(base.entry_name(t))}
     {string(name)} {string(name + '.mk')} [{args}]
 def extracted : List IngestDecl := candidate.getD []
-theorem generated : candidate = some extracted := rfl"""
+theorem generated : candidate = some extracted := rfl
+def decision : {typ} → {typ} → Bool := {src}"""
+        src = "decision"
     else:
         extraction = f'def extracted : List IngestDecl := extract_record% _root_.{t["name"]}'
     lowering = "rfl"
@@ -930,7 +932,8 @@ theorem destructure {P : Program} {env : List Value} {s arm : Expr} {fs : List V
     computation = "  cases x\n  cases y\n  rfl"
     if "observation" in t:
         checks.extend(["dictionaryType", "decisionMethod", "generated"])
-        computation = """  apply Bool.eq_iff_iff.mpr
+        computation = """  unfold decision
+  apply Bool.eq_iff_iff.mpr
   rw [decide_eq_true_eq]
   cases x
   cases y
