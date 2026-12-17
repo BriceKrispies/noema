@@ -115,6 +115,31 @@ private def frontend (root : Name) : MetaM (List IngestDecl) := do
     throwError "extract_field%: {u.name} ({u.head}): {u.reason}"
   return ir.decls
 
+/- Quote exactly the IR returned for a safe, monomorphic source declaration.
+The certificate must additionally check its source signature, the lowering of
+the whole closure and execution of the actual decoded objects. -/
+deriving instance Lean.ToExpr for IngestTy
+deriving instance Lean.ToExpr for IngestCtor
+deriving instance Lean.ToExpr for IngestTerm, IngestAlt
+deriving instance Lean.ToExpr for IngestDecl
+
+elab "extract_record% " ident:ident : term => do
+  let root ← realizeGlobalConstNoOverloadWithInfo ident
+  checkName root
+  let some (.defnInfo d) := (← getEnv).find? root
+    | throwError "extract_record%: expected a definition at {root}"
+  unless d.safety == .safe && d.levelParams.isEmpty do
+    throwError "extract_record%: expected a safe monomorphic definition at {root}"
+  for ax in ← collectAxioms root do
+    unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+      throwError "extract_record%: {root} depends on disallowed axiom {ax}"
+  let ds ← frontend root
+  let .func n [] _ _ _ :: _ := ds
+    | throwError "extract_record%: missing monomorphic root {root}"
+  unless n == irName root && (ds.map IngestDecl.name).eraseDups.length == ds.length do
+    throwError "extract_record%: inconsistent or duplicate frontend name for {root}"
+  return toExpr ds
+
 elab "record_fields% " ident:ident : term => do
   let ctor ← realizeGlobalConstNoOverloadWithInfo ident
   let layout ← checkRecord ctor

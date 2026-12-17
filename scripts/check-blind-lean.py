@@ -6,6 +6,12 @@ Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
 A string domain takes one value per input, including a whole list for "List Nat".
 A nonempty array of domains takes one argument array per input, in curried order.
 For example, "domain": ["Nat", "UInt8"], "inputs": [[12, 255], [7, 0]].
+Equalities are axiom-free by default. Optional "sourceAxioms" pins the exact
+standard axioms that both the original declarations and every derived equality
+must report. The judge counts these separately from axiom-free checks.
+A closed record value uses domain [] and one input row [[]]. For a binary
+Boolean equality observation, "name" pins the method and an optional
+"dictionary" pins the source instance whose BEq.beq must be that method.
 A single {"record":"M.R","fields":["Nat","UInt8"]} domain takes one array
 of constructor fields per input. The source constructor is M.R.mk.
 Records can contain Nat, Int, UInt8, Bool, String and other finite records.
@@ -153,7 +159,7 @@ def typed_arguments(domain, value):
     """Use the domain, never the shape of a value, to distinguish list inputs from argument rows."""
     if type(domain) in (str, dict):
         domain, value = [domain], [value]
-    require(type(domain) is list and domain, "expected a type or nonempty domain list")
+    require(type(domain) is list, "expected a type or argument list")
     require(type(value) is list and len(value) == len(domain), "incorrect argument count")
     args = list(zip(domain, value))
     for ty, arg in args:
@@ -182,12 +188,25 @@ def validate(batch):
     ids = set()
     require(type(batch["tasks"]) is list and batch["tasks"], "no challenges")
     for t in batch["tasks"]:
-        require(set(t) == {"id", "spec", "inputs", "name", "module", "path", "sha256", "domain", "result"},
-                "invalid challenge fields")
+        required = {"id", "spec", "inputs", "name", "module", "path", "sha256", "domain", "result"}
+        require(required <= set(t) <= required | {"dictionary", "sourceAxioms"}, "invalid challenge fields")
+        if "sourceAxioms" in t:
+            pin = t["sourceAxioms"]
+            require(type(pin) is list and pin and all(type(a) is str for a in pin)
+                    and len(set(pin)) == len(pin) and set(pin) <= {"Classical.choice", "propext", "Quot.sound"},
+                    "invalid source axiom pin")
+        if t["domain"] == []:
+            require(type(t["result"]) is dict and t["inputs"] == [[]],
+                    "a closed record needs exactly one empty argument row")
+        if "dictionary" in t:
+            ds = t["domain"]
+            require(type(ds) is list and len(ds) == 2 and type(ds[0]) is dict and ds[0] == ds[1]
+                    and t["result"] == "Bool" and t["dictionary"] != t["name"],
+                    "expected a binary Boolean method on one record type")
         require(re.fullmatch("[a-z0-9]{1,24}", t["id"]) and t["id"] not in ids, "bad or duplicate id")
         ids.add(t["id"])
         require(isinstance(t["spec"], str) and t["spec"].strip(), "missing independent specification")
-        for k in ("module", "name"):
+        for k in ["module", "name"] + (["dictionary"] if "dictionary" in t else []):
             require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", t[k]),
                     "unsupported Lean identifier")
         path = PurePosixPath(t["path"])
@@ -272,7 +291,32 @@ def type_arguments(t):
     return t["domain"].get("args", []) if type(t["domain"]) is dict else []
 
 
+def query_binding(t):
+    if "dictionary" in t:
+        return dict(name=t["dictionary"], observation="BEq.beq")
+    return dict(name=t["name"])
+
+
+def checked_row(t, report):
+    prefix = "lean.eval." + t["sha256"] + "."
+    if "dictionary" in t:
+        require(report["checkedDefinitions"] == [], "dictionary is not an executable method")
+        row, = report["checkedObservations"]
+        require(row["name"] == t["dictionary"] and row["observation"] == "BEq.beq"
+                and row["carrier"] == t["domain"][0]["record"] and row["method"] == t["name"],
+                "unexpected dictionary projection")
+    else:
+        row, = report["checkedDefinitions"]
+        require(row["name"] == t["name"], "unexpected definition")
+    require(row["module"] == t["module"] and row["id"] == prefix + t["name"],
+            "unexpected executable binding")
+    check_agreement(t, row)
+    return row
+
+
 def check_agreement(t, row):
+    if t["domain"] == []:
+        require(row.get("agreement") == "closedKernelDefEq", "expected a kernel-checked closed result")
     require((row.get("agreement") == "parametricProjection") == bool(type_arguments(t)),
             "wrong projection agreement for type arguments")
 
@@ -291,7 +335,7 @@ def observe(batch, db):
                     serial += 1
                     prefix = "lean.eval." + t["sha256"] + "."
                     args = [wire(ty, arg, prefix) for ty, arg in typed_arguments(t["domain"], v)]
-                    params = dict(root=batch["root"], path=t["path"], name=t["name"], arguments=args)
+                    params = dict(root=batch["root"], path=t["path"], arguments=args, **query_binding(t))
                     inst = {"typeArguments": type_arguments(t)} if type_arguments(t) else {}
                     params.update(inst)
                     # The constructor decoder reads type, ctor, args in wire order.
@@ -304,10 +348,7 @@ def observe(batch, db):
                     report = reply["result"]
                     require(report["sources"] == [{k: t[k] for k in ("path", "module", "sha256")}],
                             "unexpected source")
-                    row, = report["checkedDefinitions"]
-                    require(row["module"] == t["module"] and row["name"] == t["name"] and
-                            row["id"] == prefix + t["name"], "unexpected definition")
-                    check_agreement(t, row)
+                    row = checked_row(t, report)
                     call = row["invocation"]
                     result = unpack(t["result"], call["result"], prefix)
                     check_value(t["result"], result)
@@ -334,6 +375,11 @@ def constructor(ty):
 
 def source_function(t):
     return " ".join(["@_root_." + t["name"], *type_arguments(t)])
+
+
+def projection_equation(t):
+    carrier = source_type(t["domain"][0])
+    return f"@BEq.beq {carrier} (@_root_.{t['dictionary']}) = {source_function(t)}"
 
 
 def source_signature(task):
@@ -364,7 +410,14 @@ def obligations(batch, answers):
     lines = ["import " + m for m in modules] + ["set_option autoImplicit false"]
     names = []
     for t in batch["tasks"]:
+        if "sourceAxioms" in t:
+            lines.extend(f"#print axioms _root_.{t[k]}" for k in ("name", "dictionary") if k in t)
+    for t in batch["tasks"]:
         lines.append(f"example : {source_signature(t)} := rfl")
+        if "dictionary" in t:
+            name = f"blindProjection_{t['id']}"
+            names.append(name)
+            lines.extend([f"theorem {name} : {projection_equation(t)} := rfl", f"#print axioms {name}"])
         inputs = [ty for ty, _ in typed_arguments(t["domain"], t["inputs"][0])]
         for carrier in [*inputs, t["result"]]:
             for ty in record_types(carrier):
@@ -392,6 +445,9 @@ def check_owners(batch):
                       f'  let some m := env.getModuleIdx? "{t["module"]}".toName | throwError "missing source module"',
                       f'  unless env.getModuleIdxFor? "{t["name"]}".toName == some m do',
                       f'    throwError "wrong source module for {t["name"]}"'])
+        if "dictionary" in t:
+            lines.extend([f'  unless env.getModuleIdxFor? "{t["dictionary"]}".toName == some m do',
+                          f'    throwError "wrong dictionary owner for {t["dictionary"]}"'])
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -448,13 +504,37 @@ def clean_build(batch, modules):
                 not git(root, "diff", "HEAD", "--name-only"), "source changed during kernel replay")
 
 
+def audit_equalities(batch, names, report):
+    """The source and each equation must have exactly the precommitted dependencies."""
+    expected = []
+    claims = []
+    for t in batch["tasks"]:
+        pin = t.get("sourceAxioms", [])
+        if pin:
+            expected.extend((t[k], pin) for k in ("name", "dictionary") if k in t)
+        if "dictionary" in t:
+            claims.append((f"blindProjection_{t['id']}", pin))
+        claims.extend((f"blindCheck_{t['id']}_{i}", pin) for i in range(len(t["inputs"])))
+    require([name for name, _ in claims] == names, "unexpected equation names")
+    expected.extend(claims)
+    require(len(report) == len(expected), "incomplete axiom audit")
+    for (name, pin), line in zip(expected, report):
+        if not pin:
+            require(line == f"'{name}' does not depend on any axioms", f"unexpected axioms for {name}")
+        else:
+            match = re.fullmatch(re.escape(f"'{name}' depends on axioms: ") + r"\[([a-zA-Z0-9., ]+)\]", line)
+            require(match and sorted(match[1].split(", ")) == sorted(pin),
+                    f"axiom dependencies differ from the pin for {name}")
+    return dict(axiomFreeEqualities=sum(not pin for _, pin in claims),
+                dependentEqualities=sum(bool(pin) for _, pin in claims),
+                sourceAxioms={t["id"]: t["sourceAxioms"] for t in batch["tasks"] if "sourceAxioms" in t})
+
+
 def kernel(batch, answers):
     modules, names, proof = obligations(batch, answers)
     with clean_build(batch, modules) as (root, lean, env, version):
         report = run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=proof).decode().splitlines()
-        require(report == [f"'{name}' does not depend on any axioms" for name in names],
-                f"missing or unexpected axiom report {report[:3]}")
-        return dict(lean=version, proofSha256=digest(proof), axiomFreeEqualities=len(names))
+        return dict(lean=version, proofSha256=digest(proof), **audit_equalities(batch, names, report))
 
 
 def judge(batch, data, pins, db):

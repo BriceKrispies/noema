@@ -175,6 +175,68 @@ structure Pair where
             request = blind.parse(proc.stdin.write.call_args.args[0])
             self.assertEqual(request["params"]["arguments"], expected)
 
+    def test_closed_record_requires_a_single_empty_call(self):
+        result = dict(record="Probe.Item", fields=["String", "Nat"])
+        self.task.update(result=result, name="Probe.instInhabitedItem.default")
+        for bad in [[], [[], []], [[False]], [None]]:
+            with self.assertRaises(ValueError):
+                self.validate_inputs([], bad)
+        self.validate_inputs([], [[]])
+        _, _, proof = blind.obligations(self.batch, {"z": [["", 0]]})
+        self.assertIn(b"@_root_.Probe.instInhabitedItem.default", proof)
+        self.assertIn(b"@_root_.Probe.Item.mk", proof)
+        with self.assertRaisesRegex(ValueError, "closed result"):
+            blind.check_agreement(self.task, {"agreement": "structuralKernelDefEq"})
+
+    def test_dictionary_projection_pins_instance_method_and_carrier(self):
+        t = self.task
+        record = dict(record="Probe.Item", fields=["String", "Nat"])
+        t.update(result="Bool", name="Probe.instBEqItem.beq", dictionary="Probe.instBEqItem")
+        self.validate_inputs([record, record], [[["x", 3], ["x", 4]]])
+        self.assertEqual(blind.query_binding(t), dict(name=t["dictionary"], observation="BEq.beq"))
+        _, names, proof = blind.obligations(self.batch, {"z": [False]})
+        self.assertIn(b"@BEq.beq _root_.Probe.Item (@_root_.Probe.instBEqItem)", proof)
+        self.assertIn("blindProjection_z", names)
+        row = dict(name=t["dictionary"], method=t["name"], module=t["module"],
+                   carrier=record["record"], observation="BEq.beq",
+                   id="lean.eval." + t["sha256"] + "." + t["name"], agreement="structuralKernelDefEq")
+        report = dict(checkedDefinitions=[], checkedObservations=[row])
+        self.assertEqual(blind.checked_row(t, report), row)
+        for field in ["name", "method", "module", "carrier", "observation", "id"]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                blind.checked_row(t, dict(report, checkedObservations=[{**row, field: "Other"}]))
+        with self.assertRaises(ValueError):
+            blind.checked_row(t, dict(report, checkedDefinitions=[row]))
+        t["dictionary"] = "x)\\n#eval 0"
+        with self.assertRaises(ValueError):
+            self.validate_inputs([record, record], t["inputs"])
+
+    def test_axioms_are_exact_pins_for_the_source_and_every_equation(self):
+        t = self.task
+        for pin in [[], ["sorryAx"], ["propext", "propext"], ["arbitraryAxiom"], "propext", [True]]:
+            t.update(sourceAxioms=pin)
+            with self.assertRaisesRegex(ValueError, "axiom pin"):
+                self.validate_inputs("Nat", [0, 1])
+        t.update(sourceAxioms=["propext"])
+        self.validate_inputs("Nat", [0, 1])
+        _, names, proof = blind.obligations(self.batch, self.answers)
+        self.assertIn(("#print axioms _root_." + t["name"]).encode(), proof)
+        rows = [f"'{name}' depends on axioms: [propext]" for name in [t["name"], *names]]
+        result = blind.audit_equalities(self.batch, names, rows)
+        self.assertEqual((result["axiomFreeEqualities"], result["dependentEqualities"]), (0, 2))
+        for index in range(len(rows)):
+            for mismatch in ["sorryAx", "propext, Classical.choice", "propext, propext", "Quot.sound"]:
+                altered = rows.copy()
+                altered[index] = altered[index].replace("propext", mismatch)
+                with self.assertRaisesRegex(ValueError, "differ"):
+                    blind.audit_equalities(self.batch, names, altered)
+        for bad in [rows[1:], rows + rows[:1], rows[::-1]]:
+            with self.assertRaises(ValueError):
+                blind.audit_equalities(self.batch, names, bad)
+        del t["sourceAxioms"]
+        with self.assertRaisesRegex(ValueError, "unexpected axioms"):
+            blind.audit_equalities(self.batch, names, rows[1:])
+
     def test_reject_invalid_answers(self):
         for bad in [{}, {"z": [1]}, {"z": [True, 2]}, {"z": [1, -1]}, {"z": [1, 2], "other": []}]:
             with self.assertRaises(ValueError):

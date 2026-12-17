@@ -3806,7 +3806,7 @@
     "LeanElab.Proof"],
    "limitations":
    ["Generic execution supports up to 32 Type parameters and 64 nondependent fields over parameters, Nat, Int, String, Bool and UInt8. A proof covers every record at its specific instantiation.",
-    "Regenerated Repr, Inhabited, BEq and DecidableEq groups have kernel and source evidence only. They receive no executable credit from regeneration. Other derivation handlers remain unsupported."],
+    "Regeneration of Repr, Inhabited, BEq and DecidableEq groups establishes source and kernel evidence. Executable credit requires a separate agreement for each operation. Other derivation handlers remain unsupported."],
    "capability":
    "Store generic record layouts and projections and execute them with explicit scalar type arguments. Check case-arm positions, carrier substitutions and natural-number boundaries. Prove the stored projection against the source at selected concrete type arguments. Regenerate supported Lean deriving clauses in an isolated compiler environment."},
   {"status": "partial",
@@ -3829,6 +3829,20 @@
    "limitations": [],
    "capability":
    "Enumerate a transaction's distinct write targets in first-occurrence order using an index, with a kernel proof that the result equals the list specification."},
+  {"status": "partial",
+   "source": "WG-7145.json",
+   "modules":
+   ["LeanElab.FiniteWorker",
+    "LeanElab.CatalogWorker",
+    "LeanElab.ProofWorker",
+    "LeanElab.Proof",
+    "LeanElab.Catalog",
+    "LeanElab.ExtractField"],
+   "limitations":
+   ["The BEq observation requires a direct monomorphic dictionary and an independently checked method. It carries no executable credit for the dictionary as a whole.",
+    "Linked certificates cover supported flat record constructors with literal fields and binary short-circuit comparisons. Unsupported expressions and failed proof searches remain unproved."],
+   "capability":
+   "Verify source-replayed generated declarations through the ordinary translation and kernel checks. Invoke closed record values and query a BEq instance through its checked method. Generate Lean proofs for decoded record constants and fieldwise Boolean equality against pinned sources and stored programs."},
   {"status": "partial",
    "source": "WG-7147.json",
    "modules":

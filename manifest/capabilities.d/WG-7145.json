@@ -1,0 +1,18 @@
+[
+  {
+    "capability": "Verify source-replayed generated declarations through the ordinary translation and kernel checks. Invoke closed record values and query a BEq instance through its checked method. Generate Lean proofs for decoded record constants and fieldwise Boolean equality against pinned sources and stored programs.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.FiniteWorker",
+      "LeanElab.CatalogWorker",
+      "LeanElab.ProofWorker",
+      "LeanElab.Proof",
+      "LeanElab.Catalog",
+      "LeanElab.ExtractField"
+    ],
+    "limitations": [
+      "The BEq observation requires a direct monomorphic dictionary and an independently checked method. It carries no executable credit for the dictionary as a whole.",
+      "Linked certificates cover supported flat record constructors with literal fields and binary short-circuit comparisons. Unsupported expressions and failed proof searches remain unproved."
+    ]
+  }
+]

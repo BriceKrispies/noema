@@ -5,7 +5,7 @@
     "modules": ["LeanElab.Finite", "LeanElab.FiniteWorker", "LeanElab.ExtractField", "LeanElab.Coverage", "LeanElab.Catalog", "LeanElab.CatalogWorker", "LeanElab.ProofWorker", "LeanElab.Proof"],
     "limitations": [
       "Generic execution supports up to 32 Type parameters and 64 nondependent fields over parameters, Nat, Int, String, Bool and UInt8. A proof covers every record at its specific instantiation.",
-      "Regenerated Repr, Inhabited, BEq and DecidableEq groups have kernel and source evidence only. They receive no executable credit from regeneration. Other derivation handlers remain unsupported."
+      "Regeneration of Repr, Inhabited, BEq and DecidableEq groups establishes source and kernel evidence. Executable credit requires a separate agreement for each operation. Other derivation handlers remain unsupported."
     ]
   }
 ]
