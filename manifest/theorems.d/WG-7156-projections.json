@@ -1,0 +1,245 @@
+[
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.agrees",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (x : f.Input), ∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig key (f.arguments x))).fst = Noema.Outcome.value (f.result (f.source src x))",
+    "intent": "Apply the universal agreement proof to any source input to obtain a successful stored execution.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.exhaustive",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (args : List Noema.Value), Noema.ValsTy s.toProgram args f.domains → ∃ x, f.arguments x = args",
+    "intent": "Recover a source input representing any typed argument tuple.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.inputs",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → Function.Injective f.arguments",
+    "intent": "Recover equality of source inputs from equality of their encodings.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.monomorphic",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → f.translation.params = 0",
+    "intent": "Extract the zero type-parameter requirement for an admitted call.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.outputs",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → Function.Injective f.result",
+    "intent": "Recover equality of source results from equality of their encodings.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.resultTyped",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (y : f.Output), Noema.ValTy s.toProgram (f.result y) f.codomain",
+    "intent": "Obtain a typing proof for each encoded result.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.signature",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → f.translation.ty = List.foldr (fun t u => t.arrow [] u) f.codomain f.domains",
+    "intent": "Identify the stored function's pure arrow type from its domains and codomain.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.AllInputs.wellTyped",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (x : f.Input), Noema.ValsTy s.toProgram (f.arguments x) f.domains",
+    "intent": "Obtain a typing proof for each encoded argument tuple.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Checker.sound",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} (self : Noema.Ingest.FormalCoverage.Checker α holds) (p : Noema.Ingest.FormalCoverage.Pins) (s : Noema.Snapshot) (k : String) (o : Noema.Ingest.FormalCoverage.Obligation) (obj : Noema.SemObject) (w : α), s.get? o.objectId = some obj → self.replay p s k o obj w = true → holds p s k o",
+    "intent": "Recover the checker's proof that successful replay against the live object implies its specified meaning.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Covered.accurate",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {k : String}, Noema.Ingest.FormalCoverage.Graph.Covered t path certs k → ∀ (b : Noema.Ingest.FormalCoverage.Graph.Binding), (k, b) ∈ t.rows → Noema.Ingest.FormalCoverage.Accurate t.reference b.objectId b.subject",
+    "intent": "Recover the role-specific source and live object guarantee for each covered binding.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Covered.explicitEdges",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {k : String}, Noema.Ingest.FormalCoverage.Graph.Covered t path certs k → ∀ (b : Noema.Ingest.FormalCoverage.Graph.Binding), (k, b) ∈ t.rows → ∀ (v : String), v ∈ b.edges → Noema.Ingest.FormalCoverage.Required t.inventory path v",
+    "intent": "Follow each explicit obligation edge into the required closure.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Covered.objectEdges",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {k : String}, Noema.Ingest.FormalCoverage.Graph.Covered t path certs k → ∀ (b : Noema.Ingest.FormalCoverage.Graph.Binding), (k, b) ∈ t.rows → ∀ (obj : Noema.SemObject), t.snapshot.get? b.objectId = some obj → ∀ (d : Noema.ObjId), d ∈ b.subject.deps ++ obj.deps → Noema.Ingest.FormalCoverage.Graph.ObjectRequired t path d",
+    "intent": "Find every required role on every object the covered binding explicitly reads or its live object references.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Covered.present",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {k : String}, Noema.Ingest.FormalCoverage.Graph.Covered t path certs k → ∃ b, (k, b) ∈ t.rows",
+    "intent": "Locate an independently supplied role for the covered key.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Covered.verified",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {k : String}, Noema.Ingest.FormalCoverage.Graph.Covered t path certs k → ∃ c, Noema.Ingest.FormalCoverage.Verified (Noema.Ingest.FormalCoverage.Graph.replay t) t.pins t.snapshot t.inventory certs k c",
+    "intent": "Recover the checked certificate for a covered obligation.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Witness.checked",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} (self : Noema.Ingest.FormalCoverage.Graph.Witness t) (b : Noema.Ingest.FormalCoverage.Graph.Binding), (self.key, b) ∈ t.rows → Noema.Ingest.FormalCoverage.Accurate t.reference b.objectId b.subject",
+    "intent": "Extract the proof for a role using its own obligation key and live object ID.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Witness.present",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} (self : Noema.Ingest.FormalCoverage.Graph.Witness t), ∃ b, (self.key, b) ∈ t.rows",
+    "intent": "Locate the witness key in the graph's independent binding table.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Kind.ofNat_ctorIdx",
+    "statement": "∀ (x : Noema.Ingest.FormalCoverage.Kind), Noema.Ingest.FormalCoverage.Kind.ofNat x.ctorIdx = x",
+    "intent": "Recover an obligation kind from its constructor index.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Required.brecOn",
+    "statement": "∀ {items : Noema.Ingest.FormalCoverage.Inventory} {path : String} {motive : (a : String) → Noema.Ingest.FormalCoverage.Required items path a → Prop} {a : String} (t : Noema.Ingest.FormalCoverage.Required items path a), (∀ (a : String) (t : Noema.Ingest.FormalCoverage.Required items path a), Noema.Ingest.FormalCoverage.Required.below t → motive a t) → motive a t",
+    "intent": "Perform induction on the derivation of a required obligation using its subderivations.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Verified.current",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {certs : Noema.Ingest.FormalCoverage.Certificates α} {k : String} {c : Noema.Ingest.FormalCoverage.Certificate α}, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c → c.pins = p",
+    "intent": "Recover equality of the certificate pins and verifier pins.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Verified.identified",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {certs : Noema.Ingest.FormalCoverage.Certificates α} {k : String} {c : Noema.Ingest.FormalCoverage.Certificate α}, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c → (k, c.obligation) ∈ items",
+    "intent": "Locate the complete certificate obligation in the reference inventory.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Verified.live",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {certs : Noema.Ingest.FormalCoverage.Certificates α} {k : String} {c : Noema.Ingest.FormalCoverage.Certificate α}, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c → s.get? c.obligation.objectId = some c.stored",
+    "intent": "Identify the exact stored object at the certificate's live snapshot key.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Verified.proven",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {certs : Noema.Ingest.FormalCoverage.Certificates α} {k : String} {c : Noema.Ingest.FormalCoverage.Certificate α}, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c → holds p s k c.obligation",
+    "intent": "Extract the independently specified meaning established by a verified certificate.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Verified.replayed",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {certs : Noema.Ingest.FormalCoverage.Certificates α} {k : String} {c : Noema.Ingest.FormalCoverage.Certificate α}, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c → checker.replay p s k c.obligation c.stored c.payload = true",
+    "intent": "Recover the successful replay equation for the exact object and proof payload.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Verified.submitted",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {certs : Noema.Ingest.FormalCoverage.Certificates α} {k : String} {c : Noema.Ingest.FormalCoverage.Certificate α}, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c → (k, c) ∈ certs",
+    "intent": "Locate a verified certificate in the submitted table.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Verified.supported",
+    "statement": "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} {checker : Noema.Ingest.FormalCoverage.Checker α holds} {p : Noema.Ingest.FormalCoverage.Pins} {s : Noema.Snapshot} {items : Noema.Ingest.FormalCoverage.Inventory} {certs : Noema.Ingest.FormalCoverage.Certificates α} {k : String} {c : Noema.Ingest.FormalCoverage.Certificate α}, Noema.Ingest.FormalCoverage.Verified checker p s items certs k c → c.obligation.kind ≠ Noema.Ingest.FormalCoverage.Kind.unsupported",
+    "intent": "Exclude unsupported roles from verified certificates.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Witness.checked",
+    "statement": "∀ {a : Noema.Ingest.FormalCoverage.Reference} (self : Noema.Ingest.FormalCoverage.Witness a) (r : Noema.Ingest.FormalCoverage.Subject), (self.key, r) ∈ a.subjects → Noema.Ingest.FormalCoverage.Accurate a self.key r",
+    "intent": "Extract the proof of source and object agreement for each matching subject.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Witness.present",
+    "statement": "∀ {a : Noema.Ingest.FormalCoverage.Reference} (self : Noema.Ingest.FormalCoverage.Witness a), ∃ r, (self.key, r) ∈ a.subjects",
+    "intent": "Locate the witness key in the reference subject table.",
+    "module": "Noema.Ingest.FormalCoverage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

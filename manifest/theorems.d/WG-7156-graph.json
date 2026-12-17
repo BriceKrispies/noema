@@ -1,0 +1,41 @@
+[
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.score_covers",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} (authoritative : String → Noema.Ingest.FormalCoverage.Graph.Binding → Prop), (∀ (k : String) (b : Noema.Ingest.FormalCoverage.Graph.Binding), authoritative k b → (k, b) ∈ t.rows) → Noema.Ingest.FormalCoverage.Graph.score t path certs = true → ∀ (k : String) (b : Noema.Ingest.FormalCoverage.Graph.Binding), authoritative k b → b.subject.owner = path → Noema.Ingest.FormalCoverage.Graph.Covered t path certs k ∧ Noema.Ingest.FormalCoverage.Accurate t.reference b.objectId b.subject",
+    "intent": "Transfer checked coverage to every independently enumerated obligation owned by the file, including multiple roles on the same object.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.Graph.score_sound"
+    ],
+    "assumptions": [
+      "Every authoritative obligation occurs with the same key, object ID, subject and dependency edges in the supplied binding table."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.score_executable",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {k : String} {b : Noema.Ingest.FormalCoverage.Graph.Binding} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.Graph.score t path certs = true → (k, b) ∈ t.rows → b.subject.owner = path → b.subject.role = Noema.Ingest.FormalCoverage.Role.executable f → (∃ o, (k, o) ∈ t.inventory ∧ o.kind = Noema.Ingest.FormalCoverage.Kind.allInputs ∧ o.objectId = b.objectId) ∧ t.snapshot.get? b.objectId = some (Noema.SemObject.defn f.translation) ∧ (∃ args, Noema.ValsTy t.snapshot.toProgram args f.domains) ∧ ∃ src, t.files.get? path = some src ∧ Noema.Ingest.FormalCoverage.AllInputs t.snapshot b.objectId src f",
+    "intent": "Recover an executable obligation's exact live definition, nonempty typed input domain and universal agreement at its object ID regardless of other roles on that object.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.Graph.score_sound"
+    ],
+    "assumptions": [
+      "The supplied role independently specifies the executable's source semantics, translation and encodings. The execution model covers pure monomorphic total calls."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.score_sound",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)}, Noema.Ingest.FormalCoverage.Graph.score t path certs = true → t.pins.present = true ∧ t.pins.snapshotRoot = (Noema.Hash.snapshotId t.snapshot).hex ∧ Noema.SortedL t.inventory ∧ Noema.SortedL certs ∧ (∃ e, e ∈ t.inventory ∧ e.snd.owner = path ∧ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.reconstruction) ∧ (∃ e, e ∈ t.inventory ∧ e.snd.owner = path ∧ (e.snd.kind = Noema.Ingest.FormalCoverage.Kind.semantics ∨ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.allInputs)) ∧ ∀ (k : String), Noema.Ingest.FormalCoverage.Required t.inventory path k → Noema.Ingest.FormalCoverage.Graph.Covered t path certs k",
+    "intent": "A passing file has nonempty reconstruction and meaning roots, unique obligation and certificate keys, and checked evidence for every reachable obligation. Every referenced live object has a nonempty set of required roles, all of which are covered.",
+    "module": "Noema.Ingest.ObligationGraph",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.formalFile_sound"
+    ],
+    "assumptions": [
+      "The verifier supplies the independent binding table, source interpretations, authenticated snapshot and pins."
+    ],
+    "status": "proven"
+  }
+]

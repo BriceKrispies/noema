@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Score a graph whose independent obligation keys can name distinct roles on one live object. Every explicit edge and every role on each referenced object must have checked evidence in the file's closure.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.ObligationGraph"],
+    "limitations": [
+      "The caller supplies an authenticated table, source interpretations and kernel-checked witnesses. There is no proof that an external reader produces this table.",
+      "Roles without a supported interpretation stay open. A graph reference to an object with no associated obligations invalidates the graph."
+    ]
+  }
+]
