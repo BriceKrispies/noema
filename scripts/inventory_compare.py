@@ -1,0 +1,246 @@
+"""Compare independently captured formal inventories (WG-7156).
+
+The external pins bind the reports. Independently reopen their evidence before
+computing any delta. Replaying all readers and proof producers is a separate
+operation. A capture nonce distinguishes runs, without proving their origin.
+"""
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+import re
+
+from inventory_audit import LEVELS, authenticate, encode, git_sources, parse
+from inventory_evidence import key_of, rank_blockers, root_key
+from inventory_store import digest, require, snapshot
+
+MEMBERS = ("sourceProofs", "agreements", "allInputProofs")
+REPORT = set("""policy policySha256 snapshot root toolHashes files levels exactWrites pluginMeaning
+                reportSha256 graphSha256 paths importsSha256 evidence obligationsByKind obligations
+                openFiles formallyClosed replayedAllInputProofs blockers captureId""".split())
+POLICY = set("""repo repositoryPath commit tree exclusions files excludedCounts root toolHashes foundation
+                assumptions target environment observers models checker tools""".split())
+PATH = {"blob", "mode", "level", "exactWrite", "open", *MEMBERS}
+ITEM = {"key", "owner", "kind", "statement", "objectId", "content", "deps", "openReason"}
+KINDS = {"source", "reconstruction", "semantics", "buildDependency", "effect",
+         "foreignSymbol", "allInputs", "unsupported"}
+ARTIFACTS = ("report.json", "response.json", "obligations.jsonl", "store.db")
+
+
+def _hash(value):
+    return type(value) is str and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def _strings(items):
+    return type(items) is list and all(type(x) is str and x for x in items) and len(set(items)) == len(items)
+
+
+def compare(a, b, identical):
+    """Compute differences on shared paths only. Additions and removals stand alone."""
+    if identical:
+        left, right = ({k: v for k, v in report.items() if k != "captureId"} for report in (a, b))
+        require(encode(left) == encode(right), "clean inventory reports disagree")
+        return dict(identical=True, sha256=digest(encode(left)), files=a["files"])
+    before, after = a["paths"], b["paths"]
+    shared = sorted(before.keys() & after.keys())
+    out = dict(added=sorted(after.keys() - before.keys()), removed=sorted(before.keys() - after.keys()),
+               changed=[p for p in shared if any(before[p][k] != after[p][k] for k in ("blob", "mode"))])
+    for label, predicate in (("formal", lambda r: r["open"] == 0),
+                             ("meaning", lambda r: r["level"] == "meaning" and r["exactWrite"]),
+                             ("exactWrite", lambda r: r["exactWrite"])):
+        out[label] = dict(gained=[p for p in shared if predicate(after[p]) and not predicate(before[p])],
+                          lost=[p for p in shared if predicate(before[p]) and not predicate(after[p])])
+    for label in MEMBERS:
+        gained, lost = {}, {}
+        for p in shared:
+            old, new = (set(row.get(label, [])) for row in (before[p], after[p]))
+            if new - old:
+                gained[p] = sorted(new - old)
+            if old - new:
+                lost[p] = sorted(old - new)
+        out[label] = dict(gained=gained, lost=lost)
+    return out
+
+
+def _separate(before, after):
+    files = []
+    require(not before.parent.samefile(after.parent), "separate capture directories required")
+    for report in (before, after):
+        require(report.name == "report.json", "expected report.json in a capture directory")
+        for name in ARTIFACTS:
+            path = report.parent / name
+            require(path.is_file() and not path.is_symlink() and
+                    not any(path.samefile(other) for other in files), "missing or aliased artifact " + name)
+            files.append(path)
+
+
+def _pinned(path, pin):
+    data = path.read_bytes()
+    require(_hash(pin) and digest(data) == pin, "external report pin mismatch")
+    doc = parse(data)
+    require(type(doc) is dict and set(doc) == REPORT and data == encode(doc), "invalid report schema")
+    require(all(_hash(doc[k]) for k in ("captureId", "snapshot", "policySha256", "importsSha256",
+                                        "graphSha256", "reportSha256")), "invalid report digest or capture ID")
+    policy = doc["policy"]
+    require(type(policy) is dict and set(policy) == POLICY and digest(encode(policy)) == doc["policySha256"],
+            "invalid policy schema or digest")
+    for k in ("environment", "target", "observers", "models", "checker", "tools"):
+        require(type(policy[k]) is dict and policy[k], "missing policy " + k)
+    tools = policy["tools"]
+    require(set(tools) == {"executable", "compiler", "catalog"} and all(_hash(h) for h in tools.values())
+            and all(_hash(h) for h in policy["checker"].values()) and _hash(policy["foundation"]),
+            "unbound tool, checker or foundation")
+    require(all(_hash(h) for h in policy["environment"].values()) and
+            all(_hash(h) or h == "absent" for h in policy["observers"].values()), "invalid observer pin")
+    require(_strings(policy["assumptions"]) and all(a.strip() for a in policy["assumptions"])
+            and _strings(policy["exclusions"]), "invalid policy lists")
+    hashes = policy["toolHashes"]
+    require(type(hashes) is list and hashes and all(_hash(h) or h == "absent" for h in hashes)
+            and hashes[0] == tools["executable"] and tools["catalog"] in hashes
+            and doc["toolHashes"] == hashes and doc["root"] == policy["root"], "tool or root mismatch")
+    return doc
+
+
+def _summary(doc, rpc):
+    paths = doc["paths"]
+    require(type(paths) is dict and paths and type(doc["files"]) is int and
+            len(paths) == doc["files"] and encode(doc["files"]) == encode(doc["policy"]["files"]),
+            "empty or inconsistent file cohort")
+    require(type(doc["obligations"]) is int and doc["obligations"] > 0 and
+            type(doc["openFiles"]) is int and doc["openFiles"] == len(paths)
+            and encode(doc["formallyClosed"]) == b"0" and encode(doc["replayedAllInputProofs"]) == b"0",
+            "unsupported formal credit")
+    levels = dict.fromkeys(LEVELS, 0)
+    exact = 0
+    for p, row in paths.items():
+        require(set(row) == PATH and row["level"] in levels and type(row["exactWrite"]) is bool
+                and type(row["open"]) is int and row["open"] > 0, "invalid path verdict " + p)
+        require(all(_strings(row[k]) for k in MEMBERS) and not row["allInputProofs"],
+                "duplicate evidence or unsupported all-input proof")
+        levels[row["level"]] += 1
+        exact += int(row["exactWrite"])
+    require(encode(doc["levels"]) == encode(levels) and encode(doc["exactWrites"]) == encode(exact)
+            and doc["pluginMeaning"] is (levels["meaning"] == exact == len(paths)), "invalid level counts")
+    require(len(rpc["entries"]) == len(paths) and {r["path"] for r in rpc["entries"]} == paths.keys(),
+            "RPC file membership mismatch")
+    for entry in rpc["entries"]:
+        row = paths[entry["path"]]
+        require((entry["gitBlob"], entry["mode"], entry["level"], entry["exactWrite"]) ==
+                (row["blob"], row["mode"], row["level"], row["exactWrite"]), "file verdict mismatch")
+
+
+def _graph(path, doc, ids, rpc):
+    """Stream the graph, retaining only the data needed for closure and evidence counts."""
+    by_owner, items, kinds = defaultdict(set), {}, Counter()
+    proofs, agreements, axioms = defaultdict(list), defaultdict(list), set()
+    lean = {p for p in doc["paths"] if p.endswith(".lean")}
+    unmatched, uncovered = set(), set()
+    counts = Counter(recordedSourceProofs=0, recordedAgreements=0)
+    readers = {key_of(row["path"], "buildDependency", "reader " + step["plugin"]): step
+               for row in rpc["entries"] for step in row["steps"]}
+    last = ""
+    h = sha256()
+    with path.open("rb") as stream:
+        for line in stream:
+            h.update(line)
+            item = parse(line)
+            require(set(item) in (ITEM, ITEM | {"details"}) and line == encode(item) + b"\n",
+                    "unexpected graph row")
+            key, owner, kind = item["key"], item["owner"], item["kind"]
+            statement, reason = item["statement"], item["openReason"]
+            require(owner in doc["paths"] and kind in KINDS and type(statement) is str and statement
+                    and type(reason) is str and reason and key == key_of(owner, kind, statement) and key > last,
+                    "invalid, duplicate or unordered obligation")
+            last = key
+            require(ids[item["objectId"]] == item["content"], "stale obligation object")
+            if key in readers:
+                step = readers.pop(key)
+                require(item["objectId"] == step["id"] and
+                        encode(item.get("details")) == encode(dict(reads=step["reads"], outputs=step["outputs"])),
+                        "reader obligation differs from stored trace")
+            deps = item["deps"]
+            require(_strings(deps) and deps == sorted(deps), "invalid obligation edges")
+            kinds[kind] += 1
+            by_owner[owner].add(key)
+            items[key] = dict(owner=owner, openReason=reason, deps=deps)
+            if owner not in lean:
+                continue
+            if kind == "unsupported" and reason == "compiler inventory mismatch":
+                unmatched.add(owner)
+            elif kind == "source" and statement == "complete command ownership":
+                uncovered.add(owner)
+            elif kind == "source" and statement.startswith("source command "):
+                require(statement == "source command " + digest(encode(item["details"])), "wrong command identity")
+                counts["commands"] += 1
+            elif kind == "source" and statement.startswith("declaration "):
+                compiler, receipt = item["details"]["compiler"], item["details"]["receipt"]
+                name = compiler["name"]
+                require(statement == "declaration " + name, "wrong declaration identity")
+                counts["declarations"] += 1
+                counts["withoutSourceRange"] += int(not compiler["range"])
+                if receipt is not None:
+                    require(_hash(receipt["typeHash"]) and type(receipt["role"]) is int and
+                            type(receipt["linkedMembers"]) is int and receipt["linkedMembers"] >= 0
+                            and _strings(receipt["assumptions"]), "invalid source receipt")
+                    axioms.update(receipt["assumptions"])
+                    if receipt["role"] == 0:
+                        proofs[owner].append(name + ":" + receipt["typeHash"])
+                    if receipt["linkedMembers"]:
+                        agreements[owner].append(name)
+    require(h.hexdigest() == doc["graphSha256"], "graph digest mismatch")
+    require(not readers, "missing reader obligation")
+    require(len(items) == doc["obligations"] and encode(dict(kinds)) == encode(doc["obligationsByKind"]),
+            "graph totals mismatch")
+    for owner, row in doc["paths"].items():
+        root = root_key(owner)
+        require(len(by_owner[owner]) == row["open"] and root in items and
+                set(items[root]["deps"]) == by_owner[owner] - {root} and
+                key_of(owner, "reconstruction", "exact writer") in by_owner[owner],
+                "incomplete file obligation set")
+        require(row["sourceProofs"] == sorted(proofs[owner]) and row["agreements"] == sorted(agreements[owner]),
+                "evidence membership differs from graph")
+        counts["recordedSourceProofs"] += len(proofs[owner])
+        counts["recordedAgreements"] += len(agreements[owner])
+    if lean:
+        counts["matchingModules"] = len(lean - unmatched)
+        counts["reportedCommandCoverage"] = len(lean - uncovered)
+    require(encode(doc["evidence"]) == encode(dict(counts, recordedAssumptions=sorted(axioms))),
+            "evidence totals disagree with graph")
+    require(all(d in items for item in items.values() for d in item["deps"]), "dangling obligation")
+    require(encode(doc["blockers"]) == encode(rank_blockers(items, doc["paths"])), "blocker ranking mismatch")
+
+
+def _verify(folder, doc):
+    response = parse((folder / "response.json").read_bytes())
+    require(set(response) == {"id", "jsonrpc", "result"} and response["jsonrpc"] == "2.0"
+            and encode(response["id"]) == b"1", "invalid verification envelope")
+    rpc = response["result"]
+    require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
+            and encode(rpc["revision"]) == b"2" and rpc["root"] == doc["root"],
+            "unbound verification result")
+    _summary(doc, rpc)
+    policy = doc["policy"]
+    assumptions = doc["evidence"]["recordedAssumptions"]
+    require(_strings(assumptions) and set(assumptions) <= set(policy["assumptions"]),
+            "recorded proof assumptions exceed policy")
+    repo = Path(policy["repositoryPath"])
+    require(repo.is_absolute() and repo.resolve(strict=True).name == policy["repo"]
+            and (repo / ".git").exists(), "wrong Git repository")
+    tree, files, sources, skipped = git_sources(repo, policy["commit"], policy["exclusions"])
+    require(tree == policy["tree"] and len(files) == doc["files"] and
+            encode(skipped) == encode(policy["excludedCounts"]), "Git cohort differs from policy")
+    with snapshot(folder / "store.db", 2, doc["snapshot"], policy["foundation"]) as (ids, get):
+        authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
+                     sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
+                     ids=ids, get=get)
+        _graph(folder / "obligations.jsonl", doc, ids, rpc)
+
+
+def bundles(before, after, pins, identical):
+    """Only this entry point accepts external reports. Pins are supplied separately."""
+    require(len(pins) == 2 and all(_hash(pin) for pin in pins), "two external SHA-256 pins required")
+    _separate(before, after)
+    a, b = _pinned(before, pins[0]), _pinned(after, pins[1])
+    require(a["captureId"] != b["captureId"], "capture ID reused")
+    for path, doc in ((before, a), (after, b)):
+        _verify(path.parent, doc)
+    return compare(a, b, identical)
