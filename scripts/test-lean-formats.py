@@ -51,6 +51,26 @@ class RecordFormat(unittest.TestCase):
         with self.assertRaises(ValueError):
             fmt["layouts"](self.batch, swapped, self.results)
 
+    def test_mixed_module_needs_executable_field_with_matching_signature(self):
+        field = fmt["projections"](self.batch)["tasks"][0]
+        report = self.report("name", ["Probe.Row", "String"])
+        report["matches"][0]["name"] = field["name"]
+        receipt = report["kernelBodies"][0]
+        receipt["commandsCovered"] = False
+        receipt["definitions"][0].update(name=field["name"], derivedOperation=False, executableAgreement=True)
+        report["checkedDefinitions"] = [dict(module="Probe", name=field["name"], id=self.prefix + "first",
+            agreement="structuralKernelDefEq", domains=[{"adt": [self.prefix[:-1], []]}], returns="str")]
+        check = fmt["projection_claim"]
+        self.assertEqual(check(field, report, field["sha256"])["role"], "definition")
+        for k, v in (("returns", "int"), ("domains", []), ("agreement", "closedKernelDefEq")):
+            changed = deepcopy(report)
+            changed["checkedDefinitions"][0][k] = v
+            with self.assertRaises(ValueError):
+                check(field, changed, field["sha256"])
+        receipt["definitions"][0]["executableAgreement"] = False
+        with self.assertRaises(ValueError):
+            check(field, report, field["sha256"])
+
     def test_exact_format_distinguishes_indent_order_and_line(self):
         types = ["String", "String", "Nat", "Int", "Bool", "UInt8"]
         labels = ["first", "last", "count", "delta", "flag", "byte"]
