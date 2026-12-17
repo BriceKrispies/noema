@@ -122,14 +122,10 @@ def retrieve(batch, db):
             records = {}
             revision = None
             for task in batch["tasks"]:
-                report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], name=task["name"])
+                report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], **base.query_binding(task))
                 require(report["sources"] == [{k: task[k] for k in ("path", "module", "sha256")}],
                         "different compiler source")
-                row, = report["checkedDefinitions"]
-                key = "lean.eval." + task["sha256"] + "." + task["name"]
-                require(row["id"] == key and row["module"] == task["module"] and row["name"] == task["name"],
-                        "wrong executable binding")
-                base.check_agreement(task, row)
+                key = base.checked_row(task, report)["id"]
                 pending = [(key, "defn")]
                 domain = record_domain(task)
                 if domain is not None:
@@ -798,6 +794,18 @@ theorem bounded (P : Program) (ht : Links P) (hd : P.def? key = some decl)
     v = {value} := by
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
   exact call_unique ((checked P ht hd).2.run x y) hv""")
+    if "dictionary" in t:
+        observed = f"@BEq.beq {typ} (@_root_.{t['dictionary']})"
+        lines.append(f"""theorem dictionaryProjection : {base.projection_equation(t)} := rfl
+theorem dictionaryStored (x y : {typ}) :
+    ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel {cfg}).1 =
+      .value (.lit (.bool ({observed} x y))) := by
+  rw [dictionaryProjection]
+  exact stored x y
+theorem dictionaryCorrect (x y : {typ}) : {observed} x y = true ↔ x = y := by
+  rw [dictionaryProjection]
+  exact correct x y""")
+        checks.extend(["dictionaryProjection", "dictionaryStored", "dictionaryCorrect"])
     return finish(ns, lines, checks + ["shortCircuit", "destructure", "shape", "equation", "correct",
                                       "values", "storedValues", "checked", "nested", "stored", "linked", "bounded"])
 
@@ -922,7 +930,8 @@ def verify(batch, records, extraction=False):
         axioms = audit(rows, names)
     return source, dict(lean=version, rules=rules, axioms=axioms, theorems=names,
                         extraction=extraction, proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
-                        claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256")}
+                        claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256", "dictionary")
+                                 if k in t}
                                 for t in batch["tasks"]],
                         scope="All inputs for the listed stored definitions, concrete source types and encodings. "
                               "Each parameterized claim covers only its listed type arguments. "
