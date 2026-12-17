@@ -10,7 +10,7 @@ from inventory_store import digest, require
 
 
 def needs_behavior(d):
-    return d["kind"] in (0, 1, 3, 4) or d["unsafe"]
+    return d["kind"] in (0, 1, 3, 4, 6, 7) or d["unsafe"]
 
 
 def visible_paths(path, modules, expected):

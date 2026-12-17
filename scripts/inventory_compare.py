@@ -9,7 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
-from inventory_audit import LEVELS, authenticate, encode, git_sources, parse
+from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
 from inventory_evidence import key_of, rank_blockers, root_key
 from inventory_store import digest, require, snapshot
 
@@ -49,6 +49,11 @@ def compare(a, b, identical):
                              ("exactWrite", lambda r: r["exactWrite"])):
         out[label] = dict(gained=[p for p in shared if predicate(after[p]) and not predicate(before[p])],
                           lost=[p for p in shared if predicate(before[p]) and not predicate(after[p])])
+    out["levelChanges"] = {p: [before[p]["level"], after[p]["level"]] for p in shared
+                           if before[p]["level"] != after[p]["level"]}
+    for key, field in (("policy", "assumptions"), ("evidence", "recordedAssumptions")):
+        old, new = (set(report.get(key, {}).get(field, [])) for report in (a, b))
+        out[field] = dict(gained=sorted(new - old), lost=sorted(old - new))
     for label in MEMBERS:
         gained, lost = {}, {}
         for p in shared:
@@ -211,9 +216,7 @@ def _graph(path, doc, ids, rpc):
 
 def _verify(folder, doc):
     response = parse((folder / "response.json").read_bytes())
-    require(set(response) == {"id", "jsonrpc", "result"} and response["jsonrpc"] == "2.0"
-            and encode(response["id"]) == b"1", "invalid verification envelope")
-    rpc = response["result"]
+    rpc = verified_result(response)
     require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
             and encode(rpc["revision"]) == b"2" and rpc["root"] == doc["root"],
             "unbound verification result")

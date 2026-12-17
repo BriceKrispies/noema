@@ -9,12 +9,25 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from inventory_audit import git_sources, parse, check_read, check_steps
+from inventory_audit import git_sources, parse, check_read, active_writer, verified_result
 from inventory_evidence import inventory, rank_blockers, root_key
 from inventory_store import Reader, digest, nat, require, snapshot, snapshot_hash, source_id, string
 
 
 class Audit(unittest.TestCase):
+    def test_writer_and_rpc_provenance(self):
+        envelope = dict(id=1, jsonrpc="2.0", result={})
+        self.assertEqual(verified_result(envelope), {})
+        for change in (dict(id=True), dict(id=0), dict(jsonrpc="1.0"), dict(error="bad"), dict(extra=1)):
+            with self.assertRaises(ValueError):
+                verified_result(dict(envelope, **change))
+        active = dict(plugin="p", outputs=["member"], level="syntax")
+        self.assertTrue(active_writer([active], "p"))
+        self.assertFalse(active_writer([], "independent"))
+        self.assertFalse(active_writer([active], "other"))
+        self.assertFalse(active_writer([dict(active, outputs=[])], "p"))
+        self.assertFalse(active_writer([dict(active, level="bytes")], "p"))
+
     def test_raw_objects_and_utf8_paths(self):
         data = bytes([0, 127, 128, 255])
         fields = ("repo", "test/é", "100755", "f" * 40)
@@ -125,6 +138,8 @@ class Audit(unittest.TestCase):
                                            uses=["shared", "foreign"] if n == "caller" else []) for n in names])
         expected = {"a": module("a", ["b"], ["caller"]), "b": module("b", ["c"], []),
                     "c": module("c", ["b"], ["shared"]), "d": module("d", [], ["shared", "foreign"])}
+        expected["c"]["declarations"][0]["kind"] = 7
+        expected["d"]["declarations"][0]["kind"] = 6
         report = dict(leanVersion="v", entries=[dict(path=p, source="s", steps=[], exactWrite=True,
                                                      level="meaning") for p in expected])
 
@@ -136,6 +151,9 @@ class Audit(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unapproved receipt assumptions"):
                 inventory(*args)
             items, _ = inventory(*args, assumptions=["Classical.choice"])
+        caller, = [i for i in items.values() if i["statement"] == "behavior caller"]
+        self.assertEqual({i["owner"] for i in items.values() if i["statement"] == "behavior shared"}, {"c", "d"})
+        self.assertEqual({items[key]["owner"] for key in caller["deps"]}, {"a", "c"})
         row, = [i for i in items.values() if i["statement"] == "declaration caller"]
         self.assertEqual(row["details"]["unresolvedOrExternal"], ["foreign"])
         self.assertEqual({items[key]["owner"] for key in row["deps"]}, {"a", "c"})

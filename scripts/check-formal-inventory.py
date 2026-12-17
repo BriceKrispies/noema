@@ -20,7 +20,7 @@ import sqlite3
 import subprocess
 import sys
 
-from inventory_audit import authenticate, encode, git_sources, parse
+from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_store import digest, require, snapshot
 from inventory_evidence import inventory
 from inventory_lean import read_inventory
@@ -44,6 +44,17 @@ def pinned(path, sha):
 
 def bindings(lean):
     lean = lean.resolve(strict=True)
+    sysroot = lean.parent.parent
+    require(Path(os.environ["LEAN_SYSROOT"]).resolve(strict=True) == sysroot and
+            Path(shutil.which("lean")).resolve(strict=True) == lean, "mixed Lean installations")
+    library = sysroot / "lib" / "lean"
+    imports = list(library.rglob("*.olean")) + list(library.rglob("*.olean.private"))
+    imports.extend(library.rglob("*.ir"))
+    imports.extend((sysroot / "bin").glob("*.dll"))
+    imports.extend((sysroot / "lib").glob("*.so*"))
+    imports.extend((sysroot / "lib").glob("*.dylib"))
+    require((library / "Lean.olean") in imports, "missing Lean library")
+    library_digest = digest(encode({p.relative_to(sysroot).as_posix(): _digest(p) for p in imports}))
     scripts = [Path(__file__), HERE / "InventoryLean.lean", *HERE.glob("inventory_*.py")]
     observers = {"python": Path(sys.executable), "git": Path(shutil.which("git"))}
     for name in ("llvm-nm", "llvm-readobj"):
@@ -55,7 +66,8 @@ def bindings(lean):
     return dict(target=dict(system=platform.system(), machine=platform.machine(),
                             release=platform.release(), byteOrder=sys.byteorder,
                             lean=subprocess.check_output([lean, "--version"]).decode().strip()),
-                environment=env, observers={name: _digest(p) if p else "absent" for name, p in observers.items()},
+                environment=env, observers=dict(leanImports=library_digest, **{
+                    name: _digest(p) if p else "absent" for name, p in observers.items()}),
                 models=dict(snapshot="canonical ordered objects / SQLite 3", evidence="open obligations v1",
                             source="Git blob / path / mode", compiler="Lean catalog + parser",
                             linker="Lake traces + LLVM symbols and COFF imports"),
@@ -113,7 +125,7 @@ def verify(cmd, folder, replay):
         (folder / "verify.err").write_bytes(process.stderr)
     response = parse(process.stdout)
     require("result" in response and "error" not in response, "inventory refused: " + str(response.get("error")))
-    r = response["result"]
+    r = verified_result(response)
     require(type(r["ok"]) is bool and process.returncode == (0 if r["ok"] else 1), "invalid verification exit")
     return r
 
@@ -153,7 +165,7 @@ def collect(args, policy):
             report = verify([EXE, "--db", folder / "store.db", "ingest", repo, "--rev", commit, "--json"],
                             folder, True)
     response = parse((folder / "response.json").read_bytes())
-    require(encode(response["result"]) == encode(report), "forged verification response")
+    require(encode(verified_result(response)) == encode(report), "forged verification response")
     require("error" not in response and report["snapshot"] == head and report["revision"] == 2,
             "unexpected response head")
     require(report["toolHashes"] == policy["toolHashes"] and report["root"] == policy["root"],
@@ -199,9 +211,20 @@ def collect(args, policy):
         require(data == encode(previous), "pinned report changed")
     else:
         (folder / "report.json").write_bytes(data)
-    print(encode(dict(sha256=digest(data), **{k: result[k] for k in (
+    return dict(sha256=digest(data), **{k: result[k] for k in (
         "files", "levels", "exactWrites", "evidence", "obligations", "formallyClosed",
-        "replayedAllInputProofs")})).decode())
+        "replayedAllInputProofs")})
+
+
+def reproduce(args):
+    # Hashes and the two reports may agree on a fabricated graph. Reconstruct
+    # both graphs from the pinned readers before releasing a comparison.
+    result = bundles(args.before, args.after, args.pins, args.mode == "compare")
+    for path, pin in zip((args.before, args.after), args.pins, strict=True):
+        doc = pinned(path, pin)
+        collect(argparse.Namespace(mode="replay", repo=args.repo, lean=args.lean, out=path.parent,
+                                   pin=doc["policySha256"], report_pin=pin), doc["policy"])
+    return result
 
 
 def main():
@@ -226,13 +249,15 @@ def main():
         cmd.add_argument("before", type=Path)
         cmd.add_argument("after", type=Path)
         cmd.add_argument("--pins", nargs=2, required=True)
+        cmd.add_argument("--lean", type=Path, required=True)
+        cmd.add_argument("--repo", type=Path, required=True)
     args = parser.parse_args()
     if args.mode == "prepare":
         prepare(args)
     elif args.mode in ("compare", "delta"):
-        print(encode(bundles(args.before, args.after, args.pins, args.mode == "compare")).decode())
+        print(encode(reproduce(args)).decode())
     else:
-        collect(args, pinned(args.policy, args.pin))
+        print(encode(collect(args, pinned(args.policy, args.pin))).decode())
 
 
 if __name__ == "__main__":
