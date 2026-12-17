@@ -119,7 +119,7 @@ class DerivedExtraction(unittest.TestCase):
         dep = self.prefix + "instInhabitedBool.default"
         task = dict(self.batch["tasks"][0], name=name, result=dict(record=ty, fields=["Bool", "Bool"]))
         ctor = dict(name=ty + ".mk", fields=["bool", "bool"])
-        con = dict(type=key, ctor=0, targs=[], args=[{"ref": [dep, []]}] * 2)
+        con = dict(type=key, targs=[], ctor=0, args=[{"ref": [dep, []]}] * 2)
         literal = {"bool": False}
         objects = {
             key: {"type": dict(arity=0, ctors=[ctor])},
