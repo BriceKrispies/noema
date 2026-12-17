@@ -3,9 +3,12 @@ r"""Double-blind checks of stored Lean declaration roles against a clean build.
 Use the pins, task fields and reviewer isolation of check-blind-lean.py.
 Each task has domain "Nat", inputs [0] and result "String". The zero is a
 placeholder. No function is called. An answer is {"id":["role"]} per task.
-Roles are predicate, theorem, inductive, constructor, recursor and definition.
-Generated definition helpers are unsupported. A predicate ends directly in
-Prop after its forall binders. A theorem includes a theorem-valued projection.
+Prop family roles are inductive, constructor and recursor. Type record roles
+are data-inductive, data-constructor, data-recursor and projection. The other
+roles are predicate, theorem and definition. A predicate ends directly in Prop
+after its forall binders. A theorem includes a theorem-valued projection.
+Generated definition helpers are unsupported. A data projection must have a
+structural agreement for the named source and record.
 
   python scripts/check-logical-claims.py questions BATCH
   python scripts/check-logical-claims.py seal BATCH REVIEWER < answers.json
@@ -15,7 +18,7 @@ Prop after its forall binders. A theorem includes a theorem-valued projection.
 
 Record the batch hash before either role answers and both sealed hashes before
 revealing either answer. Use only trusted source revisions and toolchains.
-The judge checks the listed declaration roles, types and axiom dependencies.
+The judge checks the listed declaration roles, families, types and axiom dependencies.
 It establishes no execution, translation equivalence or edit authorization.
 """
 import argparse
@@ -33,7 +36,8 @@ spec.loader.exec_module(base)
 require = base.require
 
 FAMILY = {"Inductive": "inductive", "Constructor": "constructor", "Recursor": "recursor"}
-ROLES = {"predicate", "theorem", "definition", *FAMILY.values()}
+DATA = {k: "data-" + role for k, role in FAMILY.items()}
+ROLES = {"predicate", "theorem", "definition", "projection", *FAMILY.values(), *DATA.values()}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
 
@@ -60,38 +64,62 @@ def stored_claim(task, report):
     receipt = receipts[0]
     require(receipt["module"] == task["module"] and receipt["compiler"] == report["compiler"],
             "unexpected kernel module or compiler")
-    (section, row), = [(key, row) for key in ("matches", "definitions", "logicalDeclarations")
+    (section, row), = [(key, row) for key in ("matches", "definitions", "logicalDeclarations", "dataDeclarations")
                        for row in receipt[key]]
     require(row["name"] == task["name"] and type(row["type"]) is str and row["type"],
             "missing or mismatched checked declaration")
     axioms = row["axioms"]
     require(type(axioms) is list and set(axioms) <= AXIOMS and len(set(axioms)) == len(axioms),
             "unexpected axiom dependencies")
+    family = ""
     if section == "matches":
         role = "theorem"
-    elif section == "logicalDeclarations":
-        require(row["kind"] in FAMILY, "unknown logical family member")
-        role = FAMILY[row["kind"]]
+        kind = role
+    elif section in ("logicalDeclarations", "dataDeclarations"):
+        require(row["kind"] in FAMILY, "unknown family member")
+        role = (FAMILY if section == "logicalDeclarations" else DATA)[row["kind"]]
+        kind = FAMILY[row["kind"]]
+        family = row["family"]
+        require(type(family) is str and family and receipt["commandsCovered"] is True and
+                (row["name"] == family if kind == "inductive" else row["name"].rpartition(".")[0] == family),
+                "inconsistent family owner")
+        if kind == "recursor":
+            require(row["name"] == family + ".rec", "noncanonical family recursor")
     else:
         require(row["proofAuxiliary"] is False and row.get("inlinedMatcher", False) is False and
+                row["dataAuxiliary"] is False and type(row["dataProjection"]) is str and
                 type(row["logicalPredicate"]) is bool and type(row["executableAgreement"]) is bool,
                 "ambiguous definition or unsupported compiler helper")
-        role = "predicate" if row["logicalPredicate"] else "definition"
+        kind = "definition"
+        family = row["dataProjection"]
+        if family:
+            require(not row["logicalPredicate"] and row["executableAgreement"] and
+                    receipt["commandsCovered"] is True and row["name"].rpartition(".")[0] == family,
+                    "invalid data projection")
+            role = "projection"
+        else:
+            role = "predicate" if row["logicalPredicate"] else "definition"
     executable = row.get("executableAgreement", False)
-    if role != "definition":
-        require(executable is False, "logical declaration has executable evidence")
+    if role not in ("definition", "projection"):
+        require(executable is False, "unexpected executable evidence")
     if executable:
         program, = report["checkedDefinitions"]
         require(program["name"] == task["name"] and program["module"] == task["module"],
                 "unexpected executable declaration")
+        if role == "projection":
+            prefix = "lean.eval." + receipt["sourceLF"] + "."
+            require(program["agreement"] == "structuralKernelDefEq" and
+                    program["id"] == prefix + row["name"] and
+                    program["domains"] == [{"adt": [prefix + family, []]}],
+                    "projection agreement differs from source record")
     else:
         require(report["checkedDefinitions"] == [], "conflicting executable declaration")
     graph, = report["matches"]
     require(graph["module"] == task["module"] and graph["name"] == task["name"] and
-            graph["unsafe"] is False and graph["kind"] == ("definition" if role == "predicate" else role),
+            graph["unsafe"] is False and graph["kind"] == kind,
             "declaration graph differs from receipt")
     return dict(name=row["name"], role=role, type=row["type"], axioms=sorted(axioms),
-                compiler=receipt["compiler"])
+                compiler=receipt["compiler"], **({"family": family} if family else {}))
 
 
 def observe(batch, db, evidence=None):
@@ -109,7 +137,13 @@ def observe(batch, db, evidence=None):
                 require(type(reply) is dict and reply.get("jsonrpc") == "2.0" and
                         type(reply.get("id")) is int and reply["id"] == serial and "error" not in reply,
                         f"declaration query {serial} refused")
-                claim = stored_claim(t, reply["result"])
+                report = reply["result"]
+                claim = stored_claim(t, report)
+                if claim["role"] == "projection":
+                    blob = base.git(base.REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
+                    receipt = (report["proofs"] + report["kernelBodies"])[0]
+                    require(base.digest(blob.replace(b"\r\n", b"\n")) == receipt["sourceLF"],
+                            "projection source digest differs from Git")
                 answers[t["id"]] = [claim["role"]]
                 if evidence is not None:
                     evidence[t["id"]] = claim
@@ -132,35 +166,87 @@ run_meta do
     let some ci := env.find? n | throwError "missing declaration"
     unless env.getModuleIdxFor? n == some owner && !ci.isUnsafe && !ci.isPartial do
       throwError "invalid declaration owner or safety"
-    let family := fun (i : Name) => Id.run do
-      let some (.inductInfo d) := env.find? i | return false
-      return !d.isUnsafe && d.type.getForallBody.isProp && d.all == [i] &&
-        d.ctors.length == 1 && env.getModuleIdxFor? i == some owner
-    let role ← match ci with
-      | .thmInfo _ => pure "theorem"
+    let checkFamily : Name → CoreM Bool := fun i => do
+      let some (.inductInfo first) := env.find? i | throwError "missing family"
+      let data := first.type.getForallBody.isType0
+      unless first.all.contains i && first.all.eraseDups == first.all do
+        throwError "invalid family group"
+      let mut minors := 0
+      for family in first.all do
+        let some (.inductInfo d) := env.find? family | throwError "missing inductive"
+        unless !d.isUnsafe && d.numNested == 0 && env.getModuleIdxFor? family == some owner &&
+            d.all == first.all && d.numParams == first.numParams && !d.ctors.isEmpty do
+          throwError "unsupported family group"
+        if data then
+          let some info := getStructureInfo? env family | throwError "expected a data record"
+          unless d.all == [family] && d.levelParams.isEmpty && !d.isRec && d.numIndices == 0 &&
+              d.ctors.length == 1 && info.structName == family && info.parentInfo.isEmpty do
+            throwError "unsupported data record"
+        else unless d.type.getForallBody.isProp do throwError "expected a logical relation"
+        minors := minors + d.ctors.length
+      for family in first.all do
+        let some (.inductInfo d) := env.find? family | throwError "missing inductive"
+        let recName := mkRecName family
+        let some (.recInfo r) := env.find? recName | throwError "missing recursor"
+        let .forallE _ major _ _ := r.type.getForallBodyMaxDepth r.getMajorIdx
+          | throwError "missing major premise"
+        unless env.getModuleIdxFor? recName == some owner && !r.isUnsafe && r.all == d.all &&
+            r.numParams == d.numParams && r.numIndices == d.numIndices && major.isAppOf family &&
+            r.numMotives == d.all.length && r.numMinors == minors && r.rules.length == d.ctors.length do
+          throwError "inconsistent recursor"
+        for ctor in d.ctors, idx in [:d.ctors.length] do
+          let some rule := r.rules.find? (·.ctor == ctor) | throwError "missing recursor rule"
+          let some (.ctorInfo c) := env.find? ctor | throwError "missing constructor"
+          unless env.getModuleIdxFor? ctor == some owner && !c.isUnsafe && c.induct == family &&
+              c.cidx == idx && c.numParams == d.numParams && c.levelParams == d.levelParams &&
+              c.numFields == rule.nfields && c.type.getForallBody.isAppOf family do
+            throwError "inconsistent constructor"
+          if data then
+            let some info := getStructureInfo? env family | throwError "missing structure metadata"
+            unless c.numFields == info.fieldNames.size do throwError "inconsistent field count"
+            for field in info.fieldNames, j in [:c.numFields] do
+              let p := family ++ field
+              let some pi := env.getProjectionFnInfo? p | throwError "missing projection"
+              let some (.defnInfo f) := env.find? p | throwError "unsupported data field"
+              unless env.getModuleIdxFor? p == some owner && f.safety == .safe &&
+                  pi.ctorName == ctor && !pi.fromClass && pi.numParams == d.numParams &&
+                  pi.i == j && info.getProjFn? j == some p &&
+                  f.value.getLambdaBody == .proj family j (.bvar 0) do
+                throwError "inconsistent data field"
+      return data
+    let (role, family) ← match ci with
+      | .thmInfo _ => pure ("theorem", "")
       | .defnInfo d => do
-        unless d.safety == .safe && (← findDeclarationRangesCore? n).isSome &&
-            !env.isProjectionFn n && !isAuxRecursor env n && !isNoConfusion env n &&
-            !Meta.isMatcherCore env n && !isSparseCasesOn env n do
-          throwError "unsupported definition helper"
-        pure (if d.type.getForallBody.isProp then "predicate" else "definition")
+        if let some pi := env.getProjectionFnInfo? n then
+          let some (.ctorInfo c) := env.find? pi.ctorName | throwError "missing projection constructor"
+          let some info := getStructureInfo? env c.induct | throwError "missing projection owner"
+          unless (← checkFamily c.induct) && c.numParams == 0 && info.getProjFn? pi.i == some n do
+            throwError "unsupported data projection"
+          pure ("projection", c.induct.toString)
+        else
+          unless d.safety == .safe && (← findDeclarationRangesCore? n).isSome &&
+              !isAuxRecursor env n && !isNoConfusion env n &&
+              !Meta.isMatcherCore env n && !isSparseCasesOn env n do
+            throwError "unsupported definition helper"
+          pure ((if d.type.getForallBody.isProp then "predicate" else "definition"), "")
       | .inductInfo _ => do
-        unless family n do throwError "unsupported logical family"
-        pure "inductive"
+        pure ((if ← checkFamily n then "data-inductive" else "inductive"), n.toString)
       | .ctorInfo c => do
-        unless family c.induct && c.cidx == 0 do throwError "unexpected constructor"
-        pure "constructor"
-      | .recInfo r => do
-        let [i] := r.all | throwError "unsupported recursor family"
-        unless family i && r.rules.length == 1 do throwError "unexpected recursor"
-        pure "recursor"
+        let some (.inductInfo d) := env.find? c.induct | throwError "missing constructor owner"
+        unless d.ctors[c.cidx]? == some n do throwError "unregistered constructor"
+        pure ((if ← checkFamily c.induct then "data-constructor" else "constructor"), c.induct.toString)
+      | .recInfo _ => do
+        let i := n.getPrefix
+        unless n == mkRecName i do throwError "unexpected recursor"
+        pure ((if ← checkFamily i then "data-recursor" else "recursor"), i.toString)
       | _ => throwError "unsupported declaration"
     let axioms ← collectAxioms n
     unless axioms.all (fun a => [``propext, ``Classical.choice, ``Quot.sound].contains a) do
       throwError "unapproved axiom"
-    IO.println (Json.mkObj [("name", toJson n.toString), ("role", toJson role),
+    let extra := if family.isEmpty then [] else [("family", toJson family)]
+    IO.println (Json.mkObj (extra ++ [("name", toJson n.toString), ("role", toJson role),
       ("type", toJson (toString ci.type)), ("axioms", toJson (axioms.map (·.toString))),
-      ("compiler", toJson Lean.versionString)]).compress
+      ("compiler", toJson Lean.versionString)])).compress
 """
 
 
