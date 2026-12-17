@@ -156,11 +156,11 @@ def observe(batch, db, evidence=None):
                         f"declaration query {serial} refused")
                 report = reply["result"]
                 claim = stored_claim(t, report)
-                if claim["role"] == "projection":
+                if claim["role"] in ("projection", "derived-operation"):
                     blob = base.git(base.REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
                     receipt = (report["proofs"] + report["kernelBodies"])[0]
                     require(base.digest(blob.replace(b"\r\n", b"\n")) == receipt["sourceLF"],
-                            "projection source digest differs from Git")
+                            "declaration source digest differs from Git")
                 answers[t["id"]] = [claim["role"]]
                 if evidence is not None:
                     evidence[t["id"]] = claim
@@ -175,6 +175,38 @@ def observe(batch, db, evidence=None):
 # reviewer text and stored axioms never enter the Lean input.
 PROBE = r"""
 open Lean
+-- Construct a universal equation, including the original motive universe.
+-- Constructor fields are independent variables, never sampled values.
+private def checkPairEliminator (d : DefinitionVal) (record : Name) : MetaM Unit := do
+  let env ← getEnv
+  let some (.inductInfo ind) := env.find? record | throwError "missing matcher domain"
+  let [ctor] := ind.ctors | throwError "expected a single constructor"
+  let some (.ctorInfo c) := env.find? ctor | throwError "missing constructor"
+  let [u] := d.levelParams | throwError "unexpected motive universe"
+  unless ind.numParams == 0 && ind.numIndices == 0 && ind.levelParams.isEmpty &&
+      c.numFields > 0 && c.numFields ≤ 64 do throwError "unsupported matcher domain"
+  Meta.forallTelescope d.type fun xs _ => do
+    unless xs.size == 4 || xs.size == 5 do throwError "unexpected helper arity"
+    let r := mkConst record
+    let motive ← Meta.inferType xs[0]!
+    unless motive.getForallArity == 2 && motive.bindingDomain! == r &&
+        motive.bindingBody!.bindingDomain! == r && motive.getForallBody == .sort (.param u) &&
+        (← Meta.inferType xs[1]!) == r && (← Meta.inferType xs[2]!) == r do
+      throwError "expected a binary dependent eliminator"
+    Meta.forallTelescope (← Meta.inferType xs[3]!) fun fs _ => do
+      unless fs.size == 2 * c.numFields do throwError "unexpected constructor branch"
+      let a := mkAppN (mkConst ctor) (fs.extract 0 c.numFields)
+      let b := mkAppN (mkConst ctor) (fs.extract c.numFields fs.size)
+      let args := (xs.set! 1 a).set! 2 b
+      let lhs := mkAppN (mkConst d.name [.param u]) args
+      let rhs := mkAppN xs[3]! fs
+      let vars := #[xs[0]!] ++ xs.extract 3 xs.size ++ fs
+      let type ← Meta.mkForallFVars vars (← Meta.mkEq lhs rhs)
+      let value ← Meta.mkLambdaFVars vars (← Meta.mkEqRefl rhs)
+      let name := d.name ++ `branchLaw
+      addDecl (.thmDecl { name, type, value, levelParams := [u] })
+      unless (← collectAxioms name).isEmpty do throwError "matcher equation depends on axioms"
+
 run_meta do
   let env ← getEnv
   for (modName, declName, sourcePath) in TARGETS do
@@ -260,16 +292,31 @@ run_meta do
           unless (← checkFamily c.induct) && c.numParams == pi.numParams && info.getProjFn? pi.i == some n do
             throwError "unsupported data projection"
           pure ("projection", c.induct.toString)
-        else if ← Meta.isInstance n then
-          let .app (.const cls _) arg := d.type.getForallBody | throwError "unsupported instance"
+        else if (← Meta.isInstance n) || Meta.isMatcherCore env n ||
+            (← Meta.isInstance n.getPrefix) then
+          let matcher := Meta.isMatcherCore env n
+          let method := if matcher then n.getPrefix else n
+          let inst := if ← Meta.isInstance n then n else method.getPrefix
+          let some (.defnInfo op) := env.find? inst | throwError "missing instance"
+          let some (.defnInfo fn) := env.find? method | throwError "missing method"
+          unless (← Meta.isInstance inst) && op.safety == .safe && fn.safety == .safe &&
+              env.getModuleIdxFor? inst == some owner && env.getModuleIdxFor? method == some owner &&
+              (inst == n || op.value.getUsedConstants.contains method) &&
+              (!matcher || fn.value.getUsedConstants.contains n) do
+            throwError "missing deriving dependency"
+          let .app (.const cls _) arg := op.type.getForallBody | throwError "unsupported instance"
           let some record := arg.getAppFn.constName? | throwError "missing record"
-          let some ranges ← findDeclarationRangesCore? n | throwError "missing instance range"
+          let some ranges ← findDeclarationRangesCore? inst | throwError "missing instance range"
           let source ← IO.FS.readFile sourcePath
           let map := FileMap.ofString source
           let span := ranges.selectionRange
           let token := String.Pos.Raw.extract source (map.ofPosition span.pos) (map.ofPosition span.endPos)
           unless [``BEq,``DecidableEq,``Repr,``Inhabited].contains cls && token == cls.toString &&
               (← checkFamily record) do throwError "unsupported deriving clause"
+          if matcher then
+            unless [``BEq,``DecidableEq].contains cls && arg == mkConst record do
+              throwError "unexpected matcher source"
+            checkPairEliminator d record
           pure ("derived-operation", "")
         else
           unless d.safety == .safe && (← findDeclarationRangesCore? n).isSome &&
@@ -294,6 +341,7 @@ run_meta do
     unless axioms.all (fun a => [``propext, ``Classical.choice, ``Quot.sound].contains a) do
       throwError "unapproved axiom"
     let extra := if family.isEmpty then [] else [("family", toJson family)]
+    let extra := ("pairEliminator", toJson (Meta.isMatcherCore env n)) :: extra
     IO.println (Json.mkObj (extra ++ [("name", toJson n.toString), ("role", toJson role),
       ("type", toJson (toString ci.type)), ("axioms", toJson (axioms.map (·.toString))),
       ("compiler", toJson Lean.versionString)])).compress
@@ -326,11 +374,15 @@ def kernel(batch, evidence):
         raw = base.run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=source)
         rows = [base.parse(line) for line in raw.splitlines()]
         require(len(rows) == len(batch["tasks"]), "unexpected kernel answer count")
+        laws = []
         for t, row in zip(batch["tasks"], rows):
+            if row.pop("pairEliminator"):
+                require(row["role"] == "derived-operation", "unexpected matcher")
+                laws.append(row["name"] + ".branchLaw")
             row["axioms"] = sorted(row["axioms"])
             require(base.encode(row) == base.encode(evidence[t["id"]]),
                     f"fresh kernel declaration differs for {t['id']}")
-        return dict(lean=version, probeSha256=base.digest(source), declarations=len(rows),
+        return dict(lean=version, probeSha256=base.digest(source), declarations=len(rows), pairLaws=laws,
                     axioms=sorted({a for row in rows for a in row["axioms"]}))
 
 

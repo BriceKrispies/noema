@@ -261,10 +261,10 @@ class LogicalClaims(unittest.TestCase):
             data, pins = self.sealed()
             for change in ({"role": "definition"}, {"role": "theorem"}, {"type": "Nat -> Bool"},
                            {"compiler": "4.35.0"}, {"axioms": []}, {"name": "Other.good"}):
-                run.return_value = base.encode(dict(self.claim, **change))
+                run.return_value = base.encode(dict(self.claim, pairEliminator=False, **change))
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, "fresh kernel"):
                     claims.judge(self.batch, data, pins, None)
-            run.return_value = base.encode(self.claim)
+            run.return_value = base.encode(dict(self.claim, pairEliminator=False))
             self.assertTrue(claims.judge(self.batch, data, pins, None)["ok"])
             data, pins = self.sealed(reviewer="definition")
             self.assertFalse(claims.judge(self.batch, data, pins, None)["ok"])
@@ -275,9 +275,17 @@ class LogicalClaims(unittest.TestCase):
         with (patch.object(base, "clean_build", return_value=context),
               patch.object(base, "run") as run):
             for change in ({"family": "Other"}, {"role": "constructor"}):
-                run.return_value = base.encode(dict(claim, **change))
+                run.return_value = base.encode(dict(claim, pairEliminator=False, **change))
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, "fresh kernel"):
                     claims.kernel(self.batch, {"p": claim})
+
+    def test_matcher_equation_requires_a_regenerated_operation(self):
+        context = nullcontext((Path("."), "lean", {}, "Lean 4.36.0"))
+        with (patch.object(base, "clean_build", return_value=context),
+              patch.object(base, "run") as run):
+            run.return_value = base.encode(dict(self.claim, pairEliminator=True))
+            with self.assertRaisesRegex(ValueError, "unexpected matcher"):
+                claims.kernel(self.batch, {"p": self.claim})
 
     def test_only_validated_identifiers_enter_probe(self):
         self.task["spec"] = 'untrusted text\n#eval 77'
