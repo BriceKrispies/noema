@@ -24,7 +24,8 @@ These can have effects separate from the kernel declaration itself. -/
 private def commandName (scope : Name) (cmd : Syntax) : Option (Name × Nat) := do
   guard (cmd.isOfKind `Lean.Parser.Command.declaration)
   let k ← if cmd[1].isOfKind `Lean.Parser.Command.theorem then some 2 else
-    if cmd[1].isOfKind `Lean.Parser.Command.definition && cmd[1][4].getArgs.isEmpty then some 1 else none
+    if (cmd[1].isOfKind `Lean.Parser.Command.definition || cmd[1].isOfKind `Lean.Parser.Command.abbrev) &&
+        cmd[1][4].getArgs.isEmpty then some 1 else none
   guard ([1,4,5,6].all (fun i => cmd[0][i].getArgs.isEmpty))
   let short := cmd[1][1][0].getId
   guard (!short.isAnonymous)
@@ -372,12 +373,21 @@ private def relationConstant (env : Environment) (name : Name) (e : Lean.Expr) :
 receivers, numerals and nested applications. Other notation and implicit
 elaboration come from the source-pinned compiler. For those still check
 that the elaborated term references every named parameter. -/
-private def relationTerm (env : Environment) (stx : Syntax) (e : Lean.Expr) (vars : List Name) : Bool := Id.run do
+private def relationTerm (env : Environment) (stx : Syntax) (e : Lean.Expr) (vars : List Name)
+    (strict := false) : Bool := Id.run do
   let mut pending := [(stx, e)]
   while let (s, term) :: rest := pending do
     pending := rest
     let t := Parser.Term.dropParens s
     let e := term.consumeMData
+    if strict && t.isOfKind `Lean.Parser.Term.prop then
+      unless e.isProp do return false
+      continue
+    if strict && t.isOfKind `Lean.Parser.Term.arrow then
+      let .forallE _ dom body bi := e | return false
+      unless bi == .default && !body.hasLooseBVar 0 do return false
+      pending := (t[0], dom) :: (t[2], body.lowerLooseBVars 1 1) :: pending
+      continue
     if t.isIdent then
       let root := t.getId.getRoot
       if vars.contains root then
@@ -458,9 +468,52 @@ private def relationTerm (env : Environment) (stx : Syntax) (e : Lean.Expr) (var
       unless relationConstant env ``Neg.neg f do return false
       pending := (t[1], a) :: pending
       continue
+    if strict && t.isOfKind `«term__[_]_?» then
+      let .app (.app f xs) i := e | return false
+      unless relationConstant env ``GetElem?.getElem? f do return false
+      pending := (t[0], xs) :: (t[3], i) :: pending
+      continue
+    if strict then return false
     for x in vars, i in [:vars.length] do
       if x.isAtomic && !x.isAnonymous && mentions t x && !e.hasLooseBVar i then return false
   return true
+
+/-- A local predicate can supply a premise for a later family. Bind its
+source arguments and simple proposition body before replaying the definition.
+In particular, an inferred abbreviation can return a partially applied
+relation. No opaque declarations, equation compilation or notation fallback
+are admitted as dependencies here. -/
+private def relationPredicate (env : Environment) (decl : Syntax) (d : DefinitionVal) : Option Declaration := do
+  let stx := decl[1]
+  let rhs := stx[3]
+  guard (plainModifiers decl[0] && !isPrivateName d.name && d.safety == .safe &&
+    d.hints.isAbbrev == stx.isOfKind `Lean.Parser.Command.abbrev &&
+    d.type.getForallBody.isProp && rhs.isOfKind `Lean.Parser.Command.declValSimple &&
+    rhs[2].getArgs.all (·.getArgs.isEmpty) && rhs[3].getArgs.isEmpty)
+  let params ← addBinders {} stx[2][0]
+  let mut vars : List Name := []
+  let mut ty := d.type
+  let mut value := d.value
+  for p in params.vars do
+    let .forallE n dom rest bi := ty | none
+    let .lam x dom' body bi' := value | none
+    guard (n == p.name && n == x && bi == p.info && bi == bi' && dom == dom' &&
+      relationTerm env p.type[1] dom vars true)
+    vars := n :: vars
+    ty := rest
+    value := body
+  guard (stx[2][1].getArgs.isEmpty || relationTerm env stx[2][1][0][1] ty vars true)
+  let mut t := Parser.Term.dropParens rhs[1]
+  while t.isOfKind `Lean.Parser.Term.forall do
+    guard (t[2].getArgs.isEmpty)
+    for id in t[1].getArgs do
+      let .forallE n _ body bi := value | none
+      guard (id.isIdent && id.getId == n && !vars.contains n && bi == .default)
+      vars := n :: vars
+      value := body
+    t := Parser.Term.dropParens t[4]
+  guard (relationTerm env t value vars true)
+  return .defnDecl d
 
 /-- Lean may promote a uniform prefix of the written indices to kernel
 parameters. Keep the source parameter count to bind constructor fields in
@@ -468,7 +521,7 @@ their original positions, including those promoted by the compiler. -/
 private def relationHeader (env : Environment) (stx : Syntax) (iv : InductiveVal) : Option Nat := do
   let params ← addBinders {} stx[2][0]
   guard (iv.numIndices > 0 && iv.numParams >= params.vars.size &&
-    !iv.isUnsafe && iv.numNested == 0 && iv.type.getForallBody.isProp)
+    !iv.isUnsafe && iv.type.getForallBody.isProp)
   let mut ty := iv.type
   let mut vars := []
   for p in params.vars do
@@ -585,15 +638,30 @@ built-in generators then rebuild the eliminators, recursive below families
 and course-of-values rules. No project initializer or source command runs.
 Every emitted constant must exactly match the checked module table. -/
 private def relationMembers (env : Environment) (mn : Name) (md : ModuleData)
-    (localNames : NameMap ConstantInfo) (groups : Array Declaration)
+    (localNames : NameMap ConstantInfo) (steps : Array Declaration)
     (load? : Option (Array Import → IO Environment)) : IO (Option (Array Name)) := do
   try
     let some owner := env.getModuleIdx? mn | return none
+    -- Slice backwards from the source families, then replay forwards. A
+    -- later definition cannot supply an earlier constructor. A standalone
+    -- abbreviation is outside the supported command grammar.
+    let mut needed : NameSet := {}
+    let mut predicates : NameSet := {}
+    for step in steps.reverse do
+      if let .defnDecl d := step then
+        unless needed.contains d.name do
+          if d.hints.isAbbrev then return none
+          continue
+        predicates := predicates.insert d.name
+      needed ← step.foldExprM (fun acc e => pure (acc ++ e.getUsedConstantsAsSet)) needed
     let imports ← match load? with
       | some load => load md.imports
       | none => importModules md.imports {}
     let regenerate : MetaM Unit := do
-      for group in groups do
+      for group in steps do
+        if let .defnDecl d := group then
+          if predicates.contains d.name then Lean.addDecl group
+          continue
         let .inductDecl _ _ types _ := group | failure
         let first :: _ := types | failure
         Lean.addDecl group
@@ -604,15 +672,24 @@ private def relationMembers (env : Environment) (mn : Name) (md : ModuleData)
     let (_, state) ← regenerate.run'.toIO {fileName := mn.toString, fileMap := default}
       {env := imports.setMainModule mn}
     let fresh := state.env.constants.foldStage2 (fun acc _ ci => acc.push ci) (#[] : Array ConstantInfo)
+    -- getNames omits the kernel's nested recursors. Compare *every*
+    -- declaration added to the fresh environment, including their rules
+    -- and the extra motives generated by IndPredBelow.
     let mut names := #[]
+    let mut replayed : NameSet := {}
     for ci in fresh do
       if imports.contains ci.name then continue
       unless !ci.isUnsafe && !ci.isPartial && env.getModuleIdxFor? ci.name == some owner &&
           env.find? ci.name == some ci && localNames.find? ci.name == some ci do return none
+      replayed := replayed.insert ci.name
+      if predicates.contains ci.name then continue
       if ci matches .defnInfo _ then
         unless relationHelper env ci do return none
       names := names.push ci.name
-    unless groups.all (fun g => g.getNames.all names.contains) do return none
+    for step in steps do
+      if let .defnDecl d := step then
+        if !predicates.contains d.name then continue
+      unless step.getNames.all replayed.contains do return none
     return some names
   catch _ =>
     return none
@@ -809,6 +886,12 @@ private def matchedAuxiliaries (base regen : Environment) (md : ModuleData)
   let mut members : NameSet := {}
   for dep in expected.getUsedConstantsAsSet do
     if base.contains dep then continue
+    -- A generated equation can also use a theorem emitted by the very
+    -- same regeneration (e.g. the default branch of a sparse match).
+    -- These keep their names and must agree including the proof term.
+    if let some (.thmInfo t) := regen.find? dep then
+      guard (used.contains dep && md.constants.contains (.thmInfo t))
+      continue
     guard (isPrivateName dep && isSparseCasesOn regen dep)
     let some (.defnInfo d) := regen.find? dep | none
     guard (d.all == [d.name] && d.safety == .safe)
@@ -942,8 +1025,15 @@ private def accountedFor (env : Environment) (mn : Name) (md : ModuleData) (name
     if extras.isEmpty then return true
     for dep in ci.getUsedConstantsAsSet do
       if let some helper := extras.find? dep then
-        unless isPrivateName dep || (helper matches .thmInfo _) &&
-            dep.getPrefix == ci.name && (ci matches .thmInfo _) do continue
+        -- A lifted proof may be referenced by the theorem's recursion
+        -- functional, rather than directly by its body. Require the
+        -- functional's checked reachability and the same source owner.
+        let direct := dep.getPrefix == ci.name && (ci matches .thmInfo _)
+        let throughFunctional := embedded.contains ci.name &&
+          ci.name == dep.getPrefix ++ `_f && named.contains dep.getPrefix &&
+          env.find? ci.name == some ci && env.find? dep == some helper &&
+          (env.find? dep.getPrefix matches some (.thmInfo _))
+        unless isPrivateName dep || (helper matches .thmInfo _) && (direct || throughFunctional) do continue
         extras := extras.erase dep
         pending := pending.push helper
   if extras.isEmpty then return true
@@ -1041,10 +1131,17 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
         let some ci := localNames.find? n | return (false,false,"declaration-binding")
         unless kind ci == tag && !named.contains n do return (false,false,"declaration-binding")
         unless bindersMatch current decl ci do return (false,false,"section-binders")
+        if let .defnInfo d := ci then
+          let pred := if decls.size == 1 then relationPredicate env decl d else none
+          if let some p := pred then relations := relations.push p
+          else if decl[1].isOfKind `Lean.Parser.Command.abbrev then
+            return (false,false,"relation-abbreviation")
         theoremOnly := theoremOnly && tag == 2 &&
           (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
-  if !relations.isEmpty then
+  if relations.any (fun step => match step with
+      | .defnDecl d => d.hints.isAbbrev
+      | _ => true) then
     let some members ← relationMembers env mn md localNames relations load? |
       return (false,false,"relation-family")
     for n in members do
@@ -1118,7 +1215,16 @@ private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO Da
     let write : LeanExport.M Unit := do
       LeanExport.dumpMetadata
       for ci in defs do LeanExport.dumpConstant ci.name
-    IO.withStdout out <| (ReaderT.run write {env}).run' initial
+    let (_, state) ← IO.withStdout out <| (ReaderT.run write {env}).run initial
+    -- Each inductive in a group maps to the entire kernel recursor set,
+    -- including recursors for nested occurrences. Check exported identities
+    -- via the writer's own name table, independently of the group size.
+    let mut expected : Std.HashMap Nat (List Nat) := {}
+    for (n, rs) in recursors do
+      let some i := state.visitedNames[n]? | throw (IO.userError "unexported family")
+      let some ids := rs.toList.mapM (fun r => state.visitedNames[r]?) |
+        throw (IO.userError "unexported recursor")
+      expected := expected.insert i ids
     out.flush
     IO.FS.withFile path .read fun input => do
       let mut count := 0
@@ -1142,7 +1248,9 @@ private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO Da
           let some (.arr tys) := block.get? "types" | throw (IO.userError "missing family")
           let some (.arr ctors) := block.get? "ctors" | throw (IO.userError "missing constructors")
           let some (.arr recs) := block.get? "recs" | throw (IO.userError "missing recursors")
-          unless !tys.isEmpty && tys.length == recs.length &&
+          let nameId := fun (e : Noema.Json.J) => (e.get? "name").bind Noema.Json.J.getNat?
+          let some ids := recs.mapM nameId | throw (IO.userError "unnamed recursor")
+          unless !tys.isEmpty && tys.all (fun ty => ((nameId ty).bind (expected[·]?)) == some ids) &&
               (tys ++ ctors ++ recs).all (fun x => (x.get? "type").isSome && (x.get? "name").isSome) &&
               recs.all (fun r => (r.get? "rules").isSome) do throw (IO.userError "missing family terms")
           families := families + tys.length
@@ -1223,13 +1331,14 @@ private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantI
             pure 10
           else pure 11
       | .inductInfo i => do
-        guard (!isPrivateName i.name && i.numNested == 0 && !i.ctors.isEmpty)
+        guard (!isPrivateName i.name && !i.ctors.isEmpty)
         relevant := true
         if i.numIndices > 0 then
           guard (extended && predicateType i.type)
           pure 3
         else
-          guard (i.ctors.length == 1 && i.all == [i.name] && (getStructureInfo? env i.name).isSome)
+          guard (i.numNested == 0 && i.ctors.length == 1 && i.all == [i.name] &&
+            (getStructureInfo? env i.name).isSome)
           if predicateType i.type then pure 3
           else
             guard (extended && i.numParams == 0 && i.type == mkSort .one)
