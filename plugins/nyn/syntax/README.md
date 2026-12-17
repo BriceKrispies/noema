@@ -115,3 +115,52 @@ Links: rule 1 (a string literal in an item equals the file's path), rule 2 (a li
 rule 4 (the item is in the entry file `tools/<reader>/src/main.nyn` of a program that reads the file). Files no item or
 program names are listed with the reason in `data-unlinked.tsv`. Blob hashes are checked with `sha256sum -c` outside the
 sandbox (a blob's bytes are not in the store).
+
+## Write back layer-3 edits (WG-7146)
+
+On Windows, build `lake build noemanynsyntax noemasandboxdemo`. Use a store from this version of
+`commit`, `data-commit` (package configurations), `nmir-objects` and `nmir3-commit`. Include each
+program you want checked. Use the same compiler and host support tree as the original export.
+The compiler must support `--emit-nmir`. The driver builds the Job Object launcher with gcc,
+or takes `--joblaunch PATH` for an existing build of `plugins/nyn/tools/joblaunch.c`.
+
+From the Noema root in PowerShell, with `$db`, `$rho` and `$nyn` pointing to the store, distribution
+and compiler executable, respectively, run
+
+```powershell
+python plugins/nyn/syntax/scripts/edit.py --db $db --out ../edited-valley `
+  --distribution $rho --compiler $nyn `
+  --set valley_export 'engine.flora.species#oak' Genome.leaf_a.y 0.37 `
+  --set valley_export 'engine.flora.species#oak' Genome.fan.0 7 `
+  --set valley_export 'engine.flora.species#spruce' Genome.height 31.25 `
+  --replace valley_export 'engine.flora.species#growth' f32 1.6 1.8
+```
+
+* `--set PROGRAM MODULE#FUNCTION RESULT.PATH VALUE` evaluates a function without user arguments on
+  the kernel machine. Start the path with its return type. Use field names or zero-based array
+  indices separated by dots. A scalar result takes just its type. Each candidate must leave all
+  bytes outside the selected field unchanged in that result.
+* `--replace PROGRAM MODULE#FUNCTION TYPE OLD NEW` changes the old scalar bit pattern in the stored
+  layer-3 function body, including functions with parameters. Nmir3 represents these constants as
+  kernel u64 words. The complete edited definition must equal the re-lift of a single source
+  change. If the same bits come from distinct tokens or unrelated kernel machinery, the driver
+  refuses the request.
+* Field edits run first in the order supplied, then body edits in their own order. Each uses the
+  preceding candidate. All field requests are checked again together. Every edit needs a unique
+  literal inside the selected function's exact source item. Values are booleans, nonnegative
+  decimal integers or fixed-point decimal spellings for f32/f64. Arithmetic, a separate minus
+  operator and changes to control flow have no inverse rule here.
+
+The public entry point is `edit.py`. It takes a read-only SQLite backup, runs Noema's internal
+`edit-stage` in an AppContainer and rebuilds each stored program whose file table names the
+changed file. The compiler runs under Job Object resource limits with normal host access.
+Use trusted inputs. The driver copies the distribution's host support files unchanged and never
+runs the generated executables.
+
+Choose a **new** output directory outside the distribution. It appears only after all rebuilt
+NMIR files match the predictions byte for byte. It contains `store.db` for the next edit,
+`source/` for the printed tree, `expected/` and `build/` for comparing modules, and `plan.json`
+with the base and candidate snapshots, source sites, changed definitions and compiler output hashes.
+An inlined definition may change even when a later assignment overrides its result. The comparison
+covers stored programs and compiler outputs. Runtime behavior beyond the checked results needs
+its own tests.

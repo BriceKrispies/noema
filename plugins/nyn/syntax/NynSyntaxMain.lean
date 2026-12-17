@@ -10,6 +10,7 @@ import NynStore.Data
 import NynStore.Layer2
 import NynStore.Layer3
 import NynStore.Layout
+import NynStore.Inverse
 import NynPlugin.Nmir3Load
 import NynPlugin.NmirObjects
 import NynPlugin.NMIR
@@ -1270,80 +1271,120 @@ def fieldQuery (c : Cfg) : IO UInt32 := do
     | .ok o => pure o
     | .error e => do IO.eprintln e; Sqlite.close db; return 1
   Sqlite.close db
-  let itemPre := itemId c.repo ""
-  let mut items : Std.HashMap String (String × ByteArray) := {}
-  let mut values : Std.HashMap String DataVal := {}
-  for (id, o) in objs do
-    match o with
-    | .value vd =>
-      values := values.insert id vd.val
-      if id.startsWith itemPre then
-        match vd.val, itemBytes? vd.val with
-        | .con _ 0 (_ :: .lit (.str kind) :: _), some b => items := items.insert (id.drop itemPre.length).toString (kind, b)
-        | _, _ => pure ()
-    | _ => pure ()
-  let importsOf (mod : String) : List ByteArray :=
-    items.fold (fun acc k (_, b) => if k.startsWith (mod ++ "#import ") then b :: acc else acc) []
-  let src : NynStore.Layout.Src := ⟨items.get?, importsOf⟩
-  let fail (msg : String) : IO UInt32 := do IO.eprintln s!"field-query: {msg}"; return 1
-  let some (kind, b) := items.get? c.item | fail s!"no item {c.item}"
-  if kind != "fn" then return ← fail s!"{c.item} is a {kind}, not a function"
-  let mod := NynStore.Layout.moduleOfKey c.item
-  let name := (c.item.splitOn "#").getLastD c.item
-  let toks := (NynStore.Layout.sig b).toList
-  let retToks := toks.dropWhile (· != "->") |>.drop 1 |>.takeWhile (· != "{")
-  let layout ← match NynStore.Layout.typeOf src mod 64 retToks with
-    | .ok l => pure l
-    | .error e => return ← fail s!"the result type of {c.item}: {e}"
-  let path := c.qpath.splitOn "."
-  let typeName := (" ".intercalate retToks)
-  if path.headD "" != (retToks.getLastD "") then return ← fail s!"{c.item} builds a {typeName}, the path starts with {path.headD ""}"
-  let (off, fl) ← match NynStore.Layout.at? layout path.tail with
-    | .ok x => pure x
-    | .error e => return ← fail e
-  -- the function's layer-3 definition, its NMIR signature and the image, all from the store
-  let sym := s!"nyn.{mod}.{name}"
-  let P := snapshotProgram objs
-  if (P.def? (NynPlugin.Nmir3.fnDefId c.name sym)).isNone then return ← fail s!"no layer-3 definition {NynPlugin.Nmir3.fnDefId c.name sym}"
-  let some fnv := values.get? (NynPlugin.NmirObj.fnId c.name sym) | fail s!"no NMIR function object for {sym}"
-  let some f := NynPlugin.NMIR.Function.ofD fnv | fail "the NMIR function object does not decode"
-  -- a result returned through memory (return kind `Indirect`) is written where parameter 0 points
-  let some hd := (values.get? (NynPlugin.NmirObj.moduleId c.name)).bind NynPlugin.NmirObj.Header.ofD
-    | fail "no NMIR module header"
-  let kinds := ((hd.vocabulary.find? (·.1 == "return_kind")).map (·.2)).getD #[]
-  if kinds[f.returns.kind]? != some "Indirect" then return ← fail s!"{sym} does not return through memory"
-  let resIdx := 0
-  if f.parameters.size != 1 then return ← fail s!"{sym} takes arguments besides its result"
-  let some imgD := values.get? (NynStore.L3.imageId c.name) | fail "no image object"
-  let some image := NynStore.L3.imageOf imgD | fail "the image object does not decode"
-  let mut addr := 0x10000000
-  let mut img : Array Nat := #[]
-  let mut mem : Array NynPlugin.Nmir3.Region := #[]
-  for (_, bytes, m, df) in image do
-    img := img.push addr
-    if bytes.size > 0 || df then
-      if bytes.size > 0 then mem := mem.push ⟨addr, bytes, m⟩
-    else mem := mem.push ⟨addr, ⟨Array.replicate 65536 0⟩, true⟩
-    addr := addr + NynStore.Layout.roundUp (max bytes.size 1) 16 + 16
-  let resAddr := 0x70000000
-  mem := mem.push ⟨resAddr, ⟨Array.replicate layout.size 0⟩, true⟩
-  let args := (Array.replicate f.parameters.size 0).setIfInBounds resIdx resAddr
   let t0 ← IO.monoMsNow
-  let (o, steps) := NynPlugin.Nmir3.evalFn P (NynPlugin.Nmir3.fnDefId c.name sym) args mem 0x60000000 img [] 200000000
-  let t1 ← IO.monoMsNow
-  match o with
-  | .ret _ mem' =>
-    let some r := mem'.find? (fun (x : NynPlugin.Nmir3.Region) => x.base == resAddr) | fail "the result region is gone"
-    IO.println s!"{c.item} {c.qpath}: offset {off} of {layout.size} bytes; {NynStore.Layout.render r.data off 64 fl}"
-    IO.println s!"  by {NynPlugin.Nmir3.fnDefId c.name sym} on the reference machine: {steps} steps, {t1 - t0} ms"
+  let report : Except String (Field.Projection × ByteArray × Nat) := do
+    let q ← Field.resolve (Field.valuesOf objs) c.repo c.name c.item c.qpath
+    let (bytes, steps) ← Field.evaluate (snapshotProgram objs) q
+    return (q, bytes, steps)
+  match report with
+  | .error e => IO.eprintln s!"field-query: {e}"; return 1
+  | .ok (q, bytes, steps) =>
+    let t1 ← IO.monoMsNow
+    IO.println s!"{c.item} {c.qpath}: offset {q.offset} of {q.size} bytes; {Layout.render bytes q.offset 64 q.member}"
+    IO.println s!"  by {q.id} on the reference machine: {steps} steps, {t1 - t0} ms"
     return 0
-  | .failed msg => fail s!"layer 3 failed: {msg}"
-  | .request s _ => fail s!"layer 3 made a host request {s}"
-  | .outOfFuel => fail "out of fuel"
-  | .stuck w => fail s!"stuck: {w}"
+
+/-! ## Staging a checked inverse. The public driver owns the private working
+directory and publishes it only after compiling every predicted module. -/
+
+def requireResult {α : Type} (r : Except String α) : IO α := do
+  match r with
+  | .ok x => pure x
+  | .error e => throw (IO.userError e)
+
+def safePart (s : String) : Bool :=
+  !s.isEmpty && s != "." && !s.endsWith "." &&
+    s.toList.all (fun c => c.isAlphanum || ['_', '-', '.'].contains c)
+
+def writeStaged (dir path : String) (b : ByteArray) : IO Unit := do
+  unless (path.splitOn "/").all safePart do throw (IO.userError s!"inverse.unsafe_path: {path}")
+  let dest : System.FilePath := dir ++ "/" ++ path
+  if ← dest.pathExists then throw (IO.userError s!"inverse.collision: {path}")
+  if let some parent := dest.parent then IO.FS.createDirAll parent
+  IO.FS.writeBinFile dest b
+
+def editStage (dir repo : String) (requests : List String) : IO UInt32 := do
+  let path := dir ++ "/candidate.db"
+  unless (← System.FilePath.pathExists path) && !(← System.FilePath.pathExists (dir ++ "/store.db")) &&
+      !requests.isEmpty && requests.length % 6 == 0 do
+    throw (IO.userError "inverse.arguments: edit-stage STAGING REPO MODE PROGRAM ITEM PATH OLD VALUE ...")
+  let (db,sv) ← openServer path
+  try
+    let objs ← requireResult (headSnapshot sv)
+    let mut values := Field.valuesOf objs
+    let mut p := snapshotProgram objs
+    let mut ops : Std.HashMap String SemObject := {}
+    let mut modules : Std.HashMap String ByteArray := {}
+    let mut reports := #[]
+    let mut checks := #[]
+    for row in chunks 6 requests do
+      let [mode,name,key,field,old,value] := row | throw (IO.userError "inverse.arguments")
+      unless mode == "field" || mode == "literal" do throw (IO.userError "inverse.mode")
+      let r : Inverse.Request := ⟨repo,name,key,field,value,if mode == "literal" then some old else none⟩
+      let plan ← requireResult (Inverse.plan values p r)
+      let site := plan.site
+      let origin := s!"{site.path}:{site.line}:{site.col}"
+      IO.println s!"{key} {field} {site.original.spelling} -> {value} at {origin}: {plan.affected.size} definitions"
+      reports := reports.push (J.obj [("mode",.str mode), ("program",.str name), ("item",.str key), ("field",.str field),
+        ("type",.str site.replacement.ty), ("old",.str site.original.spelling), ("value",.str value),
+        ("origin",.str origin), ("sourceItem",.str plan.source), ("definitions",.arr (plan.affected.toList.map J.str))])
+      for (root,b) in plan.modules do modules := modules.insert root b
+      for (id,o) in plan.changes do
+        ops := ops.insert id o
+        if let .value v := o then values := values.insert id v.val
+      let prior := p
+      let defs := ops
+      p := { prior with def? := fun k => match defs.get? k with | some (.defn d) => some d | _ => prior.def? k }
+      if mode == "field" then checks := checks.push (r,site.replacement)
+    -- Check earlier requests again against the combined program.
+    for (r,v) in checks do
+      let q ← requireResult (Field.resolve values repo r.program r.item r.path)
+      let (b,_) ← requireResult (Field.evaluate p q)
+      unless Layout.le b q.offset v.size == v.bits do throw (IO.userError s!"inverse.conflict: {r.item} {r.path}")
+    let sorted := (ops.toArray.qsort (fun a b => a.1 < b.1)).toList
+    let puts := sorted.map fun (id,o) => J.obj [("put",.arr [.str id, encObject o])]
+    let auth := sorted.filterMap fun (id,o) => match o with | .source _ => none | _ => some (J.str id)
+    let params := J.obj [("ops",.arr puts), ("authorizedChanges",.arr auth),
+      ("message",.str s!"Apply {reports.size} checked Nyn edits")]
+    let (st,result) ← call (dbHooks db) sv 1 "txn.commit" params
+    let _ ← requireResult result
+    let back ← requireResult (headSnapshot st)
+    let stored := Field.valuesOf back
+    let seen := snapshotProgram back
+    for (id,o) in sorted do
+      match o with
+      | .defn d => unless seen.def? id == some d do throw (IO.userError s!"inverse.readback: {id}")
+      | .value v => unless stored.get? id == some v.val do throw (IO.userError s!"inverse.readback: {id}")
+      | _ => pure ()
+    let src := dir ++ "/source"
+    let pre := fileId repo ""
+    let pkg := Layer1.configId repo ""
+    for (id,v) in stored do
+      if id.startsWith pre then
+        let rel := (id.drop pre.length).toString
+        unless rel.endsWith ".nyn" do throw (IO.userError s!"inverse.file_kind: {rel}")
+        writeStaged src rel (← requireResult (Inverse.sourceBytes stored repo rel))
+      else if id.startsWith pkg then
+        let rel := (id.drop pkg.length).toString
+        let .con _ 0 [_,_,.lit (.bytes b)] := v | throw (IO.userError "inverse.package")
+        unless rel.endsWith "/nyn.package" do throw (IO.userError s!"inverse.config: {rel}")
+        writeStaged src rel b
+    let roots := modules.toArray.qsort (fun a b => a.1 < b.1)
+    for (root,b) in roots do
+      let name := (root.splitOn "/").getLastD ""
+      let h ← requireResult (Inverse.header stored name)
+      let m ← requireResult (Inverse.readModule stored h)
+      unless (NynPlugin.NMIR.encode m).data == b.data do throw (IO.userError s!"inverse.readback: {name}")
+      writeStaged (dir ++ "/expected") (name ++ ".nmir") b
+    let report := J.obj [("base",.str (snapshotHex sv)), ("candidate",.str (snapshotHex st)),
+      ("edits",.arr reports.toList), ("programs",.arr (roots.toList.map fun x => J.str x.1))]
+    writeStaged dir "plan.json" report.render.toUTF8
+    return 0
+  finally Sqlite.close db
 
 def main (args : List String) : IO UInt32 :=
   match args with
+  | "edit-stage" :: dir :: repo :: r => editStage dir repo r
   | "census" :: r => census (parseArgs r {})
   | "check" :: r => check (parseArgs r {})
   | "commit" :: r => commit (parseArgs r {})

@@ -1,4 +1,5 @@
 import NynPlugin.Render
+import NynStore.InverseTest
 /-!
 # Golden gate integrity fixtures (`noema-nyn-render-test`, WG-6271, WG-6330)
 
@@ -98,6 +99,9 @@ def main : IO UInt32 := do
   writeProvenance exeHash
   let mut bad := 0
   let tally (b : Bool) : Nat := if b then 0 else 1
+  match NynStore.InverseTest.check with
+  | .error e => IO.eprintln s!"FAIL Nyn inverse: {e}"; bad := bad + 1
+  | .ok _ => IO.println "PASS Nyn inverse"
   let golden ← envFile root "golden.env.json" pinnedEnv
   -- 1. copied golden PNGs (and a golden environment) are not a run
   let copied := root / "copied"
