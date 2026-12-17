@@ -1,5 +1,7 @@
 import NoemaShell.FactStore
+import NoemaShell.TelemetryQuery
 import Noema.Query.Branches
+import Noema.Query.SemanticDiff
 import Noema.Query.CallSites
 import NoemaShell.QuerySource
 import Noema.Layer1.Query
@@ -57,6 +59,7 @@ structure Cfg where
   head : String := ""
   baseDb : String := ""
   headDb : String := ""
+  runs : List String := []
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -65,6 +68,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--rules" :: v :: r, c => parseArgs r { c with rules := v }
   | "--check" :: r, c => parseArgs r { c with check := true }
   | "--write-expected" :: r, c => parseArgs r { c with write := true }
+  | "--run" :: v :: r, c => parseArgs r { c with runs := c.runs ++ [v] }
   | "--stats" :: r, c => parseArgs r { c with stats := true }
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
   | "--head" :: v :: r, c => parseArgs r { c with head := v }
@@ -263,15 +267,86 @@ private def branchQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
     IO.eprintln s!"branch analysis: {err}"
     return 1
 
+private def diffUsage :=
+  "noema-query --db DB semantic-diff DEFINITION --base REV --head REV (--cases FILE | --verify REPORT) [--fuel N]"
+
+private def semanticQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
+  try
+    if !cfg.repo.isEmpty || !cfg.baseDb.isEmpty || !cfg.headDb.isEmpty ||
+       cfg.base.isEmpty || cfg.head.isEmpty || cfg.db.isEmpty then throw (IO.userError diffUsage)
+    let (args, budget) ← match args with
+      | name :: "--fuel" :: n :: rest => pure (name :: rest, some n)
+      | [name, mode, path, "--fuel", n] => pure ([name, mode, path], some n)
+      | rest => pure (rest, none)
+    let [name, mode, path] := args | throw (IO.userError diffUsage)
+    unless mode == "--cases" || mode == "--verify" do throw (IO.userError diffUsage)
+    let raw ← IO.FS.readFile path
+    let data ← IO.ofExcept (Noema.Json.parse raw)
+    let verify := mode == "--verify"
+    let some fuel := (match budget with
+      | some n => n.toNat?
+      | none => if verify then data.get? "fuel" >>= J.getNat? else some 200000)
+      | throw (IO.userError "missing or invalid fuel")
+    let inputs ← if verify then do
+      let some rows := data.get? "cases" >>= J.getArr? | throw (IO.userError "missing cases")
+      rows.mapM fun row => do
+        let some input := row.get? "input" | throw (IO.userError "missing replay input")
+        pure input
+    else do
+      let .arr rows := data | throw (IO.userError "expected array of cases")
+      pure rows
+    unless ← (System.FilePath.mk cfg.db).pathExists do throw (IO.userError "missing database")
+    let (db, sv) ← openServer cfg.db
+    try
+      let load := fun (key : String) => do
+        let some id := key.toNat? <|> sv.api.store.head key | throw (IO.userError s!"unknown revision {key}")
+        let some rev := sv.api.store.getRev id | throw (IO.userError s!"missing revision {id}")
+        let p := (Incr.SnapIndex.of rev.snapshot).toProgram
+        unless (Check.checkEntries p rev.snapshot.entries).isEmpty do
+          throw (IO.userError s!"invalid snapshot at {id}")
+        pure (p, J.obj [("revision", .num id), ("snapshot", .str rev.snapId.hex)])
+      let (p, base) ← Telemetry.span "semantic-diff.base" (load cfg.base)
+      let (q, head) ← Telemetry.span "semantic-diff.head" (load cfg.head)
+      Telemetry.attr "definition" (fun _ => name)
+      Telemetry.attr "base.snapshot" (fun _ => (TelProfile.fStr base "snapshot").getD "")
+      Telemetry.attr "head.snapshot" (fun _ => (TelProfile.fStr head "snapshot").getD "")
+      Telemetry.count "semantic-diff.cases" inputs.length
+      let rows ← IO.ofExcept (← Telemetry.spanPure (fun _ => "semantic-diff.replay") fun _ =>
+        SemanticDiff.analyze p q name fuel inputs)
+      let report := J.obj [("scope", .str "supplied native calls and ordered external requests"),
+        ("definition", .str name), ("base", base), ("head", head), ("fuel", .num fuel),
+        ("summary", SemanticDiff.summary rows), ("cases", .arr rows)]
+      let output ← Telemetry.spanPure (fun _ => "semantic-diff.render") fun _ => report.render
+      if verify then
+        unless (← IO.ofExcept (Lean.Json.parse raw)) == (← IO.ofExcept (Lean.Json.parse output)) do
+          throw (IO.userError "semantic comparison differs from replay")
+      IO.println output
+      return 0
+    finally Sqlite.close db
+  catch err =>
+    IO.eprintln s!"semantic comparison: {err}"
+    return 1
+
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
+  let c := match c.rest with
+    | "telemetry" :: run :: rest =>
+      let src := if rest.isEmpty then ["-e", "? telemetry_run(R,S,E). ? telemetry_phase(R,P,Ms). ? telemetry_test(R,L,T,Ms,E)."] else rest
+      { c with runs := run :: c.runs, rest := "datalog" :: src }
+    | _ => c
   match c.rest with
   | ["--help"] | ["-h"] =>
     IO.println "noema-query --db DB (callers|references|types|users|readers|effects) NAME"
     IO.println "Other commands: unknowns, stats, check, constructs, file-census, literals, datalog, batch, commit-facts, report, commit-report."
+    IO.println "noema-query telemetry RUN [-e PROGRAM | FILE]  or  [--db DB] datalog --run RUN... -e PROGRAM"
     IO.println branchUsage
+    IO.println diffUsage
     IO.println callSiteHelp
     return 0
+  | ["semantic-diff", "--help"] => IO.println diffUsage; return 0
+  | "semantic-diff" :: _ => Telemetry.withSwitch args fun clean => do
+    let cfg := parseArgs clean {}
+    semanticQuery cfg cfg.rest.tail
   | ["branches","--help"] => IO.println branchUsage; return 0
   | "branches" :: rest => branchQuery c rest
   | ["call-sites","--help"] => IO.println callSiteHelp; return 0
@@ -322,23 +397,30 @@ def main (args : List String) : IO UInt32 := do
       | [] => do IO.eprintln "usage: datalog FILE... | -e TEXT"; return 2
       | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
     let t0 ← IO.monoMsNow
-    let (db, sv) ← openServer c.db
-    let repo := if c.repo.isEmpty then "quarry" else c.repo
-    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
-    Sqlite.close db
-    let t1 ← IO.monoMsNow
-    let src := QuerySource.sourceOf snap es ix repo (wide := true)
-    let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
-      | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
-      | .error e => do IO.eprintln e; return 1
-    let (base, badTrees) := Datalog.baseFor src rules
-    for b in badTrees do IO.eprintln s!"TREE {b}"
+    let obs ← try TelemetryQuery.load c.runs catch e => do IO.eprintln e; return 1
+    let mut base : List (String × Datalog.Rel) := [("fact", #[]), ("derived", #[]), ("construct", #[])]
+    if !c.db.isEmpty || c.runs.isEmpty then
+      let (db, sv) ← openServer c.db
+      let repo := if c.repo.isEmpty then "quarry" else c.repo
+      let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+      Sqlite.close db
+      let t1 ← IO.monoMsNow
+      if c.stats then IO.eprintln s!"store opened in {t1 - t0} ms"
+      let src := QuerySource.sourceOf snap es ix repo (wide := true)
+      let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
+        | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
+        | .error e => do IO.eprintln e; return 1
+      let (stored, badTrees) := Datalog.baseFor src rules
+      for b in badTrees do IO.eprintln s!"TREE {b}"
+      base := stored
+    for (key, _) in obs do
+      if base.any (·.1 == key) then IO.eprintln s!"conflicting stored relation {key}"; return 1
+    base := base ++ obs
     if c.stats then
-      IO.eprintln s!"store opened in {t1 - t0} ms"
       for (n, r) in base do
         let (k, b) := QuerySource.relSize r
         if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
-      IO.eprintln s!"base built in {(← IO.monoMsNow) - t1} ms"
+      IO.eprintln s!"base ready in {(← IO.monoMsNow) - t0} ms"
     let t2 ← IO.monoMsNow
     match Datalog.run base text with
       | .error e => do IO.eprintln e; return 1

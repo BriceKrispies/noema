@@ -63,6 +63,9 @@ structure Proc where
   memSeries : Array (Nat × Nat) := #[]
   badLines : Nat := 0
   drops : Nat := 0
+  samples : Array (Nat × Nat × Nat) := #[]
+  symbols : Std.HashMap Nat String := {}
+  hasHeader : Bool := false
 
 def fNat (j : J) (k : String) : Option Nat := (j.get? k).bind J.getNat?
 def fStr (j : J) (k : String) : Option String := (j.get? k).bind J.getStr?
@@ -93,7 +96,7 @@ def readTrace (path : String) (procIx : Nat) : IO (Proc × Array Span × Std.Has
       if first then
         first := false
         if (fStr j "schema") == some "noema-telemetry" then
-          p := { p with pid := (fNat j "pid").getD 0, epoch := (fNat j "epoch_ns").getD 0, run := (fStr j "run").getD "",
+          p := { p with hasHeader := true, pid := (fNat j "pid").getD 0, epoch := (fNat j "epoch_ns").getD 0, run := (fStr j "run").getD "",
                         name := (fStr j "process").getD p.name }
           continue
       let t := (fNat j "t").getD 0
@@ -129,6 +132,14 @@ def readTrace (path : String) (procIx : Nat) : IO (Proc × Array Span × Std.Has
           if n == "proc.private_bytes" || (n == "proc.ws_bytes" && !p.gaugeMax.contains "proc.private_bytes") then
             p := { p with memSeries := p.memSeries.push (t, v) }
         | _, _ => pure ()
+      | some "sample" =>
+        match fNat j "t", fNat j "tid", fNat j "rva" with
+        | some atNs, some tid, some rva => p := { p with samples := p.samples.push (atNs, tid, rva) }
+        | _, _, _ => p := { p with badLines := p.badLines + 1 }
+      | some "symbol" =>
+        match fNat j "rva", fStr j "n" with
+        | some rva, some name => p := { p with symbols := p.symbols.insert rva name }
+        | _, _ => p := { p with badLines := p.badLines + 1 }
       | some "drop" => p := { p with drops := p.drops + (fNat j "n").getD 0 }
       | _ => pure ()
   -- spans still open: the process ended (or was killed) inside them
