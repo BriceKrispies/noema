@@ -1,5 +1,6 @@
 import TypeScriptPlugin.JsCensus
 import Noema.Core.Machine
+import Noema.Query.Branches
 /-!
 # Per-function agreement with Node 24.15.0 (WG-6576)
 
@@ -432,20 +433,31 @@ def HostAnswer.toValue (answer : HostAnswer) (request : Value) (fns : List Int) 
 
 /-- Run a configuration, answering each host request with the next answer: the final value (or the text of the run's
 failure: a kernel failure, `nohost` when the answers run out), the answers left, the host log and the functions it named. -/
-def driveV (P : Program) (c : Config) (answers : List HostAnswer) (log : List String) (fns : List Int) :
-    Except String Value × List HostAnswer × List String × List Int :=
-  match (Noema.run P 2000000 c).1 with
-  | .value v => (.ok v, answers, log, fns)
-  | .failed msg => (.error ("fail:" ++ msg), answers, log, fns)
-  | .stuck w => (.error ("stuck:" ++ w), answers, log, fns)
-  | .exhausted _ => (.error "fuel", answers, log, fns)
+private def driveObserved (P : Program) (c : Config) (answers : List HostAnswer) (log : List String) (fns : List Int)
+    (observe : Option Noema.Query.Branches.Trace) :
+    Except String Value × List HostAnswer × List String × List Int × Option Noema.Query.Branches.Trace :=
+  let (o,hits) := match observe with
+    | none => ((Noema.run P 2000000 c).1,none)
+    | some t =>
+      let (result,next) := Noema.Query.Branches.traceRun P 2000000 c t
+      (result,some next)
+  match o with
+  | .value v => (.ok v, answers, log, fns, hits)
+  | .failed msg => (.error ("fail:" ++ msg), answers, log, fns, hits)
+  | .stuck w => (.error ("stuck:" ++ w), answers, log, fns, hits)
+  | .exhausted _ => (.error "fuel", answers, log, fns, hits)
   | .request _ arg k =>
     let (line, fns') := renderRequest arg fns
     match answers with
     | a :: rest => match a.toValue arg fns' with
-      | some v => driveV P (resume k v) rest (log ++ [line]) fns'
-      | none => (.error "invalid-host-event", rest, log ++ [line], fns')
-    | [] => (.error "nohost", [], log ++ [line], fns')
+      | some v => driveObserved P (resume k v) rest (log ++ [line]) fns' hits
+      | none => (.error "invalid-host-event", rest, log ++ [line], fns', hits)
+    | [] => (.error "nohost", [], log ++ [line], fns', hits)
+
+def driveV (P : Program) (c : Config) (answers : List HostAnswer) (log : List String) (fns : List Int) :
+    Except String Value × List HostAnswer × List String × List Int :=
+  let (r,a,l,f,_) := driveObserved P c answers log fns none
+  (r,a,l,f)
 
 /-- The output of a run: its result in the textual form (a `js.Res` read through its heap). -/
 def outputOf (ei : Nat) : Except String Value → String
@@ -577,7 +589,8 @@ def promiseResult (v h : Value) : Bool :=
 /-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. A
 function that threads the heap takes the starting heap as its last argument, and its record and array arguments are
 objects of that heap. -/
-def runCall (P : Program) (key0 : String) (args : List Value) (answers : List HostAnswer) : String :=
+def runCallObserved (P : Program) (key0 : String) (args : List Value) (answers : List HostAnswer)
+    (observe : Option Noema.Query.Branches.Trace) : String × Option Noema.Query.Branches.Trace :=
   -- a key `new:<class key>` runs the class's constructor definition (`new C(args)`, as `newEff` does), its result the
   -- instance; the constructor threads the heap like a method, so the arguments and the heap follow the usual path
   let key := if key0.startsWith "new:" then dropStr key0 4 else key0
@@ -594,33 +607,36 @@ def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Ho
   let modId := "js.mod.eval:" ++ ((key.splitOn ":").headD "")
   let modExpr : Expr := .app (.ref modId []) (.ref "js.heap.start0" [])
   let withLog (out : String) (log : List String) : String := if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
-  let (modR, ans1, log1, fns1) :=
-    if (P.def? modId).isSome then driveV P (.eval modExpr [] []) answers [] []
-    else (.ok (Value.con JsHeap.resId 0 [mkV 0 [], Value.con JsHeap.heapId 0 [.arr (startObjs P)]]), answers, [], [])
+  let (modR, ans1, log1, fns1, t1) :=
+    if (P.def? modId).isSome then driveObserved P (.eval modExpr [] []) answers [] [] observe
+    else (.ok (Value.con JsHeap.resId 0 [mkV 0 [], Value.con JsHeap.heapId 0 [.arr (startObjs P)]]), answers, [], [], observe)
   match modR with
   | .ok (.con _ 0 [_, .con _ 0 [.arr start]]) =>
     if (match modR with | .ok (.con _ 0 [.con _ 9 _, _]) => true | _ => false) then
-      withLog (outputOf (errIndexOf (startObjs P)) modR) log1
+      (withLog (outputOf (errIndexOf (startObjs P)) modR) log1,t1)
     else
     let (args1, objs) := if threads then importAll P args start else (args, #[])
     let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
     let n := argsH.length
     let target : Expr := .ref dId []
     let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-    let (r, ans2, log2, fns2) := driveV P (.eval e argsH.reverse []) ans1 log1 fns1
+    let (r, ans2, log2, fns2, t2) := driveObserved P (.eval e argsH.reverse []) ans1 log1 fns1 t1
     -- Jobs left by a synchronous return still contribute host requests and
     -- failures, even though that result has already been observed.
     match r with
     | .ok (.con ty 0 [pr, h]) =>
-      if ty != JsHeap.resId then withLog (outputOf (errIndexOf start) r) log2 else
+      if ty != JsHeap.resId then (withLog (outputOf (errIndexOf start) r) log2,t2) else
       let wait := Expr.app (.app (.ref "js.host.promiseAwait" []) (.var 1)) (.var 0)
-      let (settled, _, log3, _) := driveV P (.eval wait [h, pr] []) ans2 log2 fns2
+      let (settled, _, log3, _, t3) := driveObserved P (.eval wait [h, pr] []) ans2 log2 fns2 t2
       let observed := match settled with
         | .ok _ => if promiseResult pr h then settled else r
         | .error _ => settled
-      withLog (outputOf (errIndexOf start) observed) log3
-    | _ => withLog (outputOf (errIndexOf start) r) log2
-  | _ => withLog (outputOf (errIndexOf (startObjs P)) modR) log1
+      (withLog (outputOf (errIndexOf start) observed) log3,t3)
+    | _ => (withLog (outputOf (errIndexOf start) r) log2,t2)
+  | _ => (withLog (outputOf (errIndexOf (startObjs P)) modR) log1,t1)
+
+def runCall (P : Program) (key : String) (args : List Value) (answers : List HostAnswer) : String :=
+  (runCallObserved P key args answers none).1
 
 /-- One case: its id, its construct key, its arguments and its host answers. -/
 structure Case where

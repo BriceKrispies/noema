@@ -27,12 +27,12 @@ def tree (input : J) : Except String Tree := do
     srcs := srcs.push (utf16Units s)
   return JsModules.withAliasMemo { Tree.ofDoc d with srcs := srcs }
 
-private def checkedSnapshot (t : Tree) (r : Run) : Except String Snapshot := do
+def checkedSnapshot (t : Tree) (r : Run) (vs : Std.HashMap Nat Census.Verdict := verdictMap t r) : Except String Snapshot := do
   for (c, result) in r.rows do
     if let .error e := result then throw s!"{c.key}: {e.name} {locate t e.node}"
   for (_, result) in r.constRows do
     if let .error e := result then throw s!"{e.name} {locate t e.node}"
-  let vs := verdictMap t r
+  unless vs.size == t.nodes.size do throw "native.incomplete-node-coverage"
   for n in t.nodes do
     if let some v := vs.get? n.id then
       if v.cls == .refused then throw s!"{v.name} {v.loc}"
@@ -94,7 +94,7 @@ private def resultPaths (arity : Nat) : Nat → Expr → Expr → Except String 
     resultPaths arity n a b
   | _, _, _ => throw "writer.typescript.lower.unsupported: expected pure parameter binders"
 
-private def sourceDefs (t : Tree) (r : Run) : List (Construct × DefDecl) :=
+def sourceDefs (t : Tree) (r : Run) : List (Construct × DefDecl) :=
   let consts := moduleConsts t |>.filterMap fun (n,k) => do
     let d ← r.consts.lookup (defId k)
     return (⟨k,n⟩,d)

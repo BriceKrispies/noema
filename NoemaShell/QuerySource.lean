@@ -62,7 +62,7 @@ def sourceOf (snap : Snapshot) (es : List (ObjId × SemObject)) (ix : Index) (re
     else none
   let wideSets := if !wide then [] else es.filterMap fun (id, o) =>
     if isDRowsId id then (match o with | .value vd => DRowSet.ofD vd.val | _ => none) else none
-  { ix, toksOf := fun p => (QuerySources.tokens snap repo p).orElse fun _ => (valueOf? snap (fileId repo p)).bind dataToTree |>.map (treeTokens #[]),
+  { ix, native := some snap, toksOf := fun p => (QuerySources.tokens snap repo p).orElse fun _ => (valueOf? snap (fileId repo p)).bind dataToTree |>.map (treeTokens #[]),
     treesOf := treesOf snap kinds repo, literalForm, dataForm, rowSets, derived, fired, langs, wide := wideSets }
 
 /-- The head snapshot, its entries and its widened index. -/
