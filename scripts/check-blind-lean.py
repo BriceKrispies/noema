@@ -6,6 +6,9 @@ Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
 A string domain takes one value per input, including a whole list for "List Nat".
 A nonempty array of domains takes one argument array per input, in curried order.
 For example, "domain": ["Nat", "UInt8"], "inputs": [[12, 255], [7, 0]].
+Equalities are axiom-free by default. Optional "sourceAxioms" pins the exact
+standard axioms that both the original declarations and every derived equality
+must report. The judge counts these separately from axiom-free checks.
 A closed record value uses domain [] and one input row [[]]. For a binary
 Boolean equality observation, "name" pins the method and an optional
 "dictionary" pins the source instance whose BEq.beq must be that method.
@@ -186,7 +189,12 @@ def validate(batch):
     require(type(batch["tasks"]) is list and batch["tasks"], "no challenges")
     for t in batch["tasks"]:
         required = {"id", "spec", "inputs", "name", "module", "path", "sha256", "domain", "result"}
-        require(set(t) in (required, required | {"dictionary"}), "invalid challenge fields")
+        require(required <= set(t) <= required | {"dictionary", "sourceAxioms"}, "invalid challenge fields")
+        if "sourceAxioms" in t:
+            pin = t["sourceAxioms"]
+            require(type(pin) is list and pin and all(type(a) is str for a in pin)
+                    and len(set(pin)) == len(pin) and set(pin) <= {"Classical.choice", "propext", "Quot.sound"},
+                    "invalid source axiom pin")
         if t["domain"] == []:
             require(type(t["result"]) is dict and t["inputs"] == [[]],
                     "a closed record needs exactly one empty argument row")
@@ -402,6 +410,9 @@ def obligations(batch, answers):
     lines = ["import " + m for m in modules] + ["set_option autoImplicit false"]
     names = []
     for t in batch["tasks"]:
+        if "sourceAxioms" in t:
+            lines.extend(f"#print axioms _root_.{t[k]}" for k in ("name", "dictionary") if k in t)
+    for t in batch["tasks"]:
         lines.append(f"example : {source_signature(t)} := rfl")
         if "dictionary" in t:
             name = f"blindProjection_{t['id']}"
@@ -493,13 +504,37 @@ def clean_build(batch, modules):
                 not git(root, "diff", "HEAD", "--name-only"), "source changed during kernel replay")
 
 
+def audit_equalities(batch, names, report):
+    """The source and each equation must have exactly the precommitted dependencies."""
+    expected = []
+    claims = []
+    for t in batch["tasks"]:
+        pin = t.get("sourceAxioms", [])
+        if pin:
+            expected.extend((t[k], pin) for k in ("name", "dictionary") if k in t)
+        if "dictionary" in t:
+            claims.append((f"blindProjection_{t['id']}", pin))
+        claims.extend((f"blindCheck_{t['id']}_{i}", pin) for i in range(len(t["inputs"])))
+    require([name for name, _ in claims] == names, "unexpected equation names")
+    expected.extend(claims)
+    require(len(report) == len(expected), "incomplete axiom audit")
+    for (name, pin), line in zip(expected, report):
+        if not pin:
+            require(line == f"'{name}' does not depend on any axioms", f"unexpected axioms for {name}")
+        else:
+            match = re.fullmatch(re.escape(f"'{name}' depends on axioms: ") + r"\[([a-zA-Z0-9., ]+)\]", line)
+            require(match and sorted(match[1].split(", ")) == sorted(pin),
+                    f"axiom dependencies differ from the pin for {name}")
+    return dict(axiomFreeEqualities=sum(not pin for _, pin in claims),
+                dependentEqualities=sum(bool(pin) for _, pin in claims),
+                sourceAxioms={t["id"]: t["sourceAxioms"] for t in batch["tasks"] if "sourceAxioms" in t})
+
+
 def kernel(batch, answers):
     modules, names, proof = obligations(batch, answers)
     with clean_build(batch, modules) as (root, lean, env, version):
         report = run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=proof).decode().splitlines()
-        require(report == [f"'{name}' does not depend on any axioms" for name in names],
-                f"missing or unexpected axiom report {report[:3]}")
-        return dict(lean=version, proofSha256=digest(proof), axiomFreeEqualities=len(names))
+        return dict(lean=version, proofSha256=digest(proof), **audit_equalities(batch, names, report))
 
 
 def judge(batch, data, pins, db):
