@@ -140,6 +140,39 @@ def check(tmp):
         check_fixture(tmp, sessions)
 
 
+def check_logical_records(root, project):
+    # Challenge the parser with a different source or compiler table from
+    # the one Lean accepted. Equal-typed fields must still keep their order.
+    probe = r"""
+import LeanElab.ProofWorker
+import Fixture.ProofRecord
+open Lean
+run_meta do
+  let env ← getEnv
+  let mn := `Fixture.ProofRecord
+  let some idx := env.getModuleIdx? mn | throwError "missing fixture"
+  let md := env.header.moduleData[idx.toNat]!
+  let src ← IO.FS.readFile "Fixture/ProofRecord.lean"
+  let check (name : Name) (data : ModuleData) (text : String) (expected : Bool) : CoreM Unit := do
+    let (ok,proofOnly,why) ← LeanElab.Proof.commands env name data text env
+    unless ok == expected && (!ok || proofOnly) do
+      throwError "unexpected record coverage {ok} {why} for {name}, expected {expected}"
+  check mn md src true
+  check `LeanElab.ProofWorker md src false
+  check mn md (src.replace "first : p" "missing : p") false
+  check mn md (src.replace "first : p\n  second : p" "second : p\n  first : p") false
+  check mn md (src.replace "first : p\n  " "") false
+  check mn md (src.replace "intro ::" "other ::") false
+  for n in [`PairLaw.first, `PairLaw.intro, `PairLaw.rec, `PairLaw.casesOn] do
+    let subset := md.constants.filter (·.name != n)
+    unless subset.size < md.constants.size do throwError "missing test declaration {n}"
+    check mn { md with constants := subset, constNames := subset.map (·.name) } src false
+"""
+    env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(p / ".lake/build/lib/lean") for p in [project, root]))
+    subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=probe.encode(),
+                   cwd=project, env=env, check=True)
+
+
 def check_fixture(tmp, sessions):
     project = tmp / "example"
     package = project / "Fixture"
@@ -178,6 +211,13 @@ def check_fixture(tmp, sessions):
         "Evidence": "import Fixture.Seed\nnamespace Fixture\n"
                     "theorem equal : n = 3 := rfl\nend Fixture\n",
         "Header": "import Fixture.Evidence\n",
+        "ProofRecord": "variable (p : Prop)\nstructure PairLaw : Prop where\n"
+                       "  intro ::\n  first : p\n  second : p\n"
+                       "theorem firstOf (x : PairLaw p) : p := x.first\n",
+        "Predicate": "def sameParity (a b : Nat) : Prop := a % 2 = b % 2\n"
+                     "theorem sameSelf (n : Nat) : sameParity n n := rfl\n",
+        "NonPredicate": "def witnesses (p : Prop) : Type := Subtype (fun _ : Nat => p)\n",
+        "UnsafePredicate": "import Fixture.Untrusted\ndef bogus : Prop := untrusted.elim\n",
         "Sections": "namespace Outer.Inner\nvariable {p : Prop} (a b : p)\ninclude b a\n"
                     "section Named\nomit b\ntheorem first : p := a\n"
                     "include b in theorem both : p ∧ p := ⟨a, b⟩\n"
@@ -341,6 +381,7 @@ def check_fixture(tmp, sessions):
             f"import Fixture.{side}\ntheorem {side}Law : shared = shared := rfl\n", encoding="utf-8")
         extra.append(f"Fixture.{side}User")
     run("lake", "build", "Fixture", *extra)
+    check_logical_records(root, project)
     run(binaries / ("noema-lean-index" + exe), "--build-catalog", binaries / "lean.catalog",
         project, project / ".lake/build/lib/lean", system, "Fixture", "--modules", *extra)
     # Git's physical encoding may differ from the source used in the build.
@@ -361,11 +402,13 @@ def check_fixture(tmp, sessions):
 
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
-    for name in ["Evidence", "Header", "Sections", "WithEmbedded", "Seed", "Checked", "Conditional",
+    for name in ["Evidence", "Header", "Sections", "Predicate", "ProofRecord",
+                 "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
                  "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections", "Routing"]:
         assert f"Fixture/{name}.lean" not in levels, levels
     for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Assumed", "Annotated",
+                 "NonPredicate", "UnsafePredicate",
                  "Rejected", "Shapes", "Tables", "Combinators"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
 
@@ -423,6 +466,20 @@ def check_fixture(tmp, sessions):
     assert not evidence("Mixed")["proofs"][0]["commandsCovered"]
     sections, = evidence("Sections")["proofs"]
     assert sections["commandsCovered"] and sections["checked"] == 6, sections
+    logical = evidence("Predicate")
+    predicate, = logical["kernelBodies"]
+    assert not logical["checkedDefinitions"] and predicate["logicalPredicates"] == 1, predicate
+    assert predicate["checked"] == 1 and predicate["agreements"] == 0, predicate
+    assert predicate["definitions"][0]["logicalPredicate"], predicate
+    assert not predicate["definitions"][0]["executableAgreement"], predicate
+    record = evidence("ProofRecord")
+    law, = record["kernelBodies"]
+    assert law["commandsCovered"] and not record["checkedDefinitions"], law
+    assert law["checked"] == 3 and law["logicalFamilyMembers"] == 3, law
+    assert law["proofAuxiliaries"] == law["checkedBodies"] == 3 and law["agreements"] == 0, law
+    assert {r["name"]: r["kind"] for r in law["logicalDeclarations"]} == {
+        "PairLaw": "Inductive", "PairLaw.intro": "Constructor", "PairLaw.rec": "Recursor"}, law
+    assert not evidence("UnsafePredicate")["kernelBodies"]
     independent, = evidence("Assumed")["proofs"]
     assert [item["name"] for item in independent["matches"]] == ["independent"], independent
     symbolic, = evidence("Conditional")["checkedDefinitions"]

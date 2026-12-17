@@ -13,12 +13,15 @@ def memberTy := "lean.proof.ProgramMember"
 def moduleTy := "lean.proof.ReplayedModule"
 def matchedTy := "lean.proof.CheckedMatchModule"
 def proofOnlyTy := "lean.proof.TheoremsWithMatchAuxiliaries"
+def logicTy := "lean.proof.LogicalModule"
+def logicDeclTy := "lean.proof.LogicalDeclaration"
+def logicKinds := ["Theorem", "Predicate", "ProofHelper", "Inductive", "Constructor", "Recursor"]
 def termsTy := "lean.proof.KernelTerms"
 private def receiptTy := "lean.proof.Source"
 
-private def moduleSchema (ctor : String) : SemObject :=
+private def moduleSchema (ctor : String) (row : String := proofTy) : SemObject :=
   .type ⟨0, [⟨ctor, [.str, .str, .str, .bool,
-    SourceSeq.ty (.adt Header.importId []), SourceSeq.ty (.adt proofTy []),
+    SourceSeq.ty (.adt Header.importId []), SourceSeq.ty (.adt row []),
     .adt termsTy [], .str, .bool]⟩]⟩
 
 def types : List (ObjId × SemObject) :=
@@ -30,6 +33,9 @@ def types : List (ObjId × SemObject) :=
    (moduleTy, moduleSchema "CheckedModule"),
    (matchedTy, moduleSchema "CheckedMatchModule"),
    (proofOnlyTy, moduleSchema "CheckedProofModule"),
+   (logicDeclTy, .type ⟨0, logicKinds.map fun n =>
+     ⟨n, [.str, .str, SourceSeq.ty .str, SourceSeq.ty (.adt memberTy [])]⟩⟩),
+   (logicTy, moduleSchema "CheckedLogicalModule" logicDeclTy),
    (receiptTy, .type ⟨0, [⟨"Source", [.str, .str, .str, .str, .str]⟩]⟩)]
 
 def receiptKey (path sha : String) := "lean.proof.source:" ++ sha ++ ":" ++ path
@@ -92,7 +98,8 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
                 imports, thms, terms, .lit (.str graph), .lit (.bool commands)] := v | throw "invalid proof record"
   let .con mt 0 [.lit (.str mn), deps, rows] := m | throw "invalid module graph"
   let withHelpers := t == proofOnlyTy
-  unless (t == moduleTy || withHelpers || t == matchedTy) && mt == Closure.modTy && version == Lean.versionString &&
+  let logical := t == logicTy
+  unless (t == moduleTy || withHelpers || logical || t == matchedTy) && mt == Closure.modTy && version == Lean.versionString &&
       src == digest && name == mn && Hash.sha256HexBA (Fast.encodeDataBA m) == graph do
     throw "proof module, compiler, source or declaration graph mismatch"
   let some imps := (SourceSeq.unpack imports).bind (·.mapM Header.readImport)
@@ -109,17 +116,35 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     if withHelpers && k == 1 then
       unless Lean.isPrivateName n.toName && SourceSeq.unpack span == some [] do
         throw "a proof helper must be private and have no source declaration range"
-    if !uns && body >= 0 && (k == 1 || k == 2) then table := table.insert n k
+    if !uns && ((body >= 0 && (k == 1 || k == 2)) ||
+        (logical && body == -1 && k >= 5 && k <= 7)) then
+      if table.contains n then throw "duplicate compiler declaration"
+      table := table.insert n k
   let mut thmCount := 0
+  let mut predicates := 0
+  let mut families := 0
+  let mut constructors := 0
+  let mut recursors := 0
   let mut executed := 0
   let mut roots := []
   for proof in proofs do
     let .con ty tag [.lit (.str n), .lit (.str statement), axioms, members] := proof
       | throw "invalid checked declaration"
-    unless ty == proofTy && tag <= 1 && table[n]? == some (2 - tag) && !statement.isEmpty do
+    let valid := if logical then
+        ty == logicDeclTy && table.contains n && table[n]? == [2,1,1,5,6,7][tag]?
+      else ty == proofTy && tag <= 1 && table[n]? == some (2 - tag)
+    unless valid && !statement.isEmpty do
       throw "checked declaration differs from compiler graph"
     table := table.erase n
     let some links := SourceSeq.unpack members | throw "invalid program link"
+    if logical then
+      unless links.isEmpty do throw "executable attached to a logical declaration"
+      match tag with
+      | 1 => predicates := predicates + 1
+      | 3 => families := families + 1
+      | 4 => constructors := constructors + 1
+      | 5 => recursors := recursors + 1
+      | _ => pure ()
     if tag == 0 then
       unless links.isEmpty do throw "unexpected executable attached to theorem"
       thmCount := thmCount + 1
@@ -140,7 +165,11 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   if t == matchedTy then
     unless commands && proofs.length == decls.length && coveredMatchers m roots do
       throw "incomplete or unreferenced compiler matchers"
-  let complete := commands && (withHelpers || t == matchedTy || thmCount + executed == decls.length)
+  if logical then
+    unless commands && proofs.length == decls.length && table.isEmpty &&
+        predicates + families > 0 && families == constructors && families == recursors do
+      throw "incomplete logical module"
+  let complete := commands && (withHelpers || logical || t == matchedTy || thmCount + executed == decls.length)
   return (mn, thmCount, proofs.length - thmCount, executed, complete)
 
 /-- No executable result may be advertised independently of its originating
@@ -209,6 +238,8 @@ def enrich (path sha digest : String) (m v : DataVal) (result : SourceElaboratio
     (receiptKey path sha, .value ⟨.adt receiptTy [], source⟩)]
   let reason := if count + bodies == 0 && complete then
       s!"{mn}: checked import order, visibility, meta and prelude modes. No local declarations"
+    else if schema == logicTy then
+      s!"{mn}: kernel replayed {count} proofs and {bodies} logical declarations, including generated members. Every command covered"
     else if schema == proofOnlyTy then
       s!"{mn}: Lean kernel replayed {count} proofs and {bodies} private match auxiliaries. Every command covered"
     else if schema == matchedTy then
@@ -240,7 +271,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   let .con t 0 [.lit (.str mn), .lit (.str version), .lit (.str digest), .lit (.bool isModule),
                 imports, thms, terms, _, .lit (.bool commands)] := v | throw "invalid checked proof object"
   let .con _ 0 [.lit (.int size), .lit (.bytes data)] := terms | throw "invalid kernel export"
-  unless [moduleTy,proofOnlyTy,matchedTy].contains t && version == Lean.versionString do throw "invalid proof checker version"
+  unless [moduleTy,proofOnlyTy,matchedTy,logicTy].contains t && version == Lean.versionString do throw "invalid proof checker version"
   let some imps := (SourceSeq.unpack imports).bind (·.mapM Header.readImport)
     | throw "invalid checked imports"
   let some proofs := SourceSeq.unpack thms | throw "invalid theorem list"
@@ -248,12 +279,20 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   let selected := Repo.param? p "module"
   let mut rows := #[]
   let mut bodies := #[]
+  let mut logical := #[]
+  let mut familyCount := 0
+  let mut predicateCount := 0
+  let mut helpers := 0
   let mut count := 0
   let mut agreements := 0
   for thm in proofs do
       let .con _ tag [.lit (.str n), .lit (.str statement), axioms, members] := thm | throw "invalid declaration"
       let some links := SourceSeq.unpack members | throw "invalid program members"
       if tag == 0 then count := count + 1
+      if t == logicTy then
+        if tag >= 3 then familyCount := familyCount + 1
+        if tag == 1 then predicateCount := predicateCount + 1
+        if tag == 2 then helpers := helpers + 1
       if !links.isEmpty then agreements := agreements + 1
       unless selected.all (· == mn) && (selected.isSome || name.isSome) do continue
       unless name.all (· == n) do continue
@@ -263,8 +302,12 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
         return Noema.Json.J.str ax
       let fields := [("name", Noema.Json.J.str n), ("type", .str statement), ("axioms", .arr used)]
       if tag == 0 then rows := rows.push (Noema.Json.J.obj fields)
+      else if t == logicTy && tag >= 3 then
+        let some label := logicKinds[tag]? | throw "invalid logical declaration"
+        logical := logical.push (Noema.Json.J.obj (("kind", .str label) :: fields))
       else bodies := bodies.push (Noema.Json.J.obj (("executableAgreement", .bool (!links.isEmpty)) ::
-        ("proofAuxiliary", .bool (t == proofOnlyTy)) ::
+        ("logicalPredicate", .bool (t == logicTy && tag == 1)) ::
+        ("proofAuxiliary", .bool (t == proofOnlyTy || (t == logicTy && tag == 2))) ::
         ("inlinedMatcher", .bool (t == matchedTy && links.isEmpty)) :: fields))
   let mut records := []
   if let some (.num start) := p.get? "termsFrom" then
@@ -274,8 +317,10 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   return .obj [("module", .str mn), ("compiler", .str version), ("sourceLF", .str digest),
     ("termCount", .num size), ("terms", .arr records),
     ("isModule", .bool isModule), ("checked", .num count), ("matches", .arr rows.toList),
-    ("checkedBodies", .num (proofs.length - count)), ("definitions", .arr bodies.toList),
-    ("proofAuxiliaries", .num (if t == proofOnlyTy then proofs.length - count else 0)),
+    ("checkedBodies", .num (proofs.length - count - familyCount)), ("definitions", .arr bodies.toList),
+    ("logicalPredicates", .num predicateCount), ("logicalFamilyMembers", .num familyCount),
+    ("logicalDeclarations", .arr logical.toList),
+    ("proofAuxiliaries", .num (if t == proofOnlyTy then proofs.length - count else helpers)),
     ("inlinedMatchers", .num (if t == matchedTy then proofs.length - count - agreements else 0)),
     ("agreements", .num agreements), ("commandsCovered", .bool commands),
     ("imports", .arr (imps.map fun i => .obj [("module", .str i.module.toString),
