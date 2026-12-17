@@ -51,6 +51,7 @@ noema-docs A
 typescript-rename-golden B
 noema-ingest-test A
 native-branches A
+native-revisions A
 "
 
 # Build every test executable first, then warm every cache the timed tests use (WG-6275, WG-6278).  Not
@@ -74,7 +75,7 @@ build_start=$(date +%s%N)
 # noemacli (noema.exe) is the executable the ingest test runs on its fixture (WG-7042)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
-targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" && $1 != "native-branches" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
+targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
 if ! lake build $targets noemats noemaquery noemaleanbatch noemaleanindex noemalang noemacli Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
@@ -125,6 +126,8 @@ run_one() {
     python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then
     (python scripts/check-native-branches.py && python scripts/check-native-branches-adversarial.py) > "out/test/$exe.log" 2>&1
+  elif [ "$exe" = native-revisions ]; then
+    (python scripts/check-semantic-revisions.py && python scripts/check-semantic-revisions-adversarial.py) > "out/test/$exe.log" 2>&1
   else
     "./.lake/build/bin/$exe.exe" > "out/test/$exe.log" 2>&1
   fi

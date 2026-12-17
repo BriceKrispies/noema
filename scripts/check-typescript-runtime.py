@@ -65,7 +65,7 @@ def quarry(tmp):
         archive.extractall(tmp)
     db, repo = tmp / "quarry.db", "web"
     root = tmp / "corpus/web"
-    invoke(db, repo, "ingest", "--root", root)
+    first = json.loads(invoke(db, repo, "ingest", "--root", root).splitlines()[0])["rev"]
     root.rename(tmp / "detached")
     reference = invoke(db, repo, "native-export")
     exported = runtime(db, repo, "export")
@@ -146,6 +146,33 @@ def quarry(tmp):
         print(key, len(report["branches"]), "native arms,", len(selected), "traced cases matched Node.")
     print("Quarry offline runtime matched 160 origins, fresh native export and all 1529 Node recordings.")
 
+    # Mutate only the URL passed to fetch. The recorded host still returns the
+    # same responses. Both happy paths and thrown HTTP errors should be identical.
+    changed = tmp / "detached" / "src/router.ts"
+    original = changed.read_bytes()
+    check(original.count(b"fetch(url)") == 1, "unexpected router fixture")
+    changed.write_bytes(original.replace(b"fetch(url)", b'fetch(url + "?preview")'))
+    second = json.loads(invoke(db, repo, "ingest", "--root", tmp / "detached").splitlines()[0])["rev"]
+    (tmp / "detached").rename(tmp / "unavailable")
+    diff = json.loads(runtime(db, repo, "--base", str(first), "semantic-diff", "--head", str(second),
+                              "--cases", AGREE / "web.cases.tsv"))
+    check(len(diff["cases"]) == len(cases) and diff["base"]["snapshot"] == view["snapshot"],
+          ("wrong comparison scope", diff["summary"]))
+    for line, row in zip(cases, diff["cases"]):
+        cid, entry, *_ = line.split("\t")
+        old, new = row["before"], row["after"]
+        log = ";".join(e["request"] for e in old["effects"])
+        check(row["id"] == cid and old["result"] + ("\t" + log if log else "") == expected[cid],
+              ("comparison disagrees with Node recording", cid))
+        if entry == router:
+            check(row["hiddenChange"] is True and row["firstEffectDifference"] == 0
+                  and old["result"] == new["result"]
+                  and new["effects"][0]["request"].endswith("?preview".encode("utf-16-be").hex() + "]"),
+                  ("missed changed fetch with identical completion", cid, row))
+        elif entry == pure:
+            check(row["status"] == "matched", ("unrelated widget behavior changed", cid, row))
+    print("Quarry fetch mutation across all recorded cases", diff["summary"])
+
 
 def isolation(tmp):
     db = tmp / "isolated.db"
@@ -194,7 +221,24 @@ def isolation(tmp):
     expect("left", 3)
     expect("right", 2)
     expect("left", 1, "--base", first)
-    ingest("left", 3, "// moved \U0001f50e\r\n\r\nexport function added() { return 0; }\r\n")
+
+    def compare(old, new, path=cases, **kwargs):
+        raw = runtime(db, "left", "--base", old, "semantic-diff", "--head", new, "--cases", path, **kwargs)
+        if not raw:
+            return None
+        report = json.loads(raw)
+        check(str(report["base"]["revision"]) == old and str(report["head"]["revision"]) == new,
+              ("revision pair", report))
+        return report["cases"]
+
+    edited = str(receipt["rev"])
+    changed, = compare(first, edited)
+    check(changed["resultChanged"] is True and changed["effectsChanged"] is False,
+          ("missed stored return edit", changed))
+    compare(first, edited, invalid, refusal="runtime.unknown-entry")
+    relocated = ingest("left", 3, "// moved \U0001f50e\r\n\r\nexport function added() { return 0; }\r\n")
+    same, = compare(edited, relocated)
+    check(same["status"] == "matched", ("source movement changed behavior", same))
     moved = status(db, "left")
     check("a.ts:added" in moved and moved[key]["start"] > before[key]["start"], "insertion not observed")
     unchanged = {(r["kind"], r["stable"], r["scoped"]) for r in before.values()}
@@ -204,7 +248,16 @@ def isolation(tmp):
     runtime(db, "left", "read", moved["a.ts:added"]["scoped"], refusal="runtime.unknown-origin")
     check(set(status(db, "left")) == set(before), "deleted definition survived")
     expect("right", 2)
-    print("Project isolation, stale edit rejection, revision replay, stable identities and deletion passed.")
+    clock = ingest("left", "clocked()", "function clocked() { Date.now(); return 3; }\n")
+    cases.write_bytes(b"answered\ta.ts:probe\thost:num:0000000000000000\nunanswered\ta.ts:probe\n")
+    answered, pending = compare(edited, clock)
+    check(answered["hiddenChange"] is True and answered["firstEffectDifference"] == 0
+          and answered["after"]["effects"][0]["request"] == "[clock]"
+          and pending["resultChanged"] is None and pending["effectsChanged"] is True,
+          ("same return with extra clock read", answered, pending))
+    blocked = compare(clock, clock)[1]
+    check(blocked["status"] == "inconclusive", ("missing tape certified", blocked))
+    print("Project isolation, revision replay, semantic changes, stable identities and deletion passed.")
 
 
 if __name__ == "__main__":
