@@ -258,6 +258,9 @@ def regression_compiler_rename(tmp, api, source):
     manifest, = journal.glob("*/run.json")
     spans = set()
     for trace in manifest.parent.glob("*.jsonl"):
+        # Preserve this deliberately isolated child run for suite-wide analysis.
+        if os.environ.get("NOEMA_RUN_DIR") and os.environ.get("NOEMA_JOURNAL") != "off":
+            shutil.copyfile(trace, Path(os.environ["NOEMA_RUN_DIR"]) / f"{manifest.parent.name}-{trace.name}")
         records = [json.loads(line) for line in trace.read_bytes().splitlines()]
         ended = {r["id"] for r in records if r.get("k") == "e"}
         spans.update(r["n"] for r in records if r.get("k") == "b" and r["id"] in ended)

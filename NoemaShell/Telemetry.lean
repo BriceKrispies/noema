@@ -4,8 +4,8 @@ import NoemaShell.Journal
 /-!
 # Telemetry (imperative shell, WG-6265)
 
-Spans and counters for diagnosis.  Off by default.  `--telemetry[=PATH]` on any Noema executable
-turns it on (`withSwitch` strips the switch from the arguments).  The recording itself is C
+Spans and counters for diagnosis. The package records by default in the run journal.
+`--telemetry[=PATH]` selects an explicit file (`withSwitch` strips the switch from the arguments).  The recording itself is C
 (`ffi/noema_telemetry.c`): the hot path appends fixed-size records to a per-thread ring, and a
 background thread writes them as JSON Lines.  Schema and reading guide: `docs/telemetry.md`.
 
@@ -147,11 +147,14 @@ where
 def isRunsCommand (args : List String) : Bool :=
   let rec skip : List String → List String
     | "--db" :: _ :: rest => skip rest
+    | "--repo" :: _ :: rest => skip rest
+    | "--run" :: _ :: _ => ["telemetry"]
     | "--permit" :: _ :: rest => skip rest
     | "--prim-accept" :: _ :: rest => skip rest
     | l => l
   match skip args with
-  | "runs" :: _ => true
+  | "runs" :: _ | "telemetry" :: _ => true
+  | "datalog" :: r => r.contains "--run"
   | _ => false
 
 /-- Records a process into the run journal (WG-6760).  A process with `NOEMA_RUN_DIR` (or with `--telemetry-run=ID` naming
@@ -216,6 +219,8 @@ def recordJournal (run : Option String) (rest : List String) (k : List String �
 until after it returns or throws; the file is complete when this returns.  Without the switch, the run is
 recorded in the journal (WG-6760) unless `NOEMA_JOURNAL=off`. -/
 def withSwitch (args : List String) (k : List String → IO UInt32) : IO UInt32 := do
+  -- Existing wrappers also support programs built outside the package.
+  if enabledRaw () then return ← k args
   let (run, args) := splitRun args
   match splitSwitch args with
   | .error e =>
