@@ -223,8 +223,10 @@ def planH (tools : List IngestTool) (sv : Server) (p : J) : IO (Except (Int × S
       let files ← readTree t (fun _ => false)
       let snap := (headSnapshot sv).getD Snapshot.empty
       let fresh := (sourceIds t.repo files).filter fun i => (snap.get? i).isNone
-      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) (← toolSha tools t.path (files.map (·.path)))
-      pure (.obj [("repo", .str t.repo), ("commit", .str t.key), ("files", .num files.length),
+      let (tool,_,toolHashes) ← identifyTools tools t.path (files.map (·.path))
+      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) tool
+      pure (.obj [("repo", .str t.repo), ("commit", .str t.key), ("gitCommit", .str t.commit),
+        ("toolHashes", .arr (toolHashes.map J.str)), ("files", .num files.length),
         ("newSources", .num fresh.length), ("reusedSources", .num (files.length - fresh.length)),
         ("exclusions",exclusions t), ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
 
