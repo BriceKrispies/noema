@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Check propositional Lean structures against their constructor telescopes, binder dependencies, ordered projections and generated eliminators. Replay the family against its imports and archive its kernel types and reduction rules. Check selected declaration roles, types, ownership and assumptions with scripts/check-logical-claims.py.",
+    "status": "partial",
+    "modules": ["LeanElab.ProofWorker", "LeanElab.Proof", "LeanElab.CatalogWorker"],
+    "limitations": [
+      "Only plain nonrecursive Prop structures with supported binders and explicit fields are eligible. The source trace and pinned compiler supply the elaboration of compound field types. Command checks verify dependencies and direct binder references.",
+      "The independent checker compares named kernel declarations. It excludes auxiliary definitions and supplies no call or edit authorization."
+    ]
+  }
+]

@@ -1,0 +1,10 @@
+[
+  {
+    "capability": "Regenerate imported equation theorems and matcher splitters using Lean's built-in generators in the original import context. Compare complete declarations and referenced private sparse eliminators. Resolve duplicate names in the defining module's own import closure.",
+    "status": "partial",
+    "modules": ["LeanElab.ProofWorker", "LeanElab.CatalogWorker"],
+    "limitations": [
+      "The generator requires supported imported owners and data-only compiler metadata. A missing owner, an unmatched auxiliary or differing kernel evidence leaves the associated claim unverified."
+    ]
+  }
+]
