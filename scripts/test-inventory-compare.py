@@ -1,0 +1,147 @@
+"""WG-7156. Adversarial comparison fixtures. Store and Git decoders have separate tests."""
+from contextlib import contextmanager
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import inventory_compare as comparison
+from inventory_audit import encode
+from inventory_evidence import key_of, rank_blockers, root_key
+from inventory_store import digest, require
+
+
+class Comparison(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        repo = root / "repo"
+        (repo / ".git").mkdir(parents=True)
+        self.before, self.after = (root / name / "report.json" for name in ("first", "second"))
+        self.cid = digest(b"source")
+        hashes = [digest(b"exe"), digest(b"catalog")]
+        self.policy = dict(repo=repo.name, repositoryPath=str(repo), files=1, tree="f" * 40,
+                           commit="a" * 40, foundation=digest(b"foundation"), assumptions=[], exclusions=[],
+                           excludedCounts={}, checker={"check.py": digest(b"checker")}, root="root",
+                           target={"system": "fixture"}, observers={"git": digest(b"git")},
+                           environment={"LANG": digest(b"C")}, models={"test": "open"}, toolHashes=hashes,
+                           tools=dict(executable=hashes[0], compiler=digest(b"compiler"), catalog=hashes[1]))
+        k = key_of("x", "reconstruction", "exact writer")
+        items = {k: dict(owner="x", kind="reconstruction", statement="exact writer", objectId="s",
+                         content=self.cid, deps=[], openReason="writer correspondence proof"),
+                 root_key("x"): dict(owner="x", kind="semantics", statement="complete file meaning",
+                                     objectId="s", content=self.cid, deps=[k], openReason="file correspondence proof")}
+        self.lines = b"".join(encode(dict(key=key, **items[key])) + b"\n" for key in sorted(items))
+        self.rpc = dict(snapshot=digest(b"snapshot"), root="root", revision=2,
+                        entries=[dict(path="x", gitBlob="b" * 40, mode="100644", level="meaning",
+                                      exactWrite=True, steps=[])])
+        self.data = dict(policy=self.policy, policySha256=digest(encode(self.policy)), snapshot=self.rpc["snapshot"],
+                         root="root", toolHashes=hashes, files=1, levels=dict(bytes=0, syntax=0, semantics=0, meaning=1),
+                         exactWrites=1, pluginMeaning=True, reportSha256=digest(encode(self.rpc)),
+                         graphSha256=digest(self.lines), importsSha256=digest(b"{}"),
+                         paths={"x": dict(blob="b" * 40, mode="100644", level="meaning", exactWrite=True,
+                                          open=2, sourceProofs=[], agreements=[], allInputProofs=[])},
+                         obligations=2, obligationsByKind=dict(semantics=1, reconstruction=1), openFiles=1,
+                         evidence=dict(recordedSourceProofs=0, recordedAgreements=0, recordedAssumptions=[]),
+                         formallyClosed=0, replayedAllInputProofs=0, blockers=rank_blockers(items, ["x"]))
+        self.pins = []
+        for report in (self.before, self.after):
+            report.parent.mkdir()
+            self.pins.append(self.write(report, self.data))
+            (report.parent / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result=self.rpc)))
+            (report.parent / "obligations.jsonl").write_bytes(self.lines)
+            (report.parent / "store.db").write_bytes(b"fixture")
+
+    def write(self, path, data, nonce=None):
+        raw = encode(dict(data, captureId=nonce or digest(path.parent.name.encode())))
+        path.write_bytes(raw)
+        return digest(raw)
+
+    def compare(self):
+        @contextmanager
+        def checked(store, revision, snapshot, foundation):
+            require(revision == 2 and snapshot == self.rpc["snapshot"] and
+                    foundation == self.policy["foundation"] and store.read_bytes() == b"fixture",
+                    "wrong snapshot")
+            yield {"s": self.cid}, None
+
+        git = (self.policy["tree"], {"x": ("100644", "b" * 40)}, {"x": b"source"}, {})
+        with patch.object(comparison, "snapshot", checked), patch.object(comparison, "authenticate"), \
+                patch.object(comparison, "git_sources", return_value=git):
+            return comparison.bundles(self.before, self.after, self.pins, True)
+
+    def test_independent_captures_and_tampering(self):
+        self.assertTrue(self.compare()["identical"])
+        original = self.pins[1]
+        self.pins[1] = self.pins[0]
+        with self.assertRaises(ValueError):
+            self.compare()
+        self.pins[1] = original
+        for name in comparison.ARTIFACTS:
+            path = self.after.parent / name
+            saved = path.read_bytes()
+            path.write_bytes(saved + b"\n")
+            if name == "response.json":
+                path.write_bytes(encode(dict(id=1, jsonrpc="2.0", result=dict(self.rpc, revision=1))))
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.compare()
+            path.write_bytes(saved)
+        for nonce in (digest(b"first"), "C" * 64, "0" * 63):
+            self.pins[1] = self.write(self.after, self.data, nonce)
+            with self.subTest(nonce=nonce), self.assertRaises(ValueError):
+                self.compare()
+
+    def test_aliases(self):
+        with self.assertRaises(ValueError):
+            comparison.bundles(self.before, self.before, self.pins, True)
+        for name in comparison.ARTIFACTS:
+            path = self.after.parent / name
+            original = path.read_bytes()
+            path.unlink()
+            path.hardlink_to(self.before.parent / name)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "aliased"):
+                self.compare()
+            path.unlink()
+            path.write_bytes(original)
+
+    def test_canonical_but_wrong_reports(self):
+        beyond = dict(self.data["evidence"], recordedAssumptions=["unapproved"])
+        self.pins[:] = [self.write(p, dict(self.data, evidence=beyond)) for p in (self.before, self.after)]
+        with self.assertRaisesRegex(ValueError, "assumptions exceed policy"):
+            self.compare()
+        for changes in (dict(formallyClosed=1), dict(replayedAllInputProofs=1), dict(exactWrites=True),
+                        dict(openFiles=0), dict(files=0, paths={}), dict(levels={"meaning": 1}),
+                        dict(obligations=1), dict(obligationsByKind={"semantics": 2}), dict(blockers=[]),
+                        dict(policySha256="3" * 64), dict(pluginMeaning=False), dict(ignored=True)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                # Even two agreeing, externally pinned summaries must satisfy the contract.
+                self.pins[:] = [self.write(p, dict(self.data, **changes)) for p in (self.before, self.after)]
+                self.compare()
+        for changes in (dict(open=0), dict(open=1), dict(sourceProofs=["fake"]), dict(agreements=["x", "x"]),
+                        dict(allInputProofs=["fake"]), dict(formal=True), dict(blob="e" * 40)):
+            data = deepcopy(self.data)
+            data["paths"]["x"].update(changes)
+            self.pins[:] = [self.write(p, data) for p in (self.before, self.after)]
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.compare()
+
+    def test_deltas_preserve_members_and_paths(self):
+        old = dict(self.data["paths"]["x"], sourceProofs=["a", "b"], agreements=["f"])
+        new = dict(old, blob="a" * 40, sourceProofs=["b", "c"], agreements=[], allInputProofs=["g"])
+        first = dict(paths={"x": old, "gone": old})
+        second = dict(paths={"x": new, "added": new})
+        with self.assertRaises(ValueError):
+            comparison.compare(first, second, True)
+        delta = comparison.compare(first, second, False)
+        self.assertEqual(delta["changed"], ["x"])
+        self.assertEqual(delta["sourceProofs"], dict(lost={"x": ["a"]}, gained={"x": ["c"]}))
+        self.assertEqual(delta["agreements"]["lost"], {"x": ["f"]})
+        self.assertEqual(delta["allInputProofs"]["gained"], {"x": ["g"]})
+        self.assertEqual(delta["added"], ["added"])
+        self.assertEqual(delta["removed"], ["gone"])
+
+
+if __name__ == "__main__":
+    unittest.main()
