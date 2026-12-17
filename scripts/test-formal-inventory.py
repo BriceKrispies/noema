@@ -1,0 +1,147 @@
+"""Adversarial tests for the independent full-root auditor."""
+from contextlib import closing
+import json
+from pathlib import Path
+import runpy
+import sqlite3
+import subprocess
+import tempfile
+import unittest
+
+from inventory_audit import git_sources, parse, check_read, check_steps
+from inventory_evidence import inventory, rank_blockers, root_key
+from inventory_store import Reader, digest, nat, require, snapshot, snapshot_hash, source_id, string
+
+
+class Audit(unittest.TestCase):
+    def test_raw_objects_and_utf8_paths(self):
+        data = bytes([0, 127, 128, 255])
+        fields = ("repo", "test/é", "100755", "f" * 40)
+        key, cid = source_id(fields[0], fields[1], fields[2], fields[3], data)
+        self.assertEqual(key, "source:repo:100755:" + fields[3] + ":test/é")
+        raw = b"\x0f" + b"".join(string(x) for x in fields + (digest(data),))
+        self.assertEqual(cid, digest(raw + b"\x04\x00\x7f\x80\x01\xff\x01"))
+        for raw in (b"\x80", b"\x80\x00", b"\xff" * 21):
+            with self.assertRaises(ValueError):
+                Reader(raw).number()
+        for raw in (bytes([6]) + nat(256), bytes([18]) + nat(0xd800)):
+            with self.assertRaises(ValueError):
+                Reader(b"\x01\x00" + raw).node_value()
+        with self.assertRaises(ValueError):
+            parse(b'{"answer":false,"answer":true}')
+
+    def test_snapshot_insertion_and_tampering(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "db"
+            raw = b"\x07\x01a\x01b"
+            cid = digest(raw)
+            base = snapshot_hash([("b", cid)])
+            head = snapshot_hash([("a", cid), ("b", cid)])
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    CREATE TABLE meta(key,value);
+                    INSERT INTO meta VALUES('schema_version','3');
+                    CREATE TABLE branches(name,rev);
+                    INSERT INTO branches VALUES('main',2);
+                    CREATE TABLE objects(content_id,kind,bytes);
+                    CREATE TABLE revisions(id,parents,snapshot_id);
+                    CREATE TABLE revision_edits(rev,seq,op,n,obj_id,content_id);
+                """)
+                db.execute("INSERT INTO objects VALUES(?, 'note', ?)", (cid, raw.hex()))
+                db.executemany("INSERT INTO revisions VALUES(?,?,?)",
+                               [(0, "00", snapshot_hash([])), (1, "0100", base), (2, "0101", head)])
+                db.executemany("INSERT INTO revision_edits VALUES(?,?,?,?,?,?)", [
+                    (1, 0, "i", 0, "b", cid), (2, 0, "i", 0, "a", cid), (2, 1, "k", 1, None, None)])
+                db.commit()
+            with snapshot(path, 2, head, base) as (_, get):
+                self.assertEqual(get("a"), raw)
+                with self.assertRaises(ValueError):
+                    get("a", "0" * 64)
+            for rev, pin, genesis in ((1, head, base), (2, base, base), (2, head, head)):
+                with self.assertRaises(ValueError), snapshot(path, rev, pin, genesis):
+                    self.fail("untrusted anchor")
+            for sql in ("UPDATE objects SET kind='type'", "UPDATE objects SET bytes=bytes||' '",
+                        "UPDATE objects SET bytes='07'", "UPDATE revisions SET parents='00' WHERE id=2",
+                        "UPDATE revision_edits SET obj_id='b' WHERE rev=2 AND seq=0",
+                        "UPDATE revision_edits SET seq=4 WHERE rev=2 AND seq=1",
+                        "INSERT INTO revision_edits VALUES(3,0,'k',2,NULL,NULL)"):
+                with self.subTest(sql=sql), closing(sqlite3.connect(path)) as db:
+                    db.execute(sql)
+                    db.commit()
+                    with self.assertRaises(ValueError), snapshot(path, 2, head, base):
+                        self.fail("tampering was accepted")
+                    # Restore the independent original before the next mutation.
+                    if sql.startswith("UPDATE objects"):
+                        db.execute("UPDATE objects SET bytes=?,kind='note'", (raw.hex(),))
+                    elif sql.startswith("UPDATE revisions"):
+                        db.execute("UPDATE revisions SET parents='0101' WHERE id=2")
+                    else:
+                        db.execute("DELETE FROM revision_edits WHERE rev>=2")
+                        db.executemany("INSERT INTO revision_edits VALUES(?,?,?,?,?,?)", [
+                            (2, 0, "i", 0, "a", cid), (2, 1, "k", 1, None, None)])
+                    db.commit()
+
+    def test_policy_and_directory_membership(self):
+        with tempfile.TemporaryDirectory() as d:
+            def git(*cmd):
+                return subprocess.check_output(["git", "-C", d, "-c", "user.name=Fixture",
+                                                "-c", "user.email=fixture@example.invalid",
+                                                "-c", "commit.gpgsign=false", *cmd])
+            git("init", "--quiet")
+            for path, data in ((".noemaignore", b"out/\n"), ("out/hidden", b"x"),
+                               ("src/out/kept", b"y"), ("same", b"y")):
+                p = Path(d) / path
+                p.parent.mkdir(exist_ok=True, parents=True)
+                p.write_bytes(data)
+            git("add", "-f", ".")
+            git("commit", "-qm", "Inventory fixture")
+            sha = git("rev-parse", "HEAD").decode().strip()
+            tree, rows, sources, counts = git_sources(d, sha, ["out/"])
+            self.assertEqual(set(rows), {".noemaignore", "src/out/kept", "same"})
+            self.assertEqual(counts, {"out/": 1})
+            for policy in ([], ["out/", "src/"], ["out/", "unused/"], ["out/", "out/"]):
+                with self.assertRaises(ValueError):
+                    git_sources(d, sha, policy)
+            with self.assertRaises(ValueError):
+                check_read(("ingest.Read", 1, ["", "**", digest(b"")]), rows, {})
+
+    def test_unclaimed_and_asserted_meaning_stay_open(self):
+        for level in ("bytes", "meaning"):
+            report = dict(leanVersion="v", entries=[
+                dict(path="a", source="s", exactWrite=True, level=level, steps=[])])
+            items, result = inventory(report, {"a": b""}, {}, [], [], {"s": "cid"}, None)
+            self.assertEqual(result["formallyClosed"], 0)
+            self.assertGreater(len(items), 0)
+            self.assertIn("no registered reader evidence", [i["openReason"] for i in items.values()])
+            with self.assertRaises(ValueError):
+                inventory(report, {"a": b""}, {}, [dict(owner="a", kind="effect", statement="call",
+                          reason="missing", deps=["unknown"])], [], {"s": "cid"}, None)
+
+    def test_shared_blocker_follows_members_and_cycles(self):
+        items = {
+            root_key("a"): dict(owner="a", openReason="file", deps=["f"]),
+            root_key("b"): dict(owner="b", openReason="file", deps=["f", "g"]),
+            "f": dict(owner="b", openReason="used", deps=["h"]),
+            "h": dict(owner="b", openReason="used", deps=["f"]),
+            "g": dict(owner="b", openReason="unrelated", deps=[]),
+        }
+        rows = {r["reason"]: r for r in rank_blockers(items, ["a", "b"])}
+        self.assertEqual(rows["unrelated"]["affectedFiles"], 1)
+        self.assertEqual(rows["used"]["directFiles"], 1)
+        self.assertEqual(rows["used"]["affectedFiles"], 2)
+
+    def test_reproducibility_and_delta_are_different_claims(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("check-formal-inventory.py")))["compare"]
+        row = dict(blob="x", mode="100644", level="meaning", exactWrite=True, open=0)
+        a = dict(files=2, paths={"a": row, "gone": row})
+        b = dict(files=2, paths={"a": dict(row, open=1), "new": row})
+        with self.assertRaises(ValueError):
+            compare(a, b, True)
+        result = compare(a, b, False)
+        self.assertEqual(result["formal"]["lost"], ["a"])
+        self.assertEqual(result["added"], ["new"])
+        self.assertEqual(result["removed"], ["gone"])
+
+
+if __name__ == "__main__":
+    unittest.main()
