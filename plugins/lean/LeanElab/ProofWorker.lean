@@ -462,11 +462,12 @@ private def relationTerm (env : Environment) (stx : Syntax) (e : Lean.Expr) (var
       if x.isAtomic && !x.isAnonymous && mentions t x && !e.hasLooseBVar i then return false
   return true
 
-/-- Accept an explicit arrow spine ending in Prop. Check both the fixed
-parameter prefix and the varying argument types against the kernel. -/
-private def relationHeader (env : Environment) (stx : Syntax) (iv : InductiveVal) : Option Unit := do
+/-- Lean may promote a uniform prefix of the written indices to kernel
+parameters. Keep the source parameter count to bind constructor fields in
+their original positions, including those promoted by the compiler. -/
+private def relationHeader (env : Environment) (stx : Syntax) (iv : InductiveVal) : Option Nat := do
   let params ← addBinders {} stx[2][0]
-  guard (iv.numIndices > 0 && iv.numParams == params.vars.size &&
+  guard (iv.numIndices > 0 && iv.numParams >= params.vars.size &&
     !iv.isUnsafe && iv.numNested == 0 && iv.type.getForallBody.isProp)
   let mut ty := iv.type
   let mut vars := []
@@ -476,20 +477,21 @@ private def relationHeader (env : Environment) (stx : Syntax) (iv : InductiveVal
     ty := rest
     vars := n :: vars
   let mut sig := Parser.Term.dropParens stx[2][1][0][1]
-  for _ in [:iv.numIndices] do
+  for _ in [:iv.numParams + iv.numIndices - params.vars.size] do
     let .forallE n dom rest bi := ty | none
-    guard (sig.isOfKind `Lean.Parser.Term.arrow && bi == .default &&
+    guard (sig.isOfKind `Lean.Parser.Term.arrow && n.hasMacroScopes && bi == .default &&
       relationTerm env sig[0] dom vars)
     sig := Parser.Term.dropParens sig[2]
     ty := rest
     vars := n :: vars
   guard (ty.isProp && sig.isOfKind `Lean.Parser.Term.prop)
+  return params.vars.size
 
 /-- Constructors can have auto-implicit arguments. Compare the explicit
 premise spine at the end of the telescope and bind each result index in
 the full kernel context, including the auto-implicit arguments. -/
-private def relationConstructor (env : Environment) (src : Syntax) (iv : InductiveVal) (cv : ConstructorVal) :
-    Option Unit := do
+private def relationConstructor (env : Environment) (src : Syntax) (iv : InductiveVal)
+    (cv : ConstructorVal) (sourceParams : Nat) : Option Unit := do
   guard (src.isOfKind `Lean.Parser.Command.ctor && plainModifiers src[2] &&
     src[3].isIdent && src[3].getId.isAtomic && cv.name == iv.name ++ src[3].getId &&
     !cv.isUnsafe && cv.induct == iv.name && cv.numParams == iv.numParams &&
@@ -508,13 +510,14 @@ private def relationConstructor (env : Environment) (src : Syntax) (iv : Inducti
       guard (id.isIdent && id.getId.isAtomic && !binders.any (·.name == id.getId))
       binders := binders.push {name := id.getId, info, type := b[2]}
   let mut premises := #[]
-  for _ in [:cv.numFields] do
+  let sourceFields := cv.numParams + cv.numFields - sourceParams
+  for _ in [:sourceFields] do
     if !t.isOfKind `Lean.Parser.Term.arrow then break
     premises := premises.push t[0]
     t := Parser.Term.dropParens t[2]
   let mut ty := cv.type
   let mut vars : List Name := []
-  guard (binders.size + premises.size <= cv.numFields)
+  guard (binders.size + premises.size <= sourceFields)
   let start := cv.numParams + cv.numFields - premises.size
   let own := start - binders.size
   for i in [:cv.numParams + cv.numFields] do
@@ -526,7 +529,7 @@ private def relationConstructor (env : Environment) (src : Syntax) (iv : Inducti
       let some v := binders[i - own]? | none
       guard (n == v.name && bi == v.info && !vars.contains n &&
         (v.type.getArgs.isEmpty || relationTerm env v.type[1] dom vars))
-    else if i >= cv.numParams then
+    else if i >= sourceParams then
       guard (bi == .implicit && mentions src[4] n)
     ty := rest
     vars := n :: vars
@@ -534,6 +537,8 @@ private def relationConstructor (env : Environment) (src : Syntax) (iv : Inducti
     ty.isAppOfArity iv.name (iv.numParams + iv.numIndices))
   let args := t[1].getArgs
   let exp := ty.getAppArgs
+  for i in [:cv.numParams] do
+    guard (exp[i]? == some (.bvar (cv.numParams + cv.numFields - i - 1)))
   let mut j := 0
   let mut sig := iv.type
   for a in exp do
@@ -564,12 +569,12 @@ private def relationGroup (env : Environment) (s : Scope) (decls : Array Syntax)
     guard (iv.name == n && !isPrivateName n && iv.all == names.toList &&
       iv.levelParams == root.levelParams && iv.numParams == root.numParams &&
       iv.ctors.length == stx[4].getNumArgs && !iv.ctors.isEmpty)
-    relationHeader env stx iv
+    let sourceParams ← relationHeader env stx iv
     let mut ctors := #[]
     for src in stx[4].getArgs, name in iv.ctors, i in [:iv.ctors.length] do
       let some (.ctorInfo cv) := localNames.find? name | none
       guard (cv.cidx == i)
-      relationConstructor env src iv cv
+      relationConstructor env src iv cv sourceParams
       ctors := ctors.push { name, type := cv.type : Constructor }
     types := types.push { name := n, type := iv.type, ctors := ctors.toList : InductiveType }
   return .inductDecl root.levelParams root.numParams types.toList false
