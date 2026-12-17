@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Interpret named recursive list equations, polymorphic list map and signed quotient calls in the extracted IR, and derive related applications against linked declarations.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Ingest.RecursiveCalls"
+    ],
+    "limitations": [
+      "The source judgement covers the listed scalar operations, list cases, unary closures and saturated global calls. It erases type arguments after checking arity. Exact generic declaration equality, lowering and typing remain separate obligations.",
+      "The general well-founded machine rule covers references without type arguments. The map reference rule separately handles arbitrary element codes and related callback carriers."
+    ]
+  }
+]
