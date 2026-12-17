@@ -111,6 +111,41 @@ structure Txn where
 /-- Identities the transaction writes. -/
 def Txn.touched (t : Txn) : List ObjId := (t.ops.map Op.target).eraseDups
 
+/-- Compute the same first-occurrence order as `List.eraseDups` while
+indexing the targets already seen in a bulk write. The index is never
+enumerated, so its iteration order cannot affect the transaction. -/
+def Txn.touchedIdx (t : Txn) : List ObjId := go t.ops {} []
+where
+  go : List Op → Std.HashSet ObjId → List ObjId → List ObjId
+    | [], _, acc => acc.reverse
+    | op :: rest, seen, acc =>
+      if seen.contains op.target then go rest seen acc
+      else go rest (seen.insert op.target) (op.target :: acc)
+
+private theorem touchedIdx_go (ops : List Op) (seen : Std.HashSet ObjId) (acc : List ObjId)
+    (h : ∀ id, seen.contains id = true ↔ id ∈ acc) :
+    List.eraseDupsBy.loop (· == ·) (ops.map Op.target) acc = Txn.touchedIdx.go ops seen acc := by
+  induction ops generalizing seen acc with
+  | nil => rfl
+  | cons op rest ih =>
+    have same : acc.any (op.target == ·) = seen.contains op.target := by
+      apply Bool.eq_iff_iff.mpr
+      simp [List.any_eq_true, h]
+    simp only [List.map_cons, List.eraseDupsBy.loop, Txn.touchedIdx.go, same]
+    cases hit : seen.contains op.target with
+    | true => exact ih seen acc h
+    | false =>
+      apply ih
+      intro id
+      simp [Std.HashSet.contains_insert, h]
+      rw [eq_comm (a := op.target) (b := id)]
+
+/-- Compiling touched identities with an index preserves their exact order,
+including repeated writes and removals of the same target. -/
+@[csimp] theorem Txn.touched_eq_touchedIdx : @Txn.touched = @Txn.touchedIdx := by
+  funext t
+  exact touchedIdx_go t.ops {} [] (by simp)
+
 theorem Txn.mem_touched {t : Txn} {op : Op} (h : op ∈ t.ops) : op.target ∈ t.touched := by
   simp only [Txn.touched, List.mem_eraseDups, List.mem_map]
   exact ⟨op, h, rfl⟩

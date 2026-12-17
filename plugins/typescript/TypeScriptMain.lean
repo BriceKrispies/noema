@@ -242,9 +242,9 @@ private def checkOrCommit (db file : String) (verify : Bool) (checked := false)
     let store := sv.api.store
     let txn := { txn with time := store.clock }
     let r ← Telemetry.span "ts.project.publication" do
-      let (updated,r) ← IO.ofExcept ((Txn.commitCoherent (ProjectRuntime.unitId first.name)
-        Api.verifier sv.api.policy store txn).mapError
-        (fun rejection => (Api.encRejection rejection).render))
+      let committed ← Telemetry.spanPure (fun _ => "ts.project.validate-commit") fun _ =>
+        Txn.commitCoherent (ProjectRuntime.unitId first.name) Api.verifier sv.api.policy store txn
+      let (updated,r) ← IO.ofExcept (committed.mapError fun rejection => (Api.encRejection rejection).render)
       -- Check branch heads, clock and revision count inside BEGIN IMMEDIATE.
       orFail (NoemaShell.Store.appendCommit handle store updated)
       pure r

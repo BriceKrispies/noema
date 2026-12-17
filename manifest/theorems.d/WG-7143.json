@@ -1,0 +1,7 @@
+[{"status": "proven",
+  "statement": "Noema.Txn.touched = Noema.Txn.touchedIdx",
+  "module": "Noema.Txn.Types",
+  "intent": "The indexed traversal emits exactly the first occurrence of each written identity in transaction order, including repeated puts and removals.",
+  "id": "Noema.Txn.touched_eq_touchedIdx",
+  "depends_on": [],
+  "assumptions": []}]
