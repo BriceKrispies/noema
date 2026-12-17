@@ -40,12 +40,16 @@ reads, including across commands served by a single process. Stage the
 verified bytes themselves, closing the check-to-launch race. -/
 private initialize pinned : IO.Ref (Option (ByteArray × ByteArray)) ← IO.mkRef none
 
-private def stageCompiler (dir : System.FilePath) : IO Unit := do
+-- Only explicit refusals enter the census. File and launcher errors travel
+-- separately in IO because they may contain launch paths, process IDs or timings.
+private abbrev Compiler := ExceptT String IO
+
+private def stageCompiler (dir : System.FilePath) : Compiler Unit := do
   let files := (← IO.FS.readBinFile exe, ← IO.FS.readBinFile library)
   unless (← pinned.get) == some files do
     unless Hash.sha256HexBA files.1 == "32ce1d2650ea8b9d394f5b8f94677d27888dccdc3713365bf903a8c465c9d776" &&
         Hash.sha256HexBA files.2 == "058925e4bbfcb460a3c00ec824b8390583baef0c780a7c7ff01d43d9eec45f20" do
-      throw (IO.userError "CPython 3.10.6 executable or compiler DLL differs from the pin")
+      throw "CPython 3.10.6 executable or compiler DLL differs from the pin"
     pinned.set (some files)
   IO.FS.writeBinFile (dir / "python.exe") files.1
   IO.FS.writeBinFile (dir / "python310.dll") files.2
@@ -56,21 +60,25 @@ private def driver :=
   "p, s = sys.stdin.buffer.read().split(b'\\n', 1)\n" ++
   "path = bytes.fromhex(p.decode('ascii')).decode('utf-8')\n" ++
   "src = bytes.fromhex(s.decode('ascii'))\n" ++
-  "sys.stdout.write(e.blob(path, src).hex())\n"
+  "status, payload = e.compiler_response(path, src)\n" ++
+  "sys.stdout.write(payload)\n" ++
+  "sys.exit(status)\n"
 
-private def compile (compiler : System.FilePath) (cfg : Sandbox.SandboxConfig) (path : String) (src : ByteArray) : IO ByteArray := do
+private def compile (compiler : System.FilePath) (cfg : Sandbox.SandboxConfig) (path : String) (src : ByteArray) : Compiler ByteArray := do
   let input := Persist.hexStrBA path.toUTF8 ++ "\n" ++ Persist.hexStrBA src
   let result ← Sandbox.launch compiler.toString ["-I","-S","-B","-X","utf8","-Wignore","-c",driver] input cfg
   if result.timedOut || result.memoryLimitHit || result.cpuLimitHit then
-    throw (IO.userError "CPython compiler exceeded its sandbox limits")
+    throw "CPython compiler exceeded its sandbox limits"
+  if result.exitCode == 2 && !result.stdout.isEmpty then
+    throw s!"CPython compiler refused the input: {result.stdout}"
   unless result.exitCode == 0 do
-    throw (IO.userError s!"CPython compiler refused the input: {(result.stderr.takeEnd 320).toString.trimAscii}")
-  let some b := Persist.unhexBA result.stdout | throw (IO.userError "invalid PYX transport")
+    throw s!"CPython worker failed with exit code {result.exitCode}"
+  let some b := Persist.unhexBA result.stdout | throw "invalid PYX transport"
   return b
 
 private def compilePair (path : String) (bytes : ByteArray) (syntaxObjects : List (ObjId × SemObject)) :
-    IO (List (ObjId × SemObject)) := do
-  unless System.Platform.isWindows do throw (IO.userError "CPython sandbox unavailable")
+    Compiler (List (ObjId × SemObject)) := do
+  unless System.Platform.isWindows do throw "CPython sandbox unavailable"
   IO.FS.withTempDir fun dir => do
     stageCompiler dir
     let pth := dir / "python310._pth"
@@ -84,23 +92,26 @@ private def compilePair (path : String) (bytes : ByteArray) (syntaxObjects : Lis
     let original ← compile (dir / "python.exe") cfg path bytes
     let sha := Hash.sha256HexBA bytes
     let snap := Snapshot.ofList syntaxObjects
-    let some output := SyntaxLang.Repository.writer snap path sha | throw (IO.userError "missing Python syntax")
-    let rebuilt ← IO.ofExcept output
-    unless rebuilt == bytes do throw (IO.userError "Python writer differs from Git")
+    let some output := SyntaxLang.Repository.writer snap path sha | throw "missing Python syntax"
+    let rebuilt ← ExceptT.mk (pure output)
+    unless rebuilt == bytes do throw "Python writer differs from Git"
     let replayed ← compile (dir / "python.exe") cfg path rebuilt
-    unless original == replayed do throw (IO.userError "AST or nested code changed on recompilation")
+    unless original == replayed do throw "AST or nested code changed on recompilation"
     let some (id,tree) := syntaxObjects.find? (fun (_,o) => o matches .value _)
-      | throw (IO.userError "missing linked tree")
-    IO.ofExcept (Source.objects path sha bytes.size id tree original)
+      | throw "missing linked tree"
+    ExceptT.mk (pure (Source.objects path sha bytes.size id tree original))
 
 def read (path : String) (bytes data : ByteArray) : IO SourceElaboration := do
   let syntaxObjects := SyntaxLang.Repository.objects "python" bytes data
-  try
-    let compiled ← compilePair path bytes syntaxObjects
+  let result ← try (compilePair path bytes syntaxObjects).run catch e =>
+    pure (.error (if e.toString.startsWith Sandbox.outputLimitName then Sandbox.outputLimitName
+                  else "CPython sandbox or staging I/O failed"))
+  match result with
+  | .ok compiled =>
     return {
       objects := syntaxObjects ++ compiled, level := .semantics
       reason := "CPython 3.10.6 AST and code objects matched independent recompilation of the exact syntax writer. Execution unverified"}
-  catch e =>
+  | .error e =>
     return {objects := syntaxObjects, level := .syntax, reason := s!"Python syntax only. {e}"}
 
 def writer (fallback : SourceWriter) : SourceWriter := fun snap path sha => do
