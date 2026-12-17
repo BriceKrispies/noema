@@ -369,6 +369,18 @@ private def relationTerm (stx : Syntax) (e : Lean.Expr) (vars : List Name) : Boo
     let lit : Option Nat := (Meta.Sym.getNatValue? e).run
     return lit == some v || e == mkRawNatLit v
   if e.isBVar || e.isConst then return false
+  if t.isOfKind `Lean.Parser.Term.app && t[0].isIdent && t[0].getId.isAtomic then
+    let head := t[0].getId
+    if vars.contains head then
+      unless e.getAppFn == .bvar (vars.idxOf head) do return false
+    else
+      let some f := e.getAppFn.constName? | return false
+      unless head.isSuffixOf f do return false
+    if e.getAppNumArgs == t[1].getNumArgs then
+      for arg in t[1].getArgs, actual in e.getAppArgs do
+        let arg := Parser.Term.dropParens arg
+        if arg.isIdent && vars.contains arg.getId && actual != .bvar (vars.idxOf arg.getId) then
+          return false
   for x in vars, i in [:vars.length] do
     if x.isAtomic && !x.isAnonymous && mentions t x && !e.hasLooseBVar i then return false
   return true
@@ -406,6 +418,18 @@ private def relationConstructor (src : Syntax) (iv : InductiveVal) (cv : Constru
     !cv.isUnsafe && cv.induct == iv.name && cv.numParams == iv.numParams &&
     cv.levelParams == iv.levelParams && cv.type.getForallArity == cv.numParams + cv.numFields)
   let mut t := Parser.Term.dropParens src[4][1][0][1]
+  let mut binders : Array SectionVar := #[]
+  for b in src[4][0].getArgs do
+    let info ← match b.getKind with
+      | `Lean.Parser.Term.explicitBinder => do
+        guard (b[3].getArgs.isEmpty)
+        pure BinderInfo.default
+      | `Lean.Parser.Term.implicitBinder => some .implicit
+      | `Lean.Parser.Term.strictImplicitBinder => some .strictImplicit
+      | _ => none
+    for id in b[1].getArgs do
+      guard (id.isIdent && id.getId.isAtomic && !binders.any (·.name == id.getId))
+      binders := binders.push {name := id.getId, info, type := b[2]}
   let mut premises := #[]
   for _ in [:cv.numFields] do
     if !t.isOfKind `Lean.Parser.Term.arrow then break
@@ -413,12 +437,20 @@ private def relationConstructor (src : Syntax) (iv : InductiveVal) (cv : Constru
     t := Parser.Term.dropParens t[2]
   let mut ty := cv.type
   let mut vars : List Name := []
+  guard (binders.size + premises.size <= cv.numFields)
+  let start := cv.numParams + cv.numFields - premises.size
+  let own := start - binders.size
   for i in [:cv.numParams + cv.numFields] do
     let .forallE n dom rest bi := ty | none
-    let start := cv.numParams + cv.numFields - premises.size
     if i >= start then
       let some term := premises[i - start]? | none
       guard (bi == .default && relationTerm term dom vars)
+    else if i >= own then
+      let some v := binders[i - own]? | none
+      guard (n == v.name && bi == v.info && !vars.contains n &&
+        (v.type.getArgs.isEmpty || relationTerm v.type[1] dom vars))
+    else if i >= cv.numParams then
+      guard (bi == .implicit && mentions src[4] n)
     ty := rest
     vars := n :: vars
   guard (t.isOfKind `Lean.Parser.Term.app && t[0].isIdent && t[0].getId.isSuffixOf iv.name &&
