@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Check the linked translation and transport stored calls to the live snapshot at every fuel. Compare complete reachable objects and pin each submitted application, including type arguments, constructor tags and closures nested in arrays, fields or environments.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Ingest.LiveLink"
+    ],
+    "limitations": [
+      "The verifier supplies the original declarations, authenticated snapshot and intended calls. Source extraction, value encoding, typing and termination require their own evidence.",
+      "A slice must resolve every dependency of the call and supplied values. The lowering check requires every translated row and injected helper to match the live snapshot."
+    ]
+  }
+]

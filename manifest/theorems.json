@@ -8439,6 +8439,38 @@
    "Coverage is relative to the independently supplied inventory, snapshot and pins. The theorem does not establish that an external enumerator captured every source construct or that a remote store supplied the intended snapshot."]},
  {"status": "proven",
   "statement":
+  "∀ {P : Noema.Program} {args : List Noema.Value}, Noema.ValsTy P args [Noema.Ty.int] ↔ ∃ x, [Noema.Value.lit (Noema.Lit.int x)] = args",
+  "module": "Noema.Ingest.ScalarCoverage",
+  "intent":
+  "Characterize every well-typed singleton integer argument list independently of the definition or its behavior.",
+  "id": "Noema.Ingest.FormalCoverage.intArgs_iff",
+  "depends_on": ["Noema.ValTy.int_inv"],
+  "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.FormalCoverage.Reference} {key : Noema.ObjId} {r : Noema.Ingest.FormalCoverage.Subject} {src : Noema.SourceDecl} {source : Int → Nat} {decl : Noema.DefDecl}, r.role = Noema.Ingest.FormalCoverage.Role.executable (Noema.Ingest.FormalCoverage.intNatSpec source decl) → a.files.get? r.owner = some src → src.path = r.owner → Noema.Layer1.sourceObject src.repo src.mode src.path { data := src.bytes.toArray } = Noema.SemObject.source src → a.snapshot.get? (Noema.Ingest.sourceId src.repo src.mode src.gitBlob src.path) = some (Noema.SemObject.source src) → a.snapshot.get? key = some (Noema.SemObject.defn decl) → Noema.Ingest.FormalCoverage.AllInputs a.snapshot key src (Noema.Ingest.FormalCoverage.intNatSpec source decl) → Noema.Ingest.FormalCoverage.Accurate a key r",
+  "module": "Noema.Ingest.ScalarCoverage",
+  "intent":
+  "Construct the scoring relation for an executable Int → Nat role with the original source and definition present in the live snapshot.",
+  "id": "Noema.Ingest.FormalCoverage.intNat_accurate",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The independent inventory assigns the Lean constant from the pinned source to this role. Its translation and the source record must match the live objects, and the executable must have all-input evidence."]},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {source : Int → Nat} {decl : Noema.DefDecl}, decl.params = 0 → decl.ty = Noema.Ty.int.arrow [] Noema.Ty.int → (∀ (x : Int), ∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig key [Noema.Value.lit (Noema.Lit.int x)])).fst = Noema.Outcome.value (Noema.Ingest.natValue (source x))) → Noema.Ingest.FormalCoverage.AllInputs s key src (Noema.Ingest.FormalCoverage.intNatSpec source decl)",
+  "module": "Noema.Ingest.ScalarCoverage",
+  "intent":
+  "Discharge every all-input encoding and typing requirement for an Int → Nat translation given successful calls on all signed integers.",
+  "id": "Noema.Ingest.FormalCoverage.intNat_allInputs",
+  "depends_on": ["Noema.Ingest.FormalCoverage.intArgs_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The resolved declaration is monomorphic, has pure kernel type int → int and returns the canonical natural result for every signed input at the given key."]},
+ {"status": "proven",
+  "statement":
   "∀ {a : Noema.Ingest.FormalCoverage.Reference} {path : String} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Witness a)} (authoritative : Noema.ObjId → Noema.Ingest.FormalCoverage.Subject → Prop), (∀ (k : Noema.ObjId) (r : Noema.Ingest.FormalCoverage.Subject), authoritative k r → (k, r) ∈ a.subjects) → Noema.Ingest.FormalCoverage.score a path certs = true → ∀ (k : Noema.ObjId) (r : Noema.Ingest.FormalCoverage.Subject), authoritative k r → r.owner = path → Noema.Ingest.FormalCoverage.Accurate a k r",
   "module": "Noema.Ingest.FormalCoverage",
   "intent":
@@ -8532,6 +8564,576 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {live : Noema.Snapshot} {key : Noema.ObjId} {o : Noema.SemObject} {bs : Noema.Canon.Bytes} {rest : List (Noema.ObjId × Noema.SemObject)}, Noema.Canon.encObject o = bs → Option.map Noema.Canon.encObject (live.get? key) = some bs → Noema.Ingest.LiveBytes.Pins live rest → Noema.Ingest.LiveBytes.Pins live ((key, o) :: rest)",
+  "module": "Noema.Ingest.LiveBytes",
+  "intent":
+  "Add a row whose encoding equals the authenticated bytes at its key.",
+  "id": "Noema.Ingest.LiveBytes.Pins.cons",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {live : Noema.Snapshot} {key : Noema.ObjId} {o : Noema.SemObject} {bs : Noema.Canon.Bytes} {rest : List (Noema.ObjId × Noema.SemObject)}, Noema.Canon.decodeObject bs = some o → Option.map Noema.Canon.encObject (live.get? key) = some bs → Noema.Ingest.LiveBytes.Pins live rest → Noema.Ingest.LiveBytes.Pins live ((key, o) :: rest)",
+  "module": "Noema.Ingest.LiveBytes",
+  "intent":
+  "Add a decoded row using the canonical encoding of the live object at its key.",
+  "id": "Noema.Ingest.LiveBytes.Pins.cons_decode",
+  "depends_on":
+  ["Noema.Ingest.LiveBytes.Pins.cons", "Noema.Canon.decodeObject_encObject"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot}, Noema.Ingest.LiveBytes.Pins live slice.entries → ∀ {key : Noema.ObjId} {o : Noema.SemObject}, slice.get? key = some o → live.get? key = some o",
+  "module": "Noema.Ingest.LiveBytes",
+  "intent":
+  "Recover the exact live object from a successful slice lookup and byte agreement on all slice rows.",
+  "id": "Noema.Ingest.LiveBytes.Pins.lookup",
+  "depends_on":
+  ["Noema.Snapshot.mem_of_get?", "Noema.Canon.encObject_injective"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ {live : Noema.Snapshot}, Noema.Ingest.LiveBytes.Pins live []",
+  "module": "Noema.Ingest.LiveBytes",
+  "intent": "Start a proof of byte agreement on an empty list of rows.",
+  "id": "Noema.Ingest.LiveBytes.Pins.nil",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl}, Noema.Ingest.LiveLink.checkContext slice slice id targs extra = true → Noema.Ingest.LiveLink.checkLowering pre ds slice slice id = true → Noema.Ingest.LiveBytes.Pins live slice.entries → Noema.Ingest.LiveLink.checkContext slice live id targs extra = true ∧ Noema.Ingest.LiveLink.checkLowering pre ds slice live id = true",
+  "module": "Noema.Ingest.LiveBytes",
+  "intent":
+  "Transport both the dependency check and the complete lowering check from a closed slice to the live snapshot.",
+  "id": "Noema.Ingest.LiveBytes.checks",
+  "depends_on":
+  ["Noema.Ingest.LiveBytes.Pins.lookup", "Noema.Ingest.LiveLink.resolved"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {extra : List Noema.ObjId} {args : List Noema.Value}, Noema.Ingest.LiveLink.checkContext slice live id [] extra = true → Noema.Ingest.LiveLink.argRoots args ⊆ extra → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.callConfig id args) = Noema.run live.toProgram fuel (Noema.Ingest.callConfig id args)",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Apply the finite context theorem directly to monomorphic stored calls.",
+  "id": "Noema.Ingest.LiveLink.call_context_eq",
+  "depends_on": ["Noema.Ingest.LiveLink.run_context_eq"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {args : List Noema.Value}, Noema.Ingest.LiveLink.check slice live id [] args = true → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.callConfig id args) = Noema.run live.toProgram fuel (Noema.Ingest.callConfig id args)",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Transport a monomorphic stored call with captured environments checked recursively.",
+  "id": "Noema.Ingest.LiveLink.call_eq",
+  "depends_on": ["Noema.Ingest.LiveLink.run_eq"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice : Noema.Snapshot} {id : Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl} {rows : List (Noema.ObjId × Noema.SemObject)}, Noema.Ingest.LiveLink.lowerRows pre (Noema.Ingest.Sig.ofDecls ds) ds = some rows → Noema.Ingest.translate pre ds = Except.ok slice.entries → id ∈ List.map Prod.fst rows → (List.map Prod.fst (Noema.Ingest.StrBytes.link rows ++ rows)).Nodup → slice.entries = (Noema.Snapshot.ofList (Noema.Ingest.StrBytes.link rows ++ rows)).entries → Noema.Ingest.LiveLink.checkLowering pre ds slice slice id = true",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Construct the complete lowering check from ordered source rows and the translated snapshot.",
+  "id": "Noema.Ingest.LiveLink.check_of_rows",
+  "depends_on": ["Noema.Ingest.get?_of_objects"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → Noema.Closed live (Noema.Ingest.LiveLink.dependencies slice id targs extra)",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Show that live dependencies stay inside the checked slice closure.",
+  "id": "Noema.Ingest.LiveLink.closed_live",
+  "depends_on":
+  ["Noema.Ingest.LiveLink.resolved", "Noema.Snapshot.closure_closed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∃ d, live.toProgram.def? id = some d ∧ d.params = targs.length",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Ensure the live entry resolves and has the required type parameter count.",
+  "id": "Noema.Ingest.LiveLink.entry",
+  "depends_on": ["Noema.Ingest.LiveLink.lookup"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value} {submittedId : Noema.ObjId} {submittedTypes : List Noema.Ty} {submittedArgs : List Noema.Value} {pre : String} {ds : List Noema.Ingest.IngestDecl} {v : Noema.Value}, Noema.Ingest.LiveLink.checkLowering pre ds slice live id = true → Noema.Ingest.LiveLink.checkOccurrence slice live id targs args submittedId submittedTypes submittedArgs = true → (∃ n, (Noema.run slice.toProgram n (Noema.Ingest.LiveLink.config submittedId submittedTypes submittedArgs)).fst = Noema.Outcome.value v) → Noema.Ingest.translate pre ds = Except.ok slice.entries ∧ (∃ n, (Noema.run live.toProgram n (Noema.Ingest.LiveLink.config id targs args)).fst = Noema.Outcome.value v) ∧ ∀ (n : Nat) (w : Noema.Value), (Noema.run live.toProgram n (Noema.Ingest.LiveLink.config id targs args)).fst = Noema.Outcome.value w → w = v",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Combine checked lowering, occurrence identity and successful slice execution to prove existence and uniqueness for the intended live call.",
+  "id": "Noema.Ingest.LiveLink.linked_result",
+  "depends_on":
+  ["Noema.Ingest.LiveLink.lowering",
+   "Noema.Ingest.LiveLink.occurrence_eq",
+   "Noema.Parallel.halts_of_run",
+   "Noema.Parallel.Halts.unique"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the original declarations, authenticated live snapshot and intended call. The derivation proves the result on the exact submitted slice."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {tid : Noema.TypeId} {enc : α → Noema.Value} {S : List Noema.ObjId} (xs : List α), tid ∈ S → (∀ (x : α), Noema.Ingest.LiveLink.valueRoots (enc x) ⊆ S) → Noema.Ingest.LiveLink.valueRoots (Noema.Ingest.listValue tid enc xs) ⊆ S",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Reuse a finite set of dependency roots for list inputs of every length.",
+  "id": "Noema.Ingest.LiveLink.listRoots",
+  "depends_on": [],
+  "axioms": ["propext", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → live.toProgram.def? id = slice.toProgram.def? id",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Transfer the definition lookup from the slice to the actual program.",
+  "id": "Noema.Ingest.LiveLink.lookup",
+  "depends_on":
+  ["Noema.Ingest.LiveLink.resolved", "Noema.Snapshot.agreeOn_of_get"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl}, Noema.Ingest.LiveLink.checkLowering pre ds slice live id = true → Noema.Ingest.translate pre ds = Except.ok slice.entries ∧ ∃ rows, Noema.Forall2 (fun d o => Noema.Ingest.IngestDecl.toObject pre (Noema.Ingest.Sig.ofDecls ds) d = Except.ok o) ds rows ∧ id ∈ List.map Prod.fst rows ∧ (List.map Prod.fst (Noema.Ingest.StrBytes.link rows ++ rows)).Nodup ∧ ∀ (key : Noema.ObjId) (o : Noema.SemObject), (key, o) ∈ Noema.Ingest.StrBytes.link rows ++ rows → slice.get? key = some o ∧ live.get? key = some o",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Recover the full translation, the declaration order, collision freedom and each live object including injected helpers.",
+  "id": "Noema.Ingest.LiveLink.lowering",
+  "depends_on": ["Noema.Ingest.get?_of_objects"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the original language-neutral declarations and prefix."]},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∀ {key : Noema.ObjId}, key ∈ Noema.Ingest.LiveLink.dependencies slice id targs extra → ∀ {o : Noema.SemObject}, slice.get? key = some o → Noema.Check.checkObject slice.toProgram key o = Noema.Check.checkObject live.toProgram key o",
+  "module": "Noema.Ingest.LiveLink",
+  "intent": "Preserve the kernel's per-object check for every reached object.",
+  "id": "Noema.Ingest.LiveLink.object_check",
+  "depends_on": ["Noema.Ingest.LiveLink.resolved", "Noema.checkObject_local"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value} {submittedId : Noema.ObjId} {submittedTypes : List Noema.Ty} {submittedArgs : List Noema.Value}, Noema.Ingest.LiveLink.checkOccurrence slice live id targs args submittedId submittedTypes submittedArgs = true → id = submittedId ∧ targs = submittedTypes ∧ args = submittedArgs ∧ Noema.Ingest.LiveLink.check slice live id targs args = true",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Bind the submitted reference, type arguments and ordered arguments to the verifier's intended call, including tags and nested captures.",
+  "id": "Noema.Ingest.LiveLink.occurrence",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value} {submittedId : Noema.ObjId} {submittedTypes : List Noema.Ty} {submittedArgs : List Noema.Value}, Noema.Ingest.LiveLink.checkOccurrence slice live id targs args submittedId submittedTypes submittedArgs = true → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.LiveLink.config submittedId submittedTypes submittedArgs) = Noema.run live.toProgram fuel (Noema.Ingest.LiveLink.config id targs args)",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Transport the submitted call only to the matching live occurrence.",
+  "id": "Noema.Ingest.LiveLink.occurrence_eq",
+  "depends_on":
+  ["Noema.Ingest.LiveLink.occurrence", "Noema.Ingest.LiveLink.run_eq"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∀ {r key : Noema.ObjId}, r ∈ Noema.Ingest.LiveLink.roots id targs extra → Noema.Reach live r key → ∃ o, slice.get? key = some o ∧ live.get? key = some o",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Recover the exact object even through a path traversed in the live snapshot.",
+  "id": "Noema.Ingest.LiveLink.reachable",
+  "depends_on":
+  ["Noema.Ingest.LiveLink.closed_live",
+   "Noema.Ingest.LiveLink.resolved",
+   "Noema.Closed.reach"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → ∀ {key : Noema.ObjId}, key ∈ Noema.Ingest.LiveLink.dependencies slice id targs extra → ∃ o, slice.get? key = some o ∧ live.get? key = some o",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Recover the same present object at each key in the computed dependency closure.",
+  "id": "Noema.Ingest.LiveLink.resolved",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId} {args : List Noema.Value}, Noema.Ingest.LiveLink.checkContext slice live id targs extra = true → Noema.Ingest.LiveLink.argRoots args ⊆ extra → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.LiveLink.config id targs args) = Noema.run live.toProgram fuel (Noema.Ingest.LiveLink.config id targs args)",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Transport the complete machine outcome and step count for all inputs covered by a finite context.",
+  "id": "Noema.Ingest.LiveLink.run_context_eq",
+  "depends_on": ["Noema.Ingest.LiveLink.resolved", "Noema.run_local_snapshot"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {args : List Noema.Value}, Noema.Ingest.LiveLink.check slice live id targs args = true → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.LiveLink.config id targs args) = Noema.run live.toProgram fuel (Noema.Ingest.LiveLink.config id targs args)",
+  "module": "Noema.Ingest.LiveLink",
+  "intent":
+  "Transport a polymorphic call using the dependencies of its exact argument values.",
+  "id": "Noema.Ingest.LiveLink.run_eq",
+  "depends_on": ["Noema.Ingest.LiveLink.run_context_eq"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim P d} (self : Noema.Ingest.LogicalRelation.Certificate P d q) (ts : List Noema.Ty) (h : Noema.Ingest.LogicalRelation.Inst P d ts), Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Expr.substTy ts d.body) (q.signature ts h) (q.source ts h)",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Every well-formed substitution has a proof for the exact instantiated body and the specified source denotation.",
+  "id": "Noema.Ingest.LogicalRelation.Certificate.derive",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim P d} (self : Noema.Ingest.LogicalRelation.Certificate P d q), Noema.HasType P [] [] d.body d.ty",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "The exact stored declaration must have its declared type in the live program.",
+  "id": "Noema.Ingest.LogicalRelation.Certificate.typed",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim P d} (self : Noema.Ingest.LogicalRelation.Certificate P d q) (ts : List Noema.Ty) (h : Noema.Ingest.LogicalRelation.Inst P d ts), (q.signature ts h).Valid P",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Every well-formed substitution uses a valid representation with total argument coverage.",
+  "id": "Noema.Ingest.LogicalRelation.Certificate.valid",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive : (a : Type) → (a_1 : Noema.Ty) → Noema.Ingest.LogicalRelation.Code a a_1 → Sort u} {a : Type} {a_1 : Noema.Ty} (t : Noema.Ingest.LogicalRelation.Code a a_1) (F_1 : (a : Type) → (a_2 : Noema.Ty) → (t : Noema.Ingest.LogicalRelation.Code a a_2) → Noema.Ingest.LogicalRelation.Code.below t → motive a a_2 t), Noema.Ingest.LogicalRelation.Code.brecOn t F_1 = F_1 a a_1 t (Noema.Ingest.LogicalRelation.Code.brecOn.go t F_1).2",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent": "Defining equation for recursion on representation codes.",
+  "id": "Noema.Ingest.LogicalRelation.Code.brecOn.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {v : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a}, A.Valid P → ∀ {x y : α}, A.Rel P x v → A.Rel P y v → x = y",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "A machine value represents at most one source value, including at higher types and inside structured data.",
+  "id": "Noema.Ingest.LogicalRelation.Code.faithful",
+  "depends_on":
+  ["Noema.Parallel.Halts.unique", "Noema.Ingest.listValue_injective"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {A : Noema.Ingest.LogicalRelation.Code α a}, A.Valid P → Nonempty α",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent": "A valid representation has a nonempty source carrier.",
+  "id": "Noema.Ingest.LogicalRelation.Code.inhabited",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α β F : Type} {a b : Noema.Ty} {P : Noema.Program} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act}, (A.fn B act inj).Valid P → (∃ x v, A.Rel P x v) ∧ ∀ (x : α), ∃ v, A.Rel P x v ∧ Noema.ValTy P v a",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Every valid function domain has an inhabitant and represents every source argument by a typed machine value.",
+  "id": "Noema.Ingest.LogicalRelation.Code.inputs",
+  "depends_on":
+  ["Noema.Ingest.LogicalRelation.Code.inhabited",
+   "Noema.Ingest.LogicalRelation.Code.typed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {t : Noema.TypeId} {A : Noema.Ingest.LogicalRelation.Code α a}, Noema.Ingest.LogicalRelation.ListLayout P t a → A.Total P → (Noema.Ingest.LogicalRelation.Code.list t A).Total P",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent": "Lift total element coverage to lists of arbitrary length.",
+  "id": "Noema.Ingest.LogicalRelation.Code.list_total",
+  "depends_on": ["Noema.Ingest.LogicalRelation.list_typed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α β F : Type} {a b : Noema.Ty} {P : Noema.Program} {v w u : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} {f : F} {x : α}, (A.fn B act inj).Rel P f v → A.Rel P x w → Noema.Parallel.ApV P v w u → B.Rel P (act f x) u",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Any successful application of a related function satisfies the recursively specified result relation.",
+  "id": "Noema.Ingest.LogicalRelation.Code.observe",
+  "depends_on": ["Noema.Parallel.Halts.unique"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {a b : Noema.Ty} {P : Noema.Program} {t : Noema.TypeId} {ts : List Noema.Ty} {k : Nat} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b}, Noema.Ingest.LogicalRelation.PairLayout P t ts k a b → A.Total P → B.Total P → (Noema.Ingest.LogicalRelation.Code.pair t ts k A B).Total P",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Total field representations yield a total two-field constructor representation.",
+  "id": "Noema.Ingest.LogicalRelation.Code.pair_total",
+  "depends_on":
+  ["Noema.Ingest.LogicalRelation.pair_typed",
+   "Noema.Ingest.LogicalRelation.Code.typed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {v : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a} {x : α}, A.Rel P x v → Noema.ValTy P v a",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Every related runtime value has the kernel type indexed by its representation.",
+  "id": "Noema.Ingest.LogicalRelation.Code.typed",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {motive : (a : List Noema.Value) → (a_1 : Noema.Expr) → {α : Type} → {a_2 : Noema.Ty} → (a_3 : Noema.Ingest.LogicalRelation.Code α a_2) → (a_4 : α) → Noema.Ingest.LogicalRelation.Deriv P a a_1 a_3 a_4 → Prop} {a : List Noema.Value} {a_1 : Noema.Expr} {α : Type} {a_2 : Noema.Ty} {a_3 : Noema.Ingest.LogicalRelation.Code α a_2} {a_4 : α} (t : Noema.Ingest.LogicalRelation.Deriv P a a_1 a_3 a_4), (∀ (a : List Noema.Value) (a_5 : Noema.Expr) {α : Type} {a_6 : Noema.Ty} (a_7 : Noema.Ingest.LogicalRelation.Code α a_6) (a_8 : α) (t : Noema.Ingest.LogicalRelation.Deriv P a a_5 a_7 a_8), Noema.Ingest.LogicalRelation.Deriv.below t → motive a a_5 a_7 a_8 t) → motive a a_1 a_3 a_4 t",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent": "Lean recursion principle for compositional derivations.",
+  "id": "Noema.Ingest.LogicalRelation.Deriv.brecOn",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {A : Noema.Ingest.LogicalRelation.Code α a} {x : α} {env : List Noema.Value} {e : Noema.Expr}, Noema.Ingest.LogicalRelation.Deriv P env e A x → ∃ v, Noema.Parallel.Ev P env e v ∧ A.Rel P x v",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Every derivation evaluates the specified expression in the supplied environment to a related value.",
+  "id": "Noema.Ingest.LogicalRelation.Deriv.sound",
+  "depends_on":
+  ["Noema.Parallel.ev_var",
+   "Noema.Parallel.ev_fn",
+   "Noema.Parallel.apv_clo",
+   "Noema.Parallel.ev_app",
+   "Noema.Parallel.ev_let",
+   "Noema.Ingest.ev_con2",
+   "Noema.Ingest.LogicalRelation.pair_typed",
+   "Noema.Ingest.LogicalRelation.Code.typed",
+   "Noema.Ingest.LogicalRelation.list_typed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {t : Noema.TypeId} {a : Noema.Ty}, Noema.Ingest.LogicalRelation.ListLayout P t a → ∃ td n c, P.type? t = some td ∧ td.arity = 1 ∧ td.ctors[0]? = some n ∧ n.inst [a] = [] ∧ td.ctors[1]? = some c ∧ c.inst [a] = [a, Noema.Ty.adt t [a]]",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Both list constructors have the required instantiated fields at their live machine indices.",
+  "id": "Noema.Ingest.LogicalRelation.ListLayout.layout",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {motive : {α : Type} → {a : Noema.Ty} → (a_1 : Noema.Ingest.LogicalRelation.Code α a) → (a_2 : α) → (a_3 : List Noema.Value) → {β : Type} → {b : Noema.Ty} → (a_4 : Noema.Ingest.LogicalRelation.Code β b) → (a_5 : β) → Noema.Ingest.LogicalRelation.Spine P a_1 a_2 a_3 a_4 a_5 → Prop} {α : Type} {a : Noema.Ty} {a_1 : Noema.Ingest.LogicalRelation.Code α a} {a_2 : α} {a_3 : List Noema.Value} {β : Type} {b : Noema.Ty} {a_4 : Noema.Ingest.LogicalRelation.Code β b} {a_5 : β} (t : Noema.Ingest.LogicalRelation.Spine P a_1 a_2 a_3 a_4 a_5), (∀ {α : Type} {a : Noema.Ty} (a_6 : Noema.Ingest.LogicalRelation.Code α a) (a_7 : α) (a_8 : List Noema.Value) {β : Type} {b : Noema.Ty} (a_9 : Noema.Ingest.LogicalRelation.Code β b) (a_10 : β) (t : Noema.Ingest.LogicalRelation.Spine P a_6 a_7 a_8 a_9 a_10), Noema.Ingest.LogicalRelation.Spine.below t → motive a_6 a_7 a_8 a_9 a_10 t) → motive a_1 a_2 a_3 a_4 a_5 t",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent": "Lean recursion principle for a related sequence of applications.",
+  "id": "Noema.Ingest.LogicalRelation.Spine.brecOn",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {a b : Noema.Ty} {P : Noema.Program} {v : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {x : α} {y : β} {args : List Noema.Value}, Noema.Ingest.LogicalRelation.Spine P A x args B y → A.Valid P → A.Rel P x v → B.Valid P ∧ ∃ w, Noema.Ingest.ApArgs P v args w ∧ B.Rel P y w",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Every related argument sequence applies in order and yields a value related to the iterated source result.",
+  "id": "Noema.Ingest.LogicalRelation.Spine.sound",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program), Noema.Ingest.LogicalRelation.Code.adder.Total P",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Exhibit a typed, terminating callback for each natural captured by the source addition family.",
+  "id": "Noema.Ingest.LogicalRelation.adder_total",
+  "depends_on":
+  ["Noema.Parallel.apv_clo",
+   "Noema.Ingest.ev_nat_add",
+   "Noema.Parallel.ev_var"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {a b : Noema.Ty} {P : Noema.Program} {f x y : Noema.Value}, P.WellTyped → Noema.ValTy P f (a.arrow [] b) → Noema.ValTy P x a → Noema.Parallel.ApV P f x y → Noema.ValTy P y b",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Use machine safety to type the result of applying a well-typed pure function to a typed argument.",
+  "id": "Noema.Ingest.LogicalRelation.app_typed",
+  "depends_on": ["Noema.Parallel.halts_iff_run", "Noema.run_safe"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α β γ F : Type} {a b c : Noema.Ty} {P : Noema.Program} {v w : Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {C : Noema.Ingest.LogicalRelation.Code γ c} {act : F → α → β} {inj : Function.Injective act} {f : F} {x : α} {y : γ} {env : List Noema.Value} {e r : Noema.Expr}, Noema.Parallel.Ev P env e v → (Noema.Ingest.LogicalRelation.Code.pair t ts 0 (A.fn B act inj) C).Rel P (f, y) v → Noema.Parallel.Ev P env r w → A.Rel P x w → ∃ u, Noema.Parallel.Ev P env ((e.case [Noema.Expr.var 1]).app r) u ∧ B.Rel P (act f x) u",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Read the first field of a two-field constructor and run its related function on a related argument, retaining the full result relation.",
+  "id": "Noema.Ingest.LogicalRelation.apply_field",
+  "depends_on":
+  ["Noema.Parallel.ev_app", "Noema.Ingest.ev_case", "Noema.Parallel.ev_var"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, Noema.Ingest.LogicalRelation.check s key id d q cert = true → cert.occurrence = key ∧ s.get? id = some (Noema.SemObject.defn d) ∧ s.toProgram.def? id = some d",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Acceptance identifies the occurrence and the full live object and proves lookup by the machine.",
+  "id": "Noema.Ingest.LogicalRelation.check_lookup",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."]},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, s.get? id = some (Noema.SemObject.defn d) → key.isEmpty = false → cert.occurrence = key → Noema.Ingest.LogicalRelation.check s key id d q cert = true",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "A matching occurrence and exact declaration lookup suffice for replay of a kernel-checked certificate.",
+  "id": "Noema.Ingest.LogicalRelation.check_of_live",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."]},
+ {"status": "proven",
+  "statement":
+  "∀ {β : Type} {b : Noema.Ty} {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, Noema.Ingest.LogicalRelation.check s key id d q cert = true → ∀ (ts : List Noema.Ty) (h : Noema.Ingest.LogicalRelation.Inst s.toProgram d ts) {B : Noema.Ingest.LogicalRelation.Code β b} {y : β} {args : List Noema.Value}, Noema.Ingest.LogicalRelation.Spine s.toProgram (q.signature ts h) (q.source ts h) args B y → Noema.HasType s.toProgram [] [] (Noema.Expr.ref id ts) (Noema.Ty.subst ts d.ty) ∧ B.Valid s.toProgram ∧ ∃ v, B.Rel s.toProgram y v ∧ (∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value v) ∧ (∀ (fuel : Nat) (w : Noema.Value), (Noema.run s.toProgram fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value w → w = v) ∧ ∀ (z : β), B.Rel s.toProgram z v → z = y",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Accepted proofs give a well-typed reference, a valid result representation, successful execution for some fuel, uniqueness at every successful fuel and faithfulness of the source result.",
+  "id": "Noema.Ingest.LogicalRelation.check_sound",
+  "depends_on":
+  ["Noema.Ingest.LogicalRelation.check_lookup",
+   "Noema.Ingest.LogicalRelation.Certificate.derive",
+   "Noema.Ingest.LogicalRelation.Deriv.sound",
+   "Noema.Ingest.LogicalRelation.Spine.sound",
+   "Noema.Ingest.LogicalRelation.Certificate.valid",
+   "Noema.Ingest.LogicalRelation.run_inst",
+   "Noema.Ingest.LogicalRelation.unique_inst",
+   "Noema.Ingest.LogicalRelation.Code.faithful"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β F : Type} {a b : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} (P : Noema.Program), Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Ingest.LogicalRelation.forward a b).body ((A.fn B act inj).arrow (A.arrow B)) act",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Derive a generic forwarder by checking both closure environments and the actual callback application.",
+  "id": "Noema.Ingest.LogicalRelation.forward_derive",
+  "depends_on": ["Noema.Ingest.LogicalRelation.Code.typed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {id : String}, s.get? id = some (Noema.SemObject.defn (Noema.Ingest.LogicalRelation.forward Noema.Ty.int Noema.Ty.int)) → ∀ (n x : Nat), (∃ v, Noema.Ingest.LogicalRelation.Code.adder.Rel s.toProgram n v) ∧ ∀ (v : Noema.Value), Noema.Ingest.LogicalRelation.Code.adder.Rel s.toProgram n v → (∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig id [v, Noema.Ingest.natValue x])).fst = Noema.Outcome.value (Noema.Ingest.natValue (n + x))) ∧ ∀ (fuel : Nat) (w : Noema.Value), (Noema.run s.toProgram fuel (Noema.Ingest.callConfig id [v, Noema.Ingest.natValue x])).fst = Noema.Outcome.value w → w = Noema.Ingest.natValue (n + x)",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Exhibit checker soundness on an example that captures a callback on first application and invokes it on the second, for every represented capture and argument.",
+  "id": "Noema.Ingest.LogicalRelation.forward_run",
+  "depends_on":
+  ["Noema.Ingest.LogicalRelation.adder_total",
+   "Noema.Ingest.LogicalRelation.check_of_live",
+   "Noema.Ingest.LogicalRelation.check_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The exact forwarder declaration is present in the live snapshot."]},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (d : Noema.DefDecl), ∃ ts, Noema.Ingest.LogicalRelation.Inst P d ts",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "A declaration has a well-formed type substitution of the required arity using closed unit types.",
+  "id": "Noema.Ingest.LogicalRelation.inst_nonempty",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {t : Noema.TypeId} {A : Noema.Ingest.LogicalRelation.Code α a} {xs : List α} {vs : List Noema.Value}, Noema.Ingest.LogicalRelation.ListLayout P t a → Noema.Forall2 (A.Rel P) xs vs → Noema.ValTy P (Noema.Ingest.listValue t id vs) (Noema.Ty.adt t [a])",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "A pointwise related list has the instantiated list type, including when its elements are functions.",
+  "id": "Noema.Ingest.LogicalRelation.list_typed",
+  "depends_on":
+  ["Noema.Ingest.LogicalRelation.ListLayout.layout",
+   "Noema.Ingest.LogicalRelation.Code.typed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (i : Int), (∃ n, Noema.Ingest.LogicalRelation.Code.nat.Rel P n (Noema.Value.lit (Noema.Lit.int i))) ↔ 0 ≤ i",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "A raw integer represents a source natural exactly when it is nonnegative.",
+  "id": "Noema.Ingest.LogicalRelation.nat_image",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {a b : Noema.Ty} {P : Noema.Program} {v w : Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {k : Nat}, Noema.Ingest.LogicalRelation.PairLayout P t ts k a b → Noema.ValTy P v a → Noema.ValTy P w b → Noema.ValTy P (Noema.Value.con t k [v, w]) (Noema.Ty.adt t ts)",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Build a typed two-field value from the actual constructor layout and typed fields.",
+  "id": "Noema.Ingest.LogicalRelation.pair_typed",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, s.get? id ≠ some (Noema.SemObject.defn d) → Noema.Ingest.LogicalRelation.check s key id d q cert = false",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Replay rejects an absent or different declaration at the requested object id.",
+  "id": "Noema.Ingest.LogicalRelation.reject_changed",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {v w : Noema.Value} {id : Noema.DefId} {ts : List Noema.Ty} {args : List Noema.Value}, Noema.Parallel.Ev P [] (Noema.Expr.ref id ts) v → Noema.Ingest.ApArgs P v args w → ∃ fuel, (Noema.run P fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value w",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Turn evaluation of the actual reference and successive machine applications into a successful fuel-bounded call.",
+  "id": "Noema.Ingest.LogicalRelation.run_inst",
+  "depends_on":
+  ["Noema.Parallel.halts_iff_run",
+   "Noema.Parallel.halts_pushK_iff",
+   "Noema.Parallel.halts_fin_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {v w : Noema.Value} {id : Noema.DefId} {ts : List Noema.Ty} {args : List Noema.Value} {fuel : Nat}, (∃ n, (Noema.run P n (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value v) → (Noema.run P fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value w → w = v",
+  "module": "Noema.Ingest.LogicalRelation",
+  "intent":
+  "Successful calls with the same reference, explicit type arguments and runtime arguments agree across all fuel amounts.",
+  "id": "Noema.Ingest.LogicalRelation.unique_inst",
+  "depends_on":
+  ["Noema.Ingest.call_unique",
+   "Noema.Parallel.Halts.unique",
+   "Noema.Parallel.halts_of_run",
+   "Noema.Parallel.halts_iff_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {motive : (a : String → Option Nat) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Nat) → Noema.Ingest.NatMeaning a a_1 a_2 → Prop} {a : String → Option Nat} {a_1 : Noema.Ingest.IngestTerm} {a_2 : Nat} (t : Noema.Ingest.NatMeaning a a_1 a_2), (∀ (a : String → Option Nat) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Nat) (t : Noema.Ingest.NatMeaning a a_3 a_4), Noema.Ingest.NatMeaning.below t → motive a a_3 a_4 t) → motive a a_1 a_2 t",
   "module": "Noema.Ingest.NatTranslation",
   "intent":
@@ -8571,6 +9173,247 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions":
   ["The nullary call is certified for this program, identifier and result."]},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), t.brecOn F_1 F_2 F_3 = F_1 t (Noema.Ingest.RecursiveCalls.Datum.brecOn.go t F_1 F_2 F_3).2",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+  "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), Noema.Ingest.RecursiveCalls.Datum.brecOn_1 t F_1 F_2 F_3 = F_2 t (Noema.Ingest.RecursiveCalls.Datum.brecOn_1.go t F_1 F_2 F_3).2",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+  "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn_1.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : String × Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), Noema.Ingest.RecursiveCalls.Datum.brecOn_2 t F_1 F_2 F_3 = F_3 t (Noema.Ingest.RecursiveCalls.Datum.brecOn_2.go t F_1 F_2 F_3).2",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+  "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn_2.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : Noema.Ingest.RecursiveCalls.Bindings} {a_1 : Noema.Ingest.IngestTerm} {a_2 : Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_3 a_4), t.below → motive_1 a a_3 a_4 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : List Noema.Ingest.IngestTerm) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_3 a_4), t.below → motive_2 a a_3 a_4 t) → (∀ (a : String) (a_3 : List Noema.Ingest.IngestTy) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_3 a_4 a_5), t.below → motive_3 a a_3 a_4 a_5 t) → motive_1 a a_1 a_2 t",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Generated recursion principle for finite evaluation and call derivations.",
+  "id": "Noema.Ingest.RecursiveCalls.Eval.brecOn",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {env : Noema.Ingest.RecursiveCalls.Bindings} {a b : Noema.Ingest.IngestTerm} {x y : Nat}, Noema.Ingest.RecursiveCalls.Eval ds env a (Noema.Ingest.RecursiveCalls.Datum.nat x) → Noema.Ingest.RecursiveCalls.Eval ds env b (Noema.Ingest.RecursiveCalls.Datum.nat y) → Noema.Ingest.RecursiveCalls.Eval ds env ((Noema.Ingest.IngestTerm.prim \"Nat.le\" [a, b]).ite b a) (Noema.Ingest.RecursiveCalls.Datum.nat (max x y))",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Interpret a comparison and conditional as the maximum of two natural operands.",
+  "id": "Noema.Ingest.RecursiveCalls.Eval.max",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["Both operands evaluate to the specified naturals."]},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : Noema.Ingest.RecursiveCalls.Bindings} {a_1 : List Noema.Ingest.IngestTerm} {a_2 : List Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_3 a_4), t.below → motive_1 a a_3 a_4 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : List Noema.Ingest.IngestTerm) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_3 a_4), t.below → motive_2 a a_3 a_4 t) → (∀ (a : String) (a_3 : List Noema.Ingest.IngestTy) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_3 a_4 a_5), t.below → motive_3 a a_3 a_4 a_5 t) → motive_2 a a_1 a_2 t",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Generated recursion principle for finite evaluation and call derivations.",
+  "id": "Noema.Ingest.RecursiveCalls.EvalArgs.brecOn",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : String} {a_1 : List Noema.Ingest.IngestTy} {a_2 : List Noema.Ingest.RecursiveCalls.Datum} {a_3 : Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_4 : Noema.Ingest.IngestTerm) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_4 a_5), t.below → motive_1 a a_4 a_5 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_4 : List Noema.Ingest.IngestTerm) (a_5 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_4 a_5), t.below → motive_2 a a_4 a_5 t) → (∀ (a : String) (a_4 : List Noema.Ingest.IngestTy) (a_5 : List Noema.Ingest.RecursiveCalls.Datum) (a_6 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_4 a_5 a_6), t.below → motive_3 a a_4 a_5 a_6 t) → motive_3 a a_1 a_2 a_3 t",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Generated recursion principle for finite evaluation and call derivations.",
+  "id": "Noema.Ingest.RecursiveCalls.Invoke.brecOn",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {R : α → Noema.Value → Prop} {S : β → Noema.Value → Prop} {env : List Noema.Value} {fn arg : Noema.Expr} {g : α → β} {cb : Noema.Value} {xs : List α} {vs : List Noema.Value}, P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → Noema.Parallel.Ev P env fn cb → Noema.Parallel.Ev P env arg (Noema.Ingest.listValue t id vs) → Noema.Forall2 R xs vs → (∀ (x : α) (v : Noema.Value), R x v → ∃ u, Noema.Parallel.ApV P cb v u ∧ S (g x) u) → ∃ ws, Noema.Parallel.Ev P env (((Noema.Expr.ref entry [a, b]).app fn).app arg) (Noema.Ingest.listValue t id ws) ∧ Noema.Forall2 S (List.map g xs) ws",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Compose related map applications in an arbitrary caller environment.",
+  "id": "Noema.Ingest.RecursiveCalls.ev_map_related",
+  "depends_on": ["Noema.Ingest.RecursiveCalls.map_apply"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The actual map lookup and instantiation, related lists and an applicable callback evaluated by the caller."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {ι : Type} {before : ι → ι → Prop}, WellFounded before → ∀ (target : ι → Noema.DefId) (args : ι → List Noema.Value) (post : ι → Noema.Value → Prop), (∀ (i : ι), (∀ (j : ι), before j i → ∀ (env : List Noema.Value) (es : List Noema.Expr), Noema.Forall2 (Noema.Parallel.Ev P env) es (args j) → ∃ u, Noema.Parallel.Ev P env (List.foldl Noema.Expr.app (Noema.Expr.ref (target j) []) es) u ∧ post j u) → ∃ d f v, P.def? (target i) = some d ∧ Noema.Parallel.Ev P [] (Noema.Expr.substTy [] d.body) f ∧ Noema.Ingest.ApArgs P f (args i) v ∧ post i v) → ∀ (i : ι), ∃ v, post i v ∧ (∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig (target i) (args i))).fst = Noema.Outcome.value v) ∧ ∀ (fuel : Nat) (w : Noema.Value), (Noema.run P fuel (Noema.Ingest.callConfig (target i) (args i))).fst = Noema.Outcome.value w → w = v",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Use a well-founded order to derive termination, the result relation and uniqueness across a recursive group.",
+  "id": "Noema.Ingest.RecursiveCalls.group_run",
+  "depends_on":
+  ["Noema.Ingest.ev_call", "Noema.Ingest.call_iff", "Noema.Ingest.call_unique"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Each step evaluates the looked-up declaration and may call only smaller indices via the supplied induction hypothesis."]},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {m : Nat} {low v w : String}, List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(v, Noema.Ingest.IngestTy.int)] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.call low [] [Noema.Ingest.IngestTerm.prim \"Int.div\" [Noema.Ingest.IngestTerm.var v, Noema.Ingest.IngestTerm.prim \"Int.ofNat\" [Noema.Ingest.IngestTerm.natLit m]]])) → List.find? (fun x => x.name == low) ds = some (Noema.Ingest.IngestDecl.func low [] [(w, Noema.Ingest.IngestTy.int)] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.prim \"Int.toNat\" [Noema.Ingest.IngestTerm.prim \"Int.mod\" [Noema.Ingest.IngestTerm.var w, Noema.Ingest.IngestTerm.prim \"Int.ofNat\" [Noema.Ingest.IngestTerm.natLit m]]])) → ∀ (x : Int), Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.Datum.int x] (Noema.Ingest.RecursiveCalls.Datum.nat (x / Int.ofNat m % Int.ofNat m).toNat)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Interpret a cross-function call passing the signed quotient as a runtime argument.",
+  "id": "Noema.Ingest.RecursiveCalls.high_eval",
+  "depends_on": ["Noema.Ingest.RecursiveCalls.low_eval"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["Exact IR lookup of both caller and callee."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {entry low : Noema.DefId} {d helper : Noema.DefDecl} {m : Nat}, P.def? entry = some d → Noema.Expr.substTy [] d.body = Noema.Ingest.RecursiveCalls.highBody low m → P.def? low = some helper → Noema.Expr.substTy [] helper.body = Noema.Ingest.RecursiveCalls.lowBody m → ∀ (x : Int), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig entry [Noema.Value.lit (Noema.Lit.int x)])).fst = Noema.Outcome.value (Noema.Ingest.natValue (x / Int.ofNat m % Int.ofNat m).toNat)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Execute the stored quotient caller and its actual callee on every signed input.",
+  "id": "Noema.Ingest.RecursiveCalls.high_run",
+  "depends_on":
+  ["Noema.Ingest.RecursiveCalls.low_run",
+   "Noema.Ingest.ev_call",
+   "Noema.Ingest.ev_int_div"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["The two body shapes hold in the same program."]},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {α : Type} {elem : Noema.Ingest.IngestTy} {arg x xs : String} {base branch : Noema.Ingest.IngestTerm} (enc : α → Noema.Ingest.RecursiveCalls.Datum) (f : List α → Nat),\n  List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(arg, Noema.Ingest.IngestTy.adt \"List\" [elem])] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.matchE \"List\" (Noema.Ingest.IngestTerm.var arg) [Noema.Ingest.IngestAlt.mk \"List.nil\" [] base, Noema.Ingest.IngestAlt.mk \"List.cons\" [x, xs] branch])) →\n    Noema.Ingest.RecursiveCalls.Eval ds [(arg, Noema.Ingest.RecursiveCalls.Datum.nil)] base (Noema.Ingest.RecursiveCalls.Datum.nat (f [])) →\n      (∀ (y : α) (ys : List α),\n          have env := [(xs, Noema.Ingest.RecursiveCalls.sequence enc ys), (x, enc y), (arg, Noema.Ingest.RecursiveCalls.sequence enc (y :: ys))];\n          Noema.Ingest.RecursiveCalls.Eval ds env (Noema.Ingest.IngestTerm.call name [] [Noema.Ingest.IngestTerm.var xs]) (Noema.Ingest.RecursiveCalls.Datum.nat (f ys)) → Noema.Ingest.RecursiveCalls.Eval ds env branch (Noema.Ingest.RecursiveCalls.Datum.nat (f (y :: ys)))) →\n        ∀ (ys : List α), Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.sequence enc ys] (Noema.Ingest.RecursiveCalls.Datum.nat (f ys))",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Interpret the extracted list equations by induction on every source list.",
+  "id": "Noema.Ingest.RecursiveCalls.list_eval",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Exact declaration lookup, a base case and a branch proof given only the recursive call on the tail."]},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {m : Nat} {v : String}, List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(v, Noema.Ingest.IngestTy.int)] Noema.Ingest.IngestTy.nat (Noema.Ingest.IngestTerm.prim \"Int.toNat\" [Noema.Ingest.IngestTerm.prim \"Int.mod\" [Noema.Ingest.IngestTerm.var v, Noema.Ingest.IngestTerm.prim \"Int.ofNat\" [Noema.Ingest.IngestTerm.natLit m]]])) → ∀ (x : Int), Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.Datum.int x] (Noema.Ingest.RecursiveCalls.Datum.nat (x % Int.ofNat m).toNat)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent": "Interpret signed remainder followed by conversion to a natural.",
+  "id": "Noema.Ingest.RecursiveCalls.low_eval",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The IR lookup returns the specified remainder declaration."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {low : Noema.DefId} {helper : Noema.DefDecl} {m : Nat}, P.def? low = some helper → Noema.Expr.substTy [] helper.body = Noema.Ingest.RecursiveCalls.lowBody m → ∀ (x : Int), ∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig low [Noema.Value.lit (Noema.Lit.int x)])).fst = Noema.Outcome.value (Noema.Ingest.natValue (x % Int.ofNat m).toNat)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Execute signed remainder and conversion on the reference machine, including zero modulus.",
+  "id": "Noema.Ingest.RecursiveCalls.low_run",
+  "depends_on": ["Noema.Ingest.unary_run", "Noema.Ingest.ev_int_mod"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The callee's looked-up body matches the specified lowering."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {entry : Noema.DefId} {t : Noema.TypeId}, P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → P.def? entry = some (Noema.Ingest.RecursiveCalls.mapDefinition t entry) → ∀ (n : Nat) (xs : List Nat), (∃ v, Noema.Ingest.LogicalRelation.Code.adder.Rel P n v) ∧ ∀ (v : Noema.Value), Noema.Ingest.LogicalRelation.Code.adder.Rel P n v → (∃ fuel, (Noema.run P fuel (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.int, Noema.Ty.int] [v, Noema.Ingest.listValue t Noema.Ingest.natValue xs])).fst = Noema.Outcome.value (Noema.Ingest.listValue t Noema.Ingest.natValue (List.map n.add xs))) ∧ ∀ (fuel : Nat) (w : Noema.Value), (Noema.run P fuel (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.int, Noema.Ty.int] [v, Noema.Ingest.listValue t Noema.Ingest.natValue xs])).fst = Noema.Outcome.value w → w = Noema.Ingest.listValue t Noema.Ingest.natValue (List.map n.add xs)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Prove callback coverage, existence of fuel and unique results for mapping addition with every captured natural.",
+  "id": "Noema.Ingest.RecursiveCalls.map_add_run",
+  "depends_on":
+  ["Noema.Ingest.RecursiveCalls.map_reference",
+   "Noema.Ingest.LogicalRelation.adder_total",
+   "Noema.Ingest.LogicalRelation.run_inst",
+   "Noema.Ingest.LogicalRelation.unique_inst"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The program resolves the exact polymorphic list and map declarations."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {R : α → Noema.Value → Prop} {S : β → Noema.Value → Prop}, P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → ∃ f, (∀ (env : List Noema.Value), Noema.Parallel.Ev P env (Noema.Expr.ref entry [a, b]) f) ∧ ∀ (g : α → β) (cb : Noema.Value), (∀ (x : α) (v : Noema.Value), R x v → ∃ u, Noema.Parallel.ApV P cb v u ∧ S (g x) u) → ∃ h, Noema.Parallel.ApV P f cb h ∧ ∀ (xs : List α) (vs : List Noema.Value), Noema.Forall2 R xs vs → ∃ ws, Noema.Parallel.ApV P h (Noema.Ingest.listValue t id vs) (Noema.Ingest.listValue t id ws) ∧ Noema.Forall2 S (List.map g xs) ws",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Relate both applications of a polymorphic map, including closures as elements or results.",
+  "id": "Noema.Ingest.RecursiveCalls.map_apply",
+  "depends_on": ["Noema.Ingest.ev_case", "Noema.Ingest.ev_con2"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A matching instantiated map declaration and a callback related on every input element."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {F : Type} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} {g : F} {env : List Noema.Value} {fn arg : Noema.Expr} {xs : List α}, P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → Noema.Ingest.LogicalRelation.ListLayout P t b → Noema.Ingest.LogicalRelation.Deriv P env fn (A.fn B act inj) g → Noema.Ingest.LogicalRelation.Deriv P env arg (Noema.Ingest.LogicalRelation.Code.list t A) xs → Noema.Ingest.LogicalRelation.Deriv P env (((Noema.Expr.ref entry [a, b]).app fn).app arg) (Noema.Ingest.LogicalRelation.Code.list t B) (List.map (act g) xs)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Derive a map call from proofs for the callback and the list argument.",
+  "id": "Noema.Ingest.RecursiveCalls.map_call_derive",
+  "depends_on":
+  ["Noema.Ingest.RecursiveCalls.ev_map_related",
+   "Noema.Ingest.LogicalRelation.Deriv.sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The map lookup and shape, output layout and derivations of each actual argument."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {d : Noema.DefDecl} {t : Noema.TypeId} {a b : Noema.Ty} {F : Type} (A : Noema.Ingest.LogicalRelation.Code α a) (B : Noema.Ingest.LogicalRelation.Code β b) (act : F → α → β) (inj : Function.Injective act), P.def? entry = some d → Noema.Expr.substTy [a, b] d.body = Noema.Ingest.mapBody t entry a b → Noema.HasType P [] [] (Noema.Expr.substTy [a, b] d.body) ((a.arrow [] b).arrow [] ((Noema.Ty.adt t [a]).arrow [] (Noema.Ty.adt t [b]))) → Noema.Ingest.LogicalRelation.ListLayout P t b → Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Expr.substTy [a, b] d.body) ((A.fn B act inj).arrow ((Noema.Ingest.LogicalRelation.Code.list t A).arrow (Noema.Ingest.LogicalRelation.Code.list t B))) fun g => List.map (act g)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent": "Derive both curried abstractions of the instantiated map body.",
+  "id": "Noema.Ingest.RecursiveCalls.map_derive",
+  "depends_on":
+  ["Noema.Ingest.RecursiveCalls.ev_map_related",
+   "Noema.Ingest.LogicalRelation.Code.typed"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The instantiated body matches the live helper and is typed. The list layout and injective callback interpretation are supplied."]},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {α β : Type} {a b fn arg x xs z : String} {body : Noema.Ingest.IngestTerm} {captured : Noema.Ingest.RecursiveCalls.Bindings} (enc : α → Noema.Ingest.RecursiveCalls.Datum) (out : β → Noema.Ingest.RecursiveCalls.Datum) (g : α → β), List.find? (fun x => x.name == name) ds = some (Noema.Ingest.RecursiveCalls.mapDecl name a b fn arg x xs) → fn ≠ xs ∧ fn ≠ x ∧ fn ≠ arg ∧ x ≠ xs → (∀ (y : α), Noema.Ingest.RecursiveCalls.Eval ds ((z, enc y) :: captured) body (out (g y))) → ∀ (ys : List α) (dom cod : Noema.Ingest.IngestTy), Noema.Ingest.RecursiveCalls.Invoke ds name [dom, cod] [Noema.Ingest.RecursiveCalls.Datum.closure captured z body, Noema.Ingest.RecursiveCalls.sequence enc ys] (Noema.Ingest.RecursiveCalls.sequence out (List.map g ys))",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Apply the extracted polymorphic map to a closure on arbitrary lists.",
+  "id": "Noema.Ingest.RecursiveCalls.map_eval",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Exact helper syntax, distinct relevant binders and a body proof for every callback argument in the captured environment."]},
+ {"status": "proven",
+  "statement":
+  "∀ {ds : List Noema.Ingest.IngestDecl} {name : String} {α β : Type} {arg z a b fn l x xs : String} {body : Noema.Ingest.IngestTerm} {dom cod : Noema.Ingest.IngestTy} (enc : α → Noema.Ingest.RecursiveCalls.Datum) (out : β → Noema.Ingest.RecursiveCalls.Datum) (g : α → β), List.find? (fun x => x.name == name) ds = some (Noema.Ingest.IngestDecl.func name [] [(arg, Noema.Ingest.IngestTy.adt \"List\" [dom])] (Noema.Ingest.IngestTy.adt \"List\" [cod]) (Noema.Ingest.IngestTerm.call \"List.map\" [dom, cod] [Noema.Ingest.IngestTerm.lam z dom cod body, Noema.Ingest.IngestTerm.var arg])) → List.find? (fun x => x.name == \"List.map\") ds = some (Noema.Ingest.RecursiveCalls.mapDecl \"List.map\" a b fn l x xs) → fn ≠ xs ∧ fn ≠ x ∧ fn ≠ l ∧ x ≠ xs → ∀ (ys : List α), (∀ (y : α), Noema.Ingest.RecursiveCalls.Eval ds [(z, enc y), (arg, Noema.Ingest.RecursiveCalls.sequence enc ys)] body (out (g y))) → Noema.Ingest.RecursiveCalls.Call ds name [Noema.Ingest.RecursiveCalls.sequence enc ys] (Noema.Ingest.RecursiveCalls.sequence out (List.map g ys))",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Interpret a stored list wrapper and its lambda through the extracted helper.",
+  "id": "Noema.Ingest.RecursiveCalls.map_lambda_eval",
+  "depends_on": ["Noema.Ingest.RecursiveCalls.map_eval"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Exact wrapper and helper lookup, unshadowed helper bindings and the lambda's body proof."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} {P : Noema.Program} {entry : Noema.DefId} {t : Noema.TypeId} {a b : Noema.Ty} {F : Type} (A : Noema.Ingest.LogicalRelation.Code α a) (B : Noema.Ingest.LogicalRelation.Code β b) (act : F → α → β) (inj : Function.Injective act), P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → P.def? entry = some (Noema.Ingest.RecursiveCalls.mapDefinition t entry) → Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Expr.ref entry [a, b]) ((A.fn B act inj).arrow ((Noema.Ingest.LogicalRelation.Code.list t A).arrow (Noema.Ingest.LogicalRelation.Code.list t B))) fun g => List.map (act g)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent":
+  "Derive the polymorphic map reference at arbitrary input and output codes.",
+  "id": "Noema.Ingest.RecursiveCalls.map_reference",
+  "depends_on": ["Noema.Ingest.RecursiveCalls.map_derive"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Exact generic list and map lookups and an injective callback interpretation."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {enc : α → Noema.Ingest.RecursiveCalls.Datum}, Function.Injective enc → Function.Injective (Noema.Ingest.RecursiveCalls.sequence enc)",
+  "module": "Noema.Ingest.RecursiveCalls",
+  "intent": "Recover a source list uniquely from its named IR representation.",
+  "id": "Noema.Ingest.RecursiveCalls.sequence_injective",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions": ["The element encoding is injective."]},
  {"status": "proven",
   "statement":
   "∀ {P : Noema.Program} {id : Noema.DefId} {env : List Noema.Value} {α β : Type} {enc : α → Noema.Value} {out : β → Noema.Value} {f : α → β} {e : Noema.Expr}, Noema.Ingest.UnaryCall P id enc out f → ∀ (x : α), Noema.Parallel.Ev P env e (enc x) → Noema.Parallel.Ev P env ((Noema.Expr.ref id []).app e) (out (f x))",

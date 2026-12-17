@@ -4,6 +4,12 @@ Run from a clean, trusted checkout after building noemacli. Pass a check-blind-l
 batch, its SQLite store and a new output directory. The proof uses NO sampled inputs.
 Example: python scripts/prove-lean-translations.py batch.json --db project.db --out proofs --allow-build
 
+For list traversals, a mapped arithmetic callback, or signed quotient and
+remainder calls, add --extraction --snapshot HASH --foundation HASH. These
+require a fresh linear store. Check kernel encodings against independently
+rehashable bytes, evaluate the quoted closed IR, and prove the result for all
+live snapshots with the same checked transitive dependencies.
+
 Add --extraction for a closed, acyclic graph of natural arithmetic functions
 or projections from acyclic monomorphic records with Nat, Int, UInt8, Bool
 and String leaves, or flat records instantiated at scalar types. Supply
@@ -105,6 +111,10 @@ def record_domain(t):
     return None
 
 
+def linked_task(t):
+    return t["domain"] in ("List Nat", "List UInt8", "Int")
+
+
 def retrieve(batch, db):
     exe = base.REPO / ".lake/build/bin" / ("noema" + base.EXE)
     with subprocess.Popen([exe, "--db", db.resolve(strict=True), "rpc"], cwd=base.REPO,
@@ -148,7 +158,7 @@ def retrieve(batch, db):
                     require(set(obj) == {kind}, "unexpected stored object")
                     records[oid] = obj
                     pending.extend((ref, "defn") for ref in references(obj))
-                    if task["domain"] == []:
+                    if task["domain"] == [] or linked_task(task):
                         pending.extend((ref, "type") for ref in type_references(obj))
             return records, revision
         finally:
@@ -180,7 +190,178 @@ def term(e):
     return f"({rule} {term(args[0])} {term(args[1])})"
 
 
-def proof_task(t, records):
+def ir_term(e):
+    """Proof suggestions only. The goal is the original named IR, before lowering."""
+    if "var" in e:
+        return "(.var rfl)"
+    if "lit" in e:
+        return ".nat"
+    if "app" in e:
+        return "ih"
+    if "if" in e:
+        _, b, a = e["if"]
+        return f"(Eval.max {ir_term(a)} {ir_term(b)})"
+    op, args = e["prim"]
+    if op == {"iToInt": "u8"}:
+        return f"(.byteNat {ir_term(args[0])})"
+    rule = {"int.add": "add", "int.mul": "mul"}[op]
+    return f"(.{rule} {ir_term(args[0])} {ir_term(args[1])})"
+
+
+def int_constant(e):
+    value = e["lit"]["int"]
+    require(type(value) is int and 0 <= value < 2 ** 256, "expected a natural literal")
+    return value
+
+
+def callback_term(e):
+    if "var" in e:
+        return "x"
+    if "lit" in e:
+        return str(int_constant(e))
+    op, (x, y) = e["prim"]
+    sym = {"int.mul": "*", "int.add": "+"}[op]
+    return f"({callback_term(x)} {sym} {callback_term(y)})"
+
+
+def linked_evidence(t, records, ids, args, out, variable, binders, body, canonical):
+    """Reconstruct the expected propositions. No theorem or domain comes from a producer."""
+    prefix = "lean.eval." + t["sha256"] + "."
+    src, name = "_root_." + t["name"], string(t["name"])
+    dom = t["domain"]
+    extract = f"_root_.Expected_{t['id']}.extracted" if canonical is not None else f"extract_closure% {src}"
+    lines = [f"def extracted : List IngestDecl := {extract}"]
+    checks = []
+    objects = [(oid, f"(key{i}, SemObject.defn decl{i})") for i, oid in enumerate(ids)]
+    values = [(oid, f"(.defn decl{i})") for i, oid in enumerate(ids)]
+    if dom == "Int":
+        extra = "[]"
+        roots = "by simp [LiveLink.argRoots, LiveLink.valueRoots]"
+        inp = "(fun x : Int => Value.lit (.int x))"
+        source = f"Call extracted {name} [.int x] (.nat ({src} x))"
+        m = modulus(body)
+        if len(ids) == 2:
+            low = ids[1].removeprefix(prefix)
+            require(ids[1].startswith(prefix) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", low),
+                    "invalid helper identity")
+            helper = dict(name=low, domain="Int", result="Nat")
+            lines += [f"theorem helperSignature : {base.source_signature(helper)} := rfl",
+                      f"theorem helperSource (x : Int) : Call extracted {string(low)} [.int x] "
+                      f"(.nat (_root_.{low} x)) := low_eval (m := {m}) rfl x"]
+            checks.extend(["helperSignature", "helperSource"])
+            code = f"high_eval (low := {string(low)}) (m := {m}) rfl rfl x"
+        else:
+            code = f"low_eval (m := {m}) rfl x"
+    else:
+        tag = prefix + "List"
+        ns = "ListLayout_" + t["id"]
+        layout, layout_checks = container_layout("List", tag, records[tag], ns)
+        lines.append("\n".join(s for s in layout.splitlines() if not s.startswith("#print axioms ")))
+        objects.append((tag, f"(tid, SemObject.type {ns}.layout)"))
+        values.append((tag, f"(.type {ns}.layout)"))
+        checks.extend(x for x in layout_checks)
+        elem = dom.split()[1]
+        _, enc = encoding(elem, {})
+        a, datum = (".nat", "Datum.nat") if elem == "Nat" else (".u8", "Datum.byte")
+        inp = f"(listValue tid {enc})"
+        extra = "[tid]"
+        roots = """by
+    simp only [LiveLink.argRoots, List.append_subset]
+    exact ⟨LiveLink.listRoots xs (by simp) (fun _ => List.nil_subset _), by simp⟩"""
+        source = f"Call extracted {name} [sequence {datum} xs] "
+        if t["result"] == "Nat":
+            source += f"(.nat ({src} xs))"
+            base_case, step = body["case"][1]
+            code = f"""by
+  refine list_eval (elem := {a}) {datum} {src} rfl ?_ ?_ xs
+  · rw [{src}]
+    exact {ir_term(base_case)}
+  · intro x tail env ih
+    rw [{src}]
+    exact {ir_term(step)}"""
+        else:
+            source += f"(sequence Datum.nat ({src} xs))"
+            callback = body["app"][0]["app"][1]["fn"]["body"]
+            code = f"""by
+  unfold {src}
+  refine map_lambda_eval (dom := {a}) (cod := .nat) {datum} Datum.nat
+    (fun x => {callback_term(callback)}) rfl rfl (by decide) xs ?_
+  intro x
+  exact {ir_term(callback)}"""
+            lines.append("""open Noema.Ingest.LogicalRelation
+theorem mapCaptured (P : Program) (hl : P.type? tid = some (listDefinition tid))
+    (hm : P.def? key1 = some decl1) (n : Nat) (xs : List Nat) :
+    (∃ v, Code.adder.Rel P n v) ∧ ∀ v, Code.adder.Rel P n v →
+    (∃ fuel, (Noema.run P fuel (LogicalRelation.config key1 [.int,.int]
+      [v, listValue tid natValue xs])).1 = .value (listValue tid natValue (xs.map (Nat.add n)))) ∧
+    ∀ fuel w, (Noema.run P fuel (LogicalRelation.config key1 [.int,.int]
+      [v, listValue tid natValue xs])).1 = .value w → w = listValue tid natValue (xs.map (Nat.add n)) :=
+  map_add_run (P := P) (t := tid) (entry := key1) hl hm n xs""")
+            checks.append("mapCaptured")
+    if canonical is not None:
+        for i, (key, value) in enumerate(values):
+            lines.append(f"theorem bytes{i} : Canon.encObject {value} = {list(canonical[key])} := by cbv")
+            checks.append(f"bytes{i}")
+    config = f"(callConfig key0 {args})"
+    entries = ", ".join(row for _, row in sorted(objects))
+    ty = string(prefix[:-1])
+    result = "natValue" if t["result"] == "Nat" else "(listValue tid natValue)"
+    for side, enc in (("input", inp), ("output", result)):
+        lift = "apply listValue_injective\n  " if enc.startswith("(listValue") else ""
+        lines.append(f"theorem {side}Faithful : Function.Injective {enc} := by\n  "
+                     f"{lift}intro x y h\n  cases h\n  rfl")
+        checks.append(side + "Faithful")
+    rows = ", ".join(v for _, v in objects)
+    prove = "rfl"
+    if dom == "List UInt8":
+        # Split the fixed-width primitive once. Kernel reduction alone cannot
+        # compute the frontend's string splitting implementation.
+        lines.append("""private theorem u8rewrite (args : List NExpr) : trPrim "UInt8.toNat" args = trUIntPrim .u8 "toNat" args := by
+  let n := "UInt8.toNat"
+  change (match uintSplit n with
+    | some (w, op) => trUIntPrim w op args
+    | none => .error s!"unknown primitive '{n}' with {args.length} arguments") = _
+  rw [show uintSplit n = some (.u8, "toNat") from by cbv]""")
+        prove = """simp only [LiveLink.lowerRows, translate, extracted, List.mapM_cons, List.mapM_nil,
+      List.map_cons, List.map_nil, IngestDecl.toObject, IngestTerm.tr,
+      IngestTerm.trList, IngestTerm.trAlts, u8rewrite]
+    rfl"""
+        # Unfold the original quotation as well when supplied by the verifier.
+        if canonical is not None:
+            prove = prove.replace("extracted,", f"extracted, {extract},")
+    ordered = prove.replace("translate, ", "").replace("List.map_cons, List.map_nil, ", "")
+    translated = prove.replace("LiveLink.lowerRows, ", "")
+    lines.append(f"""theorem source {binders} : {source} := {code}
+def objects : List (ObjId × SemObject) := [{entries}]
+def slice := Snapshot.ofList objects
+theorem linked : LiveLink.checkLowering {ty} extracted slice slice key0 = true := by
+  refine LiveLink.check_of_rows (rows := [{rows}]) ?_ ?_ (by decide) (by decide) rfl
+  · {ordered}
+  · {translated}
+theorem lowered : translate {ty} extracted = .ok objects := (LiveLink.lowering linked).1
+theorem closed : LiveLink.checkContext slice slice key0 [] {extra} = true := by decide +kernel
+theorem liveAgreement (live : Snapshot)
+    (h : LiveLink.checkContext slice live key0 [] {extra} = true) {binders} :
+    ∃ fuel, (Noema.run live.toProgram fuel {config}).1 = .value ({out}) := by
+  have ha : LiveLink.argRoots {args} ⊆ {extra} := {roots}
+  obtain ⟨fuel, hv⟩ := agreement slice.toProgram {' '.join(['(by rfl)'] * len(ids))} {variable}
+  exact ⟨fuel, by rw [← LiveLink.call_context_eq h ha]; exact hv⟩
+theorem total (live : Snapshot)
+    (h : LiveLink.checkContext slice live key0 [] {extra} = true) {binders} :
+    {source} ∧ translate {ty} extracted = .ok objects ∧
+    (∃ fuel, (Noema.run live.toProgram fuel {config}).1 = .value ({out})) ∧
+    ∀ n v, (Noema.run live.toProgram n {config}).1 = .value v → v = {out} :=
+  ⟨source {variable}, lowered, liveAgreement live h {variable},
+    fun _ _ hv => call_unique (liveAgreement live h {variable}) hv⟩""")
+    return lines, checks + ["source", "lowered", "linked", "closed", "liveAgreement", "total"]
+
+
+def modulus(body):
+    rem = body["app"][1] if "app" in body else body["let"][0]
+    return int_constant(rem["let"][1]["let"][0])
+
+
+def proof_task(t, records, linked=False, canonical=None):
     ns = "Certificate_" + t["id"]
     src = "_root_." + t["name"]
     prefix = "lean.eval." + t["sha256"] + "."
@@ -217,6 +398,15 @@ def proof_task(t, records):
     (a := {a}) (b := .int) (t := tid) h1 rfl ev_fn (ev_var rfl) ?_
   intro x
   exact apv_clo {term(callback['fn']['body'])}"""
+    elif linked and domain == "Int" and t["result"] == "Nat":
+        binders, variables = "(x : Int)", "x"
+        args, out = "[.lit (.int x)]", f"natValue ({src} x)"
+        m = modulus(body)
+        if "app" in body:
+            ids.append(body["app"][0]["ref"][0])
+            code = f"  exact high_run (low := key1) (m := {m}) h0 rfl h1 rfl x"
+        else:
+            code = f"  exact low_run (m := {m}) h0 rfl x"
     elif domain == ["Nat", "Nat"] and t["result"] == "Nat":
         binders, variables = "(x y : Nat)", "x y"
         args, out = "[natValue x, natValue y]", f"natValue ({src} x y)"
@@ -249,6 +439,8 @@ def proof_task(t, records):
     hypotheses = " ".join(premises)
     proofs = " ".join("h" + str(i) for i in range(len(ids)))
     config = f"(callConfig key0 {args})"
+    if linked:
+        lines.append("open Noema.Ingest.RecursiveCalls")
     lines += [f"""theorem agreement (P : Program) {hypotheses} {binders} :
     ∃ n, (Noema.run P n {config}).1 = .value ({out}) := by
 {code}
@@ -264,6 +456,10 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
   exact call_unique (agreement P {proofs} {variables}) hv"""]
     checks += ["agreement", "stored", "bounded"]
+    if linked:
+        lemmas, names = linked_evidence(t, records, ids, args, out, variables, binders, body, canonical)
+        lines.extend(lemmas)
+        checks.extend(names)
     lines.extend("#print axioms " + name for name in checks)
     lines.append("end " + ns)
     return "\n".join(lines), [ns + "." + name for name in checks]
@@ -1003,9 +1199,46 @@ def has_records(batch):
     return any(record_domain(t) is not None for t in batch["tasks"])
 
 
-def generate(batch, records, extraction=False):
+def render_linked(batch, records, canonical):
+    """Trusted command renderer. The external producer supplies data only.
+
+    No proof source, command, identifier list or tactic text from the producer
+    is accepted. The search templates use only fixed rules, checked symbols
+    and bounded integer literals. The independently reconstructed targets
+    still have to typecheck even if a suggested proof is wrong.
+    """
+    import linked_obligations
+    require(all(map(linked_task, batch["tasks"])), "expected linked extraction")
+    prologue, replay, required = linked_obligations.emit(batch, records, canonical)
+    require(required and replay and prologue, "missing independent replay")
+    modules = {t["module"] for t in batch["tasks"]} | {
+        "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
+        "Noema.Api.Codec", "Noema.Graph.Canon", "Noema.Ingest.CallComposition",
+        "Noema.Ingest.LiveBytes", "Noema.Ingest.LiveLink", "Noema.Ingest.MapSemantics",
+        "Noema.Ingest.NatEvaluation", "Noema.Ingest.PrimitiveSemantics",
+        "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
+    lines = ["import " + m for m in sorted(modules)]
+    lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
+              "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000", prologue]
+    names = []
+    for t in batch["tasks"]:
+        source, audits = proof_task(t, records, linked=True, canonical=canonical)
+        lines.append(source)
+        names.extend(audits)
+    lines.append(replay)
+    return ("\n".join(lines) + "\n").encode(), names + required
+
+
+def generate(batch, records, extraction=False, canonical=None):
+    if canonical is not None:
+        require(extraction, "expected linked extraction")
+        return render_linked(batch, records, canonical)
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
              "LeanElab.ExtractNat"} if extraction else set()
+    if extraction and any(map(linked_task, batch["tasks"])):
+        extra.update({"Noema.Ingest.LiveLink", "Noema.Ingest.RecursiveCalls",
+                      "LeanElab.ExtractClosure", "Noema.Graph.Canon", "Noema.Ingest.LiveBytes",
+                      "Noema.Ingest.ScalarCoverage"})
     if any("observation" in t for t in batch["tasks"]):
         extra.add("LeanElab.DecisionIR")
     if has_records(batch):
@@ -1050,6 +1283,8 @@ def generate(batch, records, extraction=False):
                 source, expected = equality_task(t, records, layouts, closure)
             else:
                 source, expected = field_task(t, records, layouts, closure)
+        elif extraction and linked_task(t):
+            source, expected = proof_task(t, records, linked=True, canonical=canonical)
         else:
             source, expected = (extraction_task if extraction else proof_task)(t, records)
         lines.append(source)
@@ -1071,7 +1306,7 @@ RULES = (
 
 
 def audit(rows, names):
-    require(len(rows) == len(names), "incomplete axiom report")
+    require(names and len(rows) == len(names) and len(set(names)) == len(names), "incomplete axiom report")
     used = set()
     for name, row in zip(names, rows):
         if row == f"'{name}' does not depend on any axioms":
@@ -1093,8 +1328,15 @@ def check_import(root, path, out, expected):
         base.check_origin(out, original)
 
 
-def verify(batch, records, extraction=False):
-    source, names = generate(batch, records, extraction)
+def verify(batch, records, extraction=False, canonical=None):
+    if extraction and any(map(linked_task, batch["tasks"])):
+        require(all(map(linked_task, batch["tasks"])), "separate linked and legacy extraction batches")
+        require(canonical is not None and set(canonical) == set(records), "missing canonical store evidence")
+    if canonical is not None:
+        require(extraction, "expected linked extraction")
+        source, names = render_linked(batch, records, canonical)
+    else:
+        source, names = generate(batch, records, extraction)
     return check_source(batch, source, names, extraction)
 
 
@@ -1107,6 +1349,13 @@ def check_source(batch, source, names, extraction=False):
         library.update({"NoemaShell.Ingest", "Noema.Core.Arr"})
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
+    if extraction and any(map(linked_task, batch["tasks"])):
+        library.update({"Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
+                        "Noema.Core.Safety", "Noema.Ingest.IR", "Noema.Ingest.FormalCoverage"})
+        paths += ("Noema/Ingest/LinkedProgram.lean", "Noema/Ingest/LiveLink.lean",
+                  "Noema/Ingest/LiveBytes.lean", "Noema/Ingest/ScalarCoverage.lean",
+                  "Noema/Ingest/LogicalRelation.lean", "Noema/Ingest/RecursiveCalls.lean",
+                  "plugins/lean/LeanElab/ExtractClosure.lean")
     if has_records(batch):
         library.add("Noema.Core.Safety")
         paths += ("Noema/Ingest/FieldSemantics.lean", "plugins/lean/LeanElab/ExtractField.lean")
@@ -1143,13 +1392,79 @@ def check_source(batch, source, names, extraction=False):
                               "A bounded evaluation may refuse. No claim about other translations.")
 
 
+def inventory_targets(batch, path, pin, revision, snapshot, foundation, ids):
+    """Bind replay to a separately pinned, previously verified inventory.
+
+    Never import a caller's success report. A role key is an index into the
+    obligation graph, not an executable object identifier. Keep both bindings.
+    """
+    from hashlib import sha256
+    from inventory_compare import _pinned
+    from inventory_evidence import key_of, declaration_id
+    from inventory_audit import parse
+
+    doc = _pinned(path, pin)
+    policy = doc["policy"]
+    require(revision == 2 and doc["snapshot"] == snapshot and policy["foundation"] == foundation
+            and doc["root"] == batch["root"] and policy["commit"] == batch["commit"],
+            "inventory does not match pinned execution")
+    selected, declarations = {}, {}
+    for t in batch["tasks"]:
+        owner, name = t["path"], t["name"]
+        key = key_of(owner, "allInputs", "behavior " + name)
+        require(key not in selected and name in doc["paths"][owner]["agreements"],
+                "duplicate or unbound inventory member")
+        selected[key] = t
+        declarations[declaration_id(owner, name)] = key
+
+    graph = sha256()
+    found, count = {}, 0
+    with path.with_name("obligations.jsonl").open("rb") as f:
+        for line in f:
+            graph.update(line)
+            row = parse(line)
+            key = row["key"]
+            count += row["kind"] == "allInputs"
+            if key in selected or key in declarations:
+                require(key not in found and ids[row["objectId"]] == row["content"],
+                        "duplicate or stale source binding")
+                found[key] = row
+    require(graph.hexdigest() == doc["graphSha256"] and count == doc["obligationsByKind"]["allInputs"]
+            and found.keys() == selected.keys() | declarations.keys(), "wrong proof inventory")
+
+    bound = []
+    for key, t in selected.items():
+        owner, name = t["path"], t["name"]
+        claim = found[key]
+        dk = declaration_id(owner, name)
+        decl = found[dk]
+        entry = "lean.eval." + t["sha256"] + "." + name
+        require(claim["kind"] == "allInputs" and claim["statement"] == "behavior " + name
+                and claim["owner"] == decl["owner"] == owner and dk in claim["deps"]
+                and decl["kind"] == "source" and decl["statement"] == "declaration " + name
+                and decl["details"]["compiler"]["name"] == name
+                and decl["objectId"] == claim["objectId"] and entry in ids, "wrong role or declaration")
+        # The signed input bridge proves exhaustiveness over every typed tuple.
+        # Other domains still need a bridge for their machine representation.
+        if t["domain"] == "Int" and t["result"] == "Nat":
+            bound.append(dict(key=key, declaration=dk, owner=owner, name=name,
+                              graph=claim["objectId"], graphContent=claim["content"],
+                              entry=entry, entryContent=ids[entry], theorem="Expected_" + t["id"] + ".coverage"))
+    return dict(inventorySha256=pin, graphSha256=doc["graphSha256"], allInputObligations=count,
+                bindings=bound)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("batch", type=Path)
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--inventory", type=Path, help="previously verified formal inventory report.json")
+    parser.add_argument("--inventory-pin", help="independently recorded inventory report SHA-256")
+    parser.add_argument("--snapshot", help="independent snapshot hash for recursive or signed extraction")
+    parser.add_argument("--foundation", help="independent foundation hash for the fresh store")
     parser.add_argument("--extraction", action="store_true",
-                        help="prove the pinned frontend's arithmetic or record IR and linked execution")
+                        help="prove the pinned frontend's IR, exact lowering and linked execution")
     parser.add_argument("--allow-build", action="store_true", required=True,
                         help="authorize building the trusted pinned checkout and verification modules")
     args = parser.parse_args()
@@ -1158,13 +1473,36 @@ def main():
     raw = args.batch.read_bytes()
     batch = base.parse(raw)
     base.validate(batch)
+    require(bool(args.inventory) == bool(args.inventory_pin), "pin the inventory report independently")
     records, revision = retrieve(batch, args.db)
-    source, report = verify(batch, records, args.extraction)
+    canonical, targets = None, None
+    if args.extraction and any(map(linked_task, batch["tasks"])):
+        import inventory_store
+        require(args.snapshot and args.foundation, "pin --snapshot and --foundation for linked extraction")
+        with inventory_store.snapshot(args.db, revision, args.snapshot, args.foundation) as (ids, read):
+            require(batch["root"] in ids, "missing ingest root in authenticated store")
+            canonical = {key: read(key) for key in records}
+            if args.inventory:
+                targets = inventory_targets(batch, args.inventory, args.inventory_pin, revision,
+                                            args.snapshot, args.foundation, ids)
+    else:
+        require(not args.snapshot and not args.foundation and not args.inventory, "snapshot pins require linked extraction")
+    source, report = verify(batch, records, args.extraction, canonical)
+    if canonical is not None:
+        report.update(snapshot=args.snapshot, foundation=args.foundation,
+                      canonical={k: digest(v) for k, v in canonical.items()})
+    if targets is not None:
+        require(all(row["theorem"] in report["theorems"] for row in targets["bindings"]),
+                "missing exhaustive replay")
+        report["inventoryReplay"] = dict(**targets, replayedAllInputProofs=len(targets["bindings"]),
+                                         scope="Direct executable proofs only. File closure is not inferred.")
     objects = json.dumps(records, ensure_ascii=True, separators=(",", ":")).encode()
     report.update(batchSha256=digest(raw), objectsSha256=digest(objects), storeRevision=revision, ok=True)
     args.out.mkdir()
     (args.out / "TranslationProofs.lean").write_bytes(source)
     (args.out / "objects.json").write_bytes(objects)
+    if canonical is not None:
+        (args.out / "canonical.json").write_bytes(base.encode({k: v.hex() for k, v in canonical.items()}))
     (args.out / "report.json").write_bytes(json.dumps(report, indent=2).encode())
     print(json.dumps(report))
 

@@ -9,23 +9,27 @@ the bell must keep that achievement after the update.
 
 **The design target is to make that one change to the cathedral, then ask Noema
 what follows, what broke and what still needs an author.** The answer should include
-the rules, objects and play histories that support it. The player should see the
-result in Nemora.
+the rules, objects and play histories that support it.
+
+The proposal uses **one game engine for games written in Nyn or Noema**. Both
+languages target the same engine services for simulation, animation, streaming
+and rendering.
 
 This proposal covers games with interlocking systems and long narrative histories.
-The same language should also express a racing game with no dialogue, a city simulation
+The engine should also support a racing game with no dialogue, a city simulation
 with no player avatar, or an action game with no quest log. Each game chooses the
 libraries it needs. The Cathedral District exercises them together.
 
 [Authoring](#what-an-author-edits) · [Simulation](#how-a-world-advances) ·
 [Story](#a-story-that-survives-the-player) · [Queries](#questions-and-sweeping-edits) ·
 [Generation](#generating-a-place-that-characters-can-use) · [Animation](#one-performance-system-for-play-and-cinema) ·
-[Interchange](#working-with-blender-and-other-tools) · [Nemora](#native-delivery-through-nemora) ·
+[Interchange](#working-with-blender-and-other-tools) · [Game engine](#one-game-engine-for-nyn-and-noema) ·
 [Validation](#what-would-demonstrate-the-design)
 
 ## What an author edits
 
-Use **Noema itself** for new gameplay, content, generators, performances and direction.
+In a Noema project, author gameplay, content, generators, performances and direction
+directly in **Noema**.
 An author can write a clause, manipulate a curve, drag a doorway in a viewport or
 ask an agent to propose a change. Each editor submits a typed transaction against a
 specific revision. Reading the resulting objects back must explain the edit without
@@ -54,8 +58,8 @@ plain-text signatures describe proposed interfaces.
 
 | Experiment | What it demonstrated | What remains to demonstrate |
 |---|---|---|
-| Autumn (WG-7146, WG-7149, WG-7151) | Selected scalar edits could be traced back to Nyn, compiled and rendered through Nemora. | General discovery and refresh of dependent shader objects. The experiment used an explicit list of material consumers (WG-7150). |
-| Cavern (WG-7154) | Noema evaluated a typed layout. A custom exporter adapter built Nyn code that emitted the layout and sampled its paths. The revised exporter could be ingested at Layer 3. | The mesh generation and rendering were separate Python and OpenGL code. A native cavern requires reusable Noema generators, native world baking and Nemora captures. |
+| Autumn (WG-7146, WG-7149, WG-7151) | Selected scalar edits could be traced back to Nyn, compiled and rendered by the engine's native renderer. | General discovery and refresh of dependent shader objects. The experiment used an explicit list of material consumers (WG-7150). |
+| Cavern (WG-7154) | Noema evaluated a typed layout. A custom exporter adapter built Nyn code that emitted the layout and sampled its paths. The revised exporter could be ingested at Layer 3. | The mesh generation and rendering were separate Python and OpenGL code. A native cavern requires reusable Noema generators, native world baking and captures from the running engine. |
 
 Recovering a function from compiled code establishes a computational representation.
 Recognising that it generates a *walkable bridge* requires evidence for the bridge's
@@ -465,25 +469,38 @@ The Nyn starting points for ingestion include `libraries/asset/src/model.nyn`
 Use their representations and behaviours as comparison cases. Keep the imported
 definitions in Noema so a project build can run without an external Nyn checkout.
 
-## Native delivery through Nemora
+## One game engine for Nyn and Noema
 
-**Success means the actual Nemora renderer loads and draws the district.** A layout
-dump, a compiling exporter and a picture from a separate viewer are useful individual
-checks. None demonstrates the final path.
+The engine owns the game loop, world streaming, input, animation playback, audio
+and rendering. The game supplies its rules, content and direction. The engine
+exposes the same versioned interfaces to both languages.
+
+| Authoring language | How the game reaches the engine |
+|---|---|
+| Nyn | Compile Nyn game code against the engine interfaces and package its world and assets. |
+| Noema | Compile typed definitions against those interfaces and package the same kinds of world and asset data. A native Noema game can build directly without generating Nyn source. |
+
+Writing edited code back to Nyn remains useful when maintaining an existing Nyn
+project. It is optional for a game authored in Noema.
+
+To demonstrate the shared interface, load the same district from a Nyn game and
+a Noema game. Replay the same walk to the bell and compare the resolved assets,
+actor positions, gameplay events and camera frames. In both runs the engine's
+native renderer must draw the district.
 
 ### Carry the scene all the way to pixels
 
-The proposed boundary is a typed description of assets, instances, spatial cells,
-lights, cameras and dynamic actors. Define one compiler from those values to the
-native world inputs. Both Valley and the cavern should use it. A new cathedral plan
-is data for that compiler.
+Both languages supply a typed description of assets, instances, spatial cells,
+lights, cameras and dynamic actors. A shared world compiler converts those values
+to the engine's native inputs. Both Valley and the cavern should use it. A new
+cathedral plan is data for that compiler.
 
-| Native boundary in the Nyn tree | What the Noema target must provide and check |
+| Existing engine component in the Nyn tree | What the shared engine interface must provide and check |
 |---|---|
 | `tools/bake_assets` and `engine/bake_dag` | Meshes, textures, material bindings and dependencies for `assets.pak` and `textures.pak`. Verify material and shader references. |
 | `tools/bake_placement` | Stable asset references, world transforms and bounds for `instances.pak`. Make placement accept explicit authored instances alongside Valley's tree, rock, kit and cliff rules. |
 | `tools/bake_aggregates` | Rebuild affected `cells_L*.pak` and `world.idx` with correct bounds, visibility and level-of-detail transitions. Check the interior from both sides of each cell boundary. |
-| `tools/nemora_render` and the live game | Load the same world, camera and lighting. Verify static geometry, shadows, animated skins, held props and camera motion in the paths that actually draw them. |
+| Native renderer and live game | Load the same world, camera and lighting. Verify static geometry, shadows, animated skins, held props and camera motion in the paths that actually draw them. |
 
 First reproduce the unchanged Valley through the existing reader. Trace one
 selected tree from screen to definition and back through an autumn edit. Then
@@ -554,7 +571,7 @@ acceptance evidence for the proposal. Workgraph owns scheduling and status.
 | Commands and persistence | Race two crafts for the last metal, retry a reward, save and reload, then replay. Compare custody, events and state hashes. | Duplication, partial consumption or a replay divergence. |
 | Story and queries | Kill the smith at different beats, forge testimony, interrupt the handoff and skip the cinematic. Explain each journal entry and accusation. | Leaked knowledge, a dead speaker, a missing alternative or duplicate custody. |
 | Generation and asset bindings | Move the door, regenerate, retarget a second body, reimport a changed rig and follow the route in both directions. | Lost overrides, blocked travel, detached prop, foot sliding or a broken bind pose. |
-| Inverse and native delivery | Re-ingest written code, compile, bake, load in Nemora and compare pinned shots and traces. Repeat with an ambiguous source edit. | Stale shaders, substituted renderer, invisible interior or an unsupported edit reported as successful. |
+| Inverse and native delivery | Re-ingest written code, compile, bake, load in the game engine and compare pinned shots and traces. Repeat with an ambiguous source edit. | Stale shaders, substituted renderer, invisible interior or an unsupported edit reported as successful. |
 | Scale and tooling | Exercise a district with 50 named residents and five factions as an initial fixture. Stream it, migrate a live save and trace one late frame to source. | Lost off-screen consequences, an unbounded reaction cascade or unexplained frame spikes. |
 | Generality | Reuse actions, timing, queries, motion and replay for a race with gates, penalties and a replay camera. Omit the narrative libraries. | A dependency on quest, humanoid or cathedral-specific code in the shared runtime. |
 
