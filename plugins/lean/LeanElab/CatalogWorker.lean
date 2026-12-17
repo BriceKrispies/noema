@@ -176,19 +176,20 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       let m := DataVal.con Closure.modTy 0 [strD mn.toString,SourceSeq.pack imps,
         SourceSeq.pack (defs.map fun ci => Closure.declaration scope ci
           ((shared && !ci.isUnsafe && !ci.isPartial) || owns scope owner ci))]
-      if verbose then IO.eprintln s!"{mn} finite {defs.size}"
-      let (verified,failures) ← Finite.diagnose scope defs sha
-      if verbose then IO.eprintln s!"{mn} proof {verified.size}"
       let generated ← IO.mkRef ({} : NameSet)
       let (covered,theoremOnly,why) ← try
           Proof.commands parser mn md txt.crlfToLf scope (some pool.environment) (some generated)
         catch _ => pure (false,false,"parser-exception")
+      -- Bind spanless candidates and their proof rows to the same replay.
+      -- A failed command pass can leave a partial set in the accumulator.
+      let derived ← if covered then generated.get else if why == "parser-exception" then pure {} else
+        try Proof.derivedRecordDefinitions parser mn md txt.crlfToLf scope catch _ => pure {}
+      if verbose then IO.eprintln s!"{mn} finite {defs.size}"
+      let (verified,failures) ← Finite.diagnose scope defs sha derived
+      if verbose then IO.eprintln s!"{mn} proof {verified.size}"
       let receipt ← try
           if why == "parser-exception" then pure none
-          else
-            let derived ← if covered then generated.get else
-              try Proof.derivedRecordDefinitions parser mn md txt.crlfToLf scope catch _ => pure {}
-            Proof.certify pool.environment scope mn md txt m verified covered theoremOnly derived
+          else Proof.certify pool.environment scope mn md txt m verified covered theoremOnly derived
         catch e =>
           IO.eprintln s!"{mn}: no kernel receipt: {e}"
           pure none
