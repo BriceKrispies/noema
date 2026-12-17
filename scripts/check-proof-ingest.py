@@ -12,6 +12,8 @@ import shutil
 import subprocess
 import tempfile
 
+from check_beq_observations import CUSTOM, check_beq_invalidation, check_beq_observations
+
 
 def check_equation_families(root):
     # Keep the compiler probes together in the existing Lean invocation.
@@ -322,6 +324,7 @@ def check_fixture(tmp, sessions):
                        "  count : Nat\n  change : Int\n  label : String\n  active : Bool\n  code : UInt8\n",
         "DerivedRecord": "structure DerivedSample where\n  mark : Bool\n  count : Nat\n"
                          "  deriving Inhabited, BEq, Repr\n",
+        "Dictionary": CUSTOM,
         "Indexed": "inductive SampleRel : Nat → Prop where\n"
                    "  | base : SampleRel 0\n  | next (x : Nat) : SampleRel x → SampleRel (Nat.succ x)\n",
         "MutualIndexed": "mutual\ninductive SampleEven : Nat → Prop where\n"
@@ -617,6 +620,7 @@ def check_fixture(tmp, sessions):
     assert all(ok == (name in checked_names) for name, ok in operations.items()), operations
     assert operations["instInhabitedDerivedSample"] and operations["instBEqDerivedSample.beq"], operations
     assert not operations["instReprDerivedSample"] and not operations["instBEqDerivedSample"], operations
+    check_beq_observations(declarations, initial, fixture["DerivedRecord"])
     for mod, families, total in [("Indexed", ["SampleRel"], 8),
                                  ("MutualIndexed", ["SampleEven", "SampleOdd"], 14)]:
         receipt, = evidence(mod)["kernelBodies"]
@@ -953,6 +957,8 @@ def check_fixture(tmp, sessions):
     # snapshot still carries a correct syntax model and source fingerprint.
     def rpc(method, **params):
         return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
+
+    check_beq_invalidation(declarations, initial, rpc)
 
     # Both concrete calls used the same generic constructor and accessor.
     formal = [{"tvar": 0}, {"tvar": 1}]
