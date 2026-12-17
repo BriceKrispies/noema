@@ -133,11 +133,12 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
   let path := Repo.param? p "path"
   let observe ← match p.get? "observation" with
     | none => pure none
-    | some (.str "BEq.beq") =>
-      let some n := Repo.param? p "name" | throw "a BEq observation requires a dictionary name"
+    | some (.str op) => do
+      unless op == "BEq.beq" || op == Decision.operation do throw "unsupported observation"
+      let some n := Repo.param? p "name" | throw "an observation requires a dictionary name"
       unless path.isSome && (p.get? "typeArguments").isNone do
-        throw "a BEq observation requires a path and no type arguments"
-      pure (some n)
+        throw "an observation requires a path and no type arguments"
+      pure (some (n,op))
     | _ => throw "unsupported observation"
   let invocation ← match p.get? "arguments" with
     | none => pure none
@@ -223,7 +224,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
       Proof.verifyStep stepSnap s.path sha link k src.bytes.toByteArray
       let (_,obs) ← Proof.unpackObservations v
-      if let some n := observe then selected := obs.find? (·.dictionary == n)
+      if let some (n,op) := observe then selected := obs.find? (fun o => o.dictionary == n && o.operation == op)
       if !collect && (Repo.param? p "module").all (· == mn) then
         let details ← Proof.describe v p
         let some (.num bodyCount) := details.get? "checkedBodies" | throw "missing checked body count"
@@ -235,17 +236,27 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       let base ← proof.mapM fun (_,v) => return (← Proof.unpackObservations v).1
       files := files.push ⟨s.path,sha,m,base,info⟩
     unless (Repo.param? p "module").all (· == mn) do continue
-    if checks.isEmpty then continue
+    if checks.isEmpty && selected.isNone then continue
     let some text := String.fromUTF8? src.bytes.toByteArray | throw "invalid scalar source encoding"
     let pre := "lean.eval." ++ Hash.sha256HexBA text.crlfToLf.toUTF8 ++ "."
     if let .error _ := Check.checkSnapshot localSnap then throw "invalid reconstructed scalar program"
+    if let some o := selected then
+      if let some s := o.decision then
+        let tid := pre ++ o.carrier
+        let dom := Api.encTy (.adt tid [])
+        let call ← invocation.mapM fun args => Finite.invokeMono localSnap o.key args [] (some (s.layout tid))
+        let binding := [("module",J.str mn),("name",.str o.dictionary),("observation",.str o.operation),
+          ("carrier",.str o.carrier),("method",.str o.method),("id",.str o.key),
+          ("domains",.arr [dom,dom]),("returns",.str "bool"),("calls",.arr []),
+          ("agreement",.str "derivedDecision")]
+        observations := observations.push (.obj (binding ++ call.toList.map fun x => ("invocation",x)))
     for v in checks do
       let .obj fields ← Finite.replay localSnap v | throw "invalid scalar replay"
       let row := J.obj (("module",.str mn) :: fields)
       unless (Repo.param? row "id").any (·.startsWith pre) do throw "scalar program belongs to another source"
       if observe.isSome then
         let some o := selected | continue
-        unless Finite.tableKey v == o.key do continue
+        unless o.decision.isNone && Finite.tableKey v == o.key do continue
         let call ← invocation.mapM fun args => Finite.invoke localSnap v args
         let binding := [("module",J.str mn),("name",.str o.dictionary),("observation",.str "BEq.beq"),
           ("carrier",.str o.carrier),("method",.str o.method)]
@@ -257,7 +268,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
           definitions := definitions.push (J.obj (("invocation",call) :: ("module",.str mn) :: fields))
         else definitions := definitions.push row
   if observe.isSome then
-    unless observations.size == 1 do throw "expected one source-bound BEq observation"
+    unless observations.size == 1 do throw "expected one source-bound observation"
   else if invocation.isSome && definitions.size != 1 then throw "expected one source-bound executable agreement"
   if collect then return (.null,files,unindexed)
   if modules.isEmpty then throw "no verified compiler records for this selection"
@@ -297,7 +308,7 @@ private def method (name doc : String) (f : Snapshot → J → Except String J) 
     (f snap p).mapError (fun msg => (Api.eRejected,msg,.null)))
 
 def methods : List ShellMethod := [method "lean.sourceDeclarations"
-  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Supply path, name and arguments to run one verified definition on first-order data. Generic projections also require typeArguments in declaration order (Nat, Int, String, Bool or UInt8). For a checked equality dictionary supply path, dictionary name and observation BEq.beq, with optional arguments, to inspect or run the linked method in checkedObservations." query,
+  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Supply path, name and arguments to run one verified definition on first-order data. Generic projections also require typeArguments in declaration order (Nat, Int, String, Bool or UInt8). Supply path, dictionary name and observation BEq.beq or Decidable.decide, with optional arguments, to inspect or run the linked Boolean observation in checkedObservations." query,
   method "lean.blockers"
     "Rank recorded refusals by direct count with transitive caller and proof impact. Params root, optional path, module, name, dependency, code, proposalsOnly, includeGenerated, offset and limit (up to 500)." blockers,
   method "lean.compareCoverage"
