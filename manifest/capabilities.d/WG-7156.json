@@ -1,0 +1,21 @@
+[
+  {
+    "capability": "Check file coverage against an independently supplied graph of obligations. The checker compares each certificate with its live object, complete obligation and context pins, then replays the proof. It requires exact reconstruction and semantic evidence for the file and checked evidence along every dependency edge, including cycles.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.FormalCoverage"],
+    "limitations": [
+      "The caller supplies an authenticated snapshot, expected context, complete inventory, intended meaning and a checker proved sound for that meaning. This module does not derive these inputs from a repository.",
+      "Both tables must have strictly increasing keys. The submitted certificates must form a closed subset of the inventory. An invalid certificate invalidates the batch."
+    ]
+  },
+  {
+    "capability": "Score independently identified file roles with kernel-checked witnesses. The score requires a syntax writer that reproduces the pinned Git file and an independent semantic interpretation. Live snapshot references add mandatory dependencies. Every executable needs faithful encodings, a nonempty input type, coverage of every typed argument tuple and a proof of agreement on all inputs.",
+    "status": "partial",
+    "modules": ["Noema.Ingest.FormalCoverage"],
+    "limitations": [
+      "The scoring interface accepts proof terms indexed by the exact reference. It cannot turn an RPC response, a bounded check or an unverified proof label into a witness.",
+      "The verifier must supply complete independent source roles and interpretations. Each role has its own live object key. The proof does not authenticate the external compiler, Git enumerator or tool installation.",
+      "The supported executable fragment consists of pure, terminating, monomorphic calls. Other roles without an appropriate proof rule remain open."
+    ]
+  }
+]
