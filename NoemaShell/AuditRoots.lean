@@ -154,6 +154,7 @@ import TypeScriptPlugin.JsTree
 import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.ProjectQuery
+import TypeScriptPlugin.ProjectRuntime
 import TypeScriptPlugin.ProjectSource
 import TypeScriptPlugin.NativeEdit
 import TypeScriptPlugin.NativeDelta

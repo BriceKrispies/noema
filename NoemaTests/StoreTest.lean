@@ -98,6 +98,60 @@ def regionsShared (c : Counter) : IO Unit := do
     let err (r : Except String (List (ObjId × DataVal))) : String := match r with | .error e => e | .ok _ => "ok"
     c.report "regions: an identical region in two hosts is one id with one value" false s!"{err a}; {err b}"
 
+/-- WG-7135. All operations below have ordinary write and change permission.
+The seal is an additional condition, including on proposals and merges. -/
+private def coherentInventories (c : Counter) : IO Unit := do
+  let v := Api.verifier
+  let p := Api.defaultPolicy
+  let unit := "demo"
+  let key := Coherent.sealId unit
+  let data (n : Int) : SemObject := .value ⟨.int, .lit (.int n)⟩
+  let value (n : Int) := ("demo.value", data n)
+  let dep := ("demo.dependency", data 3)
+  let members (n : Int) := [value n, dep]
+  let manifest (n : Int) := Coherent.seal unit (members n)
+  let put (x : ObjId × SemObject) := Op.put x.1 x.2
+  let tx (base : RevId) (ops : List Op) : Txn :=
+    { branch := "main", base, ops, author := "test", role := "agent",
+      authorizedChanges := ops.map Op.target }
+  let restore := tx 0 ((Coherent.typeObjects ++ members 1 ++ [manifest 1]).map put)
+  let (s, rev) ← okOr (Txn.commit v p Store.initial restore)
+  let some r := s.getRev rev | throw (IO.userError "missing restored inventory")
+  c.report "inventory: ordinary restore, deterministic member order"
+    (manifest 1 == Coherent.seal unit (members 1).reverse &&
+      (Coherent.memberIds r.snapshot unit).toOption == some ["demo.dependency", "demo.value"])
+  let stale (t : Txn) := match Txn.commit v p s t with
+    | .error (.invalid (.danglingRef "coherent.inventory" _ :: _)) => true
+    | _ => false
+  let denied (result : Except Rejection (Store × RevId)) (id : ObjId) := match result with
+    | .error (.unauthorizedWrite [bad]) => bad == id
+    | _ => false
+  c.report "inventory: stale member and missing dependency"
+    (stale (tx rev [put (value 2)]) && stale (tx rev [.remove dep.1]))
+  c.report "inventory: duplicate members refused"
+    (stale (tx rev [put (Coherent.seal unit [value 1, dep, dep])]))
+  let erase := tx rev [.remove key, .remove dep.1, .remove "demo.value"]
+  c.report "inventory: removal cannot evade validation by dropping the entire unit"
+    (denied (Txn.commit v p s erase) key && storeEq s (Txn.commitOrKeep v p s erase))
+  let replacement := tx rev [put (value 2), put (manifest 2)]
+  c.report "inventory: generic resealing refused even with approvals and matching hashes"
+    (denied (Txn.commitWith v p ["reviewer"] s replacement) key)
+  c.report "inventory: producer cannot change another unit or remove its own seal"
+    (denied (Txn.commitCoherent "other" v p s replacement) key &&
+      denied (Txn.commitCoherent unit v p s erase) key)
+  let shrink := tx rev [put (Coherent.seal unit [value 1])]
+  c.report "inventory: producer cannot silently unseal a retained dependency"
+    (denied (Txn.commitCoherent unit v p s shrink) dep.1)
+  let _ ← okOr (Txn.commit v p s (tx rev [.put "unrelated" (data 4)]))
+  let _ ← okOr (Txn.commitCoherent unit v p s (tx rev (shrink.ops ++ [.remove dep.1])))
+  c.report "inventory: unrelated writes and producer removal of retired members" true
+  let fork ← okOr (s.createBranch "producer" rev)
+  let (updated, head) ← okOr (Txn.commitCoherent unit v p fork { replacement with branch := "producer" })
+  let some changed := updated.getRev head | throw (IO.userError "missing producer revision")
+  let merge := Merge.mergeTxnOf rev head r.snapshot r.snapshot changed.snapshot "main" "test" "agent" 3
+  c.report "inventory: checked producer update accepted, generic merge cannot reseal"
+    (changed.snapshot.get? "demo.value" == some (data 2) && denied (Txn.commit v p updated merge) key)
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
   let dir ← IO.FS.createTempDir
@@ -315,6 +369,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
         (rows.version == 2 && rows.deployments.isEmpty)
     close dm
   regionsShared c
+  coherentInventories c
   -- ---- summary --------------------------------------------------------------------
   close db
   let np ← c.pass.get

@@ -194,6 +194,9 @@ def quarry(tmp):
     edited = read()
     if edited["definition"] != changed:
         raise ValueError("native intent lost after restore")
+    persisted = json.loads(use("runtime", "read", file + ":" + symbol))
+    if persisted["definition"] != changed or persisted["snapshot"] != edited["target"]["snapshot"]:
+        raise ValueError("restored runtime does not contain the checked edit")
     reverse = save(tmp / "reverse.json", dict(target=edited["target"], definition=definition,
                                               changes={i: pair[::-1] for i, pair in expected.items()}))
     save(receipt, json.loads(use("native-preview", "--plan", reverse, *args)))

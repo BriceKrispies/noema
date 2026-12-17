@@ -86,6 +86,11 @@ private def textRelations := ["type","export-name","constant","type-member","bin
 /-- Only the named project's products can be removed or replaced on its next
 commit. Standard schemas are shared and checked for identical contents. -/
 def owned (project id : String) : Bool :=
+  id == "coherent.seal:ts:" ++ project ||
+  id == "ts.runtime.index:" ++ project ||
+  ["ts.runtime:", "ts.runtime.construct:", "l2.link:ts-runtime:", "l2.up:ts-runtime:",
+   "q.fact:translation:ts-runtime:", "q.fact:dependency:ts-runtime:", "q.fact:effect:ts-runtime:",
+   "q.fact:origin:ts-runtime:"].any (fun p => id.startsWith (p ++ project ++ ":")) ||
   id == Noema.Query.CallSites.key project ||
   ["ts.project.file:" ++ project ++ ":", "ts.project.symbol:" ++ project ++ ":",
     "ts.project.constant:" ++ project ++ ":", "q.tokens:" ++ project ++ ":",
