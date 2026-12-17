@@ -183,6 +183,38 @@ def proofRecordHelper (env : Environment) (ci : ConstantInfo) : Bool := Id.run d
     result == mkApp (.bvar 2) (.bvar 1) &&
     lambdaMatches d.type d.value (iv.numParams + 3) (mkAppN (.bvar 0) args)
 
+/-- A bare proposition parameter must be the entire raw field domain, in
+both directions. An occurrence under an operator does not suffice. For
+compound types allow implicit arguments justified by the types of the
+referenced parameters, e.g. the input type of a quantified function. -/
+private def fieldDomainMatches (sig : Syntax) (domain : Lean.Expr)
+    (previous : Array Name) (domains : Array Lean.Expr) : Bool := Id.run do
+  let term := Parser.Term.dropParens sig[1][0][1]
+  let bare := sig[0].getArgs.isEmpty && term.isIdent
+  if let .bvar i := domain then
+    return bare && previous.reverse[i]? == some term.getId
+  if bare && previous.contains term.getId then return false
+  if let .const n _ := domain then return bare && term.getId.isSuffixOf n
+  if bare && [``True, ``False].contains term.getId then return false
+  let shadow := fun id => Syntax.isIdent id && previous.contains id.getId
+  if sig[0].getArgs.any shadow || (sig.find? fun b =>
+      [`Lean.Parser.Term.explicitBinder, `Lean.Parser.Term.implicitBinder,
+       `Lean.Parser.Term.strictImplicitBinder, `Lean.Parser.Term.instBinder,
+       `Lean.Parser.Term.forall].contains b.getKind && b[1].getArgs.any shadow).isSome then
+    return false
+  let mut inferred : NameSet := {}
+  for p in previous.reverse, ty in domains.reverse, i in [:previous.size] do
+    let direct := mentions sig p
+    let used := domain.hasLooseBVar i
+    if direct && !used then return false
+    if !direct && !inferred.contains p then
+      if used then return false
+      continue
+    -- This binder's own type is underneath only the earlier binders.
+    for q in (previous.take (previous.size - i - 1)).reverse, j in [:previous.size - i - 1] do
+      if ty.hasLooseBVar j then inferred := inferred.insert q
+  return true
+
 /-- A section variable can occur only in a field, so check dependencies
 in the constructor domains too. The constructor result mentions every
 parameter automatically and cannot justify any of them. The structure's
@@ -205,6 +237,7 @@ private def recordParameters (s : Scope) (params fields : Array SectionVar)
   let mut ty := iv.type
   let mut ctor := cv.type
   let mut previous := #[]
+  let mut domains := #[]
   for v in expected ++ params do
     let .forallE x domain rest info := ty | return false
     let .forallE y arg body _ := ctor | return false
@@ -212,6 +245,7 @@ private def recordParameters (s : Scope) (params fields : Array SectionVar)
     for p in previous.reverse, i in [:previous.size] do
       if mentions v.type p && !domain.hasLooseBVar i then return false
     previous := previous.push x
+    domains := domains.push domain
     if previous.size <= sectionCount && !v.forced then
       let mut used := false
       let mut remaining := body
@@ -224,9 +258,9 @@ private def recordParameters (s : Scope) (params fields : Array SectionVar)
     ctor := body
   for f in fields do
     let .forallE _ domain rest _ := ctor | return false
-    for p in previous.reverse, i in [:previous.size] do
-      if mentions f.type p && !domain.hasLooseBVar i then return false
+    if previous.contains f.name || !fieldDomainMatches f.type domain previous domains then return false
     previous := previous.push f.name
+    domains := domains.push domain
     ctor := rest
   return ty.isProp
 
