@@ -13,6 +13,10 @@ inductive Reach (p : Nat) : Nat → Nat → Prop where
 inductive Marked : List Bool → List Bool → Nat → Bool → Prop where
   | seen (xs ys : List Bool) : Marked xs ys xs.length .true
 
+inductive Offset : Int → Prop where
+  | minus : Offset (-3)
+  | plus (x : Int) : Offset (x + 7)
+
 mutual
 inductive Even : Nat → Prop where
   | zero : Even 0
@@ -57,6 +61,11 @@ run_meta do
   change "Reach p y x" "Reach p x y"
   change "Reach p x y →" "Reach p y x →"
   change "Even 0" "Even 1"
+  change "Even (Nat.succ x)" "Even (Nat.pred x)"
+  change "Odd x →" "Odd (Nat.succ x) →"
+  change "List Bool" "List Nat"
+  change "Offset (-3)" "Offset (-4)"
+  change "Offset (x + 7)" "Offset (x + 8)"
   change "xs.length .true" "ys.length .true"
   change "xs.length .true" "xs.length .false"
   change "xs.length .true" "xs.reverse .true"
