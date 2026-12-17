@@ -18,6 +18,13 @@ def kernel(batch, records, extraction=False, extra=b""):
 def Probe.polynomial (x : Nat) := x * x + 1
 def Probe.restricted (x : Int) := x.toNat * x.toNat + 1
 def Probe.bump (x : Nat) := x + 2
+namespace Probe
+structure Item where
+  label : String
+  number : Nat
+  deriving Inhabited, BEq
+def always : BEq Item := BEq.mk (fun _ _ => true)
+end Probe
 structure Probe.Frame where
   offset : Nat
   tag : UInt8
@@ -51,6 +58,56 @@ open Noema Noema.Ingest""") + extra
         raise ValueError(detail[max(0, detail.find("error:") - 50):][:1000])
     tr.audit(p.stdout.decode().splitlines(), names)
     return source
+
+
+class DerivedExtraction(unittest.TestCase):
+    def setUp(self):
+        sha = "d" * 64
+        self.prefix = "lean.eval." + sha + "."
+        record = dict(record="Probe.Item", fields=["String", "Nat"])
+        tid = self.prefix + record["record"]
+        ctor = dict(name="Probe.Item.mk", fields=["str", "int"])
+        dom = {"adt": [tid, []]}
+        inner = {"arrow": [dom, [], "bool"]}
+        test = {"prim": ["str.eq", [{"var": 3}, {"var": 1}]]}
+        tail = {"prim": ["int.eq", [{"var": 2}, {"var": 0}]]}
+        self.comparison = {"if": [test, tail, {"lit": {"bool": False}}]}
+        case = {"case": [{"var": 2}, [{"case": [{"var": 2}, [self.comparison]]}]]}
+        fn = dict(dom=dom, eff=[], cod="bool", body=case)
+        outer = dict(dom=dom, eff=[], cod=inner, body={"fn": fn})
+        method = "Probe.instBEqItem.beq"
+        constant = "Probe.instInhabitedItem.default"
+        self.literal = {"int": 0}
+        con = dict(type=tid, targs=[], ctor=0, args=[{"lit": {"str": ""}}, {"lit": self.literal}])
+        self.records = {
+            tid: {"type": dict(arity=0, ctors=[ctor])},
+            self.prefix + constant: {"defn": dict(params=0, ty=dom, body={"con": con})},
+            self.prefix + method: {"defn": dict(params=0, ty={"arrow": [dom, [], inner]}, body={"fn": outer})},
+        }
+        self.batch = dict(tasks=[
+            dict(id="zero", module="Init", name=constant, sha256=sha, domain=[], result=record),
+            dict(id="eq", module="Init", name=method, sha256=sha, domain=[record, record],
+                 dictionary="Probe.instBEqItem", result="Bool")])
+
+    def test_link_closed_record_and_equality(self):
+        proof = kernel(self.batch, self.records, True)
+        self.assertEqual(proof.count(b"theorem linked"), 2)
+        self.assertIn(b"theorem dictionaryProjection", proof)
+
+    def test_changed_constant(self):
+        self.literal["int"] = 1
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, self.records, True)
+
+    def test_wrong_operand(self):
+        self.comparison["if"][1]["prim"][1][1] = {"var": 2}
+        with self.assertRaises(ValueError):
+            kernel(self.batch, self.records, True)
+
+    def test_wrong_dictionary(self):
+        self.batch["tasks"][1]["dictionary"] = "Probe.always"
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(self.batch, self.records, True)
 
 
 class RecordExtraction(unittest.TestCase):
