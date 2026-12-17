@@ -582,7 +582,7 @@ def record_program(t, records, layouts, closure, extraction, lowering="rfl", dep
     """Relate the complete extracted declaration and its layouts to the stored snapshot."""
     ns = "Certificate_" + t["id"]
     prefix = "lean.eval." + t["sha256"] + "."
-    key = prefix + t["name"]
+    key = prefix + base.entry_name(t)
     obj = records[key]
     record = record_domain(t)["record"]
     entries = [(prefix + r, f"({n}.tid, .type {n}.layout)") for r, n in layouts.items()]
@@ -844,7 +844,18 @@ def equality_task(t, records, layouts, closure):
     domain = record_domain(t)
     fields = domain["fields"]
     src, typ = base.source_function(t), base.source_type(domain)
-    extraction = f'def extracted : List IngestDecl := extract_record% _root_.{t["name"]}'
+    if "observation" in t:
+        name = domain["record"]
+        args = ", ".join(map(string, fields))
+        extraction = f"""theorem dictionaryType :
+    (fun {{α : Type}} (_ : α) => α) (@_root_.{t['name']}) = DecidableEq {typ} := rfl
+theorem decisionMethod : (@_root_.{t['name']}) = (@_root_.{t['name']}.decEq) := rfl
+def candidate := LeanElab.Decision.declarations {string(base.entry_name(t))}
+    {string(name)} {string(name + '.mk')} [{args}]
+def extracted : List IngestDecl := candidate.getD []
+theorem generated : candidate = some extracted := rfl"""
+    else:
+        extraction = f'def extracted : List IngestDecl := extract_record% _root_.{t["name"]}'
     lowering = "rfl"
     if "UInt8" in fields:
         # The fixed-width dispatcher uses well-founded String.splitOn.
@@ -916,13 +927,19 @@ theorem destructure {P : Program} {env : List Value} {s arm : Expr} {fs : List V
         typing = f"(.case (t := tid) (targs := []) (.var rfl) ht.root (.cons {typing} .nil))"
     value = f"(.lit (.bool ({src} x y)))"
     cfg = "(callConfig key [pack x, pack y])"
+    computation = "  cases x\n  cases y\n  rfl"
+    if "observation" in t:
+        checks.extend(["dictionaryType", "decisionMethod", "generated"])
+        computation = """  apply Bool.eq_iff_iff.mpr
+  rw [decide_eq_true_eq]
+  cases x
+  cases y
+  simp"""
     lines.append(f"""def body : Expr := {body}
 theorem shape : decl = ⟨0, .arrow (.adt tid []) [] (.arrow (.adt tid []) [] .bool),
     .fn (.adt tid []) [] (.arrow (.adt tid []) [] .bool) (.fn (.adt tid []) [] .bool body)⟩ := rfl
 theorem equation (x y : {typ}) : {src} x y = {source} := by
-  cases x
-  cases y
-  rfl
+{computation}
 theorem correct (x y : {typ}) : {src} x y = true ↔ x = y := by
   cases x
   cases y
@@ -986,6 +1003,8 @@ def has_records(batch):
 def generate(batch, records, extraction=False):
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
              "LeanElab.ExtractNat"} if extraction else set()
+    if any("observation" in t for t in batch["tasks"]):
+        extra.add("LeanElab.DecisionIR")
     if has_records(batch):
         require(extraction, "record proofs require --extraction")
         extra.update({"Noema.Ingest.FieldSemantics", "LeanElab.ExtractField"})
@@ -1088,6 +1107,8 @@ def check_source(batch, source, names, extraction=False):
     if has_records(batch):
         library.add("Noema.Core.Safety")
         paths += ("Noema/Ingest/FieldSemantics.lean", "plugins/lean/LeanElab/ExtractField.lean")
+    if any("observation" in t for t in batch["tasks"]):
+        paths += ("plugins/lean/LeanElab/DecisionIR.lean",)
     rules = {}
     with base.clean_build(batch, sorted(modules | library)) as (root, lean, env, version):
         for path in paths:
@@ -1111,7 +1132,7 @@ def check_source(batch, source, names, extraction=False):
         axioms = audit(rows, names)
     return source, dict(lean=version, rules=rules, axioms=axioms, theorems=names,
                         extraction=extraction, proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
-                        claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256", "dictionary")
+                        claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256", "dictionary", "observation")
                                  if k in t}
                                 for t in batch["tasks"]],
                         scope="All inputs for the listed stored definitions, concrete source types and encodings. "

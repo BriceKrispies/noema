@@ -1,0 +1,19 @@
+[
+  {
+    "capability": "Observe a regenerated DecidableEq instance through its Boolean decision on a pair of records. Check generated Lean proofs of the observation program, nested empty defaults, binary matcher equations and exact Repr documents composed from stored projections.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.DecisionIR",
+      "LeanElab.Decision",
+      "LeanElab.ProofWorker",
+      "LeanElab.Proof",
+      "LeanElab.Catalog",
+      "LeanElab.Finite"
+    ],
+    "limitations": [
+      "The Boolean observation covers flat monomorphic records with supported scalar fields. It gives no execution credit for proof values or dictionaries.",
+      "Closed container fields support empty lists and absent options over scalar and nested container types. Matchers require a single constructor and a binary dependent motive.",
+      "The format proof uses Noema field programs and Lean to assemble the document. It does not execute an entire formatting method in Noema. Universal certificates apply only to their pinned sources and objects."
+    ]
+  }
+]

@@ -96,15 +96,23 @@ def git(cwd, *args):
                "-c", "core.hooksPath=" + os.devnull, *args, env=env)
 
 
+def container(ty):
+    return type(ty) is dict and set(ty) in ({"list"}, {"option"})
+
+
 def record_types(ty):
     """Return checked, distinct layouts in dependency order, even for unused fields."""
     done, visiting = {}, set()
     remaining = 4096
 
-    def visit(t):
+    def visit(t, depth=0):
         nonlocal remaining
         remaining -= 1
-        require(remaining >= 0 and len(visiting) <= 32, "record description too large")
+        require(remaining >= 0 and depth <= 32, "record description too large")
+        if container(t):
+            require(visiting, "containers are field types")
+            visit(next(iter(t.values())), depth + 1)
+            return
         if type(t) is str:
             require(t in (SCALARS if visiting else TYPES), "unsupported type")
             return
@@ -120,7 +128,7 @@ def record_types(ty):
         require(name not in visiting, "cyclic record description")
         visiting.add(name)
         for field in t["fields"]:
-            visit(field)
+            visit(field, depth + 1)
         visiting.remove(name)
         require(done.setdefault(name, t) == t, "conflicting record layouts")
 
@@ -134,6 +142,11 @@ def check_value(ty, v):
 
 
 def check_data(ty, v):
+    if container(ty):
+        require(type(v) is list and len(v) <= (1 if "option" in ty else 100), "invalid container")
+        for item in v:
+            check_data(next(iter(ty.values())), item)
+        return
     if type(ty) is dict:
         require(type(v) is list and len(v) == len(ty["fields"]), "wrong field count")
         for field, item in zip(ty["fields"], v):
@@ -189,7 +202,11 @@ def validate(batch):
     require(type(batch["tasks"]) is list and batch["tasks"], "no challenges")
     for t in batch["tasks"]:
         required = {"id", "spec", "inputs", "name", "module", "path", "sha256", "domain", "result"}
-        require(required <= set(t) <= required | {"dictionary", "sourceAxioms"}, "invalid challenge fields")
+        require(required <= set(t) <= required | {"dictionary", "sourceAxioms", "observation"},
+                "invalid challenge fields")
+        if "observation" in t:
+            require(t["observation"] == "Decidable.decide" and "dictionary" not in t,
+                    "unsupported observation")
         if "sourceAxioms" in t:
             pin = t["sourceAxioms"]
             require(type(pin) is list and pin and all(type(a) is str for a in pin)
@@ -198,10 +215,10 @@ def validate(batch):
         if t["domain"] == []:
             require(type(t["result"]) is dict and t["inputs"] == [[]],
                     "a closed record needs exactly one empty argument row")
-        if "dictionary" in t:
+        if "dictionary" in t or "observation" in t:
             ds = t["domain"]
             require(type(ds) is list and len(ds) == 2 and type(ds[0]) is dict and ds[0] == ds[1]
-                    and t["result"] == "Bool" and t["dictionary"] != t["name"],
+                    and t["result"] == "Bool" and t.get("dictionary") != t["name"],
                     "expected a binary Boolean method on one record type")
         require(re.fullmatch("[a-z0-9]{1,24}", t["id"]) and t["id"] not in ids, "bad or duplicate id")
         ids.add(t["id"])
@@ -258,6 +275,15 @@ def reveal(data, role, batch, batch_hash):
 
 
 def wire(ty, value, prefix):
+    if container(ty):
+        check_data(ty, value)
+        key, elem = next(iter(ty.items()))
+        tag = prefix + key.title()
+        out = {"con": dict(type=tag, ctor=0, args=[])}
+        for item in reversed(value):
+            args = [wire(elem, item, prefix)] + ([out] if key == "list" else [])
+            out = {"con": dict(type=tag, ctor=1, args=args)}
+        return out
     if type(ty) is dict:
         check_value(ty, value)
         return {"con": {"type": prefix + ty["record"], "ctor": 0, "args": [
@@ -271,6 +297,21 @@ def wire(ty, value, prefix):
 
 
 def unpack(ty, value, prefix):
+    if container(ty):
+        key, elem = next(iter(ty.items()))
+        xs = []
+        while True:
+            con = value["con"]
+            require(con["type"] == prefix + key.title() and type(con["ctor"]) is int
+                    and con["ctor"] in (0, 1) and type(con["args"]) is list and
+                    len(con["args"]) == con["ctor"] * (2 if key == "list" else 1), "bad container")
+            if not con["ctor"]:
+                return xs
+            require(len(xs) < 100, "oversized list")
+            xs.append(unpack(elem, con["args"][0], prefix))
+            if key == "option":
+                return xs
+            value = con["args"][1]
     if type(ty) is dict:
         con = value["con"]
         require(con["type"] == prefix + ty["record"] and type(con["ctor"]) is int and
@@ -292,14 +333,26 @@ def type_arguments(t):
 
 
 def query_binding(t):
+    if "observation" in t:
+        return dict(name=t["name"], observation=t["observation"])
     if "dictionary" in t:
         return dict(name=t["dictionary"], observation="BEq.beq")
     return dict(name=t["name"])
 
 
+def entry_name(t):
+    return t["name"] + (".decEq._decision" if "observation" in t else "")
+
+
 def checked_row(t, report):
     prefix = "lean.eval." + t["sha256"] + "."
-    if "dictionary" in t:
+    if "observation" in t:
+        require(report["checkedDefinitions"] == [], "decision is a restricted observation")
+        row, = report["checkedObservations"]
+        require(row["name"] == t["name"] and row["observation"] == "Decidable.decide"
+                and row["carrier"] == t["domain"][0]["record"] and row["method"] == t["name"] + ".decEq"
+                and row["agreement"] == "derivedDecision", "unexpected decision")
+    elif "dictionary" in t:
         require(report["checkedDefinitions"] == [], "dictionary is not an executable method")
         row, = report["checkedObservations"]
         require(row["name"] == t["dictionary"] and row["observation"] == "BEq.beq"
@@ -308,7 +361,7 @@ def checked_row(t, report):
     else:
         row, = report["checkedDefinitions"]
         require(row["name"] == t["name"], "unexpected definition")
-    require(row["module"] == t["module"] and row["id"] == prefix + t["name"],
+    require(row["module"] == t["module"] and row["id"] == prefix + entry_name(t),
             "unexpected executable binding")
     check_agreement(t, row)
     return row
@@ -363,6 +416,9 @@ def observe(batch, db):
 
 
 def source_type(ty):
+    if container(ty):
+        key, elem = next(iter(ty.items()))
+        return f"({key.title()} {source_type(elem)})"
     if type(ty) is not dict:
         return ty
     name = "_root_." + ty["record"]
@@ -374,6 +430,9 @@ def constructor(ty):
 
 
 def source_function(t):
+    if "observation" in t:
+        typ = source_type(t["domain"][0])
+        return f"(fun x y : {typ} => @Decidable.decide (x = y) (@_root_.{t['name']} x y))"
     return " ".join(["@_root_." + t["name"], *type_arguments(t)])
 
 
@@ -392,6 +451,12 @@ def source_signature(task):
 
 
 def source_arg(ty, arg):
+    if container(ty):
+        key, elem = next(iter(ty.items()))
+        values = [source_arg(elem, v) for v in arg]
+        if key == "list":
+            return f"([{', '.join(values)}] : {source_type(ty)})"
+        return f"({'some ' + values[0] if values else 'none'} : {source_type(ty)})"
     if type(ty) is dict:
         fields = " ".join(source_arg(f, v) for f, v in zip(ty["fields"], arg))
         return f"({constructor(ty)} {fields})"

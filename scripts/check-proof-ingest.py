@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 
 from check_beq_observations import CUSTOM, check_beq_invalidation, check_beq_observations
+from check_decision_observations import DECISIONS, check_decision_invalidation, check_decision_observations
 
 
 def check_equation_families(root):
@@ -325,6 +326,7 @@ def check_fixture(tmp, sessions):
         "DerivedRecord": "structure DerivedSample where\n  mark : Bool\n  count : Nat\n"
                          "  deriving Inhabited, BEq, Repr\n",
         "Dictionary": CUSTOM,
+        "Decisions": DECISIONS,
         "Indexed": "inductive SampleRel : Nat → Prop where\n"
                    "  | base : SampleRel 0\n  | next (x : Nat) : SampleRel x → SampleRel (Nat.succ x)\n",
         "MutualIndexed": "mutual\ninductive SampleEven : Nat → Prop where\n"
@@ -622,6 +624,7 @@ def check_fixture(tmp, sessions):
     assert operations["instInhabitedDerivedSample"] and operations["instBEqDerivedSample.beq"], operations
     assert not operations["instReprDerivedSample"] and not operations["instBEqDerivedSample"], operations
     check_beq_observations(declarations, initial, fixture["DerivedRecord"])
+    check_decision_observations(declarations, initial)
     for mod, families, total in [("Indexed", ["SampleRel"], 8),
                                  ("MutualIndexed", ["SampleEven", "SampleOdd"], 14)]:
         receipt, = evidence(mod)["kernelBodies"]
@@ -960,6 +963,7 @@ def check_fixture(tmp, sessions):
         return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
 
     check_beq_invalidation(declarations, initial, rpc)
+    check_decision_invalidation(declarations, initial, rpc)
 
     # Both concrete calls used the same generic constructor and accessor.
     formal = [{"tvar": 0}, {"tvar": 1}]
