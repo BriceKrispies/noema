@@ -108,7 +108,7 @@ def record_types(ty):
                 type(t["fields"]) is list and 0 < len(t["fields"]) <= 64, "invalid record domain")
         name = t["record"]
         if "args" in t:
-            require(not visiting and type(t["args"]) is list and 0 < len(t["args"]) <= 64 and
+            require(not visiting and type(t["args"]) is list and 0 < len(t["args"]) <= 32 and
                     all(type(a) is str and a in SCALARS for a in t["args"] + t["fields"]),
                     "expected a flat record with scalar parameters and fields")
         require(name not in visiting, "cyclic record description")

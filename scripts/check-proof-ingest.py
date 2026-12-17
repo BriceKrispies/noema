@@ -4,6 +4,7 @@ Only the explicit fixture build compiles source. Repository ingestion consumes
 its installed catalog and must discard stale evidence in a populated store.
 """
 from contextlib import ExitStack
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -316,6 +317,11 @@ def check_fixture(tmp, sessions):
         "Header": "import Fixture.Evidence\n",
         "Flags": "structure FlagPair where\n  enabled : Bool\n  visible : Bool\n",
         "DataRecord": "structure SampleRecord where\n  left : String\n  right : String\n  label : String\n",
+        "ParamRecord": "structure SampleParam (A B : Type) where\n"
+                       "  first : A\n  second : B\n  spare : A\n"
+                       "  count : Nat\n  change : Int\n  label : String\n  active : Bool\n  code : UInt8\n",
+        "DerivedRecord": "structure DerivedSample where\n  mark : Bool\n  count : Nat\n"
+                         "  deriving Inhabited, BEq, Repr\n",
         "Indexed": "inductive SampleRel : Nat → Prop where\n"
                    "  | base : SampleRel 0\n  | next (x : Nat) : SampleRel x → SampleRel (Nat.succ x)\n",
         "MutualIndexed": "mutual\ninductive SampleEven : Nat → Prop where\n"
@@ -516,13 +522,13 @@ def check_fixture(tmp, sessions):
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "Sections", "Predicate", "ProofRecord", "MixedLogic",
-                 "DataRecord", "Flags", "Indexed", "MutualIndexed",
+                 "DataRecord", "ParamRecord", "Flags", "Indexed", "MutualIndexed",
                  "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
                  "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections", "Routing"]:
         assert f"Fixture/{name}.lean" not in levels, levels
     for name in ["Untrusted", "Dependent", "Diagnostic", "Mixed", "Assumed", "Annotated",
-                 "NonPredicate", "UnsafePredicate",
+                 "NonPredicate", "UnsafePredicate", "DerivedRecord",
                  "Rejected", "Shapes", "Tables", "Combinators"]:
         assert levels[f"Fixture/{name}.lean"] == "semantics", levels
 
@@ -596,6 +602,18 @@ def check_fixture(tmp, sessions):
     projected = {r["name"] for r in data["definitions"] if r["dataProjection"] == "SampleRecord"
                  and r["executableAgreement"] and not r["dataAuxiliary"]}
     assert projected == {"SampleRecord.left", "SampleRecord.right", "SampleRecord.label"}, data
+    # Verified generated instance bodies count toward source coverage. They
+    # still need their own executable agreement before the file reaches meaning.
+    derived = evidence("DerivedRecord")
+    receipt, = derived["kernelBodies"]
+    assert receipt["commandsCovered"] and receipt["dataFamilyMembers"] == 3, receipt
+    assert not receipt["logicalFamilyMembers"], receipt
+    assert {d["family"] for d in receipt["dataDeclarations"]} == {"DerivedSample"}, receipt
+    instances = {"inst" + cls + "DerivedSample" for cls in ("Inhabited", "BEq", "Repr")}
+    operations = {r["name"] for r in receipt["definitions"] if r.get("derivedOperation") is True
+                  and not r["executableAgreement"] and not r["dataAuxiliary"]}
+    assert instances <= operations, receipt
+    assert instances.isdisjoint(r["name"] for r in derived["checkedDefinitions"]), derived
     for mod, families, total in [("Indexed", ["SampleRel"], 8),
                                  ("MutualIndexed", ["SampleEven", "SampleOdd"], 14)]:
         receipt, = evidence(mod)["kernelBodies"]
@@ -667,13 +685,18 @@ def check_fixture(tmp, sessions):
         assert all(c["args"] == [c["result"]] for c in calls)
     assert [c["result"]["bool"] for c in products["pairFlag"]["calls"]] == [False, False, True, True]
 
-    def invoke(module, name, args, snapshot=initial, fail=False):
+    def invoke(module, name, args, snapshot=initial, fail=False, type_args=None):
         params = dict(root=snapshot, path=f"Fixture/{module}.lean", name=name, arguments=args)
+        if type_args is not None:
+            params["typeArguments"] = type_args
         reply = declarations(params)
         if fail:
             assert "error" in reply, reply
             return
         row, = reply["result"]["checkedDefinitions"]
+        if type_args is not None:
+            assert row["name"] == name and row["agreement"] == "parametricProjection", row
+            assert row["invocation"]["typeArguments"] == type_args and row["invocation"]["args"] == args, row
         return row["invocation"]["result"]
 
     assert invoke("Composed", "larger", [{"int": 9}, {"int": 4}]) == {"int": 6}
@@ -699,6 +722,45 @@ def check_fixture(tmp, sessions):
 
     def checked(module):
         return {row["name"]: row for row in evidence(module)["checkedDefinitions"]}
+
+    # The catalog binds one generic declaration per projection. Concrete
+    # arguments belong to the call, even when Nat and Int both lower to int.
+    generic = evidence("ParamRecord")
+    receipt, = generic["kernelBodies"]
+    labels = ["first", "second", "spare", "count", "change", "label", "active", "code"]
+    assert receipt["commandsCovered"] and receipt["dataFamilyMembers"] == 3, receipt
+    assert receipt["agreements"] == len(labels), receipt
+    family = "SampleParam"
+    tid = "lean.eval." + sha256(fixture["ParamRecord"].encode()).hexdigest() + "." + family
+    projections = {r["name"]: r for r in generic["checkedDefinitions"]}
+    assert set(projections) == {family + "." + field for field in labels}, projections
+    for field in labels:
+        row = projections[family + "." + field]
+        assert row["agreement"] == "parametricProjection" and row["id"] == tid + "." + field, row
+    assert {r["name"] for r in receipt["definitions"] if r["dataProjection"] == family
+            and r["executableAgreement"] and not r["dataAuxiliary"]} == set(projections), receipt
+
+    signed = ["Int", "Nat"]
+    values = [{"int": -17}, {"int": 0}, {"int": 31}, {"int": 2}, {"int": -9},
+              {"str": "éλ"}, {"bool": False}, {"u8": 255}]
+    sample = con(tid, 0, *values)
+    for field, value in zip(labels, values):
+        assert invoke("ParamRecord", family + "." + field, [sample], type_args=signed) == value
+    other = con(tid, 0, {"bool": True}, {"str": "two"}, {"bool": False}, *values[3:])
+    assert invoke("ParamRecord", "SampleParam.second", [other],
+                  type_args=["Bool", "String"]) == {"str": "two"}
+    # A negative Int remains legal, but a negative Nat must be rejected,
+    # including when it is outside the selected field.
+    for types in [None, [], ["Int"], [*signed, "Bool"], "Int", ["Int", "UInt64"],
+                  ["Nat", "Nat"], ["Nat", "Int"], ["Int", "Bool"]]:
+        invoke("ParamRecord", "SampleParam.first", [sample], type_args=types, fail=True)
+    for pos in [1, 3]:
+        negative = values.copy()
+        negative[pos] = {"int": -1}
+        invoke("ParamRecord", "SampleParam.first", [con(tid, 0, *negative)], type_args=signed, fail=True)
+    for args in [[], [sample, sample], [con(tid, 0, *values[:-1])], [con(tid, 1, *values)],
+                 [con(tid + ".other", 0, *values)]]:
+        invoke("ParamRecord", "SampleParam.first", args, type_args=signed, fail=True)
 
     routing = checked("Routing")
     assert set(routing) == {"routeOf", "stampOf", "customRoute"}, routing
@@ -888,6 +950,23 @@ def check_fixture(tmp, sessions):
     # snapshot still carries a correct syntax model and source fingerprint.
     def rpc(method, **params):
         return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
+
+    # Both concrete calls used the same generic constructor and accessor.
+    formal = [{"tvar": 0}, {"tvar": 1}]
+    layout = rpc("object.get", id=tid)["object"]["type"]
+    assert layout == {"arity": 2, "ctors": [{"name": family + ".mk", "fields": [
+        *formal, formal[0], "int", "int", "str", "bool", "u8"]}]}, layout
+    # Select spare instead of first. Both have type parameter zero, so the
+    # mutation typechecks even before instantiation. Invalidate the receipt.
+    key = projections["SampleParam.first"]["id"]
+    obj = rpc("object.get", id=key)["object"]
+    assert obj["defn"]["params"] == 2
+    assert obj["defn"]["ty"] == {"arrow": [{"adt": [tid, formal]}, [], formal[0]]}, obj
+    body = obj["defn"]["body"]["fn"]["body"]
+    assert body == {"case": [{"var": 0}, [{"var": len(labels) - 1}]]}, body
+    body["case"][1][0]["var"] = len(labels) - 1 - labels.index("spare")
+    assert rpc("txn.commit", authorizedChanges=[key], ops=[{"put": [key, obj]}])["committed"]
+    invoke("ParamRecord", "SampleParam.first", [sample], type_args=signed, fail=True)
 
     # Swapping two nullary constructors changes no machine field type.
     # Both readers must still invalidate their receipts for the old layout.
