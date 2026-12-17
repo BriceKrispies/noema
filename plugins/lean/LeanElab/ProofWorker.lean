@@ -682,6 +682,21 @@ private def dataDomain (parser env : Environment) (params : Array Name) (offset 
     unless dataDomain parser env params offset fuel child arg do return false
   return true
 
+/-- Only plain names of these built-in classes. Never pass source terms,
+attributes or project-defined handlers to a command elaborator. -/
+private def dataDerivations (clause : Syntax) : Option (Array Name) := do
+  guard (clause.isOfKind `Lean.Parser.Command.optDeriving)
+  if clause[0].getArgs.isEmpty then return #[]
+  let mut classes := #[]
+  for item in clause[0][1].getSepArgs do
+    guard (item.isOfKind `Lean.Parser.Command.derivingClass && item[0].getArgs.isEmpty &&
+      item[1].isIdent)
+    let cls := item[1].getId
+    guard ([``Inhabited, ``BEq, ``DecidableEq, ``Repr].contains cls && !classes.contains cls)
+    classes := classes.push cls
+  guard (!classes.isEmpty)
+  return classes
+
 /-- Check a flat, first-order structure against its own source syntax,
 kernel telescope, projection registry and actual projection bodies. -/
 private def dataLayout (parser env : Environment) (mn : Name) (localNames : NameMap ConstantInfo)
@@ -689,7 +704,7 @@ private def dataLayout (parser env : Environment) (mn : Name) (localNames : Name
   let stx := decl[1]
   guard (s.vars.isEmpty && plainModifiers decl[0] && stx[0].isOfKind `Lean.Parser.Command.structureTk &&
     stx[1][0].isIdent && stx[1][1].getArgs.isEmpty && stx[3].getArgs.isEmpty &&
-    stx[5][0].getArgs.isEmpty && (stx[2][1].getArgs.isEmpty || dataSort stx[2][1][0][1]))
+    (stx[2][1].getArgs.isEmpty || dataSort stx[2][1][0][1]))
   let params ← addBinders {} stx[2][0]
   let fields ← recordFields stx
   let n := s.ns ++ stx[1][0].getId
@@ -754,14 +769,87 @@ private def dataLayout (parser env : Environment) (mn : Name) (localNames : Name
   guard (body == self.liftLooseBVars 0 fields.size)
   return (iv, cv, names)
 
+/-- Install only the checked record in the toolchain environment. Lean's
+deriving handlers use registered projections, field order and the flat
+constructor. Compilation here registers the inductive's representation
+for Lean's code generator. No generated function is run. -/
+private def prepareDeriving (iv : InductiveVal) (fields : Array Name)
+    (flat : DefinitionVal) : MetaM Unit := do
+  let n := iv.name
+  compileDecls #[n]
+  Meta.mkProjections n (fields.map fun x => {ref := .missing, projName := n ++ x}) false
+  modifyEnv fun env => registerStructure env {structName := n, fields := fields.map fun x =>
+    {fieldName := x, projFn := n ++ x, subobject? := none, binderInfo := .default}}
+  addDecl (.defnDecl flat)
+
+/-- Anchor the declaration and its selected identifier to the same source
+positions as the compiler. In particular an instance synthesized from a
+different command is not a witness for this deriving clause. -/
+private def sourceAnchor (env : Environment) (map : FileMap) (ci : ConstantInfo)
+    (decl id : Syntax) : Bool := Id.run do
+  let some ranges := rangeOf env ci | return false
+  let some span := decl.getRange? | return false
+  let some sel := id.getRange? | return false
+  return ranges.range.pos == map.toPosition span.start &&
+    ranges.range.endPos == map.toPosition span.stop &&
+    ranges.selectionRange.pos == map.toPosition sel.start &&
+    ranges.selectionRange.endPos == map.toPosition sel.stop
+
+/-- The read-only project environment is used for comparison only. Generate
+instances in the Lean-only environment, synchronously, from class names and
+the validated record. Compare *all* new constants, including matchers and
+proofs. Only definitions are returned in the second array for classification
+as derived bodies, independently of executable evidence. -/
+private def derivedMembers (base env : Environment) (mn ns n : Name)
+    (localNames : NameMap ConstantInfo) (classes : Array Name) (clause : Syntax) (map : FileMap) :
+    IO (Option (Array Name × Array Name)) := do
+  let some owner := env.getModuleIdx? mn | return none
+  let generate : Elab.Command.CommandElabM Unit := do
+    Elab.Command.withScope (fun sc => {sc with currNamespace := ns}) do
+      for cls in classes do
+        Elab.applyDerivingHandlers cls #[n]
+  let opts := ({} : Options).setBool `Elab.async false
+  let ctx : Elab.Command.Context :=
+    {fileName := mn.toString, fileMap := default, snap? := none, cancelTk? := none}
+  let .ok (_, state) ← EIO.toIO' <| (generate ctx).run (Elab.Command.mkState base {} opts)
+    | return none
+  if state.messages.hasErrors then return none
+  let fresh := state.env.constants.foldStage2 (fun acc _ ci => acc.push ci) (#[] : Array ConstantInfo)
+  let mut names := #[]
+  let mut defs := #[]
+  let mut instances : NameSet := {}
+  for ci in fresh do
+    if base.contains ci.name then continue
+    unless !ci.isUnsafe && !ci.isPartial && env.getModuleIdxFor? ci.name == some owner &&
+        env.find? ci.name == some ci && localNames.find? (privateToUserName ci.name) == some ci do
+      return none
+    match ci with
+    | .defnInfo d =>
+      defs := defs.push d.name
+      let target := d.type.getForallBody
+      if let .app (.const cls _) arg := target then
+        if arg.isAppOf n && classes.contains cls then
+          let some item := clause[0][1].getSepArgs.find? (·[1].getId == cls) | return none
+          unless !instances.contains cls && sourceAnchor env map ci item item[1] do return none
+          instances := instances.insert cls
+    | .thmInfo _ => pure ()
+    | _ => return none
+    names := names.push ci.name
+  unless classes.all instances.contains do return none
+  return some (names, defs)
+
 /-- Regenerate every auxiliary, including the SizeOf instance, injectivity
 proofs and no-confusion principles. The kernel checks the inductive from its
 validated signature in a fresh copy of the Lean-only parser environment.
 No project initializers or commands are executed, and no existing generated
 declaration can be reused. This checks compiler origin, not execution. -/
 private def dataRecord (parser env : Environment) (mn : Name) (localNames : NameMap ConstantInfo)
-    (s : Scope) (decl : Syntax) : IO (Option (Array Name)) := do
+    (s : Scope) (decl : Syntax) (map : FileMap) : IO (Option (Array Name × Array Name)) := do
+  let some classes := dataDerivations decl[1][5] | return none
   let some (iv, cv, names) := dataLayout parser env mn localNames s decl | return none
+  unless classes.isEmpty || sourceAnchor env map (.inductInfo iv) decl decl[1][1][0] do return none
+  let some info := getStructureInfo? env iv.name | return none
+  let some (.defnInfo flat) := localNames.find? (mkFlatCtorOfStructCtorName cv.name) | return none
   try
     let gen : MetaM Unit := do
       let ctor : Constructor := {name := cv.name, type := cv.type}
@@ -772,14 +860,70 @@ private def dataRecord (parser env : Environment) (mn : Name) (localNames : Name
       mkNoConfusion iv.name
       Meta.mkSizeOfInstances iv.name
       Meta.mkInjectiveTheorems iv.name
+      unless classes.isEmpty do prepareDeriving iv info.fieldNames flat
     let (_, state) ← gen.run'.toIO {fileName := mn.toString, fileMap := default}
       {env := parser.setMainModule mn}
     for name in dataGenerated iv.name cv.name do
       let some expected := state.env.find? name | return none
       unless localNames.find? name == some expected do return none
-    return some names
+    if classes.isEmpty then return some (names, #[])
+    let some (members, defs) ← derivedMembers state.env env mn s.ns iv.name localNames classes decl[1][5] map
+      | return none
+    return some (names ++ members, defs)
   catch _ =>
     return none
+
+/-- A mixed module can contain unrelated declarations outside command
+coverage. Preserve only individually regenerated deriving groups, never
+command coverage for the module. No unsupported command is elaborated.
+Skip sections with variables or modifiers and reject ambiguous bindings. -/
+def derivedRecordDefinitions (parser : Environment) (mn : Name) (md : ModuleData)
+    (src : String) (env : Environment) : IO NameSet := do
+  unless src.contains "deriving" && md.constants.any (· matches .inductInfo _) do return {}
+  let hdr ← Lean.parseImports' src mn.toString
+  unless hdr.imports == md.imports && hdr.isModule == md.isModule do return {}
+  let ctx := Parser.mkInputContext src mn.toString
+  let (_, state, msgs) ← Parser.parseHeader ctx
+  unless msgs.toList.isEmpty do return {}
+  let mut localNames : NameMap ConstantInfo := {}
+  for ci in md.constants do
+    let n := privateToUserName ci.name
+    if localNames.contains n then return {}
+    localNames := localNames.insert n ci
+  let mut scopes : List (Scope × Bool) := [({}, true)]
+  let mut found : NameSet := {}
+  let mut next := state
+  repeat
+    let (cmd, st, errs) := Parser.parseCommand ctx {env := parser, options := {}} next {}
+    unless errs.toList.isEmpty do return {}
+    next := st
+    let k := cmd.getKind
+    if k == `Lean.Parser.Command.eoi then break
+    let some (scope, active) := scopes.head? | return {}
+    if k == `Lean.Parser.Command.namespace || k == `Lean.Parser.Command.section then
+      let ns := k == `Lean.Parser.Command.namespace
+      let supported := active && (ns || cmd[0].getArgs.all (·.getArgs.isEmpty))
+      let labels := if ns then cmd[1].getId.components else
+        if cmd[2].getArgs.isEmpty then [.anonymous] else cmd[2][0].getId.components
+      let mut inner := scope
+      for label in labels do
+        inner := {inner with label, ns := if ns then inner.ns ++ label else inner.ns}
+        scopes := (inner, supported) :: scopes
+    else if k == `Lean.Parser.Command.end then
+      let labels := if cmd[1].getArgs.isEmpty then [.anonymous] else cmd[1].getId.components.reverse
+      for label in labels do
+        let (inner, _) :: rest := scopes | return {}
+        unless inner.label == label && !rest.isEmpty do return {}
+        scopes := rest
+    else if k == `Lean.Parser.Command.variable then
+      scopes := (scope, false) :: scopes.drop 1
+    else if active && k == `Lean.Parser.Command.declaration &&
+        cmd[1].isOfKind `Lean.Parser.Command.structure && !cmd[1][5][0].getArgs.isEmpty then
+      if let some (_, defs) ← dataRecord parser env mn localNames scope cmd ctx.fileMap then
+        for n in defs do
+          if found.contains n then return {}
+          found := found.insert n
+  return found
 
 /-- Recover the matcher table from the data-only imports. Lean's equation
 and splitter tables themselves are ephemeral. Set the module *after* the
