@@ -3870,9 +3870,34 @@
     "Closed container fields support empty lists and absent options over scalar and nested container types. Matchers require a single constructor and a binary dependent motive.",
     "The format proof uses Noema field programs and Lean to assemble the document. It does not execute an entire formatting method in Noema. Universal certificates apply only to their pinned sources and objects."],
    "capability":
-   "Observe a regenerated DecidableEq instance through its Boolean decision on a pair of records. Check generated Lean proofs of the observation program, nested empty defaults, binary matcher equations and exact Repr documents composed from stored projections."}],
+   "Observe a regenerated DecidableEq instance through its Boolean decision on a pair of records. Check generated Lean proofs of the observation program, nested empty defaults, binary matcher equations and exact Repr documents composed from stored projections."},
+  {"status": "implemented",
+   "source": "WG-7156-graph.json",
+   "modules": ["Noema.Ingest.ObligationGraph"],
+   "limitations":
+   ["The caller supplies an authenticated table, source interpretations and kernel-checked witnesses. There is no proof that an external reader produces this table.",
+    "Roles without a supported interpretation stay open. A graph reference to an object with no associated obligations invalidates the graph."],
+   "capability":
+   "Score a graph whose independent obligation keys can name distinct roles on one live object. Every explicit edge and every role on each referenced object must have checked evidence in the file's closure."},
+  {"status": "implemented",
+   "source": "WG-7156.json",
+   "modules": ["Noema.Ingest.FormalCoverage"],
+   "limitations":
+   ["The caller supplies an authenticated snapshot, expected context, complete inventory, intended meaning and a checker proved sound for that meaning. This module does not derive these inputs from a repository.",
+    "Both tables must have strictly increasing keys. The submitted certificates must form a closed subset of the inventory. An invalid certificate invalidates the batch."],
+   "capability":
+   "Check file coverage against an independently supplied graph of obligations. The checker compares each certificate with its live object, complete obligation and context pins, then replays the proof. It requires exact reconstruction and semantic evidence for the file and checked evidence along every dependency edge, including cycles."},
+  {"status": "partial",
+   "source": "WG-7156.json",
+   "modules": ["Noema.Ingest.FormalCoverage"],
+   "limitations":
+   ["The scoring interface accepts proof terms indexed by the exact reference. It cannot turn an RPC response, a bounded check or an unverified proof label into a witness.",
+    "The verifier must supply complete independent source roles and interpretations. Each role has its own live object key. The proof does not authenticate the external compiler, Git enumerator or tool installation.",
+    "The supported executable fragment consists of pure, terminating, fully applied monomorphic calls. Function arguments and function results are excluded. Encoded inputs and outputs cannot contain closures, including inside arrays and constructor fields."],
+   "capability":
+   "Score independently identified file roles with kernel-checked witnesses. The score requires a syntax writer that reproduces the pinned Git file and an independent semantic interpretation. Live snapshot references add mandatory dependencies. Every executable needs faithful encodings, a nonempty input type, coverage of every typed argument tuple and a proof of agreement on all inputs."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 475,
-  "exported_theorems": 2288,
-  "constants_audited": 66878}}
+  "modules_audited": 477,
+  "exported_theorems": 2326,
+  "constants_audited": 67332}}
