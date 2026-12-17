@@ -151,6 +151,25 @@ def regression_queries_and_rollback(tmp, api, config):
     envelope["query"] = {"symbols": [], "facts": []}
     sparse = tmp / "incomplete-graph.json"
     sparse.write_text(json.dumps(envelope), encoding="utf-8")
+    run(api.ts, "project-commit", *api.flags[:2], sparse, refusal="missing checked runtime export")
+    if api.snapshot() != baseline:
+        raise ValueError("Missing runtime replaced a checked revision")
+    # Exercise the original graph attack with an independently checked export.
+    export = """const c=require('./plugins/typescript/project/compiler.cjs');
+    const tools=c.toolchain(process.argv[1]);
+    const project=c.project(tools,c.readDirectory(process.argv[2]));
+    const {text,manifest}=require('./plugins/typescript/export/tsexport.cjs').exportProgram(tools,project);
+    process.stdout.write(JSON.stringify({export:text,manifest}));"""
+    envelope["runtime"] = json.loads(run("node", "-e", export, api.lib, tmp / "detached-coordinates"))
+    sparse.write_text(json.dumps(envelope), encoding="utf-8")
+    run(api.ts, "project-commit", *api.flags[:2], sparse, refusal="unauthorizedWrite")
+    if api.snapshot() != baseline:
+        raise ValueError("Dropping the shared call-site schema changed a sealed revision")
+    # Retain the schema but remove every binding, occurrence, symbol and fact.
+    # The inventory is internally consistent, so the independent compiler
+    # comparison on edit must catch the missing information.
+    envelope["query"]["identifierCalls"] = {"version": 1, "bindings": [], "calls": []}
+    sparse.write_text(json.dumps(envelope), encoding="utf-8")
     run(api.ts, "project-commit", *api.flags[:2], sparse)
     incomplete = api.snapshot()
     valid_step = {"op": "replace-expression", "file": decl, "symbol": "measure",

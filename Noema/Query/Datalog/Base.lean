@@ -1,4 +1,5 @@
 import Noema.Query.Datalog.Eval
+import Noema.Query.Branches
 import Noema.Query.Census
 import Noema.Query.Relations
 import Noema.Query.SynRel
@@ -45,10 +46,12 @@ def syntaxNames : List String := ["node", "child", "text", "literal", "region", 
 /-- The hashes of declarations (NM-34), made from the `decl` rows' nodes and their trees. -/
 def hashNames : List String := ["decl_hash", "decl_part"]
 
+private def branchNames := ["native_branch", "native_guard", "native_conflict"]
+
 /-- Every reserved base relation. -/
 def reservedNames : List String :=
   ["construct", "fact", "fact_span", "unknown", "body", "file", "derived", "derived_unknown", "fired"] ++ syntaxNames ++
-    hashNames ++ Relations.names
+    hashNames ++ branchNames ++ Relations.names
 
 /-- A leaf a grammar marks as a comment. -/
 def isCommentKind (k : String) : Bool := (k.splitOn "comment").length > 1
@@ -126,6 +129,7 @@ structure Source where
   /-- the typed rows of the last derivation's declared heads; empty for `derive` itself, whose rules never read their
   own output -/
   wide : List DRowSet := []
+  native : Option Snapshot := none
 
 /-- The predicates a program names, and those its built-ins read. -/
 def namedPreds (rules : List Rule) : List String :=
@@ -182,6 +186,31 @@ def syntaxRows (src : Source) (w : SynRel.Want) : SynRel.Rows × Std.HashMap Str
           rows := rows.add w (src.literalForm t.grammar) (byFile.getD path #[]) path at_ t (src.dataForm t.grammar)
   return (rows, gs, bad)
 
+/-- Static, definition-local arm evidence. No evaluation or trace sampling.
+The same path extractor and contradiction checker serve the JSON command.
+Only build these relations when a query asks for them. -/
+private def branchRows (snap : Snapshot) (has : String → Bool) : List (String × Rel) := Id.run do
+  let p := (Incr.SnapIndex.of snap).toProgram
+  let mut arms := #[]
+  let mut guards := #[]
+  let mut conflicts := #[]
+  for (name,obj) in snap.entries do
+    unless obj.kind == "defn" || obj.kind == "primitive" do continue
+    let .ok pl := Branches.plan p name | continue
+    for path in pl.paths do
+      let some g := path.head? | continue
+      let proof := Branches.contradiction path
+      if has "native_branch" then
+        let status := if proof.isSome then "proven-unreachable" else "unknown"
+        arms := arms.push [s name,s g.id,s g.arm,s status]
+      if has "native_guard" then
+        for guard in path do
+          guards := guards.push [s name,s g.id,s guard.id,s guard.arm,s guard.test]
+      if has "native_conflict" then
+        if let some (a,b) := proof then
+          conflicts := conflicts.push [s name,s g.id,s a.binding,s (Branches.describe a.bound),s (Branches.describe b.bound)]
+  return [("native_branch",arms),("native_guard",guards),("native_conflict",conflicts)]
+
 /-- The base relations a program needs from a source, every other reserved relation empty; and the files whose trees
 could not be read. -/
 def baseFor (src : Source) (rules : List Rule) : List (String × Rel) × List String := Id.run do
@@ -189,6 +218,8 @@ def baseFor (src : Source) (rules : List Rule) : List (String × Rel) × List St
   let want := namedPreds rules
   let has (p : String) := want.contains p
   let mut out : List (String × Rel) := []
+  if branchNames.any has then
+    if let some snapshot := src.native then out := branchRows snapshot has
   if has "construct" then
     out := out ++ [("construct", ix.constructs.map fun c => [s c.name, s c.kind, s c.file, .nat c.sl, .nat c.el])]
   if has "fact" then
