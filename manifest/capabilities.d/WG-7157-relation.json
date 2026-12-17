@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Replay kernel-checked source derivations against an exact live declaration. Prove existence of fuel, uniqueness and faithful results for every well-formed type substitution and related sequence of arguments, including callbacks, returned functions and functions in constructor fields.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.LogicalRelation"],
+    "limitations": [
+      "The verifier fixes the authenticated snapshot, occurrence, lowering, source denotation and representation independently. This module does not authenticate an extractor or infer that a supplied interpretation is the original source.",
+      "The representation language covers typed literals, pure arrows, two-field constructors and lists. All input carriers must be nonempty and every member must have a machine realization. The natural-number representation admits exactly nonnegative kernel integers.",
+      "A callback domain describes the source functions in scope. It does not cover arbitrary mathematical functions on infinite sets or assert termination of all well-typed machine closures.",
+      "The forwarder is a structural example conditional on its exact live declaration. It provides no production coverage by itself."
+    ]
+  }
+]
