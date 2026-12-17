@@ -27,7 +27,7 @@ structure ByteItem where
   label : String
   byte : UInt8
   deriving BEq
-def always : BEq Item := BEq.mk (fun _ _ => true)
+abbrev always : BEq Item := BEq.mk (fun _ _ => true)
 end Probe
 structure Probe.Frame where
   offset : Nat

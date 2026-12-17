@@ -8,7 +8,7 @@ CUSTOM = """structure ObservationInput where
 def readMark (a _b : ObservationInput) : Bool := a.mark
 abbrev chosen : BEq ObservationInput := @BEq.mk ObservationInput readMark
 def chosen.beq (_a _b : ObservationInput) : Bool := false
-abbrev indirect : BEq ObservationInput := chosen
+abbrev indirectObservation : BEq ObservationInput := chosen
 """
 
 
@@ -53,7 +53,7 @@ def check_beq_observations(declarations, root, source):
     direct = dict(root=root, path=custom["path"], name="chosen.beq", arguments=pair)
     decoy, = declarations(direct)["result"]["checkedDefinitions"]
     assert decoy["invocation"]["result"] == {"bool": False}, decoy
-    assert "error" in declarations(dict(custom, name="indirect"))
+    assert "error" in declarations(dict(custom, name="indirectObservation"))
     assert "error" in declarations(dict(custom, name="chosen.beq"))
     for extra in [dict(observation=None), dict(observation="BEq"), dict(observation="Inhabited.default"),
                   dict(path=custom["path"]), dict(module="Fixture.Dictionary"), dict(name=view["method"]),
