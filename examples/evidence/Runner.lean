@@ -75,12 +75,18 @@ def runFixtures (repo : System.FilePath) (paths : List System.FilePath) : IO Nat
     | .error e => IO.println s!"FAIL {p}: bad fixture: {e}"; bad := bad + 1
     | .ok f => fs := fs.push f
   let batched := fs.filter (!·.single)
+  let singles := fs.filter (·.single)
+  -- Check the shared toolchain stage once before the independent launches.
+  -- Only the shared batch needs a dedicated thread. Its blocking process
+  -- wait must leave a worker free for the separately limited fixtures.
+  if !batched.isEmpty && !singles.isEmpty then
+    if let .ok t ← locateCached repo then discard (ensureStage t)
   let batchTask ← IO.asTask (do
     if batched.isEmpty then pure ((#[] : Array Noema.Evidence.Outcome), 0) else
       let t0 ← IO.monoMsNow
       let outs ← checkMany repo (batched.map fun f => (f.o, f.proof, f.filter))
-      pure (outs, (← IO.monoMsNow) - t0))
-  let singleTasks ← (fs.filter (·.single)).mapM fun f => do
+      pure (outs, (← IO.monoMsNow) - t0)) Task.Priority.dedicated
+  let singleTasks ← singles.mapM fun f => do
     let t ← IO.asTask (do
       let t0 ← IO.monoMsNow
       let out ← check repo f.o f.proof f.lim f.filter
