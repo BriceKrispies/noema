@@ -26,7 +26,7 @@ LEVELS = ["bytes", "syntax", "semantics", "meaning"]
 FIELDS = ("root", "path", "name", "sourceSha256", "startByte", "endByte",
           "replacement", "candidateSha256", "strategy")
 LOSSES = ("lost", "removedDeclarations", "lostProofs", "lostBodies",
-          "lostCommandCoverage", "lostModules")
+          "lostLogicalRoles", "lostCommandCoverage", "lostModules")
 
 
 def require(condition, message):

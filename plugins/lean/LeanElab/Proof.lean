@@ -92,6 +92,81 @@ def coveredMatchers (graph : DataVal) (roots : List String) : Bool := Id.run do
         pending := pending.push dep
   return helpers.isEmpty
 
+private def termIndex (j : Noema.Json.J) (field : String) : Except String Nat := do
+  let some i := (j.get? field).bind Noema.Json.J.getNat? | throw s!"missing kernel index {field}"
+  return i
+
+/-- Recompute logical roles from the numbered kernel export. In particular,
+changing a declaration's receipt tag cannot turn a computational definition
+into a predicate. The type must end in Sort 0 through forall binders only. -/
+private def checkLogicTerms (data : ByteArray) (size : Nat)
+    (roles : Std.HashMap String Nat) (noRange : Std.HashSet String) : Except String Unit := do
+  let mut names : Array Lean.Name := #[.anonymous]
+  let mut prop : Array Bool := #[]
+  let mut pending := roles
+  let mut allowedHelpers : Std.HashSet String := {}
+  let mut helpers := #[]
+  let mut start := 0
+  let mut count := 0
+  for h : i in [:data.size] do
+    if data[i] != 10 then continue
+    let some line := String.fromUTF8? (data.extract start i) | throw "invalid logical term encoding"
+    let j ← Noema.Json.parse line
+    start := i + 1
+    count := count + 1
+    if (j.get? "in").isSome then
+      unless (← termIndex j "in") == names.size do throw "noncanonical kernel name index"
+      let some part := j.get? "str" <|> j.get? "num" | throw "missing name component"
+      let some pre := names[← termIndex part "pre"]? | throw "invalid name prefix"
+      if let some (.str s) := part.get? "str" then names := names.push (.str pre s)
+      else names := names.push (.num pre (← termIndex part "i"))
+    if (j.get? "ie").isSome then
+      unless (← termIndex j "ie") == prop.size do throw "noncanonical kernel term index"
+      if let some binder := j.get? "forallE" then
+        let some result := prop[← termIndex binder "body"]? | throw "invalid binder body"
+        prop := prop.push result
+      else prop := prop.push ((j.get? "sort").bind Noema.Json.J.getNat? == some 0)
+    for field in ["thm", "def"] do
+      let some entry := j.get? field | continue
+      let some n := names[← termIndex entry "name"]? | throw "invalid kernel declaration name"
+      let some isPredicate := prop[← termIndex entry "type"]? | throw "invalid declaration type"
+      let some tag := pending[n.toString]? | throw "unbound logical declaration"
+      unless (← termIndex entry "value") < prop.size do throw "missing logical declaration value"
+      if field == "thm" then
+        unless tag == 0 do throw "theorem role mismatch"
+      else if tag == 2 then helpers := helpers.push n
+      else unless tag == 1 && isPredicate do throw "expected a proposition-valued definition"
+      pending := pending.erase n.toString
+    if let some block := j.get? "inductive" then
+      let some (.arr [ty]) := block.get? "types" | throw "missing logical type"
+      let some (.arr [ctor]) := block.get? "ctors" | throw "missing logical constructor"
+      let some (.arr [elim]) := block.get? "recs" | throw "missing logical recursor"
+      let tid ← termIndex ty "name"
+      let cid ← termIndex ctor "name"
+      let some t := names[tid]? | throw "invalid logical type"
+      let some c := names[cid]? | throw "invalid logical constructor"
+      let some r := names[← termIndex elim "name"]? | throw "invalid logical recursor"
+      let some (.arr [rule]) := elim.get? "rules" | throw "expected one reduction rule"
+      let some (.arr [.num ctorRef]) := ty.get? "ctors" | throw "missing constructor index"
+      let some (.arr [.num typeRef]) := elim.get? "all" | throw "missing inductive index"
+      unless prop[← termIndex ty "type"]? == some true && c.getPrefix == t && r == Lean.mkRecName t &&
+          ctorRef == cid && (← termIndex ctor "induct") == tid &&
+          typeRef == tid && (← termIndex rule "ctor") == cid &&
+          (← termIndex rule "rhs") < prop.size do throw "inconsistent logical family"
+      for e in [ty,ctor,elim], n in [t,c,r], tag in [3,4,5] do
+        unless pending[n.toString]? == some tag && (← termIndex e "type") < prop.size &&
+            (e.get? "isUnsafe").bind Noema.Json.J.getBool? == some false do throw "logical family role mismatch"
+        pending := pending.erase n.toString
+      for n in [Lean.mkRecOnName t, Lean.mkCasesOnName t, Lean.mkFlatCtorOfStructCtorName c] do
+        allowedHelpers := allowedHelpers.insert n.toString
+  for n in helpers do
+    if allowedHelpers.contains n.toString then
+      allowedHelpers := allowedHelpers.erase n.toString
+    else unless Lean.isPrivateName n && noRange.contains n.toString do
+      throw "unexpected logical helper"
+  unless pending.isEmpty && allowedHelpers.isEmpty && start == data.size && count == size do
+    throw "incomplete logical kernel archive"
+
 private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     Except String (String × Nat × Nat × Nat × Bool) := do
   let .con t 0 [.lit (.str name), .lit (.str version), .lit (.str src), .lit (.bool _),
@@ -109,10 +184,12 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   let some proofs := SourceSeq.unpack thms | throw "invalid theorem list"
   let some decls := SourceSeq.unpack rows | throw "invalid declaration list"
   let mut table : Std.HashMap String Nat := {}
+  let mut noRange : Std.HashSet String := {}
   for decl in decls do
     let .con row k [.lit (.str n), .lit (.bool uns), _, .lit (.int body), span, _, _] := decl
       | throw "invalid compiler declaration"
     unless row == Closure.rowTy do throw "wrong compiler declaration type"
+    if logical && SourceSeq.unpack span == some [] then noRange := noRange.insert n
     if withHelpers && k == 1 then
       unless Lean.isPrivateName n.toName && SourceSeq.unpack span == some [] do
         throw "a proof helper must be private and have no source declaration range"
@@ -127,6 +204,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   let mut recursors := 0
   let mut executed := 0
   let mut roots := []
+  let mut roles : Std.HashMap String Nat := {}
   for proof in proofs do
     let .con ty tag [.lit (.str n), .lit (.str statement), axioms, members] := proof
       | throw "invalid checked declaration"
@@ -138,6 +216,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     table := table.erase n
     let some links := SourceSeq.unpack members | throw "invalid program link"
     if logical then
+      roles := roles.insert n tag
       unless links.isEmpty do throw "executable attached to a logical declaration"
       match tag with
       | 1 => predicates := predicates + 1
@@ -169,6 +248,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     unless commands && proofs.length == decls.length && table.isEmpty &&
         predicates + families > 0 && families == constructors && families == recursors do
       throw "incomplete logical module"
+    checkLogicTerms data size.toNat roles noRange
   let complete := commands && (withHelpers || logical || t == matchedTy || thmCount + executed == decls.length)
   return (mn, thmCount, proofs.length - thmCount, executed, complete)
 

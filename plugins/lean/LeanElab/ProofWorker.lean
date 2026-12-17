@@ -499,7 +499,9 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
         theoremOnly := theoremOnly && tag == 2 &&
           (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
-  if hasVariables || md.constants.any (· matches .inductInfo _) then
+  let withPredicates := md.constants.any fun ci =>
+    ci matches .defnInfo _ && ci.type.getForallBody.isProp
+  if hasVariables || withPredicates || md.constants.any (· matches .inductInfo _) then
     unless ← accountedFor env mn md named load? do return (false,false,"unbound-generated-declaration")
   let covered := named.isEmpty == md.constants.isEmpty
   return (covered, theoremOnly && !named.isEmpty, if covered then "" else "declaration-count")
@@ -623,7 +625,7 @@ Only a whole logical module can receive this schema. Missing dependencies,
 unrelated helper definitions and unsupported axioms keep the old partial
 receipt, so they cannot be laundered through a logical declaration. -/
 private def logicalModule (env : Environment) (mn : Name) (defs : Array ConstantInfo)
-    (theoremOnly : Bool) (helpers : NameSet) : Option (NameMap Nat) := do
+    (helpers : NameSet) : Option (NameMap Nat) := do
   let owner ← env.getModuleIdx? mn
   let mut tags := {}
   let mut logical := false
@@ -632,20 +634,21 @@ private def logicalModule (env : Environment) (mn : Name) (defs : Array Constant
       | .thmInfo _ => some 0
       | .defnInfo d => do
         guard (d.safety == .safe)
-        if helpers.contains d.name || (theoremOnly && proofRecordHelper env ci) then pure 2
+        if helpers.contains d.name || proofRecordHelper env ci then pure 2
         else
           guard (predicateType d.type)
           logical := true
           pure 1
       | .inductInfo i => do
-        guard (theoremOnly && predicateType i.type && i.ctors.length == 1 && i.all == [i.name])
+        guard (predicateType i.type && i.ctors.length == 1 && i.all == [i.name] &&
+          !isPrivateName i.name && (getStructureInfo? env i.name).isSome)
         logical := true
         pure 3
       | .ctorInfo c => do
-        guard (theoremOnly && c.cidx == 0)
+        guard (c.cidx == 0)
         pure 4
       | .recInfo r => do
-        guard (theoremOnly && r.all.length == 1 && r.rules.length == 1)
+        guard (r.all.length == 1 && r.rules.length == 1)
         pure 5
       | _ => none
     guard (!ci.isUnsafe && !ci.isPartial && env.find? ci.name == some ci &&
@@ -670,7 +673,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
         unknown := unknown.push ci
     if !unknown.isEmpty then
       helpers := helpers ++ (← importedEquations load mn md unknown)
-  let logical := if covered && links.isEmpty then logicalModule env mn defs theoremOnly helpers else none
+  let logical := if covered && links.isEmpty then logicalModule env mn defs helpers else none
   let hasHelpers := covered && theoremOnly && links.isEmpty &&
     defs.any (· matches .defnInfo _) && defs.all (fun ci => match ci with
       | .thmInfo _ => true
