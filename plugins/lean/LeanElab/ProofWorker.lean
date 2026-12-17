@@ -503,6 +503,170 @@ private def relationMembers (env : Environment) (mn : Name) (md : ModuleData)
   catch _ =>
     return none
 
+/-- The members expected from Lean's generators for one nonrecursive
+data structure. Each entry must be regenerated and compared in full. -/
+private def dataGenerated (n ctor : Name) : Array Name :=
+  #[n, ctor, mkRecName n, mkCasesOnName n, mkRecOnName n, mkCtorIdxName n,
+    n ++ `noConfusionType, n ++ `noConfusion, ctor ++ `noConfusion,
+    (n ++ `_sizeOf).appendIndexAfter 1, n ++ `_sizeOf_inst,
+    Meta.mkSizeOfSpecLemmaName ctor, Meta.mkInjectiveTheoremNameFor ctor,
+    Meta.mkInjectiveEqTheoremNameFor ctor]
+
+/-- Classify auxiliaries only after command coverage has checked them
+against the independent regeneration below. Projections are source fields
+and must carry their own executable evidence. -/
+def dataRecordHelper (env : Environment) (ci : ConstantInfo) : Bool := Id.run do
+  let .defnInfo d := ci | return false
+  unless d.safety == .safe && (rangeOf env ci).isNone && env.find? d.name == some ci &&
+      !env.isProjectionFn d.name do return false
+  let parent := d.name.getPrefix
+  let flat := d.name == mkFlatCtorOfStructCtorName parent
+  let n := if flat || (env.find? parent matches some (.ctorInfo _)) then parent.getPrefix else parent
+  let some owner := env.getModuleIdxFor? n | return false
+  let some (.inductInfo iv) := env.find? n | return false
+  let [ctor] := iv.ctors | return false
+  let some (.ctorInfo cv) := env.find? ctor | return false
+  unless iv.type.getForallBody.isType && !iv.isUnsafe && !iv.isRec && iv.numIndices == 0 &&
+      iv.all == [n] && (getStructureInfo? env n).isSome && cv.induct == n && !cv.isUnsafe &&
+      env.getModuleIdxFor? ctor == some owner && env.getModuleIdxFor? d.name == some owner do
+    return false
+  if flat then
+    let arity := cv.numParams + cv.numFields
+    return parent == ctor && d.hints.isAbbrev && d.levelParams == cv.levelParams &&
+      d.type == cv.type && lambdaMatches d.type d.value arity (recordApp cv.toConstantVal arity)
+  unless (dataGenerated n ctor).contains d.name do return false
+  if d.name == mkCasesOnName n || d.name == mkRecOnName n then
+    return isAuxRecursor env d.name
+  if d.name == n ++ `noConfusion || d.name == ctor ++ `noConfusion then
+    return isNoConfusion env d.name
+  return true
+
+private def dataSort (stx : Syntax) : Bool :=
+  stx.isOfKind `Lean.Parser.Term.type && stx[1].getArgs.isEmpty
+
+/-- Match source type applications without running an elaborator on
+untrusted syntax. Resolve parameter references by de Bruijn index. Only
+exact names of constants from the trusted toolchain can be regenerated.
+A field may refer to a Type parameter, never to an earlier field. -/
+private def dataDomain (parser env : Environment) (params : Array Name) (offset : Nat)
+    (fuel : Nat) (src : Syntax) (domain : Lean.Expr) : Bool := Id.run do
+  let fuel + 1 := fuel | return false
+  let stx := Parser.Term.dropParens src
+  let app := stx.isOfKind `Lean.Parser.Term.app
+  let head := if app then stx[0] else stx
+  unless head.isIdent do return false
+  let name := head.getId
+  if let some idx := params.reverse.idxOf? name then
+    return !app && domain == mkBVar (offset + idx)
+  let .const n levels := domain.getAppFn | return false
+  let some ci := parser.find? n | return false
+  unless n == name && levels.all (· == .zero) && env.find? n == some ci do return false
+  let args := if app then stx[1].getArgs else #[]
+  let actual := domain.getAppArgs
+  unless args.size == actual.size do return false
+  for child in args, arg in actual do
+    unless dataDomain parser env params offset fuel child arg do return false
+  return true
+
+/-- Check a flat, first-order structure against its own source syntax,
+kernel telescope, projection registry and actual projection bodies. -/
+private def dataLayout (parser env : Environment) (mn : Name) (localNames : NameMap ConstantInfo)
+    (s : Scope) (decl : Syntax) : Option (InductiveVal × ConstructorVal × Array Name) := do
+  let stx := decl[1]
+  guard (s.vars.isEmpty && plainModifiers decl[0] && stx[0].isOfKind `Lean.Parser.Command.structureTk &&
+    stx[1][0].isIdent && stx[1][1].getArgs.isEmpty && stx[3].getArgs.isEmpty &&
+    stx[5][0].getArgs.isEmpty && (stx[2][1].getArgs.isEmpty || dataSort stx[2][1][0][1]))
+  let params ← addBinders {} stx[2][0]
+  let fields ← recordFields stx
+  let n := s.ns ++ stx[1][0].getId
+  let mut ctor := n ++ `mk
+  if !stx[4][1].getArgs.isEmpty then
+    let c := stx[4][1][0]
+    guard (plainModifiers c[0] && c[1].isIdent && c[1].getId.isAtomic && c[2].getArgs.isEmpty)
+    ctor := n ++ c[1].getId
+  let owner ← env.getModuleIdx? mn
+  let member := fun (name : Name) => do
+    let ci ← localNames.find? name
+    guard (ci.name == name && env.getModuleIdxFor? name == some owner && env.find? name == some ci &&
+      !ci.isUnsafe && !ci.isPartial && !parser.contains name)
+    return ci
+  let .inductInfo iv ← member n | none
+  let .ctorInfo cv ← member ctor | none
+  let info ← getStructureInfo? env n
+  guard (info.structName == n && info.parentInfo.isEmpty && info.fieldNames == fields.map (·.name) &&
+    info.fieldInfo.size == fields.size && iv.ctors == [ctor] && iv.all == [n] &&
+    !iv.isRec && !iv.isReflexive && iv.numIndices == 0 && iv.numNested == 0 &&
+    iv.levelParams.isEmpty && iv.numParams == params.vars.size && cv.induct == n &&
+    cv.cidx == 0 && cv.numFields == fields.size && cv.numParams == iv.numParams && cv.levelParams.isEmpty)
+  let mut ty := iv.type
+  let mut body := cv.type
+  for p in params.vars do
+    let .forallE x a more bi := ty | none
+    let .forallE y b rest ci := body | none
+    guard (dataSort p.type[1] && x == p.name && x == y && bi == p.info && ci == .implicit &&
+      a == mkSort .one && a == b)
+    ty := more
+    body := rest
+  guard (ty == mkSort .one)
+  let generated := dataGenerated n ctor
+  for name in generated do
+    let ci ← member name
+    if ci matches .defnInfo _ then guard (dataRecordHelper env ci)
+  let flat := mkFlatCtorOfStructCtorName ctor
+  guard (dataRecordHelper env (← member flat))
+  let mut names := generated.push flat
+  let self := recordApp iv.toConstantVal iv.numParams
+  let parameters := params.vars.map (·.name)
+  for f in fields, i in [:fields.size] do
+    let .forallE x domain rest bi := body | none
+    guard (x == f.name && bi == f.info && !parameters.contains x && f.type[0].getArgs.isEmpty &&
+      dataDomain parser env parameters i (domain.approxDepth.toNat + 1) f.type[1][0][1] domain)
+    let p := n ++ x
+    let fi ← info.fieldInfo.find? (·.fieldName == x)
+    let pi ← env.getProjectionFnInfo? p
+    let .defnInfo d ← member p | none
+    guard (fi.binderInfo == bi && fi.subobject?.isNone && fi.projFn == p && info.getProjFn? i == some p &&
+      pi.ctorName == ctor && pi.i == i && pi.numParams == iv.numParams && !pi.fromClass &&
+      d.levelParams.isEmpty && d.safety == .safe &&
+      lambdaMatches d.type d.value (iv.numParams + 1) (.proj n i (.bvar 0)))
+    let mut proj := d.type
+    for v in params.vars do
+      let .forallE y dom tail binder := proj | none
+      guard (y == v.name && dom == mkSort .one && binder == .implicit)
+      proj := tail
+    guard (proj == mkForall `self .default self ((domain.lowerLooseBVars i i).liftLooseBVars 0 1))
+    names := names.push p
+    body := rest
+  guard (body == self.liftLooseBVars 0 fields.size)
+  return (iv, cv, names)
+
+/-- Regenerate every auxiliary, including the SizeOf instance, injectivity
+proofs and no-confusion principles. The kernel checks the inductive from its
+validated signature in a fresh copy of the Lean-only parser environment.
+No project initializers or commands are executed, and no existing generated
+declaration can be reused. This checks compiler origin, not execution. -/
+private def dataRecord (parser env : Environment) (mn : Name) (localNames : NameMap ConstantInfo)
+    (s : Scope) (decl : Syntax) : IO (Option (Array Name)) := do
+  let some (iv, cv, names) := dataLayout parser env mn localNames s decl | return none
+  try
+    let gen : MetaM Unit := do
+      let ctor : Constructor := {name := cv.name, type := cv.type}
+      addDecl (.inductDecl [] iv.numParams [{name := iv.name, type := iv.type, ctors := [ctor]}] false)
+      mkCasesOn iv.name
+      mkRecOn iv.name
+      mkCtorIdx iv.name
+      mkNoConfusion iv.name
+      Meta.mkSizeOfInstances iv.name
+      Meta.mkInjectiveTheorems iv.name
+    let (_, state) ← gen.run'.toIO {fileName := mn.toString, fileMap := default}
+      {env := parser.setMainModule mn}
+    for name in dataGenerated iv.name cv.name do
+      let some expected := state.env.find? name | return none
+      unless localNames.find? name == some expected do return none
+    return some names
+  catch _ =>
+    return none
+
 /-- Recover the matcher table from the data-only imports. Lean's equation
 and splitter tables themselves are ephemeral. Set the module *after* the
 table is ready so realizations capture it and use the original private scope. -/
