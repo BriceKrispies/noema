@@ -18066,6 +18066,15 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
+  "statement": "Noema.Txn.touched = Noema.Txn.touchedIdx",
+  "module": "Noema.Txn.Types",
+  "intent":
+  "The indexed traversal emits exactly the first occurrence of each written identity in transaction order, including repeated puts and removals.",
+  "id": "Noema.Txn.touched_eq_touchedIdx",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
   "statement":
   "∀ {s : Noema.Store} {h : Noema.RevId} {br : Noema.Revision}, s.getRev h = some br → ∀ (t : Noema.Txn) (ps : List Noema.RevId) (p : Nat) (r : Noema.Revision), (List.filter (fun x => decide (x < s.revs.length)) (h :: ps)).head? = some p → s.revs[p]? = some r → ∀ (k : Noema.ObjId), ¬k ∈ t.touched → r.snapshot.get? k = (Noema.applyOps br.snapshot t.ops).get? k",
   "module": "Noema.Txn.Pipeline",
