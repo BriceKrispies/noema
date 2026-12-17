@@ -224,7 +224,8 @@ theorem occurrence_eq (h : checkOccurrence slice live id targs args
   obtain ⟨rfl, rfl, rfl, hc⟩ := occurrence h
   exact run_eq hc fuel
 
-private def lowerRows (pre : String) (sg : Sig) (ds : List IngestDecl) :=
+/-- Ordered objects before helper injection and snapshot sorting. -/
+def lowerRows (pre : String) (sg : Sig) (ds : List IngestDecl) :=
   ds.mapM fun d => (d.toObject pre sg).toOption
 
 private theorem lowerRows_sound {pre : String} {sg : Sig} {ds : List IngestDecl}
@@ -267,6 +268,24 @@ def checkLowering (pre : String) (ds : List IngestDecl) (slice live : Snapshot) 
   | _, _ => false
 
 variable {pre : String} {ds : List IngestDecl}
+
+/-- Build the Boolean check from independently proved ordered rows. This
+avoids reducing equality on the entire linked snapshot during elaboration. -/
+theorem check_of_rows {rows : List (ObjId × SemObject)}
+    (ordered : lowerRows pre (Sig.ofDecls ds) ds = some rows)
+    (output : translate pre ds = .ok slice.entries)
+    (member : id ∈ rows.map Prod.fst)
+    (unique : ((StrBytes.link rows ++ rows).map Prod.fst).Nodup)
+    (layout : slice.entries = (Snapshot.ofList (StrBytes.link rows ++ rows)).entries) :
+    checkLowering pre ds slice slice id = true := by
+  have same := Snapshot.ext_entries layout
+  unfold checkLowering
+  rw [ordered, output]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  refine ⟨⟨⟨⟨member, unique⟩, trivial⟩, same⟩, ?_⟩
+  rintro ⟨k, o⟩ h
+  rw [same]
+  exact get?_of_objects unique h
 
 /-- Replay recovers the exact linked program and the original declarations
 paired in order with their live objects. -/

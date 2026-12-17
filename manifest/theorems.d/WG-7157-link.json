@@ -1,5 +1,14 @@
 [
   {
+    "id": "Noema.Ingest.LiveLink.check_of_rows",
+    "statement": "∀ {slice : Noema.Snapshot} {id : Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl} {rows : List (Noema.ObjId × Noema.SemObject)}, Noema.Ingest.LiveLink.lowerRows pre (Noema.Ingest.Sig.ofDecls ds) ds = some rows → Noema.Ingest.translate pre ds = Except.ok slice.entries → id ∈ List.map Prod.fst rows → (List.map Prod.fst (Noema.Ingest.StrBytes.link rows ++ rows)).Nodup → slice.entries = (Noema.Snapshot.ofList (Noema.Ingest.StrBytes.link rows ++ rows)).entries → Noema.Ingest.LiveLink.checkLowering pre ds slice slice id = true",
+    "intent": "Construct the complete lowering check from ordered source rows and the translated snapshot.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": ["Noema.Ingest.get?_of_objects"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
     "id": "Noema.Ingest.LiveLink.call_context_eq",
     "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {extra : List Noema.ObjId} {args : List Noema.Value}, Noema.Ingest.LiveLink.checkContext slice live id [] extra = true → Noema.Ingest.LiveLink.argRoots args ⊆ extra → ∀ (fuel : Nat), Noema.run slice.toProgram fuel (Noema.Ingest.callConfig id args) = Noema.run live.toProgram fuel (Noema.Ingest.callConfig id args)",
     "intent": "Apply the finite context theorem directly to monomorphic stored calls.",
