@@ -52,10 +52,9 @@ private structure Scope where
 /-- Keep the declaration order, independently of the order in an include.
 An annotation change, anonymous instance or shadowed name needs elaborator
 identities we cannot recover from a telescope. Refuse ambiguous scopes. -/
-private def variables (s : Scope) (cmd : Syntax) : Option Scope := do
-  guard cmd[0].getArgs.isEmpty
+private def addBinders (s : Scope) (binders : Syntax) : Option Scope := do
   let mut vars := s.vars
-  for b in cmd[2].getArgs do
+  for b in binders.getArgs do
     let info ← match b.getKind with
       | `Lean.Parser.Term.explicitBinder => do
         guard b[3].getArgs.isEmpty
@@ -68,6 +67,10 @@ private def variables (s : Scope) (cmd : Syntax) : Option Scope := do
       guard (id.isIdent && id.getId.isAtomic && !vars.any (·.name == id.getId))
       vars := vars.push {name := id.getId, info, type := b[2]}
   return { s with vars }
+
+private def variables (s : Scope) (cmd : Syntax) : Option Scope := do
+  guard cmd[0].getArgs.isEmpty
+  addBinders s cmd[2]
 
 private def inclusion (s : Scope) (cmd : Syntax) : Option Scope := do
   let forced := cmd.isOfKind `Lean.Parser.Command.include
@@ -120,6 +123,191 @@ private def bindersMatch (s : Scope) (decl : Syntax) (ci : ConstantInfo) : Bool 
     skipped := skipped.push v.name
   return !ty.getForallBinderNames.any (fun n => s.vars.any (·.name == n))
 
+/-- Apply a constant to the parameters in declaration order, underneath
+`offset` additional binders (fields of a constructor or a record value). -/
+private def recordApp (c : ConstantVal) (count : Nat) (offset := 0) : Lean.Expr :=
+  mkAppN (mkConst c.name (c.levelParams.map Level.param))
+    ((Array.range count).reverse.map fun i => mkBVar (offset + i))
+
+/-- Compare the complete lambda telescope as well as the body. -/
+private def lambdaMatches (type value : Lean.Expr) (arity : Nat) (expected : Lean.Expr) : Bool := Id.run do
+  let mut ty := type
+  let mut val := value
+  for _ in [:arity] do
+    let .forallE _ dom rest _ := ty | return false
+    let .lam _ arg body _ := val | return false
+    unless dom == arg do return false
+    ty := rest
+    val := body
+  return val == expected
+
+/-- Only the flat constructor and the two eliminator abbreviations belong
+to a plain proof record. Check the actual expansions. In particular a
+definition under the record's namespace is not enough. -/
+def proofRecordHelper (env : Environment) (ci : ConstantInfo) : Bool := Id.run do
+  let .defnInfo d := ci | return false
+  unless d.safety == .safe && d.hints.isAbbrev && env.find? d.name == some ci do return false
+  let parent := d.name.getPrefix
+  let flat := d.name == mkFlatCtorOfStructCtorName parent
+  let n := if flat then parent.getPrefix else parent
+  let some (.inductInfo iv) := env.find? n | return false
+  let [ctor] := iv.ctors | return false
+  let some (.ctorInfo cv) := env.find? ctor | return false
+  unless !iv.isUnsafe && !iv.isRec && iv.numIndices == 0 && iv.type.getForallBody.isProp &&
+      (getStructureInfo? env n).isSome && !cv.isUnsafe && cv.induct == n &&
+      env.getModuleIdxFor? d.name == env.getModuleIdxFor? n do return false
+  if flat then
+    let arity := cv.numParams + cv.numFields
+    return parent == ctor && d.type == cv.type && d.levelParams == cv.levelParams &&
+      lambdaMatches d.type d.value arity (recordApp cv.toConstantVal arity)
+  let some (.recInfo rv) := env.find? (mkRecName n) | return false
+  unless isAuxRecursor env d.name && d.levelParams == rv.levelParams do return false
+  if d.name == mkRecOnName n then
+    let some (.defnInfo cases) := env.find? (mkCasesOnName n) | return false
+    return d.type == cases.type && d.value == mkConst cases.name (rv.levelParams.map Level.param)
+  unless d.name == mkCasesOnName n do return false
+  -- casesOn swaps the final two binders of rec, then applies the minor
+  -- premise to the projections of the major premise, in field order.
+  let mut recTy := rv.type
+  let mut casesTy := d.type
+  for _ in [:iv.numParams + 1] do
+    let .forallE _ a r _ := recTy | return false
+    let .forallE _ b c _ := casesTy | return false
+    unless a == b do return false
+    recTy := r
+    casesTy := c
+  let .forallE _ minor (.forallE _ major _ _) _ := recTy | return false
+  let .forallE _ self (.forallE _ branch result _) _ := casesTy | return false
+  let args := (Array.range cv.numFields).map fun i => Lean.Expr.proj n i (.bvar 1)
+  return major == self.liftLooseBVars 0 1 && branch == minor.liftLooseBVars 0 1 &&
+    result == mkApp (.bvar 2) (.bvar 1) &&
+    lambdaMatches d.type d.value (iv.numParams + 3) (mkAppN (.bvar 0) args)
+
+/-- A section variable can occur only in a field, so check dependencies
+in the constructor domains too. The constructor result mentions every
+parameter automatically and cannot justify any of them. The structure's
+own explicit binders may shadow section variables. -/
+private def recordParameters (s : Scope) (params fields : Array SectionVar)
+    (iv : InductiveVal) (cv : ConstructorVal) : Bool := Id.run do
+  if iv.numParams < params.size then return false
+  let sectionCount := iv.numParams - params.size
+  let mut expected := #[]
+  let mut names := iv.type.getForallBinderNames.take sectionCount
+  for v in s.vars do
+    if params.any (·.name == v.name) then continue
+    if names.head? == some v.name then
+      if v.omitted then return false
+      expected := expected.push v
+      names := names.drop 1
+    else if v.forced || (params ++ fields ++ s.vars.filter (fun w => names.contains w.name)).any
+        (fun w => mentions w.type v.name) then return false
+  unless expected.size == sectionCount do return false
+  let mut ty := iv.type
+  let mut ctor := cv.type
+  let mut previous := #[]
+  for v in expected ++ params do
+    let .forallE x domain rest info := ty | return false
+    let .forallE y arg body _ := ctor | return false
+    unless x == v.name && x == y && domain == arg && info == v.info do return false
+    for p in previous.reverse, i in [:previous.size] do
+      if mentions v.type p && !domain.hasLooseBVar i then return false
+    previous := previous.push x
+    if previous.size <= sectionCount && !v.forced then
+      let mut used := false
+      let mut remaining := body
+      for i in [:iv.numParams + cv.numFields - previous.size] do
+        let .forallE _ t rest _ := remaining | return false
+        used := used || t.hasLooseBVar i
+        remaining := rest
+      unless used do return false
+    ty := rest
+    ctor := body
+  for f in fields do
+    let .forallE _ domain rest _ := ctor | return false
+    for p in previous.reverse, i in [:previous.size] do
+      if mentions f.type p && !domain.hasLooseBVar i then return false
+    previous := previous.push f.name
+    ctor := rest
+  return ty.isProp
+
+private def plainModifiers (mods : Syntax) : Bool :=
+  mods.getArgs.drop 1 |>.all (·.getArgs.isEmpty)
+
+/-- Read field names in source order, including grouped explicit fields.
+Defaults, attributes and inheritance may introduce additional declarations. -/
+private def recordFields (stx : Syntax) : Option (Array SectionVar) := do
+  let mut fields := #[]
+  for b in stx[4][2][0].getArgs do
+    guard (plainModifiers b[0])
+    let simple := b.isOfKind `Lean.Parser.Command.structSimpleBinder
+    guard (simple || b.isOfKind `Lean.Parser.Command.structExplicitBinder)
+    let sig := if simple then b[2] else b[3]
+    guard (!sig[1].getArgs.isEmpty && (if simple then b[3] else b[4]).getArgs.isEmpty)
+    let ids := if simple then #[b[1]] else b[2].getArgs
+    for id in ids do
+      guard (id.isIdent && id.getId.isAtomic)
+      fields := fields.push {name := id.getId, info := .default, type := sig}
+  guard (!fields.isEmpty)
+  return fields
+
+/-- Verify the source, structure extension, kernel telescopes and projection
+registrations independently. The module replay later regenerates the kernel
+constructor and recursor and checks every declaration against its imports. -/
+private def proofRecord (env : Environment) (mn : Name) (localNames : NameMap ConstantInfo)
+    (s : Scope) (decl : Syntax) : Option (Array Name) := do
+  let stx := decl[1]
+  guard (plainModifiers decl[0] && stx[0].isOfKind `Lean.Parser.Command.structureTk &&
+    stx[3].getArgs.isEmpty && stx[5][0].getArgs.isEmpty)
+  let params ← addBinders {} stx[2][0]
+  let fields ← recordFields stx
+  let n := s.ns ++ stx[1][0].getId
+  let mut ctor := n ++ `mk
+  if !stx[4][1].getArgs.isEmpty then
+    let c := stx[4][1][0]
+    guard (plainModifiers c[0] && c[1].getId.isAtomic && c[2].getArgs.isEmpty)
+    ctor := n ++ c[1].getId
+  let owner ← env.getModuleIdx? mn
+  let member := fun (name : Name) => do
+    let ci ← localNames.find? name
+    guard (ci.name == name && env.getModuleIdxFor? name == some owner && env.find? name == some ci)
+    return ci
+  let .inductInfo iv ← member n | none
+  let .ctorInfo cv ← member ctor | none
+  let .recInfo rv ← member (mkRecName n) | none
+  let [rule] := rv.rules | none
+  let info ← getStructureInfo? env n
+  guard (info.structName == n && info.parentInfo.isEmpty && info.fieldNames == fields.map (·.name) &&
+    info.fieldInfo.size == fields.size && iv.ctors == [ctor] && iv.all == [n] && !iv.isUnsafe &&
+    !iv.isRec && !iv.isReflexive && iv.numIndices == 0 && iv.numNested == 0 &&
+    !cv.isUnsafe && cv.induct == n && cv.cidx == 0 && cv.numParams == iv.numParams &&
+    cv.levelParams == iv.levelParams && cv.numFields == fields.size &&
+    !rv.isUnsafe && rv.all == [n] && rv.numParams == iv.numParams && rv.numIndices == 0 &&
+    rv.numMotives == 1 && rv.numMinors == 1 && rv.levelParams.length == iv.levelParams.length + 1 &&
+    rule.ctor == ctor && rule.nfields == fields.size && recordParameters s params.vars fields iv cv)
+  let mut names := #[n, ctor, rv.name]
+  for name in [mkCasesOnName n, mkRecOnName n, mkFlatCtorOfStructCtorName ctor] do
+    guard (proofRecordHelper env (← member name))
+    names := names.push name
+  let self := recordApp iv.toConstantVal iv.numParams
+  -- Insert the projection's self binder. Each subsequent field can depend
+  -- on previous ones, via their registered projection applications.
+  let mut ty := (cv.type.getForallBodyMaxDepth iv.numParams).liftLooseBVars 0 1
+  for f in fields, i in [:fields.size] do
+    let .forallE x domain rest bi := ty | none
+    let p := n ++ f.name
+    let fi ← info.fieldInfo.find? (·.fieldName == x)
+    let pi ← env.getProjectionFnInfo? p
+    let .thmInfo th ← member p | none
+    guard (x == f.name && bi == f.info && fi.binderInfo == bi && fi.subobject?.isNone &&
+      fi.projFn == p && info.getProjFn? i == some p && pi.ctorName == ctor && pi.i == i &&
+      pi.numParams == iv.numParams && !pi.fromClass && th.levelParams == iv.levelParams &&
+      th.type.getForallBodyMaxDepth iv.numParams == mkForall `self .default self domain &&
+      lambdaMatches th.type th.value (iv.numParams + 1) (.proj n i (.bvar 0)))
+    ty := rest.instantiate1 (mkApp (recordApp th.toConstantVal iv.numParams 1) (.bvar 0))
+    names := names.push p
+  guard (ty == self.liftLooseBVars 0 1)
+  return names
+
 /-- A source theorem may use private auxiliaries such as a lifted proof.
 An unrelated compiler declaration cannot be justified by a scope command.
 The receipt still requires kernel replay and executable coverage as before. -/
@@ -142,7 +330,7 @@ private def accountedFor (md : ModuleData) (named : NameSet) : Bool := Id.run do
 
 /-- Empty declaration tables alone do not imply import-only files. In
 particular a command such as #eval can run with no exported constants. -/
-def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String) :
+def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String) (env : Environment := parser) :
     IO (Bool × Bool × String) := do
   let hdr ← Lean.parseImports' src mn.toString
   unless hdr.imports == md.imports && hdr.isModule == md.isModule do return (false,false,"import-header")
@@ -204,6 +392,13 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
       let decls := if body.isOfKind `Lean.Parser.Command.mutual then body[1].getArgs else #[body]
       if decls.isEmpty then return (false,false,k.toString)
       for decl in decls do
+        if decl.isOfKind `Lean.Parser.Command.declaration && decl[1].isOfKind `Lean.Parser.Command.structure &&
+            decl[1][2][1][0][1].isOfKind `Lean.Parser.Term.prop then
+          let some members := proofRecord env mn localNames current decl | return (false,false,"proof-record")
+          for n in members do
+            if named.contains n then return (false,false,"declaration-binding")
+            named := named.insert n
+          continue
         let some (n,tag) := commandName current.ns decl | return (false,false,commandReason decl)
         let some ci := localNames.find? n | return (false,false,"declaration-binding")
         unless kind ci == tag && !named.contains n do return (false,false,"declaration-binding")
@@ -211,7 +406,8 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
         theoremOnly := theoremOnly && tag == 2 &&
           (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
-  if hasVariables && !accountedFor md named then return (false,false,"unbound-generated-declaration")
+  if (hasVariables || md.constants.any (· matches .inductInfo _)) && !accountedFor md named then
+    return (false,false,"unbound-generated-declaration")
   let covered := named.isEmpty == md.constants.isEmpty
   return (covered, theoremOnly && !named.isEmpty, if covered then "" else "declaration-count")
 
