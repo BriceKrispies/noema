@@ -1,0 +1,56 @@
+[
+  {
+    "id": "Noema.Ingest.LiveBytes.Pins.nil",
+    "statement": "∀ {live : Noema.Snapshot}, Noema.Ingest.LiveBytes.Pins live []",
+    "intent": "Start a proof of byte agreement on an empty list of rows.",
+    "module": "Noema.Ingest.LiveBytes",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveBytes.Pins.cons",
+    "statement": "∀ {live : Noema.Snapshot} {key : Noema.ObjId} {o : Noema.SemObject} {bs : Noema.Canon.Bytes} {rest : List (Noema.ObjId × Noema.SemObject)}, Noema.Canon.encObject o = bs → Option.map Noema.Canon.encObject (live.get? key) = some bs → Noema.Ingest.LiveBytes.Pins live rest → Noema.Ingest.LiveBytes.Pins live ((key, o) :: rest)",
+    "intent": "Add a row whose encoding equals the authenticated bytes at its key.",
+    "module": "Noema.Ingest.LiveBytes",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveBytes.Pins.cons_decode",
+    "statement": "∀ {live : Noema.Snapshot} {key : Noema.ObjId} {o : Noema.SemObject} {bs : Noema.Canon.Bytes} {rest : List (Noema.ObjId × Noema.SemObject)}, Noema.Canon.decodeObject bs = some o → Option.map Noema.Canon.encObject (live.get? key) = some bs → Noema.Ingest.LiveBytes.Pins live rest → Noema.Ingest.LiveBytes.Pins live ((key, o) :: rest)",
+    "intent": "Add a decoded row using the canonical encoding of the live object at its key.",
+    "module": "Noema.Ingest.LiveBytes",
+    "depends_on": [
+      "Noema.Ingest.LiveBytes.Pins.cons",
+      "Noema.Canon.decodeObject_encObject"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveBytes.Pins.lookup",
+    "statement": "∀ {slice live : Noema.Snapshot}, Noema.Ingest.LiveBytes.Pins live slice.entries → ∀ {key : Noema.ObjId} {o : Noema.SemObject}, slice.get? key = some o → live.get? key = some o",
+    "intent": "Recover the exact live object from a successful slice lookup and byte agreement on all slice rows.",
+    "module": "Noema.Ingest.LiveBytes",
+    "depends_on": [
+      "Noema.Snapshot.mem_of_get?",
+      "Noema.Canon.encObject_injective"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveBytes.checks",
+    "statement": "∀ {slice live : Noema.Snapshot} {id : Noema.ObjId} {targs : List Noema.Ty} {extra : List Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl}, Noema.Ingest.LiveLink.checkContext slice slice id targs extra = true → Noema.Ingest.LiveLink.checkLowering pre ds slice slice id = true → Noema.Ingest.LiveBytes.Pins live slice.entries → Noema.Ingest.LiveLink.checkContext slice live id targs extra = true ∧ Noema.Ingest.LiveLink.checkLowering pre ds slice live id = true",
+    "intent": "Transport both the dependency check and the complete lowering check from a closed slice to the live snapshot.",
+    "module": "Noema.Ingest.LiveBytes",
+    "depends_on": [
+      "Noema.Ingest.LiveBytes.Pins.lookup",
+      "Noema.Ingest.LiveLink.resolved"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

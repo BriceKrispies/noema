@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Derive the live context and lowering checks for a translated slice from its two self-checks and the canonical bytes at each live key.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Ingest.LiveBytes"
+    ],
+    "limitations": [
+      "The verifier must authenticate every live byte lookup for the same snapshot. Byte agreement alone establishes neither source extraction nor the meaning of the source program."
+    ]
+  }
+]
