@@ -88,6 +88,7 @@ def main():
         folder = Path(tmp)
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(
             [str(folder), str(root / ".lake/build/lib/lean")]))
+        (folder / "lean-toolchain").write_bytes((root / "lean-toolchain").read_bytes())
         (folder / "RelationFixture.lean").write_bytes(SOURCE.encode())
         lean = ["lean", "-DwarningAsError=true"]
         subprocess.run([*lean, "-o", "RelationFixture.olean", "RelationFixture.lean"],

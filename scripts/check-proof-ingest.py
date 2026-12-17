@@ -314,6 +314,7 @@ def check_fixture(tmp, sessions):
         "Evidence": "import Fixture.Seed\nnamespace Fixture\n"
                     "theorem equal : n = 3 := rfl\nend Fixture\n",
         "Header": "import Fixture.Evidence\n",
+        "Flags": "structure FlagPair where\n  enabled : Bool\n  visible : Bool\n",
         "DataRecord": "structure SampleRecord where\n  left : String\n  right : String\n  label : String\n",
         "Indexed": "inductive SampleRel : Nat → Prop where\n"
                    "  | base : SampleRel 0\n  | next (x : Nat) : SampleRel x → SampleRel (Nat.succ x)\n",
@@ -515,7 +516,7 @@ def check_fixture(tmp, sessions):
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "Sections", "Predicate", "ProofRecord", "MixedLogic",
-                 "DataRecord", "Indexed", "MutualIndexed",
+                 "DataRecord", "Flags", "Indexed", "MutualIndexed",
                  "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
                  "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections", "Routing"]:
@@ -585,6 +586,8 @@ def check_fixture(tmp, sessions):
     assert predicate["checked"] == 1 and predicate["agreements"] == 0, predicate
     assert predicate["definitions"][0]["logicalPredicate"], predicate
     assert not predicate["definitions"][0]["executableAgreement"], predicate
+    flags, = evidence("Flags")["kernelBodies"]
+    assert flags["dataFamilyMembers"] == 3 and flags["agreements"] == 2, flags
     data, = evidence("DataRecord")["kernelBodies"]
     assert data["commandsCovered"] and data["agreements"] == 3 and data["dataAuxiliaries"] == 9, data
     assert data["dataFamilyMembers"] == 3 and not data["logicalFamilyMembers"], data

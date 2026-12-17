@@ -135,10 +135,13 @@ class LogicalClaims(unittest.TestCase):
             with self.assertRaises(ValueError):
                 claims.stored_claim(self.task, report)
 
-    def test_projection_requires_matching_structural_program(self):
+    def test_projection_requires_matching_checked_program(self):
         report = self.report("projection")
         claim = claims.stored_claim(self.task, report)
         self.assertEqual((claim["family"], claim["role"]), ("Example", "projection"))
+        exhaustive = deepcopy(report)
+        exhaustive["checkedDefinitions"][0]["agreement"] = "exhaustiveKernelDefEq"
+        self.assertEqual(claims.stored_claim(self.task, exhaustive)["role"], "projection")
         for change in ({"agreement": "closedKernelDefEq"}, {"id": "other"},
                        {"domains": []}, {"domains": [{"adt": ["Other", []]}]}):
             changed = deepcopy(report)
