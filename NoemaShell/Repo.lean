@@ -138,11 +138,11 @@ def ioErr {α : Type} (x : IO α) : IO (Except (Int × String × J) α) := do
 /-- Cached refusals from absent workers expire on installation. A parser upgrade
 also invalidates cached trees even when the shell is unchanged. -/
 private def identifyTools (tools : List IngestTool) (base : String) (files : List String) :
-    IO (String × Std.HashMap String String) := do
+    IO (String × Std.HashMap String String × List String) := do
   let main := Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath))
   let tools := tools.filter fun t =>
     files.any fun f => t.claims (if base.isEmpty then f else base ++ "/" ++ f)
-  if tools.isEmpty then return (main,{})
+  if tools.isEmpty then return (main,{},[main])
   let mut seen : Std.HashMap String String := {}
   let mut hashes := [main]
   for tool in tools do
@@ -153,7 +153,8 @@ private def identifyTools (tools : List IngestTool) (base : String) (files : Lis
     else pure "absent"
     seen := seen.insert path.toString digest
     hashes := digest :: hashes
-  return (Hash.sha256HexBA ("\n".intercalate hashes.reverse).toUTF8,seen)
+  let ordered := hashes.reverse
+  return (Hash.sha256HexBA ("\n".intercalate ordered).toUTF8,seen,ordered)
 
 def toolSha (tools : List IngestTool) (base : String) (files : List String) : IO String :=
   return (← identifyTools tools base files).1
@@ -213,6 +214,7 @@ def treeKeyOf (src : Noema.Git.Source IO) (t : Target) : IO String := do
   pure ((← GitDir.run (treeAt src t.commit "")) ++ (if t.path.isEmpty then "" else ":" ++ t.path))
 
 def planH (tools : List IngestTool) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+  if (p.get? "inventory").isSome then return errOf eParams "inventory requires ingest.verify"
   match param? p "root" with
   | none => pure (errOf eParams "ingest.plan: 'root' (a repository directory) is required")
   | some root =>
@@ -269,6 +271,7 @@ private def step (snap : Snapshot) (prev : Std.HashMap String (Array (ObjId × S
            ran := some rec_.toValue }
 
 def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+  if (p.get? "inventory").isSome then return errOf eParams "inventory requires ingest.verify"
   match param? p "root" with
   | none => pure (errOf eParams "ingest.run: 'root' (a repository directory) is required")
   | some root =>
@@ -277,7 +280,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
       let snap := (headSnapshot sv).getD Snapshot.empty
       let src ← GitDir.openRepo t.root
       let listed ← Telemetry.span "ingest.list" (GitDir.run (selected src t))
-      let (tool,toolDigests) ← identifyTools tools t.path (listed.toList.map (·.path))
+      let (tool,toolDigests,_) ← identifyTools tools t.path (listed.toList.map (·.path))
       let treeKey ← treeKeyOf src t
       let rid := rootId t.repo treeKey tool
       let hid := headId t.repo t.path
@@ -490,6 +493,7 @@ def withCensus (snap : Snapshot) (rs : List (ObjId × RootRec)) : List (RootRec 
     | _ => none
 
 def statusH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+  if (p.get? "inventory").isSome then return errOf eParams "inventory requires ingest.verify"
   let snap := (headSnapshot sv).getD Snapshot.empty
   match param? p "commit" with
   | none => pure (.ok (.obj [("censuses", .arr ((withCensus snap (roots snap)).map fun (_, c) => censusSummary c))]))
@@ -505,7 +509,8 @@ abbrev RegisteredWriters := List (String × SourceWriter)
 /-- A blob may have parsed under a different imported grammar in an older
 tree. Only this root's successful steps can supply a writer for this path.
 Independent post-ingest writers (empty step name) verify their own provenance. -/
-def rootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) : SourceWriter := Id.run do
+private def namedRootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) :
+    Snapshot → String → String → Option (String × Except String ByteArray) := Id.run do
   let mut active : Std.HashSet (String × String) := {}
   for sid in root.steps do
     let some step := (snap.get? sid).bind StepRec.ofObject | continue
@@ -514,7 +519,13 @@ def rootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) 
   return fun store path sha =>
     let full := if root.path.isEmpty then path else root.path ++ "/" ++ path
     writers.findSome? fun (name,write) =>
-      if name.isEmpty || active.contains (full,name) then write store full sha else none
+      if name.isEmpty || active.contains (full,name) then
+        (write store full sha).map (if name.isEmpty then "independent" else name, ·)
+      else none
+
+def rootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) : SourceWriter :=
+  let writer := namedRootWriter writers snap root
+  fun store path sha => (writer store path sha).map Prod.snd
 
 /-- What verification finds wrong with a root's step records: an output no longer stored with the content the step
 produced (another toolchain overwrote it), or a step record missing. -/
@@ -525,11 +536,123 @@ def staleSteps (snap : Snapshot) (r : RootRec) : List String :=
       | some o => if contentHex o == c then none else some s!"'{s.path}': output '{i}' of step {s.name} is stale"
       | none => some s!"'{s.path}': output '{i}' of step {s.name} is not stored"
 
-def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+private def inventoryRead : Read → J
+  | .blob path mode blob => .obj [("kind", .str "blob"), ("path", .str path),
+      ("mode", .str mode), ("gitBlob", .str blob)]
+  | .walk pre filter digest => .obj [("kind", .str "walk"), ("prefix", .str pre),
+      ("filter", .str filter), ("digest", .str digest)]
+
+/-- Match the entire recorded trace against the same selected Git tree the readers saw.
+The root orders steps by path and name. Keep that order for the returned evidence. -/
+private def inventorySteps (snap : Snapshot) (files : List FileIn) (tool : String) (r : RootRec) :
+    Except String (Std.HashMap String (Array (StepRec × J))) := do
+  let entries := files.filterMap fun f =>
+    if f.mode == "100644" || f.mode == "100755" then some (f.path, f.mode, f.gitBlob) else none
+  let atMap : Std.HashMap String (String × String) := entries.foldl (fun m (p, md, b) => m.insert p (md,b)) {}
+  let mut walks : Std.HashMap (String × String) String := {}
+  let mut byPath : Std.HashMap String (Array (StepRec × J)) := {}
+  let mut previous : Option (String × String) := none
+  for sid in r.steps do
+    let some obj := snap.get? sid | throw s!"missing step '{sid}'"
+    let some s := StepRec.ofObject obj | throw s!"invalid step '{sid}'"
+    unless s.tool == tool && s.id == sid && s.toValue == obj do throw s!"wrong step identity '{sid}'"
+    if let some (path, name) := previous then
+      unless path < s.path || (path == s.path && name < s.name) do
+        throw s!"duplicate or unordered step '{sid}'"
+    previous := some (s.path, s.name)
+    unless ["bytes","syntax","semantics","meaning"].contains s.level do throw s!"unknown level in '{sid}'"
+    for read in s.reads do
+      if let .walk pre filter _ := read then
+        unless filter == "**" do throw s!"unsupported walk in '{sid}'"
+        unless walks.contains (pre,filter) do walks := walks.insert (pre,filter) (walkDigest entries pre filter)
+      unless read.holds (fun p => atMap.getD p ("","")) (fun p f => walks.getD (p,f) "") do
+        throw s!"stale read in '{sid}'"
+    let row := J.obj [("id", .str sid), ("content", .str (contentHex obj)), ("plugin", .str s.name),
+      ("level", .str s.level), ("reason", .str s.reason), ("reads", .arr (s.reads.map inventoryRead)),
+      ("outputs", .arr (s.outputs.map fun (id, cid) => .obj [("id", .str id), ("content", .str cid)]))]
+    byPath := byPath.insert s.path ((byPath.getD s.path #[]).push (s,row))
+  return byPath
+
+/-- A census label is a summary of the registered readers' steps. Recompute it in
+dispatch order (last equal level wins), appending any refusals in root order. -/
+private def checkInventoryLevel (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator)
+    (f : FileIn) (e : CensusEntry) (steps : List StepRec) : Except String Unit := do
+  let names := ((formats.find? (·.claims f.path)).toList.map ("format:" ++ ·.name)) ++
+    ((es.filter (·.claims f.path)).map ("elaborator:" ++ ·.name))
+  unless steps.map (·.name) == names.mergeSort (· < ·) do throw s!"'{f.path}': wrong reader inventory"
+  let (initial, why) := levelOf cs f.path
+  let mut level := initial.name
+  let mut reason := why
+  for name in names do
+    let some step := steps.find? (·.name == name) | throw s!"'{f.path}': missing step '{name}'"
+    unless step.mode == f.mode && step.blob == f.gitBlob do throw s!"'{f.path}': wrong step subject"
+    if levelRank step.level >= levelRank level then
+      level := step.level
+      reason := step.reason
+  if level != "bytes" then
+    reason := "; ".intercalate (reason :: ((steps.filter (·.level == "bytes")).map (·.reason)))
+  unless level == e.level && reason == e.reason do throw s!"'{f.path}': census disagrees with reader steps"
+
+/-- Inventory is an observation of one verified head. No caller supplies rows or
+overrides the tool identity. Unknown files still have a row and an empty step list. -/
+private def inventoryFields (sv : Server) (cs : List Claimer) (formats : List SourceFormat)
+    (es : List SourceElaborator) (t : Target) (key tool : String) (r : RootRec) (c : CensusDecl)
+    (files : List FileIn) (measured : List CensusEntry) (exact : Std.HashMap String String) :
+    Except String (List (String × J)) := do
+  let some rev := sv.api.store.head Noema.Store.mainBranch >>= sv.api.store.getRev | throw "missing main revision"
+  let snap := rev.snapshot
+  let rid := rootId t.repo key tool
+  unless r.repo == t.repo && r.path.isEmpty && r.tree == key && snap.get? rid == some r.toValue do
+    throw "invalid full-tree ingest root"
+  let toolObj := toolValue tool Lean.versionString
+  unless r.tool == toolId tool && snap.get? r.tool == some toolObj do throw "invalid ingest tool"
+  unless c.repo == t.repo && c.tree == key && r.census == censusIdOf c do throw "invalid census identity"
+  unless !files.isEmpty && files.length == c.entries.length && files.length == measured.length do
+    throw "empty or incomplete inventory"
+  let mut byPath ← inventorySteps snap files tool r
+  let mut seen : Std.HashSet String := {}
+  let mut rows := #[]
+  for f in files, e in c.entries, m in measured do
+    if seen.contains f.path then throw s!"duplicate inventory path '{f.path}'"
+    seen := seen.insert f.path
+    unless f.path == e.path && e.source == sourceId t.repo f.mode f.gitBlob f.path do
+      throw s!"'{f.path}': wrong census source identity"
+    let some (.source s) := snap.get? e.source | throw s!"'{f.path}': missing source"
+    unless s.repo == t.repo && s.path == f.path && s.mode == f.mode && s.gitBlob == f.gitBlob do
+      throw s!"'{f.path}': wrong source provenance"
+    let steps := (byPath.getD f.path #[]).toList
+    byPath := byPath.erase f.path
+    checkInventoryLevel cs formats es f e (steps.map Prod.fst)
+    rows := rows.push (J.obj [("path", .str f.path), ("mode", .str s.mode), ("gitBlob", .str s.gitBlob),
+      ("source", .str e.source), ("sha256", .str s.sha256), ("sourceContent", .str (contentHex (.source s))),
+      ("level", .str m.level), ("reason", .str m.reason), ("exactWrite", .bool (exact.contains f.path)),
+      ("writer", (exact[f.path]?.map J.str).getD .null), ("steps", .arr (steps.map Prod.snd))])
+  unless byPath.isEmpty do throw "root contains steps outside the inventory"
+  return [("repo", .str t.repo), ("gitCommit", .str t.commit), ("root", .str rid),
+    ("rootContent", .str (contentHex r.toValue)), ("census", .str r.census),
+    ("censusContent", .str (contentHex (.census c))), ("tool", .str r.tool),
+    ("toolContent", .str (contentHex toolObj)), ("leanVersion", .str Lean.versionString),
+    ("revision", .num rev.id), ("snapshot", .str rev.snapId.hex), ("entries", .arr rows.toList)]
+
+def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (cs : List Claimer)
+    (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.verify: 'root' (a repository directory) is required")
   | some root =>
     ioErr do
+      let inventory ← match p.get? "inventory" with
+        | none => pure false
+        | some (.bool b) => pure b
+        | _ => throw (IO.userError "inventory must be a boolean")
+      if (p.get? "inventory").isSome then
+        let .obj fields := p | throw (IO.userError "inventory expects an object")
+        let names := fields.map Prod.fst
+        unless names.eraseDups == names do throw (IO.userError "duplicate inventory parameter")
+        if inventory then
+          for k in names do
+            unless ["inventory", "root", "rev", "depth"].contains k do
+              throw (IO.userError s!"full-root inventory does not accept '{k}'")
+          if (p.get? "rev").isSome && (param? p "rev").isNone then throw (IO.userError "invalid inventory revision")
       let levels := ["bytes", "syntax", "semantics", "meaning"]
       let requested ← match p.get? "depth" with
         | none => pure "bytes"
@@ -546,6 +669,7 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
           return dir ++ "/"
         | _ => throw (IO.userError "allowShallow must be an array of directories")
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
+      if inventory && !t.path.isEmpty then throw (IO.userError "inventory requires the repository root")
       let snap := (headSnapshot sv).getD Snapshot.empty
       let git ← GitDir.openRepo t.root
       let key ← treeKeyOf git t
@@ -553,10 +677,12 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
       let files ← listed.toList.mapM fun e => do
         unless e.kind == "blob" do throw (IO.userError s!"'{e.path}' is a {e.kind}, expected a Git blob")
         pure ({path := e.path, mode := e.mode, gitBlob := e.id, bytes := []} : FileIn)
-      let rid := rootId t.repo key (← toolSha tools t.path (files.map (·.path)))
+      let (tool,_,toolHashes) ← identifyTools tools t.path (files.map (·.path))
+      let rid := rootId t.repo key tool
       let found : Option RootRec := match (snap.get? rid).bind RootRec.ofObject with
         | some r => some r
-        | none => ((roots snap).find? fun ((_, r) : ObjId × RootRec) => r.repo == t.repo && r.tree == key).map (·.2)
+        | none => if inventory then none else
+            ((roots snap).find? fun ((_, r) : ObjId × RootRec) => r.repo == t.repo && r.tree == key).map (·.2)
       match found, found.bind (fun (r : RootRec) => snap.get? r.census) with
       | some r, some (.census c) =>
         let get : ObjId → Option SemObject := fun i => snap.get? i
@@ -567,8 +693,8 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
           | some (.source s) => some (e.path, s.mode, s.gitBlob)
           | _ => none
         if want != got then problems := problems ++ ["census entries do not match the tree at this commit"]
-        let writer := rootWriter writers snap r
-        let mut exact : Std.HashSet String := {}
+        let writer := namedRootWriter writers snap r
+        let mut exact : Std.HashMap String String := {}
         -- Compare one Git blob at a time. The store already holds the source
         -- lists. Retaining a second list of every byte scales with the tree.
         let cache ← IO.mkRef ({} : Noema.Git.Cache)
@@ -578,10 +704,10 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
           | some (.source s) =>
             if s.bytes.toByteArray != bytes then problems := problems ++ [s!"'{f.path}': stored bytes differ from the repository"]
             match writer snap f.path s.sha256 with
-            | some (.ok printed) =>
-              if printed == bytes then exact := exact.insert f.path
+            | some (name, .ok printed) =>
+              if printed == bytes then exact := exact.insert f.path name
               else problems := problems ++ [s!"'{f.path}': writer output differs from the Git blob"]
-            | some (.error e) => problems := problems ++ [s!"'{f.path}': {e}"]
+            | some (_, .error e) => problems := problems ++ [s!"'{f.path}': {e}"]
             | none => pure ()
           | _ => pure ()
         let components := (t.path.splitOn "/").filter (· != "")
@@ -595,14 +721,21 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server
         let requiredEntries := measured.filter fun e => !exempt.any (fun dir => (base ++ e.path).startsWith dir)
         let unmet := requiredEntries.filter fun e =>
           !(levels.idxOf? e.level).any (· ≥ required) || (requested == "meaning" && !exact.contains e.path)
-        pure (.obj [("commit", .str t.key), ("tree", .str key), ("files", .num files.length), ("depth", .str requested),
+        let extra ← if inventory then do
+          unless problems.isEmpty do throw (IO.userError ("; ".intercalate problems))
+          let fields ← IO.ofExcept (inventoryFields sv cs formats es t key tool r c files measured exact)
+          pure (("toolHashes", J.arr (toolHashes.map J.str)) :: fields)
+        else pure []
+        pure (.obj ([("commit", .str t.key), ("tree", .str key), ("files", .num files.length), ("depth", .str requested),
           ("exclusions",exclusions t), ("requiredFiles", .num requiredEntries.length),
           ("levels", .obj (levels.map fun l => (l, .num (requiredEntries.filter (·.level == l)).length))),
           ("exactWrites", .num (requiredEntries.filter fun e => exact.contains e.path).length),
           ("ok", .bool (problems.isEmpty && unmet.isEmpty)),
           ("belowDepth", .arr (unmet.map fun e => .obj [("path", .str (base ++ e.path)), ("level", .str e.level),
-            ("exactWrite", .bool (exact.contains e.path)), ("reason", .str e.reason)])), ("problems", .arr (problems.map .str))])
-      | _, _ => throw (IO.userError s!"no census for {t.key}: ingest it first")
+            ("exactWrite", .bool (exact.contains e.path)), ("reason", .str e.reason)])), ("problems", .arr (problems.map .str))] ++ extra))
+      | _, _ =>
+        if inventory then throw (IO.userError s!"no census for current tool root '{rid}': ingest it first")
+        throw (IO.userError s!"no census for {t.key}: ingest it first")
 
 /-- The objects a store holds beyond the trusted foundation, as `(content id, id)` sorted by id: every object
 (`all`), what the ingest heads reach (`closure`), or what every ingest root reaches (`roots`). -/
@@ -683,8 +816,8 @@ def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (format
     fun sv p => runH tools cs formats es sv p),
   ("ingest.status", "The census of a tree (levels and reasons, every entry) or, without 'commit', the censuses of the store. Params: commit (a tree key or a prefix; with root, a revision of that repository), root, path.",
     fun sv p => statusH sv p),
-  ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check).",
-    fun sv p => verifyH tools writers sv p),
+  ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check). With inventory=true, require the full repository and current tools and return each source, writer, reader trace and output. No path or allowShallow permitted.",
+    fun sv p => verifyH tools writers cs formats es sv p),
   ("checkout.print", "Print a stored tree to an absent or empty directory. Set writersOnly to require every file to be reconstructed by its writer. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly.",
     fun sv p => checkoutH writers sv p)]
 
@@ -725,6 +858,7 @@ structure Flags where
   json : Bool := false
   plan : Bool := false
   verify : Bool := false
+  inventory : Bool := false
   /-- `--ids all|closure|roots` (or several, comma-separated): list objects beyond the trusted foundation (`idListing`). -/
   ids : Option String := none
   /-- `--root DIR`: the repository a `--commit` or checkout revision is resolved in. -/
@@ -740,17 +874,21 @@ def parseFlags : List String → Flags → Except String Flags
   | "--json" :: rest, f => parseFlags rest { f with json := true }
   | "--plan" :: rest, f => parseFlags rest { f with plan := true }
   | "--verify" :: rest, f => parseFlags rest { f with verify := true }
+  | "--inventory" :: rest, f => parseFlags rest { f with inventory := true }
   | "--ids" :: v :: rest, f => parseFlags rest { f with ids := some v }
   | "--root" :: v :: rest, f => parseFlags rest { f with repoRoot := some v }
   | a :: rest, f =>
     if a.startsWith "--" then .error s!"unknown flag {a}"
     else parseFlags rest { f with positional := a :: f.positional }
 
-/-- `noema ingest <root> [--rev R] [--path P] [--depth L] [--plan | --verify] [--json]`, or `noema ingest --ids WHAT`. -/
+/-- `noema ingest <root> [--rev R] [--path P] [--depth L] [--plan | --verify [--inventory]] [--json]`, or `noema ingest --ids WHAT`. -/
 def cliIngest (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
   match parseFlags args {} with
   | .error e => do IO.eprintln s!"noema ingest: {e}"; pure 2
   | .ok f =>
+    if f.inventory && (!f.verify || f.plan || f.ids.isSome || f.repoRoot.isSome || f.commit.isSome) then
+      IO.eprintln "Use --inventory with ingest ROOT --verify and an optional --rev or --depth."
+      return 2
     match f.ids, f.positional with
     | some what, [] =>
       -- several listings (`all,closure`) from one load of the store, each line prefixed with its listing
@@ -773,16 +911,18 @@ def cliIngest (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := 
         (match f.rev with | some r => [("rev", .str r)] | none => []) ++
         (match f.path with | some r => [("path", .str r)] | none => []) ++
         (match f.depth with | some r => [("depth", .str r)] | none => []) ++
+        (if f.inventory then [("inventory", .bool true)] else []) ++
         (if f.allowShallow.isEmpty then [] else [("allowShallow", .arr (f.allowShallow.map .str))])
       let m := if f.plan then "ingest.plan" else if f.verify then "ingest.verify" else "ingest.run"
       cliCall h sv m (.obj base) f.json
-    | none, _ => do IO.eprintln "usage: noema ingest <root> [--rev R] [--path P] [--plan | --verify [--depth LEVEL] [--allow-shallow DIR]...] [--json]\n       noema ingest --ids all|closure|roots"; pure 2
+    | none, _ => do IO.eprintln "usage: noema ingest <root> [--rev R] [--path P] [--plan | --verify [--depth LEVEL] [--allow-shallow DIR]...] [--json]\n       noema ingest <root> --verify --inventory [--rev R] [--depth LEVEL] [--json]\n       noema ingest --ids all|closure|roots"; pure 2
 
 /-- `noema checkout <rev> <dir>`. -/
 def cliCheckout (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
   let only := args.contains "--writers-only"
   match parseFlags (args.filter (· != "--writers-only")) {} with
   | .error e => do IO.eprintln s!"noema checkout: {e}"; pure 2
+  | .ok {inventory := true, ..} => do IO.eprintln "--inventory requires ingest --verify"; pure 2
   | .ok f =>
     match f.positional with
     | [rev, dir] => cliCall h sv "checkout.print" (.obj ([("commit", .str rev), ("dir", .str dir),
@@ -794,6 +934,7 @@ def cliCheckout (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 :
 def cliCensus (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
   match parseFlags args {} with
   | .error e => do IO.eprintln s!"noema census: {e}"; pure 2
+  | .ok {inventory := true, ..} => do IO.eprintln "--inventory requires ingest --verify"; pure 2
   | .ok f =>
     let params : J := .obj ((match f.commit with | some c => [("commit", .str c)] | none => []) ++
       (match f.repoRoot with | some r => [("root", .str r)] | none => []) ++
