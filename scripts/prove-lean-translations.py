@@ -15,8 +15,9 @@ The pinned frontend runs during elaboration. The kernel checks the source type
 and exact lowering of the entire closure to the retrieved objects. Arithmetic
 also checks symbolic IR evaluation. Record proofs relate the source projection
 directly to execution with the checked field position and constructor encoding.
-For a closed record constructor with literal fields, give an empty domain and
-a flat monomorphic result. For fieldwise Boolean equality, supply two identical
+For a closed record constructor with literal fields or direct references to
+scalar literals, give an empty domain and a flat monomorphic result.
+For fieldwise Boolean equality, supply two identical
 flat monomorphic record domains with String, Nat, Int, UInt8 or Bool fields.
 The proof also checks that true means equality
 of the source records. Proof search handles up to two arguments per entry or
@@ -500,7 +501,7 @@ def finish(ns, lines, checks):
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
-def record_program(t, records, layouts, closure, extraction, lowering="rfl"):
+def record_program(t, records, layouts, closure, extraction, lowering="rfl", dependencies=()):
     """Relate the complete extracted declaration and its layouts to the stored snapshot."""
     ns = "Certificate_" + t["id"]
     prefix = "lean.eval." + t["sha256"] + "."
@@ -509,6 +510,7 @@ def record_program(t, records, layouts, closure, extraction, lowering="rfl"):
     record = record_domain(t)["record"]
     entries = [(prefix + r, f"({n}.tid, .type {n}.layout)") for r, n in layouts.items()]
     entries.append((key, "(key, .defn decl)"))
+    entries.extend((oid, f"(key{i}, .defn decl{i})") for i, oid in enumerate(dependencies))
     entries.sort()
     objects = ", ".join(v for _, v in entries)
     # Prove each lookup once via the sorted listing. Reducing the dependency
@@ -531,17 +533,18 @@ theorem sourceType : {base.source_signature(t)} := rfl
 def objects : List (ObjId × SemObject) := [{objects}]
 theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := {lowering}
 def actual := (Snapshot.ofList objects).toProgram
+theorem listing : (Snapshot.ofList objects).entries = objects :=
+  Snapshot.ofList_entries ((Snapshot.chainB_iff objects.tail {string(entries[0][0])}).mp rfl)
+theorem defAt (k : DefId) (d : DefDecl) (h : objects.lookup k = some (.defn d)) :
+    actual.def? k = some d := by
+  simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, h]
 theorem lookup : Links actual ∧ actual.def? key = some decl := by
-  have listing : (Snapshot.ofList objects).entries = objects :=
-    Snapshot.ofList_entries ((Snapshot.chainB_iff objects.tail {string(entries[0][0])}).mp rfl)
   have typeAt (k : TypeId) (d : TypeDecl) (h : objects.lookup k = some (.type d)) :
       actual.type? k = some d := by
     simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, h]
 {lookups}
-  refine ⟨l{layouts[record]}, ?_⟩
-  have hd : objects.lookup key = some (.defn decl) := rfl
-  simp only [actual, Snapshot.toProgram, Snapshot.get?_eq_lookup, listing, hd]"""]
-    return ns, lines, ["defDecoded", "defEncoded", "sourceType", "lowered", "lookup"]
+  exact ⟨l{layouts[record]}, defAt _ _ rfl⟩"""]
+    return ns, lines, ["defDecoded", "defEncoded", "sourceType", "lowered", "listing", "defAt", "lookup"]
 
 
 def field_task(t, records, layouts, closure):
@@ -658,40 +661,90 @@ theorem bounded (P : Program) (hd : P.def? key = some decl)
     ((halts_iff_run P _ (.value {y})).mpr (execution P hd x)))"""
 
 
+def closed_dependencies(prefix, fields, args, records):
+    """Each referenced scalar needs one definition and one unambiguous source carrier."""
+    deps = {}
+    for ty, arg in zip(fields, args):
+        if set(arg) == {"lit"}:
+            continue
+        require(set(arg) == {"ref"} and type(arg["ref"]) is list and len(arg["ref"]) == 2
+                and arg["ref"][1] == [], "expected a literal or a closed scalar reference")
+        key = arg["ref"][0]
+        require(type(key) is str and key.startswith(prefix) and key in records and
+                re.fullmatch(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*", key[len(prefix):]),
+                "missing or foreign scalar dependency")
+        decl = records[key]["defn"]
+        require(decl["params"] == 0 and decl["ty"] == base.SCALARS[ty] and
+                set(decl["body"]) == {"lit"}, "expected a monomorphic scalar literal")
+        _, prior = deps.setdefault(key, (len(deps), ty))
+        require(prior == ty, "conflicting source types for scalar dependency")
+    return deps
+
+
 def closed_task(t, records, layouts, closure):
-    """Recheck a nullary constructor with literal fields against the pinned source."""
+    """Recheck a closed constructor and every directly referenced literal."""
     require(len(closure) == 1 and "args" not in t["result"], "expected one flat closed record")
     prefix = "lean.eval." + t["sha256"] + "."
     body = records[prefix + t["name"]]["defn"]["body"]
     fields = t["result"]["fields"]
-    require(set(body) == {"con"} and len(body["con"]["args"]) == len(fields)
-            and all(set(arg) == {"lit"} for arg in body["con"]["args"]), "expected literal fields")
+    require(set(body) == {"con"} and len(body["con"]["args"]) == len(fields), "expected constructor fields")
+    args = body["con"]["args"]
+    deps = closed_dependencies(prefix, fields, args, records)
     typed = evaluated = ".nil"
-    for _ in fields:
-        typed = f"(.cons .lit {typed})"
-        evaluated = f"(.cons ev_lit {evaluated})"
+    for arg in reversed(args):
+        ht, ev = ".lit", "ev_lit"
+        if "ref" in arg:
+            i, _ = deps[arg["ref"][0]]
+            ht = f"(.ref (dd := decl{i}) h{i} rfl)"
+            ev = f"(scalar{i} P h{i}).2.ev"
+        typed = f"(.cons {ht} {typed})"
+        evaluated = f"(.cons {ev} {evaluated})"
     extraction = f'def extracted : List IngestDecl := extract_record% _root_.{t["name"]}'
-    ns, lines, checks = record_program(t, records, layouts, closure, extraction)
+    for key, (i, ty) in deps.items():
+        name = key[len(prefix):]
+        sig = base.source_signature(dict(name=name, domain=[], result=ty))
+        _, encode = encoding(ty, layouts)
+        extraction += f"""
+def key{i} : String := {string(key)}
+def wire{i} : Json.J := {quote(records[key])}
+def decl{i} : DefDecl := match Api.decObject wire{i} with | .ok (.defn d) => d | _ => default
+theorem decoded{i} : Api.decObject wire{i} = .ok (.defn decl{i}) := rfl
+theorem encoded{i} : Api.encObject (.defn decl{i}) = wire{i} := rfl
+theorem signature{i} : {sig} := rfl
+theorem lowered{i} : translate {string(prefix[:-1])} (extract_record% _root_.{name}) =
+    .ok [(key{i}, .defn decl{i})] := rfl
+theorem scalar{i} (P : Program) (h : P.def? key{i} = some decl{i}) :
+    HasType P [] [] decl{i}.body decl{i}.ty ∧
+    NullaryCall P key{i} ({encode} (@_root_.{name})) :=
+  ⟨.lit, NullaryCall.of_body h ev_lit⟩"""
+    ns, lines, checks = record_program(t, records, layouts, closure, extraction, dependencies=deps)
+    hypotheses = actual = supplied = ""
+    for i in range(len(deps)):
+        lines.append(f"theorem lookup{i} : actual.def? key{i} = some decl{i} := defAt _ _ rfl")
+        checks.extend(f"{name}{i}" for name in ("decoded", "encoded", "signature", "lowered", "scalar", "lookup"))
+        hypotheses += f" (h{i} : P.def? key{i} = some decl{i})"
+        actual += f" lookup{i}"
+        supplied += f" h{i}"
     y = f"(pack ({base.source_function(t)}))"
     lines.append(f"""theorem storedValue : ValTy actual {y} (.adt tid []) := typed actual lookup.1 _
-theorem checked (P : Program) (ht : Links P) (hd : P.def? key = some decl) :
+theorem checked (P : Program) (ht : Links P) (hd : P.def? key = some decl){hypotheses} :
     HasType P [] [] decl.body decl.ty ∧ HasType P [] [] (.ref key []) (.adt tid []) :=
   ⟨.con (c := ⟨ctor, types⟩) ht.root rfl rfl {typed}, .ref (dd := decl) hd rfl⟩
-theorem nested (P : Program) (hd : P.def? key = some decl) (env : List Value) :
+theorem nested (P : Program) (hd : P.def? key = some decl){hypotheses} (env : List Value) :
     Ev P env (.ref key []) {y} :=
   ev_ref hd (ev_con {evaluated})
 theorem stored :
     ∃ fuel, (Noema.run actual fuel (callConfig key [])).1 = .value {y} :=
-  (halts_iff_run _ _ _).mp (nested actual lookup.2 [])
+  (halts_iff_run _ _ _).mp (nested actual lookup.2{actual} [])
 theorem linked :
     ∃ es, translate {string(prefix[:-1])} extracted = .ok es ∧
       ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel (callConfig key [])).1 = .value {y} :=
   ⟨objects, lowered, stored⟩
-theorem bounded (P : Program) (hd : P.def? key = some decl) (v : Value)
+theorem bounded (P : Program) (hd : P.def? key = some decl){hypotheses} (v : Value)
     (accepted : LeanElab.BoundedEval.run P (callConfig key []) = some v) :
     v = {y} := by
   obtain ⟨fuel, hv⟩ := LeanElab.BoundedEval.run_sound accepted
-  exact Res.value.inj ((halts_of_run P fuel _ (.value v) hv).unique (nested P hd []))""")
+  exact Res.value.inj ((halts_of_run P fuel _ (.value v) hv).unique (nested P hd{supplied} []))""")
     return finish(ns, lines, checks + ["storedValue", "checked", "nested", "stored", "linked", "bounded"])
 
 
