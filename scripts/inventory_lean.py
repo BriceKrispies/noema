@@ -123,6 +123,8 @@ def _check_extras(extras, sources, blockers):
 
 
 def _catalog(sources, catalog, catalog_sha256, result, pin):
+    from inventory_receipts import receipt_id
+
     raw = Path(catalog).read_bytes()
     require(digest(raw) == catalog_sha256, "catalog digest mismatch")
     compiler, config, rows = fields_of(_decode(raw), "Catalog")
@@ -165,6 +167,7 @@ def _catalog(sources, catalog, catalog_sha256, result, pin):
             if graph["imports"] != file["imports"]:
                 problems.append("lean/source-imports-disagree")
             file.update(graph)
+            file["receiptId"] = receipt_id(fields[1])
         except (ValueError, TypeError, RecursionError) as exc:
             problems.append("lean/invalid-compiler-graph/" + str(exc))
         if not problems:
@@ -180,7 +183,7 @@ def read_inventory(sources, catalog, catalog_sha256, lean):
     sources maps full Git paths to bytes, including compiler inputs and the
     toolchain pin. lean is the pinned compiler executable under its sysroot.
     """
-    result = {path: dict(path=path, sha256=digest(data), module=None, imports=[],
+    result = {path: dict(path=path, sha256=digest(data), module=None, receiptId=None, imports=[],
                          declarations=[], commands=[], blockers=[])
               for path, data in sources.items() if path.endswith(".lean")}
     if not result:
