@@ -179,7 +179,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       if verbose then IO.eprintln s!"{mn} finite {defs.size}"
       let (verified,failures) ← Finite.diagnose scope defs sha
       if verbose then IO.eprintln s!"{mn} proof {verified.size}"
-      let (covered,theoremOnly,why) ← try Proof.commands parser mn md txt.crlfToLf
+      let (covered,theoremOnly,why) ← try Proof.commands parser mn md txt.crlfToLf scope (some pool.environment)
         catch _ => pure (false,false,"parser-exception")
       let receipt ← try
           if why == "parser-exception" then pure none

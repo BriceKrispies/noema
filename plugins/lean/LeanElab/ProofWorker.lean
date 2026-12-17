@@ -308,29 +308,122 @@ private def proofRecord (env : Environment) (mn : Name) (localNames : NameMap Co
   guard (ty == self.liftLooseBVars 0 1)
   return names
 
+/-- Recover the matcher table from the data-only imports. Lean's equation
+and splitter tables themselves are ephemeral. Set the module *after* the
+table is ready so realizations capture it and use the original private scope. -/
+private def equationBase (base : Environment) (mn : Name) : Environment := Id.run do
+  let mut env := base
+  for i in [:base.header.moduleData.size] do
+    for entry in Meta.Match.Extension.extension.getModuleEntries base i do
+      env := Meta.Match.Extension.addMatcherInfo env entry.name entry.info
+  return env.setMainModule mn
+
+private def equationOwner? (ci : ConstantInfo) : Option Name := do
+  let .thmInfo t := ci | none
+  let body := t.type.getForallBody
+  guard (body.isAppOfArity ``Eq 3)
+  let lhs ← body.getAppArgs[1]?
+  lhs.getAppFn.constName?
+
+/-- Sparse eliminators use a fresh counter that depends on the elaboration
+context. Match only private children referenced by this splitter, one-to-one,
+comparing their entire definitions modulo their own names. The splitter
+itself must then agree after just this substitution. -/
+private def splitterMembers (base regen : Environment) (md : ModuleData)
+    (actual expected : DefinitionVal) : Option NameSet := do
+  guard (isPrivateName actual.name && actual.safety == .safe)
+  let used := actual.value.getUsedConstantsAsSet
+  let mut names : NameMap Name := {}
+  let mut members : NameSet := {}
+  for dep in expected.value.getUsedConstantsAsSet do
+    if base.contains dep then continue
+    guard (isPrivateName dep && isSparseCasesOn regen dep)
+    let some (.defnInfo d) := regen.find? dep | none
+    guard (d.all == [d.name] && d.safety == .safe)
+    let #[child] := md.constants.filterMap (fun ci => do
+      let .defnInfo c := ci | none
+      guard (isPrivateName c.name && used.contains c.name && !members.contains c.name &&
+        !base.contains c.name && { d with name := c.name, all := [c.name] } == c)
+      return c.name) | none
+    names := names.insert dep child
+    members := members.insert child
+  let value := expected.value.replace fun e => do
+    let .const n us := e | none
+    return mkConst (← names.find? n) us
+  guard ({ expected with value } == actual)
+  return members.insert actual.name
+
+/-- Ask Lean to regenerate equations in a fresh copy of exactly the imports.
+Never ask a module containing the candidates: Lean can reuse already-present
+equations without generating them. The LHS only suggests an owner. Evidence
+comes from comparing the resulting declarations, including proof terms.
+Only the builtin generators run, with no project extension initializers. -/
+def importedEquations (load : Array Import → IO Environment) (mn : Name) (md : ModuleData)
+    (extras : Array ConstantInfo) : IO NameSet := do
+  if extras.isEmpty then return {}
+  try
+    let base := equationBase (← load md.imports) mn
+    let mut owners : NameSet := {}
+    for ci in extras do
+      if let some owner := equationOwner? ci then owners := owners.insert owner
+    -- A splitter can be unused even when all its equations are reachable.
+    for ci in md.constants do
+      if let some owner := equationOwner? ci then
+        if Meta.isMatcherCore base owner then owners := owners.insert owner
+    let regenerate : MetaM Unit := do
+      for owner in owners do
+        unless base.isSafeDefinition owner do continue
+        if Meta.isMatcherCore base owner then
+          discard <| Meta.Match.getEquationsFor owner
+        else
+          discard <| Meta.getEqnsFor? owner
+          discard <| Meta.getUnfoldEqnFor? owner (nonRec := true)
+    let (_, state) ← regenerate.run'.toIO {fileName := mn.toString, fileMap := default} {env := base}
+    let mut found : NameSet := {}
+    for ci in extras do
+      if base.contains ci.name then continue
+      let some expected := state.env.find? ci.name | continue
+      match ci, expected with
+      | .thmInfo t, .thmInfo e => if t == e then found := found.insert t.name
+      | .defnInfo d, .defnInfo e =>
+        if let some members := splitterMembers base state.env md d e then
+          found := found ++ members
+      | _, _ => continue
+    return found
+  catch _ =>
+    return {}
+
 /-- A source theorem may use private auxiliaries such as a lifted proof.
-An unrelated compiler declaration cannot be justified by a scope command.
-The receipt still requires kernel replay and executable coverage as before. -/
-private def accountedFor (md : ModuleData) (named : NameSet) : Bool := Id.run do
+Everything outside that closure must be independently regenerated. Kernel
+replay and executable coverage are still required by the receipt. -/
+private def accountedFor (env : Environment) (mn : Name) (md : ModuleData) (named : NameSet)
+    (load? : Option (Array Import → IO Environment)) : IO Bool := do
   let mut pending := #[]
   let mut extras : NameMap ConstantInfo := {}
   for ci in md.constants do
     if named.contains (privateToUserName ci.name) then pending := pending.push ci
     else
-      unless isPrivateName ci.name do return false
+      unless (ci matches .thmInfo _ | .defnInfo { safety := .safe, .. }) &&
+          (rangeOf env ci).isNone do return false
       extras := extras.insert ci.name ci
   for i in [:md.constants.size] do
-    let some ci := pending[i]? | return false
-    if pending.size == md.constants.size then return true
+    let some ci := pending[i]? | break
+    if extras.isEmpty then return true
     for dep in ci.getUsedConstantsAsSet do
+      if !isPrivateName dep then continue
       if let some helper := extras.find? dep then
         extras := extras.erase dep
         pending := pending.push helper
-  return pending.size == md.constants.size
+  if extras.isEmpty then return true
+  let some load := load? | return false
+  let unbound := extras.toList.toArray.map Prod.snd
+  let generated ← importedEquations load mn md unbound
+  return unbound.all (generated.contains ·.name)
 
 /-- Empty declaration tables alone do not imply import-only files. In
 particular a command such as #eval can run with no exported constants. -/
-def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String) (env : Environment := parser) :
+def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
+    (env : Environment := parser) (load? : Option (Array Import → IO Environment) := none) :
     IO (Bool × Bool × String) := do
   let hdr ← Lean.parseImports' src mn.toString
   unless hdr.imports == md.imports && hdr.isModule == md.isModule do return (false,false,"import-header")
@@ -406,8 +499,8 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
         theoremOnly := theoremOnly && tag == 2 &&
           (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
-  if (hasVariables || md.constants.any (· matches .inductInfo _)) && !accountedFor md named then
-    return (false,false,"unbound-generated-declaration")
+  if hasVariables || md.constants.any (· matches .inductInfo _) then
+    unless ← accountedFor env mn md named load? do return (false,false,"unbound-generated-declaration")
   let covered := named.isEmpty == md.constants.isEmpty
   return (covered, theoremOnly && !named.isEmpty, if covered then "" else "declaration-count")
 

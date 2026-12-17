@@ -12,6 +12,67 @@ import subprocess
 import tempfile
 
 
+def check_equation_families(root):
+    # Keep the compiler probes together in the existing Lean invocation.
+    # MapSpec realizes both public and private equations for imported owners.
+    path = json.dumps((root / "Noema/Lib/MapSpec.lean").as_posix(), ensure_ascii=False)
+    return r"""
+def checkEquationFamilies : Lean.CoreM Unit := do
+  let parser ← Lean.getEnv
+  let mn := `Noema.Lib.MapSpec
+  let env ← Lean.importModules #[{module := mn}, {module := `Noema.Core.NumFacts}] {}
+  let some idx := env.getModuleIdx? mn | throwError "missing equation fixture"
+  let some md := env.header.moduleData[idx.toNat]? | throwError "missing module data"
+  let src ← IO.FS.readFile """ + path + r"""
+  let base ← Lean.importModules md.imports {}
+  let load := fun (imports : Array Lean.Import) => do
+    unless imports == md.imports do throw (IO.userError "equation probe changed imports")
+    pure base
+  let check (constants : Array Lean.ConstantInfo) (ok : Bool) : Lean.CoreM Unit := do
+    let data := { md with constants, constNames := constants.map (·.name) }
+    let (covered, _, why) ← LeanElab.Proof.commands parser mn data src.crlfToLf env (some load)
+    unless covered == ok && why == (if ok then "" else "unbound-generated-declaration") do
+      throwError "unexpected equation coverage {covered}, reason {why}"
+  check md.constants true
+  let some (.thmInfo equation) := md.constants.find? (·.name == `Noema.Lib.Map.find?.eq_1)
+    | throwError "fixture must include an unused public equation"
+  let some (.thmInfo stray) := parser.find? ``strayProof | throwError "missing stray proof"
+  -- The right name and type with a changed proof is not compiler evidence.
+  let changed := Lean.ConstantInfo.thmInfo { equation with
+    value := .letE `unused (.const ``True []) (.const ``True.intro []) equation.value false }
+  check (md.constants.map fun ci => if ci.name == equation.name then changed else ci) false
+  -- Neither a second private proof with the same statement and body nor a
+  -- public axiom in the equation namespace is part of the generated family.
+  let copy := Lean.ConstantInfo.thmInfo { equation with name := stray.name, all := [stray.name] }
+  check (md.constants.push copy) false
+  let forged := Lean.ConstantInfo.axiomInfo {
+    name := `Noema.Lib.Map.find?.eq_99, type := equation.type,
+    levelParams := equation.levelParams, isUnsafe := false }
+  check (md.constants.push forged) false
+
+  -- The splitter for overlapping patterns also generates private sparse
+  -- eliminators. A changed child must invalidate the splitter comparison.
+  let some idx := env.getModuleIdx? `Noema.Core.NumFacts | throwError "missing sparse fixture"
+  let some sparse := env.header.moduleData[idx.toNat]? | throwError "missing sparse data"
+  let defs := sparse.constants.filter (· matches .defnInfo _)
+  let some (.defnInfo child) := defs.find? (Lean.isSparseCasesOn env ·.name)
+    | throwError "fixture must include a sparse eliminator"
+  let some root := defs.find? (·.getUsedConstantsAsSet.contains child.name)
+    | throwError "fixture must include a splitter using the eliminator"
+  let loadSparse := fun imports => Lean.importModules imports {}
+  let original ← LeanElab.Proof.importedEquations loadSparse `Noema.Core.NumFacts sparse #[root]
+  unless original.contains root.name && original.contains child.name do
+    throwError "missing regenerated splitter or child"
+  let altered := Lean.ConstantInfo.defnInfo { child with
+    value := .letE `unused (.const ``True []) (.const ``True.intro []) child.value false }
+  let constants := sparse.constants.map fun ci => if ci.name == child.name then altered else ci
+  let bad ← LeanElab.Proof.importedEquations loadSparse `Noema.Core.NumFacts {sparse with constants} #[root]
+  if bad.contains root.name then throwError "accepted a modified sparse eliminator"
+
+#eval checkEquationFamilies
+"""
+
+
 def check_descent(root):
     # Construct well-typed machine terms that Lean's termination checker would
     # never emit. Exercise the independent reader before building the fixture.
@@ -131,6 +192,7 @@ def checkSectionCommands : Lean.CoreM Unit := do
 
 #eval checkSectionCommands
 """
+    source += check_equation_families(root)
     env = dict(os.environ, LEAN_PATH=str(root / ".lake/build/lib/lean"))
     subprocess.run(["lean", "--stdin"], input=source.encode(), cwd=root, env=env, check=True)
 
@@ -151,7 +213,7 @@ run_meta do
   let env ← getEnv
   let mn := `Fixture.ProofRecord
   let some idx := env.getModuleIdx? mn | throwError "missing fixture"
-  let md := env.header.moduleData[idx.toNat]!
+  let some md := env.header.moduleData[idx.toNat]? | throwError "missing module data"
   let src ← IO.FS.readFile "Fixture/ProofRecord.lean"
   let check (name : Name) (data : ModuleData) (text : String) (expected : Bool) : CoreM Unit := do
     let (ok,proofOnly,why) ← LeanElab.Proof.commands env name data text env
@@ -160,6 +222,8 @@ run_meta do
   check mn md src true
   check `LeanElab.ProofWorker md src false
   check mn md (src.replace "first : p" "missing : p") false
+  check mn md (src.replace "first : p" "first : False") false
+  check mn md (src.replace "first : p" "first : ¬ p") false
   check mn md (src.replace "first : p\n  second : p" "second : p\n  first : p") false
   check mn md (src.replace "first : p\n  " "") false
   check mn md (src.replace "intro ::" "other ::") false
