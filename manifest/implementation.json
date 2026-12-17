@@ -3734,7 +3734,30 @@
    ["scripts/plan-lean-projections.py requires a trusted built checkout. Candidate discovery checks source ownership, the selected Git blobs and the local Lake input paths. Only reviewed batches that pass separate live replay and proof checks supply evidence.",
     "The inventory covers checked definitions in the selected modules. Unsupported declarations, source files absent from the catalog, and other repository content receive no new verification credit."],
    "capability":
-   "Prepare deterministic blind-review batches for record projections from checked Lean definition identities and the compiled source declarations. Identify field positions independently of the stored program and record omissions within the selected catalog scope."}],
+   "Prepare deterministic blind-review batches for record projections from checked Lean definition identities and the compiled source declarations. Identify field positions independently of the stored program and record omissions within the selected catalog scope."},
+  {"status": "partial",
+   "source": "WG-7131.json",
+   "modules":
+   ["LeanElab.ProofWorker", "LeanElab.Proof", "LeanElab.CatalogWorker"],
+   "limitations":
+   ["Only plain nonrecursive Prop structures with supported binders and explicit fields are eligible. The source trace and pinned compiler supply the elaboration of compound field types. Command checks verify dependencies and direct binder references.",
+    "The independent checker compares named kernel declarations. It excludes auxiliary definitions and supplies no call or edit authorization."],
+   "capability":
+   "Check propositional Lean structures against their constructor telescopes, binder dependencies, ordered projections and generated eliminators. Replay the family against its imports and archive its kernel types and reduction rules. Check selected declaration roles, types, ownership and assumptions with scripts/check-logical-claims.py."},
+  {"status": "partial",
+   "source": "WG-7132.json",
+   "modules": ["LeanElab.ProofWorker", "LeanElab.CatalogWorker"],
+   "limitations":
+   ["The generator requires supported imported owners and data-only compiler metadata. A missing owner, an unmatched auxiliary or differing kernel evidence leaves the associated claim unverified."],
+   "capability":
+   "Regenerate imported equation theorems and matcher splitters using Lean's built-in generators in the original import context. Compare complete declarations and referenced private sparse eliminators. Resolve duplicate names in the defining module's own import closure."},
+  {"status": "partial",
+   "source": "WG-7134.json",
+   "modules": ["LeanElab.Proof", "LeanElab.ProofWorker", "LeanElab.Coverage"],
+   "limitations":
+   ["A predicate describes a proposition. Its declaration supplies neither a proof that the proposition holds nor an executable decision procedure. The logical module check refuses partial or unsafe declarations, unsupported assumptions and unaccounted bodies."],
+   "capability":
+   "Recognize logical modules whose predicate definitions end directly in Prop and whose declarations all have kernel evidence. Recheck logical roles against the archived term graph, distinguish logical coverage from executable agreement and report lost roles across ingestions."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 469,

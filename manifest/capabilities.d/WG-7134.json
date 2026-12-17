@@ -1,0 +1,10 @@
+[
+  {
+    "capability": "Recognize logical modules whose predicate definitions end directly in Prop and whose declarations all have kernel evidence. Recheck logical roles against the archived term graph, distinguish logical coverage from executable agreement and report lost roles across ingestions.",
+    "status": "partial",
+    "modules": ["LeanElab.Proof", "LeanElab.ProofWorker", "LeanElab.Coverage"],
+    "limitations": [
+      "A predicate describes a proposition. Its declaration supplies neither a proof that the proposition holds nor an executable decision procedure. The logical module check refuses partial or unsafe declarations, unsupported assumptions and unaccounted bodies."
+    ]
+  }
+]
