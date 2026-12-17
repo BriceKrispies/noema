@@ -23,6 +23,10 @@ structure Item where
   label : String
   number : Nat
   deriving Inhabited, BEq
+structure Flags where
+  a : Bool
+  b : Bool
+  deriving Inhabited
 structure ByteItem where
   label : String
   byte : UInt8
@@ -107,6 +111,28 @@ class DerivedExtraction(unittest.TestCase):
         self.comparison["if"][1]["prim"][1][1] = {"var": 2}
         with self.assertRaises(ValueError):
             kernel(self.batch, self.records, True)
+
+    def test_closed_fields_share_one_checked_literal_definition(self):
+        ty = "Probe.Flags"
+        name = "Probe.instInhabitedFlags.default"
+        key = self.prefix + ty
+        dep = self.prefix + "instInhabitedBool.default"
+        task = dict(self.batch["tasks"][0], name=name, result=dict(record=ty, fields=["Bool", "Bool"]))
+        ctor = dict(name=ty + ".mk", fields=["bool", "bool"])
+        con = dict(type=key, ctor=0, targs=[], args=[{"ref": [dep, []]}] * 2)
+        literal = {"bool": False}
+        objects = {
+            key: {"type": dict(arity=0, ctors=[ctor])},
+            dep: {"defn": dict(params=0, ty="bool", body={"lit": literal})},
+            self.prefix + name: {"defn": dict(params=0, ty={"adt": [key, []]}, body={"con": con})},
+        }
+        kernel(dict(tasks=[task]), objects, True)
+        literal["bool"] = True
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(dict(tasks=[task]), objects, True)
+        del objects[dep]
+        with self.assertRaises((KeyError, ValueError)):
+            tr.generate(dict(tasks=[task]), objects, True)
 
     def test_byte_comparison_is_width_specific(self):
         task = deepcopy(self.batch["tasks"][1])

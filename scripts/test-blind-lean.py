@@ -211,6 +211,32 @@ structure Pair where
         with self.assertRaises(ValueError):
             self.validate_inputs([record, record], t["inputs"])
 
+    def test_axioms_are_exact_pins_for_the_source_and_every_equation(self):
+        t = self.task
+        for pin in [[], ["sorryAx"], ["propext", "propext"], ["arbitraryAxiom"], "propext", [True]]:
+            t.update(sourceAxioms=pin)
+            with self.assertRaisesRegex(ValueError, "axiom pin"):
+                self.validate_inputs("Nat", [0, 1])
+        t.update(sourceAxioms=["propext"])
+        self.validate_inputs("Nat", [0, 1])
+        _, names, proof = blind.obligations(self.batch, self.answers)
+        self.assertIn(("#print axioms _root_." + t["name"]).encode(), proof)
+        rows = [f"'{name}' depends on axioms: [propext]" for name in [t["name"], *names]]
+        result = blind.audit_equalities(self.batch, names, rows)
+        self.assertEqual((result["axiomFreeEqualities"], result["dependentEqualities"]), (0, 2))
+        for index in range(len(rows)):
+            for mismatch in ["sorryAx", "propext, Classical.choice", "propext, propext", "Quot.sound"]:
+                altered = rows.copy()
+                altered[index] = altered[index].replace("propext", mismatch)
+                with self.assertRaisesRegex(ValueError, "differ"):
+                    blind.audit_equalities(self.batch, names, altered)
+        for bad in [rows[1:], rows + rows[:1], rows[::-1]]:
+            with self.assertRaises(ValueError):
+                blind.audit_equalities(self.batch, names, bad)
+        del t["sourceAxioms"]
+        with self.assertRaisesRegex(ValueError, "unexpected axioms"):
+            blind.audit_equalities(self.batch, names, rows[1:])
+
     def test_reject_invalid_answers(self):
         for bad in [{}, {"z": [1]}, {"z": [True, 2]}, {"z": [1, -1]}, {"z": [1, 2], "other": []}]:
             with self.assertRaises(ValueError):
