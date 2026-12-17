@@ -1,0 +1,9 @@
+[{
+  "capability": "Invert Nyn layer-3 scalar edits by matching a kernel definition or its complete result, propagating source origins through stored NMIR programs and checking rebuilt modules against the prediction before publication.",
+  "status": "implemented",
+  "modules": ["NynStore.Inverse", "NynStore.Field", "NynStore.Literal", "NynPlugin.Nmir3", "NynSyntaxMain"],
+  "limitations": [
+    "One nonnegative decimal or boolean source token per request, with a unique preimage in the linked function. Result projections require a function with no user arguments.",
+    "Coverage is bounded by the programs in the input store. The Windows driver requires a trusted Nyn distribution and a compiler that emits the ingested NMIR format."
+  ]
+}]

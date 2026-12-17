@@ -153,6 +153,10 @@ import NynPlugin.Nmir3Eval
 import NynPlugin.Nmir3Fx
 import NynPlugin.Nmir3Agree
 import NynStore.Layout
+import NynStore.Literal
+import NynStore.Field
+import NynStore.Inverse
+import NynStore.InverseTest
 import NynStore.Layer3
 import TypeScriptPlugin.Export
 import TypeScriptPlugin.Census

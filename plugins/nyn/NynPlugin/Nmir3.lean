@@ -704,7 +704,7 @@ def callsOf (decls : List Codegen.Decl) : List String :=
 
 /-- Translate every function of an adapted module.  `adapted` is `NynPlugin.Adapt`'s result per function (module
 order): the function, or `none` when the adapter refuses it. -/
-def translateProgram (program : String) (syms : Array String) (adapted : Array (Option Fn)) : Prog := Id.run do
+def translateWithEnv (program : String) (syms : Array String) (adapted : Array (Option Fn)) : Prog × Env := Id.run do
   let lowered : Array (String × Option (List Codegen.Decl)) :=
     (syms.zip adapted).map fun (s, o) => (s, o.map lowerFn)
   let defined : Std.HashSet String := syms.foldl (fun h s => h.insert s) {}
@@ -838,7 +838,11 @@ def translateProgram (program : String) (syms : Array String) (adapted : Array (
       | .externFunc _ l r ps => unless defined.contains l do protos := protos.insert l (r, ps)
       | .externData _ l => unless statics.contains l do xdata := xdata.insert l
       | _ => pure ()
-  return ⟨program, image, fns, statics, uses, sigs, protos, xdata.toList, eff⟩
+  return (⟨program, image, fns, statics, uses, sigs, protos, xdata.toList, eff⟩, env)
+
+/-- Normal translation drops the environment. Inverse rules reuse it for candidate terms. -/
+def translateProgram (program : String) (syms : Array String) (adapted : Array (Option Fn)) : Prog :=
+  (translateWithEnv program syms adapted).1
 
 /-- The data symbols a function and everything it can call address. -/
 def Prog.dataClosure (p : Prog) (sym : String) : Std.HashSet String := Id.run do
