@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from inventory_audit import git_sources, parse, check_read, check_steps
 from inventory_evidence import inventory, rank_blockers, root_key
@@ -116,6 +117,28 @@ class Audit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inventory(report, {"a": b""}, {}, [dict(owner="a", kind="effect", statement="call",
                           reason="missing", deps=["unknown"])], [], {"s": "cid"}, None)
+
+    def test_assumption_pin_and_import_visibility(self):
+        def module(name, imports, names):
+            return dict(module=name, imports=imports, path=name, sha256="sha", commands=[], blockers=[],
+                        declarations=[dict(name=n, range=[], kind=1, unsafe=False, typeUses=[],
+                                           uses=["shared", "foreign"] if n == "caller" else []) for n in names])
+        expected = {"a": module("a", ["b"], ["caller"]), "b": module("b", ["c"], []),
+                    "c": module("c", ["b"], ["shared"]), "d": module("d", [], ["shared", "foreign"])}
+        report = dict(leanVersion="v", entries=[dict(path=p, source="s", steps=[], exactWrite=True,
+                                                     level="meaning") for p in expected])
+
+        def receipt(path, file, *_):
+            return {}, file, False, ["Classical.choice"], []
+
+        with patch("inventory_receipts.read_receipts", receipt):
+            args = (report, dict.fromkeys(expected, b""), expected, [], [], {"s": "cid"}, None)
+            with self.assertRaisesRegex(ValueError, "unapproved receipt assumptions"):
+                inventory(*args)
+            items, _ = inventory(*args, assumptions=["Classical.choice"])
+        row, = [i for i in items.values() if i["statement"] == "declaration caller"]
+        self.assertEqual(row["details"]["unresolvedOrExternal"], ["foreign"])
+        self.assertEqual({items[key]["owner"] for key in row["deps"]}, {"a", "c"})
 
     def test_shared_blocker_follows_members_and_cycles(self):
         items = {

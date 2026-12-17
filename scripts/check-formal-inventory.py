@@ -165,7 +165,7 @@ def collect(args, policy):
                                tool_hashes=policy["toolHashes"], ids=ids, get=get)
         native = enumerate_native(sources, EXE)
         regions = enumerate_regions(sources, by_path, ids, get)
-        items, summary = inventory(report, sources, expected, native, regions, ids, get)
+        items, summary = inventory(report, sources, expected, native, regions, ids, get, policy["assumptions"])
     anchor(policy, args.lean, repo)
     # Reference the full input and proof graph by content, independently of
     # the order in which a reader or a worker returned its entries.
