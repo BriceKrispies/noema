@@ -720,13 +720,12 @@ private def equationOwner? (ci : ConstantInfo) : Option Name := do
 context. Match only private children referenced by this splitter, one-to-one,
 comparing their entire definitions modulo their own names. The splitter
 itself must then agree after just this substitution. -/
-private def splitterMembers (base regen : Environment) (md : ModuleData)
-    (actual expected : DefinitionVal) : Option NameSet := do
-  guard (isPrivateName actual.name && actual.safety == .safe)
-  let used := actual.value.getUsedConstantsAsSet
+private def matchedAuxiliaries (base regen : Environment) (md : ModuleData)
+    (actual expected : Lean.Expr) : Option (Lean.Expr × NameSet) := do
+  let used := actual.getUsedConstantsAsSet
   let mut names : NameMap Name := {}
   let mut members : NameSet := {}
-  for dep in expected.value.getUsedConstantsAsSet do
+  for dep in expected.getUsedConstantsAsSet do
     if base.contains dep then continue
     guard (isPrivateName dep && isSparseCasesOn regen dep)
     let some (.defnInfo d) := regen.find? dep | none
@@ -738,9 +737,15 @@ private def splitterMembers (base regen : Environment) (md : ModuleData)
       return c.name) | none
     names := names.insert dep child
     members := members.insert child
-  let value := expected.value.replace fun e => do
+  let value := expected.replace fun e => do
     let .const n us := e | none
     return mkConst (← names.find? n) us
+  return (value,members)
+
+private def splitterMembers (base regen : Environment) (md : ModuleData)
+    (actual expected : DefinitionVal) : Option NameSet := do
+  guard (isPrivateName actual.name && actual.safety == .safe)
+  let (value,members) ← matchedAuxiliaries base regen md actual.value expected.value
   guard ({ expected with value } == actual)
   return members.insert actual.name
 
@@ -775,7 +780,11 @@ def importedEquations (load : Array Import → IO Environment) (mn : Name) (md :
       if base.contains ci.name then continue
       let some expected := state.env.find? ci.name | continue
       match ci, expected with
-      | .thmInfo t, .thmInfo e => if t == e then found := found.insert t.name
+      | .thmInfo t, .thmInfo e =>
+        if t == e then found := found.insert t.name
+        else if isPrivateName t.name then
+          if let some (value,_) := matchedAuxiliaries base state.env md t.value e.value then
+            if { e with value } == t then found := found.insert t.name
       | .defnInfo d, .defnInfo e =>
         if let some members := splitterMembers base state.env md d e then
           found := found ++ members
@@ -783,6 +792,21 @@ def importedEquations (load : Array Import → IO Environment) (mn : Name) (md :
     return found
   catch _ =>
     return {}
+
+/-- Recursive theorem elaboration can leave unused *proof-valued* matchers.
+Require a registered, range-free matcher of a local source theorem. A
+polymorphic eliminator must instead be reachable from the checked proof. -/
+private def proofMatcher (env : Environment) (ci : ConstantInfo) : IO Bool := do
+  let .defnInfo d := ci | return false
+  unless d.safety == .safe && !isPrivateName d.name && (rangeOf env ci).isNone &&
+      NoemaShell.Ingest.registeredMatcher env ci.name do return false
+  let some (.thmInfo th) := env.find? d.name.getPrefix | return false
+  unless env.getModuleIdxFor? th.name == env.getModuleIdxFor? ci.name &&
+      (rangeOf env (.thmInfo th)).isSome do return false
+  try
+    let (ok,_) ← (Meta.isProp d.type).run'.toIO {fileName := "",fileMap := default} {env}
+    return ok
+  catch _ => return false
 
 /-- A public helper must be part of a theorem's actual dependency closure.
 Compiler matcher metadata or a proof-typed recursion functional is required
@@ -825,7 +849,8 @@ private def accountedFor (env : Environment) (mn : Name) (md : ModuleData) (name
   let embedded ← embeddedProofs env md
   let mut extras : NameMap ConstantInfo := {}
   for ci in md.constants do
-    if named.contains (privateToUserName ci.name) || embedded.contains ci.name then pending := pending.push ci
+    if named.contains (privateToUserName ci.name) || embedded.contains ci.name || (← proofMatcher env ci) then
+      pending := pending.push ci
     else
       unless (ci matches .thmInfo _ | .defnInfo { safety := .safe, .. }) &&
           (rangeOf env ci).isNone do return false
@@ -834,8 +859,9 @@ private def accountedFor (env : Environment) (mn : Name) (md : ModuleData) (name
     let some ci := pending[i]? | break
     if extras.isEmpty then return true
     for dep in ci.getUsedConstantsAsSet do
-      if !isPrivateName dep then continue
       if let some helper := extras.find? dep then
+        unless isPrivateName dep || (helper matches .thmInfo _) &&
+            dep.getPrefix == ci.name && (ci matches .thmInfo _) do continue
         extras := extras.erase dep
         pending := pending.push helper
   if extras.isEmpty then return true
@@ -1068,7 +1094,7 @@ private def predicateType : Lean.Expr → Bool
 only with structural evidence for every field and executable evidence for
 every ordinary source definition. Generated members are kernel-only. -/
 private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantInfo)
-    (helpers embedded : NameSet) (links : Std.HashMap String DataVal) (extended : Bool) :
+    (helpers embedded proofMatchers : NameSet) (links : Std.HashMap String DataVal) (extended : Bool) :
     Option (NameMap Nat) := do
   let owner ← env.getModuleIdx? mn
   let mut tags := {}
@@ -1083,6 +1109,7 @@ private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantI
       | .defnInfo d => do
         guard (d.safety == .safe)
         if helpers.contains d.name || proofRecordHelper env ci || relationHelper env ci then pure 2
+        else if extended && proofMatchers.contains ci.name then pure 13
         else if extended && embedded.contains ci.name then pure 12
         else if extended && dataRecordHelper env ci then pure 9
         else if predicateType d.type then
@@ -1142,8 +1169,12 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
     if !unknown.isEmpty then
       helpers := helpers ++ (← importedEquations load mn md unknown)
   let embedded ← if covered && extended then embeddedProofs env md else pure {}
+  let mut proofMatchers : NameSet := {}
+  if covered && extended then
+    for ci in defs do
+      if ← proofMatcher env ci then proofMatchers := proofMatchers.insert ci.name
   let logical := if covered && (links.isEmpty || extended) then
-      familyModule env mn defs helpers embedded links extended else none
+      familyModule env mn defs helpers embedded proofMatchers links extended else none
   let hasHelpers := covered && theoremOnly && links.isEmpty &&
     defs.any (· matches .defnInfo _) && defs.all (fun ci => match ci with
       | .thmInfo _ => true

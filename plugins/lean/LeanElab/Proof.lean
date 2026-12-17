@@ -20,7 +20,7 @@ def logicKinds := ["Theorem", "Predicate", "ProofHelper", "Inductive", "Construc
 def familyTy := "lean.proof.CheckedFamilyModule"
 def familyDeclTy := "lean.proof.FamilyDeclaration"
 def familyKinds := logicKinds ++
-  ["DataInductive","DataConstructor","DataRecursor","DataHelper","Projection","Program","EmbeddedProof"]
+  ["DataInductive","DataConstructor","DataRecursor","DataHelper","Projection","Program","EmbeddedProof","ProofMatcher"]
 def termsTy := "lean.proof.KernelTerms"
 private def receiptTy := "lean.proof.Source"
 
@@ -275,7 +275,9 @@ private def checkLogicTerms (data : ByteArray) (size : Nat)
       else if tag == 2 || tag == 9 then helpers := helpers.push (n,tag)
       else if tag == 10 then projections := projections.insert n.toString (← termIndex entry "value")
       else if tag == 11 then unless !isPredicate do throw "computational tag on predicate"
-      else if tag == 12 then unless noRange.contains n.toString do throw "sourced embedded proof"
+      else if tag == 12 || tag == 13 then
+        unless noRange.contains n.toString && (tag == 12 || roles[n.getPrefix.toString]? == some 0) do
+          throw "unexpected generated proof"
       else unless tag == 1 && isPredicate do throw "expected a proposition-valued definition"
       pending := pending.erase n.toString
     if let some block := j.get? "inductive" then
@@ -348,7 +350,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
       | throw "invalid checked declaration"
     let valid := if logical then
         ty == (if extended then familyDeclTy else logicDeclTy) && (extended || tag < 6) &&
-          table.contains n && table[n]? == [2,1,1,5,6,7,5,6,7,1,1,1,1][tag]?
+          table.contains n && table[n]? == [2,1,1,5,6,7,5,6,7,1,1,1,1,1][tag]?
       else ty == proofTy && tag <= 1 && table[n]? == some (2 - tag)
     unless valid && !statement.isEmpty do
       throw "checked declaration differs from compiler graph"
@@ -357,7 +359,7 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     if logical then
       roles := roles.insert n tag
       unless (tag == 10 || tag == 11) == !links.isEmpty do throw "wrong executable role"
-      if tag == 0 || tag == 1 then proofRoots := proofRoots.push n
+      if tag == 0 || tag == 1 || tag == 13 then proofRoots := proofRoots.push n
       match tag with
       | 1 => predicates := predicates + 1
       | 3 | 6 => families := families + 1
@@ -536,7 +538,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
         if tag >= 6 && tag <= 8 then dataCount := dataCount + 1
         if tag == 9 then dataHelpers := dataHelpers + 1
         if tag == 1 then predicateCount := predicateCount + 1
-        if tag == 2 || tag == 12 then helpers := helpers + 1
+        if tag == 2 || tag == 12 || tag == 13 then helpers := helpers + 1
       if !links.isEmpty then agreements := agreements + 1
       unless selected.all (· == mn) && (selected.isSome || name.isSome) do continue
       unless name.all (· == n) do continue
@@ -556,7 +558,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
         ("logicalPredicate", .bool (checkedFamily && tag == 1)) ::
         ("dataProjection", .str (if t == familyTy && tag == 10 then n.toName.getPrefix.toString else "")) ::
         ("dataAuxiliary", .bool (t == familyTy && tag == 9)) ::
-        ("proofAuxiliary", .bool (t == proofOnlyTy || (checkedFamily && (tag == 2 || tag == 12)))) ::
+        ("proofAuxiliary", .bool (t == proofOnlyTy || (checkedFamily && (tag == 2 || tag == 12 || tag == 13)))) ::
         ("inlinedMatcher", .bool (t == matchedTy && links.isEmpty)) :: fields))
   let mut records := []
   if let some (.num start) := p.get? "termsFrom" then
