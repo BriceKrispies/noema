@@ -99,6 +99,20 @@ def check_steps(ids, get, steps, tool_sha, files):
     return by_path
 
 
+def verified_result(response):
+    require(type(response) is dict and set(response) == {"id", "jsonrpc", "result"} and
+            response["jsonrpc"] == "2.0" and encode(response["id"]) == b"1" and
+            type(response["result"]) is dict, "invalid verification envelope")
+    return response["result"]
+
+
+def active_writer(steps, writer):
+    # This auditor accepts only a fresh two-revision store. Post-ingest
+    # reconstruction requires its own evidence and a different history.
+    return type(writer) is str and writer != "independent" and any(
+        s["plugin"] == writer and s["level"] != "bytes" and s["outputs"] for s in steps)
+
+
 def authenticate(report, *, repo, commit, tree, files, sources, exclusions, tool_hashes, ids, get):
     """Cross-check every RPC claim that can affect census membership or stored evidence.
 
@@ -131,8 +145,7 @@ def authenticate(report, *, repo, commit, tree, files, sources, exclusions, tool
         steps = by_path.get(path, [])
         writer = row["writer"]
         if writer is not None:
-            require(writer == "independent" or any(s["plugin"] == writer and s["level"] != "bytes"
-                                                  for s in steps), "unknown writer")
+            require(active_writer(steps, writer), "unknown or inactive writer")
             exact += 1
             if level == "bytes":
                 level = "syntax"
