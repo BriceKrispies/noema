@@ -335,11 +335,13 @@ private def attempt (env : Environment) (d : DefinitionVal) (pre : String) : Exc
   if let some reason := failure? then throwThe Blocker reason
   throwThe Blocker (signatureReason env d)
 
-/-- Projections without their own span are executable source members
-only when their type originates in the same module and has a span. -/
-private def sourceMember (env : Environment) (ci : ConstantInfo) : Bool := Id.run do
+/-- A spanless definition can belong to an independently regenerated
+deriving group, or be a projection of a source type in its own module.
+Either origin only makes it a candidate for ordinary verification. -/
+private def sourceMember (env : Environment) (ci : ConstantInfo) (derived : NameSet) : Bool := Id.run do
   if (rangeOf env ci).isSome then return true
   let .defnInfo d := ci | return false
+  if derived.contains d.name then return true
   let some pr := env.getProjectionFnInfo? d.name | return false
   let some (.ctorInfo ctor) := env.find? pr.ctorName | return false
   let some owner := env.find? ctor.induct | return false
@@ -358,9 +360,10 @@ private def verifyOne (env : Environment) (ci : ConstantInfo) (pre : String) : E
   | _ => stop "eligibility" "unsupported-declaration" "Unsupported executable declaration kind"
 
 /-- Return the original verified programs and one diagnostic per rejected
-source declaration. Compiler helpers without source ranges are accounted
-for through the translation of their callers, not as separate functions. -/
-def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String) :
+source declaration. Only pass derived names replayed against this module
+and environment. Unattributed helpers are checked through their callers. -/
+def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String)
+    (derived : NameSet := {}) :
     IO (Array DataVal × Array DataVal) := do
   let mut tables := #[]
   let mut blockers := #[]
@@ -369,7 +372,7 @@ def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String) :
   let pre := "lean.eval." ++ digest
   for ci in defs do
     unless ci matches .defnInfo _ | .opaqueInfo _ | .axiomInfo _ | .inductInfo _ do continue
-    unless !seen.contains ci.name && sourceMember env ci do continue
+    unless !seen.contains ci.name && sourceMember env ci derived do continue
     seen := seen.insert ci.name
     if verbose then IO.eprintln s!"  translating {ci.name}"
     let checked ← try (verifyOne env ci pre).run catch _ =>
@@ -383,7 +386,8 @@ def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String) :
 
 /-- Only programs that survived translation, snapshot checking, reduction
 and Lean kernel equality on all inputs are exported as agreements. -/
-def verified (env : Environment) (defs : Array ConstantInfo) (digest : String) : IO (Array DataVal) := do
-  return (← diagnose env defs digest).1
+def verified (env : Environment) (defs : Array ConstantInfo) (digest : String)
+    (derived : NameSet := {}) : IO (Array DataVal) := do
+  return (← diagnose env defs digest derived).1
 
 end LeanElab.Finite

@@ -1453,7 +1453,8 @@ private def fieldPrograms (env : Environment) (digest : String) (verified : Arra
 
 /-- Require the entire family to be replayable. A data record is eligible
 only with structural evidence for every field and executable evidence for
-every ordinary source definition. Generated members are kernel-only. -/
+every ordinary source definition. Derived operations can also carry
+independent executable evidence. -/
 private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantInfo)
     (helpers embedded proofMatchers : NameSet) (links : Std.HashMap String DataVal) (extended : Bool)
     (derived : NameSet := {}) :
