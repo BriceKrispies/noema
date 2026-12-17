@@ -34,6 +34,10 @@ def check(tmp):
         "noema_export.py": hostile.encode(),
         # Valid grammar, rejected by the compiler outside a function.
         "invalid.py": b"return 1\n",
+        # Valid Python constants that do not have a lossless PYX1 string encoding.
+        "surrogate.py": b"value = '\\ud83d'\n",
+        "duplicate-surrogate.py": b"value = '\\ud83d'\n",
+        "different-surrogate.py": b"value = 'x\\ud800'\n",
     }
     for path, data in files.items():
         (project / path).write_bytes(data)
@@ -48,7 +52,12 @@ def check(tmp):
     assert set(rows) == set(files), rows
     for path in files:
         if path == "invalid.py":
-            assert rows[path]["level"] == "syntax" and "Python" in rows[path]["reason"], rows[path]
+            assert rows[path]["level"] == "syntax" and "SyntaxError at line 1" in rows[path]["reason"], rows[path]
+        elif path.endswith("surrogate.py"):
+            point, offset = ("D800", 1) if path == "different-surrogate.py" else ("D83D", 0)
+            expected = ("Python syntax only. CPython compiler refused the input: "
+                        f"UnicodeEncodeError: PYX1 cannot encode U+{point} at string index {offset} as UTF-8")
+            assert rows[path]["level"] == "syntax" and rows[path]["reason"] == expected, rows[path]
         else:
             assert rows[path]["level"] == "semantics", rows[path]
 
@@ -68,6 +77,7 @@ def check(tmp):
     assert inner["line"] == 4 and len(inner["bytecodeSha256"]) == 64
     assert query("duplicate.PY", name="inner")["result"]["code"] == [inner]
     assert "error" in query("invalid.py")
+    assert "error" in query("surrogate.py")
     dest = tmp / "written"
     run(*base, "checkout", result["tree"], dest, "--writers-only")
     assert {p.name: p.read_bytes() for p in dest.iterdir() if p.is_file()} == files
