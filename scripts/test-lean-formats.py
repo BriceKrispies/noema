@@ -84,15 +84,14 @@ class RecordFormat(unittest.TestCase):
 {fields}
   deriving Repr
 example (x : FreshFormat) (p : Nat) :
-    @Repr.reprPrec FreshFormat instReprFreshFormat x p = {document} := rfl
-example (x : FreshFormat) (p : Nat) : True := by
+    @Repr.reprPrec FreshFormat instReprFreshFormat x p = {document} := by
 """
         for wrong in controls:
             self.assertNotEqual(wrong, document)
             source += f"""  fail_if_success
     have : instReprFreshFormat.repr x p = ({wrong}) := rfl
 """
-        source += "  trivial\n"
+        source += "  rfl\n"
         subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=source.encode(),
                        cwd=fmt["base"].REPO, check=True)
 
