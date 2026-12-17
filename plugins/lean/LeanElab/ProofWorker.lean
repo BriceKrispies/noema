@@ -363,8 +363,21 @@ private def relationTerm (stx : Syntax) (e : Lean.Expr) (vars : List Name) : Boo
   let t := Parser.Term.dropParens stx
   if t.isIdent then
     if vars.contains t.getId then return e == .bvar (vars.idxOf t.getId)
+    -- Field notation such as x.f is one source identifier. Require every
+    -- projection in the path to consume the exact previous receiver.
+    if vars.contains t.getId.getRoot then
+      let mut receiver := e
+      for field in (t.getId.components.drop 1).reverse do
+        let .app f arg := receiver | return false
+        let some n := f.getAppFn.constName? | return false
+        unless field.isSuffixOf n do return false
+        receiver := arg
+      return receiver == .bvar (vars.idxOf t.getId.getRoot)
     if let .const n _ := e then return t.getId.isSuffixOf n
     return false
+  if t.isOfKind `Lean.Parser.Term.dotIdent then
+    let .const n _ := e | return false
+    return t[1].isIdent && t[1].getId.isSuffixOf n
   if let some v := t.isNatLit? then
     let lit : Option Nat := (Meta.Sym.getNatValue? e).run
     return lit == some v || e == mkRawNatLit v
