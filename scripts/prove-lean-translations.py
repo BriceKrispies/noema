@@ -17,7 +17,7 @@ also checks symbolic IR evaluation. Record proofs relate the source projection
 directly to execution with the checked field position and constructor encoding.
 For a closed record constructor with literal fields, give an empty domain and
 a flat monomorphic result. For fieldwise Boolean equality, supply two identical
-flat monomorphic record domains with String, Nat, Int or Bool fields.
+flat monomorphic record domains with String, Nat, Int, UInt8 or Bool fields.
 The proof also checks that true means equality
 of the source records. Proof search handles up to two arguments per entry or
 helper. This validates each extracted result, not the metaprogram in general.
@@ -496,7 +496,7 @@ def finish(ns, lines, checks):
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
-def record_program(t, records, layouts, closure, extraction):
+def record_program(t, records, layouts, closure, extraction, lowering="rfl"):
     """Relate the complete extracted declaration and its layouts to the stored snapshot."""
     ns = "Certificate_" + t["id"]
     prefix = "lean.eval." + t["sha256"] + "."
@@ -525,7 +525,7 @@ theorem defEncoded : Api.encObject (.defn decl) = defWire := rfl
 theorem sourceType : {base.source_signature(t)} := rfl
 {extraction}
 def objects : List (ObjId × SemObject) := [{objects}]
-theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := rfl
+theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := {lowering}
 def actual := (Snapshot.ofList objects).toProgram
 theorem lookup : Links actual ∧ actual.def? key = some decl := by
   have listing : (Snapshot.ofList objects).entries = objects :=
@@ -697,9 +697,27 @@ def equality_task(t, records, layouts, closure):
     fields = domain["fields"]
     src, typ = base.source_function(t), base.source_type(domain)
     extraction = f'def extracted : List IngestDecl := extract_record% _root_.{t["name"]}'
-    ns, lines, checks = record_program(t, records, layouts, closure, extraction)
-    # UInt8 lowering calls String.splitOn, which does not reduce by rfl.
-    ops = {"String": ".strEq", "Nat": ".intEq", "Int": ".intEq", "Bool": ".boolEq"}
+    lowering = "rfl"
+    if "UInt8" in fields:
+        # The fixed-width dispatcher uses well-founded String.splitOn.
+        # Prove the closed split by its equations, leaving both operands symbolic.
+        extraction += """
+theorem byteEqPrim (xs : List NExpr) : trPrim "UInt8.eq" xs = trUIntPrim .u8 "eq" xs := by
+  have split : uintSplit "UInt8.eq" = some (.u8, "eq") := by cbv
+  have branch (fallback : Except String NExpr) :
+      (match uintSplit "UInt8.eq" with
+       | some (w, op) => trUIntPrim w op xs
+       | none => fallback) = trUIntPrim .u8 "eq" xs := by rw [split]
+  exact branch _"""
+        lowering = """by
+  simp only [translate, extracted, List.map_cons, List.map_nil, IngestDecl.toObject,
+    IngestTerm.tr, IngestTerm.trAlts, IngestTerm.trList, byteEqPrim]
+  rfl"""
+    ns, lines, checks = record_program(t, records, layouts, closure, extraction, lowering)
+    if "UInt8" in fields:
+        checks.append("byteEqPrim")
+    ops = {"String": ".strEq", "Nat": ".intEq", "Int": ".intEq",
+           "Bool": ".boolEq", "UInt8": "(.iCmp .eq .u8)"}
     require(all(f in ops for f in fields), "unsupported record equality carrier")
     for ty in dict.fromkeys(fields):
         _, encode = encoding(ty, layouts)
@@ -708,6 +726,9 @@ def equality_task(t, records, layouts, closure):
             lhs, rhs, simp = "x", "y", ""
             if ty == "Nat":
                 lhs, rhs, simp = "Int.ofNat x", "Int.ofNat y", " [Int.ofNat_inj]"
+            if ty == "UInt8":
+                lhs, rhs = "Int.ofNat x.toNat", "Int.ofNat y.toNat"
+                simp = " [Int.ofNat_inj, UInt8.toNat_inj]"
             conversion = f"""  rw [show (x == y) = decide ({lhs} = {rhs}) by apply Bool.eq_iff_iff.mpr; simp{simp}]
 """
         lines.append(f"""theorem compare{ty} {{P : Program}} {{env : List Value}} {{a b : Expr}} (x y : {ty})
