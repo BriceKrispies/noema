@@ -10,6 +10,9 @@ inductive Reach (p : Nat) : Nat → Nat → Prop where
   | stop (x : Nat) : Reach p x x
   | next (x y : Nat) : Reach p x y → Reach p y x
 
+inductive Marked : List Bool → List Bool → Nat → Bool → Prop where
+  | seen (xs ys : List Bool) : Marked xs ys xs.length .true
+
 mutual
 inductive Even : Nat → Prop where
   | zero : Even 0
@@ -54,6 +57,9 @@ run_meta do
   change "Reach p y x" "Reach p x y"
   change "Reach p x y →" "Reach p y x →"
   change "Even 0" "Even 1"
+  change "xs.length .true" "ys.length .true"
+  change "xs.length .true" "xs.length .false"
+  change "xs.length .true" "xs.reverse .true"
   change "Odd x →" "Even x →"
   change "Nat → Nat → Prop" "Nat → Nat → Type"
   change "inductive Reach" "unsafe inductive Reach"
