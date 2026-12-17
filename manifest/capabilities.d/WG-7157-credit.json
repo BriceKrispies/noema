@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Turn a proof of successful reference-machine calls for every signed integer into all-input evidence for a pure monomorphic Int → Nat declaration. Combine it with the source and definition lookups to prove the executable role accurate.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Ingest.ScalarCoverage"
+    ],
+    "limitations": [
+      "The verifier identifies the Lean constant in the pinned source. The bridge does not recover a function from source bytes or establish its origin.",
+      "The caller must prove execution at the selected key for every integer, including negatives. The result is represented as a nonnegative kernel integer.",
+      "This proves one executable role. File reconstruction, other roles and dependency closure require separate witnesses."
+    ]
+  }
+]
