@@ -208,6 +208,7 @@ def check_logical_records(root, project):
     probe = r"""
 import LeanElab.ProofWorker
 import Fixture.ProofRecord
+import Fixture.Predicate
 open Lean
 run_meta do
   let env ← getEnv
@@ -231,6 +232,15 @@ run_meta do
     let subset := md.constants.filter (·.name != n)
     unless subset.size < md.constants.size do throwError "missing test declaration {n}"
     check mn { md with constants := subset, constNames := subset.map (·.name) } src false
+  let some i := env.getModuleIdx? `Fixture.Predicate | throwError "missing predicate fixture"
+  let some data := env.header.moduleData[i.toNat]? | throwError "missing predicate module data"
+  let predicate ← IO.FS.readFile "Fixture/Predicate.lean"
+  let (ok,_,_) ← LeanElab.Proof.commands env `Fixture.Predicate data predicate env
+  unless ok do throwError "predicate declaration coverage missing"
+  for line in predicate.splitOn "\n" do
+    if line.isEmpty then continue
+    let (covered,_,_) ← LeanElab.Proof.commands env `Fixture.Predicate data line env
+    if covered then throwError "missing logical declaration accepted"
 """
     env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(p / ".lake/build/lib/lean") for p in [project, root]))
     subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=probe.encode(),
@@ -280,6 +290,8 @@ def check_fixture(tmp, sessions):
                        "theorem firstOf (x : PairLaw p) : p := x.first\n",
         "Predicate": "def sameParity (a b : Nat) : Prop := a % 2 = b % 2\n"
                      "theorem sameSelf (n : Nat) : sameParity n n := rfl\n",
+        "MixedLogic": "structure Law (p : Prop) : Prop where\n  holds : p\n"
+                      "def admissible (p : Prop) : Prop := Law p\n",
         "NonPredicate": "def witnesses (p : Prop) : Type := Subtype (fun _ : Nat => p)\n",
         "UnsafePredicate": "import Fixture.Untrusted\ndef bogus : Prop := untrusted.elim\n",
         "Sections": "namespace Outer.Inner\nvariable {p : Prop} (a b : p)\ninclude b a\n"
@@ -466,7 +478,7 @@ def check_fixture(tmp, sessions):
 
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
-    for name in ["Evidence", "Header", "Sections", "Predicate", "ProofRecord",
+    for name in ["Evidence", "Header", "Sections", "Predicate", "ProofRecord", "MixedLogic",
                  "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
                  "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections", "Routing"]:
@@ -544,6 +556,9 @@ def check_fixture(tmp, sessions):
     assert {r["name"]: r["kind"] for r in law["logicalDeclarations"]} == {
         "PairLaw": "Inductive", "PairLaw.intro": "Constructor", "PairLaw.rec": "Recursor"}, law
     assert not evidence("UnsafePredicate")["kernelBodies"]
+    combination, = evidence("MixedLogic")["kernelBodies"]
+    assert combination["logicalFamilyMembers"] == 3 and combination["logicalPredicates"] == 1, combination
+    assert combination["agreements"] == 0, combination
     independent, = evidence("Assumed")["proofs"]
     assert [item["name"] for item in independent["matches"]] == ["independent"], independent
     symbolic, = evidence("Conditional")["checkedDefinitions"]
