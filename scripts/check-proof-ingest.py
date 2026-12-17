@@ -314,6 +314,13 @@ def check_fixture(tmp, sessions):
         "Evidence": "import Fixture.Seed\nnamespace Fixture\n"
                     "theorem equal : n = 3 := rfl\nend Fixture\n",
         "Header": "import Fixture.Evidence\n",
+        "DataRecord": "structure SampleRecord where\n  left : String\n  right : String\n  label : String\n",
+        "Indexed": "inductive SampleRel : Nat → Prop where\n"
+                   "  | base : SampleRel 0\n  | next (x : Nat) : SampleRel x → SampleRel (Nat.succ x)\n",
+        "MutualIndexed": "mutual\ninductive SampleEven : Nat → Prop where\n"
+                         "  | zero : SampleEven 0\n  | next (x : Nat) : SampleOdd x → SampleEven (Nat.succ x)\n"
+                         "inductive SampleOdd : Nat → Prop where\n"
+                         "  | next (x : Nat) : SampleEven x → SampleOdd (Nat.succ x)\nend\n",
         "ProofRecord": "variable (p : Prop)\nstructure PairLaw : Prop where\n"
                        "  intro ::\n  first : p\n  second : p\n"
                        "theorem firstOf (x : PairLaw p) : p := x.first\n",
@@ -508,6 +515,7 @@ def check_fixture(tmp, sessions):
     initial, levels = ingest()
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "Sections", "Predicate", "ProofRecord", "MixedLogic",
+                 "DataRecord", "Indexed", "MutualIndexed",
                  "WithEmbedded", "Seed", "Checked", "Conditional",
                  "Payload", "Payloads", "Split", "Composed", "Enum", "Structural", "Lists", "Choice",
                  "Products", "Scalar", "Carriers", "Higher", "Traversal", "Collections", "Routing"]:
@@ -577,6 +585,21 @@ def check_fixture(tmp, sessions):
     assert predicate["checked"] == 1 and predicate["agreements"] == 0, predicate
     assert predicate["definitions"][0]["logicalPredicate"], predicate
     assert not predicate["definitions"][0]["executableAgreement"], predicate
+    data, = evidence("DataRecord")["kernelBodies"]
+    assert data["commandsCovered"] and data["agreements"] == 3 and data["dataAuxiliaries"] == 9, data
+    assert data["dataFamilyMembers"] == 3 and not data["logicalFamilyMembers"], data
+    assert {r["kind"] for r in data["dataDeclarations"]} == {"Inductive", "Constructor", "Recursor"}
+    assert all(r["family"] == "SampleRecord" for r in data["dataDeclarations"])
+    projected = {r["name"] for r in data["definitions"] if r["dataProjection"] == "SampleRecord"
+                 and r["executableAgreement"] and not r["dataAuxiliary"]}
+    assert projected == {"SampleRecord.left", "SampleRecord.right", "SampleRecord.label"}, data
+    for mod, families, total in [("Indexed", ["SampleRel"], 8),
+                                 ("MutualIndexed", ["SampleEven", "SampleOdd"], 14)]:
+        receipt, = evidence(mod)["kernelBodies"]
+        assert receipt["commandsCovered"] and receipt["agreements"] == 0, receipt
+        assert receipt["logicalFamilyMembers"] == total and receipt["dataFamilyMembers"] == 0, receipt
+        assert {r["family"] for r in receipt["logicalDeclarations"]} == {
+            n + suffix for n in families for suffix in ("", ".below")}
     record = evidence("ProofRecord")
     law, = record["kernelBodies"]
     assert law["commandsCovered"] and not record["checkedDefinitions"], law
