@@ -3773,9 +3773,21 @@
    ["Full record evidence requires supported monomorphic field carriers, checked projections and agreement for ordinary source definitions. Unsupported layouts retain individual evidence. Inheritance, defaults, recursive data, deriving and dependent fields are outside this record check.",
     "Compiler-generated helpers, including SizeOf instances, have kernel evidence only. The declaration checker establishes roles, types, ownership and assumptions. Universal translated behavior requires separate proofs on the stored objects."],
    "capability":
-   "Check plain data records against their Lean source, regenerate compiler declarations, and link eligible monomorphic projections to the ordered constructor fields and exact typed Noema case expressions. Check named data and relation declarations independently against rebuilt Lean sources."}],
+   "Check plain data records against their Lean source, regenerate compiler declarations, and link eligible monomorphic projections to the ordered constructor fields and exact typed Noema case expressions. Check named data and relation declarations independently against rebuilt Lean sources."},
+  {"status": "partial",
+   "source": "WG-7138.json",
+   "modules":
+   ["Noema.Query.Branches",
+    "NoemaShell.QueryMain",
+    "TypeScriptPlugin.RuntimeQuery"],
+   "limitations":
+   ["Pairwise contradiction checking is proven. Extraction and replay have differential tests.",
+    "Opaque conditions, general arithmetic and caller restrictions do not imply dead code.",
+    "Evidence is local to a checked definition and revision. Native replay uses scalar arguments and responses."],
+   "capability":
+   "Trace native conditional and case arms and check conflicting necessary bounds"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 469,
-  "exported_theorems": 2285,
-  "constants_audited": 66278}}
+  "modules_audited": 474,
+  "exported_theorems": 2287,
+  "constants_audited": 66787}}

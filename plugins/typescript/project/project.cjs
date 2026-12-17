@@ -16,10 +16,12 @@ const execFile = promisify(cp.execFile);
 function native(exe,args,input) {
   return cp.execFileSync(exe,args,{input,encoding:"utf8",maxBuffer:128*1024*1024,windowsHide:true});
 }
-function envelope(projectName,base,result,texts,snapshot) {
+function envelope(projectName,base,result,texts,snapshot,tools) {
   // The native writer independently hashes its rendering of each file.
   const expected=Object.fromEntries(result.files.map(f=>[f.path,crypto.createHash("sha256").update(texts.get(f.path)).digest("hex")]));
-  return {project:projectName,base,snapshot,files:result.files,query:result.query,expected};
+  const {text,manifest} = require("../export/tsexport.cjs").exportProgram(tools,result);
+  return {project:projectName,base,snapshot,files:result.files,query:result.query,expected,
+    runtime:{export:text,manifest}};
 }
 // Serialize the original before the first edit. A complete second line is
 // the candidate and the publication decision. EOF after the first cancels.
@@ -212,7 +214,7 @@ async function main(args) {
   const staged=fs.mkdtempSync(path.join(os.tmpdir(),"noema-typescript-"));
   let finishEdit;
   try {
-    const current = () => envelope(o.repo,stored.base,result,texts,stored.snapshot);
+    const current = () => envelope(o.repo,stored.base,result,texts,stored.snapshot,tools);
     let change;
     const edits = [];
     if (cmd!=="ingest" && !span("ts.project.compare-model", () =>
@@ -220,7 +222,7 @@ async function main(args) {
       throw Error("stored model differs from compiler re-ingestion");
     if (cmd.startsWith("native-")) {
       const answer = await require("./native.cjs").run({cmd,o,exe,db,stored,tools,texts,result,
-        staged,envelope,native,startCheckedEdit});
+        staged,envelope:(...args)=>envelope(...args,tools),native,startCheckedEdit});
       process.stdout.write(cmd==="native-export" ? answer : JSON.stringify(answer) + "\n");
       return;
     }

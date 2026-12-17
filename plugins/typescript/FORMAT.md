@@ -1,9 +1,75 @@
 # TypeScript and JavaScript plugin: formats and the agreement oracle
 
+## Stored runtime (WG-7135)
+
+`project ingest` publishes writer inputs, compiler facts, kernel definitions,
+the JavaScript runtime and their links in one checked transaction. The first
+JSON line reports `runtimeComplete` and `runtimeRefusal`. A named translation
+refusal keeps the source and checker model available. No partial program is
+executable. A checked edit cannot turn a complete program into a refused one.
+For a store made before this format, ingest again from verified project inputs.
+
+After ingest, the following commands need only the built executable, database
+and any explicit test cases. Add `--base REV` after `--repo web` to use a
+historical revision.
+
+```sh
+noema-ts project runtime --db web.db --repo web status
+noema-ts project runtime --db web.db --repo web export > stored.noema
+noema-ts project runtime --db web.db --repo web origins src/widgets/load.ts
+noema-ts project runtime --db web.db --repo web read src/widgets/load.ts:resolveWidgetName
+noema-ts project runtime --db web.db --repo web effects src/widgets/load.ts:loadWidget
+noema-ts project runtime --db web.db --repo web branches src/widgets/load.ts:resolveWidgetName --cases plugins/typescript/agreement/web.cases.tsv
+noema-ts project runtime --db web.db --repo web observe --cases plugins/typescript/agreement/web.cases.tsv
+```
+
+See [native branch queries](../../docs/design/native-branches.md) for path conditions, witnesses and replay.
+
+The stable key uses the project-relative file and the path of enclosing
+declarations and roles. Siblings of the same role can move when reordered.
+Always use the snapshot-bound edit target. A local translator key such as
+`closure:373` is meaningful only in the revision that produced it.
+`origins` accepts a file, writer object, construct, checker symbol or definition.
+Offsets are UTF-16 offsets. The writer span uses one-based UTF-8 byte columns.
+A declaration without a unique checker symbol retains a separate runtime
+construct. Generated dispatch and library support use project-local bindings.
+The program export recovers the unit's local names for the reference machine.
+
+Use the ordinary query engine to find checker declarations linked to
+host-capable definitions in a file.
+
+```sh
+noema-query --db web.db --repo web datalog -e 'host(S) :- fact("origin",C,S,_,"src/widgets/load.ts",_), fact("translation",C,_,_,_,_), fact("effect",C,"effect:js.host",_,_,_). ? host(S).'
+```
+
+`effect` is a possible effect from the definition type. `dependency` includes
+references to functions passed as values. `requestDependencies.paths` gives a
+reference path to each recognized host request helper and stops at dynamic
+dispatch. `openDispatch`, the separate module initializer and the compiler's
+unresolved sites restrict what one can conclude. An empty path list cannot
+prove purity. The runtime never invokes a live browser or network service.
+An observation binds the snapshot and revision to the SHA-256 of the input
+case line, including its host answers. Its outcome includes the ordered
+request trace. Missing answers produce `nohost`.
+
+Each inventory binds its compiler inputs, rules, host protocol, types,
+definitions, generated code, source facts and mappings to canonical content
+IDs. Changing the inventory requires the checked producer. A fresh canonical
+import checks internal consistency and assumes a trusted source. Run
+`project verify` with the pinned compiler to reproduce the inventory.
+This rebuild also checks effect summaries from scratch. On checked edits
+the dependency certificate permits reuse of summaries whose transitive
+kernel references are unchanged. Compiler checking and translation still run
+for the whole compilation unit. The edit receipt reports the reuse count.
+
+Run `python scripts/check-typescript-runtime.py` for detached execution,
+comparison with the live translator, revision isolation and replay.
+`scripts/check-typescript-native.py` exercises the inverse and its reversal.
+
 ## Editing native TypeScript definitions (WG-7069, WG-7070)
 
 The project commands below accept a Noema definition as the edit. The project
-remains the single store of record. A read translates its verified writer
+remains the single store of record. A checked native read independently translates its verified writer
 inputs and returns the definition, its revision identity, parameter reads,
 editable result sites, direct callers and a count of unresolved calls across
 the project. A preview verifies the new meaning and shows the source line

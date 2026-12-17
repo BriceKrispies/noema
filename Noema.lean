@@ -186,3 +186,4 @@ import Noema.Query.Derived
 import Noema.Query.Derive
 import Noema.Query.Reach
 import Noema.Query.Impact
+import Noema.Query.Branches
