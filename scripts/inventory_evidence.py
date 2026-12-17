@@ -13,7 +13,18 @@ def needs_behavior(d):
     return d["kind"] in (0, 1, 3, 4) or d["unsafe"]
 
 
-def lean_rows(sources, expected, entries, ids, get, compiler, emit):
+def visible_paths(path, modules, expected):
+    seen, work = {path}, [path]
+    while work:
+        for name in expected[work.pop()]["imports"]:
+            target = modules.get(name)
+            if target is not None and target not in seen:
+                seen.add(target)
+                work.append(target)
+    return seen
+
+
+def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions):
     from inventory_receipts import read_receipts
     from inventory_lean import compare_graph
 
@@ -33,10 +44,12 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit):
                 executable.add((path, d["name"]))
     for path, file in sorted(expected.items()):
         deps = {modules[m] for m in file["imports"] if m in modules}
+        visible = visible_paths(path, modules, expected)
         steps = entries[path]["steps"]
         graphs = [o["id"] for step in steps for o in step["outputs"] if o["id"].startswith("lean.resolved:")]
         recorded, actual, commands, used, agreements = read_receipts(
             path, file, steps, ids, get, compiler, sources)
+        require(set(used) <= set(assumptions), "unapproved receipt assumptions in " + path)
         axioms.update(used)
         proofs = sorted(name + ":" + r["typeHash"] for name, r in recorded.items() if r["role"] == 0)
         counts["recordedSourceProofs"] += len(proofs)
@@ -63,8 +76,9 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit):
             counts["declarations"] += 1
             counts["withoutSourceRange"] += int(not d["range"])
             references = set(d["typeUses"]) | set(d["uses"])
-            edges = [declaration_id(p, n) for n in sorted(references) for p in owners.get(n, [])]
-            externals = sorted(n for n in references if len(owners.get(n, [])) != 1)
+            resolved = {n: [p for p in owners.get(n, ()) if p in visible] for n in references}
+            edges = [declaration_id(p, n) for n, paths in resolved.items() for p in paths]
+            externals = sorted(n for n, paths in resolved.items() if len(paths) != 1)
             if externals:
                 edges.append(key_of(path, "buildDependency", "resolve references " + name))
             detail = dict(compiler=d, receipt=recorded.get(name), unresolvedOrExternal=externals)
@@ -76,7 +90,7 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit):
                 emit(path, "allInputs", "behavior " + name, "universal execution proof",
                      edges=[declaration_id(path, name)] + [
                          key_of(p, "allInputs", "behavior " + n)
-                         for n in d["uses"] for p in owners.get(n, []) if (p, n) in executable],
+                         for n in d["uses"] for p in resolved[n] if (p, n) in executable],
                      objectId=graphs[0] if graphs else None)
             if externals:
                 emit(path, "buildDependency", "resolve references " + name, "external or ambiguous binding",
@@ -132,7 +146,7 @@ def rank_blockers(items, entries):
     return ranked
 
 
-def inventory(report, sources, expected, native, regions, ids, get):
+def inventory(report, sources, expected, native, regions, ids, get, assumptions=()):
     entries = {r["path"]: r for r in report["entries"]}
     items, by_owner = {}, defaultdict(list)
 
@@ -168,7 +182,7 @@ def inventory(report, sources, expected, native, regions, ids, get):
             emit(path, "buildDependency", "reader " + step["plugin"], "reader replay/" + step["plugin"],
                  deps=deps, objectId=step["id"], details=dict(reads=reads, outputs=step["outputs"]))
 
-    evidence, members = lean_rows(sources, expected, entries, ids, get, report["leanVersion"], emit)
+    evidence, members = lean_rows(sources, expected, entries, ids, get, report["leanVersion"], emit, assumptions)
     for group in (native, regions):
         for row in group:
             emit(**row)
