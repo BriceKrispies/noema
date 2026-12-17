@@ -16,6 +16,11 @@ def proofOnlyTy := "lean.proof.TheoremsWithMatchAuxiliaries"
 def logicTy := "lean.proof.LogicalModule"
 def logicDeclTy := "lean.proof.LogicalDeclaration"
 def logicKinds := ["Theorem", "Predicate", "ProofHelper", "Inductive", "Constructor", "Recursor"]
+-- Preserve the old module and declaration types for existing snapshots.
+def familyTy := "lean.proof.CheckedFamilyModule"
+def familyDeclTy := "lean.proof.FamilyDeclaration"
+def familyKinds := logicKinds ++
+  ["DataInductive","DataConstructor","DataRecursor","DataHelper","Projection","Program","EmbeddedProof"]
 def termsTy := "lean.proof.KernelTerms"
 private def receiptTy := "lean.proof.Source"
 
@@ -35,6 +40,9 @@ def types : List (ObjId × SemObject) :=
    (proofOnlyTy, moduleSchema "CheckedProofModule"),
    (logicDeclTy, .type ⟨0, logicKinds.map fun n =>
      ⟨n, [.str, .str, SourceSeq.ty .str, SourceSeq.ty (.adt memberTy [])]⟩⟩),
+   (familyDeclTy, .type ⟨0, familyKinds.map fun n =>
+     ⟨n, [.str, .str, SourceSeq.ty .str, SourceSeq.ty (.adt memberTy [])]⟩⟩),
+   (familyTy, moduleSchema "CheckedFamilyModule" familyDeclTy),
    (logicTy, moduleSchema "CheckedLogicalModule" logicDeclTy),
    (receiptTy, .type ⟨0, [⟨"Source", [.str, .str, .str, .str, .str]⟩]⟩)]
 
@@ -45,10 +53,41 @@ private def proofKey (v : DataVal) :=
 
 def allowed : List Lean.Name := [``propext,``Classical.choice,``Quot.sound]
 
+private structure Field where
+  owner : Lean.Name
+  ctor : Lean.Name
+  index : Nat
+  fields : List Lean.Name
+
+/-- Check the actual object shape required by field_checked. Identical field
+types are not a license to select a different de Bruijn index. -/
+private def checkField (snap : Snapshot) (digest name id : String) (table : DataVal) (f : Field) :
+    Except String Unit := do
+  let pre := "lean.eval." ++ digest ++ "."
+  let t := pre ++ f.owner.toString
+  let some (.type ⟨0,[⟨ctor, types⟩]⟩) := snap.get? t | throw "missing record layout"
+  let some result := types[f.index]? | throw "missing projected field"
+  let expected := SemObject.defn ⟨0,.arrow (.adt t []) [] result,
+    .fn (.adt t []) [] result (.case (.var 0) [.var (types.length - 1 - f.index)])⟩
+  unless id == pre ++ name && snap.get? id == some expected && ctor == f.ctor.toString &&
+      types.length == f.fields.length do throw "different record projection"
+  let .con ty 0 [_,_,scope,_] := table | throw "missing structural evidence"
+  let some (_,layout) := Structural.Layout.decode scope | throw "missing structural layout"
+  let [out,root] := layout.roots | throw "expected a unary projection"
+  let some node := layout.nodes[root]? | throw "missing record"
+  let [children] := node.branches | throw "expected one record constructor"
+  unless ty == Structural.tableTy && node.tag == t && node.params.isEmpty &&
+      children.length == f.fields.length && children[f.index]? == some out do
+    throw "incorrect projection layout"
+  for child in children, source in f.fields do
+    let some carrier := layout.nodes[child]? | throw "missing field carrier"
+    unless carrier.params.isEmpty && (carrier.tag == source.toString || carrier.tag == pre ++ source.toString) do
+      throw "different record field carrier"
+
 /-- A body only counts as executable agreement if the original lowering and
 its entire dependency closure still match and the Noema checks replay. -/
-private def executable (snap : Snapshot) (digest name : String) (links : List DataVal) :
-    Except String Unit := do
+private def executable (snap : Snapshot) (digest name : String) (links : List DataVal)
+    (field : Option Field := none) : Except String Unit := do
   let members : List (String × SemObject) ← links.mapM fun link => do
     let .con t 0 [.lit (.str id), .lit (.str h)] := link | throw "invalid program member"
     let some obj := snap.get? id | throw s!"missing program member {id}"
@@ -62,6 +101,7 @@ private def executable (snap : Snapshot) (digest name : String) (links : List Da
   let localSnap := Snapshot.ofList defs
   if let .error _ := Check.checkSnapshot localSnap then throw "invalid checked program"
   discard <| Finite.replay localSnap table
+  if let some f := field then checkField localSnap digest name id table f
 
 /-- The compiler can generate match eliminators with no separate source
 command. For an executable module each such declaration must be reachable
@@ -96,15 +136,112 @@ private def termIndex (j : Noema.Json.J) (field : String) : Except String Nat :=
   let some i := (j.get? field).bind Noema.Json.J.getNat? | throw s!"missing kernel index {field}"
   return i
 
+private abbrev Term := Noema.Json.J
+private def entryAt {α : Type} (xs : Array α) (j : Term) (key : String) : Except String α := do
+  let some e := xs[← termIndex j key]? | throw s!"invalid kernel reference {key}"
+  return e
+
+private def recordLayout (names : Array Lean.Name) (terms : Array Term)
+    (t c : Lean.Name) (ctor : Term) : Except String (List (String × Field)) := do
+  let mut binders := #[]
+  let mut types := #[]
+  let mut e ← entryAt terms ctor "type"
+  let arity ← termIndex ctor "numFields"
+  unless arity > 0 && arity <= terms.size && (← termIndex ctor "numParams") == 0 do
+    throw "unsupported data constructor arity"
+  for _ in [:arity] do
+    let some b := e.get? "forallE" | throw "missing field binder"
+    let n ← entryAt names b "name"
+    let some ty := (← entryAt terms b "type").get? "const" | throw "unsupported field type"
+    unless n.isAtomic && !n.isAnonymous && !binders.contains n do throw "invalid field name"
+    binders := binders.push n
+    types := types.push (← entryAt names ty "name")
+    e ← entryAt terms b "body"
+  let some result := e.get? "const" | throw "invalid constructor result"
+  unless (← entryAt names result "name") == t do throw "wrong constructor result"
+  return (binders.mapIdx fun i n => ((t ++ n).toString, ⟨t,c,i,types.toList⟩)).toList
+
+/-- LeanExport groups all the members of a mutual family. Validate the group
+as a unit, including every minor premise and every ordered reduction rule. -/
+private def familyBlock (names : Array Lean.Name) (terms : Array Term) (prop : Array Bool)
+    (block : Term) (roles : Std.HashMap String Nat) (extended : Bool) :
+    Except String (List String × List (String × Nat) × List (String × Field)) := do
+  let some (.arr tys) := block.get? "types" | throw "missing inductive types"
+  let some (.arr cs) := block.get? "ctors" | throw "missing constructors"
+  let some (.arr rs) := block.get? "recs" | throw "missing recursors"
+  unless !tys.isEmpty && tys.length == rs.length do throw "incomplete recursor group"
+  let group ← tys.mapM fun ty => termIndex ty "name"
+  let mut members := []
+  let mut required := []
+  let mut fields := []
+  let mut remaining := cs
+  for ty in tys do
+    let tid ← termIndex ty "name"
+    let t ← entryAt names ty "name"
+    let params ← termIndex ty "numParams"
+    let indices ← termIndex ty "numIndices"
+    let isData := roles[t.toString]? == some 6
+    let tag := if isData then 6 else 3
+    let some (.arr ctors) := ty.get? "ctors" | throw "missing constructor list"
+    let some (.arr allTypes) := ty.get? "all" | throw "missing inductive group"
+    unless (allTypes.mapM Noema.Json.J.getNat?) == some group && (← termIndex ty "numNested") == 0 &&
+        (← entryAt prop ty "type") == !isData do throw "wrong inductive family"
+    if isData || indices == 0 then
+      unless group.length == 1 && ctors.length == 1 &&
+          (ty.get? "isRec").bind Noema.Json.J.getBool? == some false do throw "not a plain record"
+    if isData then
+      unless extended && indices == 0 && params == 0 &&
+          ((← entryAt terms ty "type").get? "sort").isSome do throw "invalid data record"
+    else if indices > 0 && !extended then throw "unexpected indexed relation"
+    let [elim] := rs.filter fun r => (entryAt names r "name").toOption == some (Lean.mkRecName t)
+      | throw "missing or duplicate recursor"
+    let some (.arr rules) := elim.get? "rules" | throw "missing reduction rules"
+    let some (.arr allRecs) := elim.get? "all" | throw "missing recursor group"
+    unless (allRecs.mapM Noema.Json.J.getNat?) == some group && (← termIndex elim "numParams") == params &&
+        (← termIndex elim "numIndices") == indices && (← termIndex elim "numMotives") == group.length &&
+        (← termIndex elim "numMinors") == cs.length && rules.length == ctors.length do
+      throw "inconsistent recursor arity"
+    let mut entries := [(ty,tag),(elim,tag+2)]
+    let helper := if isData then 9 else 2
+    required := ((Lean.mkCasesOnName t).toString,helper) :: required
+    if indices == 0 || t != t.getPrefix ++ `below || !roles.contains (Lean.mkBRecOnName t.getPrefix).toString then
+      required := ((Lean.mkRecOnName t).toString,helper) :: required
+    for ctorRef in ctors, rule in rules, i in [:ctors.length] do
+      let ctor :: rest := remaining | throw "missing constructor"
+      remaining := rest
+      let cid ← termIndex ctor "name"
+      let c ← entryAt names ctor "name"
+      unless ctorRef.getNat? == some cid && c.getPrefix == t && (← termIndex ctor "induct") == tid &&
+          (← termIndex ctor "cidx") == i && (← termIndex ctor "numParams") == params &&
+          (← termIndex rule "ctor") == cid && (← termIndex rule "nfields") == (← termIndex ctor "numFields") &&
+          (← termIndex rule "rhs") < terms.size do throw "inconsistent constructor or recursor rule"
+      entries := (ctor,tag+1) :: entries
+      if indices == 0 then required := ((Lean.mkFlatCtorOfStructCtorName c).toString,helper) :: required
+      if isData then
+        fields := (← recordLayout names terms t c ctor) ++ fields
+        for n in [t ++ `ctorIdx,t ++ `noConfusionType,t ++ `noConfusion,c ++ `noConfusion,
+                  t ++ `_sizeOf_1,t ++ `_sizeOf_inst] do required := (n.toString,9) :: required
+    for (e,k) in entries do
+      let n ← entryAt names e "name"
+      unless roles[n.toString]? == some k && (← termIndex e "type") < terms.size &&
+          (e.get? "isUnsafe").bind Noema.Json.J.getBool? == some false do throw "family role mismatch"
+      members := n.toString :: members
+  unless remaining.isEmpty do throw "extra constructor"
+  return (members,required,fields)
+
 /-- Recompute logical roles from the numbered kernel export. In particular,
 changing a declaration's receipt tag cannot turn a computational definition
 into a predicate. The type must end in Sort 0 through forall binders only. -/
 private def checkLogicTerms (data : ByteArray) (size : Nat)
-    (roles : Std.HashMap String Nat) (noRange : Std.HashSet String) : Except String Unit := do
+    (roles : Std.HashMap String Nat) (noRange : Std.HashSet String)
+    (extended : Bool) : Except String (Std.HashMap String Field) := do
   let mut names : Array Lean.Name := #[.anonymous]
   let mut prop : Array Bool := #[]
   let mut pending := roles
-  let mut allowedHelpers : Std.HashSet String := {}
+  let mut allowedHelpers : Std.HashMap String Nat := {}
+  let mut fields : Std.HashMap String Field := {}
+  let mut projections : Std.HashMap String Nat := {}
+  let mut terms : Array Term := #[]
   let mut helpers := #[]
   let mut start := 0
   let mut count := 0
@@ -122,6 +259,7 @@ private def checkLogicTerms (data : ByteArray) (size : Nat)
       else names := names.push (.num pre (← termIndex part "i"))
     if (j.get? "ie").isSome then
       unless (← termIndex j "ie") == prop.size do throw "noncanonical kernel term index"
+      terms := terms.push j
       if let some binder := j.get? "forallE" then
         let some result := prop[← termIndex binder "body"]? | throw "invalid binder body"
         prop := prop.push result
@@ -134,38 +272,35 @@ private def checkLogicTerms (data : ByteArray) (size : Nat)
       unless (← termIndex entry "value") < prop.size do throw "missing logical declaration value"
       if field == "thm" then
         unless tag == 0 do throw "theorem role mismatch"
-      else if tag == 2 then helpers := helpers.push n
+      else if tag == 2 || tag == 9 then helpers := helpers.push (n,tag)
+      else if tag == 10 then projections := projections.insert n.toString (← termIndex entry "value")
+      else if tag == 11 then unless !isPredicate do throw "computational tag on predicate"
+      else if tag == 12 then unless noRange.contains n.toString do throw "sourced embedded proof"
       else unless tag == 1 && isPredicate do throw "expected a proposition-valued definition"
       pending := pending.erase n.toString
     if let some block := j.get? "inductive" then
-      let some (.arr [ty]) := block.get? "types" | throw "missing logical type"
-      let some (.arr [ctor]) := block.get? "ctors" | throw "missing logical constructor"
-      let some (.arr [elim]) := block.get? "recs" | throw "missing logical recursor"
-      let tid ← termIndex ty "name"
-      let cid ← termIndex ctor "name"
-      let some t := names[tid]? | throw "invalid logical type"
-      let some c := names[cid]? | throw "invalid logical constructor"
-      let some r := names[← termIndex elim "name"]? | throw "invalid logical recursor"
-      let some (.arr [rule]) := elim.get? "rules" | throw "expected one reduction rule"
-      let some (.arr [.num ctorRef]) := ty.get? "ctors" | throw "missing constructor index"
-      let some (.arr [.num typeRef]) := elim.get? "all" | throw "missing inductive index"
-      unless prop[← termIndex ty "type"]? == some true && c.getPrefix == t && r == Lean.mkRecName t &&
-          ctorRef == cid && (← termIndex ctor "induct") == tid &&
-          typeRef == tid && (← termIndex rule "ctor") == cid &&
-          (← termIndex rule "rhs") < prop.size do throw "inconsistent logical family"
-      for e in [ty,ctor,elim], n in [t,c,r], tag in [3,4,5] do
-        unless pending[n.toString]? == some tag && (← termIndex e "type") < prop.size &&
-            (e.get? "isUnsafe").bind Noema.Json.J.getBool? == some false do throw "logical family role mismatch"
-        pending := pending.erase n.toString
-      for n in [Lean.mkRecOnName t, Lean.mkCasesOnName t, Lean.mkFlatCtorOfStructCtorName c] do
-        allowedHelpers := allowedHelpers.insert n.toString
-  for n in helpers do
-    if allowedHelpers.contains n.toString then
+      let (ns,required,layout) ← familyBlock names terms prop block roles extended
+      for n in ns do
+        unless pending.contains n do throw "duplicate family member"
+        pending := pending.erase n
+      for (n,tag) in required do allowedHelpers := allowedHelpers.insert n tag
+      for (n,f) in layout do fields := fields.insert n f
+  for (n,k) in helpers do
+    if allowedHelpers[n.toString]? == some k then
       allowedHelpers := allowedHelpers.erase n.toString
-    else unless Lean.isPrivateName n && noRange.contains n.toString do
-      throw "unexpected logical helper"
+    else unless k == 2 && Lean.isPrivateName n && noRange.contains n.toString do
+      throw "unexpected family helper"
+  unless fields.size == projections.size do throw "missing record projections"
+  for (n,f) in fields do
+    let some i := projections[n]? | throw "missing projection body"
+    let some lam := terms[i]?.bind (·.get? "lam") | throw "invalid projection"
+    let some proj := (← entryAt terms lam "body").get? "proj" | throw "invalid projected body"
+    unless (← entryAt names proj "typeName") == f.owner && (← termIndex proj "idx") == f.index &&
+        ((← entryAt terms proj "struct").get? "bvar").bind Noema.Json.J.getNat? == some 0 do
+      throw "projection differs from constructor field"
   unless pending.isEmpty && allowedHelpers.isEmpty && start == data.size && count == size do
     throw "incomplete logical kernel archive"
+  return fields
 
 private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     Except String (String × Nat × Nat × Nat × Bool) := do
@@ -173,7 +308,8 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
                 imports, thms, terms, .lit (.str graph), .lit (.bool commands)] := v | throw "invalid proof record"
   let .con mt 0 [.lit (.str mn), deps, rows] := m | throw "invalid module graph"
   let withHelpers := t == proofOnlyTy
-  let logical := t == logicTy
+  let extended := t == familyTy
+  let logical := t == logicTy || extended
   unless (t == moduleTy || withHelpers || logical || t == matchedTy) && mt == Closure.modTy && version == Lean.versionString &&
       src == digest && name == mn && Hash.sha256HexBA (Fast.encodeDataBA m) == graph do
     throw "proof module, compiler, source or declaration graph mismatch"
@@ -200,7 +336,9 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
   let mut thmCount := 0
   let mut predicates := 0
   let mut families := 0
-  let mut constructors := 0
+  let mut programs := #[]
+  let mut proofRoots := #[]
+  let mut embedded : Std.HashSet String := {}
   let mut recursors := 0
   let mut executed := 0
   let mut roots := []
@@ -209,7 +347,8 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     let .con ty tag [.lit (.str n), .lit (.str statement), axioms, members] := proof
       | throw "invalid checked declaration"
     let valid := if logical then
-        ty == logicDeclTy && table.contains n && table[n]? == [2,1,1,5,6,7][tag]?
+        ty == (if extended then familyDeclTy else logicDeclTy) && (extended || tag < 6) &&
+          table.contains n && table[n]? == [2,1,1,5,6,7,5,6,7,1,1,1,1][tag]?
       else ty == proofTy && tag <= 1 && table[n]? == some (2 - tag)
     unless valid && !statement.isEmpty do
       throw "checked declaration differs from compiler graph"
@@ -217,18 +356,20 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
     let some links := SourceSeq.unpack members | throw "invalid program link"
     if logical then
       roles := roles.insert n tag
-      unless links.isEmpty do throw "executable attached to a logical declaration"
+      unless (tag == 10 || tag == 11) == !links.isEmpty do throw "wrong executable role"
+      if tag == 0 || tag == 1 then proofRoots := proofRoots.push n
       match tag with
       | 1 => predicates := predicates + 1
-      | 3 => families := families + 1
-      | 4 => constructors := constructors + 1
-      | 5 => recursors := recursors + 1
+      | 3 | 6 => families := families + 1
+      | 5 | 8 => recursors := recursors + 1
+      | 12 => embedded := embedded.insert n
       | _ => pure ()
     if tag == 0 then
       unless links.isEmpty do throw "unexpected executable attached to theorem"
       thmCount := thmCount + 1
     else if !links.isEmpty then
-      executable snap digest n links
+      if extended then programs := programs.push (n,links)
+      else executable snap digest n links
       executed := executed + 1
       roots := n :: roots
     let some assumptions := SourceSeq.unpack axioms | throw "invalid assumption list"
@@ -246,9 +387,24 @@ private def check (snap : Snapshot) (digest : String) (m v : DataVal) :
       throw "incomplete or unreferenced compiler matchers"
   if logical then
     unless commands && proofs.length == decls.length && table.isEmpty &&
-        predicates + families > 0 && families == constructors && families == recursors do
+        predicates + families > 0 && families == recursors && (!extended || families > 0) do
       throw "incomplete logical module"
-    checkLogicTerms data size.toNat roles noRange
+    let fields ← checkLogicTerms data size.toNat roles noRange extended
+    for (n,links) in programs do executable snap digest n links fields[n]?
+    if !embedded.isEmpty then
+      let mut edges : Std.HashMap String (List DataVal) := {}
+      for row in decls do
+        let .con _ _ [.lit (.str n),_,_,_,_,_,refs] := row | throw "invalid proof graph"
+        let some children := SourceSeq.unpack refs | throw "invalid references"
+        edges := edges.insert n children
+      for i in [:decls.length] do
+        let some n := proofRoots[i]? | break
+        for ref in edges.getD n [] do
+          let .lit (.str dep) := ref | throw "bad dependency"
+          if embedded.contains dep then
+            embedded := embedded.erase dep
+            proofRoots := proofRoots.push dep
+      unless embedded.isEmpty do throw "unreachable proof auxiliary"
   let complete := commands && (withHelpers || logical || t == matchedTy || thmCount + executed == decls.length)
   return (mn, thmCount, proofs.length - thmCount, executed, complete)
 
@@ -318,6 +474,8 @@ def enrich (path sha digest : String) (m v : DataVal) (result : SourceElaboratio
     (receiptKey path sha, .value ⟨.adt receiptTy [], source⟩)]
   let reason := if count + bodies == 0 && complete then
       s!"{mn}: checked import order, visibility, meta and prelude modes. No local declarations"
+    else if schema == familyTy then
+      s!"{mn}: replayed {count} proofs and {bodies} kernel declarations including generated family members. Verified {executed} executable definitions. Every command covered"
     else if schema == logicTy then
       s!"{mn}: kernel replayed {count} proofs and {bodies} logical declarations, including generated members. Every command covered"
     else if schema == proofOnlyTy then
@@ -351,7 +509,7 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   let .con t 0 [.lit (.str mn), .lit (.str version), .lit (.str digest), .lit (.bool isModule),
                 imports, thms, terms, _, .lit (.bool commands)] := v | throw "invalid checked proof object"
   let .con _ 0 [.lit (.int size), .lit (.bytes data)] := terms | throw "invalid kernel export"
-  unless [moduleTy,proofOnlyTy,matchedTy,logicTy].contains t && version == Lean.versionString do throw "invalid proof checker version"
+  unless [moduleTy,proofOnlyTy,matchedTy,logicTy,familyTy].contains t && version == Lean.versionString do throw "invalid proof checker version"
   let some imps := (SourceSeq.unpack imports).bind (·.mapM Header.readImport)
     | throw "invalid checked imports"
   let some proofs := SourceSeq.unpack thms | throw "invalid theorem list"
@@ -360,6 +518,10 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   let mut rows := #[]
   let mut bodies := #[]
   let mut logical := #[]
+  let mut dataRows := #[]
+  let mut dataCount := 0
+  let mut dataHelpers := 0
+  let checkedFamily := t == logicTy || t == familyTy
   let mut familyCount := 0
   let mut predicateCount := 0
   let mut helpers := 0
@@ -369,10 +531,12 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
       let .con _ tag [.lit (.str n), .lit (.str statement), axioms, members] := thm | throw "invalid declaration"
       let some links := SourceSeq.unpack members | throw "invalid program members"
       if tag == 0 then count := count + 1
-      if t == logicTy then
-        if tag >= 3 then familyCount := familyCount + 1
+      if checkedFamily then
+        if tag >= 3 && tag <= 5 then familyCount := familyCount + 1
+        if tag >= 6 && tag <= 8 then dataCount := dataCount + 1
+        if tag == 9 then dataHelpers := dataHelpers + 1
         if tag == 1 then predicateCount := predicateCount + 1
-        if tag == 2 then helpers := helpers + 1
+        if tag == 2 || tag == 12 then helpers := helpers + 1
       if !links.isEmpty then agreements := agreements + 1
       unless selected.all (· == mn) && (selected.isSome || name.isSome) do continue
       unless name.all (· == n) do continue
@@ -382,12 +546,17 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
         return Noema.Json.J.str ax
       let fields := [("name", Noema.Json.J.str n), ("type", .str statement), ("axioms", .arr used)]
       if tag == 0 then rows := rows.push (Noema.Json.J.obj fields)
-      else if t == logicTy && tag >= 3 then
-        let some label := logicKinds[tag]? | throw "invalid logical declaration"
-        logical := logical.push (Noema.Json.J.obj (("kind", .str label) :: fields))
+      else if checkedFamily && tag >= 3 && tag <= 8 then
+        let k := if tag >= 6 then tag - 3 else tag
+        let some label := logicKinds[k]? | throw "invalid family member"
+        let owner := if k == 3 then n else n.toName.getPrefix.toString
+        let row := Noema.Json.J.obj (("family", .str owner) :: ("kind", .str label) :: fields)
+        if tag >= 6 then dataRows := dataRows.push row else logical := logical.push row
       else bodies := bodies.push (Noema.Json.J.obj (("executableAgreement", .bool (!links.isEmpty)) ::
-        ("logicalPredicate", .bool (t == logicTy && tag == 1)) ::
-        ("proofAuxiliary", .bool (t == proofOnlyTy || (t == logicTy && tag == 2))) ::
+        ("logicalPredicate", .bool (checkedFamily && tag == 1)) ::
+        ("dataProjection", .str (if t == familyTy && tag == 10 then n.toName.getPrefix.toString else "")) ::
+        ("dataAuxiliary", .bool (t == familyTy && tag == 9)) ::
+        ("proofAuxiliary", .bool (t == proofOnlyTy || (checkedFamily && (tag == 2 || tag == 12)))) ::
         ("inlinedMatcher", .bool (t == matchedTy && links.isEmpty)) :: fields))
   let mut records := []
   if let some (.num start) := p.get? "termsFrom" then
@@ -397,9 +566,11 @@ def describe (v : DataVal) (p : Noema.Json.J) : Except String Noema.Json.J := do
   return .obj [("module", .str mn), ("compiler", .str version), ("sourceLF", .str digest),
     ("termCount", .num size), ("terms", .arr records),
     ("isModule", .bool isModule), ("checked", .num count), ("matches", .arr rows.toList),
-    ("checkedBodies", .num (proofs.length - count - familyCount)), ("definitions", .arr bodies.toList),
+    ("checkedBodies", .num (proofs.length - count - familyCount - dataCount)), ("definitions", .arr bodies.toList),
     ("logicalPredicates", .num predicateCount), ("logicalFamilyMembers", .num familyCount),
     ("logicalDeclarations", .arr logical.toList),
+    ("dataDeclarations", .arr dataRows.toList), ("dataFamilyMembers", .num dataCount),
+    ("dataAuxiliaries", .num dataHelpers),
     ("proofAuxiliaries", .num (if t == proofOnlyTy then proofs.length - count else helpers)),
     ("inlinedMatchers", .num (if t == matchedTy then proofs.length - count - agreements else 0)),
     ("agreements", .num agreements), ("commandsCovered", .bool commands),

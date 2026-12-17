@@ -109,13 +109,16 @@ def index (files : Array File) (edges : Bool) : Except String Index := do
       for a in verified do
         let .con _ tag [.lit (.str n),_,_,ms] := a | throw "invalid proof member"
         let some members := SourceSeq.unpack ms | throw "invalid executable members"
-        if schema == Proof.logicTy then
-          unless members.isEmpty do throw "executable attached to a logical declaration"
-          let some role := Proof.logicKinds[tag]? | throw "invalid logical declaration"
-          if tag != 0 then logicalRoles := logicalRoles.insert (mn,n) role
+        if schema == Proof.logicTy || schema == Proof.familyTy then
+          let extended := schema == Proof.familyTy
+          unless (extended && (tag == 10 || tag == 11)) == !members.isEmpty do
+            throw "inconsistent executable family evidence"
+          let kinds := if extended then Proof.familyKinds else Proof.logicKinds
+          let some role := kinds[tag]? | throw "invalid declaration role"
+          if tag != 0 && tag != 11 then logicalRoles := logicalRoles.insert (mn,n) role
           -- Predicates and helpers have kernel bodies. Family declarations
           -- are replayed without one. Neither carries executable agreement.
-          if tag >= 3 then continue
+          if tag >= 3 && tag <= 8 then continue
         if tag == 0 then proofs := proofs.insert (mn,n)
         else
           bodies := bodies.insert (mn,n)
