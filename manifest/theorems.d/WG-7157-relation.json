@@ -1,0 +1,352 @@
+[
+  {
+    "id": "Noema.Ingest.LogicalRelation.adder_total",
+    "statement": "∀ (P : Noema.Program), Noema.Ingest.LogicalRelation.Code.adder.Total P",
+    "intent": "Exhibit a typed, terminating callback for each natural captured by the source addition family.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Parallel.apv_clo",
+      "Noema.Ingest.ev_nat_add",
+      "Noema.Parallel.ev_var"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.app_typed",
+    "statement": "∀ {a b : Noema.Ty} {P : Noema.Program} {f x y : Noema.Value}, P.WellTyped → Noema.ValTy P f (a.arrow [] b) → Noema.ValTy P x a → Noema.Parallel.ApV P f x y → Noema.ValTy P y b",
+    "intent": "Use machine safety to type the result of applying a well-typed pure function to a typed argument.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Parallel.halts_iff_run",
+      "Noema.run_safe"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.apply_field",
+    "statement": "∀ {α β γ F : Type} {a b c : Noema.Ty} {P : Noema.Program} {v w : Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {C : Noema.Ingest.LogicalRelation.Code γ c} {act : F → α → β} {inj : Function.Injective act} {f : F} {x : α} {y : γ} {env : List Noema.Value} {e r : Noema.Expr}, Noema.Parallel.Ev P env e v → (Noema.Ingest.LogicalRelation.Code.pair t ts 0 (A.fn B act inj) C).Rel P (f, y) v → Noema.Parallel.Ev P env r w → A.Rel P x w → ∃ u, Noema.Parallel.Ev P env ((e.case [Noema.Expr.var 1]).app r) u ∧ B.Rel P (act f x) u",
+    "intent": "Read the first field of a two-field constructor and run its related function on a related argument, retaining the full result relation.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Parallel.ev_app",
+      "Noema.Ingest.ev_case",
+      "Noema.Parallel.ev_var"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Certificate.derive",
+    "statement": "∀ {P : Noema.Program} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim P d} (self : Noema.Ingest.LogicalRelation.Certificate P d q) (ts : List Noema.Ty) (h : Noema.Ingest.LogicalRelation.Inst P d ts), Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Expr.substTy ts d.body) (q.signature ts h) (q.source ts h)",
+    "intent": "Every well-formed substitution has a proof for the exact instantiated body and the specified source denotation.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Certificate.typed",
+    "statement": "∀ {P : Noema.Program} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim P d} (self : Noema.Ingest.LogicalRelation.Certificate P d q), Noema.HasType P [] [] d.body d.ty",
+    "intent": "The exact stored declaration must have its declared type in the live program.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Certificate.valid",
+    "statement": "∀ {P : Noema.Program} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim P d} (self : Noema.Ingest.LogicalRelation.Certificate P d q) (ts : List Noema.Ty) (h : Noema.Ingest.LogicalRelation.Inst P d ts), (q.signature ts h).Valid P",
+    "intent": "Every well-formed substitution uses a valid representation with total argument coverage.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.check_lookup",
+    "statement": "∀ {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, Noema.Ingest.LogicalRelation.check s key id d q cert = true → cert.occurrence = key ∧ s.get? id = some (Noema.SemObject.defn d) ∧ s.toProgram.def? id = some d",
+    "intent": "Acceptance identifies the occurrence and the full live object and proves lookup by the machine.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [
+      "The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.check_of_live",
+    "statement": "∀ {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, s.get? id = some (Noema.SemObject.defn d) → key.isEmpty = false → cert.occurrence = key → Noema.Ingest.LogicalRelation.check s key id d q cert = true",
+    "intent": "A matching occurrence and exact declaration lookup suffice for replay of a kernel-checked certificate.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [
+      "The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.check_sound",
+    "statement": "∀ {β : Type} {b : Noema.Ty} {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, Noema.Ingest.LogicalRelation.check s key id d q cert = true → ∀ (ts : List Noema.Ty) (h : Noema.Ingest.LogicalRelation.Inst s.toProgram d ts) {B : Noema.Ingest.LogicalRelation.Code β b} {y : β} {args : List Noema.Value}, Noema.Ingest.LogicalRelation.Spine s.toProgram (q.signature ts h) (q.source ts h) args B y → Noema.HasType s.toProgram [] [] (Noema.Expr.ref id ts) (Noema.Ty.subst ts d.ty) ∧ B.Valid s.toProgram ∧ ∃ v, B.Rel s.toProgram y v ∧ (∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value v) ∧ (∀ (fuel : Nat) (w : Noema.Value), (Noema.run s.toProgram fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value w → w = v) ∧ ∀ (z : β), B.Rel s.toProgram z v → z = y",
+    "intent": "Accepted proofs give a well-typed reference, a valid result representation, successful execution for some fuel, uniqueness at every successful fuel and faithfulness of the source result.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.check_lookup",
+      "Noema.Ingest.LogicalRelation.Certificate.derive",
+      "Noema.Ingest.LogicalRelation.Deriv.sound",
+      "Noema.Ingest.LogicalRelation.Spine.sound",
+      "Noema.Ingest.LogicalRelation.Certificate.valid",
+      "Noema.Ingest.LogicalRelation.run_inst",
+      "Noema.Ingest.LogicalRelation.unique_inst",
+      "Noema.Ingest.LogicalRelation.Code.faithful"
+    ],
+    "assumptions": [
+      "The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.brecOn.eq",
+    "statement": "∀ {motive : (a : Type) → (a_1 : Noema.Ty) → Noema.Ingest.LogicalRelation.Code a a_1 → Sort u} {a : Type} {a_1 : Noema.Ty} (t : Noema.Ingest.LogicalRelation.Code a a_1) (F_1 : (a : Type) → (a_2 : Noema.Ty) → (t : Noema.Ingest.LogicalRelation.Code a a_2) → Noema.Ingest.LogicalRelation.Code.below t → motive a a_2 t), Noema.Ingest.LogicalRelation.Code.brecOn t F_1 = F_1 a a_1 t (Noema.Ingest.LogicalRelation.Code.brecOn.go t F_1).2",
+    "intent": "Defining equation for recursion on representation codes.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.faithful",
+    "statement": "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {v : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a}, A.Valid P → ∀ {x y : α}, A.Rel P x v → A.Rel P y v → x = y",
+    "intent": "A machine value represents at most one source value, including at higher types and inside structured data.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Parallel.Halts.unique",
+      "Noema.Ingest.listValue_injective"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.inhabited",
+    "statement": "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {A : Noema.Ingest.LogicalRelation.Code α a}, A.Valid P → Nonempty α",
+    "intent": "A valid representation has a nonempty source carrier.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.inputs",
+    "statement": "∀ {α β F : Type} {a b : Noema.Ty} {P : Noema.Program} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act}, (A.fn B act inj).Valid P → (∃ x v, A.Rel P x v) ∧ ∀ (x : α), ∃ v, A.Rel P x v ∧ Noema.ValTy P v a",
+    "intent": "Every valid function domain has an inhabitant and represents every source argument by a typed machine value.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.Code.inhabited",
+      "Noema.Ingest.LogicalRelation.Code.typed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.list_total",
+    "statement": "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {t : Noema.TypeId} {A : Noema.Ingest.LogicalRelation.Code α a}, Noema.Ingest.LogicalRelation.ListLayout P t a → A.Total P → (Noema.Ingest.LogicalRelation.Code.list t A).Total P",
+    "intent": "Lift total element coverage to lists of arbitrary length.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.list_typed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.observe",
+    "statement": "∀ {α β F : Type} {a b : Noema.Ty} {P : Noema.Program} {v w u : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} {f : F} {x : α}, (A.fn B act inj).Rel P f v → A.Rel P x w → Noema.Parallel.ApV P v w u → B.Rel P (act f x) u",
+    "intent": "Any successful application of a related function satisfies the recursively specified result relation.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Parallel.Halts.unique"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.pair_total",
+    "statement": "∀ {α β : Type} {a b : Noema.Ty} {P : Noema.Program} {t : Noema.TypeId} {ts : List Noema.Ty} {k : Nat} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b}, Noema.Ingest.LogicalRelation.PairLayout P t ts k a b → A.Total P → B.Total P → (Noema.Ingest.LogicalRelation.Code.pair t ts k A B).Total P",
+    "intent": "Total field representations yield a total two-field constructor representation.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.pair_typed",
+      "Noema.Ingest.LogicalRelation.Code.typed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Code.typed",
+    "statement": "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {v : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a} {x : α}, A.Rel P x v → Noema.ValTy P v a",
+    "intent": "Every related runtime value has the kernel type indexed by its representation.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Deriv.brecOn",
+    "statement": "∀ {P : Noema.Program} {motive : (a : List Noema.Value) → (a_1 : Noema.Expr) → {α : Type} → {a_2 : Noema.Ty} → (a_3 : Noema.Ingest.LogicalRelation.Code α a_2) → (a_4 : α) → Noema.Ingest.LogicalRelation.Deriv P a a_1 a_3 a_4 → Prop} {a : List Noema.Value} {a_1 : Noema.Expr} {α : Type} {a_2 : Noema.Ty} {a_3 : Noema.Ingest.LogicalRelation.Code α a_2} {a_4 : α} (t : Noema.Ingest.LogicalRelation.Deriv P a a_1 a_3 a_4), (∀ (a : List Noema.Value) (a_5 : Noema.Expr) {α : Type} {a_6 : Noema.Ty} (a_7 : Noema.Ingest.LogicalRelation.Code α a_6) (a_8 : α) (t : Noema.Ingest.LogicalRelation.Deriv P a a_5 a_7 a_8), Noema.Ingest.LogicalRelation.Deriv.below t → motive a a_5 a_7 a_8 t) → motive a a_1 a_3 a_4 t",
+    "intent": "Lean recursion principle for compositional derivations.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Deriv.sound",
+    "statement": "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {A : Noema.Ingest.LogicalRelation.Code α a} {x : α} {env : List Noema.Value} {e : Noema.Expr}, Noema.Ingest.LogicalRelation.Deriv P env e A x → ∃ v, Noema.Parallel.Ev P env e v ∧ A.Rel P x v",
+    "intent": "Every derivation evaluates the specified expression in the supplied environment to a related value.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Parallel.ev_var",
+      "Noema.Parallel.ev_fn",
+      "Noema.Parallel.apv_clo",
+      "Noema.Parallel.ev_app",
+      "Noema.Parallel.ev_let",
+      "Noema.Ingest.ev_con2",
+      "Noema.Ingest.LogicalRelation.pair_typed",
+      "Noema.Ingest.LogicalRelation.Code.typed",
+      "Noema.Ingest.LogicalRelation.list_typed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.forward_derive",
+    "statement": "∀ {α β F : Type} {a b : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} (P : Noema.Program), Noema.Ingest.LogicalRelation.Deriv P [] (Noema.Ingest.LogicalRelation.forward a b).body ((A.fn B act inj).arrow (A.arrow B)) act",
+    "intent": "Derive a generic forwarder by checking both closure environments and the actual callback application.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.Code.typed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.forward_run",
+    "statement": "∀ {s : Noema.Snapshot} {id : String}, s.get? id = some (Noema.SemObject.defn (Noema.Ingest.LogicalRelation.forward Noema.Ty.int Noema.Ty.int)) → ∀ (n x : Nat), (∃ v, Noema.Ingest.LogicalRelation.Code.adder.Rel s.toProgram n v) ∧ ∀ (v : Noema.Value), Noema.Ingest.LogicalRelation.Code.adder.Rel s.toProgram n v → (∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig id [v, Noema.Ingest.natValue x])).fst = Noema.Outcome.value (Noema.Ingest.natValue (n + x))) ∧ ∀ (fuel : Nat) (w : Noema.Value), (Noema.run s.toProgram fuel (Noema.Ingest.callConfig id [v, Noema.Ingest.natValue x])).fst = Noema.Outcome.value w → w = Noema.Ingest.natValue (n + x)",
+    "intent": "Exhibit checker soundness on an example that captures a callback on first application and invokes it on the second, for every represented capture and argument.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.adder_total",
+      "Noema.Ingest.LogicalRelation.check_of_live",
+      "Noema.Ingest.LogicalRelation.check_sound"
+    ],
+    "assumptions": [
+      "The exact forwarder declaration is present in the live snapshot."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.inst_nonempty",
+    "statement": "∀ (P : Noema.Program) (d : Noema.DefDecl), ∃ ts, Noema.Ingest.LogicalRelation.Inst P d ts",
+    "intent": "A declaration has a well-formed type substitution of the required arity using closed unit types.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.list_typed",
+    "statement": "∀ {α : Type} {a : Noema.Ty} {P : Noema.Program} {t : Noema.TypeId} {A : Noema.Ingest.LogicalRelation.Code α a} {xs : List α} {vs : List Noema.Value}, Noema.Ingest.LogicalRelation.ListLayout P t a → Noema.Forall2 (A.Rel P) xs vs → Noema.ValTy P (Noema.Ingest.listValue t id vs) (Noema.Ty.adt t [a])",
+    "intent": "A pointwise related list has the instantiated list type, including when its elements are functions.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.ListLayout.layout",
+      "Noema.Ingest.LogicalRelation.Code.typed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.ListLayout.layout",
+    "statement": "∀ {P : Noema.Program} {t : Noema.TypeId} {a : Noema.Ty}, Noema.Ingest.LogicalRelation.ListLayout P t a → ∃ td n c, P.type? t = some td ∧ td.arity = 1 ∧ td.ctors[0]? = some n ∧ n.inst [a] = [] ∧ td.ctors[1]? = some c ∧ c.inst [a] = [a, Noema.Ty.adt t [a]]",
+    "intent": "Both list constructors have the required instantiated fields at their live machine indices.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.nat_image",
+    "statement": "∀ (P : Noema.Program) (i : Int), (∃ n, Noema.Ingest.LogicalRelation.Code.nat.Rel P n (Noema.Value.lit (Noema.Lit.int i))) ↔ 0 ≤ i",
+    "intent": "A raw integer represents a source natural exactly when it is nonnegative.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.pair_typed",
+    "statement": "∀ {a b : Noema.Ty} {P : Noema.Program} {v w : Noema.Value} {t : Noema.TypeId} {ts : List Noema.Ty} {k : Nat}, Noema.Ingest.LogicalRelation.PairLayout P t ts k a b → Noema.ValTy P v a → Noema.ValTy P w b → Noema.ValTy P (Noema.Value.con t k [v, w]) (Noema.Ty.adt t ts)",
+    "intent": "Build a typed two-field value from the actual constructor layout and typed fields.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.reject_changed",
+    "statement": "∀ {s : Noema.Snapshot} {d : Noema.DefDecl} {q : Noema.Ingest.LogicalRelation.Claim s.toProgram d} {key id : String} {cert : Noema.Ingest.LogicalRelation.Certificate s.toProgram d q}, s.get? id ≠ some (Noema.SemObject.defn d) → Noema.Ingest.LogicalRelation.check s key id d q cert = false",
+    "intent": "Replay rejects an absent or different declaration at the requested object id.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [
+      "The verifier supplies the authenticated live snapshot, occurrence, exact lowering, source declaration and its representation independently of the certificate."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.run_inst",
+    "statement": "∀ {P : Noema.Program} {v w : Noema.Value} {id : Noema.DefId} {ts : List Noema.Ty} {args : List Noema.Value}, Noema.Parallel.Ev P [] (Noema.Expr.ref id ts) v → Noema.Ingest.ApArgs P v args w → ∃ fuel, (Noema.run P fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value w",
+    "intent": "Turn evaluation of the actual reference and successive machine applications into a successful fuel-bounded call.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Parallel.halts_iff_run",
+      "Noema.Parallel.halts_pushK_iff",
+      "Noema.Parallel.halts_fin_iff"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Spine.brecOn",
+    "statement": "∀ {P : Noema.Program} {motive : {α : Type} → {a : Noema.Ty} → (a_1 : Noema.Ingest.LogicalRelation.Code α a) → (a_2 : α) → (a_3 : List Noema.Value) → {β : Type} → {b : Noema.Ty} → (a_4 : Noema.Ingest.LogicalRelation.Code β b) → (a_5 : β) → Noema.Ingest.LogicalRelation.Spine P a_1 a_2 a_3 a_4 a_5 → Prop} {α : Type} {a : Noema.Ty} {a_1 : Noema.Ingest.LogicalRelation.Code α a} {a_2 : α} {a_3 : List Noema.Value} {β : Type} {b : Noema.Ty} {a_4 : Noema.Ingest.LogicalRelation.Code β b} {a_5 : β} (t : Noema.Ingest.LogicalRelation.Spine P a_1 a_2 a_3 a_4 a_5), (∀ {α : Type} {a : Noema.Ty} (a_6 : Noema.Ingest.LogicalRelation.Code α a) (a_7 : α) (a_8 : List Noema.Value) {β : Type} {b : Noema.Ty} (a_9 : Noema.Ingest.LogicalRelation.Code β b) (a_10 : β) (t : Noema.Ingest.LogicalRelation.Spine P a_6 a_7 a_8 a_9 a_10), Noema.Ingest.LogicalRelation.Spine.below t → motive a_6 a_7 a_8 a_9 a_10 t) → motive a_1 a_2 a_3 a_4 a_5 t",
+    "intent": "Lean recursion principle for a related sequence of applications.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.Spine.sound",
+    "statement": "∀ {α β : Type} {a b : Noema.Ty} {P : Noema.Program} {v : Noema.Value} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {x : α} {y : β} {args : List Noema.Value}, Noema.Ingest.LogicalRelation.Spine P A x args B y → A.Valid P → A.Rel P x v → B.Valid P ∧ ∃ w, Noema.Ingest.ApArgs P v args w ∧ B.Rel P y w",
+    "intent": "Every related argument sequence applies in order and yields a value related to the iterated source result.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LogicalRelation.unique_inst",
+    "statement": "∀ {P : Noema.Program} {v w : Noema.Value} {id : Noema.DefId} {ts : List Noema.Ty} {args : List Noema.Value} {fuel : Nat}, (∃ n, (Noema.run P n (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value v) → (Noema.run P fuel (Noema.Ingest.LogicalRelation.config id ts args)).fst = Noema.Outcome.value w → w = v",
+    "intent": "Successful calls with the same reference, explicit type arguments and runtime arguments agree across all fuel amounts.",
+    "module": "Noema.Ingest.LogicalRelation",
+    "depends_on": [
+      "Noema.Ingest.call_unique",
+      "Noema.Parallel.Halts.unique",
+      "Noema.Parallel.halts_of_run",
+      "Noema.Parallel.halts_iff_run"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
