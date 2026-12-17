@@ -299,6 +299,9 @@ def runtime (db name : String) (args : List String) : IO UInt32 := do
           ProjectRuntime.load rev.snapshot name)
         let result ← Telemetry.span "ts.runtime.query" do
           match cmd with
+          | ["branches", key] => IO.ofExcept (RuntimeQuery.branches program rows key none stamp)
+          | ["branches", key, "--cases", path] =>
+            IO.ofExcept (RuntimeQuery.branches program rows key (some (← IO.FS.readFile path)) stamp)
           | ["observe", "--cases", path] =>
             IO.ofExcept (RuntimeQuery.observe program (← IO.FS.readFile path) stamp)
           | _ => IO.ofExcept (RuntimeQuery.run program (rows.map fun row => row.mergeObj stamp) cmd)
@@ -569,7 +572,7 @@ observe --cases FILE | census        inspect the checked project
 native-census                        list native definitions and edit candidates
 native-export                        print the verified native runtime as Noema
 runtime --db DB --repo NAME [--base REV] COMMAND
-  status | export | read KEY | origins KEY | effects [KEY] | observe --cases FILE
+  status | export | read KEY | origins KEY | effects [KEY] | observe --cases FILE | branches KEY [--cases TSV]
   Query or execute a committed runtime without the compiler or a source checkout.
 native-read --file PATH (--symbol NAME | --key KEY)
 native-probe --file PATH --symbol NAME [--cases TSV]

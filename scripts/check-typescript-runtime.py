@@ -116,6 +116,34 @@ def quarry(tmp):
               got["caseDigest"] == hashlib.sha256(case.encode()).hexdigest(), ("unbound observation", cid))
         check(cid == gid == got["id"] and key == got["key"] and expected == got["outcome"],
               ("offline replay mismatch", cid, key))
+    # Request evidence for a specific stored definition. Indirect calls
+    # through another entry point use the same observer and host tape.
+    router = "src/router.ts:loadRoutes"
+    selected = [case for case in cases if case.split("\t")[1] in (pure, router)]
+    trace_file = tmp / "widget-traces.tsv"
+    trace_file.write_bytes(("\n".join(selected) + "\n").encode())
+    expected = dict(line.split("\t", 1) for line in recorded)
+    for key in (pure, router):
+        static = json.loads(runtime(db, repo, "branches", key))
+        report = json.loads(runtime(db, repo, "branches", key, "--cases", trace_file))
+        check(report["snapshot"] == view["snapshot"] and report["origin"]["key"] == key and
+              report["definition"] == origins[key]["id"], "unbound branch report")
+        check([b["id"] for b in static["branches"]] == [b["id"] for b in report["branches"]] and
+              len(selected) == len(report["cases"]), "lost branch or observation")
+        observed = {c["id"]: c for c in report["cases"]}
+        for line in selected:
+            cid = line.split("\t")[0]
+            check(observed[cid]["outcome"] == expected[cid] and
+                  observed[cid]["input"]["caseDigest"] == hashlib.sha256(line.encode()).hexdigest(),
+                  ("probe changed observed behavior", cid))
+        check(any(r["trace"] for r in report["cases"]), ("empty trace", key))
+        if key == pure:
+            for cid, arms in (("w0139", ["T"]), ("w0124", ["F", "T"]), ("w0122", ["F", "F"])):
+                check([e.rsplit("/", 1)[1] for e in observed[cid]["trace"]] == arms,
+                      ("unexpected widget path", cid, observed[cid]))
+            check(len(report["branches"]) == 4 and
+                  all(b["status"] == "witnessed-reachable" for b in report["branches"]), "missing widget arm")
+        print(key, len(report["branches"]), "native arms,", len(selected), "traced cases matched Node.")
     print("Quarry offline runtime matched 160 origins, fresh native export and all 1529 Node recordings.")
 
 

@@ -1,4 +1,5 @@
 import NoemaShell.FactStore
+import Noema.Query.Branches
 import Noema.Query.CallSites
 import NoemaShell.QuerySource
 import Noema.Layer1.Query
@@ -212,14 +213,67 @@ private def printCallSites (c : Cfg) (name file : String) (pre : Option String) 
     | .error e => IO.eprintln e; return 1
   finally Sqlite.close db
 
+private def branchUsage :=
+  "noema-query --db DB [--base REV] branches (DEFINITION [--cases FILE | --verify REPORT] | --all) [--dead]"
+
+private def branchQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
+  try
+    let dead := args.contains "--dead"
+    if !cfg.repo.isEmpty then throw (IO.userError "native branches use a fully qualified definition id, omit --repo")
+    let (target,cases,expected) ← match args.filter (· != "--dead") with
+      | ["--all"] => pure (none,none,none)
+      | [name] => pure (some name,none,none)
+      | [name,"--cases",file] => do
+        if name == "--all" then throw (IO.userError branchUsage)
+        pure (some name,some (← IO.FS.readFile file),none)
+      | [name,"--verify",file] => do
+        let saved ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+        let rows ← IO.ofExcept (saved.getObjValAs? (Array Lean.Json) "cases")
+        let inputs ← IO.ofExcept (rows.mapM fun row => row.getObjVal? "input")
+        let replay := if inputs.isEmpty then none else some (Lean.Json.arr inputs).compress
+        pure (some name,replay,some saved)
+      | _ => throw (IO.userError branchUsage)
+    unless ← (System.FilePath.mk cfg.db).pathExists do throw (IO.userError "missing database")
+    let (db,sv) ← openServer cfg.db
+    try
+      let some id := (if cfg.base.isEmpty then sv.api.store.head Noema.Store.mainBranch else cfg.base.toNat?)
+        | throw (IO.userError "expected a revision number")
+      let some rev := sv.api.store.getRev id | throw (IO.userError "missing revision")
+      let p := (Incr.SnapIndex.of rev.snapshot).toProgram
+      unless (Check.checkEntries p rev.snapshot.entries).isEmpty do
+        throw (IO.userError "invalid snapshot for branch analysis")
+      let stamp := Lean.Json.mkObj [("revision",Lean.toJson id),("snapshot",.str rev.snapId.hex)]
+      match target with
+      | some name =>
+        let data ← IO.ofExcept (Branches.analyze p name cases dead)
+        let fresh := data.mergeObj stamp
+        if let some saved := expected then
+          unless fresh == saved do throw (IO.userError "branch report differs from replay on this revision")
+        IO.println fresh.compress
+      | none =>
+        let mut defs := #[]
+        for (name,obj) in rev.snapshot.entries do
+          unless obj.kind == "defn" || obj.kind == "primitive" do continue
+          let data ← IO.ofExcept (Branches.analyze p name none dead)
+          unless data.getObjValD "branches" == .arr #[] do defs := defs.push data
+        IO.println (stamp.mergeObj (Lean.Json.mkObj [("definitions",.arr defs)])).compress
+      return 0
+    finally Sqlite.close db
+  catch err =>
+    IO.eprintln s!"branch analysis: {err}"
+    return 1
+
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
   match c.rest with
   | ["--help"] | ["-h"] =>
     IO.println "noema-query --db DB (callers|references|types|users|readers|effects) NAME"
     IO.println "Other commands: unknowns, stats, check, constructs, file-census, literals, datalog, batch, commit-facts, report, commit-report."
+    IO.println branchUsage
     IO.println callSiteHelp
     return 0
+  | ["branches","--help"] => IO.println branchUsage; return 0
+  | "branches" :: rest => branchQuery c rest
   | ["call-sites","--help"] => IO.println callSiteHelp; return 0
   | ["call-sites",name,"--file",file] => printCallSites c name file none
   | ["call-sites",name,"--file",file,"--also-prefix",pre]
