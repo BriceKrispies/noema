@@ -188,6 +188,42 @@ structure Pair where
         with self.assertRaisesRegex(ValueError, "closed result"):
             blind.check_agreement(self.task, {"agreement": "structuralKernelDefEq"})
 
+    def test_container_fields_preserve_nested_tags_and_element_types(self):
+        nested = dict(record="Probe.Box", fields=[{"option": {"list": "UInt8"}}, {"list": {"option": "Nat"}}])
+        value = [[[0, 255]], [[], [0], [2**80]]]
+        self.assertEqual(blind.record_types(nested), [nested])
+        wire = blind.wire(nested, value, "p.")
+        self.assertEqual(blind.unpack(nested, wire, "p."), value)
+        self.assertIn("(Option (List UInt8))", blind.source_arg(nested, value))
+        wire["con"]["args"][0]["con"]["type"] = "q.Option"
+        with self.assertRaises(ValueError):
+            blind.unpack(nested, wire, "p.")
+        for invalid in [[[[256]], []], [[[], []], []], [[], [[True]]]]:
+            with self.assertRaises(ValueError):
+                blind.check_value(nested, invalid)
+        with self.assertRaises(ValueError):
+            blind.record_types(dict(record="Probe.Box", fields=[{"option": {"list": "Bogus"}}]))
+
+    def test_decision_is_not_an_executable_dictionary(self):
+        t = self.task
+        record = dict(record="Probe.Item", fields=["Nat"])
+        t.update(result="Bool", name="Probe.instDecidableEqItem", observation="Decidable.decide")
+        self.validate_inputs([record, record], [[[0], [1]]])
+        row = dict(name=t["name"], method=t["name"] + ".decEq", module=t["module"],
+                   carrier=record["record"], observation=t["observation"], agreement="derivedDecision",
+                   id="lean.eval." + t["sha256"] + "." + t["name"] + ".decEq._decision")
+        report = dict(checkedDefinitions=[], checkedObservations=[row])
+        self.assertEqual(blind.checked_row(t, report), row)
+        self.assertIn("@Decidable.decide (x = y) (@_root_.Probe.instDecidableEqItem x y)", blind.source_function(t))
+        for k in row:
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                blind.checked_row(t, dict(report, checkedObservations=[{**row, k: "Other"}]))
+        with self.assertRaises(ValueError):
+            blind.checked_row(t, dict(report, checkedDefinitions=[row]))
+        t.update(dictionary="Other")
+        with self.assertRaises(ValueError):
+            self.validate_inputs(t["domain"], t["inputs"])
+
     def test_dictionary_projection_pins_instance_method_and_carrier(self):
         t = self.task
         record = dict(record="Probe.Item", fields=["String", "Nat"])
