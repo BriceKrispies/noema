@@ -15,8 +15,10 @@ The pinned frontend runs during elaboration. The kernel checks the source type
 and exact lowering of the entire closure to the retrieved objects. Arithmetic
 also checks symbolic IR evaluation. Record proofs relate the source projection
 directly to execution with the checked field position and constructor encoding.
-For a closed record constructor with literal fields or direct references to
-scalar literals, give an empty domain and a flat monomorphic result.
+For a closed record constructor, give an empty domain and a monomorphic
+result. Fields can be literals, direct references to scalar literals or
+List.nil and Option.none over scalars and nested containers. Describe these
+fields recursively, for example {"list":{"option":"Nat"}}.
 For fieldwise Boolean equality, supply two identical
 flat monomorphic record domains with String, Nat, Int, UInt8 or Bool fields.
 The proof also checks that true means equality
@@ -408,8 +410,70 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     return "\n".join(lines), [ns + "." + name for name in checks]
 
 
+def container_type(ty):
+    (kind, elem), = ty.items()
+    require(kind in ("list", "option"), "unsupported container")
+    return kind.capitalize(), elem
+
+
+def containers(ty):
+    """Names of generic type objects required by a field, including nested elements."""
+    while type(ty) is dict and "record" not in ty:
+        name, ty = container_type(ty)
+        yield name
+
+
+def container_layout(name, key, obj, ns):
+    """Check both constructors, even when the retrieved program uses only the empty one."""
+    if name == "List":
+        empty, full = "List.nil", "List.cons"
+        fields = ".tvar 0, .adt tid [.tvar 0]"
+        pack = "def pack (enc : α → Value) := listValue tid enc"
+        faithful = "listValue_injective tid h"
+        typed = """by
+  induction xs with
+  | nil => exact .con (c := emptyCtor) h.root rfl .nil
+  | cons x xs ih => exact .con (c := fullCtor) h.root rfl (.cons (he x) (.cons ih .nil))"""
+    else:
+        empty, full = "Option.none", "Option.some"
+        fields = ".tvar 0"
+        pack = """def pack (enc : α → Value) : Option α → Value
+  | none => .con tid 0 []
+  | some x => .con tid 1 [enc x]"""
+        faithful = """by
+  intro x y
+  cases x <;> cases y <;> simp [pack, h.eq_iff]"""
+        typed = """by
+  cases xs with
+  | none => exact .con (c := emptyCtor) h.root rfl .nil
+  | some x => exact .con (c := fullCtor) h.root rfl (.cons (he x) .nil)"""
+    lines = [f"""namespace {ns}
+def tid : String := {string(key)}
+def wire : Json.J := {quote(obj)}
+def emptyCtor : CtorDecl := ⟨{string(empty)}, []⟩
+def fullCtor : CtorDecl := ⟨{string(full)}, [{fields}]⟩
+def layout : TypeDecl := ⟨1, [emptyCtor, fullCtor]⟩
+structure Links (P : Program) : Prop where
+  root : P.type? tid = some layout
+theorem decoded : Api.decObject wire = .ok (.type layout) := rfl
+theorem encoded : Api.encObject (.type layout) = wire := rfl
+variable {{α : Type}}
+{pack}
+theorem faithful (enc : α → Value) (h : Function.Injective enc) :
+    Function.Injective (pack enc) := {faithful}
+theorem typed (P : Program) (h : Links P) (a : Ty) (enc : α → Value)
+    (he : ∀ x, ValTy P (enc x) a) (xs : {name} α) :
+    ValTy P (pack enc xs) (.adt tid [a]) := {typed}"""]
+    return finish(ns, lines, ["decoded", "encoded", "faithful", "typed"])
+
+
 def encoding(ty, layouts):
     if type(ty) is dict:
+        if "record" not in ty:
+            name, elem = container_type(ty)
+            ns = layouts[name]
+            a, enc = encoding(elem, layouts)
+            return f"(.adt {ns}.tid [{a}])", f"({ns}.pack {enc})"
         ns = layouts[ty["record"]]
         return f"(.adt {ns}.tid [])", f"{ns}.pack"
     if ty == "Nat":
@@ -419,7 +483,24 @@ def encoding(ty, layouts):
 
 
 def child_layouts(domain, layouts):
-    return dict.fromkeys(layouts[f["record"]] for f in domain["fields"] if type(f) is dict)
+    names = (name for f in domain["fields"] if type(f) is dict
+             for name in ([f["record"]] if "record" in f else containers(f)))
+    return dict.fromkeys(layouts[name] for name in names)
+
+
+def field_evidence(ty, layouts):
+    """Proofs of injectivity and value typing, composed at the actual element type."""
+    if type(ty) is str:
+        simp = " [natValue, Int.ofNat_inj]" if ty == "Nat" else ""
+        return f"(by intro x y; simp{simp})", "(fun _ => .lit)"
+    if "record" in ty:
+        ns = layouts[ty["record"]]
+        return f"{ns}.faithful", f"{ns}.typed P h.h{ns}"
+    name, elem = container_type(ty)
+    ns = layouts[name]
+    a, enc = encoding(elem, layouts)
+    inj, typed = field_evidence(elem, layouts)
+    return f"({ns}.faithful {enc} {inj})", f"({ns}.typed P h.h{ns} {a} {enc} {typed})"
 
 
 def record_layout(domain, key, obj, layouts):
@@ -431,7 +512,8 @@ def record_layout(domain, key, obj, layouts):
     simp = ["pack", "fields"]
     if "Nat" in fields:
         simp.extend(["natValue", "Int.ofNat_inj"])
-    simp.extend(child + ".faithful.eq_iff" for child in children)
+    simp.extend(dict.fromkeys(field_evidence(f, layouts)[0] + ".eq_iff"
+                              for f in fields if type(f) is dict))
     types = ", ".join(encoding(f, layouts)[0] for f in fields)
     enc = ", ".join(f"{encoding(f, layouts)[1]} x.{i+1}" for i, f in enumerate(fields))
     args = " ".join(f"(a{i} : {base.source_type(f)})" for i, f in enumerate(fields))
@@ -442,8 +524,7 @@ def record_layout(domain, key, obj, layouts):
     for i, field in reversed(list(enumerate(fields))):
         proof = ".lit"
         if type(field) is dict:
-            child = layouts[field["record"]]
-            proof = f"({child}.typed P h.h{child} x.{i+1})"
+            proof = f"({field_evidence(field, layouts)[1]} x.{i+1})"
         typed = f"(.cons {proof} {typed})"
     src = base.source_type(domain)
     constructor = base.constructor(domain)
@@ -512,6 +593,9 @@ def record_program(t, records, layouts, closure, extraction, lowering="rfl", dep
     # Prove each lookup once via the sorted listing. Reducing the dependency
     # index of Snapshot.ofList separately for every field is expensive.
     links = []
+    for name, layout in layouts.items():
+        if name in ("List", "Option"):
+            links.append(f"  have l{layout} : {layout}.Links actual := ⟨typeAt _ _ rfl⟩")
     for ty in closure:
         layout = layouts[ty["record"]]
         children = "".join(", l" + child for child in child_layouts(ty, layouts))
@@ -661,6 +745,12 @@ def closed_dependencies(prefix, fields, args, records):
     """Each referenced scalar needs one definition and one unambiguous source carrier."""
     deps = {}
     for ty, arg in zip(fields, args):
+        if type(ty) is dict:
+            name, _ = container_type(ty)
+            require(set(arg) == {"con"} and arg["con"]["type"] == prefix + name
+                    and arg["con"]["ctor"] == 0 and arg["con"]["args"] == [],
+                    "expected an empty List or Option constructor")
+            continue
         if set(arg) == {"lit"}:
             continue
         require(set(arg) == {"ref"} and type(arg["ref"]) is list and len(arg["ref"]) == 2
@@ -678,8 +768,8 @@ def closed_dependencies(prefix, fields, args, records):
 
 
 def closed_task(t, records, layouts, closure):
-    """Recheck a closed constructor and every directly referenced literal."""
-    require(len(closure) == 1 and "args" not in t["result"], "expected one flat closed record")
+    """Recheck a closed constructor, its container layouts and referenced literals."""
+    require(len(closure) == 1 and "args" not in t["result"], "expected one monomorphic closed record")
     prefix = "lean.eval." + t["sha256"] + "."
     body = records[prefix + t["name"]]["defn"]["body"]
     fields = t["result"]["fields"]
@@ -687,9 +777,14 @@ def closed_task(t, records, layouts, closure):
     args = body["con"]["args"]
     deps = closed_dependencies(prefix, fields, args, records)
     typed = evaluated = ".nil"
-    for arg in reversed(args):
+    for ty, arg in reversed(list(zip(fields, args))):
         ht, ev = ".lit", "ev_lit"
-        if "ref" in arg:
+        if type(ty) is dict:
+            name, _ = container_type(ty)
+            child = layouts[name]
+            ht = f"(.con (c := {child}.emptyCtor) ht.h{child}.root rfl rfl .nil)"
+            ev = "ev_con0"
+        elif "ref" in arg:
             i, _ = deps[arg["ref"][0]]
             ht = f"(.ref (dd := decl{i}) h{i} rfl)"
             ev = f"(scalar{i} P h{i}).2.ev"
@@ -907,13 +1002,20 @@ def generate(batch, records, extraction=False):
         if domain is not None:
             layouts = {}
             closure = base.record_types(domain)
-            for ty in closure:
-                name = ty["record"]
+            generic = dict.fromkeys(n for ty in closure for f in ty["fields"] for n in containers(f))
+            if generic:
+                require(t["domain"] == [] and len(closure) == 1, "containers need one closed record")
+            # A single generic declaration serves every element type at this prefix.
+            for ty in [*generic, *closure]:
+                name = ty if type(ty) is str else ty["record"]
                 key = "lean.eval." + t["sha256"] + "." + name
-                instance = (key, tuple(ty.get("args", [])))
+                instance = (key, () if type(ty) is str else tuple(ty.get("args", [])))
                 if instance not in shared:
                     layouts[name] = "Layout_" + str(len(shared))
-                    source, expected = record_layout(ty, key, records[key], layouts)
+                    if type(ty) is str:
+                        source, expected = container_layout(name, key, records[key], layouts[name])
+                    else:
+                        source, expected = record_layout(ty, key, records[key], layouts)
                     shared[instance] = layouts[name], ty
                     lines.append(source)
                     names.extend(expected)
@@ -971,6 +1073,11 @@ def check_import(root, path, out, expected):
 
 def verify(batch, records, extraction=False):
     source, names = generate(batch, records, extraction)
+    return check_source(batch, source, names, extraction)
+
+
+def check_source(batch, source, names, extraction=False):
+    """Check generated declarations and their complete axiom report in a pinned clean build."""
     modules = {t["module"] for t in batch["tasks"]}
     library = {"Noema.Parallel.BigStep", "Noema.Api.Codec"}
     paths = RULES
