@@ -203,6 +203,115 @@ class LogicalClaims(unittest.TestCase):
             git.return_value = b"source"
             self.assertEqual(claims.observe(self.batch, Path(__file__)), {"p": ["projection"]})
 
+    def mixed_record(self):
+        family, inst = "Example.Pair", "Example.generated"
+        ctor, method = family + ".mk", inst + ".default"
+        prefix = "lean.eval." + self.task["sha256"] + "."
+        tid, inhabited = prefix + family, prefix + "Inhabited"
+        domain = {"adt": [tid, []]}
+        wrapper = {"adt": [inhabited, [domain]]}
+        module = self.report("definition")
+        receipt, = module["proofs"]
+        template, = receipt["definitions"]
+        receipt.update(commandsCovered=False, dataFamilyMembers=0, definitions=[])
+        module["matches"] = []
+        objects = {tid: dict(arity=0, ctors=[dict(name=ctor, fields=["int", "int"])]),
+                   inhabited: dict(arity=1, ctors=[dict(name="Inhabited.mk", fields=[{"tvar": 0}])])}
+
+        def graph(n, kind, uses):
+            module["matches"].append(dict(module="Example", name=n, kind=kind, unsafe=False,
+                                          typeHash="123", bodyHash="456" if kind == "definition" else None,
+                                          uses=uses, typeUses=[family], range=None))
+
+        def definition(n, signature, result, body, uses, call=None):
+            graph(n, "definition", uses)
+            receipt["definitions"].append(dict(template, name=n, type=signature, axioms=[],
+                                               derivedOperation=call is not None, executableAgreement=True))
+            program = dict(module="Example", id=prefix + n, name=n, returns=result)
+            if call is None:
+                ty = {"arrow": [domain, [], result]}
+                program.update(agreement="structuralKernelDefEq", domains=[domain])
+            else:
+                ty = result
+                program.update(agreement="closedKernelDefEq", calls=[dict(args=[], result=call)])
+            module["checkedDefinitions"].append(program)
+            objects[prefix + n] = dict(params=0, ty=ty, body=body)
+
+        graph(family, "inductive", [ctor])
+        graph(ctor, "constructor", [ctor, family])
+        for field, slot in [("x", 1), ("y", 0)]:
+            fn = dict(dom=domain, eff=[], cod="int", body={"case": [{"var": 0}, [{"var": slot}]]})
+            definition(family + "." + field, family + " -> Nat", "int", {"fn": fn}, [family])
+        value = {"con": dict(type=tid, ctor=0, args=[{"int": 0}] * 2)}
+        definition(method, family, domain, {"con": dict(type=tid, targs=[], ctor=0,
+                   args=[{"lit": {"int": 0}}] * 2)}, [ctor], value)
+        definition(inst, "Inhabited.{1} " + family, wrapper, {"con": dict(type=inhabited,
+                   targs=[domain], ctor=0, args=[{"ref": [prefix + method, []]}])},
+                   [method], {"con": dict(type=inhabited, ctor=0, args=[value])})
+        return module, objects
+
+    def linked(self, module, objects, leaf):
+        name = "Example.Pair." + leaf
+        self.task["name"] = name
+        report = deepcopy(module)
+        for group, keys in ((report, ("matches", "checkedDefinitions")), (report["proofs"][0], claims.SECTIONS)):
+            for key in keys:
+                group[key] = [r for r in group[key] if r["name"] == name]
+        return claims.mixed_claim(self.task, report, module, lambda key, kind: objects[key])
+
+    def test_mixed_record_requires_complete_regenerated_links(self):
+        original, records = self.mixed_record()
+        for leaf, role in [("mk", "data-constructor"), ("x", "projection")]:
+            result = self.linked(original, records, leaf)
+            self.assertEqual(result["role"], role)
+            self.assertEqual(result["linkedRecord"]["fieldTypes"], ["Nat", "Nat"])
+            self.assertFalse(original["proofs"][0]["commandsCovered"])
+        for change in ("unverified", "tagged", "untied", "missing", "unsafe", "wrong-slot", "literal", "wrapper"):
+            module, objects = deepcopy((original, records))
+            receipt = module["proofs"][0]
+            prefix = "lean.eval." + self.task["sha256"] + "."
+            if change == "unverified":
+                receipt["definitions"][-1]["derivedOperation"] = False
+            elif change == "tagged":
+                receipt["commandsCovered"] = True
+            elif change == "untied":
+                module["matches"][-1]["uses"] = []
+            elif change == "missing":
+                del module["checkedDefinitions"][1]
+            elif change == "unsafe":
+                module["matches"][3]["unsafe"] = True
+            elif change == "wrong-slot":
+                objects[prefix + "Example.Pair.x"]["body"]["fn"]["body"]["case"][1][0]["var"] = 0
+            elif change == "literal":
+                objects[prefix + "Example.generated.default"]["body"]["con"]["args"][0]["lit"]["int"] = 1
+            else:
+                objects[prefix + "Inhabited"]["ctors"][0]["fields"][0]["tvar"] = 1
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.linked(module, objects, "mk")
+
+    def test_mixed_record_fresh_graph_and_positions_must_match(self):
+        module, records = self.mixed_record()
+        claim = self.linked(module, records, "x")
+        context = nullcontext((Path("."), "lean", {}, "Lean 4.36.0"))
+        with (patch.object(base, "clean_build", return_value=context), patch.object(base, "run") as run):
+            for change in ("typeHash", "bodyHash", "range", "uses", "positions", "carrier", "missing"):
+                row = deepcopy(claim)
+                graph = row["linkedRecord"]["graph"]
+                if change == "positions":
+                    graph[2], graph[3] = graph[3], graph[2]
+                elif change == "carrier":
+                    row["linkedRecord"]["fieldTypes"][1] = "Int"
+                elif change == "missing":
+                    del row["linkedRecord"]
+                else:
+                    graph[2][change] = "mismatch"
+                run.return_value = base.encode(dict(row, pairEliminator=False))
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "fresh kernel"):
+                    claims.kernel(self.batch, {"p": claim})
+            run.return_value = base.encode(dict(claim, pairEliminator=False))
+            checked = claims.kernel(self.batch, {"p": claim})
+            self.assertFalse(checked["linkedRecords"]["p"]["commandsCovered"])
+
     def test_wrong_owner_source_or_graph(self):
         for section, field, replacement in (
             ("sources", "module", "Other"), ("sources", "path", "Other.lean"), ("sources", "sha256", "f" * 64),

@@ -7,10 +7,11 @@ Prop family roles are inductive, constructor and recursor. Type record roles
 are data-inductive, data-constructor, data-recursor and projection. The other
 roles are predicate, theorem and definition. A predicate ends directly in Prop
 after its forall binders. A theorem includes a theorem-valued projection.
-The derived-operation role covers regenerated bodies. Independent checking
-currently requires the operation itself to be a registered class instance
-anchored to the deriving token. Generated subroutines are refused. A data projection must have a
-structural or exhaustive agreement for the named source and record.
+The derived-operation role covers regenerated instances and their checked
+helpers. A data projection needs structural or exhaustive agreement. In mixed
+modules without data-family tags, a separate check can identify a scalar
+record constructor or projection from the linked Inhabited instance, default,
+layout and all field programs. It confers no command or module coverage.
 
   python scripts/check-logical-claims.py questions BATCH
   python scripts/check-logical-claims.py seal BATCH REVIEWER < answers.json
@@ -55,8 +56,10 @@ def validate_answers(batch, answers):
     require(all(rows[0] in ROLES for rows in answers.values()), "unsupported declaration role")
 
 
-def stored_claim(task, report):
-    """Only the checked receipt can supply a role. The graph is a cross-check."""
+SECTIONS = ("matches", "definitions", "logicalDeclarations", "dataDeclarations")
+
+
+def checked_receipt(task, report):
     require(report["sources"] == [{k: task[k] for k in ("path", "module", "sha256")}],
             "unexpected source")
     # A mixed module appears in both views of the same receipt.
@@ -66,8 +69,13 @@ def stored_claim(task, report):
     receipt = receipts[0]
     require(receipt["module"] == task["module"] and receipt["compiler"] == report["compiler"],
             "unexpected kernel module or compiler")
-    (section, row), = [(key, row) for key in ("matches", "definitions", "logicalDeclarations", "dataDeclarations")
-                       for row in receipt[key]]
+    return receipt
+
+
+def stored_claim(task, report):
+    """The ordinary path requires an explicit checked receipt row."""
+    receipt = checked_receipt(task, report)
+    (section, row), = [(key, row) for key in SECTIONS for row in receipt[key]]
     require(row["name"] == task["name"] and type(row["type"]) is str and row["type"],
             "missing or mismatched checked declaration")
     axioms = row["axioms"]
@@ -139,26 +147,184 @@ def stored_claim(task, report):
                 compiler=receipt["compiler"], **({"family": family} if family else {}))
 
 
+def mixed_candidate(task, report, receipt):
+    """Never reinterpret a tagged family, logical declaration or regenerated helper."""
+    if (receipt["commandsCovered"] is not False or type(receipt.get("dataFamilyMembers")) is not int or
+            receipt["dataFamilyMembers"] != 0):
+        return False
+    graph, = report["matches"]
+    if graph["kind"] == "constructor":
+        return True
+    family = task["name"].rpartition(".")[0]
+    domain = {"adt": ["lean.eval." + receipt["sourceLF"] + "." + family, []]}
+    return (graph["kind"] == "definition" and len(receipt["definitions"]) == 1 and
+            family in graph.get("typeUses", []) and graph["uses"] == graph["typeUses"] and
+            receipt["definitions"][0]["type"] in {family + " -> " + t for t in base.SCALARS} and
+            receipt["definitions"][0]["dataProjection"] == "" and
+            receipt["definitions"][0]["derivedOperation"] is False and
+            any(p.get("domains") == [domain] and p["agreement"] in
+                ("structuralKernelDefEq", "exhaustiveKernelDefEq") for p in report["checkedDefinitions"]))
+
+
+def mixed_claim(task, report, module, get):
+    """Reconstruct one record from its checked executable closure, never from a graph tag alone."""
+    receipt = checked_receipt(task, report)
+    full = checked_receipt(task, module)
+    require(mixed_candidate(task, report, receipt) and type(full["dataFamilyMembers"]) is int and
+            full["dataFamilyMembers"] == 0 and not full["dataDeclarations"] and
+            full["commandsCovered"] is False and full["sourceLF"] == receipt["sourceLF"] and
+            full["compiler"] == receipt["compiler"], "inconsistent mixed module")
+    name = task["name"]
+    family = name.rpartition(".")[0]
+    prefix = "lean.eval." + full["sourceLF"] + "."
+    tid = prefix + family
+    domain = {"adt": [tid, []]}
+    ctor = family + ".mk"
+
+    def select(rows, n):
+        return [r for r in rows if r["name"] == n]
+
+    for group, complete, keys in ((receipt, full, SECTIONS),
+                                  (report, module, ("matches", "checkedDefinitions"))):
+        for key in keys:
+            require(base.encode(group[key]) == base.encode(select(complete[key], name)),
+                    "mixed module differs from filtered declaration")
+
+    def graph(n, kind):
+        row, = select(module["matches"], n)
+        require(row["module"] == task["module"] and row["kind"] == kind and row["unsafe"] is False,
+                "invalid record graph member")
+        return row
+
+    def definition(n, derived):
+        row, = select(full["definitions"], n)
+        program, = select(module["checkedDefinitions"], n)
+        require(not any(select(full[k], n) for k in SECTIONS if k != "definitions") and
+                row["derivedOperation"] is derived and row["executableAgreement"] is True and
+                row["dataProjection"] == "" and row["axioms"] == [] and
+                all(row[k] is False for k in ("dataAuxiliary", "proofAuxiliary", "logicalPredicate",
+                                              "inlinedMatcher")) and program["module"] == task["module"] and
+                program["id"] == prefix + n, "invalid linked record definition")
+        return row["type"], program, get(prefix + n, "defn")
+
+    def exact(actual, expected):
+        require(base.encode(actual) == base.encode(expected), "inconsistent record object or agreement")
+
+    for n in (family, ctor):
+        require(not any(select(full[k], n) for k in SECTIONS) and
+                not select(module["checkedDefinitions"], n), "unexpected mixed family receipt")
+    owner, constructor = graph(family, "inductive"), graph(ctor, "constructor")
+    require(owner["uses"] == [ctor] and family in constructor["typeUses"] and
+            owner["bodyHash"] is None and constructor["bodyHash"] is None, "unlinked constructor")
+    layout = get(tid, "type")
+    item, = layout["ctors"]
+    fields = item["fields"]
+    require(type(fields) is list and 0 < len(fields) <= 64 and
+            all(f in base.SCALARS.values() for f in fields), "expected a scalar record")
+    exact(layout, dict(arity=0, ctors=[dict(name=ctor, fields=fields)]))
+
+    # Recover source carriers and order from checked projections. In particular,
+    # a kernel int alone cannot distinguish a source Nat from a source Int.
+    positions = {}
+    for program in module["checkedDefinitions"]:
+        n = program["name"]
+        if n.rpartition(".")[0] != family or program.get("domains") != [domain]:
+            continue
+        signature, checked, decl = definition(n, False)
+        carrier = signature.removeprefix(family + " -> ")
+        require(signature == family + " -> " + carrier and carrier in base.SCALARS and
+                checked["agreement"] in ("structuralKernelDefEq", "exhaustiveKernelDefEq"),
+                "unverified record field")
+        result = base.SCALARS[carrier]
+        arm, = decl["body"]["fn"]["body"]["case"][1]
+        slot = arm["var"]
+        require(type(slot) is int and 0 <= slot < len(fields), "invalid field offset")
+        index = len(fields) - 1 - slot
+        require(index not in positions and fields[index] == result == checked["returns"],
+                "ambiguous or inconsistent field")
+        fn = dict(dom=domain, eff=[], cod=result, body={"case": [{"var": 0}, [{"var": slot}]]})
+        exact(decl, dict(params=0, ty={"arrow": [domain, [], result]}, body={"fn": fn}))
+        positions[index] = (n, carrier)
+    require(len(positions) == len(fields), "incomplete linked field set")
+    names, carriers = zip(*(positions[i] for i in range(len(fields))))
+    require(name == ctor or name in names, "unmatched record declaration")
+
+    # Discover the dictionary from its checked type, then follow its stored
+    # reference. A declaration name ending in '.default' proves nothing.
+    inhabited = prefix + "Inhabited"
+    inst_ty = {"adt": [inhabited, [domain]]}
+    inst, = [p["name"] for p in module["checkedDefinitions"] if p.get("returns") == inst_ty]
+    signature, checked, dictionary = definition(inst, True)
+    require(signature == "Inhabited.{1} " + family and checked["agreement"] == "closedKernelDefEq",
+            "missing regenerated Inhabited instance")
+    exact(get(inhabited, "type"), dict(arity=1, ctors=[dict(name="Inhabited.mk", fields=[{"tvar": 0}])]))
+    ref, = dictionary["body"]["con"]["args"]
+    method = ref["ref"][0].removeprefix(prefix)
+    exact(dictionary, dict(params=0, ty=inst_ty, body={"con": dict(type=inhabited, targs=[domain],
+          ctor=0, args=[{"ref": [prefix + method, []]}])}))
+    sig, closed, decl = definition(method, True)
+    require(sig == family and closed["agreement"] == "closedKernelDefEq" and closed["returns"] == domain,
+            "missing checked default")
+    defaults = {"str": "", "bool": False, "int": 0, "u8": 0}
+    values = [{f: defaults[f]} for f in fields]
+    exact(decl, dict(params=0, ty=domain, body={"con": dict(type=tid, targs=[], ctor=0,
+                                                          args=[{"lit": v} for v in values])}))
+    value = {"con": dict(type=tid, ctor=0, args=values)}
+    exact(closed["calls"], [dict(args=[], result=value)])
+    exact(checked["calls"], [dict(args=[], result={"con": dict(type=inhabited, ctor=0, args=[value])})])
+    links = [owner, constructor, *(graph(n, "definition") for n in (*names, inst, method))]
+    require(method in links[-2]["uses"] and ctor in links[-1]["uses"], "unlinked derived operation")
+    signature = (" -> ".join([*carriers, family]) if name == ctor else
+                 family + " -> " + carriers[names.index(name)])
+    return dict(name=name, family=family, type=signature, compiler=receipt["compiler"], axioms=[],
+                role="data-constructor" if name == ctor else "projection",
+                linkedRecord=dict(graph=links, fieldTypes=list(carriers)))
+
+
 def observe(batch, db, evidence=None):
     exe = base.REPO / ".lake/build/bin" / ("noema" + base.EXE)
     answers = {}
     with subprocess.Popen([exe, "--db", db.resolve(strict=True), "rpc"], cwd=base.REPO,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        serial, revision = 0, None
+        modules, objects = {}, {}
+
+        def rpc(method, **params):
+            nonlocal serial
+            serial += 1
+            request = dict(jsonrpc="2.0", id=serial, method=method, params=params)
+            proc.stdin.write(base.encode(request) + b"\n")
+            proc.stdin.flush()
+            reply = base.parse(proc.stdout.readline())
+            require(type(reply) is dict and reply.get("jsonrpc") == "2.0" and
+                    type(reply.get("id")) is int and reply["id"] == serial and "error" not in reply,
+                    f"declaration query {serial} refused")
+            return reply["result"]
+
+        def get(key, kind):
+            nonlocal revision
+            if key not in objects:
+                objects[key] = rpc("object.get", id=key)
+            row = objects[key]
+            if revision is None:
+                revision = row["rev"]
+            require(type(row["rev"]) is int and row["rev"] == revision and row["id"] == key and
+                    row["kind"] == kind and set(row["object"]) == {kind}, "inconsistent record object read")
+            return row["object"][kind]
+
         try:
-            for serial, t in enumerate(batch["tasks"], 1):
-                params = dict(root=batch["root"], path=t["path"], module=t["module"], name=t["name"])
-                request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
-                proc.stdin.write(base.encode(request) + b"\n")
-                proc.stdin.flush()
-                reply = base.parse(proc.stdout.readline())
-                require(type(reply) is dict and reply.get("jsonrpc") == "2.0" and
-                        type(reply.get("id")) is int and reply["id"] == serial and "error" not in reply,
-                        f"declaration query {serial} refused")
-                report = reply["result"]
-                claim = stored_claim(t, report)
-                if claim["role"] in ("projection", "derived-operation"):
+            for t in batch["tasks"]:
+                params = dict(root=batch["root"], path=t["path"], module=t["module"])
+                report = rpc("lean.sourceDeclarations", **params, name=t["name"])
+                receipt = checked_receipt(t, report)
+                if mixed_candidate(t, report, receipt):
+                    if t["path"] not in modules:
+                        modules[t["path"]] = rpc("lean.sourceDeclarations", **params)
+                    claim = mixed_claim(t, report, modules[t["path"]], get)
+                else:
+                    claim = stored_claim(t, report)
+                if "linkedRecord" in claim or claim["role"] in ("projection", "derived-operation"):
                     blob = base.git(base.REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
-                    receipt = (report["proofs"] + report["kernelBodies"])[0]
                     require(base.digest(blob.replace(b"\r\n", b"\n")) == receipt["sourceLF"],
                             "declaration source digest differs from Git")
                 answers[t["id"]] = [claim["role"]]
@@ -175,6 +341,68 @@ def observe(batch, db, evidence=None):
 # reviewer text and stored axioms never enter the Lean input.
 PROBE = r"""
 open Lean
+-- Recompute every graph fact used by the linked-record path. The stored
+-- hashes are indexing aids and never establish family membership alone.
+private def recordGraph (env : Environment) (modName : String) (n : Name) : MetaM Json := do
+  let some ci := env.find? n | throwError "missing record member"
+  unless env.getModuleIdxFor? n == env.getModuleIdx? modName.toName &&
+      !ci.isUnsafe && !ci.isPartial && (← collectAxioms n).isEmpty do
+    throwError "invalid record member"
+  let kind ← match ci with
+    | .inductInfo _ => pure "inductive"
+    | .ctorInfo _ => pure "constructor"
+    | .defnInfo _ => pure "definition"
+    | _ => throwError "unsupported record member"
+  let span := (declRangeExt.find? (level := .exported) env n <|>
+    declRangeExt.find? (level := .server) env n).map fun r =>
+      [r.range.pos.line, r.range.pos.column, r.range.endPos.line, r.range.endPos.column]
+  let names := fun (s : NameSet) => (s.toList.toArray.qsort Name.quickLt).map (·.toString)
+  return Json.mkObj [("module", toJson modName), ("name", toJson n.toString),
+    ("kind", toJson kind), ("unsafe", toJson ci.isUnsafe), ("range", toJson span),
+    ("typeHash", toJson (toString ci.type.hash)),
+    ("bodyHash", toJson ((ci.value? (allowOpaque := true)).map fun v => toString v.hash)),
+    ("typeUses", toJson (names ci.type.getUsedConstantsAsSet)),
+    ("uses", toJson (names ci.getUsedConstantsAsSet))]
+
+private def recordLinks (modName sourcePath : String) (r : Name) : MetaM Json := do
+  let env ← getEnv
+  let some info := getStructureInfo? env r | throwError "missing record"
+  let some (.ctorInfo c) := env.find? (r ++ `mk) | throwError "missing record constructor"
+  unless c.induct == r && c.numParams == 0 && c.numFields == info.fieldNames.size &&
+      c.numFields > 0 && c.numFields ≤ 64 do throwError "expected a monomorphic record"
+  let mut members := #[r, c.name]
+  let mut fieldTypes := #[]
+  let mut ty := c.type
+  for i in [:c.numFields] do
+    let .forallE field (.const t []) rest .default := ty | throwError "expected a scalar field"
+    let some p := info.getProjFn? i | throwError "missing field"
+    let some (.defnInfo d) := env.find? p | throwError "missing field definition"
+    unless [``Nat, ``Int, ``UInt8, ``Bool, ``String].contains t && p == r ++ field &&
+        d.type == mkForall `self .default (mkConst r) (mkConst t) &&
+        d.value == mkLambda `self .default (mkConst r) (.proj r i (.bvar 0)) do
+      throwError "invalid source projection"
+    members := members.push p
+    fieldTypes := fieldTypes.push t.toString
+    ty := rest
+  unless ty == mkConst r do throwError "wrong constructor result"
+  let target := mkApp (mkConst ``Inhabited [.succ .zero]) (mkConst r)
+  let .const inst [] ← Meta.synthInstance target | throwError "missing direct instance"
+  let some (.defnInfo op) := env.find? inst | throwError "missing instance declaration"
+  let .app _ (.const method []) := op.value | throwError "missing instance method"
+  let some (.defnInfo fn) := env.find? method | throwError "missing default"
+  unless (← Meta.isInstance inst) && op.type == target &&
+      op.value == mkApp2 (mkConst ``Inhabited.mk [.succ .zero]) (mkConst r) (mkConst method) &&
+      fn.type == mkConst r && fn.value.isAppOfArity c.name c.numFields do
+    throwError "wrong derived constructor"
+  let some ranges ← findDeclarationRangesCore? inst | throwError "missing instance range"
+  let text ← IO.FS.readFile sourcePath
+  let map := FileMap.ofString text
+  let span := ranges.selectionRange
+  unless String.Pos.Raw.extract text (map.ofPosition span.pos) (map.ofPosition span.endPos) ==
+      "Inhabited" do throwError "wrong deriving token"
+  let graph ← ((members.push inst).push method).mapM (recordGraph env modName)
+  return Json.mkObj [("graph", toJson graph), ("fieldTypes", toJson fieldTypes)]
+
 -- Construct a universal equation, including the original motive universe.
 -- Constructor fields are independent variables, never sampled values.
 private def checkPairEliminator (d : DefinitionVal) (record : Name) : MetaM Unit := do
@@ -341,6 +569,13 @@ run_meta do
     unless axioms.all (fun a => [``propext, ``Classical.choice, ``Quot.sound].contains a) do
       throwError "unapproved axiom"
     let extra := if family.isEmpty then [] else [("family", toJson family)]
+    -- Tagged records may have no executable instance. On the separate path
+    -- an absent witness always fails exact comparison with the stored links.
+    let extra ← if role == "data-constructor" || role == "projection" then do
+        try
+          pure (("linkedRecord", ← recordLinks modName sourcePath family.toName) :: extra)
+        catch _ => pure extra
+      else pure extra
     let extra := ("pairEliminator", toJson (Meta.isMatcherCore env n)) :: extra
     IO.println (Json.mkObj (extra ++ [("name", toJson n.toString), ("role", toJson role),
       ("type", toJson (toString ci.type)), ("axioms", toJson (axioms.map (·.toString))),
@@ -374,15 +609,21 @@ def kernel(batch, evidence):
         raw = base.run(root, lean, "-t0", "-DwarningAsError=true", "--stdin", env=env, data=source)
         rows = [base.parse(line) for line in raw.splitlines()]
         require(len(rows) == len(batch["tasks"]), "unexpected kernel answer count")
-        laws = []
+        laws, linked = [], {}
         for t, row in zip(batch["tasks"], rows):
             if row.pop("pairEliminator"):
                 require(row["role"] == "derived-operation", "unexpected matcher")
                 laws.append(row["name"] + ".branchLaw")
             row["axioms"] = sorted(row["axioms"])
+            if "linkedRecord" in evidence[t["id"]]:
+                linked[t["id"]] = dict(family=row.get("family"), source="stored-record-and-derived-instance",
+                                       commandsCovered=False)
+            else:
+                row.pop("linkedRecord", None)
             require(base.encode(row) == base.encode(evidence[t["id"]]),
                     f"fresh kernel declaration differs for {t['id']}")
         return dict(lean=version, probeSha256=base.digest(source), declarations=len(rows), pairLaws=laws,
+                    linkedRecords=linked,
                     axioms=sorted({a for row in rows for a in row["axioms"]}))
 
 
