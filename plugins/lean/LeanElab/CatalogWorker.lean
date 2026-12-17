@@ -164,10 +164,18 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let imps := md.imports.map (fun i => strD i.module.toString)
     let deps := md.imports.filterMap fun i =>
       if localNames.contains i.module then some (strD i.module.toString) else none
-    let m := DataVal.con Closure.modTy 0 [strD mn.toString,SourceSeq.pack imps,
-      SourceSeq.pack (defs.map (Closure.declaration env · (env.getModuleIdx? mn).isSome))]
-    let loaded := (env.getModuleIdx? mn).isSome
+    -- Siblings can independently realize the same equation theorem. The
+    -- shared environment can then select another owner or another proof
+    -- term, even when the statement and reported owner coincide.
+    let owns := fun (scope : Environment) (owner : ModuleIdx) (ci : ConstantInfo) =>
+      scope.getModuleIdxFor? ci.name == some owner && scope.find? ci.name == some ci
+    let shared := (env.getModuleIdx? mn).any fun owner => defs.all fun ci =>
+      ci.isUnsafe || ci.isPartial || owns env owner ci
     let certify : Environment → IO (Nat × Nat × ByteArray) := fun scope => do
+      let some owner := scope.getModuleIdx? mn | throw (IO.userError s!"missing module {mn}")
+      let m := DataVal.con Closure.modTy 0 [strD mn.toString,SourceSeq.pack imps,
+        SourceSeq.pack (defs.map fun ci => Closure.declaration scope ci
+          ((shared && !ci.isUnsafe && !ci.isPartial) || owns scope owner ci))]
       if verbose then IO.eprintln s!"{mn} finite {defs.size}"
       let (verified,failures) ← Finite.diagnose scope defs sha
       if verbose then IO.eprintln s!"{mn} proof {verified.size}"
@@ -196,8 +204,8 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       let payload := DataVal.con "Module" 1 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified,
         SourceSeq.pack notes]
       return (receipt.toList.length, verified.size, Fast.encodeDataBA payload)
-    -- Executable roots may reuse the same declaration names.
-    let (count,executed,payload) ← if loaded then certify env
+    -- The fallback includes exactly this module and its transitive imports.
+    let (count,executed,payload) ← if shared then certify env
       else certify (← pool.environment #[{module := mn}])
     proofs := proofs + count
     agreements := agreements + executed
