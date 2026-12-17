@@ -1,5 +1,7 @@
 import NoemaShell.FactStore
+import NoemaShell.Telemetry
 import Noema.Query.Branches
+import Noema.Query.SemanticDiff
 import Noema.Query.CallSites
 import NoemaShell.QuerySource
 import Noema.Layer1.Query
@@ -263,6 +265,63 @@ private def branchQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
     IO.eprintln s!"branch analysis: {err}"
     return 1
 
+private def diffUsage :=
+  "noema-query --db DB semantic-diff DEFINITION --base REV --head REV (--cases FILE | --verify REPORT) [--fuel N]"
+
+private def semanticQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
+  try
+    if !cfg.repo.isEmpty || !cfg.baseDb.isEmpty || !cfg.headDb.isEmpty ||
+       cfg.base.isEmpty || cfg.head.isEmpty || cfg.db.isEmpty then throw (IO.userError diffUsage)
+    let (args, budget) ← match args with
+      | name :: "--fuel" :: n :: rest => pure (name :: rest, some n)
+      | [name, mode, path, "--fuel", n] => pure ([name, mode, path], some n)
+      | rest => pure (rest, none)
+    let [name, mode, path] := args | throw (IO.userError diffUsage)
+    unless mode == "--cases" || mode == "--verify" do throw (IO.userError diffUsage)
+    let raw ← IO.FS.readFile path
+    let data ← IO.ofExcept (Noema.Json.parse raw)
+    let verify := mode == "--verify"
+    let some fuel := (match budget with
+      | some n => n.toNat?
+      | none => if verify then data.get? "fuel" >>= J.getNat? else some 200000)
+      | throw (IO.userError "missing or invalid fuel")
+    let inputs ← if verify then do
+      let some rows := data.get? "cases" >>= J.getArr? | throw (IO.userError "missing cases")
+      rows.mapM fun row => do
+        let some input := row.get? "input" | throw (IO.userError "missing replay input")
+        pure input
+    else do
+      let .arr rows := data | throw (IO.userError "expected array of cases")
+      pure rows
+    unless ← (System.FilePath.mk cfg.db).pathExists do throw (IO.userError "missing database")
+    let (db, sv) ← openServer cfg.db
+    try
+      let load := fun (key : String) => do
+        let some id := key.toNat? <|> sv.api.store.head key | throw (IO.userError s!"unknown revision {key}")
+        let some rev := sv.api.store.getRev id | throw (IO.userError s!"missing revision {id}")
+        let p := (Incr.SnapIndex.of rev.snapshot).toProgram
+        unless (Check.checkEntries p rev.snapshot.entries).isEmpty do
+          throw (IO.userError s!"invalid snapshot at {id}")
+        pure (p, J.obj [("revision", .num id), ("snapshot", .str rev.snapId.hex)])
+      let (p, base) ← Telemetry.span "semantic-diff.base" (load cfg.base)
+      let (q, head) ← Telemetry.span "semantic-diff.head" (load cfg.head)
+      Telemetry.count "semantic-diff.cases" inputs.length
+      let rows ← IO.ofExcept (← Telemetry.spanPure (fun _ => "semantic-diff.replay") fun _ =>
+        SemanticDiff.analyze p q name fuel inputs)
+      let report := J.obj [("scope", .str "supplied native calls and ordered external requests"),
+        ("definition", .str name), ("base", base), ("head", head), ("fuel", .num fuel),
+        ("summary", SemanticDiff.summary rows), ("cases", .arr rows)]
+      let output ← Telemetry.spanPure (fun _ => "semantic-diff.render") fun _ => report.render
+      if verify then
+        unless (← IO.ofExcept (Lean.Json.parse raw)) == (← IO.ofExcept (Lean.Json.parse output)) do
+          throw (IO.userError "semantic comparison differs from replay")
+      IO.println output
+      return 0
+    finally Sqlite.close db
+  catch err =>
+    IO.eprintln s!"semantic comparison: {err}"
+    return 1
+
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
   match c.rest with
@@ -270,8 +329,13 @@ def main (args : List String) : IO UInt32 := do
     IO.println "noema-query --db DB (callers|references|types|users|readers|effects) NAME"
     IO.println "Other commands: unknowns, stats, check, constructs, file-census, literals, datalog, batch, commit-facts, report, commit-report."
     IO.println branchUsage
+    IO.println diffUsage
     IO.println callSiteHelp
     return 0
+  | ["semantic-diff", "--help"] => IO.println diffUsage; return 0
+  | "semantic-diff" :: _ => Telemetry.withSwitch args fun clean => do
+    let cfg := parseArgs clean {}
+    semanticQuery cfg cfg.rest.tail
   | ["branches","--help"] => IO.println branchUsage; return 0
   | "branches" :: rest => branchQuery c rest
   | ["call-sites","--help"] => IO.println callSiteHelp; return 0

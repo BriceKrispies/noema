@@ -299,6 +299,14 @@ def runtime (db name : String) (args : List String) : IO UInt32 := do
           ProjectRuntime.load rev.snapshot name)
         let result ← Telemetry.span "ts.runtime.query" do
           match cmd with
+          | ["semantic-diff", "--head", value, "--cases", path] =>
+            unless args.head? == some "--base" do throw (IO.userError "explicit --base required")
+            let some n := value.toNat? | throw (IO.userError "invalid head revision")
+            let some other := sv.api.store.getRev n | throw (IO.userError "missing head revision")
+            let (next, _, _) ← IO.ofExcept (ProjectRuntime.load other.snapshot name)
+            let headStamp := Lean.Json.mkObj [("revision", Lean.toJson n), ("snapshot", .str other.snapId.hex),
+              ("project", .str name)]
+            IO.ofExcept (RuntimeQuery.semanticDiff program next (← IO.FS.readFile path) stamp headStamp)
           | ["branches", key] => IO.ofExcept (RuntimeQuery.branches program rows key none stamp)
           | ["branches", key, "--cases", path] =>
             IO.ofExcept (RuntimeQuery.branches program rows key (some (← IO.FS.readFile path)) stamp)
@@ -574,6 +582,7 @@ native-census                        list native definitions and edit candidates
 native-export                        print the verified native runtime as Noema
 runtime --db DB --repo NAME [--base REV] COMMAND
   status | export | read KEY | origins KEY | effects [KEY] | observe --cases FILE | branches KEY [--cases TSV]
+  --base REV semantic-diff --head REV --cases TSV
   Query or execute a committed runtime without the compiler or a source checkout.
 native-read --file PATH (--symbol NAME | --key KEY)
 native-probe --file PATH --symbol NAME [--cases TSV]
