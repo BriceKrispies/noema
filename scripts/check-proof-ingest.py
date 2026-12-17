@@ -615,6 +615,7 @@ def check_fixture(tmp, sessions):
     assert instances <= operations.keys(), operations
     checked_names = {r["name"] for r in derived["checkedDefinitions"]}
     assert all(ok == (name in checked_names) for name, ok in operations.items()), operations
+    assert operations["instInhabitedDerivedSample.default"], operations
     assert operations["instInhabitedDerivedSample"] and operations["instBEqDerivedSample.beq"], operations
     assert not operations["instReprDerivedSample"] and not operations["instBEqDerivedSample"], operations
     for mod, families, total in [("Indexed", ["SampleRel"], 8),
