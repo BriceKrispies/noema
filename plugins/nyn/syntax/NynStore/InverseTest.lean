@@ -5,6 +5,16 @@ namespace NynStore.InverseTest
 open Inverse Literal
 
 def check : Except String Unit := do
+  unless (← uniqueBody #[7]) == 7 do throw "wrong literal body"
+  for ks in [#[], #[7,8], #[1,7,8]] do
+    if let .ok _ := uniqueBody ks then throw "non-unique literal body"
+  let link : Noema.Layer2.Link := ⟨"nmir","fn","m.literal.7",[.node "m#f" 3 5 2 5 2]⟩
+  let other := {link with down := [.node "m#g" 3 5 2 5 2]}
+  unless ← ownsClosure "m#f" link (some link) do throw "lost contained closure"
+  if ← ownsClosure "m#f" other (some other) then throw "selected unrelated closure"
+  for stored in [none, some other, some {link with down := [.node "m#f" 3 6 2 6 2]}] do
+    if let .ok _ := ownsClosure "m#f" link stored then throw "accepted stale containment"
+  if let .ok _ := ownsClosure "m#f" other (some link) then throw "trusted stale owner"
   for (ty,s,n) in [("f32","0.22",0x3e6147ae), ("f32","0.37",0x3ebd70a4),
       ("f32","1.000000059604644775390625",0x3f800000),
       ("f32","1.000000178813934326171875",0x3f800002),

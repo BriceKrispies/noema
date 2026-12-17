@@ -141,7 +141,9 @@ python plugins/nyn/syntax/scripts/edit.py --db $db --out ../edited-valley `
   indices separated by dots. A scalar result takes just its type. Each candidate must leave all
   bytes outside the selected field unchanged in that result.
 * `--replace PROGRAM MODULE#FUNCTION TYPE OLD NEW` changes the old scalar bit pattern in the stored
-  layer-3 function body, including functions with parameters. Nmir3 represents these constants as
+  layer-3 function body, including functions with parameters. Use the enclosing declaration's
+  name for an anonymous function. The driver checks its stored containment link against the
+  source file and rejects a literal shared by multiple candidate bodies. Nmir3 represents these constants as
   kernel u64 words. The complete edited definition must equal the re-lift of a single source
   change. If the same bits come from distinct tokens or unrelated kernel machinery, the driver
   refuses the request.
