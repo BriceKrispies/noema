@@ -3808,9 +3808,15 @@
    ["Generic execution supports up to 32 Type parameters and 64 nondependent fields over parameters, Nat, Int, String, Bool and UInt8. A proof covers every record at its specific instantiation.",
     "Regenerated Repr, Inhabited, BEq and DecidableEq groups have kernel and source evidence only. They receive no executable credit from regeneration. Other derivation handlers remain unsupported."],
    "capability":
-   "Store generic record layouts and projections and execute them with explicit scalar type arguments. Check case-arm positions, carrier substitutions and natural-number boundaries. Prove the stored projection against the source at selected concrete type arguments. Regenerate supported Lean deriving clauses in an isolated compiler environment."}],
+   "Store generic record layouts and projections and execute them with explicit scalar type arguments. Check case-arm positions, carrier substitutions and natural-number boundaries. Prove the stored projection against the source at selected concrete type arguments. Regenerate supported Lean deriving clauses in an isolated compiler environment."},
+  {"status": "implemented",
+   "source": "WG-7143.json",
+   "modules": ["Noema.Txn.Types"],
+   "limitations": [],
+   "capability":
+   "Enumerate a transaction's distinct write targets in first-occurrence order using an index, with a kernel proof that the result equals the list specification."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 474,
-  "exported_theorems": 2287,
-  "constants_audited": 66787}}
+  "exported_theorems": 2288,
+  "constants_audited": 66801}}
