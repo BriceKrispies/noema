@@ -8,7 +8,7 @@ are data-inductive, data-constructor, data-recursor and projection. The other
 roles are predicate, theorem and definition. A predicate ends directly in Prop
 after its forall binders. A theorem includes a theorem-valued projection.
 Generated definition helpers are unsupported. A data projection must have a
-structural agreement for the named source and record.
+structural or exhaustive agreement for the named source and record.
 
   python scripts/check-logical-claims.py questions BATCH
   python scripts/check-logical-claims.py seal BATCH REVIEWER < answers.json
@@ -108,7 +108,7 @@ def stored_claim(task, report):
                 "unexpected executable declaration")
         if role == "projection":
             prefix = "lean.eval." + receipt["sourceLF"] + "."
-            require(program["agreement"] == "structuralKernelDefEq" and
+            require(program["agreement"] in ("structuralKernelDefEq", "exhaustiveKernelDefEq") and
                     program["id"] == prefix + row["name"] and
                     program["domains"] == [{"adt": [prefix + family, []]}],
                     "projection agreement differs from source record")

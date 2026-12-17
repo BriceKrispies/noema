@@ -1103,6 +1103,25 @@ private def predicateType : Lean.Expr → Bool
   | .sort .zero => true
   | _ => false
 
+/-- Reject an unsupported field layout before selecting a full family
+receipt. The ordinary partial receipt still preserves individual evidence. -/
+private def fieldPrograms (env : Environment) (digest : String) (verified : Array DataVal) :
+    Option Unit := do
+  for row in verified do
+    let (table,objects) ← (Finite.program row).toOption
+    let .con _ _ [.lit (.str name),.lit (.str id),_,_] := table | none
+    let some p := env.getProjectionFnInfo? name.toName | continue
+    let some (.ctorInfo cv) := env.find? p.ctorName | none
+    guard (p.numParams == 0 && p.i < cv.numFields)
+    let mut types := #[]
+    let mut ty := cv.type
+    for _ in [:cv.numFields] do
+      let .forallE _ (.const n []) b _ := ty | none
+      types := types.push n
+      ty := b
+    let f : Field := ⟨cv.induct,cv.name,p.i,types.toList⟩
+    (checkField (Snapshot.ofList objects) digest name id table f).toOption
+
 /-- Require the entire family to be replayable. A data record is eligible
 only with structural evidence for every field and executable evidence for
 every ordinary source definition. Generated members are kernel-only. -/
@@ -1186,7 +1205,8 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
   if covered && extended then
     for ci in defs do
       if ← proofMatcher env ci then proofMatchers := proofMatchers.insert ci.name
-  let logical := if covered && (links.isEmpty || extended) then
+  let logical := if covered && (links.isEmpty ||
+      (extended && (fieldPrograms env (Hash.sha256HexBA src.toUTF8) verified).isSome)) then
       familyModule env mn defs helpers embedded proofMatchers links extended else none
   let hasHelpers := covered && theoremOnly && links.isEmpty &&
     defs.any (· matches .defnInfo _) && defs.all (fun ci => match ci with

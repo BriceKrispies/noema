@@ -53,7 +53,7 @@ private def proofKey (v : DataVal) :=
 
 def allowed : List Lean.Name := [``propext,``Classical.choice,``Quot.sound]
 
-private structure Field where
+structure Field where
   owner : Lean.Name
   ctor : Lean.Name
   index : Nat
@@ -61,7 +61,7 @@ private structure Field where
 
 /-- Check the actual object shape required by field_checked. Identical field
 types are not a license to select a different de Bruijn index. -/
-private def checkField (snap : Snapshot) (digest name id : String) (table : DataVal) (f : Field) :
+def checkField (snap : Snapshot) (digest name id : String) (table : DataVal) (f : Field) :
     Except String Unit := do
   let pre := "lean.eval." ++ digest ++ "."
   let t := pre ++ f.owner.toString
@@ -72,6 +72,12 @@ private def checkField (snap : Snapshot) (digest name id : String) (table : Data
   unless id == pre ++ name && snap.get? id == some expected && ctor == f.ctor.toString &&
       types.length == f.fields.length do throw "different record projection"
   let .con ty 0 [_,_,scope,_] := table | throw "missing structural evidence"
+  if ty == Enumerated.tableTy then
+    -- Finite.replay checks every tuple rather than a structural graph.
+    for source in f.fields, field in types do
+      unless (source == ``Bool && field == .bool) || (source == ``PUnit && field == .unit) do
+        throw "unsupported enumerated field carrier"
+    return
   let some (_,layout) := Structural.Layout.decode scope | throw "missing structural layout"
   let [out,root] := layout.roots | throw "expected a unary projection"
   let some node := layout.nodes[root]? | throw "missing record"
@@ -162,7 +168,8 @@ private def recordLayout (names : Array Lean.Name) (terms : Array Term)
   return (binders.mapIdx fun i n => ((t ++ n).toString, ⟨t,c,i,types.toList⟩)).toList
 
 /-- LeanExport groups all the members of a mutual family. Validate the group
-as a unit, including every minor premise and every ordered reduction rule. -/
+as a unit. Check the minor premise count and the ordered rule references.
+The trusted worker checks the actual terms during kernel replay. -/
 private def familyBlock (names : Array Lean.Name) (terms : Array Term) (prop : Array Bool)
     (block : Term) (roles : Std.HashMap String Nat) (extended : Bool) :
     Except String (List String × List (String × Nat) × List (String × Field)) := do
