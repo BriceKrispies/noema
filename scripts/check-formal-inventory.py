@@ -1,0 +1,242 @@
+"""Audit one independently selected Git tree against a fresh full-root ingest.
+
+Use "capture" twice in separate new directories with the same externally
+pinned policy, then "compare" the reports. Only an exact replay establishes
+reproducibility. Use "replay" with an externally recorded report digest to
+reauthenticate a retained database. "delta" compares different cohorts.
+No command accepts a candidate-supplied proof count or formal verdict.
+"""
+import argparse
+from collections import Counter
+from contextlib import closing
+from pathlib import Path
+import os
+import platform
+import re
+import secrets
+import shutil
+import tempfile
+import sqlite3
+import subprocess
+import sys
+
+from inventory_audit import authenticate, encode, git_sources, parse
+from inventory_store import digest, require, snapshot
+from inventory_evidence import inventory
+from inventory_lean import read_inventory
+from inventory_native import enumerate_native, _digest, _llvm
+from inventory_compare import bundles, compare
+from inventory_regions import enumerate_regions
+
+
+HERE = Path(__file__).resolve().parent
+BINARY = HERE.parent / ".lake/build/bin"
+SUFFIX = ".exe" if os.name == "nt" else ""
+EXE = BINARY / ("noema" + SUFFIX)
+CATALOG = BINARY / "lean.catalog"
+
+
+def pinned(path, sha):
+    data = path.read_bytes()
+    require(digest(data) == sha, "pin mismatch for " + path.name)
+    return parse(data)
+
+
+def bindings(lean):
+    lean = lean.resolve(strict=True)
+    scripts = [Path(__file__), HERE / "InventoryLean.lean", *HERE.glob("inventory_*.py")]
+    observers = {"python": Path(sys.executable), "git": Path(shutil.which("git"))}
+    for name in ("llvm-nm", "llvm-readobj"):
+        observers[name] = _llvm(name)
+    # Hash search paths rather than exposing potentially private environment values.
+    env = {name: digest(encode(os.environ.get(name))) for name in (
+        "PATH", "LEAN_SYSROOT", "LEAN_NUM_THREADS", "LEAN_PATH", "LEAN_SRC_PATH",
+        "LEAN_PLUGIN_PATH", "LANG", "LC_ALL", "TZ", "PYTHONPATH", "NOEMA_PLUGIN_PATH")}
+    return dict(target=dict(system=platform.system(), machine=platform.machine(),
+                            release=platform.release(), byteOrder=sys.byteorder,
+                            lean=subprocess.check_output([lean, "--version"]).decode().strip()),
+                environment=env, observers={name: _digest(p) if p else "absent" for name, p in observers.items()},
+                models=dict(snapshot="canonical ordered objects / SQLite 3", evidence="open obligations v1",
+                            source="Git blob / path / mode", compiler="Lean catalog + parser",
+                            linker="Lake traces + LLVM symbols and COFF imports"),
+                checker={p.name: _digest(p) for p in scripts},
+                tools=dict(executable=_digest(EXE), catalog=_digest(CATALOG), compiler=_digest(lean)))
+
+
+def preflight(repo, commit):
+    with tempfile.TemporaryDirectory() as d:
+        cmd = [EXE, "--db", Path(d) / "plan.db", "ingest", repo, "--rev", commit, "--plan", "--json"]
+        plan = parse(subprocess.check_output(cmd))
+    require("result" in plan and "error" not in plan, "preflight refused")
+    return plan["result"]
+
+
+def anchor(policy, lean, repo):
+    require(re.fullmatch("[0-9a-f]{64}", policy["foundation"]), "unbound genesis")
+    assumptions = policy["assumptions"]
+    require(type(assumptions) is list and all(type(a) is str and a.strip() for a in assumptions)
+            and len(set(assumptions)) == len(assumptions), "invalid assumptions")
+    require(str(repo) == policy["repositoryPath"] and repo.name == policy["repo"], "wrong repository")
+    for name, actual in bindings(lean).items():
+        require(encode(policy[name]) == encode(actual), "different " + name)
+    plan = preflight(repo, policy["commit"])
+    for name in ("files", "root", "repo", "exclusions", "toolHashes"):
+        require(encode(plan[name]) == encode(policy[name]), "different plan " + name)
+    require(plan["gitCommit"] == policy["commit"] and not plan["rootStored"] and
+            plan["newSources"] == policy["files"] > 0 and plan["reusedSources"] == 0,
+            "wrong or nonempty preflight store")
+    require(policy["toolHashes"][0] == policy["tools"]["executable"] and
+            policy["tools"]["catalog"] in policy["toolHashes"], "unexpected compiler inputs")
+
+
+def prepare(args):
+    repo = args.repo.resolve(strict=True)
+    excluded = sorted(args.exclude)
+    tree, files, _, skipped = git_sources(repo, args.rev, excluded)
+    plan = preflight(repo, args.rev)
+    policy = dict(repo=repo.name, repositoryPath=str(repo), commit=args.rev, tree=tree,
+                  exclusions=excluded, files=len(files), excludedCounts=skipped,
+                  root=plan["root"], toolHashes=plan["toolHashes"], foundation=args.foundation,
+                  assumptions=sorted(args.assumption), **bindings(args.lean))
+    anchor(policy, args.lean, repo)
+    data = encode(policy)
+    with args.policy.open("xb") as out:
+        out.write(data)
+    print(encode(dict(pin=digest(data), root=policy["root"], files=len(files),
+                      excludedCounts=skipped, tree=tree)).decode())
+
+
+def verify(cmd, folder, replay):
+    process = subprocess.run(cmd + ["--verify", "--depth", "meaning", "--inventory"], capture_output=True)
+    if not replay:
+        (folder / "response.json").write_bytes(process.stdout)
+        (folder / "verify.err").write_bytes(process.stderr)
+    response = parse(process.stdout)
+    require("result" in response and "error" not in response, "inventory refused: " + str(response.get("error")))
+    r = response["result"]
+    require(type(r["ok"]) is bool and process.returncode == (0 if r["ok"] else 1), "invalid verification exit")
+    return r
+
+
+def capture(repo, commit, folder):
+    folder.mkdir()
+    store = folder / "store.db"
+    cmd = [EXE, "--db", store, "ingest", repo, "--rev", commit, "--json"]
+    # The write response is a log only. Get the head directly under SQLite,
+    # never from a commit field in a submitted or cached JSON response.
+    with (folder / "ingest.json").open("xb") as log:
+        subprocess.run(cmd, stdout=log, check=True)
+    with closing(sqlite3.connect(store.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
+        (head,), = db.execute("SELECT snapshot_id FROM revisions WHERE id=2")
+    return head, verify(cmd, folder, False)
+
+
+def collect(args, policy):
+    folder = args.out.resolve()
+    repo = args.repo.resolve(strict=True)
+    require(repo.name == policy["repo"] and (repo / ".git").exists(), "wrong repository")
+    require(not folder.is_relative_to(repo) and not folder.is_relative_to(HERE.parent),
+            "choose an external evidence directory")
+    anchor(policy, args.lean, repo)
+    commit = policy["commit"]
+    tree, files, sources, skipped = git_sources(repo, commit, policy["exclusions"])
+    require(tree == policy["tree"] and len(files) == policy["files"] and
+            skipped == policy["excludedCounts"], "different Git cohort")
+    if args.mode == "capture":
+        head, report = capture(repo, commit, folder)
+        previous = None
+    else:
+        previous = pinned(folder / "report.json", args.report_pin)
+        head = previous["snapshot"]
+        require(previous["policySha256"] == args.pin, "wrong replay policy")
+        with snapshot(folder / "store.db", 2, head, policy["foundation"]):
+            report = verify([EXE, "--db", folder / "store.db", "ingest", repo, "--rev", commit, "--json"],
+                            folder, True)
+    response = parse((folder / "response.json").read_bytes())
+    require(encode(response["result"]) == encode(report), "forged verification response")
+    require("error" not in response and report["snapshot"] == head and report["revision"] == 2,
+            "unexpected response head")
+    require(report["toolHashes"] == policy["toolHashes"] and report["root"] == policy["root"],
+            "unbound compiler inputs")
+    expected = read_inventory(sources, CATALOG, policy["tools"]["catalog"], args.lean)
+    with snapshot(folder / "store.db", 2, head, policy["foundation"]) as (ids, get):
+        by_path = authenticate(report, repo=repo.name, commit=commit, tree=tree, files=files,
+                               sources=sources, exclusions=policy["exclusions"],
+                               tool_hashes=policy["toolHashes"], ids=ids, get=get)
+        native = enumerate_native(sources, EXE)
+        regions = enumerate_regions(sources, by_path, ids, get)
+        items, summary = inventory(report, sources, expected, native, regions, ids, get)
+    anchor(policy, args.lean, repo)
+    # Reference the full input and proof graph by content, independently of
+    # the order in which a reader or a worker returned its entries.
+    obligations = folder / "obligations.jsonl"
+    import hashlib
+    h = hashlib.sha256()
+    with obligations.open("rb" if previous else "xb") as f:
+        for key in sorted(items):
+            line = encode(dict(key=key, **items[key])) + b"\n"
+            h.update(line)
+            if previous:
+                require(f.readline() == line, "obligation replay differs")
+            else:
+                f.write(line)
+        if previous:
+            require(not f.read(1), "unexpected trailing obligations")
+    counts = Counter(v["owner"] for v in items.values() if v.get("openReason"))
+    members = summary.pop("members")
+    paths = {row["path"]: dict(blob=row["gitBlob"], mode=row["mode"], level=row["level"],
+                                exactWrite=row["exactWrite"], open=counts[row["path"]],
+                                **members.get(row["path"], dict(sourceProofs=[], agreements=[], allInputProofs=[])))
+             for row in report["entries"]}
+    result = dict(captureId=previous["captureId"] if previous else secrets.token_hex(32),
+                  policy=policy, policySha256=args.pin, snapshot=head, root=report["root"],
+                  toolHashes=report["toolHashes"], files=len(files), levels=report["levels"],
+                  exactWrites=report["exactWrites"], pluginMeaning=report["ok"],
+                  reportSha256=digest(encode(report)), graphSha256=h.hexdigest(), paths=paths,
+                  importsSha256=digest(encode({p: v["imports"] for p, v in expected.items()})), **summary)
+    data = encode(result)
+    if previous:
+        require(data == encode(previous), "pinned report changed")
+    else:
+        (folder / "report.json").write_bytes(data)
+    print(encode(dict(sha256=digest(data), **{k: result[k] for k in (
+        "files", "levels", "exactWrites", "evidence", "obligations", "formallyClosed",
+        "replayedAllInputProofs")})).decode())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest="mode", required=True)
+    setup = modes.add_parser("prepare")
+    for arg in ("repo", "policy", "lean"):
+        setup.add_argument("--" + arg, type=Path, required=True)
+    setup.add_argument("--rev", required=True, help="full Git commit ID")
+    setup.add_argument("--foundation", required=True, help="independently pinned revision 1 snapshot SHA256")
+    setup.add_argument("--exclude", action="append", default=[], help="pinned root directory with trailing slash")
+    setup.add_argument("--assumption", action="append", default=[], help="explicitly permitted external assumption")
+    for mode in ("capture", "replay"):
+        cmd = modes.add_parser(mode)
+        for arg in ("repo", "out", "policy", "lean"):
+            cmd.add_argument("--" + arg, type=Path, required=True)
+        cmd.add_argument("--pin", required=True, help="externally recorded SHA256 of policy JSON")
+        if mode == "replay":
+            cmd.add_argument("--report-pin", required=True)
+    for mode in ("compare", "delta"):
+        cmd = modes.add_parser(mode)
+        cmd.add_argument("before", type=Path)
+        cmd.add_argument("after", type=Path)
+        cmd.add_argument("--pins", nargs=2, required=True)
+    args = parser.parse_args()
+    if args.mode == "prepare":
+        prepare(args)
+    elif args.mode in ("compare", "delta"):
+        print(encode(bundles(args.before, args.after, args.pins, args.mode == "compare")).decode())
+    else:
+        collect(args, pinned(args.policy, args.pin))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, TypeError, KeyError, OSError, IndexError, sqlite3.Error, subprocess.SubprocessError) as exc:
+        sys.exit("inventory refused: " + str(exc)[:1000])
