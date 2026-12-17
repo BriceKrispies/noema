@@ -12,7 +12,7 @@
     ],
     "limitations": [
       "The BEq observation requires a direct monomorphic dictionary and an independently checked method. It carries no executable credit for the dictionary as a whole.",
-      "Linked certificates cover supported flat record constructors with literal fields and binary short-circuit comparisons. UInt8 equality and failed proof searches remain unproved."
+      "Linked certificates cover supported flat record constructors with literal fields and binary short-circuit comparisons. Unsupported expressions and failed proof searches remain unproved."
     ]
   }
 ]

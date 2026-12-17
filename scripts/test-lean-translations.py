@@ -23,6 +23,10 @@ structure Item where
   label : String
   number : Nat
   deriving Inhabited, BEq
+structure ByteItem where
+  label : String
+  byte : UInt8
+  deriving BEq
 def always : BEq Item := BEq.mk (fun _ _ => true)
 end Probe
 structure Probe.Frame where
@@ -103,6 +107,29 @@ class DerivedExtraction(unittest.TestCase):
         self.comparison["if"][1]["prim"][1][1] = {"var": 2}
         with self.assertRaises(ValueError):
             kernel(self.batch, self.records, True)
+
+    def test_byte_comparison_is_width_specific(self):
+        task = deepcopy(self.batch["tasks"][1])
+        task.update(name="Probe.instBEqByteItem.beq", dictionary="Probe.instBEqByteItem")
+        record = dict(record="Probe.ByteItem", fields=["String", "UInt8"])
+        task["domain"] = [record, record]
+        new = self.prefix + "Probe.ByteItem"
+        byte_type = dict(arity=0, ctors=[dict(name="Probe.ByteItem.mk", fields=["str", "u8"])])
+        decl = deepcopy(self.records[self.prefix + "Probe.instBEqItem.beq"]["defn"])
+        dom = {"adt": [new, []]}
+        inner = {"arrow": [dom, [], "bool"]}
+        decl["ty"] = {"arrow": [dom, [], inner]}
+        fn = decl["body"]["fn"]
+        fn.update(dom=dom, cod=inner)
+        second = fn["body"]["fn"]
+        second["dom"] = dom
+        comparison = second["body"]["case"][1][0]["case"][1][0]["if"][1]["prim"]
+        comparison[0] = {"iCmp": ["eq", "u8"]}
+        objects = {new: {"type": byte_type}, self.prefix + task["name"]: {"defn": decl}}
+        kernel(dict(tasks=[task]), objects, True)
+        comparison[0]["iCmp"][1] = "u16"
+        with self.assertRaisesRegex(ValueError, "error:"):
+            kernel(dict(tasks=[task]), objects, True)
 
     def test_wrong_dictionary(self):
         self.batch["tasks"][1]["dictionary"] = "Probe.always"
