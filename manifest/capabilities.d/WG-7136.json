@@ -4,7 +4,7 @@
     "status": "partial",
     "modules": ["LeanElab.ProofWorker", "LeanElab.Proof", "LeanElab.Coverage"],
     "limitations": [
-      "Only supported direct relation syntax is eligible. Nested inductive families and unsupported source binders remain unverified. The source trace and pinned compiler supply implicit arguments, notation and elaborated compound terms.",
+      "Only supported direct relation syntax is eligible. Unsupported source binders remain unverified. The source trace and pinned compiler supply implicit arguments, notation and elaborated compound terms.",
       "The trusted worker replays the declarations in the Lean kernel. The reader validates the content-addressed archive and its internal references. Logical evidence supplies no executable decision procedure."
     ]
   }

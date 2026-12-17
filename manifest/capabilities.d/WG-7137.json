@@ -4,7 +4,7 @@
     "status": "partial",
     "modules": ["LeanElab.ProofWorker", "LeanElab.Proof", "LeanElab.Coverage"],
     "limitations": [
-      "Full record evidence requires supported monomorphic field carriers, checked projections and agreement for ordinary source definitions. Unsupported layouts retain individual evidence. Inheritance, defaults, recursive data, deriving and dependent fields are outside this record check.",
+      "Full record evidence requires supported monomorphic field carriers, checked projections and agreement for ordinary source definitions. Unsupported layouts retain individual evidence. Inheritance, defaults, recursive data and dependent fields are outside this record check.",
       "Compiler-generated helpers, including SizeOf instances, have kernel evidence only. The declaration checker establishes roles, types, ownership and assumptions. Universal translated behavior requires separate proofs on the stored objects."
     ]
   }

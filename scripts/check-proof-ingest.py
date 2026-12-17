@@ -610,10 +610,13 @@ def check_fixture(tmp, sessions):
     assert not receipt["logicalFamilyMembers"], receipt
     assert {d["family"] for d in receipt["dataDeclarations"]} == {"DerivedSample"}, receipt
     instances = {"inst" + cls + "DerivedSample" for cls in ("Inhabited", "BEq", "Repr")}
-    operations = {r["name"] for r in receipt["definitions"] if r.get("derivedOperation") is True
-                  and not r["executableAgreement"] and not r["dataAuxiliary"]}
-    assert instances <= operations, receipt
-    assert instances.isdisjoint(r["name"] for r in derived["checkedDefinitions"]), derived
+    operations = {r["name"]: r["executableAgreement"] for r in receipt["definitions"]
+                  if r.get("derivedOperation") is True and not r["dataAuxiliary"]}
+    assert instances <= operations.keys(), operations
+    checked_names = {r["name"] for r in derived["checkedDefinitions"]}
+    assert all(ok == (name in checked_names) for name, ok in operations.items()), operations
+    assert operations["instInhabitedDerivedSample"] and operations["instBEqDerivedSample.beq"], operations
+    assert not operations["instReprDerivedSample"] and not operations["instBEqDerivedSample"], operations
     for mod, families, total in [("Indexed", ["SampleRel"], 8),
                                  ("MutualIndexed", ["SampleEven", "SampleOdd"], 14)]:
         receipt, = evidence(mod)["kernelBodies"]
