@@ -1,5 +1,5 @@
 import Noema
-import NoemaShell.Sandbox
+import NoemaTests.SandboxBatch
 import NoemaTests.PinnedGcc
 /-!
 # `noema-startup-test`: how a Noema-built executable starts (WG-6427)
@@ -155,8 +155,8 @@ def main (args : List String) : IO UInt32 := do
   let exe := (← IO.FS.realPath (dir / "startup.exe")).toString
   let mut failed := 0
   let mut passed := 0
-  for c in cases do
-    let r ← run exe c.args (specOf c.manifest)
+  let results ← NoemaTests.sandboxBatch cases fun c => run exe c.args (specOf c.manifest)
+  for (c, r) in results do
     let (so, se, code) := expected c
     let ok := r.stdout == so && r.stderr == se && r.exitCode.toNat == code && !r.timedOut
     if ok then passed := passed + 1

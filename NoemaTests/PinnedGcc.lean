@@ -110,13 +110,18 @@ def driverSnapshot (repo : System.FilePath) (variants : List (String × List Str
     return .error s!"no MinGW installation at {M}"
   let D := (repo / "out" / "pinned-gcc" / "mingw-data").toString.replace "\\" "/"
   provision D
-  let mut kids : List (String × String) := []
-  for p in kidPaths do kids := kids ++ [(p, ← hashOf ((p.splitOn ">").headD p))]
-  let sha ← hashOf s!"{M}/bin/gcc.exe"
-  -- the toolchain is the one the C target pins (WG-6497): the installed files must hash as the contract says
+  -- Use the exact digests checked against the contract for the tool and each
+  -- child. ToolRun still checks every staged byte against those pins at launch.
   let found ← installedHashes
   let off := Codegen.Target.pinMismatches Codegen.C.gccPin found
   unless off.isEmpty do return .error s!"the installed gcc is not the one the C target pins: {off}"
+  let some sha := found.lookup "gcc.exe" | return .error "missing compiler pin"
+  let mut kids := []
+  for p in kidPaths do
+    let src := (p.splitOn ">").headD p
+    let some name := (System.FilePath.mk src).fileName | return .error s!"invalid child path {src}"
+    let some digest := found.lookup name | return .error s!"missing child pin for {src}"
+    kids := kids ++ [(p, digest)]
   let cflags := NoemaTests.CBackend.cflags ++ NoemaTests.CBackend.ldflags
   let mut snap := Snapshot.empty
   for (id, extra) in variants do
@@ -174,7 +179,7 @@ def compileC (repo : System.FilePath) (snap : Snapshot) (tool src : String)
     IO (Except String ByteArray) := do
   let built ← match cache, snap.get? tool with
     | some dir, some (.tool d) => cachedCompile repo snap tool src dir (ToolRun.sha256Hex
-        (((Noema.Json.J.render (Noema.Api.encObject (.tool d))) ++ " " ++ src).toUTF8))
+        (((Noema.Json.J.render (Noema.Api.encObject (.tool d))) ++ "\x00" ++ src).toUTF8))
     | _, _ => compileWithMap repo snap tool src
   match built with
   | .error e => return .error e
