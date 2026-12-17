@@ -752,15 +752,48 @@ def importedEquations (load : Array Import → IO Environment) (mn : Name) (md :
   catch _ =>
     return {}
 
+/-- A public helper must be part of a theorem's actual dependency closure.
+Compiler matcher metadata or a proof-typed recursion functional is required
+in addition to an empty declaration range. Do not accept a name pattern alone. -/
+private def embeddedProofs (env : Environment) (md : ModuleData) : IO NameSet := do
+  unless md.constants.any (fun ci => ci matches .inductInfo _ ) do return {}
+  let mut candidates : NameMap ConstantInfo := {}
+  let mut queue := #[]
+  for ci in md.constants do
+    if ci matches .thmInfo _ then queue := queue.push ci
+    let .defnInfo d := ci | continue
+    if d.type.getForallBody.isProp && (rangeOf env ci).isSome then queue := queue.push ci
+    unless d.safety == .safe && (rangeOf env ci).isNone && !isPrivateName ci.name do continue
+    if NoemaShell.Ingest.registeredMatcher env ci.name then
+      candidates := candidates.insert ci.name ci
+    else if d.name == d.name.getPrefix ++ `_f then
+      let some (.thmInfo th) := env.find? d.name.getPrefix | continue
+      unless th.value.getUsedConstantsAsSet.contains d.name &&
+          env.getModuleIdxFor? th.name == env.getModuleIdxFor? d.name do continue
+      try
+        let (ok,_) ← (Meta.isProp d.type).run'.toIO {fileName := "",fileMap := default} {env}
+        if ok then candidates := candidates.insert ci.name ci
+      catch _ => continue
+  let mut used : NameSet := {}
+  for i in [:md.constants.size] do
+    let some ci := queue[i]? | break
+    for dep in ci.getUsedConstantsAsSet do
+      if let some child := candidates.find? dep then
+        queue := queue.push child
+        candidates := candidates.erase dep
+        used := used.insert dep
+  return used
+
 /-- A source theorem may use private auxiliaries such as a lifted proof.
 Everything outside that closure must be independently regenerated. Kernel
 replay and executable coverage are still required by the receipt. -/
 private def accountedFor (env : Environment) (mn : Name) (md : ModuleData) (named : NameSet)
     (load? : Option (Array Import → IO Environment)) : IO Bool := do
   let mut pending := #[]
+  let embedded ← embeddedProofs env md
   let mut extras : NameMap ConstantInfo := {}
   for ci in md.constants do
-    if named.contains (privateToUserName ci.name) then pending := pending.push ci
+    if named.contains (privateToUserName ci.name) || embedded.contains ci.name then pending := pending.push ci
     else
       unless (ci matches .thmInfo _ | .defnInfo { safety := .safe, .. }) &&
           (rangeOf env ci).isNone do return false
@@ -857,6 +890,13 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
             if named.contains n then return (false,false,"declaration-binding")
             named := named.insert n
           continue
+        if decl.isOfKind `Lean.Parser.Command.declaration && decl[1].isOfKind `Lean.Parser.Command.structure then
+          let some members ← dataRecord parser env mn localNames current decl | return (false,false,"data-record")
+          for n in members do
+            if named.contains n then return (false,false,"declaration-binding")
+            named := named.insert n
+          theoremOnly := false
+          continue
         let some (n,tag) := commandName current.ns decl | return (false,false,commandReason decl)
         let some ci := localNames.find? n | return (false,false,"declaration-binding")
         unless kind ci == tag && !named.contains n do return (false,false,"declaration-binding")
@@ -945,6 +985,7 @@ private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO Da
       let mut proofs := 0
       let mut bodies := 0
       let mut families := 0
+      let mut members := 0
       repeat
         let line ← input.getLine
         if line.isEmpty then break
@@ -958,17 +999,17 @@ private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO Da
             throw (IO.userError "missing definition type or body")
           bodies := bodies + 1
         if let some block := row.get? "inductive" then
-          -- Each accepted proposition record has one constructor and one
-          -- recursor. LeanExport groups all three declarations in one row.
-          let some (.arr [ty]) := block.get? "types" | throw (IO.userError "missing record type")
-          let some (.arr [ctor]) := block.get? "ctors" | throw (IO.userError "missing constructor")
-          let some (.arr [recursor]) := block.get? "recs" | throw (IO.userError "missing recursor")
-          unless [ty,ctor,recursor].all (fun x => (x.get? "type").isSome && (x.get? "name").isSome) &&
-              (recursor.get? "rules").isSome do throw (IO.userError "missing record terms")
-          families := families + 1
+          let some (.arr tys) := block.get? "types" | throw (IO.userError "missing family")
+          let some (.arr ctors) := block.get? "ctors" | throw (IO.userError "missing constructors")
+          let some (.arr recs) := block.get? "recs" | throw (IO.userError "missing recursors")
+          unless !tys.isEmpty && tys.length == recs.length &&
+              (tys ++ ctors ++ recs).all (fun x => (x.get? "type").isSome && (x.get? "name").isSome) &&
+              recs.all (fun r => (r.get? "rules").isSome) do throw (IO.userError "missing family terms")
+          families := families + tys.length
+          members := members + tys.length + ctors.length + recs.length
         count := count + 1
       unless proofs == (defs.filter (fun ci => ci matches .thmInfo _)).size &&
-          families == recursors.size && proofs + bodies + 3 * families == defs.size do
+          families == recursors.size && proofs + bodies + members == defs.size do
         throw (IO.userError "incomplete kernel term export")
       return .con termsTy 0 [natD count, bytesD (← IO.FS.readBinFile path)]
 
@@ -991,41 +1032,62 @@ private def predicateType : Lean.Expr → Bool
   | .sort .zero => true
   | _ => false
 
-/-- Command coverage has already checked the source record declarations.
-Only a whole logical module can receive this schema. Missing dependencies,
-unrelated helper definitions and unsupported axioms keep the old partial
-receipt, so they cannot be laundered through a logical declaration. -/
-private def logicalModule (env : Environment) (mn : Name) (defs : Array ConstantInfo)
-    (helpers : NameSet) : Option (NameMap Nat) := do
+/-- Require the entire family to be replayable. A data record is eligible
+only with structural evidence for every field and executable evidence for
+every ordinary source definition. Generated members are kernel-only. -/
+private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantInfo)
+    (helpers embedded : NameSet) (links : Std.HashMap String DataVal) (extended : Bool) :
+    Option (NameMap Nat) := do
   let owner ← env.getModuleIdx? mn
   let mut tags := {}
-  let mut logical := false
+  let mut relevant := false
+  let mut hasData := false
+  let dataFamily := fun (n : Name) => Id.run do
+    let some (.inductInfo iv) := env.find? n | return false
+    return !predicateType iv.type
   for ci in defs do
     let tag ← match ci with
       | .thmInfo _ => some 0
       | .defnInfo d => do
         guard (d.safety == .safe)
-        if helpers.contains d.name || proofRecordHelper env ci then pure 2
-        else
-          guard (predicateType d.type)
-          logical := true
+        if helpers.contains d.name || proofRecordHelper env ci || relationHelper env ci then pure 2
+        else if extended && embedded.contains ci.name then pure 12
+        else if extended && dataRecordHelper env ci then pure 9
+        else if predicateType d.type then
+          relevant := true
           pure 1
+        else
+          guard (extended && links.contains d.name.toString)
+          if env.isProjectionFn d.name then
+            guard (dataFamily d.name.getPrefix)
+            pure 10
+          else pure 11
       | .inductInfo i => do
-        guard (predicateType i.type && i.ctors.length == 1 && i.all == [i.name] &&
-          !isPrivateName i.name && (getStructureInfo? env i.name).isSome)
-        logical := true
-        pure 3
-      | .ctorInfo c => do
-        guard (c.cidx == 0)
-        pure 4
-      | .recInfo r => do
-        guard (r.all.length == 1 && r.rules.length == 1)
-        pure 5
+        guard (!isPrivateName i.name && i.numNested == 0 && !i.ctors.isEmpty)
+        relevant := true
+        if i.numIndices > 0 then
+          guard (extended && predicateType i.type)
+          pure 3
+        else
+          guard (i.ctors.length == 1 && i.all == [i.name] && (getStructureInfo? env i.name).isSome)
+          if predicateType i.type then pure 3
+          else
+            guard (extended && i.numParams == 0 && i.type == mkSort .one)
+            let some (.ctorInfo cv) := env.find? i.ctors.head! | none
+            let mut ty := cv.type
+            for _ in [:cv.numFields] do
+              let .forallE _ (.const _ []) b _ := ty | none
+              ty := b
+            hasData := true
+            pure 6
+      | .ctorInfo c => some (if dataFamily c.induct then 7 else 4)
+      | .recInfo r => some (if dataFamily r.name.getPrefix then 8 else 5)
       | _ => none
+    guard ((tag == 10 || tag == 11) == links.contains ci.name.toString)
     guard (!ci.isUnsafe && !ci.isPartial && env.find? ci.name == some ci &&
       env.getModuleIdxFor? ci.name == some owner && (axiomDependencies env ci.name).all allowed.contains)
     tags := NameMap.insert tags ci.name tag
-  guard logical
+  guard (relevant && (hasData || links.isEmpty))
   return tags
 
 def certify (load : Array Import → IO Environment) (env : Environment) (mn : Name) (md : ModuleData) (text : String)
@@ -1035,16 +1097,21 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
   let links ← agreement verified
   let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name
   let mut helpers : NameSet := {}
+  let extended := defs.any fun ci => match ci with
+    | .inductInfo i => i.numIndices > 0 || !predicateType i.type
+    | _ => false
   if covered && links.isEmpty then
     let mut unknown := #[]
     for ci in defs do
       let .defnInfo d := ci | continue
       if proofHelper env d then helpers := helpers.insert d.name
-      else if theoremOnly && isPrivateName d.name && d.safety == .safe && (rangeOf env ci).isNone then
+      else if (theoremOnly || extended) && isPrivateName d.name && d.safety == .safe && (rangeOf env ci).isNone then
         unknown := unknown.push ci
     if !unknown.isEmpty then
       helpers := helpers ++ (← importedEquations load mn md unknown)
-  let logical := if covered && links.isEmpty then logicalModule env mn defs helpers else none
+  let embedded ← if covered && extended then embeddedProofs env md else pure {}
+  let logical := if covered && (links.isEmpty || extended) then
+      familyModule env mn defs helpers embedded links extended else none
   let hasHelpers := covered && theoremOnly && links.isEmpty &&
     defs.any (· matches .defnInfo _) && defs.all (fun ci => match ci with
       | .thmInfo _ => true
@@ -1079,8 +1146,8 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
       let axioms := axiomDependencies env ci.name
       unless axioms.all allowed.contains do continue
       let deps := SourceSeq.pack ((axioms.qsort Name.lt).map (fun n => strD n.toString))
-      let members := if tag == 1 then links.getD ci.name.toString (SourceSeq.pack #[]) else SourceSeq.pack #[]
-      let rowTy := if logical.isSome then logicDeclTy else proofTy
+      let members := if tag == 1 || tag == 10 || tag == 11 then links.getD ci.name.toString (SourceSeq.pack #[]) else SourceSeq.pack #[]
+      let rowTy := if logical.isNone then proofTy else if extended then familyDeclTy else logicDeclTy
       proofs := proofs.push (.con rowTy tag [strD ci.name.toString, strD (toString ci.type), deps, members])
       selected := selected.push ci
     if selected.isEmpty then return none
@@ -1088,7 +1155,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
     terms ← exportProofs env selected
   let imports := SourceSeq.pack (md.imports.map Header.importD)
   let schema := if selected.size != defs.size then moduleTy else
-    if logical.isSome then logicTy else if hasHelpers then proofOnlyTy else if hasMatchers then matchedTy else moduleTy
+    if logical.isSome && extended then familyTy else if logical.isSome then logicTy else if hasHelpers then proofOnlyTy else if hasMatchers then matchedTy else moduleTy
   return some (.con schema 0 [strD mn.toString, strD Lean.versionString,
     strD (Hash.sha256HexBA src.toUTF8), .lit (.bool md.isModule), imports,
     SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m)), .lit (.bool covered)])
