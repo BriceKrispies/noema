@@ -1,6 +1,8 @@
 """Check exact derivation replay, source anchors and refusals on the built stack."""
 
+import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import tempfile
@@ -107,6 +109,13 @@ def main():
             subprocess.run([*lean, "-o", f"{name}.olean", f"{name}.lean"],
                            cwd=folder, env=env, check=True)
         subprocess.run([*lean, "--stdin"], input=PROBE.encode(), cwd=folder, env=env, check=True)
+        judge = runpy.run_path(str(root / "scripts/check-logical-claims.py"))
+        targets = ["DerivedFixture.instReprRow","DerivedFixture.instDecidableEqRow","DerivedFixture.instBEqRow","DerivedFixture.instInhabitedRow"]
+        probe = judge["probe"]({"tasks": [{"module": "DerivedFixture", "name": n} for n in targets]})
+        result = subprocess.run([*lean, "--stdin"], input=probe, cwd=folder, env=env,
+                                stdout=subprocess.PIPE, check=True)
+        rows = [json.loads(line) for line in result.stdout.splitlines()]
+        assert [(r["name"], r["role"]) for r in rows] == [(n, "derived-operation") for n in targets]
     print("PASS: exact derived records, class anchors, missing helpers and local instance changes")
 
 

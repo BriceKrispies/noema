@@ -137,6 +137,12 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       unless path.isSome && (Repo.param? p "name").isSome do throw "a checked call requires path and name"
       pure (some values)
     | _ => throw "arguments must be a JSON array"
+  let typeArgs ← match p.get? "typeArguments" with
+    | none => pure none
+    | some (.arr ts) =>
+      unless invocation.isSome do throw "typeArguments requires arguments"
+      pure (some ts)
+    | _ => throw "typeArguments must be an array"
   let mut files := #[]
   let mut unindexed := #[]
   let mut literals := #[]
@@ -225,7 +231,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       unless (Repo.param? row "id").any (·.startsWith pre) do throw "scalar program belongs to another source"
       if !collect && (Repo.param? p "name").all (fun n => Repo.param? row "name" == some n) then
         if let some args := invocation then
-          let call ← Finite.invoke localSnap v args
+          let call ← Finite.invoke localSnap v args typeArgs
           definitions := definitions.push (J.obj (("invocation",call) :: ("module",.str mn) :: fields))
         else definitions := definitions.push row
   if invocation.isSome && definitions.size != 1 then throw "expected one source-bound executable agreement"
@@ -266,7 +272,7 @@ private def method (name doc : String) (f : Snapshot → J → Except String J) 
     (f snap p).mapError (fun msg => (Api.eRejected,msg,.null)))
 
 def methods : List ShellMethod := [method "lean.sourceDeclarations"
-  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Supply path, name and arguments to run one verified definition on first-order data." query,
+  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Supply path, name and arguments to run one verified definition on first-order data. Generic projections also require typeArguments in declaration order (Nat, Int, String, Bool or UInt8)." query,
   method "lean.blockers"
     "Rank recorded refusals by direct count with transitive caller and proof impact. Params root, optional path, module, name, dependency, code, proposalsOnly, includeGenerated, offset and limit (up to 500)." blockers,
   method "lean.compareCoverage"

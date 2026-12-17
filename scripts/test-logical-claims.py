@@ -61,6 +61,29 @@ class LogicalClaims(unittest.TestCase):
         data = [self.raw, record("reviewer", reviewer, "1"), record("producer", producer, "2")]
         return data, list(map(base.digest, data))
 
+    def test_nested_recursor_and_derived_origin(self):
+        for leaf, ok in [("rec_1", True), ("rec_2", True), ("rec_0", False),
+                         ("rec_01", False), ("rec_helper", False)]:
+            self.task["name"] = self.claim["name"] = "Example." + leaf
+            report = self.report("recursor")
+            if ok:
+                self.assertEqual(claims.stored_claim(self.task, report)["role"], "recursor")
+            else:
+                with self.assertRaises(ValueError):
+                    claims.stored_claim(self.task, report)
+            with self.assertRaises(ValueError):
+                claims.stored_claim(self.task, self.report("data-recursor"))
+        self.task["name"] = self.claim["name"] = "Example.instance"
+        report = self.report("definition")
+        row = report["proofs"][0]["definitions"][0]
+        row["derivedOperation"] = True
+        self.assertEqual(claims.stored_claim(self.task, report)["role"], "derived-operation")
+        for change in ("logicalPredicate", "proofAuxiliary", "dataAuxiliary", "executableAgreement"):
+            row[change] = True
+            with self.assertRaises(ValueError):
+                claims.stored_claim(self.task, report)
+            row[change] = False
+
     def test_fixed_challenge_and_answer_shape(self):
         for change in ({}, {"inputs": [1]}, {"inputs": [False]}, {"inputs": [0, 0]},
                        {"domain": "Int"}, {"result": "Nat"}):
@@ -139,6 +162,16 @@ class LogicalClaims(unittest.TestCase):
         report = self.report("projection")
         claim = claims.stored_claim(self.task, report)
         self.assertEqual((claim["family"], claim["role"]), ("Example", "projection"))
+        parameterized = deepcopy(report)
+        program = parameterized["checkedDefinitions"][0]
+        program.update(agreement="parametricProjection", parameters=2, fields=["$1", "Int", "$0"])
+        self.assertEqual(claims.stored_claim(self.task, parameterized)["role"], "projection")
+        for changes in ({"parameters": 1}, {"fields": ["$2"]}, {"parameters": 33},
+                        {"parameters": True}, {"fields": []}, {"fields": ["Unit"]}):
+            invalid = deepcopy(parameterized)
+            invalid["checkedDefinitions"][0].update(changes)
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                claims.stored_claim(self.task, invalid)
         exhaustive = deepcopy(report)
         exhaustive["checkedDefinitions"][0]["agreement"] = "exhaustiveKernelDefEq"
         self.assertEqual(claims.stored_claim(self.task, exhaustive)["role"], "projection")
@@ -249,6 +282,9 @@ class LogicalClaims(unittest.TestCase):
     def test_only_validated_identifiers_enter_probe(self):
         self.task["spec"] = 'untrusted text\n#eval 77'
         self.assertNotIn(b"#eval 77", claims.probe(self.batch))
+        for path in ('../Example.lean', 'A"\\evil/Example.lean', 'Different.lean'):
+            with self.assertRaisesRegex(ValueError, "source path"):
+                claims.probe(dict(self.batch, tasks=[dict(self.task, path=path)]))
         for key in ("module", "name"):
             task = dict(self.task, **{key: 'X"\n#eval 77'})
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "identifier"):

@@ -1,5 +1,7 @@
 """Exercise nested indexed families and local predicates on the combined Lean build."""
+import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import tempfile
@@ -97,6 +99,13 @@ def main():
         subprocess.run([*lean, "-o", "NestedFixture.olean", "NestedFixture.lean"],
                        cwd=folder, env=env, check=True)
         subprocess.run([*lean, "--stdin"], cwd=folder, env=env, input=PROBE.encode(), check=True)
+        judge = runpy.run_path(str(root / "scripts/check-logical-claims.py"))
+        targets = ["Laws.Tree.rec_1","Laws.Tree.rec","Laws.Mark.rec","Laws.Tree.below_1.rec"]
+        probe = judge["probe"]({"tasks": [{"module": "NestedFixture", "name": n} for n in targets]})
+        result = subprocess.run([*lean, "--stdin"], input=probe, cwd=folder, env=env,
+                                stdout=subprocess.PIPE, check=True)
+        rows = [json.loads(line) for line in result.stdout.splitlines()]
+        assert [(r["name"], r["role"]) for r in rows] == [(n, "recursor") for n in targets]
     print("PASS: nested relation recursors, below families and local dependencies")
 
 

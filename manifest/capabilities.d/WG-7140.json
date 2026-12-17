@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Store generic record layouts and projections and execute them with explicit scalar type arguments. Check case-arm positions, carrier substitutions and natural-number boundaries. Prove the stored projection against the source at selected concrete type arguments. Regenerate supported Lean deriving clauses in an isolated compiler environment.",
+    "status": "partial",
+    "modules": ["LeanElab.Finite", "LeanElab.FiniteWorker", "LeanElab.ExtractField", "LeanElab.Coverage", "LeanElab.Catalog", "LeanElab.CatalogWorker", "LeanElab.ProofWorker", "LeanElab.Proof"],
+    "limitations": [
+      "Generic execution supports up to 32 Type parameters and 64 nondependent fields over parameters, Nat, Int, String, Bool and UInt8. A proof covers every record at its specific instantiation.",
+      "Regenerated Repr, Inhabited, BEq and DecidableEq groups have kernel and source evidence only. They receive no executable credit from regeneration. Other derivation handlers remain unsupported."
+    ]
+  }
+]
