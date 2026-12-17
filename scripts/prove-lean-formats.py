@@ -119,6 +119,29 @@ def declaration(t, key, report, normalized):
     return dict(claim, typeHash=graph["typeHash"], bodyHash=graph["bodyHash"], uses=uses)
 
 
+def projection_claim(field, report, normalized):
+    """Mixed modules may only attest a definition with executable agreement.
+    The clean build independently checks the projection body and its position
+    via extract_field% and record_fields%, including repeated scalar carriers.
+    Never infer a projection role from a qualified name or an executable tag.
+    """
+    claim = roles.stored_claim(field, report)
+    receipt = (report["proofs"] + report["kernelBodies"])[0]
+    record = field["domain"]["record"]
+    require((claim["role"] == "projection" and claim["family"] == record) or
+            (claim["role"] == "definition" and receipt["commandsCovered"] is False),
+            "unexpected field declaration role")
+    row, = receipt["definitions"]
+    require(row["executableAgreement"] is True and receipt["sourceLF"] == normalized,
+            "field lacks executable agreement for this source")
+    program = base.checked_row(field, report)
+    prefix = "lean.eval." + normalized + "."
+    require(program["agreement"] in ("structuralKernelDefEq", "exhaustiveKernelDefEq") and
+            program["domains"] == [{"adt": [prefix + record, []]}] and
+            program["returns"] == base.SCALARS[field["result"]], "wrong field agreement")
+    return dict(claim, agreement=program["agreement"], id=program["id"])
+
+
 def declarations(batch, db):
     exe = base.REPO / ".lake/build/bin" / ("noema" + base.EXE)
     with subprocess.Popen([exe, "--db", db.resolve(strict=True), "rpc"], cwd=base.REPO,
@@ -126,19 +149,27 @@ def declarations(batch, db):
         evidence = {}
         try:
             serial = 0
+
+            def read(t, name):
+                nonlocal serial
+                serial += 1
+                params = dict(root=batch["root"], path=t["path"], module=t["module"], name=name)
+                request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
+                proc.stdin.write(base.encode(request) + b"\n")
+                proc.stdin.flush()
+                reply = base.parse(proc.stdout.readline())
+                require(reply.get("jsonrpc") == "2.0" and type(reply.get("id")) is int and
+                        reply["id"] == serial and "error" not in reply, "declaration query refused")
+                return reply["result"]
+
             for t in batch["tasks"]:
                 blob = base.git(base.REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
                 normalized = digest(blob.replace(b"\r\n", b"\n"))
                 for key in ("dictionary", "name"):
-                    serial += 1
-                    params = dict(root=batch["root"], path=t["path"], module=t["module"], name=t[key])
-                    request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
-                    proc.stdin.write(base.encode(request) + b"\n")
-                    proc.stdin.flush()
-                    reply = base.parse(proc.stdout.readline())
-                    require(reply.get("jsonrpc") == "2.0" and type(reply.get("id")) is int and
-                            reply["id"] == serial and "error" not in reply, "declaration query refused")
-                    evidence[t["id"], key] = declaration(t, key, reply["result"], normalized)
+                    evidence[t["id"], key] = declaration(t, key, read(t, t[key]), normalized)
+                evidence[t["id"], "fields"] = [
+                    projection_claim(f, read(t, f["name"]), normalized)
+                    for f in projections(dict(tasks=[t]))["tasks"]]
         finally:
             proc.stdin.close()
             require(proc.wait() == 0, "declaration query failed")
@@ -325,7 +356,7 @@ def verify(args, batch, batch_hash):
     # Preserve the codec's original object order. A canonicalized sort can
     # change the JSON values whose round trips the kernel just checked.
     objects = json.dumps(records, ensure_ascii=True, separators=(",", ":")).encode()
-    declarations = {t["id"]: {k: evidence[t["id"], k] for k in ("name", "dictionary")}
+    declarations = {t["id"]: {k: evidence[t["id"], k] for k in ("name", "dictionary", "fields")}
                     for t in batch["tasks"]}
     for claim, task in zip(report["claims"], batch["tasks"], strict=True):
         claim["fields"] = task["fields"]
