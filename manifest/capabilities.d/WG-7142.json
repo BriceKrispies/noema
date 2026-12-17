@@ -1,0 +1,8 @@
+[{"capability": "Compare replayed native results and ordered external requests across two stored revisions",
+  "status": "partial",
+  "modules": ["Noema.Query.SemanticDiff", "NoemaShell.QueryMain", "TypeScriptPlugin.JsAgree", "TypeScriptPlugin.RuntimeQuery", "TypeScriptMain"],
+  "limitations": [
+    "Pointwise observations cover only the supplied inputs and simulated host answers.",
+    "Opaque values, refusals and incomplete executions cannot certify a match.",
+    "JavaScript observations cover the agreement protocol, excluding unreported heap state and callback behavior."
+  ]}]

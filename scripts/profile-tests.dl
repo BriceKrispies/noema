@@ -1,0 +1,24 @@
+% noema-query telemetry RUN scripts/profile-tests.dl
+% Include identity in sums so equal durations from distinct observations both count.
+lane(R,L) :- telemetry_test(R,L,_,_,_).
+lane_ms(R,L,M) :- lane(R,L), M = sum X,T : (telemetry_test(R,L,T,X,_)).
+measured(R,T) :- telemetry_group(R,_,T).
+cpu_ns(R,T,N) :- measured(R,T), N = sum X,F : (telemetry_group(R,F,T), telemetry_gauge(R,F,"proc.cpu_ns",X,_)).
+long_span_ns(R,F,N,D,S) :- telemetry_span(R,F,_,_,_,N,_,D,S,"closed"), D > 500000000, N != "process.main".
+missing_ns(R,F,U) :- telemetry_coverage(R,F,_,U,_,_,_), U > 500000000.
+loss(R,F,O,D,B) :- telemetry_coverage(R,F,_,_,O,D,B), O + D + B > 0.
+kind(R,K) :- telemetry_sample(R,_,_,_,_,K,_).
+samples(R,K,N) :- kind(R,K), N = count F,T,I : (telemetry_sample(R,F,I,T,_,K,_)).
+symbol(R,S) :- telemetry_sample(R,_,_,_,_,"named",S).
+hot(R,S,N) :- symbol(R,S), N = count F,T,I : (telemetry_sample(R,F,I,T,_,"named",S)), N > 4.
+
+? telemetry_run(R,Status,Exit).
+? telemetry_phase(R,Phase,Ms).
+? telemetry_test(R,L,T,Ms,Exit).
+? lane_ms(R,L,Ms).
+? cpu_ns(R,T,N).
+? long_span_ns(R,F,Name,Total,Self).
+? missing_ns(R,F,Uncovered).
+? loss(R,F,Open,Drops,Bad).
+? samples(R,Kind,Count).
+? hot(R,Symbol,Count).

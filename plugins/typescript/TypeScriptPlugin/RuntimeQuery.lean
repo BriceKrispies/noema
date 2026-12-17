@@ -1,5 +1,6 @@
 import TypeScriptPlugin.JsAgree
 import Noema.Incr.Index
+import Noema.Query.SemanticDiff
 import Noema.Lang.File
 import Noema.Lang.PrintObj
 import Noema.Lang.Store
@@ -61,6 +62,42 @@ private def effects (p : Program) (row : J) : Except String J := do
     ("unresolved", row.getObjValD "unresolved"), ("observed", .null),
     ("scope", .str "definition type and direct references, open call graph")])
 
+private def checkEntry (p : Program) (key0 : String) : Except String Unit := do
+  let key := if key0.startsWith "new:" then JsAgree.dropStr key0 4 else key0
+  let found := if key.startsWith "lib:" then (p.def? ("js.lib." ++ JsAgree.dropStr key 4)).isSome
+    else (p.def? (JsTranslate.unboundId key)).isSome || (p.def? (JsTranslate.defId key)).isSome
+  unless found do throw s!"runtime.unknown-entry {key0}"
+
+/-- Compare the existing JS agreement observations only. Do not infer equality
+of callbacks from their ordinal, or of values hidden by rendering limits. -/
+private def replay (p : Program) (c : JsAgree.Case) : Query.SemanticDiff.Observation :=
+  let (out, log, _) := JsAgree.runCallDetails p c.key c.args c.answers none
+  let ended := !["nohost", "invalid-host-event", "fuel"].contains out &&
+    !out.startsWith "stuck:" && !out.startsWith "fail:"
+  let effects := log.toArray.map fun req =>
+    let unknown := req.contains "?" || (req.replace "hostfn:" "").contains "fn:"
+    Noema.Json.J.obj ([("op", .str "js.host"), ("request", .str req)] ++
+      if unknown then [("opaque", .bool true)] else [])
+  { result := .str out, effects, traceEnded := ended, resultKnown := ended && !out.contains "?" }
+
+def semanticDiff (before after : Snapshot) (input : String) (base head : J) : Except String String := do
+  let p := (SnapIndex.of before).toProgram
+  let q := (SnapIndex.of after).toProgram
+  let mut seen : Std.HashSet String := {}
+  let mut rows := #[]
+  for line in JsAgree.caseLines input do
+    let some c := JsAgree.parseCase line | throw "runtime.invalid-case"
+    if seen.contains c.id then throw s!"runtime.duplicate-case {c.id}"
+    checkEntry p c.key
+    checkEntry q c.key
+    seen := seen.insert c.id
+    rows := rows.push (Query.SemanticDiff.compareCase c.id (.str line) (replay p c) (replay q c))
+  if rows.isEmpty then throw "runtime.empty-cases"
+  let stamp ← Noema.Json.parse (Lean.Json.mkObj [("base", base), ("head", head)]).compress
+  let .obj fields := stamp | throw "runtime.invalid-stamp"
+  return (Noema.Json.J.obj (fields ++ [("scope", .str "JS agreement completions and ordered host requests"),
+    ("summary", Query.SemanticDiff.summary rows.toList), ("cases", .arr rows.toList)])).render ++ "\n"
+
 /-- The same tape grammar, module evaluation, callback and request order, fuel
 limit and nohost result as js-observe. No request is sent to a live host. -/
 def observe (programSnap : Snapshot) (input : String) (stamp : J) : Except String String := do
@@ -70,11 +107,7 @@ def observe (programSnap : Snapshot) (input : String) (stamp : J) : Except Strin
   for line in JsAgree.caseLines input do
     let some c := JsAgree.parseCase line | throw "runtime.invalid-case"
     if seen.contains c.id then throw s!"runtime.duplicate-case {c.id}"
-    -- Match JsAgree.runCall's constructor, library and unbound entry points.
-    let key := if c.key.startsWith "new:" then JsAgree.dropStr c.key 4 else c.key
-    let found := if key.startsWith "lib:" then (p.def? ("js.lib." ++ JsAgree.dropStr key 4)).isSome
-      else (p.def? (JsTranslate.unboundId key)).isSome || (p.def? (JsTranslate.defId key)).isSome
-    unless found do throw s!"runtime.unknown-entry {c.key}"
+    checkEntry p c.key
     seen := seen.insert c.id
     cases := cases.push (c,Hash.sha256HexBA line.toUTF8)
   if cases.isEmpty then throw "runtime.empty-cases"

@@ -589,8 +589,8 @@ def promiseResult (v h : Value) : Bool :=
 /-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. A
 function that threads the heap takes the starting heap as its last argument, and its record and array arguments are
 objects of that heap. -/
-def runCallObserved (P : Program) (key0 : String) (args : List Value) (answers : List HostAnswer)
-    (observe : Option Noema.Query.Branches.Trace) : String × Option Noema.Query.Branches.Trace :=
+def runCallDetails (P : Program) (key0 : String) (args : List Value) (answers : List HostAnswer)
+    (observe : Option Noema.Query.Branches.Trace) : String × List String × Option Noema.Query.Branches.Trace :=
   -- a key `new:<class key>` runs the class's constructor definition (`new C(args)`, as `newEff` does), its result the
   -- instance; the constructor threads the heap like a method, so the arguments and the heap follow the usual path
   let key := if key0.startsWith "new:" then dropStr key0 4 else key0
@@ -606,14 +606,13 @@ def runCallObserved (P : Program) (key0 : String) (args : List Value) (answers :
   -- requests first, answered from the case's answers in order (WG-6643), as the module's evaluation does under Node.
   let modId := "js.mod.eval:" ++ ((key.splitOn ":").headD "")
   let modExpr : Expr := .app (.ref modId []) (.ref "js.heap.start0" [])
-  let withLog (out : String) (log : List String) : String := if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
   let (modR, ans1, log1, fns1, t1) :=
     if (P.def? modId).isSome then driveObserved P (.eval modExpr [] []) answers [] [] observe
     else (.ok (Value.con JsHeap.resId 0 [mkV 0 [], Value.con JsHeap.heapId 0 [.arr (startObjs P)]]), answers, [], [], observe)
   match modR with
   | .ok (.con _ 0 [_, .con _ 0 [.arr start]]) =>
     if (match modR with | .ok (.con _ 0 [.con _ 9 _, _]) => true | _ => false) then
-      (withLog (outputOf (errIndexOf (startObjs P)) modR) log1,t1)
+      (outputOf (errIndexOf (startObjs P)) modR, log1, t1)
     else
     let (args1, objs) := if threads then importAll P args start else (args, #[])
     let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
@@ -625,15 +624,22 @@ def runCallObserved (P : Program) (key0 : String) (args : List Value) (answers :
     -- failures, even though that result has already been observed.
     match r with
     | .ok (.con ty 0 [pr, h]) =>
-      if ty != JsHeap.resId then (withLog (outputOf (errIndexOf start) r) log2,t2) else
+      if ty != JsHeap.resId then (outputOf (errIndexOf start) r, log2, t2) else
       let wait := Expr.app (.app (.ref "js.host.promiseAwait" []) (.var 1)) (.var 0)
       let (settled, _, log3, _, t3) := driveObserved P (.eval wait [h, pr] []) ans2 log2 fns2 t2
       let observed := match settled with
         | .ok _ => if promiseResult pr h then settled else r
         | .error _ => settled
-      (withLog (outputOf (errIndexOf start) observed) log3,t3)
-    | _ => (withLog (outputOf (errIndexOf start) r) log2,t2)
-  | _ => (withLog (outputOf (errIndexOf (startObjs P)) modR) log1,t1)
+      (outputOf (errIndexOf start) observed, log3, t3)
+    | _ => (outputOf (errIndexOf start) r, log2, t2)
+  | _ => (outputOf (errIndexOf (startObjs P)) modR, log1, t1)
+
+/-- Preserve the agreement wire format. Revision queries consume the structured
+log above, before it is joined with delimiters for display. -/
+def runCallObserved (P : Program) (key : String) (args : List Value) (answers : List HostAnswer)
+    (observe : Option Noema.Query.Branches.Trace) : String × Option Noema.Query.Branches.Trace :=
+  let (out, log, hits) := runCallDetails P key args answers observe
+  (if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log, hits)
 
 def runCall (P : Program) (key : String) (args : List Value) (answers : List HostAnswer) : String :=
   (runCallObserved P key args answers none).1

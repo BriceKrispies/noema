@@ -3809,6 +3809,20 @@
     "Regeneration of Repr, Inhabited, BEq and DecidableEq groups establishes source and kernel evidence. Executable credit requires a separate agreement for each operation. Other derivation handlers remain unsupported."],
    "capability":
    "Store generic record layouts and projections and execute them with explicit scalar type arguments. Check case-arm positions, carrier substitutions and natural-number boundaries. Prove the stored projection against the source at selected concrete type arguments. Regenerate supported Lean deriving clauses in an isolated compiler environment."},
+  {"status": "partial",
+   "source": "WG-7142.json",
+   "modules":
+   ["Noema.Query.SemanticDiff",
+    "NoemaShell.QueryMain",
+    "TypeScriptPlugin.JsAgree",
+    "TypeScriptPlugin.RuntimeQuery",
+    "TypeScriptMain"],
+   "limitations":
+   ["Pointwise observations cover only the supplied inputs and simulated host answers.",
+    "Opaque values, refusals and incomplete executions cannot certify a match.",
+    "JavaScript observations cover the agreement protocol, excluding unreported heap state and callback behavior."],
+   "capability":
+   "Compare replayed native results and ordered external requests across two stored revisions"},
   {"status": "implemented",
    "source": "WG-7143.json",
    "modules": ["Noema.Txn.Types"],
@@ -3828,9 +3842,22 @@
    ["The BEq observation requires a direct monomorphic dictionary and an independently checked method. It carries no executable credit for the dictionary as a whole.",
     "Linked certificates cover supported flat record constructors with literal fields and binary short-circuit comparisons. Unsupported expressions and failed proof searches remain unproved."],
    "capability":
-   "Verify source-replayed generated declarations through the ordinary translation and kernel checks. Invoke closed record values and query a BEq instance through its checked method. Generate Lean proofs for decoded record constants and fieldwise Boolean equality against pinned sources and stored programs."}],
+   "Verify source-replayed generated declarations through the ordinary translation and kernel checks. Invoke closed record values and query a BEq instance through its checked method. Generate Lean proofs for decoded record constants and fieldwise Boolean equality against pinned sources and stored programs."},
+  {"status": "partial",
+   "source": "WG-7147.json",
+   "modules":
+   ["NoemaShell.AutoTelemetry",
+    "NoemaShell.Telemetry",
+    "NoemaShell.TelemetryQuery",
+    "NoemaShell.TelProfile",
+    "NoemaShell.QueryMain"],
+   "limitations":
+   ["Automatic entry instrumentation covers package-linked Lean programs. External runtimes must contribute their own traces.",
+    "Native function samples are statistical observations on Windows x64. Waiting, short calls and unnamed frames may remain unattributed."],
+   "capability":
+   "Record Noema executables automatically and query run observations with Datalog"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 474,
+  "modules_audited": 475,
   "exported_theorems": 2288,
-  "constants_audited": 66801}}
+  "constants_audited": 66878}}

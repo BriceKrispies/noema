@@ -2,6 +2,8 @@ import Lake
 open Lake DSL System
 
 package noema where
+  -- Attach the journal to every Lake executable, including future plugin roots.
+  moreLinkArgs := #["-Wl,--wrap=lean_run_main", "-Wl,--wrap=lean_io_mark_end_initialization"]
   -- Proof integrity: refuse `sorry` warnings as errors at build time.
   moreLeanArgs := #["-DwarningAsError=true"]
 
@@ -47,13 +49,24 @@ target noema_telemetry.o pkg : FilePath := do
   buildO (pkg.buildDir / "ffi" / "noema_telemetry.o") src
     #["-I", lean.includeDir.toString] #["-O2"] "gcc"
 
+target noema_entry.o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "ffi" / "noema_entry.c")
+  let lean ← getLeanInstall
+  buildO (pkg.buildDir / "ffi" / "noema_entry.o") src
+    #["-I", lean.includeDir.toString] #["-O2"] "gcc"
+
 extern_lib noemasqlite pkg := do
   let a ← sqlite3.o.fetch
   let b ← noema_sqlite.o.fetch
   let c ← noema_sandbox.o.fetch
   let d ← noema_bench.o.fetch
   let e ← noema_telemetry.o.fetch
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d, e]
+  let entry ← noema_entry.o.fetch
+  let mut objects := #[a, b, c, d, e, entry]
+  for name in [`Noema.Api.Json, `NoemaShell.Journal, `NoemaShell.Telemetry, `NoemaShell.AutoTelemetry] do
+    let some m ← findModule? name | error s!"missing journal module {name}"
+    objects := objects.push (← m.oNoExport.fetch)
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") objects
 
 target syntaxExporter pkg : FilePath := do
   let dir := pkg.dir / "plugins" / "syntax" / "exporter"

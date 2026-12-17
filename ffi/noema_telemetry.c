@@ -313,12 +313,169 @@ static void write_gauges(int final) {
   ob_flush();
 }
 
+/* Automatic native PC sampling. Only this process's own threads are eligible.
+   Run on the existing recorder thread. Never acquire a lock, allocate, resolve
+   symbols or write a file while another thread is suspended. */
+#if defined(_WIN32) && defined(__x86_64__)
+#include <tlhelp32.h>
+#define MAX_WATCH 128
+#define SYMBOL_SLOTS 8192
+typedef struct { HANDLE h; DWORD tid; uint64_t cpu; } watch;
+static watch watched[MAX_WATCH];
+static DWORD rvas[SYMBOL_SLOTS];
+static unsigned missed, nwatch;
+static ULONGLONG refresh_at, sample_at;
+static int sample_period = 20;
+
+static void refresh_threads(void) {
+  DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
+  for (unsigned i = 0; i < nwatch; ) {
+    if (WaitForSingleObject(watched[i].h, 0) == WAIT_TIMEOUT) { ++i; continue; }
+    CloseHandle(watched[i].h);
+    watched[i] = watched[--nwatch];
+  }
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snap == INVALID_HANDLE_VALUE) { ++missed; return; }
+  THREADENTRY32 e = {0};
+  e.dwSize = sizeof e;
+  if (Thread32First(snap, &e)) do {
+    if (e.th32OwnerProcessID != pid || e.th32ThreadID == self) continue;
+    unsigned i = 0;
+    while (i < nwatch && watched[i].tid != e.th32ThreadID) ++i;
+    if (i < nwatch) continue;
+    if (nwatch == MAX_WATCH) { ++missed; break; }
+    HANDLE h = OpenThread(THREAD_QUERY_INFORMATION | THREAD_SUSPEND_RESUME |
+                          THREAD_GET_CONTEXT | SYNCHRONIZE, FALSE, e.th32ThreadID);
+    if (!h || GetProcessIdOfThread(h) != pid) { if (h) CloseHandle(h); ++missed; continue; }
+    watched[nwatch++] = (watch){h, e.th32ThreadID, 0};
+  } while (Thread32Next(snap, &e));
+  CloseHandle(snap);
+}
+
+static unsigned slot_of(DWORD rva) {
+  unsigned i = ((rva >> 4) * 2654435761u) % SYMBOL_SLOTS;
+  for (unsigned n = 0; n < SYMBOL_SLOTS; ++n) {
+    if (!rvas[i] || rvas[i] == rva) return i;
+    i = (i + 1) % SYMBOL_SLOTS;
+  }
+  return SYMBOL_SLOTS;
+}
+
+static void sample_active(ULONGLONG now) {
+  if (!sample_period || now < sample_at) return;
+  sample_at = now + sample_period;
+  if (now >= refresh_at) { refresh_threads(); refresh_at = now + 500; }
+  uintptr_t base = (uintptr_t)GetModuleHandleW(NULL);
+  IMAGE_NT_HEADERS *pe = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+  for (unsigned i = 0; i < nwatch; ++i) {
+    watch *w = &watched[i];
+    FILETIME c, e, k, u;
+    if (!GetThreadTimes(w->h, &c, &e, &k, &u)) continue;
+    uint64_t cpu = ft_ns(k) + ft_ns(u);
+    if (cpu == w->cpu) continue;
+    w->cpu = cpu;
+    CONTEXT ctx = {0};
+    ctx.ContextFlags = CONTEXT_CONTROL;
+    if (SuspendThread(w->h) == (DWORD)-1) { ++missed; continue; }
+    BOOL got = GetThreadContext(w->h, &ctx);
+    ResumeThread(w->h);
+    if (!got) { ++missed; continue; }
+    DWORD rva = 0;
+    if (ctx.Rip >= base && ctx.Rip - base < pe->OptionalHeader.SizeOfImage) {
+      DWORD64 image = 0;
+      PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &image, NULL);
+      rva = (fn && image == base) ? fn->BeginAddress : 1;
+      if (rva > 1) {
+        unsigned s = slot_of(rva);
+        if (s < SYMBOL_SLOTS) rvas[s] = rva;
+        else { ++missed; rva = 1; }
+      }
+    }
+    ob_str("{\"k\":\"sample\",\"rva\":"); ob_u64(rva);
+    ob_str(",\"tid\":"); ob_u64(w->tid);
+    ob_str(",\"t\":"); ob_u64(now_ns()); ob_str("}\n");
+  }
+}
+
+/* Resolve only exact function starts against this build's COFF table.
+   Keep the dictionary in the trace so replacing the binary cannot relabel it. */
+static void symbols(const unsigned char *data, size_t size) {
+  if (size < sizeof(IMAGE_DOS_HEADER)) return;
+  size_t offset = ((IMAGE_DOS_HEADER *)data)->e_lfanew;
+  if (offset > size || size - offset < sizeof(IMAGE_NT_HEADERS)) return;
+  const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)(data + offset);
+  const IMAGE_FILE_HEADER *fh = &nt->FileHeader;
+  size_t pos = fh->PointerToSymbolTable, count = fh->NumberOfSymbols;
+  if (!pos || pos > size || count > (size - pos) / sizeof(IMAGE_SYMBOL)) return;
+  const IMAGE_SYMBOL *table = (const IMAGE_SYMBOL *)(data + pos);
+  const unsigned char *strings = (const unsigned char *)(table + count);
+  const IMAGE_SECTION_HEADER *sections = IMAGE_FIRST_SECTION(nt);
+  if ((const unsigned char *)(sections + fh->NumberOfSections) > data + size) return;
+  for (size_t i = 0; i < count; i += 1 + table[i].NumberOfAuxSymbols) {
+    const IMAGE_SYMBOL *s = table + i;
+    if (s->SectionNumber <= 0 || s->SectionNumber > fh->NumberOfSections ||
+        (s->Type >> 4) != IMAGE_SYM_DTYPE_FUNCTION) continue;
+    DWORD rva = sections[s->SectionNumber-1].VirtualAddress + s->Value;
+    unsigned slot = slot_of(rva);
+    if (slot == SYMBOL_SLOTS || rvas[slot] != rva) continue;
+    const char *name = (const char *)s->N.ShortName;
+    size_t len = 8;
+    if (!s->N.Name.Short) {
+      if (s->N.Name.Long >= (size_t)(data + size - strings)) continue;
+      name = (const char *)(strings + s->N.Name.Long);
+      len = data + size - (const unsigned char *)name;
+    }
+    len = strnlen(name, len > 2048 ? 2048 : len);
+    ob_str("{\"k\":\"symbol\",\"rva\":"); ob_u64(rva);
+    ob_str(",\"n\":"); write_json_str(name, len); ob_str("}\n");
+  }
+}
+
+static void finish_samples(void) {
+  for (unsigned i = 0; i < nwatch; ++i) CloseHandle(watched[i].h);
+  if (missed) {
+    ob_str("{\"k\":\"c\",\"n\":\"sampling.missed\",\"v\":");
+    ob_u64(missed); ob_str("}\n");
+  }
+  unsigned s = 0;
+  while (s < SYMBOL_SLOTS && !rvas[s]) ++s;
+  if (s == SYMBOL_SLOTS) return;
+  WCHAR path[32768];
+  DWORD n = GetModuleFileNameW(NULL, path, 32768);
+  if (!n || n >= 32768) return;
+  HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_DELETE,
+                         NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (f == INVALID_HANDLE_VALUE) return;
+  LARGE_INTEGER size;
+  if (GetFileSizeEx(f, &size)) {
+    HANDLE map = CreateFileMappingW(f, NULL, PAGE_READONLY, 0, 0, NULL);
+    if (map) {
+      const unsigned char *data = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
+      if (data) { symbols(data, (size_t)size.QuadPart); UnmapViewOfFile(data); }
+      CloseHandle(map);
+    }
+  }
+  CloseHandle(f);
+}
+#else
+static void sample_active(ULONGLONG now) { (void)now; }
+static void finish_samples(void) {}
+#endif
+
 static DWORD WINAPI drain_main(LPVOID arg) {
   (void)arg;
   /* WG-6760: records wait in the rings until the file is open; stop also sets g_ready, so this returns then too */
   WaitForSingleObject(g_ready, INFINITE);
   if (!g_file) return 0;
   ULONGLONG last = GetTickCount64();
+#ifdef __x86_64__
+  const char *period = getenv("NOEMA_SAMPLE_MS");
+  if (period && *period) {
+    int ms = atoi(period);
+    if (ms == 0 || (ms >= 5 && ms <= 1000)) sample_period = ms;
+  }
+  sample_at = last + sample_period;
+#endif
   write_gauges(0);
   fflush(g_file);
   for (;;) {
@@ -326,6 +483,7 @@ static DWORD WINAPI drain_main(LPVOID arg) {
     size_t n = drain_pass();
     if (stop && n == 0) break;
     ULONGLONG now = GetTickCount64();
+    if (!stop) sample_active(now);
     if (now - last >= TEL_FLUSH_MS) {
       /* the periodic flush: what was drained reaches the file even if the process is killed next */
       write_gauges(0);
@@ -337,6 +495,8 @@ static DWORD WINAPI drain_main(LPVOID arg) {
     WaitForSingleObject(g_wake, n ? 1 : 5);
   }
   write_gauges(1);
+  finish_samples();
+  ob_flush();
   write_drops();
   fflush(g_file);
   return 0;

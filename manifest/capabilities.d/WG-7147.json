@@ -1,0 +1,7 @@
+[{"capability": "Record Noema executables automatically and query run observations with Datalog",
+  "status": "partial",
+  "modules": ["NoemaShell.AutoTelemetry", "NoemaShell.Telemetry", "NoemaShell.TelemetryQuery", "NoemaShell.TelProfile", "NoemaShell.QueryMain"],
+  "limitations": [
+    "Automatic entry instrumentation covers package-linked Lean programs. External runtimes must contribute their own traces.",
+    "Native function samples are statistical observations on Windows x64. Waiting, short calls and unnamed frames may remain unattributed."
+  ]}]
