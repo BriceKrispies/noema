@@ -3855,7 +3855,22 @@
    ["Automatic entry instrumentation covers package-linked Lean programs. External runtimes must contribute their own traces.",
     "Native function samples are statistical observations on Windows x64. Waiting, short calls and unnamed frames may remain unattributed."],
    "capability":
-   "Record Noema executables automatically and query run observations with Datalog"}],
+   "Record Noema executables automatically and query run observations with Datalog"},
+  {"status": "partial",
+   "source": "WG-7152.json",
+   "modules":
+   ["LeanElab.DecisionIR",
+    "LeanElab.Decision",
+    "LeanElab.ProofWorker",
+    "LeanElab.Proof",
+    "LeanElab.Catalog",
+    "LeanElab.Finite"],
+   "limitations":
+   ["The Boolean observation covers flat monomorphic records with supported scalar fields. It gives no execution credit for proof values or dictionaries.",
+    "Closed container fields support empty lists and absent options over scalar and nested container types. Matchers require a single constructor and a binary dependent motive.",
+    "The format proof uses Noema field programs and Lean to assemble the document. It does not execute an entire formatting method in Noema. Universal certificates apply only to their pinned sources and objects."],
+   "capability":
+   "Observe a regenerated DecidableEq instance through its Boolean decision on a pair of records. Check generated Lean proofs of the observation program, nested empty defaults, binary matcher equations and exact Repr documents composed from stored projections."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 475,
