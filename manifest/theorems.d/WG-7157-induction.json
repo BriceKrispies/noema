@@ -285,5 +285,59 @@
       "Classical.choice",
       "Quot.sound"
     ]
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Eval.brecOn",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : Noema.Ingest.RecursiveCalls.Bindings} {a_1 : Noema.Ingest.IngestTerm} {a_2 : Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_3 a_4), t.below → motive_1 a a_3 a_4 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : List Noema.Ingest.IngestTerm) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_3 a_4), t.below → motive_2 a a_3 a_4 t) → (∀ (a : String) (a_3 : List Noema.Ingest.IngestTy) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_3 a_4 a_5), t.below → motive_3 a a_3 a_4 a_5 t) → motive_1 a a_1 a_2 t",
+    "intent": "Generated recursion principle for finite evaluation and call derivations.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.EvalArgs.brecOn",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : Noema.Ingest.RecursiveCalls.Bindings} {a_1 : List Noema.Ingest.IngestTerm} {a_2 : List Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : Noema.Ingest.IngestTerm) (a_4 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_3 a_4), t.below → motive_1 a a_3 a_4 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_3 : List Noema.Ingest.IngestTerm) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_3 a_4), t.below → motive_2 a a_3 a_4 t) → (∀ (a : String) (a_3 : List Noema.Ingest.IngestTy) (a_4 : List Noema.Ingest.RecursiveCalls.Datum) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_3 a_4 a_5), t.below → motive_3 a a_3 a_4 a_5 t) → motive_2 a a_1 a_2 t",
+    "intent": "Generated recursion principle for finite evaluation and call derivations.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Invoke.brecOn",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {motive_1 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : Noema.Ingest.IngestTerm) → (a_2 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Eval ds a a_1 a_2 → Prop} {motive_2 : (a : Noema.Ingest.RecursiveCalls.Bindings) → (a_1 : List Noema.Ingest.IngestTerm) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.EvalArgs ds a a_1 a_2 → Prop} {motive_3 : (a : String) → (a_1 : List Noema.Ingest.IngestTy) → (a_2 : List Noema.Ingest.RecursiveCalls.Datum) → (a_3 : Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3 → Prop} {a : String} {a_1 : List Noema.Ingest.IngestTy} {a_2 : List Noema.Ingest.RecursiveCalls.Datum} {a_3 : Noema.Ingest.RecursiveCalls.Datum} (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_1 a_2 a_3), (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_4 : Noema.Ingest.IngestTerm) (a_5 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Eval ds a a_4 a_5), t.below → motive_1 a a_4 a_5 t) → (∀ (a : Noema.Ingest.RecursiveCalls.Bindings) (a_4 : List Noema.Ingest.IngestTerm) (a_5 : List Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.EvalArgs ds a a_4 a_5), t.below → motive_2 a a_4 a_5 t) → (∀ (a : String) (a_4 : List Noema.Ingest.IngestTy) (a_5 : List Noema.Ingest.RecursiveCalls.Datum) (a_6 : Noema.Ingest.RecursiveCalls.Datum) (t : Noema.Ingest.RecursiveCalls.Invoke ds a a_4 a_5 a_6), t.below → motive_3 a a_4 a_5 a_6 t) → motive_3 a a_1 a_2 a_3 t",
+    "intent": "Generated recursion principle for finite evaluation and call derivations.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn.eq",
+    "statement": "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), t.brecOn F_1 F_2 F_3 = F_1 t (Noema.Ingest.RecursiveCalls.Datum.brecOn.go t F_1 F_2 F_3).2",
+    "intent": "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn_1.eq",
+    "statement": "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), Noema.Ingest.RecursiveCalls.Datum.brecOn_1 t F_1 F_2 F_3 = F_2 t (Noema.Ingest.RecursiveCalls.Datum.brecOn_1.go t F_1 F_2 F_3).2",
+    "intent": "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.Datum.brecOn_2.eq",
+    "statement": "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : String × Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), Noema.Ingest.RecursiveCalls.Datum.brecOn_2 t F_1 F_2 F_3 = F_3 t (Noema.Ingest.RecursiveCalls.Datum.brecOn_2.go t F_1 F_2 F_3).2",
+    "intent": "Computation rule for Lean's generated recursion on captured values and their nested fields.",
+    "module": "Noema.Ingest.RecursiveCalls",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
   }
 ]
