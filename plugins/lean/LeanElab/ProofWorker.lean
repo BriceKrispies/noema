@@ -342,6 +342,167 @@ private def proofRecord (env : Environment) (mn : Name) (localNames : NameMap Co
   guard (ty == self.liftLooseBVars 0 1)
   return names
 
+/-- Keep indexed relation eliminators separate from record helpers. The
+command check also regenerates and compares the entire declaration, including
+its body, before the classifier can assign a logical helper role. -/
+def relationHelper (env : Environment) (ci : ConstantInfo) : Bool := Id.run do
+  let .defnInfo d := ci | return false
+  let n := d.name.getPrefix
+  let some (.inductInfo iv) := env.find? n | return false
+  let some owner := env.getModuleIdxFor? n | return false
+  return iv.numIndices > 0 && !iv.isUnsafe && iv.type.getForallBody.isProp &&
+    d.safety == .safe && d.hints.isAbbrev && env.find? d.name == some ci &&
+    env.getModuleIdxFor? d.name == some owner && isAuxRecursor env d.name &&
+    (d.name == mkCasesOnName n || d.name == mkRecOnName n)
+
+/-- Bind bare source indices to the exact kernel variables or constants.
+For compound indices check the referenced parameters in the elaborated
+expression. Their elaboration (including coercions and notation) is supplied
+by the source-pinned compiler, as for compound proof record fields. -/
+private def relationTerm (stx : Syntax) (e : Lean.Expr) (vars : List Name) : Bool := Id.run do
+  let t := Parser.Term.dropParens stx
+  if t.isIdent then
+    if vars.contains t.getId then return e == .bvar (vars.idxOf t.getId)
+    if let .const n _ := e then return t.getId.isSuffixOf n
+    return false
+  if let some v := t.isNatLit? then
+    let lit : Option Nat := (Meta.Sym.getNatValue? e).run
+    return lit == some v || e == mkRawNatLit v
+  if e.isBVar || e.isConst then return false
+  for x in vars, i in [:vars.length] do
+    if x.isAtomic && !x.isAnonymous && mentions t x && !e.hasLooseBVar i then return false
+  return true
+
+/-- Accept an explicit arrow spine ending in Prop. Check both the fixed
+parameter prefix and the varying argument types against the kernel. -/
+private def relationHeader (stx : Syntax) (iv : InductiveVal) : Option Unit := do
+  let params ← addBinders {} stx[2][0]
+  guard (iv.numIndices > 0 && iv.numParams == params.vars.size &&
+    !iv.isUnsafe && iv.numNested == 0 && iv.type.getForallBody.isProp)
+  let mut ty := iv.type
+  let mut vars := []
+  for p in params.vars do
+    let .forallE n dom rest bi := ty | none
+    guard (n == p.name && bi == p.info && relationTerm p.type[1] dom vars)
+    ty := rest
+    vars := n :: vars
+  let mut sig := Parser.Term.dropParens stx[2][1][0][1]
+  for _ in [:iv.numIndices] do
+    let .forallE n dom rest bi := ty | none
+    guard (sig.isOfKind `Lean.Parser.Term.arrow && bi == .default &&
+      relationTerm sig[0] dom vars)
+    sig := Parser.Term.dropParens sig[2]
+    ty := rest
+    vars := n :: vars
+  guard (ty.isProp && sig.isOfKind `Lean.Parser.Term.prop)
+
+/-- Constructors can have auto-implicit arguments. Compare the explicit
+premise spine at the end of the telescope and bind each result index in
+the full kernel context, including the auto-implicit arguments. -/
+private def relationConstructor (src : Syntax) (iv : InductiveVal) (cv : ConstructorVal) :
+    Option Unit := do
+  guard (src.isOfKind `Lean.Parser.Command.ctor && plainModifiers src[2] &&
+    src[3].isIdent && src[3].getId.isAtomic && cv.name == iv.name ++ src[3].getId &&
+    !cv.isUnsafe && cv.induct == iv.name && cv.numParams == iv.numParams &&
+    cv.levelParams == iv.levelParams && cv.type.getForallArity == cv.numParams + cv.numFields)
+  let mut t := Parser.Term.dropParens src[4][1][0][1]
+  let mut premises := #[]
+  for _ in [:cv.numFields] do
+    if !t.isOfKind `Lean.Parser.Term.arrow then break
+    premises := premises.push t[0]
+    t := Parser.Term.dropParens t[2]
+  let mut ty := cv.type
+  let mut vars : List Name := []
+  for i in [:cv.numParams + cv.numFields] do
+    let .forallE n dom rest bi := ty | none
+    let start := cv.numParams + cv.numFields - premises.size
+    if i >= start then
+      let some term := premises[i - start]? | none
+      guard (bi == .default && relationTerm term dom vars)
+    ty := rest
+    vars := n :: vars
+  guard (t.isOfKind `Lean.Parser.Term.app && t[0].isIdent && t[0].getId.isSuffixOf iv.name &&
+    ty.isAppOfArity iv.name (iv.numParams + iv.numIndices))
+  let args := t[1].getArgs
+  let exp := ty.getAppArgs
+  let mut j := 0
+  let mut sig := iv.type
+  for a in exp do
+    let .forallE _ _ rest bi := sig | none
+    if bi == .default then
+      let some term := args[j]? | none
+      guard (relationTerm term a vars)
+      j := j + 1
+    sig := rest
+  guard (j == args.size)
+
+/-- A source group determines the exact ordered family and constructors.
+Reject unsupported syntax before attempting generation. Check all generated
+members against the original module and reject any ownership ambiguity. -/
+private def relationGroup (s : Scope) (decls : Array Syntax)
+    (localNames : NameMap ConstantInfo) : Option Declaration := do
+  guard (s.vars.isEmpty && !decls.isEmpty)
+  let names := decls.map fun decl => s.ns ++ decl[1][1][0].getId
+  let some first := names[0]? | none
+  let some (.inductInfo root) := localNames.find? first | none
+  let mut types := #[]
+  for decl in decls, n in names do
+    let stx := decl[1]
+    guard (decl.isOfKind `Lean.Parser.Command.declaration && plainModifiers decl[0] &&
+      stx.isOfKind `Lean.Parser.Command.inductive && stx[1][0].isIdent &&
+      stx[5].getArgs.isEmpty && stx[6][0].getArgs.isEmpty && stx[7].getArgs.isEmpty)
+    let some (.inductInfo iv) := localNames.find? n | none
+    guard (iv.name == n && !isPrivateName n && iv.all == names.toList &&
+      iv.levelParams == root.levelParams && iv.numParams == root.numParams &&
+      iv.ctors.length == stx[4].getNumArgs && !iv.ctors.isEmpty)
+    relationHeader stx iv
+    let mut ctors := #[]
+    for src in stx[4].getArgs, name in iv.ctors, i in [:iv.ctors.length] do
+      let some (.ctorInfo cv) := localNames.find? name | none
+      guard (cv.cidx == i)
+      relationConstructor src iv cv
+      ctors := ctors.push { name, type := cv.type : Constructor }
+    types := types.push { name := n, type := iv.type, ctors := ctors.toList : InductiveType }
+  return .inductDecl root.levelParams root.numParams types.toList false
+
+/-- Start with the original imports, never with the module under review.
+The kernel regenerates the mutual family, constructors and recursors. Lean's
+built-in generators then rebuild the eliminators, recursive below families
+and course-of-values rules. No project initializer or source command runs.
+Every emitted constant must exactly match the checked module table. -/
+private def relationMembers (env : Environment) (mn : Name) (md : ModuleData)
+    (localNames : NameMap ConstantInfo) (groups : Array Declaration)
+    (load? : Option (Array Import → IO Environment)) : IO (Option (Array Name)) := do
+  try
+    let some owner := env.getModuleIdx? mn | return none
+    let imports ← match load? with
+      | some load => load md.imports
+      | none => importModules md.imports {}
+    let regenerate : MetaM Unit := do
+      for group in groups do
+        let .inductDecl _ _ types _ := group | failure
+        let first :: _ := types | failure
+        Lean.addDecl group
+        for t in types do
+          Lean.mkCasesOn t.name
+          Lean.mkRecOn t.name
+        Meta.IndPredBelow.mkBelow first.name
+    let (_, state) ← regenerate.run'.toIO {fileName := mn.toString, fileMap := default}
+      {env := imports.setMainModule mn}
+    let fresh := state.env.constants.foldStage2 (fun acc _ ci => acc.push ci) (#[] : Array ConstantInfo)
+    let mut names := #[]
+    for ci in fresh do
+      if imports.contains ci.name then continue
+      unless !ci.isUnsafe && !ci.isPartial && env.getModuleIdxFor? ci.name == some owner &&
+          env.find? ci.name == some ci && localNames.find? ci.name == some ci do return none
+      if ci matches .defnInfo _ then
+        unless relationHelper env ci do return none
+      names := names.push ci.name
+    unless groups.all (fun g => g.getNames.all names.contains) do return none
+    return some names
+  catch _ =>
+    return none
+
 /-- Recover the matcher table from the data-only imports. Lean's equation
 and splitter tables themselves are ephemeral. Set the module *after* the
 table is ready so realizations capture it and use the original private scope. -/
@@ -470,6 +631,7 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
     if localNames.contains n then return (false,false,"ambiguous-declaration")
     localNames := localNames.insert n ci
   let mut named : NameSet := {}
+  let mut relations : Array Declaration := #[]
   let mut theoremOnly := true
   let mut next := state
   let mut scopes : List Scope := [{}]
@@ -518,6 +680,11 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
         body := body[2]
       let decls := if body.isOfKind `Lean.Parser.Command.mutual then body[1].getArgs else #[body]
       if decls.isEmpty then return (false,false,k.toString)
+      if decls.any (fun d => d.isOfKind `Lean.Parser.Command.declaration &&
+          d[1].isOfKind `Lean.Parser.Command.inductive) then
+        let some group := relationGroup current decls localNames | return (false,false,"indexed-relation")
+        relations := relations.push group
+        continue
       for decl in decls do
         if decl.isOfKind `Lean.Parser.Command.declaration && decl[1].isOfKind `Lean.Parser.Command.structure &&
             decl[1][2][1][0][1].isOfKind `Lean.Parser.Term.prop then
@@ -533,6 +700,12 @@ def commands (parser : Environment) (mn : Name) (md : ModuleData) (src : String)
         theoremOnly := theoremOnly && tag == 2 &&
           (decl.find? (fun s => s.isOfKind `Lean.Parser.Term.whereDecls)).isNone
         named := named.insert n
+  if !relations.isEmpty then
+    let some members ← relationMembers env mn md localNames relations load? |
+      return (false,false,"relation-family")
+    for n in members do
+      if named.contains n then return (false,false,"declaration-binding")
+      named := named.insert n
   let withPredicates := md.constants.any fun ci =>
     ci matches .defnInfo _ && ci.type.getForallBody.isProp
   if hasVariables || withPredicates || md.constants.any (· matches .inductInfo _) then
