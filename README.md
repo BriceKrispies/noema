@@ -23,3 +23,6 @@ or breaking what was already true.
 
 More: [`docs/VISION.md`](docs/VISION.md) (direction and decisions), [`docs/SPEC.md`](docs/SPEC.md)
 (architecture).
+
+The [game systems proposal](docs/proposals/game-systems.md) follows a playable world from
+Noema rules and procedural animation to Blender interchange and native Nemora rendering.
