@@ -26,19 +26,31 @@ class LogicalClaims(unittest.TestCase):
 
     def report(self, role="predicate"):
         row = {k: self.claim[k] for k in ("name", "type", "axioms")}
-        receipt = dict(module="Example", compiler="4.36.0", matches=[], definitions=[], logicalDeclarations=[])
+        receipt = dict(module="Example", compiler="4.36.0", matches=[], definitions=[],
+                       logicalDeclarations=[], dataDeclarations=[], commandsCovered=True,
+                       sourceLF=self.task["sha256"])
+        programs = []
+        kind = role.removeprefix("data-")
         if role == "theorem":
             receipt["matches"].append(row)
-        elif role in ("predicate", "definition"):
+        elif role in ("predicate", "definition", "projection"):
+            kind = "definition"
+            family = row["name"].rpartition(".")[0] if role == "projection" else ""
             receipt["definitions"].append(dict(row, logicalPredicate=role == "predicate",
-                                               executableAgreement=False, proofAuxiliary=False,
+                                               dataProjection=family, dataAuxiliary=False,
+                                               executableAgreement=bool(family), proofAuxiliary=False,
                                                inlinedMatcher=False))
+            if family:
+                prefix = "lean.eval." + receipt["sourceLF"] + "."
+                programs.append(dict(module="Example", name=row["name"], id=prefix + row["name"],
+                                     agreement="structuralKernelDefEq", domains=[{"adt": [prefix + family, []]}]))
         else:
-            receipt["logicalDeclarations"].append(dict(row, kind=role.capitalize()))
-        graph = dict(module="Example", name=self.task["name"], unsafe=False,
-                     kind="definition" if role == "predicate" else role)
+            dest = "logicalDeclarations" if kind == role else "dataDeclarations"
+            family = row["name"] if kind == "inductive" else row["name"].rpartition(".")[0]
+            receipt[dest].append(dict(row, kind=kind.capitalize(), family=family))
+        graph = dict(module="Example", name=self.task["name"], unsafe=False, kind=kind)
         return dict(sources=[{k: self.task[k] for k in ("path", "module", "sha256")}],
-                    matches=[graph], compiler="4.36.0", checkedDefinitions=[],
+                    matches=[graph], compiler="4.36.0", checkedDefinitions=programs,
                     proofs=[receipt], kernelBodies=[])
 
     def sealed(self, reviewer="predicate", producer="predicate"):
@@ -83,23 +95,77 @@ class LogicalClaims(unittest.TestCase):
             claims.stored_claim(self.task, report)
 
     def test_receipt_categories_and_executable_leakage(self):
-        for role in ("theorem", "predicate", "inductive", "constructor", "recursor", "definition"):
+        for role in ("theorem", "predicate", "definition", "inductive", "constructor", "recursor",
+                     "data-inductive", "data-constructor", "data-recursor"):
             with self.subTest(role=role):
+                name = "Example.rec" if role.endswith("recursor") else "Example.good"
+                self.task["name"] = self.claim["name"] = name
                 report = self.report(role)
                 receipt, = report["proofs"]
                 if role == "definition":
                     report["kernelBodies"], report["proofs"] = [receipt], []
                 self.assertEqual(claims.stored_claim(self.task, report)["role"], role)
-                report["checkedDefinitions"] = [dict(module="Example", name="Example.good")]
+                report["checkedDefinitions"] = [dict(module="Example", name=name)]
                 with self.assertRaises(ValueError):
                     claims.stored_claim(self.task, report)
-                row, = receipt["matches"] + receipt["definitions"] + receipt["logicalDeclarations"]
+                row, = (receipt["matches"] + receipt["definitions"] + receipt["logicalDeclarations"]
+                        + receipt["dataDeclarations"])
                 row["executableAgreement"] = True
                 if role == "definition":
                     self.assertEqual(claims.stored_claim(self.task, report)["role"], role)
                 else:
                     with self.assertRaises(ValueError):
                         claims.stored_claim(self.task, report)
+
+    def test_family_membership_and_ambiguous_ownership(self):
+        for section, role in (("logicalDeclarations", "constructor"), ("dataDeclarations", "data-constructor")):
+            report = self.report(role)
+            receipt, = report["proofs"]
+            self.assertEqual(claims.stored_claim(self.task, report)["family"], "Example")
+            for change in ({"family": ""}, {"family": "Other"}, {"kind": "Recursor"}, {"kind": "Inductive"}):
+                changed = deepcopy(report)
+                changed["proofs"][0][section][0].update(change)
+                with self.subTest(role=role, change=change), self.assertRaises(ValueError):
+                    claims.stored_claim(self.task, changed)
+            receipt["commandsCovered"] = False
+            with self.assertRaises(ValueError):
+                claims.stored_claim(self.task, report)
+            receipt["commandsCovered"] = True
+            receipt["dataDeclarations"] = receipt["logicalDeclarations"] = receipt[section]
+            with self.assertRaises(ValueError):
+                claims.stored_claim(self.task, report)
+
+    def test_projection_requires_matching_structural_program(self):
+        report = self.report("projection")
+        claim = claims.stored_claim(self.task, report)
+        self.assertEqual((claim["family"], claim["role"]), ("Example", "projection"))
+        for change in ({"agreement": "closedKernelDefEq"}, {"id": "other"},
+                       {"domains": []}, {"domains": [{"adt": ["Other", []]}]}):
+            changed = deepcopy(report)
+            changed["checkedDefinitions"][0].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                claims.stored_claim(self.task, changed)
+        for change in ({"dataProjection": "Wrong"}, {"dataAuxiliary": True},
+                       {"logicalPredicate": True}, {"executableAgreement": False}):
+            changed = deepcopy(report)
+            changed["proofs"][0]["definitions"][0].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                claims.stored_claim(self.task, changed)
+        report["checkedDefinitions"] = []
+        with self.assertRaises(ValueError):
+            claims.stored_claim(self.task, report)
+
+    def test_projection_cannot_supply_its_own_source_prefix(self):
+        report = self.report("projection")
+        with patch.object(claims.subprocess, "Popen") as popen, patch.object(base, "git") as git:
+            process = popen.return_value.__enter__.return_value
+            process.wait.return_value = 0
+            process.stdout.readline.return_value = base.encode(dict(jsonrpc="2.0", id=1, result=report))
+            git.return_value = b"different source"
+            with self.assertRaisesRegex(ValueError, "source digest"):
+                claims.observe(self.batch, Path(__file__))
+            git.return_value = b"source"
+            self.assertEqual(claims.observe(self.batch, Path(__file__)), {"p": ["projection"]})
 
     def test_wrong_owner_source_or_graph(self):
         for section, field, replacement in (
@@ -166,6 +232,16 @@ class LogicalClaims(unittest.TestCase):
             self.assertTrue(claims.judge(self.batch, data, pins, None)["ok"])
             data, pins = self.sealed(reviewer="definition")
             self.assertFalse(claims.judge(self.batch, data, pins, None)["ok"])
+
+    def test_fresh_family_evidence_must_match_even_when_roles_agree(self):
+        claim = claims.stored_claim(self.task, self.report("data-constructor"))
+        context = nullcontext((Path("."), "lean", {}, "Lean 4.36.0"))
+        with (patch.object(base, "clean_build", return_value=context),
+              patch.object(base, "run") as run):
+            for change in ({"family": "Other"}, {"role": "constructor"}):
+                run.return_value = base.encode(dict(claim, **change))
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "fresh kernel"):
+                    claims.kernel(self.batch, {"p": claim})
 
     def test_only_validated_identifiers_enter_probe(self):
         self.task["spec"] = 'untrusted text\n#eval 77'
