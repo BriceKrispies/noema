@@ -1519,6 +1519,31 @@ private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantI
   guard (relevant && (hasData || links.isEmpty))
   return tags
 
+/-- Require a direct constructor with a named, independently translated
+method. Compare the projection as a function in the kernel. Both constants
+must have survived source ownership, axiom auditing and fresh replay. -/
+private def beqObservation (env : Environment) (digest : String) (selected : NameSet)
+    (verified : Array DataVal) (ci : ConstantInfo) : Option Observation := do
+  let .defnInfo d := ci | none
+  let .app (.const ``BEq [.zero]) carrier@(.const r []) := d.type | none
+  let .app (.app (.const ``BEq.mk [.zero]) arg) method@(.const m []) := d.value | none
+  guard (arg == carrier && d.levelParams.isEmpty && selected.contains m &&
+    (rangeOf env ci).isSome && [d.name,r,m].all (fun n => n.toString.toName == n))
+  let some actual@(.defnInfo f) := env.find? m | none
+  let .forallE _ a (.forallE _ b (.const ``Bool []) .default) .default := f.type | none
+  guard ((rangeOf env actual).isSome && f.levelParams.isEmpty && a == carrier && b == carrier)
+  let row ← verified.find? fun row => match row with
+    | .con "Program" 0 [.con _ 0 [.lit (.str name),_,_,_],_] => name == m.toString
+    | _ => false
+  let (table,objects) ← (Finite.program row).toOption
+  let o := Observation.mk d.name.toString r.toString m.toString (Finite.tableKey table)
+  guard (o.program (Snapshot.ofList objects) digest table)
+  let projected := mkApp2 (mkConst ``BEq.beq [.zero]) carrier (mkConst d.name)
+  let .ok ty := Lean.Kernel.check env {} projected | none
+  guard (Lean.Kernel.isDefEqGuarded env {} ty f.type &&
+    Lean.Kernel.isDefEqGuarded env {} projected method)
+  return o
+
 def certify (load : Array Import → IO Environment) (env : Environment) (mn : Name) (md : ModuleData) (text : String)
     (m : DataVal) (verified : Array DataVal) (covered theoremOnly : Bool)
     (derived : NameSet := {}) : IO (Option DataVal) := do
@@ -1596,8 +1621,11 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
   let schema := if hasDerived then (if logical.isSome then derivedFamilyTy else derivedTy)
     else if selected.size != defs.size then moduleTy
     else if logical.isSome && extended then familyTy else if logical.isSome then logicTy else if hasHelpers then proofOnlyTy else if hasMatchers then matchedTy else moduleTy
-  return some (.con schema 0 [strD mn.toString, strD Lean.versionString,
-    strD (Hash.sha256HexBA src.toUTF8), .lit (.bool md.isModule), imports,
-    SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m)), .lit (.bool covered)])
+  let digest := Hash.sha256HexBA src.toUTF8
+  let receipt := DataVal.con schema 0 [strD mn.toString, strD Lean.versionString,
+    strD digest, .lit (.bool md.isModule), imports,
+    SourceSeq.pack proofs, terms, strD (Hash.sha256HexBA (Fast.encodeDataBA m)), .lit (.bool covered)]
+  let names := selected.foldl (fun (s : NameSet) ci => s.insert ci.name) {}
+  return some (withObservations receipt (selected.filterMap (beqObservation env digest names verified)))
 
 end LeanElab.Proof
