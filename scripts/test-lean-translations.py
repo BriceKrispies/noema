@@ -22,7 +22,7 @@ namespace Probe
 structure Item where
   label : String
   number : Nat
-  deriving Inhabited, BEq
+  deriving Inhabited, BEq, DecidableEq
 structure Flags where
   a : Bool
   b : Bool
@@ -105,6 +105,19 @@ class DerivedExtraction(unittest.TestCase):
         proof = kernel(self.batch, self.records, True)
         self.assertEqual(proof.count(b"theorem linked"), 2)
         self.assertIn(b"theorem dictionaryProjection", proof)
+
+    def test_decision_program_and_operand_order(self):
+        task = self.batch["tasks"][1]
+        del task["dictionary"]
+        task.update(name="Probe.instDecidableEqItem", observation="Decidable.decide")
+        entry = self.prefix + task["name"] + ".decEq._decision"
+        self.records[entry] = self.records.pop(self.prefix + "Probe.instBEqItem.beq")
+        proof = kernel(dict(tasks=[task]), self.records, True)
+        self.assertIn(b"theorem decisionMethod", proof)
+        self.assertIn(b"LeanElab.Decision.declarations", proof)
+        self.comparison["if"][1]["prim"][1][1] = {"var": 2}
+        with self.assertRaises(ValueError):
+            kernel(dict(tasks=[task]), self.records, True)
 
     def test_changed_constant(self):
         self.literal["int"] = 1
