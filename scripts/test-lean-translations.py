@@ -992,7 +992,7 @@ class Agreement(unittest.TestCase):
             for change, reason in ((dict(receipt_sha=lf), "source receipt"),
                                    (dict(graph_sha=lf), "graph owner"),
                                    (dict(proof_lf=sha), "module or graph"),
-                                   (dict(entry=raw_entry), "program owner")):
+                                   (dict(entry=raw_entry), "application entry")):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
                     authenticate(**change)
         for change, reason in ((dict(attached=False), "outside the pinned root"),
@@ -1005,6 +1005,144 @@ class Agreement(unittest.TestCase):
                                (dict(role=0), "executable declaration role")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
                 authenticate(**change)
+
+    def helper_program(self):
+        from inventory_store import string
+        source = b"""def Probe.bump (x : Nat) := x + 2
+def Probe.forward (x : Nat) := Probe.bump x + 1
+def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
+"""
+        t = dict(self.batch["tasks"][0], name="Probe.repeated", path="Init.lean",
+                 sha256=tr.digest(source), inputs=[0])
+        pre = tr.base.eval_prefix(t)
+        root, middle, leaf = [pre + "Probe." + n for n in ("repeated", "forward", "bump")]
+        records, canonical = {}, {}
+
+        def call(target, arg):
+            return {"app": [{"ref": [target, []]}, arg]}
+
+        def encoded_call(target, arg):
+            return bytes([3, 5]) + string(target) + bytes([0]) + arg
+
+        def unary(key, body, raw):
+            records[key] = {"defn": dict(params=0, ty={"arrow": ["int", [], "int"]},
+                                         body={"fn": dict(dom="int", eff=[], cod="int", body=body)})}
+            canonical[key] = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0]) + raw
+
+        unary(leaf, {"prim": ["int.add", [{"var": 0}, {"lit": {"int": 2}}]]},
+              bytes([8, 0, 2, 0, 0, 1, 0, 0, 2]))
+        unary(middle, {"prim": ["int.add", [call(leaf, {"var": 0}), {"lit": {"int": 1}}]]},
+              bytes([8, 0, 2]) + encoded_call(leaf, bytes([0, 0])) + bytes([1, 0, 0, 1]))
+        unary(root, {"prim": ["int.add", [call(middle, {"lit": {"int": n}}) for n in (1, 2)]]},
+              bytes([8, 0, 2]) + b"".join(encoded_call(middle, bytes([1, 0, 0, n])) for n in (1, 2)))
+        return t, source, (root, middle, leaf), records, canonical
+
+    def test_pinned_helper_ownership(self):
+        from inventory_receipts import CALL, GRAPH, PROOF, SOURCE, _data_hash, _data_parts
+        from inventory_store import string
+        t, _, (root, middle, leaf), records, canonical = self.helper_program()
+        path, sha = t["path"], t["sha256"]
+        pre = tr.base.eval_prefix(t)
+
+        def value(node):
+            return b"\x0e\x07" + string(node[0]) + b"\0" + b"".join(_data_parts(node))
+
+        def authenticate(*, missing=False, extra=False, stale=False, foreign=False,
+                         omitted=False, changed_type=False, changed_edge=False, detached=False):
+            objects = dict(canonical)
+
+            def put(prefix, node):
+                key = prefix + _data_hash(node)
+                objects[key] = value(node)
+                return key
+
+            tables, declarations, rows = {}, [], []
+            for key, dependencies, owned in ((root, [middle], [root, middle, leaf]),
+                                             (middle, [leaf], [middle, leaf]), (leaf, [], [leaf])):
+                name = key[len(pre):]
+                uses = [child[len(pre):] for child in dependencies]
+                if changed_edge and key == middle:
+                    uses = []
+                if not (foreign and key == leaf):
+                    declarations.append(("lean.graph.Declaration", 1, [name, False, 1, 2, [], [], uses]))
+                if omitted and key == leaf:
+                    continue
+                carriers = ["Nat", "Int" if changed_type and key == leaf else "Nat"]
+                table = put(CALL, ("lean.checked.ScalarBody", 0, [name, key, carriers, tr.digest(objects[key])]))
+                tables[key] = table
+                if missing and key == root:
+                    owned.remove(leaf)
+                if extra and key == leaf:
+                    owned.append(root)
+                links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in [table, *owned]]
+                if stale and key == middle:
+                    links[-1][2][1] = "0" * 64
+                rows.append(("lean.proof.CheckedDeclaration", 1, [name, "Nat → Nat", [], links]))
+            model = ("lean.graph.Module", 0, [t["module"], [], declarations])
+            graph = put(GRAPH, ("lean.graph.SourceModule", 0, [path, sha, "test", model]))
+            proof = put(PROOF, ("lean.proof.ReplayedModule", 0, [
+                t["module"], "test", sha, False, [], rows, ("lean.proof.KernelTerms", 0, [3, b"a\nb\nc"]),
+                _data_hash(model), True]))
+            receipt = SOURCE + sha + ":" + path
+            objects[receipt] = value(("lean.proof.Source", 0, [path, sha, proof, graph, tr.digest(objects[graph])]))
+            outputs = [("ingest.Out", 0, [k, tr.digest(v)]) for k, v in objects.items()
+                       if not (detached and k == tables[leaf])]
+            identity = ["elaborator:lean-compiler-syntax", "tool", path, "100644", "blob"]
+            step = "ingest.step:" + tr.digest("\0".join(identity).encode()) + ":" + tr.digest(b"")
+            objects[step] = value(("ingest.Step", 0, [*identity, [], outputs, "semantic", ""]))
+            ids = {k: tr.digest(v) for k, v in objects.items()}
+            binding = dict(step=step, proof=proof, entry=root, table=tables[root], inputs=[{"int": 0}])
+            return tr.authenticate_call(t, binding, {step}, ids, objects.__getitem__, records), ids
+
+        actual, expected = authenticate()
+        self.assertEqual(actual, expected)
+        for change in ("missing", "extra", "stale", "foreign", "omitted", "changed_type", "changed_edge", "detached"):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                authenticate(**{change: True})
+
+    def test_pinned_helper_application(self):
+        t, source, (root, middle, leaf), records, canonical = self.helper_program()
+        batch = dict(tasks=[t])
+        proof, names = tr.render_linked(batch, records, canonical, compiler_operands=True)
+        for label in ("helperSource1", "helperSource2", "helperIR1", "helperIR2", "allFuel",
+                      "compilerArguments", "invocation", "prepared", "boundForAll"):
+            self.assertIn("Expected_x." + label, names)
+        altered = deepcopy(records)
+        altered[leaf]["defn"]["body"]["fn"]["body"] = {"app": [{"ref": [middle, []]}, {"var": 0}]}
+        with self.assertRaisesRegex(ValueError, "cyclic"):
+            tr.render_linked(batch, altered, canonical)
+        with self.assertRaisesRegex(ValueError, "unreachable"):
+            tr.render_linked(batch, dict(records, extra=records[leaf]), dict(canonical, extra=canonical[leaf]))
+        self.assertTrue(tr.replay_scope(batch, False)["diagnosticOnly"])
+        marker = b"open Noema Noema.Ingest Noema.Parallel"
+        proof = proof.replace(marker, source + marker, 1)
+        proof += """
+namespace Expected_x
+#guard (LeanElab.Finite.replay slice table).toOption.isSome
+#guard operandReports.any fun apps => apps.length == 2
+private def rootCall : Bool := Id.run do
+  let args := [Api.encValue (input 0)]
+  let .ok (some c) := LeanElab.Finite.prepare slice table args | return false
+  let .ok reply := LeanElab.Finite.invoke slice table args | return false
+  return c.key == key0 && reply.render ==
+    (Json.J.obj [("args", .arr args), ("result", Api.encValue (output 9))]).render
+#guard rootCall
+example (x : Nat) : True := by
+  have h0 := congrArg some bytes0
+  have h1 := congrArg some bytes1
+  have h2 := congrArg some bytes2
+  have exactCall := invocation slice h0 h1 h2 x
+  have totalCall := allFuel slice h0 h1 h2 x
+  fail_if_success have := invocation slice h0 h2 h1 x
+  fail_if_success have := allFuel slice h0 h1 h0 x
+  exact True.intro
+end Expected_x
+""".encode()
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        result = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
+                                env=env, input=proof, capture_output=True)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf8", "replace"))
+        tr.audit(result.stdout.decode().splitlines(), names)
 
     def test_pinned_natural_application(self):
         t = dict(self.batch["tasks"][0], path="Init.lean")
