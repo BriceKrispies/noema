@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Preview and stage a typed definition transformation against an exact main revision and ingest root. Store a pending draft and an isolated revision together, preserving parent history. Refuse promotion through approval, landing, merge, rollback or deployment.",
+    "status": "implemented",
+    "modules": ["Noema.Api.Candidate", "Noema.Api.Handle", "Noema.Api.Deploy", "NoemaShell.Rpc", "NoemaShell.Store", "LeanElab.Intent", "LeanElab.Proposal"],
+    "limitations": [
+      "lean.stageEdit supports a direct Nat to Nat addition with a natural literal. It requires an ordinary source definition, replayed compiler evidence and unique ownership in the selected root. Kernel edits are refused.",
+      "The revision changes one layer-three definition. Source, impact and agreement evidence belong to the parent. Writer inversion, rebinding and re-verification are separate operations. No candidate is approved for promotion.",
+      "The API uses the existing agent role and its commit policy. Independently authorized transactions remain possible. Isolation does not authenticate the database or protect it from external modification."
+    ]
+  }
+]

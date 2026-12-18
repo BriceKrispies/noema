@@ -1,4 +1,5 @@
 import Noema.Api.Server
+import Noema.Api.Candidate
 import NoemaShell.Telemetry
 /-!
 # JSON-RPC over stdio (imperative shell)
@@ -20,6 +21,8 @@ structure Hooks where
   reload : Server → IO Server := pure
   /-- Methods implemented by the shell (they need files or processes). -/
   shell : List (String × String × (Server → J → IO (Except (Int × String × J) J))) := []
+  /-- Installed pure constructors. Only the API can turn their output into a store change. -/
+  editRules : List Candidate.Rule := []
   /-- Runs before a pure method handles a request: the shell's chance to attach what only it can
   establish (e.g. that a Lean proof was accepted by the sandboxed checker) to the commit policy
   for this one request.  The attestation is cleared again afterwards. -/
@@ -52,6 +55,17 @@ def methodOf (line : String) : String :=
   match parse line with
   | .ok req => match req.get? "method" with | some (.str m) => m | _ => "(no method)"
   | .error _ => "(unparsed)"
+
+private def handlePure (h : Hooks) (st : Server) (parsed : Except String J) : Server × String := Id.run do
+  if let .ok req := parsed then
+    if let some (.str m) := req.get? "method" then
+      if let some rule := h.editRules.find? (·.name == m) then
+        let id := (req.get? "id").getD .null
+        match Candidate.run rule st.api ((req.get? "params").getD (.obj [])) with
+        | .ok (api,reply) => return ({ st with api }, (ok id reply).render)
+        | .error (c,msg,d) => return (st, (err id c msg d).render)
+  return st.handleParsed parsed ((h.shell.map fun (n,d,_) => (n,d)) ++
+    h.editRules.map fun rule => (rule.name,rule.summary))
 
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
   let parsed ← Telemetry.spanPure (fun _ => "rpc.parse") fun _ => parse line
@@ -100,7 +114,7 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
     | .ok req => match req.get? "method" with | some (.str m) => m | _ => "(no method)"
     | .error _ => "(unparsed)"
   let (st1, resp) ← Telemetry.spanPure (fun _ => "rpc.pure " ++ methodName ())
-    (fun _ => st.handleParsed parsed (h.shell.map fun (n, d, _) => (n, d)))
+    (fun _ => handlePure h st parsed)
   let st' := clearAttestation st1
   if storeChanged st0 st' then
     match ← Telemetry.span "rpc.persist" (h.persist st0 st') with

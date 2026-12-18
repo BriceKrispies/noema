@@ -118,18 +118,19 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
     (primPolicy : Primitive.Policy := {}) (lazy : Bool := false) : IO UInt32 := do
   let repo ← IO.currentDir
   let sm := shellMethods ps permitted repo db?
+  let editRules := ps.flatMap (·.editRules)
   let prep := fun sv j => ProofCheck.attestPrimitives repo sv j
   match db? with
-  | none => k { shell := sm, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
+  | none => k { shell := sm, editRules, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
   | some p =>
     if lazy then
       let (db, sv, ready, answer) ← openServerLazy p
-      let r ← k { dbHooks db with shell := sm, prepare := prep, ready, answer } { sv with api := { sv.api with permitted, primPolicy } }
+      let r ← k { dbHooks db with shell := sm, editRules, prepare := prep, ready, answer } { sv with api := { sv.api with permitted, primPolicy } }
       Sqlite.close db
       pure r
     else
       let (db, sv) ← openServer p
-      let r ← k { dbHooks db with shell := sm, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
+      let r ← k { dbHooks db with shell := sm, editRules, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
       Sqlite.close db
       pure r
 

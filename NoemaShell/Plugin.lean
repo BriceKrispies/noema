@@ -85,6 +85,8 @@ structure Plugin where
   ingestTools : List IngestTool := []
   /-- The plugin's RPC methods, given the repository root the shell runs in. -/
   methods : System.FilePath → List ShellMethod := fun _ => []
+  /-- Typed candidate constructors, registered separately from arbitrary JSON responses. -/
+  editRules : List Noema.Api.Candidate.Rule := []
   /-- The plugin's benchmark backends, suite entries and CLI flags. -/
   bench : Bench.Extension := {}
   /-- The plugin's claims on repository files for `noema ingest` (WG-6539; the files it owns). -/
