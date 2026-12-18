@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Freeze a versioned paired experiment in the store and replay its integer verdict from complete, ordered records by exact run ids and revisions.",
+    "status": "implemented",
+    "modules": ["NoemaShell.Bench", "Noema.Bench.Stats"],
+    "limitations": [
+      "A dedicated benchmark store must reserve both ids together and commit the pair in the next revision on its main branch. Pinned evidence uses compact JSON with member order preserved.",
+      "The check establishes consistency with the frozen evidence. Actual subject and environment observation, process isolation and attestation belong to WG-7222.",
+      "Historical bench.compare output is diagnostic only. No performance result follows from the synthetic controls."
+    ]
+  }
+]
