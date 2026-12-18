@@ -1,0 +1,106 @@
+import NoemaShell.Ownership
+import NoemaShell.Rpc
+
+/-! WG-7194 integration control. Run with lean --run scripts/TestOwnership.lean
+against the built stack. This synthetic observation is not release evidence. -/
+open Noema Noema.Api Noema.Api.Ownership Noema.Ingest Noema.Json NoemaShell
+
+private def h (s : String) := Hash.sha256HexBA s.toUTF8
+
+private def replaceField (p : J) (k : String) (v : J) : J :=
+  match p with
+  | .obj kvs => .obj (kvs.map fun (n,x) => (n, if n == k then v else x))
+  | _ => .null
+
+private def runRpc (sv : Server) (method : String) (p : J) : IO (Server × J) := do
+  let hooks : Rpc.Hooks := { shell := NoemaShell.Ownership.plugin.methods "." }
+  let (next, raw) ← Rpc.step hooks sv (Rpc.request method p.render)
+  return (next, ← IO.ofExcept (parse raw))
+
+private def mustRefuse (sv : Server) (method : String) (params : J) : IO Unit := do
+  let (after, j) ← runRpc sv method params
+  if Rpc.storeChanged sv after || (j.get? "error").isNone then
+    throw (IO.userError s!"unexpected success in {method}: {j.render}")
+
+def main : IO Unit := do
+  let tool := h "tool"
+  let tree := (h "tree" |>.take 40).toString
+  let commit := (h "commit" |>.take 40).toString
+  let rid := rootId "sample" tree tool
+  let source := sourceOf "sample" ⟨"unit", "100644", Git.objectName .blob "x".toUTF8, [120]⟩
+  let sid := sourceId "sample" source.mode source.gitBlob source.path
+  let c : CensusDecl := ⟨"sample", tree, [⟨"unit", sid, "bytes", "fixture"⟩]⟩
+  let r : RootRec := ⟨"sample", "", tree, censusIdOf c, toolId tool, []⟩
+  let worker := toolValue tool Lean.versionString
+  let snap := (recordTypes ++ [(sid, .source source), (r.census, .census c), (r.tool, worker),
+    (rid, r.toValue), (headId "sample" "", headValue rid)]).foldl
+      (fun s (id,o) => s.insert id o) genesisSnapshot
+  let store := (genesisStore.commitRev Store.mainBranch [1] snap "sample" "ingest" 1 []).1
+  let sv := { Server.init with api := { Server.init.api with store } }
+  let some rev := store.getRev 2 | throw (IO.userError "missing fixture")
+  let base := rev.snapId.hex
+  let subject := J.obj [("commit", .str commit), ("policy", .str (h "policy")), ("revision", .num 2),
+    ("root", .str rid), ("rootContent", .str (cid r.toValue)), ("snapshot", .str base),
+    ("toolContent", .str (cid worker)), ("tree", .str tree)]
+  let root := "generation:" ++ rid
+  let image := "artifact:bin/image"
+  let provider := "artifact:input.o"
+  let generated := "artifact:generated"
+  let node := fun (kind content : String) => J.obj [("kind", .str kind), ("content", .str content)]
+  let ns := J.obj [(root, node "generation" (h subject.render)), ("tool:" ++ r.tool, node "tool" (cid worker)),
+    ("tool:registered/0", node "tool" tool),
+    (generated, node "artifact" (h "generated")),
+    (image, node "artifact" (h "image")), (provider, node "artifact" (h "provider")),
+    ("source:unit", .obj [("kind", .str "source"), ("content", .str (cid (.source source))),
+      ("mode", .str source.mode), ("gitBlob", .str source.gitBlob), ("source", .str sid),
+      ("sha256", .str source.sha256)])]
+  let edge := fun (k a b : String) => J.arr [.str k, .str a, .str b]
+  let subjectEdges := [edge "image" root image, edge "direct-object" image provider]
+  let selected := edge "selected-provider" image provider
+  let owner := edge "compiled-from" provider "source:unit"
+  let header := edge "include" provider "source:unit"
+  let via := edge "generated-from" provider generated
+  let embedded := edge "embedded" generated "source:unit"
+  let generatedOwner := edge "compiled-from" generated "source:unit"
+  let params := fun (es : List J) =>
+    let graph := (J.obj [("schema", .num 1), ("nodes", ns), ("subject", subject), ("crossings", .arr []),
+      ("observations", .obj [(h subject.render, .arr [edge "registration" root "tool:registered/0"]),
+        (h "origin", .arr (subjectEdges ++ es))])]).render
+    J.obj [("graph", .str graph), ("graphSha256", .str (h graph)), ("policySha256", .str (h "policy")),
+      ("baseSnapshot", .str base), ("commit", .str commit), ("toolHashes", .arr [.str tool]),
+      ("images", .arr [.arr [.str (h "origin"), .str image, .str (h "image")]])]
+  let p := params [selected, owner, header, header]
+  let generatedRecord ← IO.ofExcept (project rev (params [selected, via, generatedOwner, embedded]))
+  unless attached generatedRecord.1 generatedRecord.2 == some rid do throw (IO.userError "orphan generation")
+  mustRefuse sv "ownership.record" (replaceField p "images" (.arr []))
+  mustRefuse sv "ownership.record" (replaceField p "toolHashes" (.arr [.str (h "other")]))
+  for k in ["graphSha256", "policySha256", "baseSnapshot", "commit"] do
+    mustRefuse sv "ownership.record" (replaceField p k (.str (h "foreign")))
+  for es in [[owner], [selected], [selected, selected, owner], [selected, owner, owner],
+             [selected, via, embedded], [selected, via, owner, generatedOwner],
+             [selected, owner, edge "discarded-object" image provider],
+             [selected, edge "compiled-from" provider "source:absent"]] do
+    mustRefuse sv "ownership.record" (params es)
+  let (next, reply) ← runRpc sv "ownership.record" p
+  let some result := reply.get? "result" | throw (IO.userError reply.render)
+  let some head := next.api.store.getRev 3 | throw (IO.userError reply.render)
+  unless head.parents == [2] && head.snapshot.entries.length == snap.entries.length + 4 do
+    throw (IO.userError "unexpected transaction delta")
+  mustRefuse next "ownership.record" p
+  let some graph := p.get? "graphSha256" | throw (IO.userError "no graph pin")
+  let some content := result.get? "generationContent" | throw (IO.userError "no generation pin")
+  let pins := [("graphSha256",graph), ("policySha256", J.str (h "policy")), ("snapshot", J.str head.snapId.hex),
+    ("baseSnapshot", J.str base), ("generationContent", content)]
+  let mut answers := #[]
+  for (method, target, value) in [("ownership.sources","image",image), ("ownership.consumers","source","unit")] do
+    let q := J.obj ((target,J.str value) :: pins)
+    let (_, response) ← runRpc next method q
+    let some result := response.get? "result" | throw (IO.userError response.render)
+    let some (.bool false) := result.get? "complete" | throw (IO.userError "incorrect certification")
+    let some (.arr paths) := result.get? "paths" | throw (IO.userError "missing paths")
+    unless paths.map (fun v => ((v.get? "ordinals").getD .null).render) == ["[0,2,3]", "[0,2,4]", "[0,2,5]"] do
+      throw (IO.userError "repeated occurrences changed")
+    answers := answers.push result.render
+    for (k,_) in pins do mustRefuse next method (replaceField q k (.str (h "wrong")))
+    mustRefuse next method (replaceField q target (.str "other"))
+  unless answers[0]? == answers[1]? do throw (IO.userError "query directions disagree")
