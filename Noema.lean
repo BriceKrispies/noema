@@ -58,6 +58,8 @@ import Noema.Ingest.LinkedProgram
 import Noema.Ingest.LiveLink
 import Noema.Ingest.PairedLedger
 import Noema.Ingest.LiveBytes
+import Noema.Ingest.TypePackage
+import Noema.KernelMirror.Type
 import Noema.Ingest.ScalarCoverage
 import Noema.Ingest.LogicalRelation
 import Noema.Ingest.RecursiveCalls
