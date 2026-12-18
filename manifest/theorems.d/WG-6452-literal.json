@@ -1,0 +1,84 @@
+[
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.decl_eq_meta",
+    "statement": "Noema.KernelMirror.LiteralSyntax.litDecl = Noema.Meta.litDecl",
+    "intent": "Fix the constructor names, order, arities and payload types to the existing reflection layout.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.check_expected",
+    "statement": "Noema.KernelMirror.LiteralSyntax.check Noema.KernelMirror.LiteralSyntax.expected = true",
+    "intent": "Exhibit a literal layout that passes the declaration check.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.decode_iff",
+    "statement": "∀ (d : Noema.DataVal) (l : Noema.Lit), Noema.KernelMirror.LiteralSyntax.decode d = some l ↔ Noema.KernelMirror.LiteralSyntax.encode l = d",
+    "intent": "Recover every source literal exactly and reject every data tree outside the canonical image.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [
+      "Noema.Ingest.TypePackage.decode_iff",
+      "Noema.Meta.unquote_quoteLit"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.read_iff",
+    "statement": "∀ (live : Noema.Snapshot) (key : Noema.ObjId) (l : Noema.Lit), Noema.KernelMirror.LiteralSyntax.read? live key = some l ↔ Noema.KernelMirror.LiteralSyntax.check live = true ∧ live.get? key = some (Noema.SemObject.value { ty := Noema.KernelMirror.LiteralSyntax.ty, val := Noema.KernelMirror.LiteralSyntax.encode l })",
+    "intent": "Tie successful denotation to the declared type and exact value object at the requested key in the checked snapshot.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [
+      "Noema.KernelMirror.LiteralSyntax.decode_iff"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.typed",
+    "statement": "∀ {live : Noema.Snapshot}, Noema.KernelMirror.LiteralSyntax.check live = true → ∀ (l : Noema.Lit), Noema.ValTy live.toProgram (Noema.KernelMirror.LiteralSyntax.encode l).toValue Noema.KernelMirror.LiteralSyntax.ty",
+    "intent": "Type every canonical representation against the checked live literal declaration.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [
+      "Noema.Ingest.TypePackage.type_lookup",
+      "Noema.DataVal.checkWith_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.check_withTypeOf",
+    "statement": "Noema.KernelMirror.LiteralSyntax.checkTypeOf Noema.KernelMirror.LiteralSyntax.withTypeOf = true",
+    "intent": "Exhibit a snapshot satisfying all layout and definition checks for the type projection.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.withTypeOf_wellTyped",
+    "statement": "Noema.KernelMirror.LiteralSyntax.withTypeOf.toProgram.WellTyped",
+    "intent": "Show that the concrete type projection package passes the ordinary kernel type checker.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [
+      "Noema.Check.checkSnapshot_ok"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.LiteralSyntax.run_typeOf",
+    "statement": "∀ {live : Noema.Snapshot}, Noema.KernelMirror.LiteralSyntax.checkTypeOf live = true → ∀ (l : Noema.Lit), Noema.run live.toProgram 10 (Noema.applyConfig (Noema.Expr.ref \"kernel.Lit.ty\" []) (Noema.KernelMirror.LiteralSyntax.encode l).toValue) = (Noema.Outcome.value (Noema.KernelMirror.TypeSyntax.encode l.ty).toValue, 10)",
+    "intent": "Prove that calling the checked live definition on any encoded literal returns its source type in the writable type representation in ten reference-machine steps.",
+    "module": "Noema.KernelMirror.Literal",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

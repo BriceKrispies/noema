@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Read typed kernel.Lit objects with exact bidirectional denotation and execute kernel.Lit.ty against the live snapshot for all 18 literal constructors.",
+    "status": "implemented",
+    "modules": [
+      "Noema.KernelMirror.Literal",
+      "Noema.KernelMirror.Type",
+      "Noema.Ingest.TypePackage"
+    ],
+    "limitations": [
+      "The reader checks the kernel.Lit declaration. The projection also requires the exact reference definition and the kernel.Ty and kernel.List declarations.",
+      "This correspondence covers literal syntax and its type projection only. It neither installs the package in a persistent store nor grants the mirror kernel authority."
+    ]
+  }
+]
