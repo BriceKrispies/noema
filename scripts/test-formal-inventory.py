@@ -216,10 +216,12 @@ class Audit(unittest.TestCase):
         api = runpy.run_path(str(Path(__file__).with_name("check-formal-inventory.py")))
         select = api["link_observations"]
         name = api["EXE"].name
-        self.assertEqual(select([]), {})
+        # Image selection must reject these names before opening any
+        # compiler input or performing a native observation.
+        self.assertEqual(select([], None, {}, {}), {})
         for names in (["helper"], [name, "../outside"], [name, name.upper()]):
             with self.assertRaises(ValueError):
-                select(names)
+                select(names, None, {}, {})
         pin = api["link_pins"]
         a = dict(exe="bin/app", modules=[dict(module="Entry", sha256="a")])
         self.assertNotEqual(pin({"image": a}), pin({"image": dict(a, modules=[])}))
