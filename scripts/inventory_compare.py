@@ -12,6 +12,7 @@ import re
 from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
 from inventory_evidence import key_of, native_members, rank_blockers, reader_sources, root_key
 from inventory_lean import command_bindings, command_owner
+from inventory_receipts import stored_receipts
 from inventory_store import digest, require, snapshot
 from inventory_roles import check_projection, check_roles
 
@@ -190,6 +191,7 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
     lean = {p for p in doc["paths"] if p.endswith(".lean")}
     unmatched, uncovered = set(), {}
     syntax, roots, members = defaultdict(list), defaultdict(list), defaultdict(list)
+    stored_only = defaultdict(set)
     commands, containing, missing, unresolved = set(), set(), set(), set()
     counts = Counter(recordedSourceProofs=0, recordedAgreements=0)
     readers = {key_of(row["path"], "buildDependency", "reader " + step["plugin"]): step
@@ -243,6 +245,9 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
             if kind == "unsupported" and reason == "compiler inventory mismatch":
                 unmatched.add(owner)
                 syntax[owner].append(statement)
+            elif kind == "unsupported" and reason == "unmatched compiler member":
+                require(statement.startswith("unmatched declaration "), "invalid unmatched declaration")
+                stored_only[owner].add(statement.removeprefix("unmatched declaration "))
             elif kind == "source" and statement == "complete command ownership":
                 uncovered[owner] = item["details"]
             elif kind == "source" and statement.startswith("source command "):
@@ -256,6 +261,8 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
                 compiler, receipt = item["details"]["compiler"], item["details"]["receipt"]
                 name = compiler["name"]
                 members[owner].append(dict(name=name, range=compiler["range"],
+                                           compilerHash=digest(encode(compiler)), receipt=receipt,
+                                           graph=item["objectId"],
                                            link=item["details"].get("containingCommand")))
                 require(statement == "declaration " + name, "wrong declaration identity")
                 counts["declarations"] += 1
@@ -302,6 +309,22 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
             rows = sorted(roots[owner], key=lambda row: row[2]["normalizedStart"])
             file = dict(commands=[r[2] for r in rows], blockers=syntax[owner])
             source = sources[owner]
+            # A report pin fixes the submitted rows, including any omissions.
+            # Reopen the compiler outputs independently before counting them.
+            recorded, actual, flag, _, _, _ = stored_receipts(
+                owner, entries[owner]["steps"], ids, get, rpc["leanVersion"], sources)
+            stored = {d["name"]: d for d in actual["declarations"]} if actual else {}
+            names = {d["name"] for d in members[owner]}
+            require(stored_only[owner] == stored.keys() - names, "missing or extra stored Lean member")
+            if owner in unmatched:
+                recorded, flag = {}, False
+            else:
+                require(actual and names == stored.keys() and
+                        all(d["compilerHash"] == digest(encode(stored[d["name"]])) for d in members[owner]),
+                        "Lean declarations differ from compiler graph")
+            binding = graphs[owner][0] if actual else entries[owner]["source"]
+            require(all(d["graph"] == binding and encode(d["receipt"]) == encode(recorded.get(d["name"]))
+                        for d in members[owner]), "unbound Lean declaration or receipt")
             positions = command_bindings(source, file["commands"], members[owner])
             tree, gap = command_owner(source, file, entries[owner]["steps"], ids, get, rpc["leanVersion"])
             require(all(obj == (tree or entries[owner]["source"]) for _, obj, _ in rows),
@@ -310,17 +333,15 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
                 i = positions.get(d["name"])
                 require(d["link"] == (None if i is None else rows[i][0]), "wrong containing command")
             absent = len(members[owner]) - len(positions)
-            if owner in uncovered:
+            if not flag or gap or absent:
+                require(owner in uncovered, "missing Lean command blocker")
                 detail = uncovered[owner]
-                claim = detail["reportedByCompiler"]
-                require(type(claim) is bool and (not claim or gap or absent) and
-                        encode(detail) == encode(dict(reportedByCompiler=claim, syntaxBlocker=gap,
+                require(encode(detail) == encode(dict(reportedByCompiler=flag, syntaxBlocker=gap,
                                                       unresolvedMembers=absent)),
                         "inconsistent Lean command blocker")
-                reported += int(claim)
             else:
-                require(not gap and not absent, "incomplete Lean command ownership")
-                reported += 1
+                require(owner not in uncovered, "spurious Lean command blocker")
+            reported += int(flag)
         counts["commandsWithoutRangedMembers"] = len(commands - containing)
         counts["matchingModules"] = len(lean - unmatched)
         counts["reportedCommandCoverage"] = reported
