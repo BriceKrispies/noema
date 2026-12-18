@@ -27,22 +27,45 @@
   {
     "id": "Noema.Compile.LoweringReplay.check_sound",
     "statement": "∀ {i : Noema.Compile.LoweringReplay.Inputs} {a : Noema.Compile.LoweringReplay.Emission}, Noema.Compile.LoweringReplay.check i a = Except.ok () → i.snapshot.toProgram.WellTyped ∧ Noema.HasType i.snapshot.toProgram [] i.effects i.entry i.result ∧ ∃ p, Noema.Compile.lower i.snapshot i.entry = Except.ok p ∧ p.wf = true ∧ Noema.Compile.LoweringReplay.decode a.raw = some p ∧ Noema.Compile.LoweringReplay.decode a.folded = some p.cfold ∧ Noema.Compile.LoweringReplay.decode a.optimized = some p.cfold.dle ∧ Noema.Compile.LoweringReplay.Simulates i p ∧ Noema.Backend.foreignCalls p = [] ∧ Noema.Backend.genLeanChecked p i.manifest (Noema.Backend.snapshotTypes i.snapshot p) = Except.ok a.nativeSource",
-    "intent": "Bind the three observed images to typed lowering and both optimizer simulations, exclude foreign calls and reproduce native source exactly.",
+    "intent": "Bind the three images to typed lowering and both optimizer simulations through the first value, failure or request, exclude foreign calls and reproduce native source exactly.",
     "depends_on": [
       "Noema.Compile.LoweringReplay.decode_iff",
       "Noema.Check.checkSnapshot_ok",
       "Noema.Check.infer_sound",
       "Noema.Compile.lower_wf",
-      "Noema.Compile.lower_correct",
-      "Noema.Compile.lower_not_stuck",
-      "Noema.Compile.cfold_forward",
-      "Noema.Compile.cfold_backward",
-      "Noema.Compile.dle_forward",
-      "Noema.Compile.dle_backward"
+      "Noema.Compile.lower_sound",
+      "Noema.Compile.irRun_sim",
+      "Noema.Compile.irRun_not_stuck",
+      "Noema.Compile.cfold_plusSim",
+      "Noema.Compile.dle_plusSim",
+      "Noema.Compile.plusSim_forward",
+      "Noema.Compile.plusSim_backward"
     ],
     "module": "Noema.Compile.LoweringReplay",
     "assumptions": [
       "The verifier independently fixes the post-specialization snapshot, closed entry, result type, allowed effects and authority manifest. Native source regeneration carries no execution or host guarantee."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Compile.LoweringReplay.check_resume",
+    "statement": "∀ {i : Noema.Compile.LoweringReplay.Inputs} {a : Noema.Compile.LoweringReplay.Emission} {p : Noema.Compile.IRProgram} {c : Noema.Compile.LoweringReplay.Positions} {n f d : Nat} {op : Noema.EffId} {arg : Noema.Value} {k : List Noema.Frame}, Noema.Compile.LoweringReplay.check i a = Except.ok () → Noema.Compile.LoweringReplay.decode a.raw = some p → Noema.ConfigTy i.snapshot.toProgram i.effects c.kernel i.result → Noema.Compile.LoweringReplay.ObservedFrom i p c n f d → (Noema.run i.snapshot.toProgram n c.kernel).fst = Noema.Outcome.request op arg k → Noema.Compile.LoweringReplay.CanResume i p c n f d op arg k",
+    "intent": "Recover the three actual IR requests, arguments and related stacks from a matched kernel request. Prove typed bidirectional simulation for the next segment after any related response.",
+    "depends_on": [
+      "Noema.Compile.LoweringReplay.check_sound",
+      "Noema.run_safe",
+      "Noema.resume_safe",
+      "Noema.Compile.irResume_sim",
+      "Noema.Compile.irRun_sim",
+      "Noema.Compile.irRun_not_stuck",
+      "Noema.Compile.cfold_plusSim",
+      "Noema.Compile.dle_plusSim",
+      "Noema.Compile.plusSim_forward",
+      "Noema.Compile.plusSim_backward"
+    ],
+    "module": "Noema.Compile.LoweringReplay",
+    "assumptions": [
+      "Requires the decoded raw program, kernel configuration typing and matching observations for the four runs. Each response must have the declared kernel result type and a related IR value shared by all IR stages. The theorem supplies no host or liveness guarantee."
     ],
     "status": "proven"
   },
