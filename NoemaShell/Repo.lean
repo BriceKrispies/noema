@@ -392,7 +392,11 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
                     unless old == obj do throw s!"conflicting object {id}"
                   else
                     next := ⟨next.map.insert id obj⟩
-                let some rendered := compiler.writer next path (Hash.sha256HexBA bytes) | throw "compiler model has no writer"
+                -- A freshly produced writer must work with exactly the same
+                -- inputs it will receive after persistence. Ancillary opaque
+                -- outputs remain in the step, outside the writer projection.
+                let projected ← writerView genesisSnap next (r.objects.map fun (id, _) => (id, none))
+                let some rendered := compiler.writer projected path (Hash.sha256HexBA bytes) | throw "compiler model has no writer"
                 unless (← rendered) == bytes do throw "compiler writer differs from Git"
                 return (r, r.objects)
               pure <| match checked with

@@ -1,4 +1,5 @@
 import Noema.Query.Impact
+import Noema.Ingest.Steps
 import NoemaDist.Datalog
 
 /-! Expected relations of the query commands. Only a rule program can supply
@@ -14,6 +15,7 @@ private def cellTy := "datalog.fixture.Cell"
 private def rowTy := "datalog.fixture.Row"
 private def tableTy := "datalog.fixture.Table"
 private def bindingTy := "datalog.fixture.Binding"
+private def companionTy := "datalog.fixture.Companion"
 private def seq (ty : String) := SourceSeq.ty (.adt ty [])
 private def types : List (ObjId × SemObject) :=
   let head := [.str, .int, seq columnTy]
@@ -24,7 +26,8 @@ private def types : List (ObjId × SemObject) :=
    (cellTy, .type ⟨0, [⟨"Text", [.str]⟩, ⟨"Natural", [.int]⟩, ⟨"Node", [.str, SourceSeq.ty .int]⟩]⟩),
    (rowTy, .type ⟨0, [⟨"Located", row ++ [.str, .str, .int]⟩, ⟨"Comparison", row⟩]⟩),
    (tableTy, .type ⟨0, [⟨"Table", [seq headTy, seq rowTy]⟩]⟩),
-   (bindingTy, .type ⟨0, [⟨"Binding", [.str, .str, .adt tableTy []]⟩]⟩)]
+   (bindingTy, .type ⟨0, [⟨"Binding", [.str, .str, .adt tableTy []]⟩]⟩),
+   (companionTy, .type ⟨0, [⟨"RuleSource", [.str, .str]⟩]⟩)]
 
 private def key (path sha : String) := "datalog.fixture:" ++ sha ++ ":" ++ path
 private def rulePath (path : String) := (path.dropEnd ".expected".length).toString ++ ".dl"
@@ -280,7 +283,10 @@ private def claims (path : String) := extensionOf path == some "expected"
 private def binding (path ruleSha : String) (v : DataVal) : SemObject :=
   .value ⟨.adt bindingTy [], .con bindingTy 0 [strD (rulePath path), strD ruleSha, v]⟩
 
-private def companion (sha : String) : SemObject := .value ⟨.str, strD sha⟩
+/-- The traced source identity is a path and digest pair. The same program
+may supply several fixture schemas, including identical empty results. -/
+private def companion (path sha : String) : SemObject :=
+  .value ⟨.adt companionTy [], .con companionTy 0 [strD (rulePath path), strD sha]⟩
 
 private def read (path : String) (rules bytes : ByteArray) : Except String SourceElaboration := do
   let source ← Datalog.readSource rules
@@ -292,7 +298,7 @@ private def read (path : String) (rules bytes : ByteArray) : Except String Sourc
   -- companion's typed program, sharing the same objects with the .dl reader.
   return {
     objects := source.objects ++ types.filter (·.1 != SourceSeq.object.1) ++
-      [(companionKey path, companion ruleSha), (key path (Hash.sha256HexBA bytes), binding path ruleSha v)]
+      [(companionKey path, companion path ruleSha), (key path (Hash.sha256HexBA bytes), binding path ruleSha v)]
     level := .syntax
     reason := "Typed query fixture rows and source layout. Query results and site resolution unchecked" }
 
@@ -309,7 +315,7 @@ def elaborator : SourceElaborator where
       let .value ⟨.adt ty [], .con t 0 [.lit (.str file), .lit (.str digest), v]⟩ := obj
         | throw "invalid fixture binding"
       unless ty == bindingTy && t == bindingTy && file == rulePath path &&
-          snap.get? (companionKey path) == some (companion digest) do throw "wrong fixture companion"
+          snap.get? (companionKey path) == some (companion path digest) do throw "wrong fixture companion"
       for (id, expected) in types do
         unless snap.get? id == some expected do throw s!"missing or changed fixture schema {id}"
       let some rules := Datalog.elaborator.writer snap file digest | throw "missing fixture program"
@@ -327,7 +333,8 @@ private def fixturePath := "rules/other/check.expected"
 private def exact (program text : String) : Bool := Id.run do
   let bytes := text.toUTF8
   let .ok model := read fixturePath program.toUTF8 bytes | return false
-  let snap := Snapshot.ofList model.objects
+  let .ok snap := Ingest.writerView (Snapshot.ofList []) (Snapshot.ofList model.objects)
+    (model.objects.map fun (id, obj) => (id, some (Hash.contentIdOfBA obj).hex)) | return false
   let sha := Hash.sha256HexBA bytes
   let some (.ok out) := elaborator.writer snap fixturePath sha | return false
   return out == bytes && (elaborator.writer snap "other/different.expected" sha).isNone &&
@@ -405,6 +412,8 @@ unknown_miss(X, Y) :- base_x(X), head_x(Y)."
   return rejects (snap.insert id (binding fixturePath ruleSha noHeads)) &&
     rejects ((Snapshot.ofList b.objects).insert id obj) &&
     rejects (snap.erase ("datalog.program:" ++ ruleSha)) &&
-    rejects (snap.insert (companionKey fixturePath) (companion (Hash.sha256HexBA "helper(1).".toUTF8))))
+    rejects (snap.insert (companionKey fixturePath) (companion other ruleSha)) &&
+    rejects (snap.insert (companionKey fixturePath) (.value ⟨.str, strD ruleSha⟩)) &&
+    rejects (snap.insert (companionKey fixturePath) (companion fixturePath (Hash.sha256HexBA "helper(1).".toUTF8))))
 
 end NoemaDist.DatalogFixture
