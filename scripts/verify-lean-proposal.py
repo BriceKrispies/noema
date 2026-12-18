@@ -22,6 +22,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 
 
 EXE = ".exe" if os.name == "nt" else ""
@@ -386,6 +387,31 @@ def verify(args, tmp):
     return result
 
 
+@contextmanager
+def verification_directory():
+    """Retain a verification failure even when Windows delays file release."""
+    directory = tempfile.TemporaryDirectory(prefix="noema-verify-")
+    try:
+        yield Path(directory.name).resolve()
+    finally:
+        failure = sys.exc_info()[1]
+        # The RPC process has exited. A recently closed trace or executable
+        # may still be held by a filesystem filter. Retry only cleanup of
+        # this private directory, never the build, edit, or verdict.
+        for delay in (0, 0.05, 0.2, 0.5, 1.0):
+            if delay:
+                time.sleep(delay)
+            try:
+                directory.cleanup()
+                break
+            except OSError as error:
+                if getattr(error, "winerror", None) in (5, 32, 33, 267) and delay < 1.0:
+                    continue
+                if failure is not None:
+                    raise ValueError(f"{failure} (verification cleanup also failed: {error})") from failure
+                raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
@@ -403,8 +429,8 @@ def main():
     parser.add_argument("--out", type=Path, help="optionally export the measured commit to a NEW checkout")
     args = parser.parse_args()
     try:
-        with tempfile.TemporaryDirectory(prefix="noema-verify-") as temp:
-            result = verify(args, Path(temp).resolve())
+        with verification_directory() as temp:
+            result = verify(args, temp)
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as error:
         result = dict(ok=False, accepted=False, error=str(error))
     print(json.dumps(result, ensure_ascii=True))
