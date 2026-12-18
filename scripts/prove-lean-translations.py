@@ -19,9 +19,10 @@ the supported maximum expression and acyclic calls to same-module unary Nat
 helpers with their own checked programs. Unpinned Nat proofs are diagnostic only.
 Scalar extraction checks direct call operands from the extracted IR to the
 stored expression and route. By default compiler observations cover references
-only. Add --compiler-operands to require a separate check of direct Nat literals
-and lexical variable slots in original Lean bodies for every arithmetic task.
-Compound call arguments refuse. The check does not establish binding values.
+only. Add --compiler-operands to compare Nat literals and lexical variable
+slots at direct helper calls in the original Lean bodies. A declaration with
+no such calls passes with an empty list. Compound call arguments refuse.
+The check excludes binding values and the surrounding computation.
 Separately, the first pinned input for each linked declaration must succeed
 through the catalog and match the Lean source by kernel equality. The catalog
 table must retain the exact source carriers. List calls require a structural
@@ -1709,6 +1710,18 @@ def replay_scope(batch, linked):
                 "A bounded evaluation may refuse. No claim about other translations.")
 
 
+def argument_evidence(names, compiler_operands):
+    if compiler_operands:
+        suffix = ".compilerArguments"
+        scope = ("Direct helper calls only. The call list may be empty. "
+                 "Ordered Nat literals and lexical variable slots agree across the compiler body, "
+                 "extracted IR and stored operands. This check excludes binding values and surrounding computation.")
+    else:
+        suffix = ".orderedArguments"
+        scope = "Extracted IR and stored operands only."
+    return {name: scope for name in names if name.endswith(suffix)}
+
+
 def check_source(batch, source, names, extraction=False, *, linked=False, compiler_operands=False):
     """Check generated declarations and their complete axiom report in a pinned clean build."""
     modules = {t["module"] for t in batch["tasks"]}
@@ -1758,11 +1771,8 @@ def check_source(batch, source, names, extraction=False, *, linked=False, compil
         rows = base.run(root, lean, "-t0", "-DwarningAsError=true", "--stdin",
                         env=env, data=source).decode().splitlines()
         axioms = audit(rows, names)
-    argument_scope = ("Compiler Nat literals and lexical slots, extracted IR and stored operands."
-                      if compiler_operands else "Extracted IR and stored operands only.")
-    argument_theorem = ".compilerArguments" if compiler_operands else ".orderedArguments"
     return source, dict(lean=version, rules=rules, axioms=axioms, theorems=names,
-                        argumentEvidence={n: argument_scope for n in names if n.endswith(argument_theorem)},
+                        argumentEvidence=argument_evidence(names, compiler_operands),
                         extraction=extraction, proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
                         claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256", "dictionary", "observation")
                                  if k in t}
@@ -1844,7 +1854,7 @@ def main():
     parser.add_argument("--extraction", action="store_true",
                         help="prove the pinned frontend's IR, exact lowering and linked execution")
     parser.add_argument("--compiler-operands", action="store_true",
-                        help="require direct Nat operands from original compiler bodies for every extracted task")
+                        help="check direct Nat helper arguments in compiler bodies, allowing an empty call list")
     parser.add_argument("--allow-build", action="store_true", required=True,
                         help="authorize building the trusted pinned checkout and verification modules")
     args = parser.parse_args()
