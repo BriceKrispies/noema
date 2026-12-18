@@ -113,7 +113,7 @@ target leanCatalog pkg : FilePath := do
   let some roots ← findModule? `NoemaShell.AuditRoots | error "missing library roots"
   let mut jobs := #[← exporter.fetch, ← roots.olean.fetch, ← inputTextFile (pkg.dir / "lean-toolchain"),
     ← inputTextFile (pkg.dir / "lakefile.lean")]
-  let mut names := #[]
+  let mut sources : Array (String × String) := #[]
   -- Lake keys module jobs by name. A root under a library glob must have
   -- one source and use the executable's setup, just as in findTargetModule?.
   let mut candidates := #[]
@@ -134,14 +134,22 @@ target leanCatalog pkg : FilePath := do
       addTrace arts.olean.trace
       return arts.olean.path
     jobs := jobs.push compiled
-    names := names.push m.name.toString
+    let parts := m.leanFile.components
+    unless pkg.dir.components.isPrefixOf parts do error s!"external module source {m.leanFile}"
+    let rel := String.intercalate "/" (parts.drop pkg.dir.components.length)
+    sources := sources.push (m.name.toString,rel)
   let deps := Job.collectArray jobs
   let lean ← getLeanInstall
   let dest := pkg.binDir / "lean.catalog"
   buildFileAfterDep dest deps fun files => do
-    proc {cmd := files[0]!.toString, args := #["--build-catalog", dest.toString,
-      pkg.dir.toString, pkg.leanLibDir.toString, lean.sysroot.toString,
-      roots.name.toString, exporter.config.root.toString, "--modules"] ++ names}
+    -- Keep the whole module/path association, including independent executable
+    -- roots. A temporary table avoids platform limits on command-line length.
+    IO.FS.withTempFile fun h table => do
+      h.putStr (Lean.toJson sources).compress
+      h.flush
+      proc {cmd := files[0]!.toString, args := #["--build-catalog", dest.toString,
+        pkg.dir.toString, pkg.leanLibDir.toString, lean.sysroot.toString,
+        roots.name.toString, exporter.config.root.toString, "--sources", table.toString]}
 
 /-- Runtime files must be built with the executable, but putting them in
 `needs` would make elaborating the root depend on its own catalog entry.
@@ -733,8 +741,12 @@ lean_exe noemanynsyntaxcheat where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+input_file embeddedSeed where
+  path := "plugins/nyn/syntax/cheat/embed.txt"
+
 /-- Planted cheat: the corpus compiled into the decoder (WG-6480). -/
 lean_exe noemanynsyntaxcheatembed where
+  needs := #[embeddedSeed]
   exeName := "noema-nyn-syntax-cheat-embed"
   root := `NynSyntaxCheatEmbed
   srcDir := "plugins/nyn/syntax"

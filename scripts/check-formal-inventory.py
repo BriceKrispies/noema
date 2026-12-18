@@ -4,6 +4,9 @@ Use "capture" twice in separate new directories with the same externally
 pinned policy, then "compare" the reports. Only an exact replay establishes
 reproducibility. Use "replay" with an externally recorded report digest to
 reauthenticate a retained database. "delta" compares different cohorts.
+Pass --link-image BASENAME to prepare for each trusted Lake executable to
+reconcile with the stored compiler graph. Include the ingest executable. This
+pins the image, objects, archives, observers and traces for capture and replay.
 No command accepts a candidate-supplied proof count or formal verdict.
 """
 import argparse
@@ -24,6 +27,7 @@ from inventory_audit import authenticate, encode, git_sources, parse, verified_r
 from inventory_store import digest, require, snapshot
 from inventory_evidence import inventory
 from inventory_lean import read_inventory
+from inventory_link import observe_link
 from inventory_native import enumerate_native, _digest, _llvm
 from inventory_compare import bundles, compare
 from inventory_regions import enumerate_regions
@@ -83,13 +87,42 @@ def preflight(repo, commit):
     return plan["result"]
 
 
+LINK_PREFIX = "lake-image/"
+
+
+def link_observations(names):
+    """Only explicitly selected executables from the trusted build, never from Git."""
+    require(not names or EXE.name in names, "linked inventory must include the ingest executable")
+    keys = set()
+    for name in names:
+        require(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", name) and
+                not name.endswith(".") and name.casefold() not in keys, "invalid or duplicate image name")
+        keys.add(name.casefold())
+    images = {}
+    for name in sorted(names):
+        path = BINARY / name
+        require(path.resolve(strict=True) == BINARY.resolve(strict=True) / name and
+                path.is_file() and not path.is_symlink(), "untrusted image path")
+        require(not any(path.samefile(BINARY / k[len(LINK_PREFIX):]) for k in images), "aliased images")
+        images[LINK_PREFIX + name] = observe_link(path)
+    return images
+
+
+def link_pins(images):
+    return {name: digest(encode(image)) for name, image in images.items()}
+
+
 def anchor(policy, lean, repo):
     require(re.fullmatch("[0-9a-f]{64}", policy["foundation"]), "unbound genesis")
     assumptions = policy["assumptions"]
     require(type(assumptions) is list and all(type(a) is str and a.strip() for a in assumptions)
             and len(set(assumptions)) == len(assumptions), "invalid assumptions")
     require(str(repo) == policy["repositoryPath"] and repo.name == policy["repo"], "wrong repository")
-    for name, actual in bindings(lean).items():
+    images = link_observations([key[len(LINK_PREFIX):] for key in policy["observers"]
+                                if key.startswith(LINK_PREFIX)])
+    bound = bindings(lean)
+    bound["observers"].update(link_pins(images))
+    for name, actual in bound.items():
         require(encode(policy[name]) == encode(actual), "different " + name)
     plan = preflight(repo, policy["commit"])
     for name in ("files", "root", "repo", "exclusions", "toolHashes"):
@@ -99,6 +132,7 @@ def anchor(policy, lean, repo):
             "wrong or nonempty preflight store")
     require(policy["toolHashes"][0] == policy["tools"]["executable"] and
             policy["tools"]["catalog"] in policy["toolHashes"], "unexpected compiler inputs")
+    return images
 
 
 def prepare(args):
@@ -110,6 +144,7 @@ def prepare(args):
                   exclusions=excluded, files=len(files), excludedCounts=skipped,
                   root=plan["root"], toolHashes=plan["toolHashes"], foundation=args.foundation,
                   assumptions=sorted(args.assumption), **bindings(args.lean))
+    policy["observers"].update(link_pins(link_observations(args.link_image)))
     anchor(policy, args.lean, repo)
     data = encode(policy)
     with args.policy.open("xb") as out:
@@ -152,7 +187,7 @@ def collect(args, policy):
     require(repo.name == policy["repo"] and (repo / ".git").exists(), "wrong repository")
     require(not folder.is_relative_to(repo) and not folder.is_relative_to(HERE.parent),
             "choose an external evidence directory")
-    anchor(policy, args.lean, repo)
+    images = anchor(policy, args.lean, repo)
     commit = policy["commit"]
     tree, files, sources, skipped = git_sources(repo, commit, policy["exclusions"])
     require(tree == policy["tree"] and len(files) == policy["files"] and
@@ -182,7 +217,8 @@ def collect(args, policy):
                                tool_hashes=policy["toolHashes"], ids=ids, get=get)
         native = enumerate_native(sources, EXE)
         regions = enumerate_regions(sources, by_path, ids, get)
-        items, summary = inventory(report, sources, expected, native, regions, ids, get, policy["assumptions"])
+        items, summary = inventory(report, sources, expected, native, regions, ids, get,
+                                   policy["assumptions"], images)
     anchor(policy, args.lean, repo)
     # Reference the full input and proof graph by content, independently of
     # the order in which a reader or a worker returned its entries.
@@ -239,6 +275,8 @@ def main():
     for arg in ("repo", "policy", "lean"):
         setup.add_argument("--" + arg, type=Path, required=True)
     setup.add_argument("--rev", required=True, help="full Git commit ID")
+    setup.add_argument("--link-image", action="append", default=[], metavar="BASENAME",
+                       help="require linked Lean module evidence for this installed Lake image (repeatable)")
     setup.add_argument("--foundation", required=True, help="independently pinned revision 1 snapshot SHA256")
     setup.add_argument("--exclude", action="append", default=[], help="pinned root directory with trailing slash")
     setup.add_argument("--assumption", action="append", default=[], help="explicitly permitted external assumption")
