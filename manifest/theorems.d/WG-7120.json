@@ -360,7 +360,7 @@
   "intent":
   "Lower a curried Nat → Nat → Nat declaration with IngestDecl.toObject and prove that the same definition computes the supplied function on every pair of naturals.",
   "id": "Noema.Ingest.nat_binary_translation",
-  "depends_on": ["Noema.Ingest.nat_translation", "Noema.Ingest.binary_run"],
+  "depends_on": ["Noema.Ingest.nat_binary_body", "Noema.Ingest.binary_run"],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions":
   ["NatMeaning specifies the function for every argument pair, with the second parameter shadowing the first if the names coincide. Variable reads of $a are excluded and the first parameter must differ from $self.",

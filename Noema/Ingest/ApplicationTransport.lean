@@ -1,5 +1,6 @@
 import Noema.Ingest.Application
 import Noema.Ingest.CallArguments
+import Noema.Ingest.NatFunction
 import Noema.Rewrite.Bisim
 
 /-!
@@ -191,5 +192,94 @@ theorem directCallers (ok : checkCallers ds compiler caller name old new lits b 
   have v := callerEval newBody r
   exact ⟨returns ((Parallel.halts_iff_run _ _ _).mp u),
     returns ((Parallel.halts_iff_run _ _ _).mp v), Rewrite.halts_xobsEq u v rfl⟩
+
+/-! ## Binary natural arithmetic
+
+The source proof is independent of the snapshots. The lowering check fixes
+the object at each live key, and the type checker supplies closure typing.
+No agreement on a submitted pair is used to derive the function. -/
+
+private theorem loweredMember {pre : String} {sg : Sig} {rows : List (ObjId × SemObject)}
+    {d : IngestDecl} {o : ObjId × SemObject}
+    (paired : Forall2 (fun (a : IngestDecl) b => a.toObject pre sg = .ok b) ds rows)
+    (member : d ∈ ds) (lower : d.toObject pre sg = .ok o) : o ∈ rows := by
+  induction paired with
+  | nil => cases member
+  | cons head _ ih =>
+    rcases List.mem_cons.mp member with rfl | rest
+    · exact List.mem_cons.mpr (.inl (Except.ok.inj (lower.symm.trans head)))
+    · exact List.mem_cons.mpr (.inr (ih rest))
+
+/-- Infer the type of the same instantiated body that the machine evaluates. -/
+def Side.binaryNatTyped (s : Side) (name : String) : Bool :=
+  match s.live.toProgram.def? (objId s.pre name) with
+  | none => false
+  | some d => decide ((Check.infer s.live.toProgram [] [] (d.body.substTy [])).toOption =
+      some (.arrow .int [] (.arrow .int [] .int)))
+
+variable {u v : String} {term : IngestTerm} {f : Nat → Nat → Nat}
+
+/-- Derive the live function from the exact group member and its source
+meaning, including the captured first operand of a partial application. -/
+theorem binaryNatHead {s : Side}
+    (lower : LiveLink.checkLowering s.pre ds s.slice s.live (objId s.pre name) = true)
+    (typed : s.binaryNatTyped name = true)
+    (member : IngestDecl.func name [] [(u,.nat),(v,.nat)] .nat term ∈ ds)
+    (hu : u ≠ "$self")
+    (source : ∀ n m, NatMeaning (fun z => if z = v then some m else if z = u then some n else none)
+      term (f n m)) :
+    Head s name (.arrow .nat (.arrow .nat .nat)) f := by
+  obtain ⟨e, object, ev⟩ := nat_binary_body s.pre name u v (Sig.ofDecls ds) term f hu source
+  obtain ⟨_, rows, paired, _, _, linked⟩ := LiveLink.lowering lower
+  have live := (linked _ _ (List.mem_append_right _ (loweredMember paired member object))).2
+  let P := s.live.toProgram
+  let d : DefDecl := ⟨0, .arrow .int [] (.arrow .int [] .int),
+    .fn .int [] (.arrow .int [] .int) (.fn .int [] .int e)⟩
+  have lookup : P.def? (objId s.pre name) = some d := by simp only [P, Snapshot.toProgram, live, d]
+  have checked : Check.infer P [] [] (d.body.substTy []) = .ok d.ty := by
+    unfold Side.binaryNatTyped at typed
+    rw [lookup] at typed
+    have h := of_decide_eq_true typed
+    cases ht : Check.infer P [] [] (d.body.substTy []) with
+    | error => rw [ht] at h; contradiction
+    | ok ty => rw [ht] at h; exact congrArg Except.ok (Option.some.inj h)
+  have full := Check.infer_sound checked
+  change HasType P [] [] (.fn .int [] (.arrow .int [] .int)
+    (.fn .int [] .int (e.substTy []))) (.arrow .int [] (.arrow .int [] .int)) at full
+  have body : HasType P [.int, .arrow .int [] .int, .int, d.ty] [] (e.substTy []) .int := by
+    cases full with
+    | fn inner => cases inner with | fn body => exact body
+  have outer : ValTy P (.clo [] (.fn .int [] .int (e.substTy []))) d.ty := .clo .nil (.fn body)
+  have nv : Code.nat.Valid P := ⟨0⟩
+  have nt : Code.nat.Total P := fun n => ⟨natValue n, rfl⟩
+  refine ⟨⟨⟨f⟩, nv, ⟨⟨id⟩, nv, nv, nt⟩, nt⟩, Deriv.ref (d := d) lookup rfl ?_⟩
+  refine .fn outer (fun n a ha => .fn (.clo (.cons (Code.typed ha) (.cons outer .nil)) body) ?_)
+  intro m b hb
+  change a = natValue n at ha
+  change b = natValue m at hb
+  subst a b
+  exact .atom (ev P n m _ _)
+
+/-- A single all-input source proof supplies both live heads. The checked
+callers fix the two operands, and the source function fixes the result. -/
+theorem binaryNatCallers {n m : Nat}
+    (ok : checkCallers ds compiler caller name old new [.int (.ofNat n),.int (.ofNat m)] .int = true)
+    (left : old.binaryNatTyped name = true) (right : new.binaryNatTyped name = true)
+    (member : IngestDecl.func name [] [(u,.nat),(v,.nat)] .nat term ∈ ds)
+    (hu : u ≠ "$self")
+    (source : ∀ i j, NatMeaning (fun z => if z = v then some j else if z = u then some i else none)
+      term (f i j)) :
+    Returns old.live.toProgram (LiveLink.config (objId old.pre caller) [] []) (natValue (f n m)) ∧
+    Returns new.live.toProgram (LiveLink.config (objId new.pre caller) [] []) (natValue (f n m)) ∧
+    Rewrite.XObsEq old.live.toProgram new.live.toProgram
+      (LiveLink.config (objId old.pre caller) [] []) (LiveLink.config (objId new.pre caller) [] []) := by
+  obtain ⟨l,r⟩ := Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).2
+  have a := binaryNatHead (Bool.and_eq_true_iff.mp l).2 left member hu source
+  have b := binaryNatHead (Bool.and_eq_true_iff.mp r).2 right member hu source
+  have pair : SpinePair old.live.toProgram new.live.toProgram (.arrow .nat (.arrow .nat .nat)) f
+      [natValue n,natValue m] [natValue n,natValue m] .nat (f n m) :=
+    .cons (x := n) rfl rfl (.cons (x := m) rfl rfl .nil)
+  have verified := directCallers ok a b pair
+  exact verified
 
 end Noema.Ingest.ApplicationTransport
