@@ -627,16 +627,27 @@ def appendBody (db : Db) (s s' : Store) : M Unit := do
   let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForCommit s s'))
   stageDelta db s.revs.length s' d
 
-/-- Persist the step from `s` to `s'` (new revisions appended, branches moved).  Refuses
-with `conflict` when the database is no longer at `s`. -/
-def appendCommit (db : Db) (s s' : Store) : M Unit := do
+/-- Persist the step from `s` to `s'` (new revisions appended, branches moved).
+A cached session supplies the version sampled on this same connection before
+loading its headers. Check it under the write lock so a concurrent change
+preserving all branch, proposal and revision counters cannot slip through. -/
+def appendCommitAtVersion (db : Db) (s s' : Store) (version : Option Nat) : M Unit := do
   let n := s.revs.length
   -- the base's revisions must be a prefix of the new store's: compared by id, parents and metadata, which does
   -- not build their snapshots (the pure commit proves existing revisions unchanged, `commit_immutable`)
   let hdr := fun (r : Revision) => (r.id, r.parents, hexStr (encRevInfo r.info))
   if s'.revs.length < n || (s'.revs.take n).map hdr != s.revs.map hdr then
     throw (.notAppend "the new store does not extend the base store")
-  ExceptT.mk (Telemetry.span "store.persist.tx" (withTx db "BEGIN IMMEDIATE" (appendBody db s s')).run)
+  let write := match version with
+    | none => appendBody db s s'
+    | some expected => do
+      unless (← sessionVersion db) == expected do
+        throw (.conflict "database changed during this session")
+      appendBody db s s'
+  ExceptT.mk (Telemetry.span "store.persist.tx" (withTx db "BEGIN IMMEDIATE" write).run)
+
+/-- Ordinary append for callers without a cached connection version. -/
+def appendCommit (db : Db) (s s' : Store) : M Unit := appendCommitAtVersion db s s' none
 
 /-! ## Integrity, GC, backup, export -/
 
