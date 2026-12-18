@@ -95,11 +95,13 @@ class OwnershipStore(unittest.TestCase):
                 return {}, 2
 
             # Keep the real read transaction and backup, isolating target selection and native RPC.
-            targets, retrieve = Mock(return_value={}), Mock(side_effect=rpc)
+            selected = dict(inventorySha256=args.inventory_pin, bindings=[])
+            targets, retrieve = Mock(return_value=selected), Mock(side_effect=rpc)
             with patch("inventory_compare._pinned", return_value=report) as pinned, \
                     patch.dict(inputs.__globals__, inventory_targets=targets, retrieve=retrieve,
                                authenticate_records=Mock(return_value={})):
-                inputs(args, batch, {})
+                *_, current = inputs(args, batch, {})
+                self.assertEqual(current, dict(selected, captureHistorySha256=pin, historyScope="capture"))
                 pinned.assert_called_once_with(args.inventory, args.inventory_pin)
                 self.assertIs(targets.call_args.args[3], report)
                 with closing(sqlite3.connect(store)) as db:
@@ -110,7 +112,9 @@ class OwnershipStore(unittest.TestCase):
                 retrieve.assert_called_once()
                 targets.assert_called_once()
                 del report["captureHistorySha256"]
-                inputs(args, batch, {})
+                *_, legacy = inputs(args, batch, {})
+                self.assertEqual(legacy, dict(selected, captureHistorySha256=None, historyScope="snapshot-only"))
+                self.assertNotIn("captureHistorySha256", report)
                 self.assertEqual(retrieve.call_count, 2)
                 retrieve.side_effect = None
                 retrieve.return_value = ({}, 3)
