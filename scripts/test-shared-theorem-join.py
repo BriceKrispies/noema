@@ -25,23 +25,42 @@ def terms(helper, extra=False, name="law"):
                    dict(thm=dict(name=i, levelParams=[], type=0, value=1, all=[i]))]
 
 
-def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
+def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nested=False):
     pin = "leanprover/lean4:v4.36.0"
     sources = {"lean-toolchain": pin.encode(), "lakefile.lean": b""}
     catalog, headers, entries, records = [], [], [], []
     objects = {"root": b"root"}
     # Import order deliberately disagrees with both catalog and alphabetical order.
     # X realizes the same name in an unrelated executable.
-    for m, imports in (("A", []), ("X", []), ("Z", []), ("Join", ["Z", "A"])):
+    modules = [("A", []), ("X", []), ("Z", []), ("Join", ["Z", "A"])]
+    if nested:
+        modules.append(("Reverse", ["A", "Z"]))
+    helpers = []
+
+    def realization(owner, name, dependency):
+        raw = encode(dict(typeHash="3", bodyHash="7", terms=terms(dependency, name=name)))
+        return dict(owner=owner, recordSha256=digest(raw), record=raw.decode())
+
+    for m, imports in modules:
         path, source = m + ".lean", m.encode()
         sources[path] = source
         sha = digest(source)
-        name, refs = ("use", ["law"]) if m == "Join" else ("law", ["P", m])
-        body = refs if m == "Join" else [m]
+        # In each branch the exact same proof term refers to that branch's
+        # own helper. Reverse changes which head survives the private import.
+        local = nested and m in ("A", "Z")
+        helper = "aux" if local else m
+        name = {"Join": "use", "Reverse": "useBack"}.get(m, "law")
+        refs = ["law"] if imports else ["P", helper]
+        body = refs if imports else [helper]
         kind = 1 if m == "X" or (mixed and m == "Z") else 2
         decl = ("lean.graph.Declaration", kind, [name, False, 3, 7, [], refs[:1], refs])
         declarations = [decl]
         roles = [("Roles", 0, [name, body, [], False])]
+        if local:
+            leaf = "propext" if m == "A" else "intro"
+            declarations.append(("lean.graph.Declaration", 2, ["aux", False, 3, 7, [], ["P"], ["P", leaf]]))
+            roles.append(("Roles", 0, ["aux", [leaf], [], False]))
+            helpers.insert(0, realization(m, "aux", leaf))
         member = name
         if m == "A" and withhold_a:
             member = "other"
@@ -54,7 +73,7 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
         outputs = {graph: value(node), "lean.roles:" + digest(payload): b"\x0e\x0f" + pack(payload)}
         proofs = []
         if m == "A" or (m == "Z" and checked_z is not None):
-            archive = terms(m, extra=True, name=member)
+            archive = terms(helper, extra=True, name=member)
             data = b"".join(encode(r) + b"\n" for r in archive)
             axioms = list(checked_a if m == "A" else checked_z)
             checked = ("lean.proof.CheckedDeclaration", 0, [member, "P", axioms, []])
@@ -73,8 +92,7 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
                             imports=[dict(module=n, importAll=False, isExported=True, isMeta=False)
                                      for n in imports]))
         if m in ("A", "Z"):
-            raw = encode(dict(typeHash="3", bodyHash="7", terms=terms(m)))
-            records.insert(0, dict(owner=m, recordSha256=digest(raw), record=raw.decode()))
+            records.insert(0, realization(m, name, helper))
     for p in ("lean-toolchain", "lakefile.lean"):
         entries.append(dict(path=p, sha256=digest(sources[p]), steps=[]))
     catalog = pack(("Catalog", 0, [pin, digest(b""), catalog]))
@@ -96,7 +114,19 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
                       scope="conservativeIndexedDependencies", possibleDeclarations=rows,
                       ambiguousOwners=[dict(scope="Join", name="law", ownerCandidates=["A", "Z"])],
                       unindexedLean=["lakefile.lean"], unindexedImports=[])
-    return dict(root="root", target=("Z", "law"), consumers=["Join"], inventory=inventory, sources=sources,
+    if nested:
+        aux = dict(name="aux", selectedOwner="Z", proofOwner="A",
+                   selectedRecordSha256=helpers[-1]["recordSha256"], realizations=helpers)
+        observation["consumers"][0]["theorems"] = [aux, law]
+        reverse = [dict(t, selectedOwner="A", proofOwner="Z", realizations=t["realizations"][::-1],
+                        selectedRecordSha256=t["realizations"][0]["recordSha256"]) for t in (aux, law)]
+        observation["consumers"].append(dict(module="Reverse", theorems=reverse))
+        deps[1].update(name="aux", ownerCandidates=["Z"])
+        rows.append(dict(rows[-1], module="Reverse", path="Reverse.lean", name="useBack"))
+        diagnostic["ambiguousOwners"] = [dict(scope=m, name=n, ownerCandidates=["A", "Z"])
+                                         for m in ("Join", "Reverse") for n in ("aux", "law")]
+    consumers = [c["module"] for c in observation["consumers"]]
+    return dict(root="root", target=("Z", "law"), consumers=consumers, inventory=inventory, sources=sources,
                 ids=ids, get=objects.__getitem__, catalog=catalog, catalog_sha256=digest(catalog),
                 observation=encode(observation), observation_sha256=digest(encode(observation)),
                 diagnostic=diagnostic)
@@ -201,6 +231,84 @@ class Join(unittest.TestCase):
                 self.assertIs(result["diagnosticOnly"], True)
         with self.assertRaisesRegex(ValueError, "invalid recorded assumptions"):
             join_shared_theorems(**fixture(checked_z=["untrusted"]))
+
+    def test_identical_terms_keep_owner_local_assumptions_in_both_import_orders(self):
+        for checked_z, withheld in (([], False), (None, False), ([], True), (None, True)):
+            with self.subTest(checked_z=checked_z, withheld=withheld):
+                args = fixture(nested=True, checked_a=["propext"], checked_z=checked_z, withhold_a=withheld)
+                result = join_shared_theorems(**args)
+                self.assertIs(result["diagnosticOnly"], True)
+                forward, reverse = result["consumers"]
+                for consumer, order in ((forward, ["Z", "A"]), (reverse, ["A", "Z"])):
+                    aux, law = consumer["theorems"]
+                    self.assertEqual([aux["name"], law["name"]], ["aux", "law"])
+                    left, right = aux["realizations"]
+                    self.assertNotEqual(left["recordSha256"], right["recordSha256"])
+                    left, right = law["realizations"]
+                    self.assertEqual(left["recordSha256"], right["recordSha256"])
+                    self.assertNotEqual(left["graph"], right["graph"])
+                    if checked_z is not None and not withheld:
+                        self.assertNotEqual(left["checkedMember"], right["checkedMember"])
+                    self.assertEqual([law["selectedOwner"], law["proofOwner"]], order)
+                    self.assertEqual([r["owner"] for r in law["realizations"]], order)
+                    self.assertEqual(law["assumptionAgreement"],
+                                     "unknown" if withheld or checked_z is None else "different")
+                    for r in law["realizations"]:
+                        owner = r["owner"]
+                        self.assertEqual(r["dependencies"][1]["ownerCandidates"], [owner])
+                        if (owner == "A" and withheld) or (owner == "Z" and checked_z is None):
+                            self.assertEqual(r["proofStatus"], "withheld" if owner == "A" else "absent")
+                            self.assertIsNone(r["recordedAssumptions"])
+                            self.assertIsNone(r["checkedMember"])
+                            self.assertIn("checkedMember", r["unknown"])
+                        else:
+                            self.assertEqual(r["recordedAssumptions"], ["propext"] if owner == "A" else [])
+                            self.assertEqual(r["proofStatus"], "checked")
+                            self.assertEqual(r["checkedMember"], r["moduleReceipt"])
+                            self.assertTrue(r["checkedMember"].startswith(PROOF))
+
+    def test_rehashed_cross_consumer_substitutions(self):
+        for change in ("same-digest-owner", "different-helper", "unchecked-proof"):
+            args = fixture(nested=True, checked_a=["propext"])
+            obs = parse(args["observation"])
+            first, second = (c["theorems"] for c in obs["consumers"])
+            if change == "same-digest-owner":
+                # The digest alone cannot identify which owner's proof was selected.
+                self.assertEqual(first[1]["selectedRecordSha256"], second[1]["selectedRecordSha256"])
+                second[1]["proofOwner"] = first[1]["proofOwner"]
+                reason = "different theorem selection"
+            else:
+                target = second[0 if change == "different-helper" else 1]
+                selected = target["realizations"][-1]
+                self.assertEqual(selected["owner"], "Z")
+                if change == "different-helper":
+                    selected["record"] = first[0]["realizations"][-1]["record"]
+                else:
+                    # Keep the unchecked owner's graph hashes and dependency
+                    # edges intact. Its exact observation must still be stable.
+                    record = parse(selected["record"])
+                    record["terms"].insert(-1, dict(ie=2, app=dict(fn=1, arg=1)))
+                    record["terms"][-1]["thm"]["value"] = 2
+                    selected["record"] = encode(record).decode()
+                selected["recordSha256"] = target["selectedRecordSha256"] = digest(selected["record"].encode())
+                reason = "owner changed across consumers"
+            raw = encode(obs)
+            args.update(observation=raw, observation_sha256=digest(raw))
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                join_shared_theorems(**args)
+
+    def test_missing_pinned_receipt_cannot_be_replaced_by_identical_other_owner(self):
+        args = fixture(nested=True, checked_a=["propext"], checked_z=[])
+        entry, = (e for e in args["inventory"]["entries"] if e["path"] == "Z.lean")
+        outputs = entry["steps"][0]["outputs"]
+        removed = [o for o in outputs if o["id"].startswith((SOURCE, PROOF))]
+        self.assertEqual(len(removed), 2)
+        for o in removed:
+            outputs.remove(o)
+            del args["ids"][o["id"]]
+        args["inventory"]["snapshot"] = snapshot_hash(sorted(args["ids"].items()))
+        with self.assertRaisesRegex(ValueError, "different stored graph or receipt"):
+            join_shared_theorems(**args)
 
     def test_wrong_pin_or_incomplete_diagnostic(self):
         for key in ("observation_sha256", "catalog_sha256", "root", "consumers"):
