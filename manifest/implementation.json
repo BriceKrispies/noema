@@ -4166,7 +4166,8 @@
    "limitations":
    ["The caller must independently replay the observers and supply trusted graph, policy, base snapshot, tool and image pins. The projection checks the store join and does not validate the external observation process, classify roles or certify completeness.",
     "Only schema-1 link origins with direct or single generated-source paths are projected. Cargo supplements, runtime execution and declaration-level correspondence are outside these queries.",
-    "The bridge writes only to a new copy of a revision-2 ingest. Every image needs observed selected providers. Replay requires a schema-2 receipt pin covering the parent history. Each fresh capture needs a separate run. Reverse queries sample one input per image by default. Use --all-sources to check every observed source."],
+    "The bridge writes only to a new copy of a revision-2 ingest. Every image needs observed selected providers. Replay requires a pinned schema-2 scalar or schema-3 batched receipt covering the parent history. Older captures bind history only when ownership is recorded. Reverse queries sample one input per image by default. Use --all-sources to check every observed source.",
+    "Paired replay checks two separately retained capture and receipt sets with matching scopes. Matching results alone do not establish that the ingests or the observations were independently produced."],
    "capability":
    "Record selected link-provider input paths in a typed ownership generation through a checked transaction. Query image inputs or source consumers under independently pinned snapshots and retain repeated occurrences. The store bridge compares each selected unit's ordered Git inputs with the link observations, native depfile records and compiler catalog. It independently predicts all four added content IDs and verifies the canonical revision edits and retained query results."},
   {"status": "implemented",
@@ -4262,6 +4263,22 @@
    "capability":
    "Query module-qualified reverse reachability across the indexed Lean sources of an ingest root. Bind source-filtered impact and edit previews to compiler steps, generated declarations, proof records, stored entry effects and direct type, body and inductive family dependencies."},
   {"status": "partial",
+   "source": "WG-7202.json",
+   "modules": ["LeanElab.Catalog", "LeanElab.Closure"],
+   "limitations":
+   ["The result is conservative within the indexed graph. Missing imports and unindexed sources may hide further callers. Multiple visible owners do not identify which proof Lean retained.",
+    "This read-only diagnostic supplies no proof, program replay, impact fingerprint or authority to edit. Strict impact and edit queries still reject ambiguous owners."],
+   "capability":
+   "Inspect possible Lean callers through lean.inspectDependencies using the indexed declarations of an ingest root. Report each visible owner candidate, conflicting scopes, unknown edge roles and missing inputs."},
+  {"status": "partial",
+   "source": "WG-7202.json",
+   "modules": ["LeanElab.ImportPool", "LeanElab.SharedTheorems"],
+   "limitations":
+   ["Discovery covers names with multiple visible theorem records in the supplied project set. The observer rejects additional owners for a discovered name.",
+    "The observation is in memory only. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."],
+   "capability":
+   "Observe shared theorem records for requested consumers in a compiler import pool. Retain each imported proof, the module index owner and the exact proof Lean selected."},
+  {"status": "partial",
    "source": "WG-7203.json",
    "modules":
    ["Noema.Ingest.CallArguments",
@@ -4338,7 +4355,7 @@
     "LeanElab.RebindLedger",
     "NoemaDist.Main"],
    "limitations":
-   ["The edit preserves the original compiler read sequence for each file, including repeated reads and directory walks. Only the edited file's blob may change. This comparison cannot establish that the original compiler recorded every input.",
+   ["Impact checks bind the subtree path to the Git tree key. Each Lean compiler step must match its census source, mode and blob, even without a resolved graph. The edit preserves the original read sequence, including repeated reads and directory walks. Only the edited file's blob may change. This comparison cannot establish that the original compiler recorded every input.",
     "The direct Nat addend edit cannot add or remove obligations, change a proposition or alter entry effects. These changes are refused. Unindexed imports, missing evidence and unknown dependency roles remain pending.",
     "Replay requires the active draft, its immutable parent, the regenerated main head and the exact single-note child on the ledger branch. It binds the source step, proof receipt, call table and entry for each affected stored program. It establishes no result for an application input.",
     "The Git verifier runs in a private copy of the store. The optional --ledger-db argument retains that entire copy, including its history, in a new file. Without it the verification store is discarded. A stored note cannot authenticate the build that produced a candidate.",
@@ -4373,6 +4390,34 @@
     "Checked occurrence replay covers direct monomorphic scalar groups. Arbitrary changes of IR, rekeyed data layouts and effectful applications are outside this rule. No edit is promoted and no change ledger is discharged."],
    "capability":
    "Relate two independently lowered copies of an extracted scalar declaration group under different key prefixes. Check each live dependency closure, caller inventory, ordered operands and submitted arguments. Relate curried and partial applications through a common source value and prove observational equivalence at identically encoded literal results. For nullary callers consisting of one direct call with literal operands, derive both stored caller results and their observational equivalence."},
+  {"status": "partial",
+   "source": "WG-7211.json",
+   "modules":
+   ["Noema.Ingest.ApplicationTransport",
+    "Noema.Ingest.NatFunction",
+    "Noema.Ingest.NatTranslation",
+    "Noema.Ingest.LiveLink",
+    "Noema.Ingest.LogicalRelation"],
+   "limitations":
+   ["The verifier must fix the original source function and its extracted group. A kernel proof must relate the exact arithmetic term to that function through NatMeaning for all input pairs. This rule does not validate source extraction.",
+    "The head takes two natural numbers and uses the NatMeaning fragment, which excludes calls and recursion. The outer binder cannot be $self. Each live instantiated body must type-check at the pure curried integer type.",
+    "The caller result requires checkCallers, including replay of the group and its ordered compiler observations. Each nullary caller must apply the named head directly to the same two nonnegative integer literals."],
+   "capability":
+   "Derive the live curried head of a binary Nat arithmetic declaration from its source meaning and checked lowering. For two independently lowered copies, prove that both direct callers return the source result on their two stored natural literals and are observationally equivalent."},
+  {"status": "partial",
+   "source": "WG-7211.json",
+   "modules":
+   ["Noema.Ingest.ApplicationTransport",
+    "Noema.Ingest.NatFunction",
+    "Noema.Ingest.NatTranslation",
+    "Noema.Ingest.LiveLink",
+    "Noema.Ingest.LogicalRelation"],
+   "limitations":
+   ["The verifier supplies the source function and extracted group. NatMeaning requires an all-input proof for that exact term, excludes calls, recursion and reads of $a, and does not certify extraction.",
+    "Each live body must type-check as a pure unary integer function. The logical relation covers nonnegative integer encodings of naturals.",
+    "Both nullary callers must pass checkCallers, including ordered group replay, and directly apply the named unary head to the same natural literal. This rule grants no edit authority."],
+   "capability":
+   "Derive a unary Nat head for all inputs at each live key from one arithmetic source proof. Prove both stored direct callers return that function's result on their common natural literal and are observationally equivalent."},
   {"status": "partial",
    "source": "WG-7212.json",
    "modules": ["Noema.Sim.Administrative"],
@@ -4422,5 +4467,5 @@
  "audit":
  {"violation_count": 0,
   "modules_audited": 504,
-  "exported_theorems": 2538,
-  "constants_audited": 70364}}
+  "exported_theorems": 2544,
+  "constants_audited": 70396}}
