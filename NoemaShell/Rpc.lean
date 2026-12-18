@@ -28,6 +28,9 @@ structure Hooks where
   establish (e.g. that a Lean proof was accepted by the sandboxed checker) to the commit policy
   for this one request.  The attestation is cleared again afterwards. -/
   prepare : Server → J → IO Server := fun sv _ => pure sv
+  /-- Validate the session before either a demand read or full dispatch.
+  Independent projections above the session use their own pinned reads. -/
+  checkSession : IO (Option String) := pure none
   /-- Runs before every request: the shell's chance to finish opening the store.  A store opened lazily is
   built on the first request that reaches the server (WG-6473), so a session reads nothing it is not asked. -/
   ready : Server → IO Server := pure
@@ -98,7 +101,10 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
           match r with
           | .error (c, msg, d) => return (st0, (err id c msg d).render)
           | .ok j => return (st0, (ok id j).render)
-    else
+    if let some msg ← h.checkSession then
+      let id := (req.get? "id").getD .null
+      return (st0, (err id 4 "store session invalidated, retry the request" (.str msg)).render)
+    unless shellOwns do
       if let some resp ← Telemetry.span "rpc.demand" (h.answer st0 req) then return (st0, resp)
   let st0 ← h.ready st0
   let mut st := st0
