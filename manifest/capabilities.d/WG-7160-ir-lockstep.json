@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Preserve stateful effects through Compile.lower. For every typed host history, relate the reference and IR machines in both directions with identical ordered events, outcomes and host state, including every cut, infinite trace and divergence. Prove the exact request count and divergence of a lowered recursive example.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Sim.IRLockstep"
+    ],
+    "limitations": [
+      "The theorem covers well-typed programs with closure-free effect arguments and final values. Internal code and host replies may contain closures. Each reply supplies a typed kernel value and its checked IR representation for this program.",
+      "Both machines use the same stateful host model and choice history. The theorem does not establish an external service, sandbox, scheduler fairness or independent native host implementation.",
+      "One tick corresponds to one machine step including any handler action. The bounded drive equivalence uses a fixed host."
+    ]
+  }
+]
