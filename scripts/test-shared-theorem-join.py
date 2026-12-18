@@ -2,9 +2,10 @@
 import unittest
 
 from inventory_audit import parse
-from inventory_receipts import GRAPH, SOURCE, _data_hash, _data_parts, receipt_id
-from inventory_store import digest, encode, snapshot_hash, string
-from shared_theorem_join import join_shared_theorems
+from inventory_lean import _decode
+from inventory_receipts import GRAPH, PROOF, SOURCE, _data_hash, _data_parts, receipt_id
+from inventory_store import digest, encode, fields_of, snapshot_hash, string
+from shared_theorem_join import _catalog, join_shared_theorems
 
 
 def pack(value):
@@ -95,6 +96,59 @@ def fixture(*, mixed=False):
 
 
 class Join(unittest.TestCase):
+    def test_catalog_views_preserve_the_canonical_reader(self):
+        raw = fixture()["catalog"]
+        actual = _catalog(raw)
+        self.assertEqual(actual, fields_of(_decode(raw), "Catalog"))
+        for entry in actual[2]:
+            payload = fields_of(entry, "Entry")[-1]
+            self.assertIs(type(payload), memoryview)
+            self.assertIs(payload.obj, raw)
+            self.assertTrue(payload.readonly)
+        with self.assertRaisesRegex(ValueError, "immutable"):
+            _catalog(bytearray(raw))
+        for bad in (raw[:-1], raw + b"\0", b"\x81\0" + raw[1:],
+                    raw.replace(b"A.lean", b"\xff.lean", 1)):
+            with self.subTest(prefix=bad[:5], size=len(bad)):
+                with self.assertRaises(ValueError) as old:
+                    _decode(bad)
+                with self.assertRaises(ValueError) as new:
+                    _catalog(bad)
+                self.assertEqual(str(old.exception), str(new.exception))
+
+    def test_checked_archive_is_lazy_and_reauthenticated(self):
+        for consumer, expected_reads in (("A", 1), ("Join", 2)):
+            args = fixture()
+            proof, = [key for key in args["ids"] if key.startswith(PROOF)]
+            if consumer == "A":
+                # No collision in this scope. Module A still needs its initial
+                # receipt check, but no second read for a theorem comparison.
+                observation = parse(args["observation"])
+                observation["consumers"] = [dict(module="A", theorems=[])]
+                raw = encode(observation)
+                args.update(consumers=["A"], observation=raw, observation_sha256=digest(raw))
+            original = args["get"]
+            expected = join_shared_theorems(**args)
+            for corrupt in (None, expected_reads):
+                reads = []
+
+                def read(key):
+                    data = original(key)
+                    if key == proof:
+                        reads.append(key)
+                        if len(reads) == corrupt:
+                            return data[:-1] + bytes([data[-1] ^ 1])
+                    return data
+
+                with self.subTest(consumer=consumer, corrupt=corrupt):
+                    args["get"] = read
+                    if corrupt:
+                        with self.assertRaisesRegex(ValueError, "invalid compiler object key"):
+                            join_shared_theorems(**args)
+                    else:
+                        self.assertEqual(join_shared_theorems(**args), expected)
+                    self.assertEqual(reads, [proof] * expected_reads)
+
     def test_cannot_omit_a_visible_mixed_collision(self):
         with self.assertRaisesRegex(ValueError, "non-theorem collision"):
             join_shared_theorems(**fixture(mixed=True))

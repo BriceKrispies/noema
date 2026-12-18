@@ -6,12 +6,14 @@ trusted capture. This reader checks consistency, never runs Lean, certifies a
 proof, authorizes edits or changes the strict impact resolver.
 """
 from collections import defaultdict
+from io import BytesIO
 import re
 
 from inventory_audit import parse
 from inventory_lean import _check_extras, _decode, _names, _text_hash, graph_rows
-from inventory_receipts import GRAPH, _data_hash, _data_parts, _unwrap, receipt_id, stored_receipts
-from inventory_store import digest, encode, fields_of, require, snapshot_hash
+from inventory_receipts import (GRAPH, PROOF, _data_hash, _data_parts, _hashed, _unwrap,
+                                receipt_id, stored_receipts)
+from inventory_store import Reader, digest, encode, fields_of, require, snapshot_hash
 
 
 KINDS = "axiom definition theorem opaque quotient inductive constructor recursor".split()
@@ -162,9 +164,26 @@ def _roles(notes, graph, steps, ids, get, decls):
     return roles
 
 
+class _CatalogReader(Reader):
+    """Share payload slices of the pinned outer catalog. Decode text as usual."""
+
+    def text(self):
+        return self.take(self.number()).tobytes().decode()
+
+
+def _catalog(raw):
+    require(type(raw) is bytes, "expected immutable catalog bytes")
+    with memoryview(raw) as view:
+        reader = _CatalogReader(view)
+        result = reader.node_value()
+        reader.end()
+    # Each Entry payload has its own read-only slice of the original bytes.
+    return fields_of(result, "Catalog")
+
+
 def _modules(catalog, headers, inventory, sources, ids, get):
     compiler = inventory["leanVersion"]
-    pin, config, entries = fields_of(_decode(catalog), "Catalog")
+    pin, config, entries = _catalog(catalog)
     require(pin == sources["lean-toolchain"].decode().strip() == "leanprover/lean4:v" + compiler
             and config == _text_hash(sources["lakefile.lean"]), "wrong compiler inputs")
     files = {e["path"]: e for e in inventory["entries"]}
@@ -182,7 +201,9 @@ def _modules(catalog, headers, inventory, sources, ids, get):
         problems = []
         _check_extras(extras, sources, problems)
         require(not problems and sha == _text_hash(sources[path]), "stale compiler sources")
-        kind, tag, fields = _decode(payload)
+        require(type(payload) is memoryview, "invalid catalog module payload")
+        # Keep inner literal and receipt types identical to the ordinary reader.
+        kind, tag, fields = _decode(payload.tobytes())
         require(kind == "Module" and tag in (0, 1) and len(fields) == tag + 3, "bad catalog module")
         model, proofs = fields[:2]
         data = graph_rows(model)
@@ -202,22 +223,24 @@ def _modules(catalog, headers, inventory, sources, ids, get):
             _fields(item, " ".join(IMPORT))
             require(item["module"] == name and all(type(item[k]) is bool for k in IMPORT[1:]),
                     "wrong ordered import")
-        archive = None
         if proof:
             _, receipt, _ = _unwrap(proofs[0])
             imports = [dict(zip(IMPORT, fields_of(i, "lean.elab.Import"), strict=True)) for i in receipt[4]]
             require(header["isModule"] == receipt[3] and header["imports"] == imports, "wrong import flags")
-            _, archive = fields_of(receipt[6], "lean.proof.KernelTerms")
+            # stored_receipts checked the term coverage and receipt_id matched
+            # this catalog's proof. Do not retain every module's archive.
+            require(len(fields_of(receipt[6], "lean.proof.KernelTerms")) == 2, "invalid kernel archive")
         decls = {d["name"]: d for d in data["declarations"]}
         roles = _roles(fields[3] if tag else [], graph, steps, ids, get, decls)
         modules[module] = dict(path=path, graph=graph, imports=data["imports"], decls=decls,
-                               roles=roles, checked=checked, proof=proof, archive=archive)
+                               roles=roles, checked=checked, proof=proof)
     return modules
 
 
 class _Index:
-    def __init__(self, modules):
+    def __init__(self, modules, get):
         self.modules = modules
+        self.get = get
         self.owners, self.users = defaultdict(set), defaultdict(list)
         self.scopes, self.archives, self.observed = {}, {}, {}
         for m, data in modules.items():
@@ -319,7 +342,13 @@ class _Index:
         if name in data["checked"]:
             require(data["checked"][name]["role"] == 0 and data["proof"], "wrong checked theorem role")
             if owner not in self.archives:
-                self.archives[owner] = _terms(map(parse, data["archive"].splitlines()))
+                # Reopen the exact matched proof inside the same authenticated
+                # transaction. Validate the entire DAG once per selected owner.
+                _, fields, _ = _unwrap(_hashed(data["proof"], PROOF, self.get))
+                _, archive = fields_of(fields[6], "lean.proof.KernelTerms")
+                # Keep splitlines semantics for CR-only and mixed archives.
+                lines = archive.splitlines() if b"\r" in archive else BytesIO(archive)
+                self.archives[owner] = _terms(map(parse, lines))
             require(self.archives[owner].get(symbol) == pair, "different stored theorem terms")
             receipt = data["proof"]
         else:
@@ -378,13 +407,16 @@ def join_shared_theorems(*, observation, observation_sha256, catalog, catalog_sh
     require(type(target) is tuple and len(target) == 2 and all(type(x) is str and x for x in target)
             and _names(consumers) and len(set(consumers)) == len(consumers), "invalid requested scope")
     report = parse(observation.decode("utf-8"))
+    del observation
     _fields(report, "schema diagnosticOnly compiler toolchain catalogSha256 modules consumers")
     require(report["schema"] == "lean.sharedTheorems.v1" and report["diagnosticOnly"] is True
             and report["compiler"] == inventory["leanVersion"]
             and report["toolchain"] == sources["lean-toolchain"].decode().strip()
             and report["catalogSha256"] == catalog_sha256 and type(report["consumers"]) is list,
             "wrong compiler or observation scope")
-    index = _Index(_modules(catalog, report["modules"], inventory, sources, ids, get))
+    modules = _modules(catalog, report["modules"], inventory, sources, ids, get)
+    del catalog
+    index = _Index(modules, get)
     expected = index.diagnostic(root, target, sources)
     require(encode(diagnostic) == encode(expected), "different conservative dependency diagnostic")
     results = [index.consumer(m, row) for m, row in zip(sorted(consumers), report["consumers"], strict=True)]
