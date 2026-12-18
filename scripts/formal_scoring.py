@@ -10,7 +10,7 @@ from hashlib import sha256
 from inventory_audit import active_writer, encode, fixture_writer
 from inventory_evidence import key_of, rank_blockers, root_key
 from inventory_receipts import CALL, GRAPH, _hashed
-from inventory_regions import LAYOUT
+from inventory_regions import LAYOUT, template_writer
 from inventory_store import digest, require
 
 
@@ -34,6 +34,13 @@ def _writer(step, sha, version, path, sources, get):
         return _unique(layout + ":" + sha for fmt, layout in LAYOUT.items()
                        if layout + ":" + sha in outputs and "data.value:" + fmt + ":" + sha in outputs)
     if plugin == "elaborator:syntax":
+        if path.lower().endswith(".in"):
+            try:
+                return template_writer(step, path, sources[path], get)[0] if digest(sources[path]) == sha else None
+            except (KeyError, ValueError, TypeError, RecursionError):
+                return None
+        if any(k.startswith("syn.template:") for k in outputs):
+            return None
         trees = [k for k in outputs if k.startswith("syn.tree:") and k.endswith(":" + sha)]
         if not trees and "c.source.raw-tokens:" + sha in outputs:
             return "c.source.raw-tokens:" + sha

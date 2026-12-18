@@ -6,7 +6,7 @@ NSYN streams in syn.EncodedTree. Its flat item stream needs no Python AST.
 """
 import re
 
-from inventory_store import Reader, digest, require
+from inventory_store import Reader, digest, require, string
 
 
 LAYOUT = {
@@ -26,6 +26,33 @@ ALIASES = {"js": "javascript", "ts": "typescript", "py": "python", "md": "markdo
            "rs": "rust", "cs": "csharp", "yml": "yaml", "htm": "html", "sh": "bash",
            "noema": "operator-terms", "formal": "operator-terms", "test": "operator-terms",
            "text": "utf8-lines", "plaintext": "utf8-lines", "txt": "utf8-lines"}
+
+# Independently pin the standalone grammar routes. Region-only readers and
+# semantic compiler fallbacks cannot establish a template's source identity.
+TEMPLATE_GRAMMARS = {
+    "rust": ("rs", "tree-sitter-rust 0.24.2"),
+    "javascript": ("js mjs cjs jsx", "tree-sitter-javascript 0.25.0"),
+    "typescript": ("ts mts cts", "tree-sitter-typescript 0.23.2 (LANGUAGE_TYPESCRIPT)"),
+    "tsx": ("tsx", "tree-sitter-typescript 0.23.2 (LANGUAGE_TSX)"),
+    "csharp": ("cs", "tree-sitter-c-sharp 0.23.5"),
+    "python": ("py", "tree-sitter-python 0.25.0"),
+    "go": ("go", "tree-sitter-go 0.25.0"),
+    "html": ("html htm", "tree-sitter-html 0.23.2"),
+    "css": ("css", "tree-sitter-css 0.25.0"),
+    "json": ("json jsonc", "tree-sitter-json 0.24.8"),
+    "yaml": ("yaml yml", "tree-sitter-yaml 0.7.1"),
+    "toml": ("toml scene", "tree-sitter-toml-ng 0.7.0"),
+    "markdown": ("md markdown", "tree-sitter-md 0.3.2"),
+    "sql": ("sql", "tree-sitter-sequel 0.3.13"),
+    "bash": ("sh bash", "tree-sitter-bash 0.25.1"),
+    "c": ("c h inc", "tree-sitter-c 0.24.2"),
+    "xml": ("xml svg csproj vbproj fsproj props targets config slnx nuspec resx",
+            "tree-sitter-xml 0.7.0 (LANGUAGE_XML)"),
+    "powershell": ("ps1 psm1", "tree-sitter-powershell 0.26.6"),
+    "java": ("java", "tree-sitter-java 0.23.5"),
+    "command-lines": ("script batch trace transcript", "command-lines 2"),
+    "operator-terms": ("noema", "operator-terms 2"),
+}
 
 
 def _sites(grammar, data):
@@ -85,7 +112,7 @@ def _map(raw, child):
     return bytes(host), escaped
 
 
-def _tree(raw, expected, prefix, emit, depth=0):
+def _tree(raw, expected, prefix, emit, depth=0, *, template_pin=None):
     """Walk without building a node list. Only embedded language boundaries recurse."""
     require(depth < 64, "deeply nested NSYN")
     r = _Stream(raw)
@@ -94,6 +121,9 @@ def _tree(raw, expected, prefix, emit, depth=0):
     abi, kinds, base, size = (r.number() for _ in range(4))
     require(version in (1, 2) and language and (expected is None or language == expected)
             and pin and abi and kinds, "unexpected NSYN grammar or header")
+    if template_pin is not None:
+        require(version == 1 and pin == template_pin, "embedded or unpinned template grammar")
+    has_token = False
     width = 4 if version == 1 else 8
     text, regions, pending, first = bytearray(), [], 1, True
     while pending:
@@ -106,7 +136,11 @@ def _tree(raw, expected, prefix, emit, depth=0):
         if form == 1:
             pending += r.number()
         elif form in (0, 2):
-            text.extend(r.blob())
+            part = r.blob()
+            if template_pin is not None:
+                require(form == 0 or not part.strip(b" \t\r\n"), "non-whitespace template gap")
+                has_token |= form == 0 and bool(part)
+            text.extend(part)
         elif form == 4:
             grammar, lo, hi = r.text(), r.number(), r.number()
             mapping, blob = r.blob(), r.blob()
@@ -128,9 +162,36 @@ def _tree(raw, expected, prefix, emit, depth=0):
             raise ValueError("NSYN recovery or unknown node")
     r.end()
     require(len(text) == size and bool(regions) == (version == 2), "NSYN length or version mismatch")
+    require(template_pin is None or has_token, "missing template token")
     if depth:
         _unmatched(language, text, regions, base, prefix, emit)
     return base, bytes(text), regions
+
+
+def template_writer(step, path, source, get):
+    """Check the exact projected objects without crediting a generated program."""
+    name = path.rsplit("/", 1)[-1]
+    stem, _, ext = name[:-3].rpartition(".")
+    require(name.lower().endswith(".in") and stem.strip(".") and step["plugin"] == "elaborator:syntax"
+            and step["level"] == "syntax" and step["reads"] == [], "wrong template route")
+    routes = [(tag, pin) for tag, (extensions, pin) in TEMPLATE_GRAMMARS.items()
+              if ext.lower() in extensions.split()]
+    require(len(routes) == 1, "ambiguous or unsupported template grammar")
+    grammar, pin = routes[0]
+    sha = digest(source)
+    key, tree = f"syn.template:{sha}:{path}", f"syn.tree:{grammar}:{sha}"
+    ty = "syn.TemplateInput"
+    require([o["id"] for o in step["outputs"]] == ["syn.EncodedTree", tree, ty, key],
+            "wrong template outputs")
+    require(get(ty) == b"\0\0\1" + string("Input") + b"\3\2\2\2" and
+            get("syn.EncodedTree") == b"\0\0\1" + string("Tree") + b"\1\x0f", "wrong template schema")
+    raw, = Reader(get(tree)).value("syn.EncodedTree")
+    require(type(raw) is bytes and Reader(get(key)).value(ty) == [path, tree, digest(raw)],
+            "wrong template binding")
+    base, printed, _ = _tree(raw, grammar, "NSYN", None, template_pin=pin)
+    require(base == 0 and printed == source and b"\0" not in source, "wrong template source")
+    source.decode("utf-8")
+    return key, grammar
 
 
 def _unmatched(grammar, data, regions, base, prefix, emit):
@@ -210,6 +271,11 @@ def enumerate_regions(sources, by_path, ids, get):
             emit("unsupported", "syntax tree", "reader has no ordinary NSYN tree")
         for key in trees:
             try:
+                if suffix == "in":
+                    step, = steps
+                    _, host = template_writer(step, path, source, fetch)
+                    emit("source", "unexpanded syntax " + key, "template grammar correspondence unproved", key)
+                    continue
                 _, grammar, binding = key.split(":")
                 require(binding == sha and len(trees) == 1 and host in (None, grammar), "wrong host tree binding")
                 blob, = Reader(fetch(key)).value("syn.EncodedTree")
