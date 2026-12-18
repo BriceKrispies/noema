@@ -222,24 +222,28 @@ private theorem neSource (s : SourceDecl) (k : String) (h : k.toList.take 2 ≠ 
 
 private def localRead (candidate : Bool) := if candidate then "read.new" else "read.old"
 private def libRead (candidate : Bool) := if candidate then "lib.new" else "lib.old"
+private abbrev Links := List String × List ObjId
+private def normal (candidate : Bool) : Links := ([libRead candidate, "lib.write"], [])
 
-private def reader (candidate : Bool) (read : SourceDecl → Option ValueDecl) : Graph.Binding :=
-  ⟨"number", ⟨"byte", "read number", .data read, []⟩, [libRead candidate, "lib.write"]⟩
+private def reader (candidate : Bool) (read : SourceDecl → Option ValueDecl)
+    (links : Links := normal candidate) : Graph.Binding :=
+  ⟨"number", ⟨"byte", "read number", .data read, links.2⟩, links.1⟩
 
-private def rows (candidate : Bool) (read : SourceDecl → Option ValueDecl := readNumber) :
-    Graph.Rows := [
+private def rows (candidate : Bool) (read : SourceDecl → Option ValueDecl := readNumber)
+    (links : Links := normal candidate) : Graph.Rows := [
   ("file", ⟨tFile, ⟨"byte", "file schema", .schema (schema tFile), []⟩, []⟩),
   (libRead candidate, ⟨"libNumber", ⟨"lib", "read number", .data readNumber, []⟩, []⟩),
   ("lib.write", ⟨libId, ⟨"lib", "print token", .writer "byte" "v1", []⟩, []⟩),
   ("node", ⟨tNode, ⟨"byte", "node schema", .schema (schema tNode), []⟩, []⟩),
   ("nodes", ⟨tNodes, ⟨"byte", "list schema", .schema (schema tNodes), []⟩, []⟩),
-  (localRead candidate, reader candidate read),
+  (localRead candidate, reader candidate read links),
   ("write", ⟨syntaxId, ⟨"byte", "print token", .writer "byte" "v1", []⟩, []⟩)]
 
-private def table (n : UInt8) (imports : String) (candidate : Bool) : Graph.Table :=
+private def table (n : UInt8) (imports : String) (candidate : Bool)
+    (links : Links := normal candidate) : Graph.Table :=
   ⟨⟨(Hash.snapshotId (snapshot n)).hex, "fixture", imports, "pure", "byte", "fixture",
     "byte-v1", "kernel", "none"⟩, snapshot n,
-    (OMap.empty.insert "lib" lib).insert "byte" (src n), rows candidate⟩
+    (OMap.empty.insert "lib" lib).insert "byte" (src n), rows candidate readNumber links⟩
 
 private theorem original (path : String) (n : UInt8) :
     sourceObject "fixture" "100644" path (bytes n) = .source (source path n) := by
@@ -251,13 +255,13 @@ private theorem original (path : String) (n : UInt8) :
   rw [same]
   rfl
 
-private theorem checked (n : UInt8) (imports : String) (candidate : Bool) (k : String)
-    (b : Graph.Binding) (mem : (k, b) ∈ (table n imports candidate).rows) :
-    Accurate (table n imports candidate).reference b.objectId b.subject := by
-  have file : (table n imports candidate).reference.files.get? "byte" = some (src n) := by
+private theorem checked (n : UInt8) (imports : String) (candidate : Bool) (links : Links) (k : String)
+    (b : Graph.Binding) (mem : (k, b) ∈ (table n imports candidate links).rows) :
+    Accurate (table n imports candidate links).reference b.objectId b.subject := by
+  have file : (table n imports candidate links).reference.files.get? "byte" = some (src n) := by
     simp only [Graph.Table.reference, table, OMap.get?_eq_lookup, OMap.toList_insert,
       lookup_insertL_self]
-  have imported : (table n imports candidate).reference.files.get? "lib" = some lib := by
+  have imported : (table n imports candidate links).reference.files.get? "lib" = some lib := by
     simp only [Graph.Table.reference, table, OMap.get?_eq_lookup, OMap.toList_insert]
     rw [lookup_insertL_ne _ (by decide), lookup_insertL_self]
   have live : (snapshot n).get? (sourceKey (src n)) = some (.source (src n)) :=
@@ -295,15 +299,15 @@ private theorem checked (n : UInt8) (imports : String) (candidate : Bool) (k : S
   · exact ⟨rfl, by decide, by decide, tree (src n) n, ⟨head (src n), tokenD 0 (bytes n)⟩,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private def proofs (n : UInt8) (imports : String) (candidate : Bool) :
-    Proofs (table n imports candidate) :=
-  (table n imports candidate).rows.attach.filterMap fun row => do
+private def proofs (n : UInt8) (imports : String) (candidate : Bool)
+    (links : Links := normal candidate) : Proofs (table n imports candidate links) :=
+  (table n imports candidate links).rows.attach.filterMap fun row => do
     let k := row.val.1
-    let claim ← (table n imports candidate).inventory.lookup k
+    let claim ← (table n imports candidate links).inventory.lookup k
     let obj ← (snapshot n).get? row.val.2.objectId
-    let w : Graph.Witness (table n imports candidate) :=
-      ⟨k, ⟨row.val.2, row.property⟩, checked n imports candidate k⟩
-    return (k, ⟨(table n imports candidate).pins, claim, obj, w⟩)
+    let w : Graph.Witness (table n imports candidate links) :=
+      ⟨k, ⟨row.val.2, row.property⟩, checked n imports candidate links k⟩
+    return (k, ⟨(table n imports candidate links).pins, claim, obj, w⟩)
 
 private def old := table 7 "fixed" false
 private def new := table 8 "fixed" true
@@ -322,8 +326,8 @@ private def after := proofs 8 "fixed" true
 -- Both readers use the same model, even under the deliberately crossed
 -- relation. Owner and target object identity must independently rule it out.
 private theorem models (a : Approval) (imports : String)
-    (moves : a.roles = plan.roles ∨ a.roles = crossed) :
-    SameModels a old (table 8 imports true) := by
+    (moves : a.roles = plan.roles ∨ a.roles = crossed) (links : Links := normal true) :
+    SameModels a old (table 8 imports true links) := by
   intro k b mem
   simp only [old, table, rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
   rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
@@ -334,6 +338,28 @@ private def replay (a : Approval) (p : SourceApproval) (same : a.roles = plan.ro
   checkSourcePairs a p old new (models a "fixed" (.inl same)) (derive a old new) before after
 
 #guard replay plan permit
+
+-- Change the candidate graph itself. Every row has fresh, valid evidence
+-- and the submitted ledger exactly describes the changed graph. Neither
+-- fact authorizes a change to the inherited reader's dependencies.
+private def changedLinks (links : Links) : Bool :=
+  let t := table 8 "fixed" true links
+  let ps := proofs 8 "fixed" true links
+  Graph.score t "byte" ps && Graph.score t "lib" ps &&
+    !checkSourcePairs plan permit old t (models plan "fixed" (.inl rfl) links)
+      (derive plan old t) before ps
+
+#guard changedLinks (["lib.write"], [])
+#guard changedLinks (["lib.write", "lib.new"], [])
+#guard changedLinks (["lib.new", "node"], [])
+-- These two replacements even leave the expanded inventory identical.
+-- One makes a formerly explicit role link implicit through the writer's
+-- object. The other hides a new object dependency behind a listed role.
+private def implicitWriter : Links := (["lib.new"], [libId])
+private def extraObject : Links := ((normal true).1, ["libNumber"])
+#guard [implicitWriter, extraObject].all fun links =>
+  decide ((table 8 "fixed" true links).inventory = new.inventory) && changedLinks links
+
 #guard !check plan old new (derive plan old new) before after
 #guard !replay {plan with objects := []} permit
 #guard !replay {plan with changes := plan.changes.tail} permit
