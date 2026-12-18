@@ -137,7 +137,7 @@ def project(raw: bytes) -> list[dict]:
     return nodes
 
 
-def verify(raw: bytes, claimed: object) -> None:
+def verified(raw: bytes, claimed: object) -> list[dict]:
     """Reject any shape, type, order or edge change in the claimed JSON projection."""
     expected = project(raw)
     if type(claimed) is not list or len(claimed) != len(expected):
@@ -148,3 +148,9 @@ def verify(raw: bytes, claimed: object) -> None:
                 or any(type(target) is not int for target in actual["dependencies"])
                 or actual != node):
             raise ValueError(f"lock graph differs at row {i}")
+    return expected
+
+
+def verify(raw: bytes, claimed: object) -> None:
+    """Check the claimed graph without exposing the reconstructed projection."""
+    verified(raw, claimed)
