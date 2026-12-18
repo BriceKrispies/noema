@@ -187,6 +187,18 @@ def expected_queries(args, value, image_pins, answers, pins, *, schema):
     return calls, expected, sources
 
 
+def verify_receipts(out, receipt, receipt_pin):
+    # A replacement between reads must not disconnect the checked commit
+    # from the final receipt or the reconstructed receipt from the input pin.
+    raw = encode(receipt)
+    pin = digest(raw)
+    require(receipt_pin is None or pin == receipt_pin, "reconstructed receipt pin mismatch")
+    require(file(out, "receipt.json").read_bytes() == raw, "different ownership receipt")
+    require(digest(file(out, "commit.json").read_bytes()) == receipt["commitReceipt"],
+            "changed commit receipt")
+    return pin
+
+
 def run(args):
     capture, repo = args.capture.resolve(strict=True), args.repo.resolve(strict=True)
     subject = Subject.select(args.subject, repo)
@@ -225,10 +237,12 @@ def run(args):
     if recording:
         require(not base.samefile(database), "copy aliases retained store")
         result, = invoke(subject, host, database, [("ownership.record", params)])
+        commit_bytes = encode(result)
         with (out / "commit.json").open("xb") as stream:
-            stream.write(encode(result))
+            stream.write(commit_bytes)
     else:
-        result = parse(file(out, "commit.json").read_bytes())
+        commit_bytes = file(out, "commit.json").read_bytes()
+        result = parse(commit_bytes)
     require(verify_delta(base, database, ids, value, history_pin) == sid, "wrong stored snapshot")
     require(set(result) == {"generationObject", "generationContent", "complete", "baseSnapshot", "commit"}
             and result["generationObject"] == key and result["generationContent"] == extra[key]
@@ -242,23 +256,27 @@ def run(args):
             encode(commit["revision"]) == encode(revision), "commit receipt differs from verified delta")
     if recording:
         # Separate process. The plugin must resolve the just-committed rows from SQLite.
-        observed = invoke(subject, host, database, calls)
+        observed = encode(invoke(subject, host, database, calls))
         require(verify_delta(base, database, ids, value, history_pin) == sid, "query mutated the copy")
+    else:
+        observed = file(out, "queries.json").read_bytes()
+    require(observed == encode(expected), "wrong query answers")
+    if recording:
         with (out / "queries.json").open("xb") as stream:
-            stream.write(encode(observed))
-    require(file(out, "queries.json").read_bytes() == encode(expected), "wrong persisted query answers")
+            stream.write(observed)
+        require(file(out, "queries.json").read_bytes() == observed, "wrong persisted query answers")
     receipt = dict(schema=schema, complete=False, scope="observed selected-provider inputs", **pins,
                    baseHistorySha256=history_pin,
                    generation=value[6], commit=value[3], root=value[4], sourceReport=args.report_pin,
                    roleAuthority=args.role_pin, host=host, installation=subject.pin or None,
-                   additions=extra, commitReceipt=digest(file(out, "commit.json").read_bytes()),
-                   queries=digest(encode(expected)), requests=digest(encode(calls)), sources=sources,
+                   additions=extra, commitReceipt=digest(commit_bytes),
+                   queries=digest(observed), requests=digest(encode(calls)), sources=sources,
                    images=params["images"], paths=len(answers), reverseQueries=len(sources))
     if recording:
         with (out / "receipt.json").open("xb") as stream:
             stream.write(encode(receipt))
-    require(file(out, "receipt.json").read_bytes() == encode(receipt), "different ownership receipt")
-    print(encode(dict(receiptSha256=digest(encode(receipt)), snapshot=sid, images=len(params["images"]),
+    checked_pin = verify_receipts(out, receipt, args.receipt_pin)
+    print(encode(dict(receiptSha256=checked_pin, snapshot=sid, images=len(params["images"]),
                       paths=len(answers), reverseQueries=len(sources), complete=False)).decode())
 
 
