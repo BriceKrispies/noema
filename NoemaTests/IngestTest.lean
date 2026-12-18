@@ -1,6 +1,8 @@
 import Noema.Api.Json
 import Noema.Ingest.Steps
 import Noema.Ingest.CallArguments
+import Noema.Ingest.ApplicationTransport
+import Noema.Rewrite.Sound
 import NoemaShell.GitDir
 /-!
 # Incremental ingest equals full ingest, on a fixture repository (WG-7042)
@@ -74,6 +76,132 @@ example : capture "x" "$a" 0 = some false := by decide
 example : hygienic (.func "bad" [] [] .nat (.letE "$a" (.natLit 0) (.var "$a"))) = false := by decide
 
 end ArgumentFixture
+
+namespace RekeyFixture
+open Noema Noema.Ingest LogicalRelation ApplicationTransport
+
+private def group (chosen : String) : List IngestDecl :=
+  [.func "first" [] [("a", .nat), ("b", .nat)] .nat (.var chosen),
+   .func "caller" [] [] .nat (.call "first" [] [.natLit 1, .natLit 2])]
+
+private def compiler : CallOccurrences.Compiler := [("first", []), ("caller", [([], "first")])]
+
+private def endpoint (pre : String) (args : List Value) (chosen := "a") : Side :=
+  let live := Snapshot.ofList ((translate pre (group chosen)).toOption.getD [])
+  let rows := (CallOccurrences.inventory pre (group chosen) compiler live).getD []
+  ⟨pre, live, live, rows,
+   [[], [⟨[], [], [⟨[1,0], [0,1], .lit (.int 1)⟩, ⟨[1,1], [1], .lit (.int 2)⟩]⟩]],
+   objId pre "first", args⟩
+
+private def args := [natValue 1, natValue 2]
+private def old := endpoint "old" args
+private def fresh := endpoint "new" args
+private def checked (s : Side) :=
+  ApplicationTransport.check (group "a") compiler "first" old s args args
+
+private theorem accepted : checked fresh = true := by
+  let rows := fun pre => (LiveLink.lowerRows pre (Sig.ofDecls (group "a")) (group "a")).getD []
+  refine Bool.and_eq_true_iff.mpr ⟨?_, ?_⟩
+  · refine Bool.and_eq_true_iff.mpr ⟨by decide, ?_⟩
+    exact LiveLink.check_of_rows (rows := rows "old") rfl rfl (by decide) (by decide) rfl
+  · refine Bool.and_eq_true_iff.mpr ⟨by decide, ?_⟩
+    exact LiveLink.check_of_rows (rows := rows "new") rfl rfl (by decide) (by decide) rfl
+
+private theorem refuse {s : Side} (h : s.check (group "a") compiler "first" args = false) :
+    checked s = false := by simp [checked, ApplicationTransport.check, h]
+
+example : checked {fresh with submitted := old.submitted} = false := refuse (by decide)
+example : checked {fresh with arguments := args.reverse} = false := refuse (by decide)
+example : checked {fresh with rows := old.rows} = false := refuse (by decide)
+example : checked {fresh with reports := [[], []]} = false := refuse (by decide)
+example : checked {fresh with live := old.live} = false := refuse (by decide)
+
+-- A different function agrees at (1,1). It must still fail the original
+-- contract even when both submissions use the very same sample.
+example : ApplicationTransport.check (group "a") compiler "first"
+    (endpoint "old" [natValue 1, natValue 1]) (endpoint "new" [natValue 1, natValue 1] "b")
+    [natValue 1, natValue 1] [natValue 1, natValue 1] = false := by
+  have h : (endpoint "new" [natValue 1, natValue 1] "b").check (group "a") compiler "first"
+      [natValue 1, natValue 1] = false := by decide
+  simp [ApplicationTransport.check, h]
+
+private def first : DefDecl :=
+  ⟨0, .arrow .int [] (.arrow .int [] .int),
+    .fn .int [] (.arrow .int [] .int) (.fn .int [] .int (.var 2))⟩
+
+private def firstCode := Code.arrow .nat (.arrow .nat .nat)
+
+private theorem firstHead (s : Side) (h : s.live.toProgram.def? (objId s.pre "first") = some first) :
+    Head s "first" firstCode (fun a _ => a) := by
+  let P := s.live.toProgram
+  have nv : Code.nat.Valid P := ⟨0⟩
+  have nt : Code.nat.Total P := fun n => ⟨natValue n, rfl⟩
+  have body : HasType P [.int, .arrow .int [] .int, .int, first.ty] [] (.var 2) .int := .var rfl
+  have outer : ValTy P (.clo [] (.fn .int [] .int (.var 2))) first.ty := .clo .nil (.fn body)
+  refine ⟨⟨⟨fun a _ => a⟩, nv, ⟨⟨fun a => a⟩, nv, nv, nt⟩, nt⟩, ?_⟩
+  refine Deriv.ref (d := first) h rfl ?_
+  refine .fn outer (fun _ _ ha => .fn (.clo (.cons (Code.typed ha) (.cons outer .nil)) body) ?_)
+  intro _ _ _
+  exact .var rfl ha
+
+-- This uses the actual translated closures. The first application captures
+-- its argument under a second lambda and the second retrieves slot two.
+private theorem rekeyed : Rewrite.XObsEq old.live.toProgram fresh.live.toProgram
+    (LiveLink.config "old.first" [] args) (LiveLink.config "new.first" [] args) := by
+  have pair : SpinePair old.live.toProgram fresh.live.toProgram firstCode (fun a _ => a)
+      args args .nat 1 := .cons (x := 1) rfl rfl (.cons (x := 2) rfl rfl .nil)
+  exact literal accepted (firstHead old (by decide)) (firstHead fresh (by decide)) pair
+
+example : ¬ Head fresh "first" firstCode (fun _ b => b) := by
+  intro other
+  have same := (firstHead fresh (by decide)).unique other
+  exact Nat.zero_ne_one (congrFun (congrFun same 0) 1)
+
+example : Rewrite.XObsEq old.live.toProgram fresh.live.toProgram
+    (.eval (.ite (.lit (.bool true)) (.ref "old.first" []) (.lit .unit)) []
+      (args.map fun v => .appArg [v] (.var 0)))
+    (.eval (.ite (.lit (.bool false)) (.lit .unit) (.ref "new.first" [])) []
+      (args.map fun v => .appArg [v] (.var 0))) :=
+  Rewrite.RwStar.applied (xs := args) (ys := args)
+    (.single (.base .iteTrue)) (.single (.base .iteFalse)) rekeyed
+
+private def closure (n : Nat) : Value := .clo [natValue n] (.var 2)
+example : LiveLink.checkOccurrence old.slice old.live old.submitted [] [closure 1]
+    old.submitted [] [closure 2] = false := by decide
+
+-- Substituting the candidate program on the left makes both bodies
+-- return one. Running the old body against the original exposes zero.
+private def helperGroup (n : Nat) : List IngestDecl :=
+  [.func "helper" [] [] .nat (.natLit n),
+   .func "caller" [] [] .nat (if n == 0 then .call "helper" [] [] else .natLit 1)]
+
+private def helper (n : Nat) : Snapshot :=
+  Snapshot.ofList ((translate "s" (helperGroup n)).toOption.getD [])
+
+private def helperSites : CallOccurrences.Compiler := [("helper", []), ("caller", [([], "helper")])]
+private def helperSide (n : Nat) : Side :=
+  ⟨"s", helper n, helper n,
+    (CallOccurrences.inventory "s" (helperGroup 0) helperSites (helper 0)).getD [],
+    [[], [⟨[], [], []⟩]], "s.caller", []⟩
+
+private def observe (s : Snapshot) (e : Expr) : Option Int :=
+  match (run s.toProgram 8 (.start e)).1 with
+  | .value (.lit (.int n)) => some n
+  | _ => none
+
+example : observe (helper 0) (.ref "s.caller" []) = some 0 := by decide
+example : observe (helper 1) (.ref "s.caller" []) = some 1 := by decide
+example : observe (helper 1) (.ref "s.helper" []) = some 1 := by decide
+example : (helperSide 0).check (helperGroup 0) helperSites "caller" [] = true := by
+  let rows := (LiveLink.lowerRows "s" (Sig.ofDecls (helperGroup 0)) (helperGroup 0)).getD []
+  refine Bool.and_eq_true_iff.mpr ⟨by decide, ?_⟩
+  exact LiveLink.check_of_rows (rows := rows) rfl rfl (by decide) (by decide) rfl
+example : ApplicationTransport.check (helperGroup 0) helperSites "caller"
+    (helperSide 0) (helperSide 1) [] [] = false := by
+  have h : (helperSide 1).check (helperGroup 0) helperSites "caller" [] = false := by decide
+  simp [ApplicationTransport.check, h]
+
+end RekeyFixture
 
 /-- `noema`, built next to this test. -/
 def dist : IO String := do pure ((← IO.appDir) / "noema.exe").toString

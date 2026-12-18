@@ -1,0 +1,101 @@
+[
+  {
+    "id": "Noema.Rewrite.halts_xobsEq",
+    "statement": "∀ {P Q : Noema.Program} {c d : Noema.Config} {v w : Noema.Value}, Noema.Parallel.Halts P c (Noema.Parallel.Res.value v) → Noema.Parallel.Halts Q d (Noema.Parallel.Res.value w) → v.observe = w.observe → Noema.Rewrite.XObsEq P Q c d",
+    "intent": "Compare two separately terminating pure machine configurations under every effect environment.",
+    "module": "Noema.Rewrite.Bisim",
+    "depends_on": [
+      "Noema.Rewrite.xobsEq_of_isSim"
+    ],
+    "assumptions": [
+      "Both machines halt without requests and their final observations match. No subsequent application of an escaped function is inferred."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Rewrite.RwStar.applied",
+    "statement": "∀ {P Q : Noema.Program} {e f x y : Noema.Expr} {xs ys : List Noema.Value}, Noema.Rewrite.RwStar e x → Noema.Rewrite.RwStar f y → Noema.Rewrite.XObsEq P Q (Noema.Config.eval x [] (List.map (fun v => Noema.Frame.appArg [v] (Noema.Expr.var 0)) xs)) (Noema.Config.eval y [] (List.map (fun v => Noema.Frame.appArg [v] (Noema.Expr.var 0)) ys)) → Noema.Rewrite.XObsEq P Q (Noema.Config.eval e [] (List.map (fun v => Noema.Frame.appArg [v] (Noema.Expr.var 0)) xs)) (Noema.Config.eval f [] (List.map (fun v => Noema.Frame.appArg [v] (Noema.Expr.var 0)) ys))",
+    "intent": "Compose independent caller rewrites around a proved relation between the two applied heads, preserving each program and its own argument frames.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.cr_xobsEq",
+      "Noema.Rewrite.XObsEq.trans"
+    ],
+    "assumptions": [
+      "The two sides have a proved observational equivalence after their respective rewrites with the specified ordered argument frames."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.Head.unique",
+    "statement": "∀ {name : String} {α : Type} {a : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {x : α} {s : Noema.Ingest.ApplicationTransport.Side} {z : α}, Noema.Ingest.ApplicationTransport.Head s name A x → Noema.Ingest.ApplicationTransport.Head s name A z → x = z",
+    "intent": "Rule out conflicting source functions at one live entry under the same valid representation, including functions that agree on sample inputs.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.LogicalRelation.Deriv.sound",
+      "Noema.Ingest.LogicalRelation.Code.faithful",
+      "Noema.Parallel.Halts.unique"
+    ],
+    "assumptions": [
+      "The verifier fixes one valid source representation and the same live entry in both derivations."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.transport",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {name : String} {old new : Noema.Ingest.ApplicationTransport.Side} {xs ys : List Noema.Value} {α β : Type} {a b : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {x : α} {y : β}, Noema.Ingest.ApplicationTransport.check ds compiler name old new xs ys = true → Noema.Ingest.ApplicationTransport.Head old name A x → Noema.Ingest.ApplicationTransport.Head new name A x → Noema.Ingest.ApplicationTransport.SpinePair old.live.toProgram new.live.toProgram A x xs ys B y → Noema.Ingest.ApplicationTransport.Bound old ds compiler name xs ∧ Noema.Ingest.ApplicationTransport.Bound new ds compiler name ys ∧ Noema.Ingest.ApplicationTransport.Result old name xs B y ∧ Noema.Ingest.ApplicationTransport.Result new name ys B y",
+    "intent": "Bind two applications to their own live programs, full translated groups, ordered consumer reports and exact argument spines. Preserve further application obligations at each partial result.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.lowering",
+      "Noema.Ingest.LiveLink.occurrence_eq",
+      "Noema.Ingest.CallArguments.replay_sound",
+      "Noema.Ingest.LogicalRelation.Spine.sound",
+      "Noema.Ingest.Application.returns"
+    ],
+    "assumptions": [
+      "The verifier supplies the same extracted scalar group, compiler observations, source interpretation, consumer name and pinned endpoints. Each live reference has a valid derivation of the common source head. The spines represent the same ordered source inputs."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.literal",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {name : String} {old new : Noema.Ingest.ApplicationTransport.Side} {xs ys : List Noema.Value} {α β : Type} {a b : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {x : α} {y : β} {enc : β → Noema.Lit} {typed : ∀ (z : β), (enc z).ty = b} {inj : Function.Injective enc}, Noema.Ingest.ApplicationTransport.check ds compiler name old new xs ys = true → Noema.Ingest.ApplicationTransport.Head old name A x → Noema.Ingest.ApplicationTransport.Head new name A x → Noema.Ingest.ApplicationTransport.SpinePair old.live.toProgram new.live.toProgram A x xs ys (Noema.Ingest.LogicalRelation.Code.atom enc typed inj) y → Noema.Rewrite.XObsEq old.live.toProgram new.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId old.pre name) [] xs) (Noema.Ingest.LiveLink.config (Noema.Ingest.objId new.pre name) [] ys)",
+    "intent": "Prove observational equivalence of two applied rekeyed references at a common literal result for every admitted input spine.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.ApplicationTransport.transport",
+      "Noema.Rewrite.halts_xobsEq",
+      "Noema.Ingest.Application.Returns.success"
+    ],
+    "assumptions": [
+      "The checked transport premises hold and the common source result has a single injective literal encoding."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  }
+]

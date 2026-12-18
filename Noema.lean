@@ -67,6 +67,7 @@ import Noema.Ingest.ScalarCoverage
 import Noema.Ingest.LogicalRelation
 import Noema.Ingest.RecursiveCalls
 import Noema.Ingest.Application
+import Noema.Ingest.ApplicationTransport
 import Noema.Ingest.NatEvaluation
 import Noema.Git.Sha1
 import Noema.Git.Inflate
