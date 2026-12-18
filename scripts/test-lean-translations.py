@@ -1309,6 +1309,28 @@ end Expected_x
                 with self.assertRaises(ValueError):
                     _unary_meaning(changed)
 
+    def test_binary_natural_input_rows(self):
+        from unittest.mock import patch
+        blob = b"def Probe.difference (x y : Nat) := x - y\n"
+        task = dict(self.batch["tasks"][0], name="Probe.difference", path="Init.lean",
+                    sha256=tr.digest(blob), domain=["Nat", "Nat"], spec="Truncated difference")
+
+        def validate(rows):
+            batch = dict(commit="0" * 40, root="ingest.root:p:" + "1" * 40 + ":" + "2" * 64,
+                         tasks=[dict(task, inputs=rows)])
+            with patch.object(tr.base, "git", side_effect=[b"1" * 40, blob]):
+                return tr.base.validate(batch)
+
+        valid = [[4, 3], [0, 0], [3, 4]]
+        self.assertEqual(validate(valid)["tasks"][0]["inputs"], valid)
+        # The first sample alone reaches the RPC. Every other row must
+        # satisfy exactly the same arity and nonnegative source carriers.
+        for bad in (0, [], [4], [4, 3, 2], [[4, 3]], [True, 3], [4, False], [-1, 3], [4, -1]):
+            for rows in ([bad], [[4, 3], bad]):
+                with self.subTest(rows=rows), self.assertRaisesRegex(
+                        ValueError, "incorrect argument count|invalid integer or natural number"):
+                    validate(rows)
+
     def test_binary_natural_application(self):
         from unittest.mock import patch
         t = dict(self.batch["tasks"][0], name="Probe.difference", path="Init.lean",
