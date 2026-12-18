@@ -44,7 +44,47 @@ def assert_tree(dest, expected, executable=()):
     assert dirs == {p.as_posix() for name in expected for p in Path(name).parents if p != Path(".")}
 
 
+def check_windows_rollback(tmp):
+    driver = tmp / "checkout-driver.exe"
+    source = Path(__file__).resolve().parents[1] / "NoemaTests/c/checkout_driver.c"
+    run("gcc", "-O2", "-Wall", "-Wextra", "-Werror", source, "-o", driver)
+    for case in ("denied", "competing", "occupied", "late", "retirement"):
+        work = tmp / case
+        work.mkdir()
+        dest, stage, saved = (work / name for name in ("dest", "stage", "stage.previous"))
+        dest.mkdir()
+        stage.mkdir()
+        (stage / "new.txt").write_bytes(b"complete")
+        old, ready = dest.lstat(), stage.lstat()
+        assert old.st_ino and ready.st_ino
+        if case == "occupied":
+            saved.mkdir()
+            occupied = saved.lstat()
+        subprocess.run([driver, case], cwd=work, check=True)
+        # Inspect both identities before the outer publisher would clean up
+        # a refused stage. A new empty placeholder is not a restoration.
+        original = saved if case in ("competing", "retirement") else dest
+        published = dest if case == "retirement" else stage
+        assert os.path.samestat(old, original.lstat())
+        if case == "late":
+            assert os.listdir(original) == ["late"] and not os.listdir(original / "late")
+        else:
+            assert not os.listdir(original)
+        assert os.path.samestat(ready, published.lstat())
+        assert_tree(published, {"new.txt": b"complete"})
+        if case == "occupied":
+            assert os.path.samestat(occupied, saved.lstat()) and not os.listdir(saved)
+        if case == "competing":
+            assert not os.path.samestat(old, dest.lstat()) and not os.listdir(dest)
+        names = {"dest", published.name, original.name}
+        if case == "occupied":
+            names.add(saved.name)
+        assert set(os.listdir(work)) == names
+
+
 def check(tmp):
+    if os.name == "nt":
+        check_windows_rollback(tmp)
     root = tmp / "source"
     root.mkdir()
     git = ["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
@@ -86,6 +126,7 @@ def check(tmp):
     checkout = json.loads(run(*cmd, "checkout", key, empty, "--writers-only"))
     assert checkout["modesCertified"] == (os.name != "nt")
     assert_tree(empty, expected)
+    assert not any(tmp.glob(".noema-*"))
     reject(key, dest=empty)
     assert_tree(empty, expected)
     sub = json.loads(run(*cmd, "ingest", root, "--path", "src"))["tree"]
