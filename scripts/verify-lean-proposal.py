@@ -244,7 +244,9 @@ def verify(args, tmp):
         if p["strategy"] == "explicit":
             request["replacement"] = p["replacement"]
         preview = call("lean.proposeEdit", **request)
-        require(all(preview[k] == p[k] for k in FIELDS), "trusted proposal replay differs")
+        require(all(preview[k] == p[k] for k in FIELDS) and
+                all(json.dumps(preview[k], sort_keys=True) == json.dumps(p.get(k), sort_keys=True)
+                    for k in ("module", "binding", "impact")), "trusted proposal replay differs")
         sources = call("lean.sourceDeclarations", root=p["root"], name=p["name"])["sources"]
         modules = {s["path"]: s["module"] for s in sources}
         require(p["path"] in modules and set(args.root_module) <= set(modules.values()),
