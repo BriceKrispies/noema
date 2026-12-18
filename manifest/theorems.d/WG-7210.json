@@ -57,7 +57,7 @@
   {
     "id": "Noema.Ingest.PairedLedger.check_sound",
     "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ledger = Noema.Ingest.PairedLedger.derive a old new ∧ Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original ∧ Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate",
-    "intent": "Both sides contain every live object, prove each proposition in its own program, establish runtime-enforced invariants for reachable states at the given fuel and replay all required external roles.",
+    "intent": "Both sides contain every live object, prove each proposition in its own program, establish runtime-enforced invariants for reachable states at the given fuel and replay required roles under each table's own interpretations. Use checkWithModels_sound to establish inherited interpretation equality.",
     "depends_on": [
       "Noema.checkDecide_sound",
       "Noema.reachable_from_init",

@@ -18,6 +18,9 @@ verifier's file table in both directions against canonical source objects.
 Native replay supports closed first-order results, finite propositions with
 stored decision proofs and machine invariants under runtime enforcement.
 External roles require Graph witnesses at each original and candidate key.
+Use `checkWithModels` for ordinary edits and `checkSourcePairs` for edited
+source pairs when the same role interpretations must survive the edit.
+The underlying `check` establishes replay separately under each table.
 Opaque values such as compiler proof receipts can be carried unchanged.
 Changing one requires an independently replayed interpretation on each
 side where the value exists. Type checking alone supplies no such proof.
@@ -300,8 +303,10 @@ private def approved (edits : List (SourceDecl × SourceDecl))
     s.entries.all fun (k, o) => preserved a s u k o ||
       (u.get? (target a.objects k)).any (sourceEdit edits o)
 
-/-- The verifier's inputs precede the submission. No transaction verdict,
-status bit, submitted dependency list or submitted trust policy is read. -/
+/-- Replay under each verifier-supplied table separately. Equal trust pins
+and role descriptions do not establish equality of the interpretation
+functions. Use `checkWithModels` to require that additional guarantee.
+No transaction verdict or submitted trust policy is read. -/
 def check (a : Approval) (old new : Graph.Table) (ledger : Ledger)
     (before : Proofs old) (after : Proofs new) : Bool :=
   decide (ledger = derive a old new) && approved [] a old new &&
@@ -327,6 +332,14 @@ def SameModels (a : Approval) (old new : Graph.Table) : Prop :=
   ∀ k b, (k, b) ∈ old.rows → ∃ c,
     new.rows.lookup ((a.roles.lookup k).getD k) = some c ∧
     c.subject.role = b.subject.role
+
+/-- Ordinary replay with the verifier's proof of inherited role identity.
+Original files remain fixed. The proof is a kernel prerequisite, so a
+Boolean result from `check` alone cannot attest to model continuity. -/
+def checkWithModels (a : Approval) (old new : Graph.Table)
+    (_models : SameModels a old new)
+    (ledger : Ledger) (before : Proofs old) (after : Proofs new) : Bool :=
+  check a old new ledger before after
 
 /-- Replay an approved change of source content. The exact change set and
 the source partition are separate from the submitted ledger. Keys in an
@@ -403,6 +416,16 @@ theorem check_edges {a : Approval} {old new : Graph.Table} {ledger : Ledger}
     EdgeContinuity a old new := by
   simp only [check, approved, Bool.and_eq_true] at ok
   exact edges_of_moves ok.1.1.2.1.1.2
+
+/-- The verifier's model equality accompanies the independently replayed
+ledger and the continuity of all inherited dependencies. -/
+theorem checkWithModels_sound {a : Approval} {old new : Graph.Table}
+    {models : SameModels a old new} {ledger : Ledger}
+    {before : Proofs old} {after : Proofs new}
+    (ok : checkWithModels a old new models ledger before after = true) :
+    SameModels a old new ∧ EdgeContinuity a old new ∧ ledger = derive a old new ∧
+      Replayed old before a.fuel ledger.original ∧ Replayed new after a.fuel ledger.candidate :=
+  ⟨models, check_edges ok, check_sound ok⟩
 
 /-- Exact intent and the complete source partition, in addition to ordinary
 two-sided replay. `original.files` and `candidate.files` put each of these
