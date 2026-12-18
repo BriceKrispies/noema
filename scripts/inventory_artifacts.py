@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
+import tempfile
 
 import inventory_cc
 from inventory_audit import encode, parse
@@ -195,10 +196,98 @@ def _compilation(root, obj, row, inputs):
     for name, path in zip(names, paths, strict=True):
         require(Path(name).is_absolute() and Path(os.path.abspath(name)) == path and
                 path.is_absolute() and ".." not in path.parts, why)
-    return dict(obs, provenanceSha256=digest(data))
+    return dict(obs, provenanceSha256=digest(data), lakeInputs=inputs[1:])
 
 
-def _verify_compilation(row, owner, files, sources, lean, cache):
+# Only the seven recordedObject jobs in the trusted lakefile are supported.
+# Never interpret a report's compiler name, cwd, source path or options.
+_NATIVE_JOBS = {f"ffi/noema_{name}.o": f"ffi/noema_{name}.c"
+                for name in ("sqlite", "sandbox", "checkout", "bench", "telemetry", "entry")}
+_NATIVE_JOBS["ffi/sqlite3.o"] = "third_party/sqlite/sqlite3.c"
+
+
+def _observer_gcc():
+    """Resolve only an installed executable on the observer's absolute PATH.
+    Never allow implicit current-directory search or a command wrapper.
+    """
+    name = "gcc.exe" if os.name == "nt" else "gcc"
+    for entry in os.environ["PATH"].split(os.pathsep):
+        directory = Path(entry)
+        tool = directory / name
+        if directory.is_absolute() and tool.is_file() and os.access(tool, os.X_OK):
+            return tool.resolve(strict=True)
+    raise ValueError("missing observer GCC")
+
+
+def _stage_native(stage, files, sources):
+    """Stage only Git bytes matching the independent observer's native tree.
+
+    Include sibling files so a header that shadows a system include cannot
+    silently disappear from the scan. No Git file is imported or run.
+    """
+    observer = Path(__file__).resolve().parent.parent
+    for folder in ("ffi", "third_party/sqlite", "codegen/runtime"):
+        labels = {folder + "/" + p.name for p in (observer / folder).iterdir() if p.is_file()}
+        require(labels == {s for s in sources if s.rpartition("/")[0] == folder},
+                f"unexpected native source set in {folder}")
+        (stage / folder).mkdir(parents=True)
+        for label in sorted(labels):
+            require(files[label][0] in ("100644", "100755") and
+                    _file(observer, label).read_bytes() == sources[label],
+                    f"untrusted native replay input {label}")
+            (stage / label).write_bytes(sources[label])
+    require(files.get("lakefile.lean", ("",))[0] in ("100644", "100755") and
+            sources.get("lakefile.lean") == _file(observer, "lakefile.lean").read_bytes(),
+            "untrusted native build recipe")
+
+
+def _scan_native(obj, owner, stage, files, sources, lean, cache, compiler):
+    require(_NATIVE_JOBS.get(obj) == owner, f"unsupported native recipe for {obj}")
+    if obj not in cache:
+        if "staged" not in cache:
+            _stage_native(stage, files, sources)
+            cache["staged"] = True
+        if obj == "ffi/sqlite3.o":
+            flags = ["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION",
+                     "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"]
+        else:
+            flags = ["-I", str(Path(lean).resolve(strict=True).parent.parent / "include")]
+            if obj == "ffi/noema_sqlite.o":
+                flags += ["-I", str(stage / "third_party/sqlite")]
+            flags.append("-O2")
+        cache[obj], _ = inventory_cc.observe(compiler, stage / ".lake/build" / obj,
+                                             stage / owner, flags, cwd=stage)
+    return cache[obj]
+
+
+def _match_scan(obs, scan, owner):
+    """Rebase only checkout paths. Compare ordered dependency occurrences
+    instead of the depfile's checkout-specific spelling and line wrapping.
+    """
+    original, stage = Path(obs["cwd"]), Path(scan["cwd"])
+    why = f"native compiler replay disagrees for {owner}"
+    for key in ("compiler", "python", "programs", "recorderSha256", "target", "environment", "macroSha256"):
+        require(obs[key] == scan[key], why + " (" + key + ")")
+
+    def rebase(path):
+        return original / path.relative_to(stage) if path.is_relative_to(stage) else path
+
+    actual, expected = obs["argv"], scan["argv"]
+    require(len(actual) == len(expected), why)
+    for arg, flag in zip(actual, expected, strict=True):
+        if Path(flag).is_absolute():
+            require(Path(arg) == rebase(Path(flag)), why + " (argument path)")
+        else:
+            require(arg == flag, why + " (argument)")
+    require(len(obs["inputs"]) == len(scan["inputs"]), why + " (dependency count)")
+    for item, expected in zip(obs["inputs"], scan["inputs"], strict=True):
+        path = Path(expected["path"])
+        require(set(item) == {"path", "sha256"} and Path(item["path"]) == rebase(path)
+                and path.is_relative_to(stage) == Path(item["path"]).is_relative_to(original)
+                and item["sha256"] == expected["sha256"], why + " (dependency)")
+
+
+def _verify_compilation(row, obj, owner, files, sources, lean, cache, stage):
     obs = row.get("nativeCompilation")
     require(obs, f"missing native compiler evidence for {owner}")
     cwd = Path(obs["cwd"])
@@ -214,14 +303,16 @@ def _verify_compilation(row, owner, files, sources, lean, cache):
     require(script in sources and files[script][0] in ("100644", "100755") and
             digest(sources[script]) == checked(recorder) == obs["recorderSha256"],
             f"changed build recorder {script}")
-    tools = {"compiler": "gcc", "python": "python" if os.name == "nt" else "python3"}
-    for role, command in tools.items():
-        found = shutil.which(command)
-        require(found, f"missing native build tool {command}")
-        tool = Path(found).resolve(strict=True)
-        require(Path(obs[role]["path"]) == tool and checked(tool) == obs[role]["sha256"],
-                f"changed native build tool {command}")
-    gcc = Path(obs["compiler"]["path"]).parent.parent
+    compiler = _observer_gcc()
+    require(obs["compiler"] == dict(path=str(compiler), sha256=checked(compiler)),
+            "changed native build tool gcc")
+    scan = _scan_native(obj, owner, stage, files, sources, lean, cache, compiler)
+    _match_scan(obs, scan, owner)
+    python = shutil.which("python" if os.name == "nt" else "python3")
+    require(python and Path(python).resolve(strict=True) == Path(obs["python"]["path"])
+            and checked(Path(python).resolve(strict=True)) == obs["python"]["sha256"],
+            "changed native build tool python")
+    gcc = compiler.parent.parent
     require(set(obs["programs"]) == {"cc1", "as"}, "incomplete GCC program inventory")
     for name, item in obs["programs"].items():
         path = Path(item["path"])
@@ -287,6 +378,11 @@ def _native_owner(label, checkout, files, folded):
 def verify_native_sources(images, files, sources, lean):
     """Check source and transitive compiler inputs. Compiler correctness,
     unreported reads and archive selection remain outside this witness."""
+    with tempfile.TemporaryDirectory() as directory:
+        _verify_native_sources(images, files, sources, lean, Path(directory).resolve(strict=True))
+
+
+def _verify_native_sources(images, files, sources, lean, stage):
     folded = {}
     for path in files:
         folded.setdefault(path.casefold(), []).append(path)
@@ -305,19 +401,26 @@ def verify_native_sources(images, files, sources, lean):
             mode = files[owner][0]
             require(mode in ("100644", "100755") and owner in sources,
                     f"missing or irregular native source {owner}")
+            compilation = _verify_compilation(row, path, owner, files, sources, lean, cache, stage)
+            flags = compilation["argv"][5:-5]
+            stamp = compilation["lakeInputs"][2][0].removeprefix("native: ")
             if owner not in requests:
                 try:
-                    requests[owner] = [owner, sources[owner].decode("utf-8")]
+                    requests[owner] = [owner, sources[owner].decode("utf-8"), flags, stamp]
                 except UnicodeDecodeError as exc:
                     raise ValueError(f"invalid UTF-8 native source {owner}") from exc
-            observations.append((row, owner, _verify_compilation(row, owner, files, sources, lean, cache)))
+            require(requests[owner][2:] == [flags, stamp], f"inconsistent native recipe for {owner}")
+            observations.append((row, owner, compilation))
     if not requests:
         return
     hashes = _hash_batch(lean, "--native-text", requests)
-    bindings = {p: dict(path=p, mode=files[p][0], sha256=digest(sources[p]), lakeHash=hashes[p])
+    bindings = {p: dict(path=p, mode=files[p][0], sha256=digest(sources[p]), lakeHash=hashes[p][0])
                 for p in requests}
-    for row, owner, _ in observations:
-        require(hashes[owner] == row["sourceLakeHash"], f"stale native source hash for {owner}")
+    for row, owner, compilation in observations:
+        source_hash, leaves, combined = hashes[owner]
+        require(source_hash == row["sourceLakeHash"], f"stale native source hash for {owner}")
+        require(leaves == compilation["lakeInputs"] and combined == row["nativeDepHash"],
+                f"stale native trace for {owner}")
         binding = bindings[owner]
         require(row.get("nativeSource", binding) == binding, f"changed native source for {owner}")
     for row, owner, compilation in observations:
@@ -426,6 +529,7 @@ def _image(root, image, report):
             # pass verify_native_sources without a compiler observation.
             if data["inputs"][3][0] != "<nil>":
                 row["nativeCompilation"] = _compilation(root, path, row, data["inputs"])
+                row["nativeDepHash"] = data.get("depHash")
     require(not candidates and linked == ({x["object"] for x in report["objects"]} |
             {j["path"] for j in report["jobs"] if j["path"] != exe}), "link input set mismatch")
     for path, lake_hash in edges:
