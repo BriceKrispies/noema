@@ -1,0 +1,79 @@
+import NoemaDist.CargoProof
+import Noema.Persist.HexFast
+import Lean
+
+/-! Checked build inputs. This tool returns structural and dependency evidence
+only. No build script runs, and selection does not imply behavior. -/
+open Noema NoemaDist
+open Lean (Json toJson fromJson?)
+
+run_cmd do
+  for n in [``StructuredProof.decode_sound, ``StructuredProof.check_sound, ``CargoProof.check_sound,
+      ``CargoProof.checkLock_sound,
+      ``CargoProof.syntaxCheck_sound, ``DataFormats.Cargo.dependency_sound] do
+    let .thmInfo _ ← Lean.getConstInfo n | throwError "expected theorem {n}"
+    for a in ← Lean.collectAxioms n do
+      unless [``propext, ``Quot.sound, ``Classical.choice].contains a do
+        throwError "unapproved axiom {a} in {n}"
+
+private structure Document where
+  path : String
+  source : String
+  outputs : List String
+  parsed : Option (String × List String)
+  deriving Lean.FromJson
+
+private structure Batch where
+  files : List String
+  objects : List (String × String)
+  manifests : List Document
+  lock : Document
+  other : List Document
+  deriving Lean.FromJson
+
+private def readObject (p : String × String) : Option (ObjId × SemObject) := do
+  let bytes ← Persist.unhex p.2
+  let obj ← Canon.decodeObject bytes
+  guard (Canon.encObject obj == bytes)
+  return (p.1, obj)
+
+private def input (d : Document) : Option CargoProof.Input := do
+  let tree ← match d.parsed with
+    | none => some none
+    | some (raw, ids) => do pure (some (← Persist.unhexBA raw, ids))
+  return ⟨d.path, ← Persist.unhexBA d.source, d.outputs, tree⟩
+
+private def packageInfo (p : DataFormats.Cargo.Package) : Json :=
+  Json.mkObj [("manifest", .str p.manifest), ("name", .str p.name), ("version", .str p.version),
+    ("edition", .str p.edition), ("library", .str p.library),
+    ("dependencies", toJson (p.dependencies.map fun d => (d.name,d.manifest)))]
+
+private def nodeInfo (n : DataFormats.CargoLock.Node) : Json :=
+  Json.mkObj [("name", .str n.name), ("version", .str n.version), ("source", toJson n.source),
+    ("checksum", toJson n.checksum), ("dependencies", toJson n.dependencies)]
+
+private def replay (batch : Batch) : Option Json := do
+  let os ← batch.objects.mapM readObject
+  let snap := Snapshot.ofList os
+  guard (os.length == snap.size)
+  let manifests ← batch.manifests.mapM input
+  let lock ← input batch.lock
+  let ps ← CargoProof.check snap batch.files manifests lock
+  let other ← batch.other.mapM input
+  let isLock := fun (i : CargoProof.Input) => (i.path.splitOn "/").getLast? == some "Cargo.lock"
+  let graphs ← (lock :: other.filter isLock).mapM fun i => do
+    let nodes ← CargoProof.checkLock snap i
+    return (i.path, nodes.map nodeInfo)
+  for i in other.filter (fun i => !isLock i) do
+    guard (CargoProof.syntaxCheck snap i)
+    guard (StructuredProof.check snap i.path "elaborator:data" i.bytes i.ids)
+  return Json.mkObj [("packages", toJson (ps.map packageInfo)), ("lock", .str lock.path),
+    ("graphs", toJson graphs), ("documents", toJson (other.map (·.path)))]
+
+def main : IO Unit := do
+  let stdin ← IO.getStdin
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    let batch : Batch ← IO.ofExcept (Lean.Json.parse line >>= fromJson?)
+    IO.println ((replay batch).getD .null).compress

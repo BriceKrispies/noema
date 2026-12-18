@@ -1,5 +1,6 @@
 import NoemaDist.StructuredProof
 import DataFormats.Cargo
+import DataFormats.CargoLock
 import SyntaxLang.Repository
 
 /-! Link a selected family of ordinary path-only libraries against an
@@ -25,9 +26,9 @@ inductive SyntaxReplay (snap : Snapshot) (path : String) (bytes : ByteArray) :
     Option (ByteArray × List ObjId) → Prop where
   | unclaimed (absent : claimFirst SyntaxLang.plugins path = none) :
       SyntaxReplay snap path bytes none
-  | toml (grammar : SyntaxPlugin) (data : ByteArray) (ids : List ObjId)
+  | parsed (grammar : SyntaxPlugin) (data : ByteArray) (ids : List ObjId)
       (claimed : claimFirst SyntaxLang.plugins path = some grammar)
-      (name : grammar.name = "toml")
+      (name : grammar.name = "toml" ∨ grammar.name = "json")
       (live : Live snap ids (SyntaxLang.Repository.objects grammar.name bytes data))
       (written : (SyntaxLang.Repository.writer snap path (Hash.sha256HexBA bytes)).bind
         Except.toOption = some bytes) :
@@ -41,11 +42,11 @@ private def syntax? (snap : Snapshot) (path : String) (bytes : ByteArray) :
     | some _ => none
   | some (data,ids) => do
     let ⟨g,claimed⟩ ← (claimFirst SyntaxLang.plugins path).attach
-    let ⟨name⟩ ← prove? (g.name = "toml")
+    let ⟨name⟩ ← prove? (g.name = "toml" ∨ g.name = "json")
     let ⟨live⟩ ← live? snap ids (SyntaxLang.Repository.objects g.name bytes data)
     let ⟨written⟩ ← prove? ((SyntaxLang.Repository.writer snap path (Hash.sha256HexBA bytes)).bind
       Except.toOption = some bytes)
-    return ⟨.toml g data ids claimed name live written⟩
+    return ⟨.parsed g data ids claimed name live written⟩
 
 def syntaxCheck (snap : Snapshot) (input : Input) : Bool :=
   (syntax? snap input.path input.bytes input.parsed).isSome
@@ -68,6 +69,17 @@ private def document? (snap : Snapshot) (i : Input) :
   let ⟨v,decoded⟩ ← (StructuredProof.decode? snap i.path "elaborator:data" i.bytes i.ids).attach
   let ⟨replayed⟩ ← syntax? snap i.path i.bytes i.parsed
   return ⟨v,format,StructuredProof.decode_sound decoded,replayed⟩
+
+/-- Resolve the graph from the same live value used for reconstruction. -/
+def checkLock (snap : Snapshot) (i : Input) : Option (List CargoLock.Node) := do
+  let doc ← document? snap i
+  CargoLock.check doc.val
+
+theorem checkLock_sound {snap : Snapshot} {i : Input} {graph : List CargoLock.Node}
+    (h : checkLock snap i = some graph) :
+    ∃ v, DocumentProof snap i v ∧ ∃ xs rows, CargoLock.Exact v graph xs rows := by
+  obtain ⟨doc, _, checked⟩ := Option.bind_eq_some_iff.mp h
+  exact ⟨doc.val, doc.property, CargoLock.check_sound checked⟩
 
 abbrev Documents := List (String × DataFormats.Value)
 
