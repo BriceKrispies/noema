@@ -44,6 +44,7 @@ def checkClosure (modules : Keys) (imports : Std.HashMap String (List String))
     if paths.contains mn then throw s!"duplicate indexed module {mn}"
     paths := paths.insert mn path
   let mut scopes : Std.HashMap String (Std.HashSet String) := {}
+  let mut consumed : Std.HashMap String (Std.HashSet String) := {}
   for (path,mn) in modules do
     let some reads := traces[path]? | throw s!"missing compiler trace in {path}"
     let mut inputs : Std.HashSet String := {}
@@ -66,19 +67,29 @@ def checkClosure (modules : Keys) (imports : Std.HashMap String (List String))
       scope := scope.insert m
       pending := deps ++ pending
     scopes := scopes.insert mn scope
+    consumed := consumed.insert mn inputs
   -- Resolve edges at their source before traversing them. A matching
   -- name in a disjoint executable must not create another obligation.
   let mut owners : Std.HashMap String (List String) := {}
   for ((mn,n),_) in declarations do
     owners := owners.insert n (mn :: owners.getD n [])
   let mut users : Std.HashMap Binding (List Binding) := {}
+  let mut unresolved : Std.HashSet Binding := {}
   for (user,(_,refs)) in declarations do
     let some scope := scopes[user.1]? | throw s!"missing compiler scope for {user.1}"
+    let some reads := consumed[user.1]? | throw s!"missing compiler inputs for {user.1}"
     for n in refs do
-      for owner in owners.getD n [] do
-        if scope.contains owner then
-          let key := (owner,n)
-          users := users.insert key (user :: users.getD key [])
+      let candidates := owners.getD n []
+      let visible := candidates.filter scope.contains
+      -- A missing intermediate module can hide a proof-only caller.
+      -- A positive read of a provider plus a reference with no visible
+      -- owner is evidence of a gap, never authority to select that owner.
+      if visible.isEmpty then
+        for owner in candidates do
+          if paths[owner]?.any reads.contains then unresolved := unresolved.insert (owner,n)
+      for owner in visible do
+        let key := (owner,n)
+        users := users.insert key (user :: users.getD key [])
   let (_,rows,_) ← read report
   let mut seen : Std.HashSet Binding := {}
   let mut pending := [target]
@@ -86,6 +97,7 @@ def checkClosure (modules : Keys) (imports : Std.HashMap String (List String))
     let key :: rest := pending | break
     pending := rest
     if seen.contains key then continue
+    if unresolved.contains key then throw s!"unresolved indexed caller of {key.2} from {key.1}"
     let some (kind,_) := declarations[key]? | throw s!"missing compiler declaration {key}"
     let some row := rows[key]? | throw s!"missing impact obligation {key}"
     unless (← field row "kind") == kind && paths[key.1]? == some (← field row "path") do

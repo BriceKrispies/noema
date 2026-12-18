@@ -91,6 +91,20 @@ def rekey_step(puts, root, sid, *, omit_read=None, mode=None, blob=None):
     return altered
 
 
+def unindex_step(puts, root, sid):
+    """Leave a source in the census but remove its compiler step from the active root."""
+    value = puts[root]["value"]
+    reader = Reader(bytes.fromhex(value["hex"]))
+    node = reader.node_value()
+    reader.end()
+    steps = fields_of(node, "ingest.Root")[5]
+    assert steps.count(sid) == 1
+    steps.remove(sid)
+    altered = {k: v for k, v in puts.items() if k != sid}
+    altered[root] = {"value": value | {"hex": b"".join(_data_parts(node)).hex()}}
+    return altered
+
+
 def compiler_closure(read, rev, root, target):
     """Compute the least set of callers from the revision's raw compiler records."""
     def value(key, typ, digest=None):
@@ -127,6 +141,7 @@ def compiler_closure(read, rev, root, target):
         reads = modules[module][1][5]
         positive = {p for _, kind, (p, mode, blob) in reads if kind == 0 and mode and blob}
         assert {"lean-toolchain", "lakefile.lean"} <= positive
+        assert {m for m, (_, step) in modules.items() if step[2] in positive} == scope
         for provider in scope:
             assert ("ingest.Read", 0, modules[provider][1][2:5]) in reads
     reached = {target}
@@ -208,7 +223,8 @@ def check(tmp):
     run(*git, "init", "-q")
     shutil.copy2(ROOT / "lean-toolchain", project)
     (project / "lakefile.lean").write_bytes(
-        b"import Lake\nopen Lake DSL\npackage exampleProject\nlean_lib Fixture\nlean_lib Relay\nlean_lib Consumer\n")
+        b"import Lake\nopen Lake DSL\npackage exampleProject\nlean_lib Fixture\nlean_lib Bridge\n"
+        b"lean_lib Relay\nlean_lib Consumer\n")
     source = ("-- λ physical bytes\r\nnamespace Example\r\n"
               "def pending : Nat := Nat.rec (motive := fun _ => Nat) 0 (fun _ n => n + 1) 4\r\n"
               "def caller : Nat := pending + 1\r\n"
@@ -222,12 +238,13 @@ def check(tmp):
               "end Example\r\n").encode()
     path = "Fixture.lean"
     (project / path).write_bytes(source)
+    (project / "Bridge.lean").write_bytes(b"import Fixture\n")
     (project / "Relay.lean").write_bytes(
-        b"import Fixture\ntheorem relayBound : Example.inc 0 < 4 := by decide\n")
-    consumer = (b"import Relay\ndef callerOfInc (x : Nat) := Example.inc x + 1\n"
+        b"import Bridge\ntheorem relayBound : Example.inc 0 < 4 := by decide\n")
+    consumer = (b"import Fixture\nimport Relay\ndef callerOfInc (x : Nat) := Example.inc x + 1\n"
                 b"theorem bound : Example.inc 0 < 3 := by decide\n")
     (project / "Consumer.lean").write_bytes(consumer)
-    run(*git, "add", path, "Relay.lean", "Consumer.lean", "lean-toolchain", "lakefile.lean")
+    run(*git, "add", path, "Bridge.lean", "Relay.lean", "Consumer.lean", "lean-toolchain", "lakefile.lean")
     run(*git, "commit", "-qm", "Initial trusted fixture")
     initial = run(*git, "rev-parse", "HEAD")
     run("lake", "build", "Consumer")
@@ -245,8 +262,8 @@ def check(tmp):
     table = tmp / "sources.json"
 
     def check_binding(declared, error=None):
-        table.write_text(json.dumps([["Fixture", declared], ["Relay", "Relay.lean"],
-                                     ["Consumer", "Consumer.lean"]]), encoding="utf8")
+        table.write_text(json.dumps([["Fixture", declared], ["Bridge", "Bridge.lean"],
+                                     ["Relay", "Relay.lean"], ["Consumer", "Consumer.lean"]]), encoding="utf8")
         dest = tmp / ("refused.catalog" if error else "bound.catalog")
         run(index, "--build-catalog", dest, project, lib, system, "Consumer", "--sources", table,
             rc=1 if error else 0, error=error)
@@ -601,6 +618,9 @@ def check(tmp):
             pin = request("object.get", dict(id=root))["result"]["contentId"]
             weak_impact = request("lean.sourceDeclarations", inc | {"impact": inc["name"]})["result"]
             assert pin != root_before["contentId"] and weak_impact["impactSha256"] != rule["impactSha256"]
+            if label == "unindexed-bridge":
+                assert "Bridge.lean" in weak_impact["unindexedLean"] and "Bridge" in weak_impact["unindexedImports"]
+                assert not any(r["name"] == "relayBound" for r in weak_impact["affectedDeclarations"])
             weak_stage = stage | dict(base=current["rev"], snapshot=current["snapshot"], rootContent=pin,
                                       branch="candidate/matched-omissions",
                                       rule=rule | {"impactSha256": weak_impact["impactSha256"]})
@@ -620,6 +640,15 @@ def check(tmp):
         matched_omission(required, rekey_step(original, root, old_relay, omit_read=required),
                          rekey_step(puts, relation["after"], relay_step, omit_read=required),
                          f"missing compiler input {required} in Relay.lean")
+
+    # Both endpoints and all reads survive. Only the indexed import path
+    # from Relay's proof to Fixture disappears. Consumer also imports
+    # Fixture directly, so its executable copy cannot mask this case.
+    bridge, _ = compiler_step("Bridge.lean")
+    old_bridge, = [k for k, row in identities.items() if row["new"] == bridge]
+    matched_omission("unindexed-bridge", unindex_step({root: root_before["object"]}, root, old_bridge),
+                     unindex_step(puts, relation["after"], bridge),
+                     "unresolved indexed caller of Example.inc from Fixture")
 
     # The old key still belongs to the original snapshot. Even a candidate
     # with every current writer and proof intact cannot rewrite its history.
@@ -654,7 +683,7 @@ def check(tmp):
     consumer_outputs = step_outputs(puts[sid])
     # All compiler outputs, imports, graph edges and receipts remain fresh.
     # Checking the reads that happen to remain cannot detect this omission.
-    for dependency in (path, "Relay.lean"):
+    for dependency in (path, "Relay.lean", "Bridge.lean"):
         challenge("omitted-import-" + dependency, rekey_step(puts, relation["after"], sid, omit_read=dependency),
                   f"missing compiler input {dependency} in Consumer.lean")
     # The old provider object still resolves in the new snapshot. It cannot
