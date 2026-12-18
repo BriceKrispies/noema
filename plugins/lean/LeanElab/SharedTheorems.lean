@@ -1,6 +1,7 @@
 module
 
 public import Lean.Environment
+public import LeanElab.ImportPool
 import all Lean.Environment
 
 /-! WG-7202. Observe theorem realizations in one consumer's private import
@@ -19,6 +20,7 @@ public structure Observation where
   declaration : Name
   selectedOwner : Name
   proofOwner : Name
+  selectedProof : TheoremVal
   realizations : Array (Name × TheoremVal)
 
 /-- Per declaration, supply the complete owner table from the individual
@@ -56,7 +58,8 @@ private def reconcile (consumer n selectedOwner : Name) (resolved : ConstantInfo
     realizations := realizations.push (owner,t)
   let some (proofOwner,last) := realizations.back? | throw s!"missing realization of {n}"
   unless sameRecord resolved last do throw s!"unexpected imported proof of {n} in {consumer}"
-  return {consumer, declaration := n, selectedOwner, proofOwner, realizations}
+  let .thmInfo selectedProof := resolved | throw s!"missing selected theorem {n}"
+  return {consumer, declaration := n, selectedOwner, proofOwner, selectedProof, realizations}
 
 /-- Pass the result of loading exactly `#[{module := consumer}]` through
 `ImportPool.environment`. A union of catalog roots can select a different
@@ -100,7 +103,7 @@ private def controls : Bool := Id.run do
   let check := reconcile `Join n
   let .ok got := check `Left (.thmInfo b) entries | return false
   unless got.selectedOwner == `Left && got.proofOwner == `Right &&
-      got.realizations == #[(`Left,a),(`Right,b)] do return false
+      got.selectedProof.value.equal b.value && got.realizations == #[(`Left,a),(`Right,b)] do return false
   let expected := Std.HashMap.ofList entries
   unless matchesOwners got expected do return false
   -- Change only a type binder. Import accepts each variant, but replay
@@ -138,3 +141,79 @@ private def controls : Bool := Id.run do
 #guard controls
 
 end LeanElab.SharedTheorems
+
+namespace LeanElab.ImportPool
+open Lean SharedTheorems
+
+private structure SharedIndex where
+  imports : Std.HashMap Name (Array Import)
+  byOwner : Std.HashMap Name (List ConstantInfo)
+
+-- Index only repeated project theorems. The private environment may also
+-- contain toolchain declarations. observe checks *all* its records for
+-- each candidate, so an extra owner cannot be hidden by the project set.
+private def sharedIndex (pool : Pool) (project : Std.HashSet Name) : Except String SharedIndex := do
+  let mut imports : Std.HashMap Name (Array Import) := {}
+  let mut theorems : Std.HashMap Name (List (Name × ConstantInfo)) := {}
+  for (owner,md) in pool.modules do
+    if imports.contains owner then throw s!"duplicate pooled module {owner}"
+    imports := imports.insert owner md.imports
+    unless project.contains owner do continue
+    for ci in md.constants do
+      if ci.isTheorem then
+        theorems := theorems.insert ci.name ((owner,ci) :: theorems.getD ci.name [])
+  for owner in project do
+    unless imports.contains owner do throw s!"missing project module {owner}"
+  let mut byOwner : Std.HashMap Name (List ConstantInfo) := {}
+  for (_,entries) in theorems do
+    unless entries matches _ :: _ :: _ do continue
+    for (owner,ci) in entries do
+      byOwner := byOwner.insert owner (ci :: byOwner.getD owner [])
+  return {imports,byOwner}
+
+private def candidatesFor (index : SharedIndex) (consumer : Name) : Except String Candidates := do
+  unless index.imports.contains consumer do throw s!"missing consumer {consumer}"
+  if index.byOwner.isEmpty then return {}
+  let mut queue := #[consumer]
+  let mut seen : Std.HashSet Name := {consumer}
+  let mut visible : Std.HashMap Name (List (Name × ConstantInfo)) := {}
+  for i in [:index.imports.size] do
+    let some owner := queue[i]? | break
+    for ci in index.byOwner.getD owner [] do
+      visible := visible.insert ci.name ((owner,ci) :: visible.getD ci.name [])
+    for dep in index.imports.getD owner #[] do
+      unless seen.contains dep.module do
+        unless index.imports.contains dep.module do throw s!"missing pooled import {dep.module}"
+        seen := seen.insert dep.module
+        queue := queue.push dep.module
+  let mut candidates : Candidates := {}
+  for (n,entries) in visible do
+    unless entries matches _ :: _ :: _ do continue
+    let owners := Std.HashMap.ofList entries
+    unless owners.size == entries.length do throw s!"duplicate theorem in one module: {n}"
+    candidates := candidates.insert n owners
+  return candidates
+
+/-- Opt-in observation of names realized as theorems by multiple visible
+project modules. Supply the full indexed project and the consumers to
+inspect. A consumer with no candidate has an empty result and needs no
+environment. Otherwise finalize its exact private scope once, in native
+import order, for all candidate names. Keep every original TheoremVal,
+the module index owner and the owner of the selected proof separately.
+This is neither a provenance check nor permission to disambiguate edits. -/
+public def Pool.observeSharedTheorems (pool : Pool) (project consumers : Std.HashSet Name) :
+    IO (Std.HashMap Name (Std.HashMap Name Observation)) := do
+  if consumers.isEmpty then return {}
+  let index ← IO.ofExcept (sharedIndex pool project)
+  let mut result : Std.HashMap Name (Std.HashMap Name Observation) := {}
+  for consumer in consumers do
+    let requested ← IO.ofExcept (candidatesFor index consumer)
+    if requested.isEmpty then
+      result := result.insert consumer {}
+    else
+      let scope ← pool.environment #[{module := consumer}]
+      let rows ← IO.ofExcept (observe scope consumer requested)
+      result := result.insert consumer rows
+  return result
+
+end LeanElab.ImportPool
