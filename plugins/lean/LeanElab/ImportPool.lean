@@ -66,6 +66,7 @@ public structure Pool where
   modules : Array (Name × ModuleData)
   environment : Array Import → IO Environment
   scopedEnvironment : Array Import → IO Scope
+  privateOrder : Array Import → IO (Array Name)
 
 /-- Allocate once per catalog module. Share only successful loads of its
 exact ordered header, including importAll, isExported and isMeta. -/
@@ -91,7 +92,7 @@ public def load (roots : Array Import) : IO Pool := withImporting do
     let some md := pool.moduleNameMap[name]?.bind (·.mainModule?)
       | throw (IO.userError s!"missing compiled data for {name}")
     return (name,md)
-  let environment := fun (imports : Array Import) => withImporting do
+  let imported : Array Import → IO ImportState := fun imports => do
     let mut localState : ImportState := default
     let mut pending := imports.toList.map fun i => (i.module,false)
     while !pending.isEmpty do
@@ -106,7 +107,13 @@ public def load (roots : Array Import) : IO Pool := withImporting do
       else
         let some md := m.mainModule? | throw (IO.userError s!"missing data for {name}")
         pending := md.imports.toList.map (fun i => (i.module,false)) ++ (name,true) :: pending
-    finalizeImport localState imports {} (leakEnv := false) (loadExts := false)
+    return localState
+  let environment := fun (imports : Array Import) => withImporting do
+    finalizeImport (← imported imports) imports {} (leakEnv := false) (loadExts := false)
+  -- Observe the exact pre-finalization order without rebuilding an environment
+  -- for each consumer. In particular this includes non-project intermediates.
+  let privateOrder := fun (imports : Array Import) => do
+    return (← imported imports).moduleNames
   -- Keep the index lazy for callers that only need ordinary environments.
   -- Both closures capture the very same immutable imported module tables.
   let owners := Thunk.mk fun _ => indexOwners modules
@@ -116,6 +123,6 @@ public def load (roots : Array Import) : IO Pool := withImporting do
     return Scope.mk (env,some index)
   -- The worker is a single-use process. Individual environments must never
   -- free the compacted regions owned by the common pool.
-  return ⟨modules,environment,scopedEnvironment⟩
+  return ⟨modules,environment,scopedEnvironment,privateOrder⟩
 
 end LeanElab.ImportPool

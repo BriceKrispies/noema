@@ -243,9 +243,56 @@ def _modules(catalog, headers, inventory, sources, ids, get):
     return modules
 
 
+def _postorder(module, imports, *, indexed_only):
+    """Mirror the private importer's ordered DFS. Shared subgraphs are visited once."""
+    ordered, active, todo = {}, set(), [(module, False)]
+    while todo:
+        m, done = todo.pop()
+        if m in ordered:
+            continue
+        if m not in imports:
+            require(indexed_only, "missing external import header")
+            continue
+        if done:
+            active.remove(m)
+            ordered[m] = len(ordered)
+        else:
+            require(m not in active, "cyclic private import graph")
+            active.add(m)
+            todo.append((m, True))
+            todo.extend((n, False) for n in reversed(imports[m]))
+    return ordered
+
+
+def _private_scopes(modules, headers, consumers):
+    """External adjacency comes only from the separately pinned compiler capture.
+
+    Validate exact reachable membership across all consumers, then project the
+    full postorder onto the project. Never extend the stored dependency graph.
+    """
+    imports = {m: d["imports"] for m, d in modules.items()}
+    require(type(headers) is list, "invalid external import table")
+    last = ""
+    for h in headers:
+        _fields(h, "module imports")
+        m = h["module"]
+        require(type(m) is str and m > last and m not in imports, "ambiguous external import header")
+        imports[m] = _names(h["imports"])
+        last = m
+    external, scopes = set(), {}
+    for m in consumers:
+        require(m in modules, "unknown project consumer")
+        full = _postorder(m, imports, indexed_only=False)
+        external.update(n for n in full if n not in modules)
+        scopes[m] = {n: i for n, i in full.items() if n in modules}
+    require(len(external) == len(headers), "unreachable external import header")
+    return scopes
+
+
 class _Index:
     def __init__(self, modules, get):
         self.modules = modules
+        self.imports = {m: d["imports"] for m, d in modules.items()}
         self.get = get
         self.owners, self.users = defaultdict(set), defaultdict(list)
         self.scopes, self.archives, self.observed = {}, {}, {}
@@ -257,19 +304,9 @@ class _Index:
         self.shared = {n for n, owners in self.owners.items() if len(owners) > 1}
 
     def scope(self, module):
-        """Lean's private importer visits all header imports in depth-first postorder."""
+        """Match the stored diagnostic, which stops at every unindexed import."""
         if module not in self.scopes:
-            ordered, todo = {}, [(module, False)]
-            while todo:
-                m, done = todo.pop()
-                if m not in self.modules or m in ordered:
-                    continue
-                if done:
-                    ordered[m] = len(ordered)
-                else:
-                    todo.append((m, True))
-                    todo.extend((n, False) for n in reversed(self.modules[m]["imports"]))
-            self.scopes[module] = ordered
+            self.scopes[module] = _postorder(module, self.imports, indexed_only=True)
         return self.scopes[module]
 
     def candidates(self, module, name):
@@ -369,14 +406,14 @@ class _Index:
         self.observed[owner, name] = result, pair[0]
         return result, pair[0]
 
-    def consumer(self, m, row):
-        _fields(row, "module theorems")
+    def consumer(self, m, row, scope):
+        _fields(row, "module privateProjectOrder theorems")
         require(row["module"] == m and m in self.modules and type(row["theorems"]) is list,
                 "wrong consumer")
-        scope = self.scope(m)
+        require(row["privateProjectOrder"] == list(scope), "different private project order")
         shared = {}
         for name in sorted(self.shared):
-            owners = self.candidates(m, name)
+            owners = [o for o in self.owners[name] if o in scope]
             if len(owners) > 1:
                 # SharedExport requests allKinds. A mixed collision cannot
                 # disappear by omitting its name from the observation.
@@ -398,9 +435,8 @@ class _Index:
                 for dep in self.declaration(m, caller)["dependencies"]:
                     if dep.pop("name") == name:
                         edges.append(dict(caller=caller, **dep))
-            # Derive both owners from the ordered indexed graphs. The pinned
-            # compiler capture above is still needed to verify the selection
-            # across unindexed imports and any term without a checked member.
+            # Selection uses the full observed import order. Caller edges
+            # retain the indexed graph's candidates and unknowns.
             realizations = [r for r, _ in records]
             known = {tuple(r["recordedAssumptions"]) for r in realizations if r["proofStatus"] == "checked"}
             complete = all(r["proofStatus"] == "checked" for r in realizations)
@@ -408,7 +444,7 @@ class _Index:
             joined.append(dict(name=name, selectedOwner=owners[0], proofOwner=owners[-1],
                                selectedRecordSha256=realizations[-1]["recordSha256"], realizations=realizations,
                                assumptionAgreement=agreement, edges=edges))
-        return dict(module=m, theorems=joined)
+        return dict(module=m, privateProjectOrder=list(scope), theorems=joined)
 
 
 def join_shared_theorems(*, observation, observation_sha256, catalog, catalog_sha256,
@@ -428,19 +464,24 @@ def join_shared_theorems(*, observation, observation_sha256, catalog, catalog_sh
             and _names(consumers) and len(set(consumers)) == len(consumers), "invalid requested scope")
     report = parse(observation.decode("utf-8"))
     del observation
-    _fields(report, "schema diagnosticOnly compiler toolchain catalogSha256 modules consumers")
-    require(report["schema"] == "lean.sharedTheorems.v1" and report["diagnosticOnly"] is True
+    # A v1 observation cannot establish private scope through unindexed modules.
+    require(type(report) is dict and report.get("schema") == "lean.sharedTheorems.v2",
+            "expected a v2 compiler observation with private import coverage")
+    _fields(report, "schema diagnosticOnly compiler toolchain catalogSha256 modules externalImports consumers")
+    require(report["diagnosticOnly"] is True
             and report["compiler"] == inventory["leanVersion"]
             and report["toolchain"] == sources["lean-toolchain"].decode().strip()
             and report["catalogSha256"] == catalog_sha256 and type(report["consumers"]) is list,
             "wrong compiler or observation scope")
     modules = _modules(catalog, report["modules"], inventory, sources, ids, get)
     del catalog
+    scopes = _private_scopes(modules, report["externalImports"], consumers)
     index = _Index(modules, get)
     expected = index.diagnostic(root, target, sources)
     require(encode(diagnostic) == encode(expected), "different conservative dependency diagnostic")
-    results = [index.consumer(m, row) for m, row in zip(sorted(consumers), report["consumers"], strict=True)]
-    return dict(schema="lean.sharedTheoremJoin.v1", diagnosticOnly=True, root=root,
+    results = [index.consumer(m, row, scopes[m])
+               for m, row in zip(sorted(consumers), report["consumers"], strict=True)]
+    return dict(schema="lean.sharedTheoremJoin.v2", diagnosticOnly=True, root=root,
                 snapshot=inventory["snapshot"], target=expected["target"], catalogSha256=catalog_sha256,
                 observationSha256=observation_sha256, diagnosticSha256=digest(encode(expected)),
                 diagnostic=expected, consumers=results)
