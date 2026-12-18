@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Decode canonical noema-ir/1 programs and replay typed lowering, constant folding, dead-let elimination and native Lean source generation",
+    "status": "partial",
+    "modules": [
+      "Noema.Compile.LoweringReplay"
+    ],
+    "limitations": [
+      "The verifier supplies the post-specialization snapshot, entry, signature and authority manifest. The replay models closed startup without external arguments and refuses foreign calls.",
+      "Simulation covers the reference and IR machines up to each value, failure or request. Native source identity does not prove generated Lean execution, C translation, inlining, ABI layout, allocation, external optimizers, linking or host behavior.",
+      "Evidence is checked by a pure function. The shell and inventory do not authorize executable substitutions from this result."
+    ]
+  }
+]
