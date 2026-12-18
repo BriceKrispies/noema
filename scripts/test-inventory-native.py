@@ -275,6 +275,7 @@ class LeanLink(LakeFixture):
             c = output(source, ".c")
             self.module(obj, lake_hash=c[:16])
             trace(stem, [[f"Module.name: App.{name}", "a" * 16],
+                         ["deps", [["fixture/App:extraDep", [["@fixture:extraDep", "0" * 16]]]]],
                          [f"Z:/original/App/{name}.lean", "b" * 16]],
                   dict(c=c, o=[output(olean, ".olean")]))
             job = json.loads(Path(str(obj) + ".trace").read_bytes())["inputs"]
@@ -301,16 +302,62 @@ class LeanLink(LakeFixture):
             self.assertEqual(len(records), 12)  # image, archive, four objects, three C and olean pairs
             c = records["ir/App/Service.c"]
             self.assertEqual((c["sourcePath"], c["sourceLakeHash"]), ("Z:/original/App/Service.lean", "b" * 16))
+            self.assertEqual(c["extraDeps"], [["@fixture:extraDep", "0" * 16]])
             self.assertEqual(records[c["olean"]]["module"], "App.Service")
             (self.root / c["olean"]).write_bytes(b"changed olean with stale hash")
             with self.assertRaisesRegex(ValueError, "Lake byte hash mismatch"):
                 artifacts.bind_artifacts(self.root, images, self.exe)
+
+    def test_embedded_inputs(self):
+        # A build from a different checkout can have identical Lean source,
+        # but still embed older text or an older directory of binary files.
+        owner = "src/App.lean"
+        sources = {owner: b"def n := 1", "msg": b"hello\r\n", "copy": b"hello\r\n",
+                   "assets/a": b"\xff", "assets/b": b"b"}
+        files = dict.fromkeys(sources, ("100644", "unused"))
+        rows = [("Input", 0, [p, sha256(sources[p]).hexdigest()]) for p in ("msg", "assets/a", "assets/b")]
+        rows.append(("Walk", 0, ["assets/", ["assets/a", "assets/b"]]))
+        expected = {owner: dict(module="App", compilerInputs=rows)}
+        leaves = [["@pkg:extraDep", "0" * 16], [r"Z:\original\msg", "1" * 16],
+                  ["Z:/original/assets", "2" * 16]]
+        artifact = dict(sourcePath="Z:/original/" + owner, extraDeps=leaves)
+        images = {"image": dict(modules=[dict(module="App", generatedC={"path": "ir/App.c"})],
+                                artifactHashes={"ir/App.c": artifact})}
+
+        def verify():
+            artifacts.verify_embedded_inputs(images, expected, files, sources, self.exe)
+
+        hashes = {"/": ["0" * 16], "msg": ["1" * 16], "assets/": ["2" * 16]}
+        with patch.object(artifacts, "_hash_batch", return_value=hashes) as worker:
+            verify()
+            worker.assert_called_once_with(self.exe, "--inputs", {
+                "/": ["/", []], "msg": ["msg", ["hello\r\n"]], "assets/": ["assets/", [[255], "b"]]})
+            for key in tuple(hashes):
+                with patch.dict(hashes, {key: ["3" * 16]}), self.assertRaisesRegex(ValueError, "stale compiler"):
+                    verify()
+            worker.reset_mock()
+            for other in (leaves[:-1], leaves + leaves[1:], [leaves[0], *reversed(leaves[1:])],
+                          [leaves[0], ["Z:/original/copy", "1" * 16], leaves[2]],
+                          [leaves[0], ["Z:/other/msg", "1" * 16], leaves[2]]):
+                with patch.dict(artifact, extraDeps=other), self.assertRaises(ValueError):
+                    verify()
+            with patch.dict(sources, msg=b"hello\n"), self.assertRaisesRegex(ValueError, "disagree"):
+                verify()
+            with patch.dict(sources, {"assets/c": b"x"}), patch.dict(files, {"assets/c": ("100644", "")}):
+                with self.assertRaisesRegex(ValueError, "disagree"):
+                    verify()
+            with patch.dict(files, msg=("120000", "")), self.assertRaisesRegex(ValueError, "irregular"):
+                verify()
+            with patch.dict(expected[owner], compilerInputs=rows[:-1]), self.assertRaisesRegex(ValueError, "disagree"):
+                verify()
+            worker.assert_not_called()
 
     def test_broken_artifact_links(self):
         self.artifact_fixture()
         compiler = self.root / "lib/lean/App/Client.trace"
         for path, old, new, error in [
             (compiler, b'"synthetic": false', b'"synthetic": true', "invalid trace"),
+            (compiler, b"fixture/App:extraDep", b"unknown", "opaque extra"),
             (compiler, b"Module.name: App.Client", b"Module.name: App.Other", "ambiguous compiler"),
             (compiler, b'.c"', b'.o"', "trace output mismatch"),
             (Path(str(self.exe) + ".trace"), b"App.Client:linkInfo", b"App.Service:linkInfo", "unlinked"),
