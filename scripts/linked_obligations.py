@@ -221,6 +221,7 @@ def _task(t, records, canonical):
     pinned = " ".join(f"(h{i} : (live.get? {k}).map Canon.encObject = some raw{i})"
                       for i, (k, _) in enumerate(rows.values()))
     args = " ".join(f"h{i}" for i in range(len(rows)))
+    projected = pinned.replace("live.get?", "(LeanElab.Finite.programOfStep step).get?")
     checks = f"""theorem authenticated (live : Snapshot) {pinned} :
     LiveLink.checkContext slice live key0 [] {roots} = true ∧
     LiveLink.checkLowering {pre} extracted slice live key0 = true := by
@@ -235,14 +236,13 @@ theorem execution (live : Snapshot) {pinned} (x : {domain}) :
 theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
     Application.Returns live.toProgram (intended x) (output {src}) :=
   Application.returns (execution live {args} x).1
-theorem invocation (step live : Snapshot) {pinned} (x : {domain})
-    (table : DataVal) (wire : List Json.J)
-    (bound : LeanElab.Application.Bound step live {_symbol(sha)} {_symbol(name)} key0
-      table wire [input x]) :
-    (∃ why, LeanElab.Finite.invoke live table wire = .error why) ∨
-    LeanElab.Finite.invoke live table wire =
-      .ok (.obj [("args", .arr wire), ("result", Api.encValue (output {src}))]) :=
-  LeanElab.Application.invocation bound (allFuel live {args} x)"""
+theorem invocation (step : Snapshot) {projected} (x : {domain})
+    (table : DataVal) (ty : Ty) (layout : Option LeanElab.Structural.Layout)
+    (bound : LeanElab.Application.Bound step {_symbol(sha)} {_symbol(name)}
+      table ⟨key0, [input x], ty, layout⟩) :
+    LeanElab.Application.Reply step table ⟨key0, [input x], ty, layout⟩ (output {src}) :=
+  LeanElab.Application.invocation bound
+    (allFuel (LeanElab.Finite.programOfStep step) {args} x)"""
     names.extend([ns + ".allFuel", ns + ".invocation"])
     if result == "List Nat":
         checks += f"""
@@ -278,7 +278,8 @@ def emit(batch, records, canonical):
         raise ValueError("missing linked obligations or canonical evidence")
     # Plugin theorems live outside the pure Noema audit root. Require their
     # own axiom reports as well as those for each generated specialization.
-    names = ["LeanElab.Finite.invoke_sound", "LeanElab.Application.invocation"]
+    names = ["LeanElab.Finite.invoke_sound", "LeanElab.Finite.invoke_exact",
+             "LeanElab.Application.invocation"]
     before, after = [], ["#print axioms " + name for name in names]
     seen = set()
     for t in batch["tasks"]:

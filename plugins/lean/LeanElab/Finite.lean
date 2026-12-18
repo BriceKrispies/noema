@@ -205,6 +205,13 @@ structure MonoCall where
   result : Ty
   layout : Option Structural.Layout
 
+/-- Only definitions and layouts in this source step are visible to the
+catalog evaluator. Both receipt verification and invocation start at step. -/
+def programOfStep (step : Snapshot) : Snapshot :=
+  Snapshot.ofList (step.entries.filter fun (_, obj) => match obj with
+    | .defn _ | .type _ => true
+    | _ => false)
+
 private def prepareMono (snap : Snapshot) (id : String) (args : List J)
     (domains : List String) (layout : Option Structural.Layout) : Except String MonoCall := do
   let some (.defn d) := snap.get? id | throw "missing executable body"
@@ -227,7 +234,7 @@ private def prepareMono (snap : Snapshot) (id : String) (args : List J)
   if ty matches .arrow .. then throw "missing argument"
   return ⟨id, inputs.toList, ty, layout⟩
 
-private def MonoCall.checkResult (call : MonoCall) (prog : Program) (result : Value) :
+def MonoCall.checkResult (call : MonoCall) (prog : Program) (result : Value) :
     Except String Unit := do
   if let some g := call.layout then
     unless g.validValue prog 0 call.result result do throw "invalid structural result"
@@ -271,6 +278,27 @@ def invoke (snap : Snapshot) (table : DataVal) (args : List J)
   match ← prepare snap table args typeArgs with
   | none => invokeProjection snap table args typeArgs
   | some call => call.execute snap.toProgram args
+
+/-- A prepared call must run. It can refuse only at the evaluator limit or
+the final validation of the specified result. -/
+theorem invoke_exact {snap : Snapshot} {table : DataVal} {args : List J}
+    {call : MonoCall} {out : Value}
+    (prepared : prepare snap table args = .ok (some call))
+    (unique : ∀ v, BoundedEval.run snap.toProgram (Ingest.callConfig call.key call.inputs) =
+      some v → v = out) :
+    invoke snap table args =
+      match BoundedEval.run snap.toProgram (Ingest.callConfig call.key call.inputs) with
+      | none => .error "checked call exceeded the execution bound"
+      | some _ => do
+        call.checkResult snap.toProgram out
+        return .obj [("args", .arr args), ("result", Api.encValue out)] := by
+  unfold invoke
+  rw [prepared]
+  change call.execute snap.toProgram args = _
+  unfold MonoCall.execute
+  cases h : BoundedEval.run snap.toProgram (Ingest.callConfig call.key call.inputs) with
+  | none => rfl
+  | some v => rw [unique v h]
 
 /-- Refusal is allowed. An accepted monomorphic invocation reports exactly
 the encoded reference-machine result of the decoded, ordered call. -/

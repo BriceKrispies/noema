@@ -1,7 +1,7 @@
 """Generate kernel-checked, all-input theorems for selected stored Lean translations.
 
 Run from a clean, trusted checkout after building noemacli. Pass a check-blind-lean
-batch, its SQLite store and a new output directory. The proof uses NO sampled inputs.
+batch, its SQLite store and a new output directory. The universal proofs use no sampled inputs.
 Example: python scripts/prove-lean-translations.py batch.json --db project.db --out proofs --allow-build
 
 For list traversals, a mapped arithmetic callback, or signed quotient and
@@ -11,7 +11,9 @@ rehashable bytes, evaluate the quoted closed IR, and prove the result for all
 live snapshots with the same checked transitive dependencies. Replay proves
 the result or resumable exhaustion at every fuel. The wire theorem requires a
 replayed source receipt and table and a successful decoding of the exact
-encoded source argument. A bounded invocation may still refuse. The mapped
+encoded source argument. A prepared call may refuse at execution or result validation.
+Separately, the first pinned input for each linked declaration must succeed
+through the catalog and match the Lean source by kernel equality. The mapped
 helper is also checked on all captured natural adders, after its first
 application and when reused as a callback on lists of lists.
 
@@ -120,7 +122,68 @@ def linked_task(t):
     return t["domain"] in ("List Nat", "List UInt8", "Int")
 
 
-def retrieve(batch, db):
+def catalog_call(task, report, row, args):
+    """Keep a pointwise witness separate from the universal translation proof."""
+    receipt, = report["kernelBodies"]
+    definition, = receipt["definitions"]
+    require(receipt["module"] == task["module"] and receipt["sourceLF"] == task["sha256"]
+            and definition["name"] == task["name"] and definition["executableAgreement"] is True,
+            "missing bound executable receipt")
+    prefix = "lean.eval." + task["sha256"] + "."
+    binding = row.get("applicationBinding")
+    require(type(binding) is dict and set(binding) == {"step", "proof", "table", "entry", "inputs"}
+            and binding["entry"] == prefix + task["name"]
+            and base.encode(binding["inputs"]) == base.encode(args)
+            and re.fullmatch("lean[.]proof[.]checked:[0-9a-f]{64}", binding["proof"])
+            and re.fullmatch("lean[.]calls:[0-9a-f]{64}", binding["table"]),
+            "missing or different prepared application")
+    reply = row["invocation"]
+    result = base.unpack(task["result"], reply["result"], prefix)
+    base.check_value(task["result"], result)
+    expected = dict(args=args, result=base.wire(task["result"], result, prefix))
+    require(base.encode(reply) == base.encode(expected), "different invocation arguments or result encoding")
+    return dict(binding=binding, result=result)
+
+
+def authenticate_call(task, binding, steps, ids, read, records):
+    """Check the RPC's selected table and every reached member in the pinned step."""
+    from inventory_receipts import CALL, PROOF, SOURCE, _hashed, _program, _unwrap
+    from inventory_store import Reader, fields_of
+    require(binding["step"] in steps, "application step outside the pinned root")
+    plugin, _, path, _, _, _, outputs, _, _ = Reader(read(binding["step"])).value("ingest.Step")
+    require(plugin == "elaborator:lean-compiler-syntax" and path == task["path"],
+            "wrong application step owner")
+    members = {}
+    for item in outputs:
+        key, cid = fields_of(item, "ingest.Out")
+        # Schema declarations can be shared by several producers in a step.
+        require(ids[key] == cid, "stale application step output")
+        members[key] = cid
+    receipt = SOURCE + task["sha256"] + ":" + path
+    require({receipt, binding["proof"], binding["table"]} <= members.keys(), "detached application evidence")
+    owner, sha, proof, graph, content = Reader(read(receipt)).value("lean.proof.Source")
+    require((owner, sha, proof) == (path, task["sha256"], binding["proof"]) and members[graph] == content,
+            "different application source receipt")
+    _, fields, _ = _unwrap(_hashed(proof, PROOF, read))
+    require(fields[0] == task["module"] and fields[2] == sha, "different application module")
+    links, = (row[2][3] for row in fields[5] if row[2][0] == task["name"])
+    _program(task["name"], links, {binding["table"]}, "lean.eval." + sha + ".", members, read)
+    require(_hashed(binding["table"], CALL, read)[2][1] == binding["entry"],
+            "application table selected a different entry")
+    linked = dict(fields_of(item, "lean.proof.ProgramMember") for item in links)
+    pending, reached = [binding["entry"]], set()
+    while pending:
+        key = pending.pop()
+        if key in reached:
+            continue
+        require(key in linked and key in records, "unbound application dependency")
+        reached.add(key)
+        pending.extend(references(records[key]))
+        pending.extend(type_references(records[key]))
+    return {key: ids[key] for key in sorted(reached | {binding["step"], proof, graph, receipt, binding["table"]})}
+
+
+def retrieve(batch, db, catalog_calls=None):
     exe = base.REPO / ".lake/build/bin" / ("noema" + base.EXE)
     with subprocess.Popen([exe, "--db", db.resolve(strict=True), "rpc"], cwd=base.REPO,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
@@ -140,10 +203,18 @@ def retrieve(batch, db):
             records = {}
             revision = None
             for task in batch["tasks"]:
-                report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], **base.query_binding(task))
+                query = base.query_binding(task)
+                if catalog_calls is not None:
+                    prefix = "lean.eval." + task["sha256"] + "."
+                    query["arguments"] = [base.wire(task["domain"], task["inputs"][0], prefix)]
+                    query["applicationBinding"] = True
+                report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], **query)
                 require(report["sources"] == [{k: task[k] for k in ("path", "module", "sha256")}],
                         "different compiler source")
-                key = base.checked_row(task, report)["id"]
+                row = base.checked_row(task, report)
+                if catalog_calls is not None:
+                    catalog_calls[task["id"]] = catalog_call(task, report, row, query["arguments"])
+                key = row["id"]
                 pending = [(key, "defn")]
                 domain = record_domain(task)
                 if domain is not None:
@@ -1333,7 +1404,7 @@ def check_import(root, path, out, expected):
         base.check_origin(out, original)
 
 
-def verify(batch, records, extraction=False, canonical=None):
+def verify(batch, records, extraction=False, canonical=None, catalog_calls=None):
     if extraction and any(map(linked_task, batch["tasks"])):
         require(all(map(linked_task, batch["tasks"])), "separate linked and legacy extraction batches")
         require(canonical is not None and set(canonical) == set(records), "missing canonical store evidence")
@@ -1342,6 +1413,18 @@ def verify(batch, records, extraction=False, canonical=None):
         source, names = render_linked(batch, records, canonical)
     else:
         source, names = generate(batch, records, extraction)
+    if catalog_calls is not None:
+        require(canonical is not None and set(catalog_calls) == {t["id"] for t in batch["tasks"]},
+                "missing catalog invocation")
+        for task in batch["tasks"]:
+            ident = task["id"]
+            argument, result = task["inputs"][0], catalog_calls[ident]["result"]
+            base.check_value(task["domain"], argument)
+            base.check_value(task["result"], result)
+            name = "catalogCall_" + ident
+            source += (f"theorem {name} : _root_.{task['name']} {base.source_arg(task['domain'], argument)}"
+                       f" = {base.source_arg(task['result'], result)} := rfl\n#print axioms {name}\n").encode()
+            names.append(name)
     return check_source(batch, source, names, extraction)
 
 
@@ -1355,13 +1438,14 @@ def check_source(batch, source, names, extraction=False):
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
     if extraction and any(map(linked_task, batch["tasks"])):
-        library.update({"LeanElab.Proof", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
+        library.update({"LeanElab.Catalog", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
                         "Noema.Core.Safety", "Noema.Ingest.IR", "Noema.Ingest.FormalCoverage"})
         paths += ("Noema/Ingest/LinkedProgram.lean", "Noema/Ingest/LiveLink.lean",
                   "Noema/Ingest/LiveBytes.lean", "Noema/Ingest/ScalarCoverage.lean",
                   "Noema/Ingest/LogicalRelation.lean", "Noema/Ingest/RecursiveCalls.lean",
                   "Noema/Ingest/Application.lean", "plugins/lean/LeanElab/Finite.lean",
-                  "plugins/lean/LeanElab/Proof.lean", "plugins/lean/LeanElab/Application.lean",
+                  "plugins/lean/LeanElab/Proof.lean", "plugins/lean/LeanElab/Catalog.lean",
+                  "plugins/lean/LeanElab/Application.lean",
                   "plugins/lean/LeanElab/ExtractClosure.lean")
     if has_records(batch):
         library.add("Noema.Core.Safety")
@@ -1481,22 +1565,32 @@ def main():
     batch = base.parse(raw)
     base.validate(batch)
     require(bool(args.inventory) == bool(args.inventory_pin), "pin the inventory report independently")
-    records, revision = retrieve(batch, args.db)
-    canonical, targets = None, None
+    catalog_calls = None
     if args.extraction and any(map(linked_task, batch["tasks"])):
+        require(all(map(linked_task, batch["tasks"])), "separate linked and legacy extraction batches")
+        catalog_calls = {}
+    records, revision = retrieve(batch, args.db, catalog_calls)
+    canonical, targets = None, None
+    if catalog_calls is not None:
         import inventory_store
         require(args.snapshot and args.foundation, "pin --snapshot and --foundation for linked extraction")
         with inventory_store.snapshot(args.db, revision, args.snapshot, args.foundation) as (ids, read):
             require(batch["root"] in ids, "missing ingest root in authenticated store")
+            steps = set(inventory_store.Reader(read(batch["root"])).value("ingest.Root")[5])
+            for task in batch["tasks"]:
+                call = catalog_calls[task["id"]]
+                call["content"] = authenticate_call(task, call["binding"], steps, ids, read, records)
             canonical = {key: read(key) for key in records}
             if args.inventory:
                 targets = inventory_targets(batch, args.inventory, args.inventory_pin, revision,
                                             args.snapshot, args.foundation, ids)
     else:
         require(not args.snapshot and not args.foundation and not args.inventory, "snapshot pins require linked extraction")
-    source, report = verify(batch, records, args.extraction, canonical)
+    source, report = verify(batch, records, args.extraction, canonical, catalog_calls)
     if canonical is not None:
         report.update(snapshot=args.snapshot, foundation=args.foundation,
+                      catalogCalls=[dict(id=t["id"], input=t["inputs"][0], **catalog_calls[t["id"]],
+                                         theorem="catalogCall_" + t["id"]) for t in batch["tasks"]],
                       canonical={k: digest(v) for k, v in canonical.items()})
     if targets is not None:
         require(all(row["theorem"] in report["theorems"] for row in targets["bindings"]),
