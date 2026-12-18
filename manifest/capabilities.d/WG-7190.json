@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Reconcile a native Cargo release binary with rustc inputs, registry build scripts and the Lake installation. Compare tracked local and generated paths with binary dep-info and generated objects with ordered GNU archive and rlib members.",
+    "status": "partial",
+    "modules": ["scripts/cargo_observer.py", "scripts/cargo_targets.py", "scripts/cargo_products.py", "scripts/cargo_archives.py", "scripts/check-build-inputs.py"],
+    "limitations": [
+      "Requires trusted stationary build records and an independently retained observation pin. Only native Cargo v1 dep-info without checksums or tracked environment entries and ordinary GNU archives are supported.",
+      "Rust syntax ranges include inactive declarations. File membership and matching archive bytes do not prove item selection, compiler provenance, final linker selection or execution.",
+      "Registry source inputs are checked against the locked crate. The observer does not independently replay transitive feature unification or derive all generator outputs from source."
+    ]
+  }
+]

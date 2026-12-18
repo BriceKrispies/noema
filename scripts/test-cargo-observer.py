@@ -10,6 +10,7 @@ from unittest.mock import patch
 import cargo_observer as observer
 import cargo_products
 import cargo_requirements
+import cargo_targets
 from inventory_audit import encode
 from inventory_store import digest
 
@@ -126,6 +127,22 @@ class CargoObserver(unittest.TestCase):
                 self.compare()
 
 
+def cargo_dep(*paths):
+    data = b"\x01\x00\x00\x00\xff\x01" + len(paths).to_bytes(4, "little")
+    for base, label in paths:
+        name = str(Path(label)).encode()
+        data += bytes([base]) + len(name).to_bytes(4, "little") + name + b"\x00"
+    return data + bytes(4)
+
+
+def archive(*members):
+    data = b"!<arch>\n"
+    for name, payload in members:
+        data += f"{name:<16}{0:<12}{0:<6}{0:<6}{644:<8}{len(payload):<10}".encode() + bytes([96, 10])
+        data += payload + b"\n" * (len(payload) % 2)
+    return data
+
+
 class ProductionBinary(unittest.TestCase):
     """Synthetic producer files. Only the Lake hash oracle is stubbed."""
 
@@ -155,7 +172,8 @@ class ProductionBinary(unittest.TestCase):
         fp = self.release / ".fingerprint" / ("app-" + suffix)
         fp.mkdir(parents=True)
         (fp / "bin-app").write_bytes(b"1234567890abcdef")
-        (fp / "dep-bin-app").write_bytes(b"cargo dep-info")
+        self.cargo_dep = fp / "dep-bin-app"
+        self.cargo_dep.write_bytes(cargo_dep((0, "src/helper.rs"), (0, "src/main.rs")))
         self.record = fp / "bin-app.json"
         self.fingerprint = dict(features="[]", declared_features='["extra"]', rustc=1, deps=[],
                                 profile=1, rustflags=[], compile_kind=0, local=[dict(CheckDepInfo=dict(
@@ -208,20 +226,85 @@ class ProductionBinary(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different Cargo binary"):
             self.observe()
 
+    def test_cargo_binary_dep_info_cannot_self_authorize(self):
+        original = self.cargo_dep.read_bytes()
+        main, helper = (0, "src/main.rs"), (0, "src/helper.rs")
+        for stale in (original[1:], original[:-1], original + b"\x00", original[:-4] + b"\x01" + bytes(3),
+                      cargo_dep(main), cargo_dep(main, main), cargo_dep(main, helper, (0, "extra.rs")),
+                      cargo_dep(main, (1, helper[1])), cargo_dep(main, (0, "../helper.rs"))):
+            with self.subTest(record=stale), self.assertRaisesRegex(ValueError, "Cargo"):
+                self.cargo_dep.write_bytes(stale)
+                self.observe()
+        output = (1, "release/build/producer/out/code.rs")
+        self.assertEqual(cargo_targets.fingerprint_inputs(cargo_dep(output)), [output])
+
+    def test_generator_chain_comes_from_registry_manifest(self):
+        run = dict(kind=cargo_products.RUN, lockIndex=1)
+        build = dict(kind=cargo_products.BUILD, lockIndex=1)
+        check = cargo_products._check_generator
+        for package, path in (({}, "build.rs"), ({"build": True}, "build.rs"),
+                              ({"build": "tools/gen.rs"}, "tools/gen.rs")):
+            crate = self.repo, {path: digest(b"source")}, {"package": package}
+            check(crate, "lib-dep", 1, [run])
+            check(crate, cargo_products.RUN, 1, [build])
+            check(crate, cargo_products.BUILD, 1, [])
+            for kind, children in (("lib-dep", []), ("lib-dep", [build]), ("lib-dep", [run, run]),
+                                   (cargo_products.RUN, [dict(build, lockIndex=2)]),
+                                   (cargo_products.BUILD, [run])):
+                with self.subTest(kind=kind, children=children), self.assertRaises(ValueError):
+                    check(crate, kind, 1, children)
+        disabled = self.repo, {"build.rs": digest(b"source")}, {"package": {"build": False}}
+        check(disabled, "lib-dep", 1, [])
+        with self.assertRaises(ValueError):
+            check(disabled, "lib-dep", 1, [run])
+        with self.assertRaises(ValueError):
+            check((self.repo, {}, {"package": {"build": True}}), "lib-dep", 1, [run])
+
     def test_generator_archives_and_bytes_are_bound(self):
         out = self.release / "build/gen/out"
         out.mkdir(parents=True)
         (out.parent / "root-output").write_text(str(out), encoding="utf8")
-        (out.parent / "output").write_text("cargo:rustc-link-lib=static=grammar\n"
+        (self.repo / "parser.c").write_bytes(b"grammar")
+        crate = self.repo, {"parser.c": digest(b"grammar")}, {"package": {"version": "1.0.0"}}
+        changed = dict(output=str(Path("release/build/gen/output")), paths=["parser.c"])
+        local = [dict(RerunIfChanged=changed)]
+
+        def observe():
+            return cargo_products._generated(self.release, "gen", crate, local)
+
+        (out.parent / "output").write_text("cargo:rerun-if-changed=parser.c\n"
+                                           "cargo:rustc-link-lib=static=grammar\n"
                                            "cargo:rustc-link-search=native=" + str(out), encoding="utf8")
         with self.assertRaisesRegex(ValueError, "archive set"):
-            cargo_products._generated(self.release, "gen")
-        (out / "libgrammar.a").write_bytes(b"archive")
+            observe()
+        obj = "aabbccddeeff0011-parser.o"
+        table = ("//", (obj + "/\n").encode())
+        member = ("/0", b"payload")
+        lib = out / "libgrammar.a"
+        lib.write_bytes(archive(table, member))
+        with self.assertRaisesRegex(ValueError, "generated archive member"):
+            observe()
+        (out / obj).write_bytes(member[1])
         generated = out / "private.rs"
         generated.write_bytes(b"before")
-        pinned = digest(encode(cargo_products._generated(self.release, "gen")))
+        report = observe()
+        pinned = digest(encode(report))
         generated.write_bytes(b"after")
-        self.assertNotEqual(pinned, digest(encode(cargo_products._generated(self.release, "gen"))))
+        self.assertNotEqual(pinned, digest(encode(observe())))
+        meta = ("lib.rmeta/", b"metadata")
+        cargo_products._check_bundle(archive(table, meta, member), report)
+        for bundle in (archive(meta), archive(table, meta, ("/0", b"changed"))):
+            with self.assertRaisesRegex(ValueError, "rlib members"):
+                cargo_products._check_bundle(bundle, report)
+        changed["paths"] = ["stale.c"]
+        with self.assertRaisesRegex(ValueError, "rerun inputs"):
+            observe()
+        changed["paths"] = ["parser.c"]
+        for bad in (archive(table, member, member), archive(table, ("/2", b"payload")),
+                    archive(table, ("/0", b"altered")), archive(table, member)[:-1], b"!<thin>\n"):
+            with self.subTest(archive=bad), self.assertRaises(ValueError):
+                lib.write_bytes(bad)
+                observe()
 
 
 if __name__ == "__main__":

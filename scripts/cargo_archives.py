@@ -10,10 +10,59 @@ from collections.abc import Mapping
 import hashlib
 import os
 from pathlib import Path
+import re
 import stat
 import tarfile
 
 import cargo_lock
+from inventory_store import require
+
+
+def ar_members(raw: bytes) -> dict[str, str]:
+    """Read ordinary GNU ar payloads in member order, including long names.
+
+    No extraction or path lookup. This observes member bytes only. The
+    linker symbol index is opaque and cannot establish member selection.
+    """
+    require(raw.startswith(b"!<arch>\n"), "unsupported or thin native archive")
+    offset, names, members = 8, {}, {}
+    while offset < len(raw):
+        header = raw[offset:offset + 60]
+        size = header[48:58].rstrip(b" ")
+        require(header[58:] == b"`\n" and size.isdigit(), "invalid native archive header")
+        name = header[:16].rstrip(b" ")
+        start = offset + 60
+        end = start + int(size)
+        require(end <= len(raw) and (end % 2 == 0 or raw[end:end + 1] == b"\n"),
+                "truncated native archive member")
+        payload = raw[start:end]
+        offset = end + end % 2
+        if name == b"/":
+            require(start == 68, "misplaced archive symbol index")
+            continue
+        if name == b"//":
+            require(not names and not members and payload, "misplaced archive name table")
+            cursor = 0
+            while cursor < len(payload):
+                stop = payload.find(b"/\n", cursor)
+                require(stop > cursor, "malformed archive name table")
+                names[cursor] = payload[cursor:stop]
+                cursor = stop + 2
+                if payload[cursor:] == b"\n":
+                    break
+            continue
+        if name.startswith(b"/"):
+            require(name[1:].isdigit() and int(name[1:]) in names, "invalid archive name offset")
+            name = names[int(name[1:])]
+        else:
+            require(name.endswith(b"/"), "unknown native archive name format")
+            name = name[:-1]
+        label = name.decode("ascii")
+        require(re.fullmatch(r"[A-Za-z0-9_.-]+", label) and label not in (".", "..")
+                and label not in members and payload, "invalid or duplicate native archive member")
+        members[label] = hashlib.sha256(payload).hexdigest()
+    require(members, "empty native archive")
+    return members
 
 
 def _link(info):
