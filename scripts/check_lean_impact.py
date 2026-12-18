@@ -6,6 +6,9 @@ from hashlib import sha256
 import json
 import re
 
+from inventory_receipts import _data_parts
+from inventory_store import Reader, fields_of
+
 
 FIXTURES = {
     "ImpactBase": "inductive ImpactTree where\n  | leaf\n  | next (child : ImpactTree)\n"
@@ -164,7 +167,7 @@ def check_impact(project, declarations, root):
         raise AssertionError(f"accepted {case} compiler impact")
 
 
-def check_impact_recovery(declarations, rpc, root, original):
+def check_impact_recovery(declarations, rpc, root, original, inventory):
     """Challenge the same pinned reverse query before and after restoring each object."""
     params = dict(root=root, path="Fixture/Seed.lean", impact="Fixture.n", name="Fixture.n",
                   arguments=[], expectedImpactSha256=original["impactSha256"])
@@ -182,8 +185,8 @@ def check_impact_recovery(declarations, rpc, root, original):
             put(current)
         assert declarations(params)["result"] == original
 
-    entries = rpc("object.list", prefix="source:", limit=1000)["objects"]
-    key, = (row["id"] for row in entries if row["id"].endswith(":message.txt"))
+    entries = {row["path"]: row for row in inventory}
+    key = entries["message.txt"]["source"]
     source = rpc("object.get", id=key)["object"]
     assert bytes.fromhex(source["source"]["hex"]) == b"original\n"
     changed = copy.deepcopy(source)
@@ -212,3 +215,42 @@ def check_impact_recovery(declarations, rpc, root, original):
         assert "stale compiler output " + key in refused["error"]["message"], refused
         assert "error" in declarations(dict(root=root, path=imported["path"], name=imported["name"],
                                             module=imported["module"], termsFrom=0))
+
+    def decode(obj):
+        reader = Reader(bytes.fromhex(obj["value"]["hex"]))
+        value = reader.node_value()
+        reader.end()
+        assert encode(obj, value) == obj
+        return value
+
+    def encode(obj, value):
+        return {"value": obj["value"] | {"hex": b"".join(_data_parts(value)).hex()}}
+
+    # Query a different module without a prior digest. Refusal must come
+    # from the damaged record itself, even on the first impact request.
+    target = dict(root=root, path="Fixture/ImpactBase.lean", impact="impactSeed")
+    step, = (s for s in entries["Fixture/ImpactJoin.lean"]["steps"]
+             if s["plugin"] == "elaborator:lean-compiler-syntax")
+    sid = step["id"]
+    writer = rpc("object.get", id=sid)["object"]
+    value = decode(writer)
+    fields = fields_of(value, "ingest.Step")
+    assert fields[0] == step["plugin"]
+    fields[0] = "elaborator:other-reader"
+    with substitute(sid, writer, encode(writer, value)):
+        refused = declarations(target)
+        assert "invalid ingest step identity " + sid in refused["error"]["message"], refused
+
+    # Omit the actual generated proof from a validly typed, persisted
+    # declaration sequence while retaining its consumers and old graph ID.
+    graph, = (o["id"] for o in step["outputs"] if o["id"].startswith("lean.resolved:"))
+    obj = rpc("object.get", id=graph)["object"]
+    value = decode(obj)
+    module = fields_of(value, "lean.graph.SourceModule")[3]
+    rows = fields_of(module, "lean.graph.Module")[2]
+    equation, = (row for row in rows if row[2][0] == "impactJoin.eq_1")
+    assert equation[:2] == ("lean.graph.Declaration", 2)
+    rows.remove(equation)
+    with substitute(graph, obj, encode(obj, value)):
+        refused = declarations(target)
+        assert "stale compiler output " + graph in refused["error"]["message"], refused
