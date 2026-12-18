@@ -288,6 +288,7 @@ def check(tmp):
                  targetContent=before["contentId"], branch="candidate/increment",
                  authorizedChanges=[entry], intent="Increase the Nat addend", rule=rule)
     method = "lean.stageEdit"
+    runpy.run_path(str(ROOT / "scripts/check-lean-recovery.py"))["check"](cli, db, stage, project, env)
     branches, proposals = rpc("branch.list"), rpc("proposal.list")
     dry = rpc(method, **(stage | {"mode": "preview"}))
     diff = {"added": [], "changed": [entry], "removed": []}
