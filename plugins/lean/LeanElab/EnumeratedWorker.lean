@@ -1,7 +1,7 @@
 import LeanElab.Enumerated
 import LeanElab.DataReflection
 import LeanElab.BlockerWorker
-import LeanElab.AxiomIndex
+import LeanElab.FiniteAudit
 
 /-! Check every application of a translated finite-domain Lean function
 against its logical definition. No compiled implementation is invoked. -/
@@ -174,12 +174,13 @@ private def agrees (env : Environment) (pre : String) (d : DefinitionVal)
     Lean.Kernel.isDefEqGuarded env {} expectedTy resultTy &&
     Lean.Kernel.isDefEqGuarded env {} source expected
 
-def attempt (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+def attemptAudited (audit : Finite.Audit) (d : Lean.DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+  let env := audit.env
   let some (domains,resultTy,target,cases) := signature? env d pre
     | stop "signature" "enumerated-signature" "Cannot derive a bounded finite input product and data result"
   unless env.find? d.name == some (.defnInfo d) do
     stop "eligibility" "declaration-mismatch" "Declaration differs from the environment"
-  let assumptions ← match Proof.axiomDependencies env d.name with
+  let assumptions ← match audit.axioms d.name with
     | .ok axs => pure axs
     | .error why => stop "dependency" "invalid-axiom-closure" why d.name.toString
   if let some ax := (assumptions.qsort Name.lt)[0]? then
@@ -209,6 +210,9 @@ def attempt (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : E
     calls := calls.push (row args result)
   let table := DataVal.con tableTy 0 [strD d.name.toString,strD id,strD p.digest,SourceSeq.pack calls]
   return packProgram table p.program.entries
+
+def attempt (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal :=
+  attemptAudited (Finite.Audit.create env #[d.name]) d pre
 
 def lower? (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : IO (Option DataVal) := do
   return (← (attempt env d pre).run).toOption
