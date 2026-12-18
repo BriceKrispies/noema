@@ -19,41 +19,59 @@ lean_lib NoemaShell where
 lean_lib NoemaTests where
   globs := #[.andSubmodules `NoemaTests]
 
+/-- Keep buildO's source, platform and argument traces. Add a fingerprint of
+the actual compiler, recorder and preprocessor inputs before cache lookup. -/
+private def recordedObject (dir obj : FilePath) (src : Job FilePath)
+    (args : Array String) : SpawnM (Job FilePath) :=
+  src.mapM fun source => do
+    let run := fun mode => ({
+      cmd := if System.Platform.isWindows then "python" else "python3"
+      cwd := some dir
+      args := #["-I", "-B", (dir / "scripts" / "inventory_cc.py").toString,
+                mode, obj.toString, source.toString] ++ args } : IO.Process.SpawnArgs)
+    let stamp ← captureProc (run "--scan")
+    addPlatformTrace
+    addPureTrace args "traceArgs"
+    addPureTrace stamp "native"
+    let art ← buildArtifactUnlessUpToDate obj (ext := "o") do
+      proc (run stamp)
+    return art.path
+
 target sqlite3.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "third_party" / "sqlite" / "sqlite3.c")
-  buildO (pkg.buildDir / "ffi" / "sqlite3.o") src
-    #[] #["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"] "gcc"
+  recordedObject pkg.dir (pkg.buildDir / "ffi" / "sqlite3.o") src
+    #["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"]
 
 target noema_sqlite.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_sqlite.c")
   let lean ← getLeanInstall
-  buildO (pkg.buildDir / "ffi" / "noema_sqlite.o") src
-    #["-I", lean.includeDir.toString, "-I", (pkg.dir / "third_party" / "sqlite").toString] #["-O2"] "gcc"
+  recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_sqlite.o") src
+    #["-I", lean.includeDir.toString, "-I", (pkg.dir / "third_party" / "sqlite").toString, "-O2"]
 
 target noema_sandbox.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_sandbox.c")
   let lean ← getLeanInstall
-  buildO (pkg.buildDir / "ffi" / "noema_sandbox.o") src
-    #["-I", lean.includeDir.toString] #["-O2"] "gcc"
+  recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_sandbox.o") src
+    #["-I", lean.includeDir.toString, "-O2"]
 
 target noema_bench.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_bench.c")
   let lean ← getLeanInstall
-  buildO (pkg.buildDir / "ffi" / "noema_bench.o") src
-    #["-I", lean.includeDir.toString] #["-O2"] "gcc"
+  recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_bench.o") src
+    #["-I", lean.includeDir.toString, "-O2"]
 
 /-- Telemetry runtime (WG-6265): per-thread rings drained to a file by a background thread. -/
 target noema_telemetry.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_telemetry.c")
   let lean ← getLeanInstall
-  buildO (pkg.buildDir / "ffi" / "noema_telemetry.o") src
-    #["-I", lean.includeDir.toString] #["-O2"] "gcc"
+  recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_telemetry.o") src
+    #["-I", lean.includeDir.toString, "-O2"]
 
 target noema_entry.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_entry.c")
   let lean ← getLeanInstall
-  buildO (pkg.buildDir / "ffi" / "noema_entry.o") src
-    #["-I", lean.includeDir.toString] #["-O2"] "gcc"
+  recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_entry.o") src
+    #["-I", lean.includeDir.toString, "-O2"]
 
 extern_lib noemasqlite pkg := do
   let a ← sqlite3.o.fetch
