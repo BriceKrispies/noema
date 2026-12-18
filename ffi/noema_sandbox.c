@@ -58,6 +58,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_tree_list(lean_obj_arg w) {
 /* the AppContainer helpers shared with the broker of every Noema-built executable (WG-6429) */
 #define NAPPC_FN static
 #define NAPPC_PREFIX "sandbox"
+#define NAPPC_CONCURRENT
 #include "../codegen/runtime/noema_appc.c"
 #define to_wide nappc_wide
 #define WBuf nappc_WBuf
@@ -328,8 +329,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_tree_list(lean_obj_arg w) {
 /*
  * Per-launch AppContainer and the crash journal (WG-6268).
  *
- * Every launch creates its own AppContainer profile (a name from the process id and a high-resolution
- * counter), so the AppContainer SID is unique to that launch.  Its ACEs on grant directories are therefore
+ * Every launch creates its own AppContainer profile (a name from the process id, creation time and an
+ * atomic sequence), so the AppContainer SID is unique to that launch.  Its ACEs on grant directories are therefore
  * never shared with another launch: revoking them (REVOKE_ACCESS removes every ACE of a SID) cannot take
  * access away from a concurrent run.  The profile is deleted after the run.
  *
@@ -555,7 +556,7 @@ out:
  *   maxProcs: Job Object ActiveProcessLimit (1 = the executable alone); memory and CPU limits cover the whole job
  *   treeRel/treeSrc: files copied into the staging directory at the given relative paths (pinned children)
  *   exeRel: relative path of the staged executable ("" = its own file name, beside `staged`)
- *   profile: "" = a fresh profile named noema.sbx.<pid>.<counter>; else a name "noema.run.<unique>" whose SID
+ *   profile: "" = a fresh profile named noema.sbx.<pid>.<birth>.<sequence>; else a name "noema.run.<unique>" whose SID
  *             is reported by noema_sandbox_profile_sid before the launch (the profile must not exist yet)
  *   want_temp: create the AppContainer's temp directory (GetTempPath ignores TMP/TEMP there) inside the staging
  *             directory: read/write/delete, never execute, emptied and removed afterwards
@@ -661,14 +662,24 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   { uint64_t ts = noema_tel_cbegin("sandbox.sweep");
     sweep_stale(0, NULL); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
     noema_tel_cend(ts); }
+  /* Simultaneous callers can sample precisely the same performance counter.
+     Allocate one identity for the profile, journal and staging directory.
+     Include the owner's creation time so a reused PID does not reuse its keys. */
+  static volatile LONG64 launch_seq = 0;
+  unsigned long long seq = (unsigned long long)InterlockedIncrement64(&launch_seq);
+  FILETIME ct, et, kt, ut;
+  if (!GetProcessTimes(GetCurrentProcess(), &ct, &et, &kt, &ut)) { fail("process creation time"); goto done; }
+  unsigned long long birth = ((unsigned long long)ct.dwHighDateTime << 32) | ct.dwLowDateTime;
+  DWORD pid = GetCurrentProcessId();
   if (lean_string_size(pname) > 1) { /* the caller's name: its SID is the one noema_sandbox_profile_sid reported */
     WCHAR *wp = to_wide(lean_string_cstr(pname));
     if (!wp) { fail("profile name is not valid UTF-8"); goto done; }
     wcsncpy(profile, wp, 95); profile[95] = 0; free(wp); }
-  else { LARGE_INTEGER qpc; QueryPerformanceCounter(&qpc);
-    swprintf(profile, 96, L"noema.sbx.%lu.%llx", (unsigned long)GetCurrentProcessId(), (unsigned long long)qpc.QuadPart); }
+  else swprintf(profile, 96, L"noema.sbx.%lu.%llx.%llx", pid, birth, seq);
   { uint64_t ts = noema_tel_cbegin("sandbox.profile");
+    noema_tel_cattr_num("launch_seq", seq);
     HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+    if (FAILED(hr) || !acsid) noema_tel_cattr_num("profile_error", (DWORD)hr);
     noema_tel_cend(ts);
     if (FAILED(hr) || !acsid) { failc("AppContainer profile (a caller's profile name must not be in use)", (DWORD)hr); goto done; }
     profile_made = 1; }
@@ -684,10 +695,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   { WCHAR tmp[MAX_PATH + 1]; DWORD n = GetTempPathW(MAX_PATH, tmp);
     if (n == 0 || n > MAX_PATH - 64) { fail("temp path"); goto done; }
     WCHAR d[MAX_PATH + 64];
-    /* a counter, not the tick count: launches of one process may start side by side within one tick */
-    static volatile LONG stage_seq = 0;
-    swprintf(d, MAX_PATH + 64, L"%lsnoema-sbx-%lu-%lu-%ld", tmp, GetCurrentProcessId(), GetTickCount(),
-             (long)InterlockedIncrement(&stage_seq));
+    swprintf(d, MAX_PATH + 64, L"%lsnoema-sbx-%lu-%llx-%llx", tmp, pid, birth, seq);
     wstage = _wcsdup(d);
     if (!CreateDirectoryW(wstage, NULL)) { fail("create staging directory"); goto done; }
     stage_made = 1;
@@ -695,8 +703,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     { WCHAR jd[MAX_PATH + 64]; WCHAR line[96];
       if (!journal_dir(jd, MAX_PATH + 64)) { fail("journal directory"); goto done; }
       swprintf(jpath, MAX_PATH + 160, L"%ls\\%ls.txt", jd, profile);
-      FILETIME ct, et, kt, ut; GetProcessTimes(GetCurrentProcess(), &ct, &et, &kt, &ut);
-      swprintf(line, 96, L"%lu %llu", (unsigned long)GetCurrentProcessId(), (unsigned long long)((((ULONGLONG)ct.dwHighDateTime) << 32) | ct.dwLowDateTime));
+      swprintf(line, 96, L"%lu %llu", pid, birth);
       if (!journal_add(jpath, L'P', line) || !journal_add(jpath, L'S', wstage)) { fail("write journal"); goto done; }
       journaled = 1; }
     if (!acl_edit(wstage, acsid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, 1)) goto done;
@@ -887,7 +894,11 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     PROCESS_INFORMATION pi; memset(&pi, 0, sizeof pi);
     if (!CreateProcessW(wstaged, cmd.s, NULL, NULL, TRUE,
                         EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
-                        env, wstage, &si.StartupInfo, &pi)) { fail("CreateProcess (AppContainer)"); goto done; }
+                        env, wstage, &si.StartupInfo, &pi)) {
+      DWORD why = GetLastError();
+      noema_tel_cattr_num("create_process_error", why);
+      SetLastError(why); fail("CreateProcess (AppContainer)"); goto done;
+    }
     proc = pi.hProcess; thr = pi.hThread; }
   if (!AssignProcessToJobObject(job, proc)) { fail("assign to job"); goto done; }
 
