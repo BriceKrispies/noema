@@ -197,10 +197,16 @@ private def invokeProjection (snap : Snapshot) (table : DataVal) (args : List J)
     throw "projection result mismatch"
   return .obj [("args",.arr args),("typeArguments",.arr inputs),("result",Api.encValue out)]
 
-/-- Shared execution for checked definitions and separately bound observations.
-No project code is loaded. Check all inputs before running the stored body. -/
-def invokeMono (snap : Snapshot) (id : String) (args : List J)
-    (domains : List String) (layout : Option Structural.Layout) : Except String J := do
+/-- The exact invocation selected by the table and checked argument decoder.
+The order here is the order supplied to the CEK application frames. -/
+structure MonoCall where
+  key : String
+  inputs : List Value
+  result : Ty
+  layout : Option Structural.Layout
+
+private def prepareMono (snap : Snapshot) (id : String) (args : List J)
+    (domains : List String) (layout : Option Structural.Layout) : Except String MonoCall := do
   let some (.defn d) := snap.get? id | throw "missing executable body"
   unless d.params == 0 && args.length <= 12 do throw "expected a monomorphic first-order call"
   let prog := snap.toProgram
@@ -219,22 +225,34 @@ def invokeMono (snap : Snapshot) (id : String) (args : List J)
     inputs := inputs.push value
     ty := rest
   if ty matches .arrow .. then throw "missing argument"
-  let call := Noema.Ingest.callConfig id inputs.toList
-  let some result := BoundedEval.run prog call | throw "checked call exceeded the execution bound"
-  if let some g := layout then
-    unless g.validValue prog 0 ty result do throw "invalid structural result"
+  return ⟨id, inputs.toList, ty, layout⟩
+
+private def MonoCall.checkResult (call : MonoCall) (prog : Program) (result : Value) :
+    Except String Unit := do
+  if let some g := call.layout then
+    unless g.validValue prog 0 call.result result do throw "invalid structural result"
   else
     let some out := DataVal.ofValue? result | throw "expected a data result"
-    unless DataVal.check prog ty out do throw "ill-typed checked result"
+    unless DataVal.check prog call.result out do throw "ill-typed checked result"
+
+private def MonoCall.execute (call : MonoCall) (prog : Program) (args : List J) :
+    Except String J := do
+  let some result := BoundedEval.run prog (Ingest.callConfig call.key call.inputs)
+    | throw "checked call exceeded the execution bound"
+  call.checkResult prog result
   return .obj [("args",.arr args),("result",Api.encValue result)]
 
-/-- Run the stored program after its kernel receipt and agreement have
-been replayed. The caller cannot supply a body, an untyped closure, a
-foreign constructor or a partial application. -/
-def invoke (snap : Snapshot) (table : DataVal) (args : List J)
-    (typeArgs : Option (List J) := none) : Except String J := do
+/-- Shared execution for checked definitions and separately bound observations. -/
+def invokeMono (snap : Snapshot) (id : String) (args : List J)
+    (domains : List String) (layout : Option Structural.Layout) : Except String J := do
+  (← prepareMono snap id args domains layout).execute snap.toProgram args
+
+/-- A projection has a separate type-argument convention and is deliberately
+outside the monomorphic application theorem. -/
+def prepare (snap : Snapshot) (table : DataVal) (args : List J)
+    (typeArgs : Option (List J) := none) : Except String (Option MonoCall) := do
   let .con tag 0 [_,.lit (.str id),signature,_] := table | throw "invalid checked definition"
-  if tag == projectionTy then return ← invokeProjection snap table args typeArgs
+  if tag == projectionTy then return none
   if typeArgs.isSome then throw "unexpected type arguments"
   let domains ← if tag == symbolicTy then pure (← strings signature).tail else pure []
   let layout ← if tag == Structural.tableTy then do
@@ -243,7 +261,37 @@ def invoke (snap : Snapshot) (table : DataVal) (args : List J)
       | throw "invalid structural call signature"
     pure (some g)
   else pure none
-  invokeMono snap id args domains layout
+  return some (← prepareMono snap id args domains layout)
+
+/-- Run the stored program after its kernel receipt and agreement have
+been replayed. The caller cannot supply a body, an untyped closure, a
+foreign constructor or a partial application. -/
+def invoke (snap : Snapshot) (table : DataVal) (args : List J)
+    (typeArgs : Option (List J) := none) : Except String J := do
+  match ← prepare snap table args typeArgs with
+  | none => invokeProjection snap table args typeArgs
+  | some call => call.execute snap.toProgram args
+
+/-- Refusal is allowed. An accepted monomorphic invocation reports exactly
+the encoded reference-machine result of the decoded, ordered call. -/
+theorem invoke_sound {snap : Snapshot} {table : DataVal} {args : List J}
+    {call : MonoCall} {reply : J}
+    (prepared : prepare snap table args = .ok (some call))
+    (accepted : invoke snap table args = .ok reply) :
+    ∃ v, reply = .obj [("args", .arr args), ("result", Api.encValue v)] ∧
+      ∃ n, (Noema.run snap.toProgram n (Ingest.callConfig call.key call.inputs)).1 = .value v := by
+  unfold invoke at accepted
+  rw [prepared] at accepted
+  change call.execute snap.toProgram args = .ok reply at accepted
+  unfold MonoCall.execute at accepted
+  split at accepted
+  · next result found =>
+    cases h : call.checkResult snap.toProgram result with
+    | error _ => rw [h] at accepted; contradiction
+    | ok _ =>
+      rw [h] at accepted
+      exact ⟨result, (Except.ok.inj accepted).symm, BoundedEval.run_sound found⟩
+  · contradiction
 
 def tableObject (v : DataVal) : SemObject :=
   let ty := match v with | .con t _ _ => t | _ => tableTy
