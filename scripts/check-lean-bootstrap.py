@@ -408,10 +408,34 @@ def check(tmp):
             ("foreign", outputs + [(sibling["old"], sibling["oldContent"])], "foreign program member")):
         challenge(label, puts | {sid: change_outputs(puts[sid], changed)}, error)
 
+    sid, old_outputs = compiler_step("Consumer.lean")
+    consumer_outputs = step_outputs(puts[sid])
+    # The old provider object still resolves in the new snapshot. It cannot
+    # stand in for the consumer-local copy named by the fresh proof.
+    local = (imported["new"], imported["newContent"])
+    provider = (entry, before["contentId"])
+    assert entry not in puts and provider not in consumer_outputs
+    assert consumer_outputs.count(local) == 1
+    redirected = [provider if row == local else row for row in consumer_outputs]
+    challenge("stale-import-id", puts | {sid: change_outputs(puts[sid], redirected)},
+              "missing program member " + local[0])
+
+    # Distinguish an output whose object was never committed from a schema
+    # omitted by just one writer. The latter still exists in both the store
+    # and the other compiler step, so a global set of output IDs misses it.
+    proof, = [k for k, _ in consumer_outputs if k.startswith("lean.proof.checked:")]
+    assert proof in delta["added"]
+    challenge("missing-proof-object", {k: v for k, v in puts.items() if k != proof},
+              "missing compiler output " + proof)
+    schema, = [row for row in consumer_outputs if row[0] == "lean.graph.SourceModule"]
+    assert schema in outputs and schema in old_outputs
+    incomplete = [row for row in consumer_outputs if row != schema]
+    challenge("omitted-shared-schema", puts | {sid: change_outputs(puts[sid], incomplete)},
+              "changed compiler inventory")
+
     # Replay a coherent but outdated import. Retain the consumer's old
     # executable, call tables, proof and receipt together, under the fresh
     # step's exact read trace. All individual object hashes still agree.
-    sid, old_outputs = compiler_step("Consumer.lean")
     retained = {k for k, _ in old_outputs}
     assert imported["old"] in retained and imported["old"] in puts
     stale = {k: v for k, v in puts.items() if k not in retained}
