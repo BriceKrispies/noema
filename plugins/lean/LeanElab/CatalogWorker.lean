@@ -186,6 +186,17 @@ private def dependencyRoles (ci : ConstantInfo) (derived : NameSet) : DataVal :=
     | _ => {}
   .con "Roles" 0 [strD ci.name.toString,namesD body,namesD family,.lit (.bool (derived.contains ci.name))]
 
+-- Lean can keep the first module index but select a later theorem proof.
+-- ConstantInfo equality alone ignores binder names and annotations.
+private def owns (scope : Environment) (owner : ModuleIdx) (ci : ConstantInfo) : Bool :=
+  scope.getModuleIdxFor? ci.name == some owner &&
+    (scope.find? ci.name (skipRealize := true)).any fun actual =>
+      match ci, actual with
+      | .thmInfo t, .thmInfo u =>
+        t.name == u.name && t.levelParams == u.levelParams && t.all == u.all &&
+          t.type.equal u.type && t.value.equal u.value
+      | _, _ => ci == actual
+
 def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 := do
   let (args,observation) ← SharedExport.parse args
   let roots := args.takeWhile (fun s => s != "--modules" && s != "--sources")
@@ -219,6 +230,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   let mut proofs := 0
   let mut agreements := 0
   let mut localNames : NameSet := {}
+  let mut isolated : NameSet := {}
   let verbose := (← IO.getEnv "NOEMA_CATALOG_TRACE") == some "1"
   for (mn,md,file) in ordered do
     let declared := owners[mn.toString]?
@@ -229,13 +241,14 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let imps := md.imports.map (fun i => strD i.module.toString)
     let deps := md.imports.filterMap fun i =>
       if localNames.contains i.module then some (strD i.module.toString) else none
-    -- Siblings can independently realize the same equation theorem. The
-    -- shared environment can then select another owner or another proof
-    -- term, even when the statement and reported owner coincide.
-    let owns := fun (scope : Environment) (owner : ModuleIdx) (ci : ConstantInfo) =>
-      scope.getModuleIdxFor? ci.name == some owner && scope.find? ci.name == some ci
-    let shared := (env.getModuleIdx? mn).any fun owner => defs.all fun ci =>
-      ci.isUnsafe || ci.isPartial || owns env owner ci
+    -- Modules arrive in import postorder. A unique local definition can use
+    -- a replaced proof transitively. Propagate the mismatch once per edge,
+    -- including through empty modules. Of two visible owners, at least one
+    -- must disagree with the root environment's single module index.
+    let shared := !md.imports.any (fun i => isolated.contains i.module) &&
+      (env.getModuleIdx? mn).any fun owner => defs.all fun ci =>
+        ci.isUnsafe || ci.isPartial || owns env owner ci
+    unless shared do isolated := isolated.insert mn
     let certify : Environment → IO (Nat × Nat × ByteArray) := fun scope => do
       let some owner := scope.getModuleIdx? mn | throw (IO.userError s!"missing module {mn}")
       let m := DataVal.con Closure.modTy 0 [strD mn.toString,SourceSeq.pack imps,
@@ -278,8 +291,9 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       let payload := DataVal.con "Module" 1 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified,
         SourceSeq.pack notes]
       return (receipt.toList.length, verified.size, Fast.encodeDataBA payload)
-    -- The fallback includes exactly this module and its transitive imports.
-    let (count,executed,payload) ← if shared then certify env
+    -- Use the same private scope for every finite check, witness and proof.
+    -- A single requested root already has that exact environment.
+    let (count,executed,payload) ← if shared || env.header.imports == #[{module := mn}] then certify env
       else certify (← pool.environment #[{module := mn}])
     proofs := proofs + count
     agreements := agreements + executed
