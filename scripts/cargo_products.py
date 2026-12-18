@@ -49,12 +49,33 @@ def _features(record):
     declared = parse(record["declared_features"])
     require(type(active) is list and type(declared) is list
             and all(type(f) is str for f in active + declared)
-            and len(active) == len(set(active)) and set(active) <= set(declared),
+            and len(active) == len(set(active)) and len(declared) == len(set(declared))
+            and set(active) <= set(declared),
             "malformed Cargo feature set")
     return active
 
 
-def _generated(root, unit, crate=None):
+def _build_path(crate):
+    """Read the build target from the checksum-verified package, never its fingerprint."""
+    _, members, manifest = crate
+    build = manifest["package"].get("build", "build.rs" in members)
+    if build is False:
+        return None
+    path = "build.rs" if build is True else build
+    require(type(path) is str and path in members, "missing registry build-script source")
+    return path
+
+
+def _check_generator(crate, kind, index, children):
+    build = _build_path(crate)
+    own = [c["kind"] for c in children if c["lockIndex"] == index]
+    if kind in (BUILD, RUN):
+        require(build is not None, "undeclared build script")
+    expected = [] if not build or kind == BUILD else [BUILD if kind == RUN else RUN]
+    require(own == expected, "missing or unexpected build-script dependency")
+
+
+def _generated(root, unit, crate, local):
     base = "build/" + unit + "/"
     directory = root / base / "out"
     require(directory.is_dir() and directory.resolve() == directory and
@@ -67,12 +88,16 @@ def _generated(root, unit, crate=None):
         if not path.is_dir():
             label = path.relative_to(root).as_posix()
             files[label] = _digest(_file(root, label))
-    libs, changes = [], []
+    libs, changes, env, searches = [], [], [], []
     for line in raw.decode().splitlines():
         if re.match(r"^cargo::?rustc-link-lib=", line):
             match = re.fullmatch(r"cargo::?rustc-link-lib=static=([A-Za-z0-9_.-]+)", line)
             require(match, "unsupported build-script link input")
             libs.append(base + "out/lib" + match[1] + ".a")
+        if re.match(r"^cargo::?rustc-link-search=", line):
+            searches.append(line.partition("=")[2])
+        if re.match(r"^cargo::?rerun-if-env-changed=", line):
+            env.append(line.partition("=")[2])
         if re.match(r"^cargo::?rerun-if-changed=", line):
             location, members, _ = crate
             path = Path(os.path.normpath(location / line.partition("=")[2]))
@@ -83,12 +108,43 @@ def _generated(root, unit, crate=None):
                 require(_digest(_file(location, member)) == members[member],
                         "changed build-script input " + member)
             changes.append(dict(path=label, members={p: members[p] for p in names}))
+    if not changes and not env:
+        require(local == [{"Precalculated": crate[2]["package"]["version"]}],
+                "wrong build-script version fingerprint")
+    else:
+        if changes:
+            changed = local[0]["RerunIfChanged"]
+            require(set(local[0]) == {"RerunIfChanged"} and
+                    changed["output"] == str(Path("release") / base / "output") and
+                    [Path(p).as_posix() for p in changed["paths"]] == [c["path"] for c in changes],
+                    "stale build-script rerun inputs")
+            local = local[1:]
+        require([item["RerunIfEnvChanged"]["var"] for item in local] == env,
+                "wrong build-script environment dependencies")
     require(len(libs) == len(set(libs)) and set(libs) == {p for p in files if p.endswith(".a")},
             "native archive set differs from build-script directives")
-    if libs:
-        require("cargo:rustc-link-search=native=" + str(directory) in raw.decode().splitlines(),
-                "wrong native archive search directory")
-    return dict(directivesSha256=digest(raw), outputs=files, staticArchives=libs, rerunIfChanged=changes)
+    require(set(searches) == ({"native=" + str(directory)} if libs else set()),
+            "wrong native archive search directory")
+    objects, archives = set(), {}
+    for lib in libs:
+        members = cargo_archives.ar_members(_file(root, lib).read_bytes())
+        for name, sha in members.items():
+            label = base + "out/" + name
+            require(name.endswith(".o") and label not in objects and files.get(label) == sha,
+                    "wrong or missing generated archive member " + name)
+            objects.add(label)
+        archives[lib] = list(members.items())
+    require(objects == {p for p in files if p.endswith(".o")}, "unarchived generated object")
+    return dict(directivesSha256=digest(raw), outputs=files, staticArchives=libs,
+                archiveMembers=archives, rerunIfChanged=changes)
+
+
+def _check_bundle(raw, generator):
+    """Require every native member to survive bundling in the consuming rlib."""
+    members = cargo_archives.ar_members(raw)
+    expected = [item for lib in generator["staticArchives"] for item in generator["archiveMembers"][lib]]
+    actual = [(k, v) for k, v in members.items() if k != "lib.rmeta" and not k.endswith(".rcgu.o")]
+    require("lib.rmeta" in members and actual == expected, "native archive and rlib members differ")
 
 
 class Products:
@@ -170,10 +226,10 @@ class Products:
                     "unlocked dependency or wrong generator role " + unit)
             row["dependencies"].append(target)
         require(len(row["dependencies"]) == len(set(row["dependencies"])), "duplicate Cargo dependency")
+        if node["source"]:
+            _check_generator(self.crates[pkg], kind, index, [self.units[d] for d in row["dependencies"]])
         if kind == RUN:
-            require(sum(self.units[d]["kind"] == BUILD for d in row["dependencies"]) == 1,
-                    "missing build-script executable")
-            row.update(_generated(self.root, unit, self.crates[pkg]))
+            row.update(_generated(self.root, unit, self.crates[pkg], record["local"]))
         else:
             row["features"] = _features(record)
             row["declaredFeatures"] = parse(record["declared_features"])
@@ -189,7 +245,9 @@ class Products:
         require(record["local"] == [{"CheckDepInfo": {"dep_info": str(Path("release") / fp),
                                                      "checksum": False}}],
                 "stale Cargo dep-info reference " + unit)
-        row["cargoDepInfoSha256"] = _digest(_file(self.root, fp))
+        cargo_data = _file(self.root, fp).read_bytes()
+        row["cargoDepInfoSha256"] = digest(cargo_data)
+        tracked = cargo_targets.fingerprint_inputs(cargo_data)
         if kind == BUILD:
             base = "build/" + unit + "/build_script_build-" + suffix
             products = [base + EXE]
@@ -212,12 +270,27 @@ class Products:
         inputs = cargo_targets.dep_info(data, [dep, *(self.root / p for p in products)], rustc=True)
         if kind.startswith("bin-"):
             row["inputs"] = [p.as_posix() for p in inputs]
+            require(tracked == sorted((0, p) for p in row["inputs"]),
+                    "Cargo fingerprint and rustc module sets differ")
             return
         location, members, manifest = self.crates[pkg]
-        expected = (manifest["package"].get("build", "build.rs") if kind == BUILD
+        expected = (_build_path(self.crates[pkg]) if kind == BUILD
                     else manifest.get("lib", {}).get("path", "src/lib.rs"))
         require(inputs[0] == location / expected, "wrong locked source root " + unit)
-        generated = {k: v for d in row["dependencies"] for k, v in self.units[d].get("outputs", {}).items()}
+        generated = {}
+        for key in row["dependencies"]:
+            run = self.units[key]
+            if run["kind"] != RUN:
+                continue
+            generated = run["outputs"]
+            build, = [self.units[d] for d in run["dependencies"] if self.units[d]["kind"] == BUILD]
+            require(set(build["features"]) == set(row["features"]) and
+                    set(build["declaredFeatures"]) == set(row["declaredFeatures"]),
+                    "generator features differ")
+            if products[0].endswith(".rlib"):
+                _check_bundle(_file(self.root, products[0]).read_bytes(), run)
+            else:
+                require(not run["staticArchives"], "unsupported native bundling outside rlib")
         row["inputs"] = []
         for path in inputs:
             path = Path(os.path.normpath(path))
@@ -230,3 +303,5 @@ class Products:
                 label = path.relative_to(self.root).as_posix()
                 require(label in generated, "unowned generated dependency " + label)
                 row["inputs"].append(dict(generated=label, sha256=generated[label]))
+        require(tracked == sorted((1, "release/" + r["generated"]) for r in row["inputs"] if "generated" in r),
+                "Cargo fingerprint and rustc generated inputs differ")
