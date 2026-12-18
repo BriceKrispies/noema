@@ -317,10 +317,10 @@ def rebind (s : Store) (p : J) : Except String J := do
       (row.get? "domains" matches some (.arr [.str "Nat"])) do throw "re-elaborated signature differs"
   relate e snap root newTarget
 
-private def method (name doc : String) (run : Store → J → Except String J) : ShellMethod :=
-  (name,doc,fun sv p => pure <| (run sv.api.store p).mapError fun msg => (Api.eRejected,msg,.null))
+private def method (name doc : String) (run : Store → J → Except String J) : Rpc.StoreRead :=
+  (name,doc,fun sv p => (run sv.api.store p).mapError fun msg => (Api.eRejected,msg,.null))
 
-def methods : List ShellMethod := [
+def methods : List Rpc.StoreRead := [
   method "lean.regenerateEdit" "Render a pending typed edit through the Lean writer. Params proposal, rev." render,
   method "lean.rebindEdit" "Check a fresh ingest against a pending edit. Params proposal, rev, after (new ingest root)." rebind]
 
