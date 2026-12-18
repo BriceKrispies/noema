@@ -9,7 +9,7 @@ import sqlite3
 from inventory_audit import REGULAR_MODES, encode
 from inventory_lean import _check_extras, _decode, _text_hash
 from inventory_receipts import GRAPH, _data_hash, _hashed
-from inventory_store import KINDS, Reader, apply, digest, fields_of, nat, require, snapshot_hash, string
+from inventory_store import KINDS, Reader, digest, fields_of, nat, require, snapshot_hash, string
 
 
 PATH = "ownership.InputPath.v1"
@@ -174,6 +174,23 @@ def history(sql, revision):
     return schema, rows[:3], base
 
 
+def _additive_edits(expected, extra):
+    """Predict diffEdits for disjoint additions. Each unchanged run is one keep."""
+    rows = []
+    kept = 0
+    for key, cid in expected:
+        if key not in extra:
+            kept += 1
+            continue
+        if kept:
+            rows.append((len(rows), "k", kept, None, None))
+            kept = 0
+        rows.append((len(rows), "i", 0, key, cid))
+    if kept:
+        rows.append((len(rows), "k", kept, None, None))
+    return rows
+
+
 def verify_delta(before, after, ids, value, history_pin):
     extra = additions(value)
     require(ids.keys().isdisjoint(extra), "ownership would replace existing objects")
@@ -189,8 +206,8 @@ def verify_delta(before, after, ids, value, history_pin):
         require(new("SELECT id,parents,snapshot_id,meta FROM revisions WHERE id=3").fetchall() ==
                 [(3, "0102", pin, metadata)], "foreign revision or verification summary")
         edits = new("SELECT seq,op,n,obj_id,content_id FROM revision_edits WHERE rev=3 ORDER BY seq").fetchall()
-        require(all(op in ("i", "k") for _, op, *_ in edits) and
-                apply(sorted(ids.items()), edits) == expected, "not the exact additive revision")
+        require(all(type(seq) is int and type(n) is int for seq, _, n, _, _ in edits) and
+                edits == _additive_edits(expected, extra), "not the exact additive revision")
         parent_cids = set(ids.values())
         expected_cids = parent_cids | set(extra.values())
         seen = set()

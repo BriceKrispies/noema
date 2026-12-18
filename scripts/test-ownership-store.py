@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from inventory_audit import encode
-from inventory_store import digest, nat, snapshot_hash, snapshot_view, string
+from inventory_store import apply, digest, nat, snapshot_hash, snapshot_view, string
 from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, history,
                              selected_providers, verify_delta)
 
@@ -16,7 +16,7 @@ def fixture(folder):
     """Hand-encode one direct input with singleton image and path sequences."""
     before, after = folder / "base.db", folder / "copy.db"
     old = b"\0\0\0"
-    ids = {"base": digest(old)}
+    ids = {key: digest(old) for key in ("base", "neighbor", "tail")}
     base = snapshot_hash(sorted(ids.items()))
     h = digest(b"pin")
     header = [h, h, base, "c" * 40, "root", h, h]
@@ -46,8 +46,9 @@ def fixture(folder):
         db.execute("INSERT INTO objects VALUES (?,?,?)", (digest(old), "type", old.hex()))
         db.executemany("INSERT INTO revisions VALUES (?,?,?,'')",
                        [(0, "00", snapshot_hash([])), (1, "0100", base), (2, "0101", base)])
-        db.execute("INSERT INTO revision_edits VALUES (1,0,'i',0,'base',?)", (digest(old),))
-        db.execute("INSERT INTO revision_edits VALUES (2,0,'k',1,NULL,NULL)")
+        db.executemany("INSERT INTO revision_edits VALUES (1,?,'i',0,?,?)",
+                       [(i, k, cid) for i, (k, cid) in enumerate(sorted(ids.items()))])
+        db.execute("INSERT INTO revision_edits VALUES (2,0,'k',3,NULL,NULL)")
         db.commit()
     with snapshot_view(before, 2, base, base, copy_to=after) as (_, _, sql):
         history_pin = digest(encode(history(sql, 2)))
@@ -58,11 +59,12 @@ def fixture(folder):
         db.execute("UPDATE meta SET value='4' WHERE key='clock'")
         meta = (string(AUTHOR) + string(MESSAGE) + b"\x03\x03\x00").hex()
         db.execute("INSERT INTO revisions VALUES (3,'0102',?,?)", (sid, meta))
-        db.execute("INSERT INTO revision_edits VALUES (3,0,'k',1,NULL,NULL)")
+        db.execute("INSERT INTO revision_edits VALUES (3,0,'k',2,NULL,NULL)")
         for i, (k, cid) in enumerate(sorted(extra.items()), 1):
             b = _types().get(k, raw)
             db.execute("INSERT INTO objects VALUES (?,?,?)", (digest(b), "type" if b[0] == 0 else "value", b.hex()))
             db.execute("INSERT INTO revision_edits VALUES (3,?,'i',0,?,?)", (i, k, cid))
+        db.execute("INSERT INTO revision_edits VALUES (3,5,'k',1,NULL,NULL)")
         db.commit()
     return before, after, ids, value, sid, history_pin
 
@@ -104,6 +106,28 @@ class OwnershipStore(unittest.TestCase):
                     db.commit()
             with self.assertRaisesRegex(ValueError, "changed parent or schema"):
                 verify_delta(base, copy, ids, value, pin)
+
+    def test_equivalent_edits_are_not_the_recorded_delta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, copy, ids, value, sid, pin = fixture(Path(tmp))
+            for name, replacement in (
+                ("split keep", [("k", 1, None, None), ("k", 1, None, None)]),
+                ("reinsert", [("d", 1, None, None), ("i", 0, "base", ids["base"]), ("k", 1, None, None)]),
+            ):
+                with self.subTest(name=name):
+                    target = Path(tmp) / "equivalent.db"
+                    shutil.copyfile(copy, target)
+                    with closing(sqlite3.connect(target)) as db:
+                        db.execute("DELETE FROM revision_edits WHERE rev=3 AND seq=0")
+                        db.execute("UPDATE revision_edits SET seq=seq+? WHERE rev=3", (len(replacement) - 1,))
+                        db.executemany("INSERT INTO revision_edits VALUES (3,?,?,?,?,?)",
+                                       [(i, *row) for i, row in enumerate(replacement)])
+                        db.commit()
+                        edits = db.execute("SELECT seq,op,n,obj_id,content_id FROM revision_edits "
+                                           "WHERE rev=3 ORDER BY seq")
+                        self.assertEqual(snapshot_hash(apply(sorted(ids.items()), edits)), sid)
+                    with self.assertRaisesRegex(ValueError, "not the exact additive revision"):
+                        verify_delta(base, target, ids, value, pin)
 
     def test_parent_bytes_changed_after_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
