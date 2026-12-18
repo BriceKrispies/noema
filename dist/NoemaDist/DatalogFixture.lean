@@ -1,7 +1,5 @@
 import Noema.Query.Impact
-import Noema.Layer1.SourceSeq
-import Noema.Graph.DataEval
-import NoemaShell.Repo
+import NoemaDist.Datalog
 
 /-! Expected relations of the query commands. Only a rule program can supply
 a schema, including the empty export set of a helper file. Fixtures record
@@ -15,6 +13,7 @@ private def headTy := "datalog.fixture.Head"
 private def cellTy := "datalog.fixture.Cell"
 private def rowTy := "datalog.fixture.Row"
 private def tableTy := "datalog.fixture.Table"
+private def bindingTy := "datalog.fixture.Binding"
 private def seq (ty : String) := SourceSeq.ty (.adt ty [])
 private def types : List (ObjId × SemObject) :=
   let head := [.str, .int, seq columnTy]
@@ -24,10 +23,17 @@ private def types : List (ObjId × SemObject) :=
    (headTy, .type ⟨0, [⟨"Edge", head⟩, ⟨"Unknown", head⟩, ⟨"Declared", head⟩, ⟨"Compare", head⟩]⟩),
    (cellTy, .type ⟨0, [⟨"Text", [.str]⟩, ⟨"Natural", [.int]⟩, ⟨"Node", [.str, SourceSeq.ty .int]⟩]⟩),
    (rowTy, .type ⟨0, [⟨"Located", row ++ [.str, .str, .int]⟩, ⟨"Comparison", row⟩]⟩),
-   (tableTy, .type ⟨0, [⟨"Table", [seq headTy, seq rowTy]⟩]⟩)]
+   (tableTy, .type ⟨0, [⟨"Table", [seq headTy, seq rowTy]⟩]⟩),
+   (bindingTy, .type ⟨0, [⟨"Binding", [.str, .str, .adt tableTy []]⟩]⟩)]
 
 private def key (path sha : String) := "datalog.fixture:" ++ sha ++ ":" ++ path
 private def rulePath (path : String) := (path.dropEnd ".expected".length).toString ++ ".dl"
+private def companionKey (path : String) := "datalog.fixture.companion:" ++ rulePath path
+
+/-- The query command prints paths relative to its rules directory. Use the
+default directory when present, otherwise the repository root. -/
+private def provenance (path : String) :=
+  if path.startsWith "rules/" then (path.drop 6).toString else path
 
 private inductive Kind where
   | edge | unknown | declared | compare
@@ -72,19 +78,27 @@ private def schema (f : Derive.RuleFile) : Except String (Array Head) := do
   let mut heads := #[]
   if Impact.isCompare f.text then
     let cmp ← Impact.load [f]
-    if cmp.rules.isEmpty then throw "empty comparison program"
+    if cmp.rules.isEmpty || cmp.exports.isEmpty then throw "comparison has no exported rules"
+    let header := Derive.header f.text
+    unless header.schemas.isEmpty && header.lowers.isEmpty do throw "unsupported comparison declarations"
     for r in cmp.rules do r.check []
-    discard <| Datalog.strata cmp.rules
+    Query.Datalog.checkConstructs cmp.rules
+    discard <| Query.Datalog.strata cmp.rules
     for (name, _) in cmp.exports do
       let [arity] := ((cmp.rules.filter (·.head.pred == name)).map (·.head.args.length)).eraseDups
         | throw s!"missing or ambiguous comparison head {name}"
-      if arity == 0 || name == "unknown" then throw s!"unsupported comparison head {name}"
+      if arity == 0 || name == "unknown" || name == "unknown_" then throw s!"unsupported comparison head {name}"
       heads := heads.push ⟨.compare, name, 0, List.replicate arity .str⟩
   else
+    unless (← Query.Datalog.parse f.text).queries.isEmpty do throw "unexpected query in derivation rules"
     let [loaded] ← Derive.load [f] | throw "missing rule program"
     if loaded.rules.isEmpty then throw "empty derivation program"
-    for r in loaded.rules do r.check Datalog.reservedNames
-    discard <| Datalog.strata loaded.rules
+    for r in loaded.rules do r.check (Derive.loweredRel :: Query.Datalog.reservedNames)
+    Query.Datalog.checkConstructs loaded.rules
+    discard <| Query.Datalog.strata loaded.rules
+    let late := Derive.lateHeads loaded.rules
+    if let some lw := loaded.lowers.find? (late.contains ·.rel) then
+      throw s!"derive.lowered_cycle: {lw.rel} reads {Derive.loweredRel}"
     for r in loaded.rules do
       let name := r.head.pred
       if !loaded.exported name then continue
@@ -94,8 +108,11 @@ private def schema (f : Derive.RuleFile) : Except String (Array Head) := do
           heads := heads.push ⟨.edge, lw.edge, r.line, [.str, .str]⟩
       else
         let unknown := name.startsWith "unknown_"
+        if name == "unknown_" then throw "empty derivation reason"
         heads := heads.push ⟨if unknown then .unknown else .edge,
           if unknown then (name.drop 8).toString else name, r.line, List.replicate (r.head.args.length - 1) .str⟩
+  let ids := heads.toList.map fun h => (h.kind, h.name, h.line)
+  unless ids.eraseDups.length == ids.length do throw "ambiguous fixture head"
   return heads
 
 private def decimal (s : String) : Option Nat := do
@@ -141,6 +158,7 @@ private def readRow (heads : Array Head) (f : Derive.RuleFile) (text : String) (
   let mut index := none
   if heads[0]?.any (·.kind == .compare) then
     let rel :: cols := fields | throw "missing comparison head"
+    if rel.startsWith "unknown_" then throw "comparison reason requires an unknown row"
     let (name, args) ← if rel == "unknown" then do
         let reason :: args := cols | throw "missing comparison reason"
         let pre := f.stem ++ "."
@@ -155,7 +173,7 @@ private def readRow (heads : Array Head) (f : Derive.RuleFile) (text : String) (
     let some (source, sl) := place site | throw "invalid site"
     let some (origin, ln) := place how | throw "invalid rule line"
     let rule := (origin.drop 5).toString
-    unless origin.startsWith "rule:" && (rule == f.path || f.path.endsWith ("/" ++ rule)) do
+    unless origin.startsWith "rule:" && rule == provenance f.path do
       throw "wrong rule path"
     let kind ← match tag with
       | "derived" => pure Kind.edge
@@ -259,12 +277,22 @@ theorem render_recovers (path : String) (v : DataVal) (bytes : ByteArray)
 
 private def claims (path : String) := extensionOf path == some "expected"
 
+private def binding (path ruleSha : String) (v : DataVal) : SemObject :=
+  .value ⟨.adt bindingTy [], .con bindingTy 0 [strD (rulePath path), strD ruleSha, v]⟩
+
+private def companion (sha : String) : SemObject := .value ⟨.str, strD sha⟩
+
 private def read (path : String) (rules bytes : ByteArray) : Except String SourceElaboration := do
+  let source ← Datalog.readSource rules
   let some program := String.fromUTF8? rules | throw "non-UTF-8 fixture schema"
   let heads ← schema ⟨rulePath path, program⟩
   let v ← readTable path heads bytes
+  let ruleSha := Hash.sha256HexBA rules
+  -- Ingest checks each reader's writer on its outputs alone. Include the
+  -- companion's typed program, sharing the same objects with the .dl reader.
   return {
-    objects := types ++ [(key path (Hash.sha256HexBA bytes), .value ⟨.adt tableTy [], v⟩)]
+    objects := source.objects ++ types.filter (·.1 != SourceSeq.object.1) ++
+      [(companionKey path, companion ruleSha), (key path (Hash.sha256HexBA bytes), binding path ruleSha v)]
     level := .syntax
     reason := "Typed query fixture rows and source layout. Query results and site resolution unchecked" }
 
@@ -278,16 +306,23 @@ def elaborator : SourceElaborator where
     guard (claims path)
     let obj ← snap.get? (key path sha)
     return do
-      let .value ⟨.adt ty [], v⟩ := obj | throw "invalid fixture model"
-      unless ty == tableTy do throw "wrong fixture type"
+      let .value ⟨.adt ty [], .con t 0 [.lit (.str file), .lit (.str digest), v]⟩ := obj
+        | throw "invalid fixture binding"
+      unless ty == bindingTy && t == bindingTy && file == rulePath path &&
+          snap.get? (companionKey path) == some (companion digest) do throw "wrong fixture companion"
       for (id, expected) in types do
         unless snap.get? id == some expected do throw s!"missing or changed fixture schema {id}"
+      let some rules := Datalog.elaborator.writer snap file digest | throw "missing fixture program"
+      let some program := String.fromUTF8? (← rules) | throw "invalid fixture program"
+      let heads ← schema ⟨file, program⟩
+      let .con _ 0 [hs, _] := v | throw "invalid fixture table"
+      unless decide (hs = SourceSeq.pack (heads.map encodeHead)) do throw "fixture schema differs from program"
       let bytes ← render path v
       unless Hash.sha256HexBA bytes == sha do throw "fixture digest mismatch"
       return bytes
 
 /-! Controls use the same reader and registered writer as repository ingest. -/
-private def fixturePath := "other/check.expected"
+private def fixturePath := "rules/other/check.expected"
 
 private def exact (program text : String) : Bool := Id.run do
   let bytes := text.toUTF8
@@ -306,17 +341,27 @@ unknown_x(X, Y, S) :- helper(X, Y, S).
 wide(2, V, S) :- helper(X, V, S).
 "
 
-private def wide := "derived_row\twide\t2\ts.ts#5/0\trule:check.dl:6\ts.ts:10"
-private def edge := "derived\tfact_a\tα\t\trule:check.dl:4\ts.ts:1"
+private def wide := "derived_row\twide\t2\ts.ts#5/0\trule:other/check.dl:6\ts.ts:10"
+private def edge := "derived\tfact_a\tα\t\trule:other/check.dl:4\ts.ts:1"
 private def impact := "% compare: base head\n% exports: added, unknown_miss
 added(X) :- head_x(X), !base_x(X).
 unknown_miss(X, Y) :- base_x(X), head_x(Y)."
 
 #guard exact exampleRules (edge ++ "\r\n" ++ edge ++ "\n" ++
-  "derived_unknown\tx\tα\tb\tcheck.x\trule:check.dl:5\ts.ts:4\n" ++
-  "derived\treads\ts.ts#5/0\t2\trule:check.dl:6\ts.ts:10\n" ++ wide)
+  "derived_unknown\tx\tα\tb\tcheck.x\trule:other/check.dl:5\ts.ts:4\n" ++
+  "derived\treads\ts.ts#5/0\t2\trule:other/check.dl:6\ts.ts:10\n" ++ wide)
 #guard exact impact "added\tb\nunknown\tcheck.miss\ta\tb\n"
+#guard exact "% exports: total\n% schema: total(N: nat, S: node)\ntotal(N, S) :- parent(S), N = count X : child(S, X)."
+  "derived_row\ttotal\t3\trule:other/check.dl:3\ts.ts:7\n"
 #guard exact "helper(1)." "" && exact exampleRules "" && !exact "" "" && !exact "helper(X)." ""
+#guard !exact "helper(1). ? helper(X)." "" && !exact "helper(01)." "" &&
+  !exact "p(X) :- e(X, _). p(R) :- p(X), concat(X, \"z\", R)." "" &&
+  !exact "% compare: base head\nhelper(1)." "" &&
+  !exact "% exports: foo\nfoo(1, 2). foo(1, 2, 3)." "" &&
+  !exact "% exports: unknown_\nunknown_(1, 2)." "" &&
+  !exact "% exports: p\n% schema: p(A: str, S: node)\n% lower: p(A, S) -> reads A A\np(A, S) :- lowered(_, A, _, S)." ""
+#guard (read fixturePath impact.toUTF8 "unknown_miss\ta\tb".toUTF8).toOption.isNone &&
+  (read fixturePath exampleRules.toUTF8 (wide.replace "other/check.dl" "check.dl").toUTF8).toOption.isNone
 #guard !exact impact edge && !exact exampleRules "added\tb" && !exact exampleRules "\n" &&
   !exact exampleRules (wide.replace "\t2\t" "\tNaN\t") && !exact exampleRules (wide.replace "#5" "#x") &&
   !exact exampleRules (wide.replace "check.dl" "other.dl") && !exact exampleRules (wide.replace ":6" ":4") &&
@@ -333,11 +378,33 @@ unknown_miss(X, Y) :- base_x(X), head_x(Y)."
     .con rt tag (idx :: SourceSeq.pack (x :: rest).toArray :: tail)]]
   let changed := edit (.con cellTy 1 [natD 7])
   let sha := Hash.sha256HexBA wide.toUTF8
-  let obj := SemObject.value ⟨.adt tableTy [], changed⟩
-  let snap := Snapshot.ofList (types ++ [(key fixturePath sha, obj)])
+  let .ok model := read fixturePath exampleRules.toUTF8 wide.toUTF8 | return false
+  let obj := binding fixturePath (Hash.sha256HexBA exampleRules.toUTF8) changed
+  let snap := (Snapshot.ofList model.objects).insert (key fixturePath sha) obj
   let some (.error _) := elaborator.writer snap fixturePath sha | return false
   let .ok bytes := render fixturePath changed | return false
   return bytes == (wide.replace "\t2\t" "\t7\t").toUTF8 &&
     (render fixturePath (edit (.con cellTy 0 [strD "2\t3"]))).toOption.isNone)
+
+-- Empty bytes do not authenticate the schema. Check the companion path,
+-- program digest and all heads, even when there are no referenced rows.
+#guard (Id.run do
+  let empty := "".toUTF8
+  let .ok a := read fixturePath exampleRules.toUTF8 empty | return false
+  let .ok b := read fixturePath "helper(1).".toUTF8 empty | return false
+  let sha := Hash.sha256HexBA empty
+  let ruleSha := Hash.sha256HexBA exampleRules.toUTF8
+  let id := key fixturePath sha
+  let snap := Snapshot.ofList a.objects
+  let some obj := snap.get? id | return false
+  let .ok noHeads := readTable fixturePath #[] empty | return false
+  let rejects := fun s => match elaborator.writer s fixturePath sha with
+    | some (.error _) => true | _ => false
+  let other := "rules/else/check.expected"
+  let some (.error _) := elaborator.writer (snap.insert (key other sha) obj) other sha | return false
+  return rejects (snap.insert id (binding fixturePath ruleSha noHeads)) &&
+    rejects ((Snapshot.ofList b.objects).insert id obj) &&
+    rejects (snap.erase ("datalog.program:" ++ ruleSha)) &&
+    rejects (snap.insert (companionKey fixturePath) (companion (Hash.sha256HexBA "helper(1).".toUTF8))))
 
 end NoemaDist.DatalogFixture

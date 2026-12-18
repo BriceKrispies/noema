@@ -1,11 +1,12 @@
 [
   {
-    "capability": "Read and regenerate ordered query fixtures using the exported heads, column types and lowerings of a traced companion Datalog file. Keep row locations, repeated rows, line endings and final termination. A nonempty rule program can have zero expected rows.",
+    "capability": "Regenerate ordered query fixtures from typed rows and a traced companion program. The writer checks the sibling path and digest, regenerates the Datalog program and compares every exported head, column type and lowering edge, including for empty fixtures. Per-rule flags preserve omitted parentheses on final aggregates.",
     "status": "partial",
-    "modules": ["NoemaDist.DatalogFixture", "NoemaDist.Main"],
+    "modules": ["NoemaDist.Datalog", "NoemaDist.DatalogFixture", "NoemaDist.Main"],
     "limitations": [
       "The writer recovers displayed fixture values. Flattened escapes can represent more than one original database value. It does not evaluate the query, resolve sites or establish the correctness of expected results.",
-      "Only the paired derive and impact row formats are supported. Comments, blank rows, unsupported layouts, missing companions and declarations requiring other files are refused."
+      "The fixture schema comes from one companion. No other file's declarations, lowering templates or evaluated facts are used to verify row contents. Rule locations are relative to the default rules directory or, for files outside it, the repository root.",
+      "Only the paired derive and impact row formats are supported. Missing or unsupported companions, ambiguous heads, fixture comments, blank rows and unsupported layouts are refused. Derivation helpers can have empty fixtures. Comparison programs must export a head."
     ]
   }
 ]
