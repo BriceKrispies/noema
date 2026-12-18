@@ -3,6 +3,9 @@
 Use "capture-pair" with the same flags as "capture" and a new external --out
 directory to launch two fresh capture commands under one pinned policy.
 It retains first/ and second/, the pinned policy and each command's logs.
+Each launch binds its own complete file set, including the closed store.
+Use a private output parent. The coordinator checks the retained bytes again
+after comparison but cannot prevent subsequent writes by another process.
 Only a full comparison writes pair.json. Record its receiptSha256 externally.
 Keep failed attempts intact and use a new --out for every retry. The coordinator
 observes separate launches, without establishing independent observers or release
@@ -52,7 +55,7 @@ from inventory_evidence import inventory
 from inventory_lean import read_inventory
 from inventory_link import observe_link
 from inventory_native import enumerate_native, _digest, _llvm
-from inventory_compare import LINK_PREFIX, _pinned, bundles, compare, link_pins
+from inventory_compare import ARTIFACTS, LINK_PREFIX, _pinned, bundles, compare, link_pins
 from inventory_regions import enumerate_regions
 from inventory_ownership import generation
 from inventory_roles import check_roles
@@ -362,11 +365,31 @@ def capture_pair(args):
 
     def remember(path, directory=False):
         _ordinary(path, directory)
-        retained[path] = path.stat()
+        retained[path] = (path.lstat(), directory)
 
-    def unchanged():
-        for path, original in retained.items():
-            require(os.path.samestat(original, path.lstat()), "replaced paired capture input " + path.name)
+    def unchanged(*, final=False):
+        for path, (original, directory) in retained.items():
+            _ordinary(path, directory)
+            now = path.lstat()
+            require(os.path.samestat(original, now), "replaced paired capture input " + path.name)
+            if final and not directory:
+                # Catch ordinary writes to an earlier file during the final hash pass.
+                require((now.st_size, now.st_mtime_ns) == (original.st_size, original.st_mtime_ns),
+                        "changed paired capture evidence " + path.name)
+
+    def seal(folder, names, *, initial=False):
+        # A database digest alone cannot cover committed WAL pages. Require
+        # a closed, self-contained capture and refuse any unexpected sidecar.
+        require(set(os.listdir(folder)) == names, "unexpected paired capture file set in " + folder.name)
+        hashes = {}
+        for name in sorted(names):
+            path = folder / name
+            if initial:
+                remember(path)
+            else:
+                _ordinary(path, False)
+            hashes[name] = _digest(path)
+        return hashes
 
     def save(name, value):
         data = encode(value)
@@ -379,6 +402,10 @@ def capture_pair(args):
         remember(root, True)
         policy = pinned(args.policy, args.pin)
         require(digest(encode(policy)) == args.pin, "noncanonical paired policy")
+        # Shell.withIngestLock leaves its regular lock file after releasing the OS lock.
+        artifacts = set(ARTIFACTS) | {"ingest.json", "verify.err", "store.db.ingest.lock"}
+        if any(k.startswith(LINK_PREFIX) for k in policy["observers"]):
+            artifacts.add("link-images.json")
         save("policy.json", policy)
         frozen = root / "policy.json"
         remember(frozen)
@@ -394,6 +421,7 @@ def capture_pair(args):
             require(not os.path.lexists(folder), "capture directory already exists")
             cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "capture", "--out", str(folder), *common]
             command_pin = save(name + ".argv.json", cmd)
+            remember(root / (name + ".argv.json"))
             stdout, stderr = root / (name + ".stdout"), root / (name + ".stderr")
             with stdout.open("xb") as out, stderr.open("xb") as err:
                 process = subprocess.run(cmd, stdout=out, stderr=err)
@@ -401,18 +429,19 @@ def capture_pair(args):
             remember(stdout)
             remember(stderr)
             remember(folder, True)
-            remember(folder / "store.db")
-            remember(folder / "report.json")
+            hashes = seal(folder, artifacts, initial=True)
             raw = stdout.read_bytes()
             summary = parse(raw)
             doc = _pinned(folder / "report.json", summary["sha256"])
             history_pin = capture_history(doc)
-            require(doc["policySha256"] == args.pin and history_pin is not None
+            require(hashes["report.json"] == summary["sha256"] and doc["policySha256"] == args.pin
+                    and history_pin is not None
                     and summary["historyScope"] == "capture" and summary["captureHistorySha256"] == history_pin,
                     "different capture policy or history")
             launches.append(dict(directory=name, exitCode=process.returncode, commandSha256=command_pin,
                                  stdoutSha256=digest(raw), stderrSha256=_digest(stderr), captureId=doc["captureId"],
-                                 reportSha256=summary["sha256"], captureHistorySha256=history_pin))
+                                 reportSha256=summary["sha256"], captureHistorySha256=history_pin,
+                                 artifactSha256=hashes))
             del doc
 
         stage = "compare"
@@ -428,12 +457,16 @@ def capture_pair(args):
         unchanged()
         require(_digest(frozen) == args.pin, "changed paired policy")
         for row in launches:
-            require(_digest(root / row["directory"] / "report.json") == row["reportSha256"]
+            require(seal(root / row["directory"], artifacts) == row["artifactSha256"]
                     and _digest(root / (row["directory"] + ".argv.json")) == row["commandSha256"]
                     and _digest(root / (row["directory"] + ".stdout")) == row["stdoutSha256"]
                     and _digest(root / (row["directory"] + ".stderr")) == row["stderrSha256"],
                     "changed paired capture evidence")
-        receipt = dict(schema=1, scope="two coordinator-launched captures and full inventory comparison",
+        unchanged(final=True)
+        for row in launches:
+            require(set(os.listdir(root / row["directory"])) == artifacts,
+                    "unexpected paired capture file set in " + row["directory"])
+        receipt = dict(schema=2, scope="two coordinator-launched captures and full inventory comparison",
                        policySha256=args.pin, commit=policy["commit"], root=policy["root"],
                        roleAuthority=args.role_pin, launches=launches, comparison=comparison,
                        independentObservationVerified=False, complete=False)
