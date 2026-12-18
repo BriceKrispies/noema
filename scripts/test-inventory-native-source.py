@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import inventory_artifacts as artifacts
 import inventory_cc as cc
+from inventory_subject import CLI, Subject, installation
 
 
 class Compilation(unittest.TestCase):
@@ -79,14 +80,14 @@ class Compilation(unittest.TestCase):
     def read(self):
         self.row["nativeCompilation"] = artifacts._compilation(self.root, self.obj, self.row, self.trace)
 
-    def verify(self):
+    def verify(self, subject=None, scan=None):
         tools = {"gcc": str(self.gcc), "python": str(self.python), "python3": str(self.python)}
         hashes = {self.path: [self.value, self.leaves, "e" * 16]}
         with patch.object(artifacts.shutil, "which", side_effect=tools.get), \
              patch.object(artifacts, "_observer_gcc", return_value=self.gcc), \
-             patch.object(artifacts, "_scan_native", return_value=self.fresh), \
+             patch.object(artifacts, "_scan_native", side_effect=scan, return_value=self.fresh), \
              patch.object(artifacts, "_hash_batch", return_value=hashes) as worker:
-            artifacts.verify_native_sources(self.images, self.files, self.sources, self.python)
+            artifacts.verify_native_sources(self.images, self.files, self.sources, self.python, subject=subject)
             request = [self.path, self.sources[self.path].decode(), self.flags, cc.sha(cc.encode(self.obs))]
             worker.assert_called_once_with(self.python, "--native-text", {self.path: request})
 
@@ -135,6 +136,72 @@ class Compilation(unittest.TestCase):
                     self.verify()
                 finally:
                     path.write_bytes(original)
+
+    def test_native_observers_before_preprocessing(self):
+        self.read()
+        binary = self.root / "bin"
+        binary.mkdir()
+        for name in (CLI, "lean.catalog", "cc1.exe", "as.exe", "gcc.exe", "python.exe"):
+            (binary / name).write_bytes(name.encode())
+        subject = Subject(binary, installation(binary))
+        calls = []
+        answers = {"-print-prog-name=cc1": str(self.cc1), "-print-prog-name=as": str(self.assembler),
+                   "-dumpmachine": self.obs["target"]}
+
+        def probe(args, *, cwd, env):
+            self.assertEqual(args[0], self.gcc)
+            self.assertEqual(env, cc.environment(self.gcc))
+            calls.append((args[1], cwd))
+            return answers[args[1]].encode()
+
+        def scan(obj, owner, stage, *args):
+            self.assertEqual(calls, [(flag, stage) for flag in answers])
+            calls.append(("scan", stage))
+            return self.fresh
+
+        def forbidden(*args):
+            self.fail("preprocessing started before observer checks")
+
+        with patch.object(subprocess, "check_output", side_effect=probe):
+            for attr in ("gcc", "python"):
+                with self.subTest(attr=attr), patch.object(self, attr, binary / getattr(self, attr).name), \
+                     self.assertRaisesRegex(ValueError, "observer inside subject"):
+                    self.verify(subject, forbidden)
+                self.assertEqual(calls, [])
+            for name in ("cc1", "as"):
+                # The report still names the original, independent program.
+                # Reject the actual probe result before the scan can use it.
+                key = "-print-prog-name=" + name
+                with self.subTest(name=name), patch.dict(answers, {key: str(binary / (name + ".exe"))}), \
+                     self.assertRaisesRegex(ValueError, "observer inside subject"):
+                    self.verify(subject, forbidden)
+                self.assertIn(key, [flag for flag, _ in calls])
+                calls.clear()
+            with patch.dict(answers, {"-dumpmachine": "wrong-machine"}), \
+                 self.assertRaisesRegex(ValueError, "observer programs or target"):
+                self.verify(subject, forbidden)
+            calls.clear()
+            self.verify(subject, scan)
+            self.assertEqual(calls[-1][0], "scan")
+            calls.clear()
+            self.verify(Subject(binary))
+            self.assertEqual(calls, [])
+
+    def test_nested_include_subject_before_preprocessing(self):
+        self.read()
+        binary = self.root / "bin"
+        binary.mkdir()
+        for name in (CLI, "lean.catalog", "packing.h"):
+            (binary / name).write_bytes(name.encode())
+        subject = Subject(binary, installation(binary))
+        try:
+            (self.system.parent / "vendor").symlink_to(binary, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"symlinks unavailable: {exc}")
+        answers = [str(self.cc1).encode(), str(self.assembler).encode(), self.obs["target"].encode()]
+        with patch.object(subprocess, "check_output", side_effect=answers), \
+             self.assertRaisesRegex(ValueError, "observer contains subject"):
+            self.verify(subject, AssertionError("preprocessing with redirected headers"))
 
     def test_trace_structure_and_sidecars(self):
         source, target, flags, stamp = self.trace
