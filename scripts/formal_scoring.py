@@ -19,7 +19,7 @@ def _unique(keys):
     return next(iter(choices)) if len(choices) == 1 else None
 
 
-def _writer(step, sha, version, path):
+def _writer(step, sha, version, path, sources):
     """Identify the actual writer input. Never fall back to a stored SourceDecl."""
     if not step:
         return None
@@ -27,7 +27,17 @@ def _writer(step, sha, version, path):
     outputs = {o["id"] for o in step["outputs"]}
     if plugin == "elaborator:datalog-fixture":
         key = "datalog.fixture:" + sha + ":" + path
-        return key if key in outputs else None
+        sibling = path[:-len(".expected")] + ".dl"
+        if not path.lower().endswith(".expected") or sibling not in sources:
+            return None
+        # check_steps already matched each read against Git. Bind this writer
+        # to the sibling's exact program even when multiple fixtures are empty.
+        reads = step["reads"]
+        if (len(reads) != 1 or reads[0]["kind"] != "blob" or
+                reads[0]["path"] != sibling or not reads[0]["gitBlob"]):
+            return None
+        program = "datalog.program:" + digest(sources[sibling])
+        return key if {key, "datalog.fixture.companion:" + sibling, program} <= outputs else None
     if plugin == "elaborator:data":
         return _unique(layout + ":" + sha for fmt, layout in LAYOUT.items()
                        if layout + ":" + sha in outputs and "data.value:" + fmt + ":" + sha in outputs)
@@ -121,7 +131,7 @@ def _roles(report, sources, original, ids, get):
                     local.add(key)
 
         step = steps.get(entry["writer"])
-        target = _writer(step, sha, report["leanVersion"], path)
+        target = _writer(step, sha, report["leanVersion"], path, sources)
         bindings[source] = ("source", src)
         bindings[writer] = ("writer", target)
         if step:
