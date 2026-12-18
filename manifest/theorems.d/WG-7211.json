@@ -97,5 +97,27 @@
       "Classical.choice",
       "Quot.sound"
     ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.directCallers",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {name : String} {old new : Noema.Ingest.ApplicationTransport.Side} {α β : Type} {a b : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {x : α} {y : β} {caller : String} {lits : List Noema.Lit} {enc : β → Noema.Lit} {typed : ∀ (z : β), (enc z).ty = b} {inj : Function.Injective enc}, Noema.Ingest.ApplicationTransport.checkCallers ds compiler caller name old new lits b = true → Noema.Ingest.ApplicationTransport.Head old name A x → Noema.Ingest.ApplicationTransport.Head new name A x → Noema.Ingest.ApplicationTransport.SpinePair old.live.toProgram new.live.toProgram A x (List.map Noema.Value.lit lits) (List.map Noema.Value.lit lits) (Noema.Ingest.LogicalRelation.Code.atom enc typed inj) y → Noema.Ingest.Application.Returns old.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId old.pre caller) [] []) (Noema.Value.lit (enc y)) ∧ Noema.Ingest.Application.Returns new.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId new.pre caller) [] []) (Noema.Value.lit (enc y)) ∧ Noema.Rewrite.XObsEq old.live.toProgram new.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId old.pre caller) [] []) (Noema.Ingest.LiveLink.config (Noema.Ingest.objId new.pre caller) [] [])",
+    "intent": "Derive both live caller results and observational equivalence by evaluating the literal operands of each stored direct call in order.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.ApplicationTransport.transport",
+      "Noema.Ingest.ev_call",
+      "Noema.Ingest.ev_ref",
+      "Noema.Ingest.Application.returns",
+      "Noema.Rewrite.halts_xobsEq"
+    ],
+    "assumptions": [
+      "The verifier fixes the snapshots, shared extracted group, compiler observations, caller, callee, representation and source interpretation. Both live heads realize that interpretation. Both checked nullary caller bodies consist entirely of the same direct call under their respective prefixes with the indicated literal operands and literal result encoding."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
   }
 ]
