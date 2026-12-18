@@ -104,10 +104,14 @@ def replay (t : Table) : Checker (Witness t)
     intro _ _ k _ _ w _ same
     exact (of_decide_eq_true same : k = w.key).symm ▸ w.checked
 
-def score (t : Table) (path : String) (certs : Certificates (Witness t)) : Bool :=
+def batch (t : Table) (certs : Certificates (Witness t)) : String → Bool :=
   let m := t.index
-  t.rows.all (fun e => bound t.snapshot m e.2) &&
-    formalFile (replay t) t.pins t.snapshot t.inventory path certs
+  let valid := t.rows.all (fun e => bound t.snapshot m e.2)
+  let result := checkBatch (replay t) t.pins t.snapshot t.inventory certs
+  fun path => valid && result.verdict path
+
+def score (t : Table) (path : String) (certs : Certificates (Witness t)) : Bool :=
+  batch t certs path
 
 private theorem in_inventory {t : Table} {k : String} {b : Binding} (mem : (k, b) ∈ t.rows) :
     (k, obligation t.snapshot t.index b) ∈ t.inventory :=
@@ -137,7 +141,9 @@ theorem score_sound {t : Table} {path : String} {certs : Certificates (Witness t
     (∃ e ∈ t.inventory, e.2.owner = path ∧ e.2.kind = .reconstruction) ∧
     (∃ e ∈ t.inventory, e.2.owner = path ∧ (e.2.kind = .semantics ∨ e.2.kind = .allInputs)) ∧
     ∀ k, Required t.inventory path k → Covered t path certs k := by
-  simp only [score, bound, Bool.and_eq_true, List.all_eq_true] at ok
+  change (t.rows.all (fun e => bound t.snapshot t.index e.2) &&
+    formalFile (replay t) t.pins t.snapshot t.inventory path certs) = true at ok
+  simp only [bound, Bool.and_eq_true, List.all_eq_true] at ok
   obtain ⟨valid, accepted⟩ := ok
   obtain ⟨pins, root, ordered, unique, write, meaning, proofs⟩ := formalFile_sound accepted
   refine ⟨pins, root, ordered, unique, write, meaning, ?_⟩
