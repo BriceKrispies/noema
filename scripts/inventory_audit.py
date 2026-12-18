@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 
-from inventory_store import Reader, digest, fields_of, require, source_id
+from inventory_store import Reader, digest, fields_of, require, source_id, string
 
 LEVELS = ("bytes", "syntax", "semantics", "meaning")
 REGULAR_MODES = ("100644", "100755")
@@ -114,6 +114,33 @@ def active_writer(steps, writer):
         s["plugin"] == writer and s["level"] != "bytes" and s["outputs"] for s in steps)
 
 
+def fixture_writer(step, path, sources, get):
+    """Match the traced sibling to both stored identities, even for empty fixtures.
+
+    check_steps has authenticated each read and output. The native writer
+    remains responsible for replaying the program, its schema and row layout.
+    """
+    require(path.lower().endswith(".expected") and step["level"] == "syntax", "wrong fixture route")
+    sibling = path[:-len(".expected")] + ".dl"
+    read, = step["reads"]
+    require(read["kind"] == "blob" and read["path"] == sibling and read["gitBlob"] and sibling in sources,
+            "wrong fixture read")
+    sha = digest(sources[sibling])
+    key = f"datalog.fixture:{digest(sources[path])}:{path}"
+    companion = "datalog.fixture.companion:" + sibling
+    ty = "datalog.fixture.Companion"
+    outputs = [o["id"] for o in step["outputs"]]
+    require(all(outputs.count(k) == 1 for k in (key, companion, ty, "datalog.program:" + sha)),
+            "incomplete fixture outputs")
+    require(get(ty) == b"\0\0\1" + string("RuleSource") + b"\2\2\2" and
+            Reader(get(companion)).value(ty) == [sibling, sha], "wrong typed fixture companion")
+    file, rule_sha, table = Reader(get(key)).value("datalog.fixture.Binding")
+    heads, rows = fields_of(table, "datalog.fixture.Table")
+    require((file, rule_sha) == (sibling, sha) and type(heads) is list and type(rows) is list,
+            "wrong fixture binding")
+    return key
+
+
 def authenticate(report, *, repo, commit, tree, files, sources, exclusions, tool_hashes, ids, get):
     """Cross-check every RPC claim that can affect census membership or stored evidence.
 
@@ -147,6 +174,8 @@ def authenticate(report, *, repo, commit, tree, files, sources, exclusions, tool
         writer = row["writer"]
         if writer is not None:
             require(active_writer(steps, writer), "unknown or inactive writer")
+            if writer == "elaborator:datalog-fixture":
+                fixture_writer(next(s for s in steps if s["plugin"] == writer), path, sources, get)
             exact += 1
             if level == "bytes":
                 level = "syntax"
