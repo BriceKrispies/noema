@@ -150,23 +150,33 @@ class Commands(unittest.TestCase):
         reverse = deepcopy(family)
         reverse[0][2][4] = []
         reverse[1][2][4] = [2, 14, 2, 16]
+        # Only A lacks a direct range. A complete family receipt and a
+        # common command for its members still cannot supply that range.
+        sole = deepcopy(reverse)
+        sole[2][2][4] = [2, 0, 2, 16]
         sha = digest(src)
         for raw, declarations, target, flag, covered in (
                 (tree, [], key, True, 1), (tree, [helper], key, True, 0),
                 (tree + b"\0", [], None, True, 0), (tree, [], key, False, 0),
-                (tree, [], key, None, 0), (tree, family, key, None, 0), (tree, reverse, key, None, 0)):
+                (tree, [], key, None, 0), (tree, family, key, None, 0), (tree, reverse, key, None, 0),
+                (tree, sole, key, True, 0)):
             model = ("lean.graph.Module", 0, ["Test", [], declarations])
             module = ("lean.graph.SourceModule", 0, [path, sha, "test", model])
             graph_id = GRAPH + _data_hash(module)
             objects = {key: value(("lean.grammar.Syntax", 0, [kinds, raw])), graph_id: value(module)}
-            if declarations is family or declarations is reverse:
+            if declarations in (family, reverse, sole):
                 roles_key, table = role_table(graph_id, roles)
                 objects[roles_key] = table
             proof_id = None
             if flag is not None:
-                proof = ("lean.proof.ReplayedModule", 0, [
-                    "Test", "test", digest(src.replace(b"\r\n", b"\n")), False, [], [],
-                    ("lean.proof.KernelTerms", 0, [0, b""]), _data_hash(model), flag])
+                schema, rows = "lean.proof.ReplayedModule", []
+                if declarations is sole:
+                    schema = "lean.proof.CheckedFamilyModule"
+                    rows = [("lean.proof.FamilyDeclaration", tag, [name, typ, [], []])
+                            for tag, name, typ in [(6, "A", "Type"), (7, "A.up", "A"), (8, "A.rec", "A → A")]]
+                proof = (schema, 0, [
+                    "Test", "test", digest(src.replace(b"\r\n", b"\n")), False, [], rows,
+                    ("lean.proof.KernelTerms", 0, [len(rows), b"{}\n" * len(rows)]), _data_hash(model), flag])
                 proof_id = PROOF + _data_hash(proof)
                 objects[proof_id] = value(proof)
                 objects[SOURCE + sha + ":" + path] = value((
@@ -177,7 +187,7 @@ class Commands(unittest.TestCase):
             get = objects.__getitem__
             file = dict(graph_rows(model), path=path, sha256=sha, receiptId=proof_id,
                         commands=commands, blockers=[])
-            if declarations is family or declarations is reverse:
+            if declarations in (family, reverse, sole):
                 file["catalogRolesSha256"] = catalog_roles_pin([("DependencyRoles", 0, [roles])])
             with TemporaryDirectory() as folder:
                 # Capture retains references to compiler rows, command details and reader outputs.
@@ -209,11 +219,8 @@ class Commands(unittest.TestCase):
                         del summary["obligationsByKind"][kind]
 
                 verify()
-                if declarations is reverse:
+                if declarations is reverse or declarations is sole:
                     self.assertEqual(summary["evidence"]["familyCommandOrigins"], 1)
-                    self.assertEqual(summary["evidence"]["unknownCommandOrigins"], 1)
-                    self.assertEqual(summary["evidence"]["unresolvedCommandOrigins"], 2)
-                    self.assertEqual(summary["evidence"]["declarationsInCommands"], 1)
                     parent = items[key_of(path, "source", "declaration A")]
                     ctor = items[key_of(path, "source", "declaration A.up")]["details"]
                     rec = items[key_of(path, "source", "declaration A.rec")]["details"]
@@ -223,6 +230,24 @@ class Commands(unittest.TestCase):
                                      dict(kind="family", constructors=["A.up"], roles=roles_key,
                                           command=ctor["containingCommand"],
                                           catalogRolesSha256=file["catalogRolesSha256"]))
+                    if declarations is sole:
+                        evidence = summary["evidence"]
+                        self.assertEqual(evidence["withoutSourceRange"], 1)
+                        self.assertEqual(evidence["unresolvedCommandOrigins"], 1)
+                        self.assertEqual(evidence["declarationsInCommands"], 2)
+                        self.assertEqual(parent["details"]["receipt"]["role"], 6)
+                        self.assertEqual(rec["containingCommand"], ctor["containingCommand"])
+                        self.assertEqual(items[key_of(path, "source", "complete command ownership")]["details"],
+                                         dict(reportedByCompiler=True, syntaxBlocker=None, unresolvedMembers=1))
+                        # Re-pin the graph and totals after crediting the inferred origin.
+                        remove("source", "complete command ownership")
+                        evidence["reconciledCommandCoverage"] = 1
+                        with self.assertRaisesRegex(ValueError, "missing Lean command blocker"):
+                            verify()
+                        continue
+                    self.assertEqual(summary["evidence"]["unknownCommandOrigins"], 1)
+                    self.assertEqual(summary["evidence"]["unresolvedCommandOrigins"], 2)
+                    self.assertEqual(summary["evidence"]["declarationsInCommands"], 1)
                     # Inferred provenance cannot anchor another spanless declaration.
                     self.assertEqual(rec["commandOrigin"], {"kind": "unknown"})
                     parent["details"]["commandOrigin"]["constructors"] = ["A.rec"]
