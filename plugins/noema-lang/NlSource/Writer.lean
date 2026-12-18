@@ -209,16 +209,16 @@ def negativeFixture (sources : List (String × String)) : NoemaShell.SourceElabo
 /-! Preserve a program as canonical Noema objects under the source digest.
 Ingestion never installs a target's definitions in the host namespace. -/
 private def programId := "nl.program.Checked"
-private def programKey (sha : String) := "nl.program:" ++ sha
+def programKey (sha : String) := "nl.program:" ++ sha
 
-private def objectsOf (v : ValueDecl) : Except String (List (ObjId × SemObject)) := do
+def objectsOf (v : ValueDecl) : Except String (List (ObjId × SemObject)) := do
   let .con _ 0 [seq] := v.val | throw "invalid program"
   let some rows := unlist seq | throw "invalid object sequence"
   rows.mapM fun row => do
     let some term := decode row | throw "invalid canonical term"
     (decodeObject term).mapError Err.render
 
-private def checked (bytes : ByteArray) : Except String (ValueDecl × Nat) := do
+def checked (bytes : ByteArray) : Except String (ValueDecl × Nat) := do
   let some src := String.fromUTF8? bytes | throw "expected UTF-8"
   let lib := Noema.Stdlib.snapshot
   let p ← (elabFile {store := some lib} src).mapError Err.render
@@ -254,6 +254,11 @@ private def replay (snap : Snapshot) (sha : String) : Except String (ByteArray �
   unless snap.get? (Analysis.key sha) == some (report.value sha) do throw "native gate analysis changed"
   return (bytes,report)
 
+/-- Ordered outputs of a successful program step, shared by ingestion and replay. -/
+def programObjects (sha : String) (model v : ValueDecl) : List (ObjId × SemObject) :=
+  format.types ++ [(sourceKey sha,.value model),
+    (programId,.type ⟨0,[⟨"Program",[listTy termTy]⟩]⟩),(programKey sha,.value v)]
+
 def program : NoemaShell.SourceElaborator where
   name := "noema-program"
   claims := format.claims
@@ -265,8 +270,7 @@ def program : NoemaShell.SourceElaborator where
       return {objects := format.types ++ Analysis.types ++
                 [(sourceKey sha,.value model), (Analysis.key sha,report.value sha)],
               level := if report.complete then .meaning else .semantics, reason := report.reason}
-    return {objects := format.types ++ [(sourceKey sha,.value model),
-              (programId,.type ⟨0,[⟨"Program",[listTy termTy]⟩]⟩),(programKey sha,.value v)],
+    return {objects := programObjects sha model v,
             level := .meaning, reason := s!"{n} native definitions, kernel checked and recovered as identical Noema objects"}
   writer := fun snap path sha => do
     guard (format.claims path)
