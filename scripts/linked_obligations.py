@@ -48,6 +48,19 @@ def _refs(v):
             yield from _refs(x)
 
 
+def _require_pure(v, key):
+    """Visit nested function types, returned lambdas and callback bodies too."""
+    if type(v) is dict:
+        if ("perform" in v or "fail" in v or ("arrow" in v and v["arrow"][1])
+                or ("fn" in v and v["fn"]["eff"])):
+            raise ValueError(f"unsupported effect or failure dependency at {key}")
+        for child in v.values():
+            _require_pure(child, key)
+    elif type(v) is list:
+        for child in v:
+            _require_pure(child, key)
+
+
 def _keys(t, prefix, records):
     """Roles in certificate order. Lean checks the entire sorted lowering too."""
     root = prefix + t["name"]
@@ -112,6 +125,7 @@ def _task(t, records, canonical):
     for i, key in enumerate(keys):
         if set(records[key]) != {"defn"} or not set(_refs(records[key])) <= set(keys):
             raise ValueError("incomplete linked definition closure")
+        _require_pure(records[key], key)
         lines.extend([f"def key{i} : String := {_symbol(key)}",
                       f"def wire{i} : Json.J := {_wire(records[key])}",
                       f"def decl{i} : DefDecl := match Api.decObject wire{i} with "
@@ -217,6 +231,36 @@ theorem execution (live : Snapshot) {pinned} (x : {domain}) :
     ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src} :=
   (total live (authenticated live {args}).1 x).2.2"""
     names.extend([ns + ".authenticated", ns + ".execution"])
+    checks += f"""
+theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
+    Application.Returns live.toProgram (intended x) (output {src}) :=
+  Application.returns (execution live {args} x).1
+theorem invocation (step live : Snapshot) {pinned} (x : {domain})
+    (table : DataVal) (wire : List Json.J)
+    (bound : LeanElab.Application.Bound step live {_symbol(sha)} {_symbol(name)} key0
+      table wire [input x]) :
+    (∃ why, LeanElab.Finite.invoke live table wire = .error why) ∨
+    LeanElab.Finite.invoke live table wire =
+      .ok (.obj [("args", .arr wire), ("result", Api.encValue (output {src}))]) :=
+  LeanElab.Application.invocation bound (allFuel live {args} x)"""
+    names.extend([ns + ".allFuel", ns + ".invocation"])
+    if result == "List Nat":
+        checks += f"""
+theorem applications (live : Snapshot) {pinned} (n : Nat) (ys : List Nat) :
+    Application.MapAgreement {pre} extracted slice live tid key1 n ys := by
+  have pins : LiveBytes.Pins live objects := {pins}
+  exact Application.linked_map linked pins rfl (by decide) rfl rfl rfl rfl n ys
+theorem separates (live : Snapshot) {pinned} (n m : Nat) (hne : n ≠ m) (f g : Value)
+    (hf : (Application.mapper tid).Rel live.toProgram (List.map (Nat.add n)) f)
+    (hg : (Application.mapper tid).Rel live.toProgram (List.map (Nat.add m)) g) :
+    Application.Returns live.toProgram (.ret (input [0]) [.appFun f]) (output [n]) ∧
+    Application.Returns live.toProgram (.ret (input [0]) [.appFun g]) (output [m]) ∧ f ≠ g := by
+  have pins : LiveBytes.Pins live objects := {pins}
+  have layout : slice.get? tid = some (.type (listDefinition tid)) := rfl
+  have ht : live.toProgram.type? tid = some (listDefinition tid) := by
+    simp [Snapshot.toProgram, LiveBytes.Pins.lookup (slice := slice) pins layout]
+  exact Application.distinguish ht hne hf hg"""
+        names.extend([ns + ".applications", ns + ".separates"])
     if domain == "Int":
         checks += f"""
 theorem coverage (live : Snapshot) {pinned} (origin : SourceDecl) :
@@ -232,7 +276,10 @@ def emit(batch, records, canonical):
     """Return (trusted prologue, trusted replay, replay audit names) as text and a list."""
     if not batch["tasks"] or canonical is None or set(canonical) != set(records):
         raise ValueError("missing linked obligations or canonical evidence")
-    before, after, names = [], [], []
+    # Plugin theorems live outside the pure Noema audit root. Require their
+    # own axiom reports as well as those for each generated specialization.
+    names = ["LeanElab.Finite.invoke_sound", "LeanElab.Application.invocation"]
+    before, after = [], ["#print axioms " + name for name in names]
     seen = set()
     for t in batch["tasks"]:
         if t["id"] in seen:
