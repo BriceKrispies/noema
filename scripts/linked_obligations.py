@@ -213,10 +213,39 @@ def _map_claim():
       ∀ fuel w, (Noema.run P fuel c).1 = .value w → w = y"""
 
 
-def _unary_meaning(expr):
+def guarded_nat(expr):
+    """Recognize exactly the two temporaries and guard emitted by trPrim.
+
+    Only the left operand is in the surrounding context. The right operand
+    lies under the first let. Its temporary may not stand for a source input.
+    """
+    if type(expr) is not dict or set(expr) != {"let"}:
+        return None
+    pair = expr["let"]
+    if type(pair) is not list or len(pair) != 2:
+        return None
+    lhs, nested = pair
+    if type(nested) is not dict or set(nested) != {"let"}:
+        return None
+    pair = nested["let"]
+    if type(pair) is not list or len(pair) != 2:
+        return None
+    rhs, branch = pair
+    a, b, zero = {"var": 1}, {"var": 0}, {"lit": {"int": 0}}
+    le, eq = {"prim": ["int.le", [a, b]]}, {"prim": ["int.eq", [b, zero]]}
+    # JSON equality keeps a boolean distinct from a numeric slot or literal.
+    actual = json.dumps(branch, sort_keys=True)
+    for op, guard, fallback in (("sub", le, zero), ("div", eq, zero), ("mod", eq, a)):
+        expected = {"if": [guard, fallback, {"prim": ["int." + op, [a, b]]}]}
+        if actual == json.dumps(expected, sort_keys=True):
+            return op, lhs, rhs
+    return None
+
+
+def _unary_meaning(expr, depth=0):
     """Suggest constructors only. Lean fixes the term from the original extraction."""
     if type(expr) is dict and len(expr) == 1:
-        if type(expr.get("var")) is int and expr["var"] == 0:
+        if type(expr.get("var")) is int and expr["var"] == depth:
             return "(.var rfl (by decide))"
         lit = expr.get("lit")
         if (type(lit) is dict and set(lit) == {"int"} and
@@ -226,8 +255,11 @@ def _unary_meaning(expr):
         if type(prim) is list and len(prim) == 2:
             op, args = prim
             if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
-                return f"(.{op[4:]} {_unary_meaning(args[0])} {_unary_meaning(args[1])})"
-    raise ValueError("unary Nat head requires a variable, natural literal, addition or multiplication")
+                return f"(.{op[4:]} {_unary_meaning(args[0], depth)} {_unary_meaning(args[1], depth)})"
+        if (guarded := guarded_nat(expr)) is not None:
+            op, lhs, rhs = guarded
+            return f"(.{op} {_unary_meaning(lhs, depth)} {_unary_meaning(rhs, depth + 1)})"
+    raise ValueError("unary Nat head requires a variable, natural literal or supported arithmetic")
 
 
 def _unary_head(name, pre, pinned, law):

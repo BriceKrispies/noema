@@ -1263,6 +1263,52 @@ end Expected_x
         self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf8", "replace"))
         tr.audit(result.stdout.decode().splitlines(), names)
 
+    def test_guarded_nat_arguments(self):
+        from linked_obligations import _unary_meaning
+        x, parent, zero = {"var": 0}, {"var": 1}, self.zero
+        condition = {"prim": ["int.eq", [x, zero]]}
+        rem = {"prim": ["int.mod", [parent, x]]}
+        branch = {"if": [condition, parent, rem]}
+        # The original input occurs under one generated let on the right.
+        good = {"let": [x, {"let": [parent, branch]}]}
+        self.assertIn(".natMod", tr.linked_nat_step(good, {})[1])
+        self.assertIn(".mod", _unary_meaning(good))
+        # A max in the divisor duplicates its arms in the guard. Only the
+        # guard is corrupted here, so checking just the arms misses True == 1.
+        def with_max(index):
+            le = {"prim": ["int.le", [{"var": index}, zero]]}
+            return {"let": [x, {"let": [{"if": [le, zero, parent]}, branch]}]}
+
+        self.assertIn("Eval.max", tr.linked_nat_step(with_max(1), {})[1])
+        with self.assertRaises(ValueError):
+            tr.linked_nat_step(with_max(True), {})
+
+        def nested(index):
+            inner = {"let": [parent, {"let": [{"var": index}, branch]}]}
+            return {"let": [x, {"let": [inner, branch]}]}
+
+        self.assertEqual(tr.linked_nat_step(nested(2), {})[1].count(".natMod"), 2)
+        self.assertEqual(_unary_meaning(nested(2)).count(".mod"), 2)
+        wrong_div = {"if": [condition, zero, {"prim": ["int.div", [x, parent]]}]}
+        for changed in [
+                nested(0), nested(1),  # either temporary captures the input
+                {"let": [x, {"let": [zero, wrong_div]}]},  # unreachable else arm
+                {"let": [x, {"let": [{"lit": {"int": -1}}, branch]}]},
+                {"let": [{"lit": {"int": 1, "bool": True}}, {"let": [parent, branch]}]},
+                {"let": [x, {"let": [x, branch]}]},  # captured left operand
+                {"if": [condition, parent, rem]},     # temporaries missing
+                {"let": [x, {"let": [parent, {"if": [condition, zero, rem]}]}]},
+                {"let": [x, {"let": [parent, {"if": [condition, {"var": True}, rem]}]}]},
+                {"let": [x, {"let": [parent, {"if": [condition, parent,
+                                                       {"prim": ["int.mod", [x, parent]]}]}]}]},
+                {"let": [x, {"let": [parent, {"if": [{"prim": ["int.eq", [parent, zero]]},
+                                                       parent, rem]}]}]}]:
+            with self.subTest(changed=changed):
+                with self.assertRaises(ValueError):
+                    tr.linked_nat_step(changed, {})
+                with self.assertRaises(ValueError):
+                    _unary_meaning(changed)
+
     def test_pinned_unary_nat_head(self):
         from unittest.mock import patch
         t = dict(self.batch["tasks"][0], path="Init.lean")
@@ -1281,14 +1327,59 @@ end Expected_x
         with patch.object(tr, "render_linked", return_value=(ordinary, labels)), \
                 self.assertRaisesRegex(ValueError, "missing unary Nat head theorem"):
             tr.verify(batch, records, True, canonical, unary_nat_head=True)
+        # Round up to a multiple of eight, saturate at zero, then take a
+        # remainder with the original input, including its zero-divisor case.
+        guarded = dict(t, id="g", name="Probe.guarded")
+        guarded_key = self.prefix + guarded["name"]
+        first, second, zero = {"var": 1}, {"var": 0}, self.zero
+        le = {"prim": ["int.le", [first, second]]}
+        eq = {"prim": ["int.eq", [second, zero]]}
+        eight = {"lit": {"int": 8}}
+        plus = {"prim": ["int.add", [second, {"lit": {"int": 7}}]]}
+        div = {"if": [eq, zero, {"prim": ["int.div", [first, second]]}]}
+        rounded = {"prim": ["int.mul", [{"let": [plus, {"let": [eight, div]}]}, eight]]}
+        sub = {"if": [le, zero, {"prim": ["int.sub", [first, second]]}]}
+        less = {"let": [rounded, {"let": [{"lit": {"int": 1}}, sub]}]}
+        rem = {"if": [eq, first, {"prim": ["int.mod", [first, second]]}]}
+        records[guarded_key] = deepcopy(records[key])
+        records[guarded_key]["defn"]["body"]["fn"]["body"] = {"let": [less, {"let": [first, rem]}]}
+        canonical[guarded_key] = bytes([
+            2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 4, 4, 8, 2, 2, 4, 8, 0, 2, 0, 0, 1, 0, 0, 7,
+            4, 1, 0, 0, 8, 9, 8, 8, 2, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 8, 3, 2, 0, 1, 0, 0, 1, 0, 0, 8,
+            4, 1, 0, 0, 1, 9, 8, 7, 2, 0, 1, 0, 0, 1, 0, 0, 0, 8, 1, 2, 0, 1, 0, 0,
+            4, 0, 1, 9, 8, 8, 2, 0, 0, 1, 0, 0, 0, 0, 1, 8, 4, 2, 0, 1, 0, 0])
+        # 3 % (x - x) keeps the nonzero dividend. The two x occurrences
+        # under the outer let have distinct indices. x / 0 contributes zero.
+        boundary = dict(t, id="z", name="Probe.boundary")
+        boundary_key = self.prefix + boundary["name"]
+        difference = {"let": [first, {"let": [{"var": 2}, sub]}]}
+        remainder = {"let": [{"lit": {"int": 3}}, {"let": [difference, rem]}]}
+        quotient = {"let": [second, {"let": [zero, div]}]}
+        records[boundary_key] = deepcopy(records[key])
+        records[boundary_key]["defn"]["body"]["fn"]["body"] = {"prim": ["int.add", [remainder, quotient]]}
+        canonical[boundary_key] = bytes([
+            2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 8, 0, 2,
+            4, 1, 0, 0, 3, 4, 4, 0, 1, 4, 0, 2,
+            9, 8, 7, 2, 0, 1, 0, 0, 1, 0, 0, 0, 8, 1, 2, 0, 1, 0, 0,
+            9, 8, 8, 2, 0, 0, 1, 0, 0, 0, 0, 1, 8, 4, 2, 0, 1, 0, 0,
+            4, 0, 0, 4, 1, 0, 0, 0,
+            9, 8, 8, 2, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 8, 3, 2, 0, 1, 0, 0])
+        batch = dict(tasks=[t, guarded, boundary])
         proof, names = tr.generate(batch, records, True, canonical, unary_nat_head=True)
         self.assertTrue(set(labels) <= set(names))
         self.assertIn("Expected_x.unaryMeaning", names)
         self.assertIn("Expected_x.unaryHead", names)
-        self.assertEqual((proof, names), tr.render_linked(dict(tasks=[dict(t, inputs=[0])]),
+        self.assertIn("Expected_g.unaryHead", names)
+        self.assertIn("Expected_g.invocation", names)
+        self.assertIn("Expected_z.unaryHead", names)
+        self.assertIn("Expected_z.invocation", names)
+        self.assertEqual((proof, names), tr.render_linked(dict(tasks=[dict(t, inputs=[0]), guarded, boundary]),
                                                          records, canonical, unary_nat_head=True))
         proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
                               b"def Probe.polynomial (x : Nat) := x * x + 1\n"
+                              b"def Probe.guarded (x : Nat) := ((x + 7) / 8 * 8 - 1) % x\n"
+                              b"def Probe.boundary (x : Nat) := 3 % (x - x) + x / 0\n"
+                              b"example (x : Nat) : Probe.boundary x = 3 := by simp [Probe.boundary]\n"
                               b"open Noema Noema.Ingest Noema.Parallel")
         proof += """
 namespace Expected_x

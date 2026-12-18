@@ -15,11 +15,13 @@ encoded source argument. Unary symbolic Nat calls derive preparation and
 result validation from the exact table and declaration for every natural.
 A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication,
-the supported maximum expression and acyclic calls to same-module unary Nat
-helpers with their own checked programs. Unpinned Nat proofs are diagnostic only.
+guarded subtraction, division and remainder, the supported maximum expression
+and acyclic calls to same-module unary Nat helpers with their own checked
+programs. Unpinned Nat proofs are diagnostic only.
 Add --unary-nat-head for a pinned batch of call-free Nat to Nat declarations
-using variables, natural literals, addition and multiplication. This also proves
-the extracted arithmetic law and the live logical relation at every natural input.
+using variables, natural literals, addition, multiplication, guarded subtraction,
+division and remainder. This also proves the extracted arithmetic law and
+the live logical relation at every natural input.
 It does not certify consumer rewrites, cross-snapshot changes or edit authority.
 Scalar extraction checks direct call operands from the extracted IR to the
 stored expression and route. By default compiler observations cover references
@@ -447,13 +449,14 @@ def ir_term(e):
     return f"(.{rule} {ir_term(args[0])} {ir_term(args[1])})"
 
 
-def linked_nat_step(e, calls):
+def linked_nat_step(e, calls, depth=0):
     """Suggest both derivations. Each call instantiates the callee at its own operand."""
+    from linked_obligations import guarded_nat
     if type(e) is dict and len(e) == 1:
         if "var" in e:
-            require(type(e["var"]) is int and e["var"] == 0, "wrong unary natural parameter")
+            require(type(e["var"]) is int and e["var"] == depth, "wrong unary natural parameter")
             return "x", "(.var rfl)", "(ev_var rfl)"
-        if "lit" in e and type(e["lit"]) is dict and "int" in e["lit"]:
+        if "lit" in e and type(e["lit"]) is dict and set(e["lit"]) == {"int"}:
             return str(int_constant(e)), ".nat", "ev_lit"
         if "app" in e:
             fn, arg = e["app"]
@@ -461,24 +464,34 @@ def linked_nat_step(e, calls):
             target, params = fn["ref"]
             require(params == [] and target in calls, "unknown or polymorphic natural helper")
             i, src = calls[target]
-            x, hx, ev = linked_nat_step(arg, calls)
+            x, hx, ev = linked_nat_step(arg, calls, depth)
             return (f"({src} {x})", f"(.call (.cons {hx} .nil) (helperSource{i} {x}))",
                     f"(c{i}.app {x} {ev})")
         if "prim" in e and type(e["prim"]) is list and len(e["prim"]) == 2:
             op, args = e["prim"]
             if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
-                x, a, ha = linked_nat_step(args[0], calls)
-                y, b, hb = linked_nat_step(args[1], calls)
+                x, a, ha = linked_nat_step(args[0], calls, depth)
+                y, b, hb = linked_nat_step(args[1], calls, depth)
                 sym = "+" if op == "int.add" else "*"
                 return (f"({x} {sym} {y})", f"(.{op[4:]} {a} {b})",
                         f"(ev_nat_{op[4:]} (x := {x}) (y := {y}) {ha} {hb})")
+        if (guarded := guarded_nat(e)) is not None:
+            op, lhs, rhs = guarded
+            symbol = {"sub": "-", "div": "/", "mod": "%"}[op]
+            x, a, ha = linked_nat_step(lhs, calls, depth)
+            y, b, hb = linked_nat_step(rhs, calls, depth + 1)
+            return (f"({x} {symbol} {y})", f"(.nat{op.title()} {a} {b})",
+                    f"(ev_nat_{op} (x := {x}) (y := {y}) {ha} {hb})")
         if "if" in e and type(e["if"]) is list and len(e["if"]) == 3:
             cond, b, a = e["if"]
-            if cond == {"prim": ["int.le", [a, b]]}:
-                x, hx, ex = linked_nat_step(a, calls)
-                y, hy, ey = linked_nat_step(b, calls)
+            # Python equality treats a Boolean index as 0 or 1. Check the
+            # entire duplicated guard before deriving it from the arms.
+            expected = {"prim": ["int.le", [a, b]]}
+            if json.dumps(cond, sort_keys=True) == json.dumps(expected, sort_keys=True):
+                x, hx, ex = linked_nat_step(a, calls, depth)
+                y, hy, ey = linked_nat_step(b, calls, depth)
                 return f"(max {x} {y})", f"(Eval.max {hx} {hy})", f"(ev_nat_max {ex} {ey})"
-    raise ValueError("unsupported pinned natural expression (expected variable, literal, call, add, mul or max)")
+    raise ValueError("unsupported pinned natural expression (expected variable, literal, call or supported arithmetic)")
 
 
 def linked_nat_program(entry, prefix, records):
