@@ -4,6 +4,8 @@ Use a trusted project and compiler. See AGENTS.md for role isolation. A batch is
 {"commit": ..., "root": ..., "tasks": [{"id": ..., "spec": ..., "inputs": [...],
  "name": ..., "module": ..., "path": ..., "sha256": ..., "domain": ..., "result": ...}]}.
 A string domain takes one value per input, including a whole list for "List Nat".
+Nat and Int challenge literals and answers admit up to 4096 magnitude bits.
+This finite review budget does not restrict a quantified source theorem.
 A nonempty array of domains takes one argument array per input, in curried order.
 For example, "domain": ["Nat", "UInt8"], "inputs": [[12, 255], [7, 0]].
 Equalities are axiom-free by default. Optional "sourceAxioms" pins the exact
@@ -57,6 +59,7 @@ REPO = Path(__file__).resolve().parents[1]
 EXE = ".exe" if os.name == "nt" else ""
 SCALARS = {"Nat": "int", "Int": "int", "UInt8": "u8", "Bool": "bool", "String": "str"}
 TYPES = set(SCALARS) | {"List Nat", "List UInt8"}
+MAX_INTEGER_BITS = 4096
 
 
 def require(ok, reason):
@@ -161,11 +164,12 @@ def check_data(ty, v):
                 "expected a Unicode scalar string")
     elif ty == "Bool":
         require(type(v) is bool, "expected a Boolean")
-    elif ty == "Int":
-        require(type(v) is int and abs(v) < 2 ** 256, "invalid integer")
+    elif ty == "UInt8":
+        require(type(v) is int and 0 <= v < 256, "invalid byte")
     else:
-        require(type(v) is int and 0 <= v < (256 if ty == "UInt8" else 2 ** 256),
-                "invalid natural number or byte")
+        require(type(v) is int and (ty == "Int" or (ty == "Nat" and v >= 0)),
+                "invalid integer or natural number")
+        require(v.bit_length() <= MAX_INTEGER_BITS, "integer exceeds challenge bit budget")
 
 
 def typed_arguments(domain, value):
