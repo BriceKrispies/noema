@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Check a pure type package against the live dependency closure and read kernel.Ty data with a proved canonical, typed representation.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.TypePackage",
+      "Noema.KernelMirror.Type"
+    ],
+    "limitations": [
+      "The verifier supplies the expected declarations and roots. The checker rejects dependencies on effects or non-type objects.",
+      "The concrete package covers kernel.Ty and its kernel.List dependency. Functions, other kernel declarations, source generation and store authority are outside this correspondence."
+    ]
+  }
+]

@@ -1,0 +1,104 @@
+[
+  {
+    "id": "Noema.Ingest.TypePackage.resolved",
+    "statement": "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId} {key : Noema.TypeId}, Noema.Ingest.TypePackage.check expected live roots = true → key ∈ expected.closure roots → ∃ td, expected.get? key = some (Noema.SemObject.type td) ∧ live.get? key = some (Noema.SemObject.type td) ∧ Noema.Check.wfObject expected.toProgram (Noema.SemObject.type td) = []",
+    "intent": "Recover a present, identical type declaration with no expected field diagnostics at every key in the checked closure.",
+    "module": "Noema.Ingest.TypePackage",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.TypePackage.reach_iff",
+    "statement": "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId} {key root : Noema.TypeId}, Noema.Ingest.TypePackage.check expected live roots = true → root ∈ roots → (Noema.Reach expected root key ↔ Noema.Reach live root key)",
+    "intent": "Preserve reachability from each requested root in both directions across recursive type declarations.",
+    "module": "Noema.Ingest.TypePackage",
+    "depends_on": [
+      "Noema.Ingest.TypePackage.resolved",
+      "Noema.Snapshot.closure_closed",
+      "Noema.Snapshot.closure_complete"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.TypePackage.type_lookup",
+    "statement": "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId} {key root : Noema.TypeId}, Noema.Ingest.TypePackage.check expected live roots = true → root ∈ roots → Noema.Reach expected root key → ∀ {td : Noema.TypeDecl}, expected.get? key = some (Noema.SemObject.type td) → live.toProgram.type? key = some td",
+    "intent": "Recover the expected declaration through the checked live program's type lookup.",
+    "module": "Noema.Ingest.TypePackage",
+    "depends_on": [
+      "Noema.Ingest.TypePackage.resolved",
+      "Noema.Snapshot.closure_complete"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.TypePackage.of_pins",
+    "statement": "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId}, Noema.Ingest.TypePackage.check expected expected roots = true → Noema.Ingest.LiveBytes.Pins live expected.entries → Noema.Ingest.TypePackage.check expected live roots = true",
+    "intent": "Lift a successful self-check through authenticated canonical object bytes.",
+    "module": "Noema.Ingest.TypePackage",
+    "depends_on": [
+      "Noema.Ingest.TypePackage.resolved",
+      "Noema.Ingest.LiveBytes.Pins.lookup"
+    ],
+    "assumptions": [
+      "Canonical live byte lookups are supplied for all expected entries."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.TypePackage.decode_iff",
+    "statement": "∀ {α : Type} {encode : α → Noema.DataVal} {read : Noema.DataVal → Option α}, (∀ (x : α), read (encode x) = some x) → ∀ (d : Noema.DataVal) (x : α), Noema.Ingest.TypePackage.decode encode read d = some x ↔ encode x = d",
+    "intent": "Reject every representation outside the encoder image and recover every encoded input.",
+    "module": "Noema.Ingest.TypePackage",
+    "depends_on": [],
+    "assumptions": [
+      "The underlying reader is a left inverse on encoded inputs."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.TypeSyntax.check_expected",
+    "statement": "Noema.KernelMirror.TypeSyntax.check Noema.KernelMirror.TypeSyntax.expected = true",
+    "intent": "Exhibit a concrete type package that passes validation.",
+    "module": "Noema.KernelMirror.Type",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.TypeSyntax.decode_iff",
+    "statement": "∀ (d : Noema.DataVal) (t : Noema.Ty), Noema.KernelMirror.TypeSyntax.decode d = some t ↔ Noema.KernelMirror.TypeSyntax.encode t = d",
+    "intent": "Characterize decoding exactly for all kernel type syntax and all candidate data trees.",
+    "module": "Noema.KernelMirror.Type",
+    "depends_on": [
+      "Noema.Ingest.TypePackage.decode_iff",
+      "Noema.Meta.unquote_quoteTy"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.TypeSyntax.typed",
+    "statement": "∀ {live : Noema.Snapshot}, Noema.KernelMirror.TypeSyntax.check live = true → ∀ (t : Noema.Ty), Noema.ValTy live.toProgram (Noema.KernelMirror.TypeSyntax.encode t).toValue Noema.KernelMirror.TypeSyntax.ty",
+    "intent": "Type every encoded source type against the checked live program.",
+    "module": "Noema.KernelMirror.Type",
+    "depends_on": [
+      "Noema.Ingest.TypePackage.type_lookup"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.KernelMirror.TypeSyntax.read_iff",
+    "statement": "∀ (live : Noema.Snapshot) (key : Noema.ObjId) (t : Noema.Ty), Noema.KernelMirror.TypeSyntax.read? live key = some t ↔ Noema.KernelMirror.TypeSyntax.check live = true ∧ live.get? key = some (Noema.SemObject.value { ty := Noema.KernelMirror.TypeSyntax.ty, val := Noema.KernelMirror.TypeSyntax.encode t })",
+    "intent": "Characterize successful lookup by the exact live value object and a valid type package in that same snapshot.",
+    "module": "Noema.KernelMirror.Type",
+    "depends_on": [
+      "Noema.KernelMirror.TypeSyntax.decode_iff"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
