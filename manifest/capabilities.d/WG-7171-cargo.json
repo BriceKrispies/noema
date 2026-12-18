@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Resolve a selected family of local Cargo libraries from typed manifest and lock values. Check repository-relative paths, unique manifest and name resolution, acyclic dependencies and exact local lock links.",
+    "status": "implemented",
+    "modules": [
+      "DataFormats.Cargo"
+    ],
+    "limitations": [
+      "The caller authenticates the typed documents, the enclosing lock and the regular-file inventory. Paths are interpreted lexically relative to the repository root.",
+      "The fragment requires explicit library paths, plain release versions, an explicit edition, and direct path-only dependencies. It excludes build scripts, other targets, workspace inheritance, features and conditional dependencies.",
+      "The result describes local selection only. It does not establish compiled behavior, verify unrelated registry contents or certify entire files."
+    ]
+  }
+]

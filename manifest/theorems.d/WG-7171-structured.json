@@ -1,0 +1,24 @@
+[
+  {
+    "id": "NoemaDist.StructuredProof.decode_sound",
+    "statement": "∀ {snap : Noema.Snapshot} {path plugin : String} {bytes : ByteArray} {ids : List Noema.ObjId} {value : DataFormats.Value}, NoemaDist.StructuredProof.decode? snap path plugin bytes ids = some value → NoemaDist.StructuredProof.Corresponds snap path plugin bytes ids value",
+    "intent": "Give a consumer the ordered TOML or JSON value shared by the layout reader, reference decoder, typed live object and replay. Bind it to the complete output table, the registered reader and exact reconstruction.",
+    "module": "NoemaDist.StructuredProof",
+    "depends_on": [
+      "Noema.DataVal.check_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaDist.StructuredProof.check_sound",
+    "statement": "∀ {snap : Noema.Snapshot} {path plugin : String} {bytes : ByteArray} {ids : List Noema.ObjId}, NoemaDist.StructuredProof.check snap path plugin bytes ids = true → ∃ value, NoemaDist.StructuredProof.Corresponds snap path plugin bytes ids value",
+    "intent": "Establish the existence of a checked structured value when the data step passes, preserving the source bytes, typed layout, schema and registered writer.",
+    "module": "NoemaDist.StructuredProof",
+    "depends_on": [
+      "NoemaDist.StructuredProof.decode_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

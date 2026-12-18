@@ -320,7 +320,7 @@ private def restore (nums : Array String) : Nat → J → Option Value
       return (Key.str k,← restore nums n v)
     return .obj pairs
 
-private def jsonReference (b : ByteArray) : Except String Value := do
+def jsonReference (b : ByteArray) : Except String Value := do
   let (j,nums) ← numbered b
   let some v := restore nums 258 j | throw "invalid decoded number or nesting"
   return v

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "DataFormats.CargoRequirements.activation_sound",
+    "statement": "∀ {plan : DataFormats.CargoRequirements.Plan} {defaults : Bool} {requested seen : List String}, DataFormats.CargoRequirements.activation plan defaults requested = some seen → (∀ (f : String), f ∈ requested → f ∈ plan.features) ∧ ∀ (x : String), x ∈ seen ↔ DataFormats.CargoRequirements.Active (DataFormats.CargoRequirements.roots plan defaults requested) plan.edges x",
+    "intent": "Every accepted root is declared. A feature or optional dependency terminal is active exactly when reachable from the selected roots, including through cycles.",
+    "module": "DataFormats.CargoRequirements",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "DataFormats.CargoRequirements.check_sound",
+    "statement": "∀ {manifest : String} {v : DataFormats.Value} {facts : DataFormats.CargoRequirements.Facts} {defaults : Bool} {requested : List String} {out : List DataFormats.CargoRequirements.Requirement}, DataFormats.CargoRequirements.check manifest v facts defaults requested = some out → ∃ plan, DataFormats.CargoRequirements.read manifest v = some plan ∧ (∀ (f : String), f ∈ requested → f ∈ plan.features) ∧ ∀ (q : DataFormats.CargoRequirements.Requirement), q ∈ out ↔ ∃ r, r ∈ plan.rules ∧ r.request = q ∧ DataFormats.CargoRequirements.Condition.holds facts r.target = true ∧ (r.optional = false ∨ DataFormats.CargoRequirements.Active (DataFormats.CargoRequirements.roots plan defaults requested) plan.edges (\"dep:\" ++ q.name))",
+    "intent": "Select exactly the direct dependency requirements whose target predicates hold and whose optional dependencies are activated. Preserve the dependency feature requests, default-feature switch and exact pin or normalized manifest.",
+    "module": "DataFormats.CargoRequirements",
+    "depends_on": [
+      "DataFormats.CargoRequirements.activation_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

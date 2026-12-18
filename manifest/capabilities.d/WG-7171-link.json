@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Compose checked data and syntax replay with local Cargo library resolution under a selected enclosing lock in one snapshot.",
+    "status": "implemented",
+    "modules": [
+      "NoemaDist.CargoProof"
+    ],
+    "limitations": [
+      "The caller authenticates the regular-file inventory, the source and step identities, and the supplied parser responses against a pinned tool.",
+      "Applies to the local path-only library subset of DataFormats.Cargo. Selection of the enclosing build, features and target, external packages, compilation and host behavior need separate evidence."
+    ]
+  }
+]

@@ -87,11 +87,17 @@ def main():
     parser.add_argument("--reviewer", type=Path)
     parser.add_argument("--pins", nargs="+", required=True)
     args = parser.parse_args()
+    challenge(args, observe)
+
+
+def challenge(args, run):
+    """Commit or re-run one pinned, independently specified observation batch."""
+    require(len(args.pins) == (1 if args.mode == "observe" else 3), "wrong number of pins")
     raw = args.batch.read_bytes()
     require(digest(raw) == args.pins[0], "changed challenge")
     batch = parse(raw)
     if args.mode == "observe":
-        BLIND["seal"](args.producer, "producer", args.pins[0], observe(batch, args))
+        BLIND["seal"](args.producer, "producer", args.pins[0], run(batch, args))
         return
     seals = [args.reviewer.read_bytes(), args.producer.read_bytes()]
     require([digest(s) for s in seals] == args.pins[1:], "changed seals")
@@ -99,7 +105,7 @@ def main():
     for role, rec in zip(("reviewer", "producer"), records, strict=True):
         require(set(rec) == {"batch", "salt", "role", "answers"} and rec["batch"] == args.pins[0]
                 and rec["role"] == role and re.fullmatch("[0-9a-f]{64}", rec["salt"]), "bad seal")
-    expected = encode(observe(batch, args))
+    expected = encode(run(batch, args))
     require(all(encode(rec["answers"]) == expected for rec in records), "blind disagreement")
     print(encode(dict(ok=True, pins=args.pins, commit=batch["commit"], root=batch["root"],
                       inputs=sum(len(t["inputs"]) for t in batch["tasks"]),
