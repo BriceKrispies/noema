@@ -28,6 +28,41 @@ private def rowsOf (d : DataVal) : Except String (List DataVal) :=
 
 private abbrev Binding := String × String
 
+/-- The catalog supplies these only after checking the source step and its
+outputs. A standalone closure has no source or executable attestations. -/
+structure SourceInfo where
+  path : String
+  link : String
+  roles : Option DataVal := none
+  proof : Option String := none
+  members : Std.HashSet String := {}
+  programs : Std.HashMap String J := {}
+
+private structure Roles where
+  body : List String
+  family : List String
+  derived : Bool
+
+private structure Signature where
+  kind : String
+  isUnsafe : Bool
+  typeHash : Int
+  bodyHash : Int
+  range : DataVal
+  types : List String
+  refs : List String
+  roles : Option Roles
+
+private def readRoles (info : Option SourceInfo) : Except String (Std.HashMap String Roles) := do
+  let some data := info.bind (·.roles) | return {}
+  let mut roles := {}
+  for row in ← rowsOf data do
+    let .con "Roles" 0 [.lit (.str n),body,family,.lit (.bool derived)] := row
+      | throw "invalid dependency roles"
+    if Std.HashMap.contains roles n then throw s!"duplicate dependency roles for {n}"
+    roles := Std.HashMap.insert roles n (Roles.mk (← strings body) (← strings family) derived)
+  return roles
+
 /-- Different executable environments can use the same qualified name.
 Resolve references in the caller's own module and transitive imports.
 Never cross an unrelated executable boundary on a name match. -/
@@ -43,7 +78,8 @@ def visibleModules (imports : Std.HashMap String (List String))
         if imports.contains s then queue := queue.push s
   return seen
 
-def describe (graph : DataVal) (p : J) : Except String J := do
+def describe (graph : DataVal) (p : J)
+    (sources : Std.HashMap String SourceInfo := {}) : Except String J := do
   let .con _ 0 [.lit (.str version),roots,modules] := graph | throw "invalid graph"
   let name := Repo.param? p "name"
   let uses := Repo.param? p "uses"
@@ -53,7 +89,7 @@ def describe (graph : DataVal) (p : J) : Except String J := do
   let mut report := #[]
   let mut rows := #[]
   let mut users : Std.HashMap String (List Binding) := {}
-  let mut proofs : Std.HashSet Binding := {}
+  let mut signatures : Std.HashMap Binding Signature := {}
   let mut owners : Std.HashMap String (List String) := {}
   let mut imports : Std.HashMap String (List String) := {}
   let mut count := 0
@@ -68,16 +104,27 @@ def describe (graph : DataVal) (p : J) : Except String J := do
       ("imports",.arr (imported.map J.str))])
     let selected := mod.all (· == mn) && [mod,name,uses,typeUses].any Option.isSome
     if !selected && impact.isNone then continue
+    let roles ← readRoles sources[mn]?
+    let recorded := (sources[mn]?.bind (·.roles)).isSome
+    if recorded && roles.size != entries.length then throw s!"incomplete dependency roles for {mn}"
     for d in entries do
       let .con _ k [.lit (.str n), .lit (.bool uns), .lit (.int ty), .lit (.int hash), range, ts, rs] := d
         | throw "invalid declaration"
       let refs ← strings rs
+      let ts ← strings ts
       if impact.isSome then
+        let some kind := kinds[k]? | throw "invalid declaration kind"
+        if signatures.contains (mn,n) then throw s!"duplicate declaration {mn}: {n}"
+        unless ts.all refs.contains do throw s!"missing type reference in {mn}: {n}"
+        if recorded then
+          let some r := roles[n]? | throw s!"missing dependency roles for {mn}: {n}"
+          let all := ts ++ r.body ++ r.family
+          unless refs.all all.contains && all.all refs.contains do
+            throw s!"inconsistent dependency roles for {mn}: {n}"
+        signatures := signatures.insert (mn,n) ⟨kind,uns,ty,hash,range,ts,refs,roles[n]?⟩
         owners := owners.insert n (mn :: owners.getD n [])
-        if k == 2 then proofs := proofs.insert (mn,n)
         for dep in refs do users := users.insert dep ((mn,n) :: users.getD dep [])
       unless selected && name.all (· == n) && uses.all refs.contains do continue
-      let ts ← strings ts
       unless typeUses.all ts.contains do continue
       let span ← (← rowsOf range).mapM fun v => do
         let .lit (.int i) := v | throw "invalid position"
@@ -89,6 +136,7 @@ def describe (graph : DataVal) (p : J) : Except String J := do
         ("range",if span.isEmpty then .null else .arr span),
         ("typeUses",.arr (ts.map J.str)),("uses",.arr (refs.map J.str))])
   let mut affected : Array Binding := #[]
+  let mut visible : Std.HashMap String (Std.HashSet String) := {}
   if let some n := impact then
     let start ← match owners.getD n [] with
       | [] => do
@@ -102,29 +150,87 @@ def describe (graph : DataVal) (p : J) : Except String J := do
         let some m := mod.filter ms.contains | throw s!"ambiguous declaration {n}, select its module"
         pure m
     let mut queue := #[(start,n)]
-    let mut visible : Std.HashMap String (Std.HashSet String) := {}
     let mut seen : Std.HashSet Binding := {(start,n)}
     for i in [:count+1] do
       let some dep := queue[i]? | break
-      if proofs.contains dep then affected := affected.push dep
+      -- An external reference can seed a query but is not a declaration in this graph.
+      if signatures.contains dep then affected := affected.push dep
       let ms := owners.getD dep.2 []
       for user in users.getD dep.2 [] do
+        -- Check even self-edges and edges into a previously visited diamond.
+        if !ms.isEmpty then
+          if !visible.contains user.1 then
+            visible := visible.insert user.1 (visibleModules imports user.1)
+          let scope := visible.getD user.1 {}
+          unless scope.contains dep.1 do continue
+          if ms.any (fun m => m != dep.1 && scope.contains m) then
+            throw s!"multiple visible definitions of {dep.2} in {user.1}"
         unless seen.contains user do
-          if !ms.isEmpty && user.1 != dep.1 then
-            if !visible.contains user.1 then
-              visible := visible.insert user.1 (visibleModules imports user.1)
-            let scope := visible.getD user.1 {}
-            unless scope.contains dep.1 do continue
-            if ms.any (fun m => m != dep.1 && scope.contains m) then
-              throw s!"multiple visible definitions of {dep.2} in {user.1}"
           seen := seen.insert user
           queue := queue.push user
   let sorted := affected.qsort fun a b => a.2 < b.2 || (a.2 == b.2 && a.1 < b.1)
+  let mut declarations := #[]
+  let mut proofNames := #[]
+  let mut proofs := #[]
+  let mut unindexed : Std.HashSet String := {}
+  if impact.isSome then
+    for (_,imps) in imports do
+      for mn in imps do
+        if !imports.contains mn then unindexed := unindexed.insert mn
+  for id in sorted do
+    let some sig := signatures[id]? | throw "missing affected declaration"
+    if !visible.contains id.1 then visible := visible.insert id.1 (visibleModules imports id.1)
+    let scope := visible.getD id.1 {}
+    let info := sources[id.1]?
+    let mut deps := #[]
+    let mut unresolved := false
+    for n in sig.refs do
+      let candidates := (owners.getD n []).filter scope.contains
+      let owner ← match candidates with
+        | [] => pure none
+        | [m] => pure (some m)
+        | _ => throw s!"multiple visible definitions of {n} in {id.1}"
+      let graph := owner.bind (fun m => sources[m]?) |>.map (·.link)
+      if owner.isNone then unresolved := true
+      deps := deps.push (J.obj [("name",.str n),("module",(owner.map J.str).getD .null),
+        ("graph",(graph.map J.str).getD .null),("type",.bool (sig.types.contains n)),
+        ("body",(sig.roles.map fun r => J.bool (r.body.contains n)).getD .null),
+        ("family",(sig.roles.map fun r => J.bool (r.family.contains n)).getD .null)])
+    let span ← (← rowsOf sig.range).mapM fun v => do
+      let .lit (.int i) := v | throw "invalid source range"
+      pure (J.num i)
+    let check := info.bind fun s => if s.members.contains id.2 then s.proof else none
+    let program := info.bind (fun s => s.programs[id.2]?)
+    let mut unknown := #[]
+    if sig.roles.isNone then unknown := unknown.push (J.str "dependencyRoles")
+    if unresolved then unknown := unknown.push (J.str "dependencyOwner")
+    if info.isNone then unknown := unknown.push (J.str "sourceBinding")
+    if check.isNone then unknown := unknown.push (J.str "checkedMember")
+    if program.isNone && (sig.kind == "definition" || sig.kind == "opaque") then
+      unknown := unknown.push (J.str "storedProgramAndEffects")
+    let binding := [("module",J.str id.1),("name",J.str id.2)]
+    declarations := declarations.push (J.obj (binding ++ [("kind",.str sig.kind),("unsafe",.bool sig.isUnsafe),
+      ("path",(info.map fun s => J.str s.path).getD .null),
+      ("graph",(info.map fun s => J.str s.link).getD .null),
+      ("range",if span.isEmpty then .null else .arr span),
+      ("origin",.str (if sig.roles.any (·.derived) then "derivedOperation"
+        else if sig.kind == "recursor" then "recursor"
+        else if span.isEmpty then "noSourceRange" else "sourceRange")),
+      ("derivedOperation",(sig.roles.map fun r => J.bool r.derived).getD .null),
+      ("dependencies",.arr deps.toList),("rolesKnown",.bool sig.roles.isSome),
+      ("checkedMember",(check.map J.str).getD .null),("storedProgram",program.getD .null),
+      ("unknown",.arr unknown.toList),
+      ("typeHash",.str (toString sig.typeHash)),
+      ("bodyHash",if sig.bodyHash < 0 then .null else .str (toString sig.bodyHash))]))
+    if sig.kind == "theorem" then
+      proofNames := proofNames.push (J.str id.2)
+      proofs := proofs.push (J.obj binding)
   return .obj [("compiler",.str version),("roots",.arr ((← strings roots).map J.str)),
                ("modules",.num report.size),("declarations",.num count),
                ("inventory",if p.get? "inventory" matches some (.bool true) then .arr report.toList else .null),
-               ("matches",.arr rows.toList),("affectedTheorems",.arr (sorted.toList.map (J.str ∘ Prod.snd))),
-               ("affectedProofs",.arr (sorted.toList.map fun (mn,n) => .obj [("module",.str mn),("name",.str n)]))]
+               ("matches",.arr rows.toList),("unindexedImports",.arr ((unindexed.toList.mergeSort (· ≤ ·)).map J.str)),
+               ("affectedDeclarations",.arr declarations.toList),
+               ("affectedTheorems",.arr proofNames.toList),("affectedProofs",.arr proofs.toList)]
 
 private def ingest (p : J) : IO (Except (Int × String × J) J) := Repo.ioErr do
   let some (.arr xs) := p.get? "roots" | throw (IO.userError "roots must be an array of compiled module names")
