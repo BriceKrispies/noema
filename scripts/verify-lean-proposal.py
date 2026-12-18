@@ -6,6 +6,8 @@ Example:
 
 For a typed edit use --db STORE --staged STAGE_RESULT in place of --proposal.
 The stored draft and revision are replayed before the writer emits a file.
+Successful typed verification also replays a fresh read-only source backup
+before export. This observes the draft at that point and grants no lease.
 Use --ledger-db NEW.db to keep the private verification store, including all
 baseline history and the pending invalidation branch. Otherwise it is discarded.
 
@@ -203,6 +205,39 @@ def copy_db(source, dest):
                 src.backup(dst)
 
 
+def read_staged(call, draft, submitted):
+    rev = call("rev.get", rev=draft["rev"])
+    marker = f"noema.isolated.v1/{draft['rev']}/"
+    require(rev["message"].startswith(marker), "expected an isolated revision")
+    record = json.loads(rev["message"][len(marker):], object_pairs_hook=unique_object)
+    require(same_json(record, submitted["change"]) and same_json(record["proposal"], draft["proposal"]),
+            "submitted change differs from stored edit")
+    proposals = [d for d in call("proposal.list") if d["proposal"] == draft["proposal"]]
+    require(len(proposals) == 1 and same_json(proposals[0]["preview"], submitted["preview"]),
+            "submitted preview differs from stored edit")
+    # The writer also checks the active main and candidate heads, the
+    # pending state, empty approvals and the exact stored transaction.
+    return dict(parent=call("rev.get"), revision=rev, proposal=proposals[0],
+                writer=call("lean.regenerateEdit", **draft))
+
+
+def check_handoff(source, identity, exe, env, tmp, draft, submitted, expected):
+    # A review can revoke this draft without changing either head or digest.
+    # Never open the live database with the writable RPC server.
+    with tempfile.TemporaryDirectory(dir=tmp) as folder:
+        fresh = Path(folder) / "source.db"
+        require(os.path.samestat(identity, source.stat()), "source database replaced before handoff")
+        copy_db(source, fresh)
+        require(fresh.is_file() and os.path.samestat(identity, source.stat()),
+                "source database replaced during handoff")
+        with checker(exe, fresh, env) as call:
+            current = read_staged(call, draft, submitted)
+        require(same_json(current, expected), "source edit changed before handoff")
+    parent = current["parent"]
+    return dict(base=parent["rev"], snapshot=parent["snapshot"], **draft,
+                state="pending", promotionAuthorized=False)
+
+
 def ledger_path(path, repo, db, tmp):
     """Never use an existing database, its aliases or its sidecars as output."""
     parent = path.parent.resolve(strict=True)
@@ -334,23 +369,21 @@ def verify(args, tmp):
         fixed.append(syntax)
     pins = {f.name: digest(f) for f in fixed}
     db = tmp / "verification.db"
+    if args.staged:
+        source_identity = args.db.stat()
     copy_db(args.db, db)
+    if args.staged:
+        require(db.is_file() and os.path.samestat(source_identity, args.db.stat()),
+                "source database replaced during initial copy")
     with checker(exe, db, env) as call:
         before, old_levels, old_missing = measure(call, repo, commit, inventory=bool(args.staged))
         if args.staged:
-            rev = call("rev.get", rev=draft["rev"])
-            marker = f"noema.isolated.v1/{draft['rev']}/"
-            require(rev["message"].startswith(marker), "expected an isolated revision")
-            record = json.loads(rev["message"][len(marker):], object_pairs_hook=unique_object)
-            require(same_json(record, p["change"]) and same_json(record["proposal"], draft["proposal"]),
-                    "submitted change differs from stored edit")
-            proposals = [d for d in call("proposal.list") if d["proposal"] == draft["proposal"]]
-            require(len(proposals) == 1 and same_json(proposals[0]["preview"], p["preview"]),
-                    "submitted preview differs from stored edit")
             # There is no external splice for a typed edit. Obtain the
             # complete candidate from the authenticated writer and bind
             # it again after the fresh compiler export and ingest.
-            p = call("lean.regenerateEdit", **draft)
+            submitted = p
+            initial = read_staged(call, draft, submitted)
+            p = dict(initial["writer"])
             original = original_bytes(repo, commit, p)
             edited = p.pop("source").encode("utf-8")
             require(edited != original and sha256(edited).hexdigest() == p["candidateSha256"],
@@ -449,6 +482,9 @@ def verify(args, tmp):
     if args.staged:
         result.update(draft=draft, relation=relation, ledger=replay["ledger"],
                       verification="typed writer and re-ingest correspondence, no promotion or equivalence")
+        if ok:
+            result["sourceAtHandoff"] = check_handoff(args.db, source_identity, exe, env, tmp,
+                                                       draft, submitted, initial)
     if ok and args.out:
         dest = args.out.resolve()
         clone(candidate, dest, revised)
