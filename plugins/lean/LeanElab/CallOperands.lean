@@ -133,6 +133,10 @@ private def events (ds : List IngestDecl) (ctx : List String) : IngestTerm → O
     guard (["Nat.add", "Nat.sub", "Nat.mul", "Nat.div", "Nat.mod", "Nat.succ", "Nat.pred"].contains op &&
       args.length == primArity0 op)
     eventArgs ds ctx args
+  | .ite (.prim "Nat.le" [a, b]) yes no => do
+    -- Preserve structural occurrence order. The execution proof separately
+    -- justifies the comparison and the branch that runs.
+    return (← events ds ctx a) ++ (← events ds ctx b) ++ (← events ds ctx yes) ++ (← events ds ctx no)
   | .letE x v b => do
     return [.letValue] ++ (← events ds ctx v) ++ [.letBody] ++ (← events ds (x :: ctx) b) ++ [.letEnd]
   | _ => none

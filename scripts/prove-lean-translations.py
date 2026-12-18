@@ -16,9 +16,11 @@ result validation from the exact table and declaration for every natural.
 A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication and
 the supported maximum expression. Unpinned Nat proofs are diagnostic only.
-Scalar extraction checks each direct call operand from the extracted IR to
-the stored expression and route. The compiler observer supplies reference
-positions only. It does not establish operand provenance through normalization.
+Scalar extraction checks direct call operands from the extracted IR to the
+stored expression and route. By default compiler observations cover references
+only. Add --compiler-operands to require a separate check of direct Nat literals
+and lexical variable slots in original Lean bodies for every arithmetic task.
+Compound call arguments refuse. The check does not establish binding values.
 Separately, the first pinned input for each linked declaration must succeed
 through the catalog and match the Lean source by kernel equality. The catalog
 table must retain the exact source carriers. List calls require a structural
@@ -731,7 +733,7 @@ def nat_step(e, env, calls):
     return f"({x} {symbol} {y})", f"(ev_nat_{op[4:]} (x := {x}) (y := {y}) {hx} {hy})"
 
 
-def extraction_task(t, records):
+def extraction_task(t, records, *, compiler_operands=False):
     import linked_obligations
     prefix = base.eval_prefix(t)
     keys = nat_dependencies(prefix + t["name"], prefix, records)
@@ -794,7 +796,8 @@ def extraction_task(t, records):
               f"  have ok : CallOccurrences.reconcile {string(prefix[:-1])} extracted compilerUses "
               "(Snapshot.ofList objects) useRows = true := rfl",
               "  exact (CallOccurrences.reconcile_sound (fun _ _ h => h) ok).2.2.2",
-              linked_obligations.operand_evidence(prefix, keys, records),
+              linked_obligations.operand_evidence(prefix, keys, records,
+                                                  compiler_root=t["name"] if compiler_operands else None),
               f"theorem agreement (P : Program) {hypotheses} {binders} :",
               f"    ∃ fuel, (Noema.run P fuel {cfg}).1 = .value {out} := by",
               *steps, f"  exact c{i}.run {xs}",
@@ -813,6 +816,8 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
   exact call_unique (agreement P {' '.join(instances)} {xs}) hv"""]
     checks += ["lowered", "orderedUses", "orderedArguments", "agreement", "stored", "linked", "bounded"]
+    if compiler_operands:
+        checks.append("compilerArguments")
     lines.extend("#print axioms " + name for name in checks)
     lines.append("end " + ns)
     return "\n".join(lines), [ns + "." + name for name in checks]
@@ -1411,7 +1416,7 @@ def has_records(batch):
     return any(record_domain(t) is not None for t in batch["tasks"])
 
 
-def render_linked(batch, records, canonical):
+def render_linked(batch, records, canonical, *, compiler_operands=False):
     """Trusted command renderer. The external producer supplies data only.
 
     No proof source, command, identifier list or tactic text from the producer
@@ -1421,7 +1426,8 @@ def render_linked(batch, records, canonical):
     """
     import linked_obligations
     linked_batch(batch, True)
-    prologue, replay, required = linked_obligations.emit(batch, records, canonical)
+    prologue, replay, required = linked_obligations.emit(
+        batch, records, canonical, compiler_operands=compiler_operands)
     require(required and replay and prologue, "missing independent replay")
     modules = {t["module"] for t in batch["tasks"]} | {
         "LeanElab.Application", "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
@@ -1430,6 +1436,8 @@ def render_linked(batch, records, canonical):
         "Noema.Ingest.Application", "Noema.Ingest.LiveBytes", "Noema.Ingest.LiveLink", "Noema.Ingest.MapSemantics",
         "Noema.Ingest.NatEvaluation", "Noema.Ingest.PrimitiveSemantics",
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
+    if compiler_operands:
+        modules.add("LeanElab.CallOperands")
     lines = ["import " + m for m in sorted(modules)]
     lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
               "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000", prologue]
@@ -1442,13 +1450,23 @@ def render_linked(batch, records, canonical):
     return ("\n".join(lines) + "\n").encode(), names + required
 
 
-def generate(batch, records, extraction=False, canonical=None):
+def require_operand_scope(batch, extraction):
+    require(extraction and batch["tasks"] and
+            all(t["domain"] in ("Nat", ["Nat"], ["Nat", "Nat"]) and t["result"] == "Nat"
+                for t in batch["tasks"]), "compiler operands require natural arithmetic extraction")
+
+
+def generate(batch, records, extraction=False, canonical=None, *, compiler_operands=False):
+    if compiler_operands:
+        require_operand_scope(batch, extraction)
     if canonical is not None:
         require(extraction, "expected linked extraction")
-        return render_linked(batch, records, canonical)
+        return render_linked(batch, records, canonical, compiler_operands=compiler_operands)
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
              "Noema.Ingest.CallOccurrences", "Noema.Ingest.CallArguments", "LeanElab.CallOccurrences",
              "LeanElab.ExtractNat"} if extraction else set()
+    if compiler_operands:
+        extra.add("LeanElab.CallOperands")
     if extraction and any(map(linked_task, batch["tasks"])):
         extra.update({"Noema.Ingest.LiveLink", "Noema.Ingest.RecursiveCalls",
                       "LeanElab.ExtractClosure", "Noema.Graph.Canon", "Noema.Ingest.LiveBytes",
@@ -1465,6 +1483,9 @@ def generate(batch, records, extraction=False, canonical=None):
     lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
               "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000"]
     names = []
+    if compiler_operands:
+        lines.append("#print axioms LeanElab.CallOperands.linked")
+        names.append("LeanElab.CallOperands.linked")
     shared = {}
     for t in batch["tasks"]:
         domain = record_domain(t)
@@ -1499,8 +1520,10 @@ def generate(batch, records, extraction=False, canonical=None):
                 source, expected = field_task(t, records, layouts, closure)
         elif extraction and linked_task(t):
             source, expected = proof_task(t, records, linked=True, canonical=canonical)
+        elif extraction:
+            source, expected = extraction_task(t, records, compiler_operands=compiler_operands)
         else:
-            source, expected = (extraction_task if extraction else proof_task)(t, records)
+            source, expected = proof_task(t, records)
         lines.append(source)
         names.extend(expected)
     return ("\n".join(lines) + "\n").encode(), names
@@ -1542,14 +1565,20 @@ def check_import(root, path, out, expected):
         base.check_origin(out, original)
 
 
-def verify(batch, records, extraction=False, canonical=None, catalog_calls=None):
+def verify(batch, records, extraction=False, canonical=None, catalog_calls=None, *, compiler_operands=False):
+    if compiler_operands:
+        require_operand_scope(batch, extraction)
     if extraction and linked_batch(batch, canonical is not None):
         require(canonical is not None and set(canonical) == set(records), "missing canonical store evidence")
     if canonical is not None:
         require(extraction, "expected linked extraction")
-        source, names = render_linked(batch, records, canonical)
+        source, names = render_linked(batch, records, canonical, compiler_operands=compiler_operands)
     else:
-        source, names = generate(batch, records, extraction)
+        source, names = generate(batch, records, extraction, compiler_operands=compiler_operands)
+    if compiler_operands:
+        namespace = "Expected_" if canonical is not None else "Certificate_"
+        require(all(namespace + t["id"] + ".compilerArguments" in names for t in batch["tasks"]),
+                "missing compiler operand theorem")
     if catalog_calls is not None:
         require(canonical is not None and set(catalog_calls) == {t["id"] for t in batch["tasks"]},
                 "missing catalog invocation")
@@ -1562,7 +1591,8 @@ def verify(batch, records, extraction=False, canonical=None, catalog_calls=None)
             source += (f"theorem {name} : _root_.{task['name']} {base.source_arg(task['domain'], argument)}"
                        f" = {base.source_arg(task['result'], result)} := rfl\n#print axioms {name}\n").encode()
             names.append(name)
-    return check_source(batch, source, names, extraction, linked=canonical is not None)
+    return check_source(batch, source, names, extraction, linked=canonical is not None,
+                        compiler_operands=compiler_operands)
 
 
 def replay_scope(batch, linked):
@@ -1576,7 +1606,7 @@ def replay_scope(batch, linked):
                 "A bounded evaluation may refuse. No claim about other translations.")
 
 
-def check_source(batch, source, names, extraction=False, *, linked=False):
+def check_source(batch, source, names, extraction=False, *, linked=False, compiler_operands=False):
     """Check generated declarations and their complete axiom report in a pinned clean build."""
     modules = {t["module"] for t in batch["tasks"]}
     library = {"Noema.Parallel.BigStep", "Noema.Api.Codec"}
@@ -1587,6 +1617,8 @@ def check_source(batch, source, names, extraction=False, *, linked=False):
                   "Noema/Ingest/CallOccurrences.lean", "Noema/Ingest/CallArguments.lean",
                   "plugins/lean/LeanElab/CallOccurrences.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
+    if compiler_operands:
+        paths += ("plugins/lean/LeanElab/CallOperands.lean",)
     if extraction and (linked or any(map(linked_task, batch["tasks"]))):
         library.update({"LeanElab.Catalog", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
                         "Noema.Core.Safety", "Noema.Ingest.IR", "Noema.Ingest.FormalCoverage"})
@@ -1623,7 +1655,11 @@ def check_source(batch, source, names, extraction=False, *, linked=False):
         rows = base.run(root, lean, "-t0", "-DwarningAsError=true", "--stdin",
                         env=env, data=source).decode().splitlines()
         axioms = audit(rows, names)
+    argument_scope = ("Compiler Nat literals and lexical slots, extracted IR and stored operands."
+                      if compiler_operands else "Extracted IR and stored operands only.")
+    argument_theorem = ".compilerArguments" if compiler_operands else ".orderedArguments"
     return source, dict(lean=version, rules=rules, axioms=axioms, theorems=names,
+                        argumentEvidence={n: argument_scope for n in names if n.endswith(argument_theorem)},
                         extraction=extraction, proofSha256=digest(source), commit=batch["commit"], root=batch["root"],
                         claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256", "dictionary", "observation")
                                  if k in t}
@@ -1704,6 +1740,8 @@ def main():
     parser.add_argument("--foundation", help="independent foundation hash for the fresh store")
     parser.add_argument("--extraction", action="store_true",
                         help="prove the pinned frontend's IR, exact lowering and linked execution")
+    parser.add_argument("--compiler-operands", action="store_true",
+                        help="require direct Nat operands from original compiler bodies for every extracted task")
     parser.add_argument("--allow-build", action="store_true", required=True,
                         help="authorize building the trusted pinned checkout and verification modules")
     args = parser.parse_args()
@@ -1711,6 +1749,8 @@ def main():
             "choose a new output directory outside the project")
     raw = args.batch.read_bytes()
     batch = base.validate(base.parse(raw))
+    if args.compiler_operands:
+        require_operand_scope(batch, args.extraction)
     require(bool(args.inventory) == bool(args.inventory_pin), "pin the inventory report independently")
     catalog_calls = None
     if args.extraction and linked_batch(batch, bool(args.snapshot or args.foundation)):
@@ -1732,7 +1772,8 @@ def main():
                                             args.snapshot, args.foundation, ids)
     else:
         require(not args.snapshot and not args.foundation and not args.inventory, "snapshot pins require linked extraction")
-    source, report = verify(batch, records, args.extraction, canonical, catalog_calls)
+    source, report = verify(batch, records, args.extraction, canonical, catalog_calls,
+                            compiler_operands=args.compiler_operands)
     if canonical is not None:
         report.update(snapshot=args.snapshot, foundation=args.foundation,
                       catalogCalls=[dict(id=t["id"], input=t["inputs"][0], **catalog_calls[t["id"]],
