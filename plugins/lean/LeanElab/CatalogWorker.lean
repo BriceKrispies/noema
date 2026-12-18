@@ -190,14 +190,38 @@ private def dependencyRoles (ci : ConstantInfo) (derived : NameSet) : DataVal :=
 
 -- Lean can keep the first module index but select a later theorem proof.
 -- ConstantInfo equality alone ignores binder names and annotations.
+private def sameRecord (scope : Environment) (ci : ConstantInfo) : Bool :=
+  (scope.find? ci.name (skipRealize := true)).any fun actual =>
+    match ci, actual with
+    | .thmInfo t, .thmInfo u =>
+      t.name == u.name && t.levelParams == u.levelParams && t.all == u.all &&
+        t.type.equal u.type && t.value.equal u.value
+    | _, _ => ci == actual
+
 private def owns (scope : Environment) (owner : ModuleIdx) (ci : ConstantInfo) : Bool :=
-  scope.getModuleIdxFor? ci.name == some owner &&
-    (scope.find? ci.name (skipRealize := true)).any fun actual =>
-      match ci, actual with
-      | .thmInfo t, .thmInfo u =>
-        t.name == u.name && t.levelParams == u.levelParams && t.all == u.all &&
-          t.type.equal u.type && t.value.equal u.value
-      | _, _ => ci == actual
+  scope.getModuleIdxFor? ci.name == some owner && sameRecord scope ci
+
+-- Seed both sides before visiting any importer. A later compatible axiom
+-- can leave the earlier theorem and module index unchanged, yet invalidate
+-- the union's proof history. A name in a disjoint executable outside the
+-- shared roots must never affect the first owner.
+private def isolatedOwners (env : Environment) (ordered : Array (Name × ModuleData × FilePath)) :
+    NameSet := Id.run do
+  let mut isolated : NameSet := {}
+  for (mn,md,_) in ordered do
+    let some owner := env.getModuleIdx? mn | do
+      isolated := isolated.insert mn
+      continue
+    for ci in md.constants do
+      if ci.isUnsafe || ci.isPartial then continue
+      let first := env.getModuleIdxFor? ci.name
+      if first != some owner then
+        isolated := isolated.insert mn
+        if let some original := first.bind (fun i => env.header.moduleNames[i.toNat]?) then
+          isolated := isolated.insert original
+      else if !sameRecord env ci then
+        isolated := isolated.insert mn
+  return isolated
 
 def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 := do
   let (args,observation) ← SharedExport.parse args
@@ -232,18 +256,14 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   let mut proofs := 0
   let mut agreements := 0
   let mut localNames : NameSet := {}
-  let mut isolated : NameSet := {}
+  let mut isolated := isolatedOwners env ordered
+  -- Import postorder propagates a collision through every intermediate
+  -- module, including empty re-exports, with one visit per import edge.
+  for (mn,md) in pool.modules do
+    if md.imports.any (fun i => isolated.contains i.module) then isolated := isolated.insert mn
   let mut sharedRoots := #[]
-  -- Modules arrive in import postorder. A unique local definition can use
-  -- a replaced proof transitively. Propagate the mismatch once per edge,
-  -- including through empty modules. Of two visible owners, at least one
-  -- must disagree with the root environment's single module index.
   for (mn,md,_) in ordered do
-    let shared := !md.imports.any (fun i => isolated.contains i.module) &&
-      (env.getModuleIdx? mn).any fun owner => md.constants.all fun ci =>
-        ci.isUnsafe || ci.isPartial || owns env owner ci
-    unless shared do isolated := isolated.insert mn
-    if shared || env.header.imports == #[{module := mn}] then
+    if !isolated.contains mn || env.header.imports == #[{module := mn}] then
       sharedRoots := sharedRoots ++ Finite.Audit.roots md.constants
   -- Audit each environment once for finite candidates, their lowered
   -- helpers and literal witnesses. Kernel replay has its own environment.
