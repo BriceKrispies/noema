@@ -148,9 +148,9 @@ private def nlSource : NoemaShell.Plugin :=
 private def leanEdits : NoemaShell.Plugin where
   name := "lean-proposals"
   editRules := [LeanElab.Intent.rule]
-  methods := fun _ => LeanElab.Regenerate.methods ++ [("lean.proposeEdit",
+  storeReads := LeanElab.Regenerate.methods ++ [("lean.proposeEdit",
     "Preview an unverified Lean definition body edit. Params root, path, name, optional sourceSha256 and replacement. Omit replacement to synthesize a candidate. Never writes or runs the proposed code.",
-    fun sv p => pure do
+    fun sv p => do
       let some snap := NoemaShell.Repo.headSnapshot sv | NoemaShell.Repo.errOf Noema.Api.eNotFound "no snapshot"
       (LeanElab.Proposal.preview snap p).mapError (fun msg => (Noema.Api.eRejected,msg,.null)))]
 
