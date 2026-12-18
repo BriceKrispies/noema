@@ -70,6 +70,18 @@ static wchar_t *child(Dir d, const char *s) {
     return p;
 }
 
+/* Compare the stored long name of each pinned component. A successful
+ * CreateFileW also permits case aliases and filesystem-issued short names. */
+static int exact_entry(const wchar_t *path) {
+    const wchar_t *sep = wcsrchr(path,L'\\');
+    if (!sep || !sep[1]) return 0;
+    WIN32_FIND_DATAW data;
+    HANDLE found = FindFirstFileW(path,&data);
+    if (found == INVALID_HANDLE_VALUE) return 0;
+    FindClose(found);
+    return !wcscmp(data.cFileName,sep+1);
+}
+
 /* Do not follow junctions, mount points or symlinks. Keep each ancestor
  * open without sharing deletion while operating on its children. */
 static HANDLE pin(const wchar_t *p, DWORD access) {
@@ -78,7 +90,7 @@ static HANDLE pin(const wchar_t *p, DWORD access) {
     if (h == INVALID_HANDLE_VALUE) return NULL;
     BY_HANDLE_FILE_INFORMATION i;
     if (!GetFileInformationByHandle(h,&i) || !(i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-        || (i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        || (i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || !exact_entry(p)) {
         CloseHandle(h);
         return NULL;
     }
@@ -209,8 +221,8 @@ static void discard_dir(Dir d) {
 static void discard_file(Dir d, const char *name) { unlinkat(d.fd,name,0); }
 
 /* A successful lookup can still be an alias on a case-insensitive or
- * normalizing mount. Never replace an existing directory via another name. */
-static int exact_destination(Dir owner, const char *name) {
+ * normalizing mount. Check the stored bytes at every existing level. */
+static int exact_entry(Dir owner, const char *name) {
     /* A probe in the stage must leave its later inventory at offset zero. */
     int fd = openat(owner.fd,".",DIR_FLAGS);
     if (fd < 0) return 0;
@@ -298,7 +310,9 @@ static lean_obj_res refused(const char *why) {
     return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(why)));
 }
 
-/* Target is absolute and locally rooted. Ancestors must already exist.
+/* Target is absolute and locally rooted. Reserve the staging tree and
+ * destination against concurrent changes. On POSIX the caller must also
+ * keep ancestor names stable: an open descriptor follows a moved directory.
  * A vacant destination can be occupied only by renaming a complete tree. */
 LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_obj_arg stage,
         b_lean_obj_arg dirs, b_lean_obj_arg files, b_lean_obj_arg modes,
@@ -335,12 +349,7 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     if (empty) {
         old_lock = pin(dest,DELETE);
         Dir old = {dest,old_lock};
-        if (!old.lock) goto end;
-        WIN32_FIND_DATAW data;
-        HANDLE found = FindFirstFileW(dest,&data);
-        if (found == INVALID_HANDLE_VALUE) goto end;
-        FindClose(found);
-        if (wcscmp(data.cFileName,wcsrchr(dest,L'\\')+1) || !check_children(old,0,NULL,0)) goto end;
+        if (!old.lock || !check_children(old,0,NULL,0)) goto end;
     } else if (GetLastError() != ERROR_FILE_NOT_FOUND) goto end;
 #else
     char *path = strdup(string(target));
@@ -351,6 +360,7 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     char *name = path+1, *slash;
     while ((slash = strchr(name,'/'))) {
         *slash = 0;
+        if (!exact_entry(owner,name)) goto end;
         int fd = openat(owner.fd,name,DIR_FLAGS);
         if (fd < 0) goto end;
         close(owner.fd);
@@ -360,7 +370,7 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     struct stat old;
     int absent = fstatat(owner.fd,name,&old,AT_SYMLINK_NOFOLLOW) != 0;
     if (!absent) {
-        if (!S_ISDIR(old.st_mode) || !exact_destination(owner,name)) goto end;
+        if (!S_ISDIR(old.st_mode) || !exact_entry(owner,name)) goto end;
     } else if (errno != ENOENT) goto end;
 #endif
     why = "checkout: could not stage and verify the requested paths, bytes and modes";
@@ -372,7 +382,7 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     if (absent) {
         why = "checkout: cannot preserve the exact destination basename";
         if (mkdirat(nodes[0].fd,name,0700)) goto end;
-        int exact = exact_destination(nodes[0],name);
+        int exact = exact_entry(nodes[0],name);
         if (unlinkat(nodes[0].fd,name,AT_REMOVEDIR) || !exact) goto end;
         why = "checkout: could not stage and verify the requested paths, bytes and modes";
     }
