@@ -188,6 +188,8 @@ import RustThreads.Sched
 import RustThreads.Sync
 import RustThreads.Pool
 import RustThreads.PoolProof
+import NoemaDist.DataProof
+import NlSource.ProgramProof
 
 /-!
 # Audit roots (WG-6273)
