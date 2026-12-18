@@ -15,6 +15,10 @@ instance : Nonempty Db := DbPointed.property
 @[extern "noema_sqlite_open"]
 opaque openDb (path : @& String) : IO Db
 
+/-- Never create or migrate a database for a read-only projection. -/
+@[extern "noema_sqlite_open_readonly"]
+opaque openReadOnly (path : @& String) : IO Db
+
 @[extern "noema_sqlite_close"]
 opaque close (db : @& Db) : IO Unit
 

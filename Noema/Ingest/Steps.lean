@@ -242,6 +242,13 @@ def independentObjects (r : RootRec) (s : WriterSubject) (w : IndependentWriter)
   let digest := (Hash.snapshotId (Snapshot.ofList entries)).hex
   return (scope, .value ⟨.str, .lit (.str digest)⟩) :: entries
 
+/-- The receipt and the complete set of scoped keys needed to check it.
+The unscoped writer view is constructed only after receipt validation. -/
+def independentKeys (r : RootRec) (s : WriterSubject) (w : IndependentWriter) : List ObjId :=
+  let full := subjectPath r s
+  let scope := independentScope (Hash.contentIdOfBA r.toValue).hex full s w
+  scope :: (w.inputs full s.sha).map (scope ++ ":" ++ ·)
+
 /-- A matching blob in some other step, root or historical index cannot
 supply a standalone writer. Only its scoped dependencies are opened. -/
 def independentView (foundation snap : Snapshot) (r : RootRec) (s : WriterSubject)

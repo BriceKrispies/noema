@@ -21,11 +21,9 @@ static lean_obj_res io_err(const char *msg) {
   return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(msg)));
 }
 
-/* noema_sqlite_open : @& String -> IO Db */
-LEAN_EXPORT lean_obj_res noema_sqlite_open(b_lean_obj_arg path, lean_obj_arg w) {
+static lean_obj_res open_db(b_lean_obj_arg path, int flags) {
   sqlite3 *db = NULL;
-  int rc = sqlite3_open_v2(lean_string_cstr(path), &db,
-                           SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, NULL);
+  int rc = sqlite3_open_v2(lean_string_cstr(path), &db, flags | SQLITE_OPEN_NOMUTEX, NULL);
   if (rc != SQLITE_OK) {
     lean_obj_res r = io_err(db ? sqlite3_errmsg(db) : "sqlite3_open_v2 failed");
     if (db) sqlite3_close_v2(db);
@@ -34,6 +32,16 @@ LEAN_EXPORT lean_obj_res noema_sqlite_open(b_lean_obj_arg path, lean_obj_arg w) 
   sqlite3_busy_timeout(db, 5000);
   sqlite3_extended_result_codes(db, 1);
   return lean_io_result_mk_ok(lean_alloc_external(db_class(), db));
+}
+
+/* noema_sqlite_open : @& String -> IO Db */
+LEAN_EXPORT lean_obj_res noema_sqlite_open(b_lean_obj_arg path, lean_obj_arg w) {
+  return open_db(path, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
+}
+
+/* noema_sqlite_open_readonly : @& String -> IO Db */
+LEAN_EXPORT lean_obj_res noema_sqlite_open_readonly(b_lean_obj_arg path, lean_obj_arg w) {
+  return open_db(path, SQLITE_OPEN_READONLY);
 }
 
 /* noema_sqlite_close : @& Db -> IO Unit  (idempotent) */

@@ -33,6 +33,9 @@ structure Hooks where
   /-- Answers a request without the pure server when the shell can, before `ready`: a store opened lazily
   answers read requests on demand (`Noema.Api.demandJ`, WG-6473).  `none` sends the request on. -/
   answer : Server → J → IO (Option String) := fun _ _ => pure none
+  /-- Read-only shell methods can use an isolated database reader before
+  opening the mutable session. The result never enters commit dispatch. -/
+  readShell : String → J → Option (IO (Except (Int × String × J) J)) := fun _ _ => none
 
 def storeChanged (a b : Server) : Bool :=
   a.api.store.revs.length != b.api.store.revs.length || a.api.store.branches != b.api.store.branches ||
@@ -72,10 +75,19 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
   if let .ok req := parsed then
     if let some (.str method) := req.get? "method" then
       Telemetry.attr "method" (fun _ => method)
-    let shellOwns := match req.get? "method" with
+    let shellOwns : Bool := match req.get? "method" with
       | some (.str m) => (h.shell.find? (·.1 == m)).isSome
       | _ => false
-    if !shellOwns then
+    if shellOwns then
+      if let some (.str m) := req.get? "method" then
+        if let some read := h.readShell m ((req.get? "params").getD (.obj [])) then
+          let id := (req.get? "id").getD .null
+          let r ← Telemetry.spanWith (fun _ => "rpc.shell " ++ m) do
+            try read catch e => pure (.error (5, s!"shell failure: {e}", .null))
+          match r with
+          | .error (c, msg, d) => return (st0, (err id c msg d).render)
+          | .ok j => return (st0, (ok id j).render)
+    else
       if let some resp ← Telemetry.span "rpc.demand" (h.answer st0 req) then return (st0, resp)
   let st0 ← h.ready st0
   let mut st := st0
