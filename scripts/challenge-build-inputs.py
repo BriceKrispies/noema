@@ -1,8 +1,8 @@
 """Commit or judge blind lock graph probes and authenticated local selections.
 
 Use a frozen batch naming the exact policy, commit, root and a nonempty task
-list. Every task has an id, inputs (TOML lock strings) and changes (manifest
-paths whose outgoing edges should be observed). These pointwise comparisons
+list. Every task has an id, inputs (TOML lock strings) and changes (queries
+for outgoing edges, target kinds or active direct requirements). These pointwise comparisons
 are separate from the proofs and confer no coverage.
 """
 import argparse
@@ -15,6 +15,19 @@ from inventory_store import require
 
 BUILD = runpy.run_path(str(HERE / "check-build-inputs.py"))
 CHALLENGE = runpy.run_path(str(HERE / "challenge-formal-files.py"))
+
+
+def query(result, rows, item):
+    kind, key = item
+    if kind == "edges":
+        return [d[0] for d in rows[key]["dependencies"]]
+    if kind == "targets":
+        return [t["kind"] for t in result["targets"][key]]
+    if kind == "active":
+        require(type(key) is int and key >= 0, "invalid selection index")
+        config = result["directRequirements"][key]
+        return sorted(r["name"] for r in config["requirements"])
+    raise ValueError("unknown build probe")
 
 
 def observe(batch, args):
@@ -42,7 +55,7 @@ def observe(batch, args):
                 raise ValueError("independent decoder accepted a rejected input")
             cargo_lock.verify(text.encode(), graph)
             probes.append([node["dependencies"] for node in graph])
-        edges = [[d[0] for d in rows[path]["dependencies"]] for path in task["changes"]]
+        edges = [query(result, rows, item) for item in task["changes"]]
         answers[task["id"]] = [probes, edges]
     return answers
 
