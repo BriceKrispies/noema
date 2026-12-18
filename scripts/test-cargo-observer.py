@@ -8,6 +8,9 @@ import unittest
 from unittest.mock import patch
 
 import cargo_observer as observer
+import cargo_products
+import cargo_requirements
+from inventory_audit import encode
 from inventory_store import digest
 
 
@@ -121,6 +124,104 @@ class CargoObserver(unittest.TestCase):
             self.alter = mutate
             with self.subTest(mutate=mutate), self.assertRaises(ValueError):
                 self.compare()
+
+
+class ProductionBinary(unittest.TestCase):
+    """Synthetic producer files. Only the Lake hash oracle is stubbed."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.repo = Path(directory.name).resolve()
+        self.sources = {
+            "pkg/Cargo.toml": b'[package]\nname="app"\nversion="1.0.0"\nedition="2021"\n',
+            "pkg/Cargo.lock": b'version=4\n[[package]]\nname="app"\nversion="1.0.0"\n',
+            "pkg/src/main.rs": b"mod helper;\nfn main() {}",
+            "pkg/src/helper.rs": b"pub fn f() {}"}
+        for name, data in self.sources.items():
+            path = self.repo / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(data)
+        folder = self.repo / "pkg"
+        self.release = folder / "target/release"
+        self.release.mkdir(parents=True)
+        info = dict(outputs={"a": dict(success=True, stdout="host: x86_64-unknown-linux-gnu\n"),
+                             "b": dict(success=True, stdout='target_os="linux"\ntarget_arch="x86_64"\n'
+                                       'target_vendor="unknown"\ntarget_env="gnu"\ntarget_pointer_width="64"\n')})
+        (folder / "target/.rustc_info.json").write_bytes(encode(info))
+        self.query = dict(manifest="pkg/Cargo.toml", facts=cargo_requirements.host_configuration(info)[1],
+                          defaults=True, requested=[])
+        suffix = "0" * 16
+        fp = self.release / ".fingerprint" / ("app-" + suffix)
+        fp.mkdir(parents=True)
+        (fp / "bin-app").write_bytes(b"1234567890abcdef")
+        (fp / "dep-bin-app").write_bytes(b"cargo dep-info")
+        self.record = fp / "bin-app.json"
+        self.fingerprint = dict(features="[]", declared_features='["extra"]', rustc=1, deps=[],
+                                profile=1, rustflags=[], compile_kind=0, local=[dict(CheckDepInfo=dict(
+                                    dep_info=str((fp / "dep-bin-app").relative_to(folder / "target")),
+                                    checksum=False))])
+        self.record.write_bytes(encode(self.fingerprint))
+        filename = "app" + cargo_products.EXE
+        self.installed = self.repo / ".lake/build/bin" / filename
+        self.installed.parent.mkdir(parents=True)
+        product = self.release / filename
+        base = self.release / "deps" / ("app-" + suffix)
+        base.parent.mkdir()
+        image = base.with_suffix(cargo_products.EXE)
+        for exe in (self.installed, product, image):
+            exe.write_bytes(b"production")
+        rust = ["src/main.rs", "src/helper.rs"]
+        self.dep = base.with_suffix(".d")
+        self.dep.write_text("".join(f"{p}: {' '.join(rust)}\n" for p in (self.dep, image))
+                            + "".join(f"{p}:\n" for p in rust), encoding="utf8")
+        (self.release / "app.d").write_text(f"{product}: " + " ".join(str(folder / p) for p in rust),
+                                             encoding="utf8")
+        trace = dict(synthetic=False, outputs=suffix + ".art",
+                     log=[dict(level="trace", message=str(folder) +
+                               "> cargo build --locked --release --target-dir target")],
+                     inputs=[["<collection>", [[str(self.repo / p), suffix] for p in self.sources]],
+                             ["<nil>", "00000000000006bb"]])
+        Path(str(self.installed) + ".trace").write_bytes(encode(trace))
+
+    def observe(self):
+        with patch("inventory_artifacts._hash_batch",
+                   side_effect=lambda lean, mode, requests: {p: "0" * 16 for p in requests}):
+            return observer.observe_binary(self.repo, self.sources, "app", self.query, {}, None)
+
+    def test_reconcile_modules_and_refuse_drift(self):
+        report = self.observe()
+        self.assertEqual([r["path"] for r in report["sources"]], ["pkg/src/main.rs", "pkg/src/helper.rs"])
+        original = self.dep.read_bytes()
+        self.dep.write_bytes(original.replace(b" src/helper.rs", b"").replace(b"src/helper.rs:", b""))
+        with self.assertRaisesRegex(ValueError, "module set"):
+            self.observe()
+        self.dep.write_bytes(original.replace(b"src/helper.rs:", b"unrelated.rs:"))
+        with self.assertRaisesRegex(ValueError, "inconsistent dep-info"):
+            self.observe()
+        self.dep.write_bytes(original)
+        self.record.write_bytes(encode(dict(self.fingerprint, features='["extra"]')))
+        with self.assertRaisesRegex(ValueError, "features differ"):
+            self.observe()
+        self.record.write_bytes(encode(self.fingerprint))
+        self.installed.write_bytes(b"host build script")
+        with self.assertRaisesRegex(ValueError, "different Cargo binary"):
+            self.observe()
+
+    def test_generator_archives_and_bytes_are_bound(self):
+        out = self.release / "build/gen/out"
+        out.mkdir(parents=True)
+        (out.parent / "root-output").write_text(str(out), encoding="utf8")
+        (out.parent / "output").write_text("cargo:rustc-link-lib=static=grammar\n"
+                                           "cargo:rustc-link-search=native=" + str(out), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "archive set"):
+            cargo_products._generated(self.release, "gen")
+        (out / "libgrammar.a").write_bytes(b"archive")
+        generated = out / "private.rs"
+        generated.write_bytes(b"before")
+        pinned = digest(encode(cargo_products._generated(self.release, "gen")))
+        generated.write_bytes(b"after")
+        self.assertNotEqual(pinned, digest(encode(cargo_products._generated(self.release, "gen"))))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,11 @@ Prepare a policy with an external inventory report pin, a selection document
 {manifests, lock, other, selections, targetManifests}, and a trusted Cargo executable. Each
 optional selection names a manifest, complete positive target facts, a defaults
 switch and requested root features. An optional registry map associates exact
-source IDs with absolute directories containing local crate archives. Freeze the resulting
+source IDs with absolute directories containing local crate archives.
+For a production build include binaries [{"selection":0,"name":"nsyn-export"}],
+the manifest in targetManifests, its Cargo.lock in other, all native rustc
+cfg facts in the indexed selection, and --repo at preparation. The standard
+registry/cache/<id> and registry/src/<id> layout is required. Freeze the resulting
 policy hash outside the evidence directory before running check. This is a
 partial build-input witness, never a closure verdict. Only use trusted tools.
 """
@@ -18,12 +22,12 @@ import sys
 import cargo_archives
 import cargo_requirements
 import cargo_targets
-from cargo_observer import compare, tomllib
-from formal_replay import HERE, LIB, TEXT, _syntax, run_worker
+from cargo_observer import compare, observe_binary, tomllib
+from formal_replay import HERE, LIB, TEXT, SYNTAX as SYNTAX_EXE, _syntax, run_worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_compare import _pinned
 from inventory_native import _digest
-from inventory_store import digest, require, snapshot
+from inventory_store import Reader, digest, require, snapshot
 
 FILES = runpy.run_path(str(HERE / "check-formal-files.py"))
 CENSUS = FILES["CENSUS"]
@@ -40,12 +44,14 @@ def checker(lean, cargo):
                 cargo=_digest(cargo), toml=parser_files, scripts={p.name: _digest(p) for p in
                 (Path(__file__), HERE / "check-formal-files.py", HERE / "BuildReplay.lean",
                  HERE / "cargo_observer.py", HERE / "cargo_lock.py", HERE / "cargo_archives.py",
+                 HERE / "cargo_products.py", HERE / "inventory_artifacts.py", HERE / "InventoryArtifacts.lean",
                  HERE / "cargo_requirements.py", HERE / "cargo_targets.py", HERE / "challenge-build-inputs.py",
                  HERE / "challenge-formal-files.py", HERE / "check-blind-lean.py")})
 
 
 def paths(plan):
-    require(type(plan) is dict and set(plan) - {"selections", "targetManifests"} == {"manifests", "lock", "other"}
+    require(type(plan) is dict and set(plan) - {"selections", "targetManifests", "binaries"}
+            == {"manifests", "lock", "other"}
             and type(plan["manifests"]) is list and plan["manifests"]
             and type(plan["other"]) is list, "invalid selection")
     selected = [*plan["manifests"], plan["lock"], *plan["other"]]
@@ -63,6 +69,16 @@ def paths(plan):
                 and s["manifest"] in selected and s["manifest"].split("/")[-1] == "Cargo.toml"
                 and type(s["defaults"]) is bool and type(s["requested"]) is list and type(s["facts"]) is list,
                 "unexpected root configuration")
+    binaries = plan.get("binaries", [])
+    require(type(binaries) is list and len({encode(b) for b in binaries}) == len(binaries),
+            "invalid or duplicate binary request")
+    for b in binaries:
+        require(type(b) is dict and set(b) == {"selection", "name"} and type(b["selection"]) is int
+                and 0 <= b["selection"] < len(selections) and type(b["name"]) is str,
+                "invalid production binary")
+        p = selections[b["selection"]]["manifest"]
+        require(p in targets and p.removesuffix("Cargo.toml") + "Cargo.lock" in selected,
+                "production manifest and lock must both be replayed")
     return selected
 
 
@@ -111,7 +127,7 @@ def request(plan, rpc, regular, ids, get):
     other = [document(p) for p in plan["other"]]
     return dict(files=sorted(regular), objects=sorted(objects.items()), manifests=manifests,
                 lock=lock, other=other, selections=plan.get("selections", []),
-                targetManifests=plan.get("targetManifests", []))
+                targetManifests=plan.get("targetManifests", []), binaries=plan.get("binaries", []))
 
 
 def selections(batch, result, regular):
@@ -127,8 +143,43 @@ def selections(batch, result, regular):
                           requirements=actual["requirements"])
         cargo_requirements.verify(p, regular[p], query["facts"], query["defaults"], query["requested"],
                                   projection)
-        checked.append(dict(query=query, **projection))
+        pkg = tomllib.loads(regular[p].decode())["package"]
+        require(actual["package"] == [pkg["name"], pkg["version"]], "wrong selected package")
+        checked.append(dict(query=query, package=actual["package"], **projection))
     return checked
+
+
+def binaries(args, plan, regular, registries):
+    return [observe_binary(args.repo, regular, b["name"], plan["selections"][b["selection"]],
+                           registries, args.lean) for b in plan.get("binaries", [])]
+
+
+def rust_owners(observed, rpc, regular, ids, get):
+    if not observed:
+        return []
+    worker = _digest(SYNTAX_EXE)
+    require(worker in rpc["toolHashes"], "unbound Rust syntax worker")
+    data = subprocess.run([SYNTAX_EXE, "kinds", "--grammar", "rust"], capture_output=True,
+                          check=True, timeout=30).stdout
+    kinds = []
+    for line in data.decode().splitlines():
+        code, named, kind = line.split("\t", 2)
+        require(code == str(len(kinds)) and named in ("0", "1"), "invalid Rust grammar table")
+        kinds.append(kind if named == "1" else "")
+    require(kinds and _digest(SYNTAX_EXE) == worker, "missing or changed Rust syntax worker")
+    entries = {e["path"]: e for e in rpc["entries"]}
+    owners = []
+    for path in sorted({s["path"] for b in observed for s in b["sources"] if s["path"].endswith(".rs")}):
+        entry = entries[path]
+        tree = "syn.tree:rust:" + digest(regular[path])
+        step, = [s for s in entry["steps"] if s["plugin"] == SYNTAX]
+        require([o["id"] for o in step["outputs"]] == ["syn.EncodedTree", tree],
+                "unowned Rust syntax " + path)
+        raw, = Reader(get(tree, ids[tree])).value("syn.EncodedTree")
+        owners.append(dict(path=path, mode=entry["mode"], source=entry["source"], tree=tree,
+                           content=ids[tree], grammarSha256=digest(data),
+                           declarations=cargo_targets.declarations(raw, regular[path], kinds)))
+    return owners
 
 
 def check(args, policy):
@@ -156,6 +207,10 @@ def check(args, policy):
                      sources=sources, exclusions=base["exclusions"], tool_hashes=base["toolHashes"],
                      ids=ids, get=get)
         batch = request(plan, rpc, regular, ids, get)
+        observed_bins = binaries(args, plan, regular, policy["registries"])
+        require([digest(encode(b)) for b in observed_bins] == policy.get("binaryPins", []),
+                "production Cargo observation changed")
+        owners = rust_owners(observed_bins, rpc, regular, ids, get)
     result, = run_worker([batch], "BuildReplay.lean")
     require(type(result) is dict and result["lock"] == plan["lock"]
             and result["documents"] == plan["other"]
@@ -172,17 +227,24 @@ def check(args, policy):
     configs = selections(batch, result, regular)
     require([p for p, _ in result["targets"]] == batch["targetManifests"], "wrong target selection")
     products = {p: cargo_targets.verify(batch["files"], p, regular[p], ts) for p, ts in result["targets"]}
+    for query, binary, root in zip(batch["binaries"], observed_bins, result["binaryRoots"], strict=True):
+        config = configs[query["selection"]]
+        require(root == [binary["target"]["path"], binary["lock"], binary["units"][binary["root"]]["lockIndex"]]
+                and binary["package"] == config["package"] and binary["target"] in products[binary["manifest"]]
+                and binary["lock"] in graphs and all(binary["configuration"][k] == config[k]
+                for k in ("features", "activatedDependencies", "requirements")), "wrong replayed binary")
     observed = compare(args.cargo, policy["checker"]["cargo"], result["packages"], regular)
     require(encode(checker(args.lean, args.cargo)) == encode(policy["checker"]), "changed verifier")
     return dict(policySha256=args.pin, inventorySha256=policy["inventory"], root=base["root"],
                 commit=base["commit"], snapshot=doc["snapshot"], requestSha256=digest(encode(batch)),
                 documents=paths(plan), localMetadata=observed, lockGraphs=graphs, directRequirements=configs,
-                targets=products,
+                targets=products, binaries=observed_bins, rustOwners=owners,
                 rules=["NoemaDist.CargoProof.check_sound", "NoemaDist.CargoProof.checkLock_sound",
                        "NoemaDist.StructuredProof.check_sound", "NoemaDist.CargoProof.syntaxCheck_sound",
                        "DataFormats.CargoRequirements.check_sound", "DataFormats.CargoRequirements.activation_sound",
                        "DataFormats.CargoTargets.check_sound"],
-                scope="Typed inputs, lock edges, direct selections and archive observations. Build and execution remain open.")
+                scope="Typed inputs and pinned build observations. Rust item ranges include inactive syntax. "
+                      "Compiler provenance, linking, execution and behavior remain unproved.")
 
 
 def main():
@@ -193,6 +255,7 @@ def main():
         for name in ("lean", "cargo", "policy", "out"):
             sub.add_argument("--" + name, type=Path, required=True)
         if mode == "prepare":
+            sub.add_argument("--repo", type=Path)
             sub.add_argument("--selection", type=Path, required=True)
             sub.add_argument("--registry-map", type=Path)
             sub.add_argument("--report-pin", required=True)
@@ -211,6 +274,13 @@ def main():
                                                 for v in registries.values()), "invalid registry map")
         policy = dict(version=1, inventory=args.report_pin, selection=plan, registries=registries,
                       checker=checker(args.lean, args.cargo))
+        if plan.get("binaries"):
+            require(args.repo is not None, "binary observation requires --repo")
+            base = doc["policy"]
+            tree, files, regular, _ = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
+            require(tree == base["tree"] and all(m in ("100644", "100755") for m, _ in files.values()),
+                    "wrong or nonregular build tree")
+            policy["binaryPins"] = [digest(encode(b)) for b in binaries(args, plan, regular, registries)]
         result = dict(pin=FILES["write_new"](args.policy, policy), selected=selected, root=doc["root"])
     else:
         result = check(args, CENSUS["pinned"](args.policy, args.pin))
