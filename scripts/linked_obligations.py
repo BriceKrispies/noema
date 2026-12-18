@@ -104,13 +104,17 @@ def _map_claim():
 
 def _task(t, records, canonical):
     ident, name, sha = t["id"], t["name"], t["sha256"]
+    # GitTask derives this attribute from the pinned blob. The source receipt
+    # and verifyStep still use the digest of the original file bytes.
+    lf = getattr(t, "source_lf", sha)
     domain, result = t["domain"], t["result"]
     if not (re.fullmatch("[a-z0-9]{1,24}", ident) and _NAME.fullmatch(name)
-            and _NAME.fullmatch(t["module"]) and re.fullmatch("[0-9a-f]{64}", sha) and (domain, result) in _TYPES):
+            and _NAME.fullmatch(t["module"]) and all(re.fullmatch("[0-9a-f]{64}", h) for h in (sha, lf))
+            and (domain, result) in _TYPES):
         raise ValueError("unsupported linked source claim")
     ns = "Expected_" + ident
     cert = "_root_.Certificate_" + ident
-    prefix = "lean.eval." + sha + "."
+    prefix = "lean.eval." + lf + "."
     keys = _keys(t, prefix, records)
     listed = domain.startswith("List ")
     src = f"(_root_.{name} x)"
