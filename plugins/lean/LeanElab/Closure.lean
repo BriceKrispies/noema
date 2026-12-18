@@ -87,6 +87,17 @@ private def reverseImports (imports : Std.HashMap String (List String)) :
       if let some prev := clients[dep]? then clients := clients.insert dep (m :: prev)
   return clients
 
+/-- Check all names in an affected module's scope, even if its particular
+caller never mentions the conflicting import. Only names with multiple
+owners can collide, and a diamond visits a shared owner just once. -/
+private def checkScope (caller : String) (scope : Std.HashSet String)
+    (shared : Std.HashMap String (List String)) : Except String Unit := do
+  let mut found : Std.HashSet String := {}
+  for m in scope do
+    for n in shared.getD m [] do
+      if found.contains n then throw s!"multiple visible definitions of {n} in {caller}"
+      found := found.insert n
+
 def describe (graph : DataVal) (p : J)
     (sources : Std.HashMap String SourceInfo := {}) : Except String J := do
   let .con _ 0 [.lit (.str version),roots,modules] := graph | throw "invalid graph"
@@ -100,6 +111,7 @@ def describe (graph : DataVal) (p : J)
   let mut users : Std.HashMap String (List Binding) := {}
   let mut signatures : Std.HashMap Binding Signature := {}
   let mut owners : Std.HashMap String (List String) := {}
+  let mut shared : Std.HashMap String (List String) := {}
   let mut imports : Std.HashMap String (List String) := {}
   let mut count := 0
   for m in ← rowsOf modules do
@@ -131,7 +143,10 @@ def describe (graph : DataVal) (p : J)
           unless refs.all all.contains && all.all refs.contains do
             throw s!"inconsistent dependency roles for {mn}: {n}"
         signatures := signatures.insert (mn,n) ⟨kind,uns,ty,hash,range,ts,refs,roles[n]?⟩
-        owners := owners.insert n (mn :: owners.getD n [])
+        let prior := owners.getD n []
+        if let [first] := prior then shared := shared.insert first (n :: shared.getD first [])
+        unless prior.isEmpty do shared := shared.insert mn (n :: shared.getD mn [])
+        owners := owners.insert n (mn :: prior)
         for dep in refs do users := users.insert dep ((mn,n) :: users.getD dep [])
       unless selected && name.all (· == n) && uses.all refs.contains do continue
       unless typeUses.all ts.contains do continue
@@ -193,6 +208,7 @@ def describe (graph : DataVal) (p : J)
   let mut proofNames := #[]
   let mut proofs := #[]
   let mut unindexed : Std.HashSet String := {}
+  let mut checkedScopes : Std.HashSet String := {}
   if impact.isSome then
     for (_,imps) in imports do
       for mn in imps do
@@ -201,6 +217,9 @@ def describe (graph : DataVal) (p : J)
     let some sig := signatures[id]? | throw "missing affected declaration"
     if !visible.contains id.1 then visible := visible.insert id.1 (visibleModules imports id.1)
     let scope := visible.getD id.1 {}
+    unless shared.isEmpty || checkedScopes.contains id.1 do
+      checkScope id.1 scope shared
+      checkedScopes := checkedScopes.insert id.1
     let info := sources[id.1]?
     let mut deps := #[]
     let mut unresolved := false
