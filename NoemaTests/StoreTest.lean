@@ -208,6 +208,14 @@ private def typePackageControls (c : Counter) : IO Unit := do
       (decode (.con "kernel.Ty" 5 [.lit (.int (-1))])).isNone &&
       (decode (.con "kernel.Ty" 7 [])).isNone && (decode (.con "kernel.Ty" 22 [])).isNone)
 
+private def sessionUnavailable (reply detail : String) : Bool := Id.run do
+  let .ok j := Json.parse reply | return false
+  let some e := j.get? "error" | return false
+  let some (.str reason) := e.get? "data" | return false
+  return ((j.get? "id").bind (·.getNat?)) == some 1 && (j.get? "result").isNone &&
+    ((e.get? "code").bind (·.getNat?)) == some 5 &&
+    ((e.get? "message").bind (·.getStr?)) == some "store session unavailable" && reason.contains detail
+
 open NoemaShell.Rpc in
 /-- Put a commit inside a request, without scheduling or timing assumptions.
 The same live session must answer correctly on the very next attempt. -/
@@ -219,11 +227,28 @@ private def sessionRaces (c : Counter) (path : String) (base next : Store) : IO 
     let plugin : NoemaShell.Plugin := { name := "race", storeReads := [read] }
     let retry := fun (reply : String) => match Json.parse reply with
       | .ok j => ((j.get? "id").bind (·.getNat?)) == some 1 &&
+        (((j.get? "error").bind (·.get? "message")).bind (·.getStr?)) ==
+          some "store session invalidated, retry the request" &&
         (((j.get? "error").bind (·.get? "code")).bind (·.getNat?)) == some 4 && (j.get? "result").isNone
       | .error _ => false
     let current := fun (s : Store) => (Api.ok (.num 1) (Api.branchListJ s.branches)).render
     discard <| runWith [plugin] (some path) (lazy := true) fun h sv => do
       let query := request "test.head" "{}"
+      let broken : Hooks := { h with ready := fun _ => throw (IO.userError "unreadable object") }
+      let (sv, failed) ← step broken sv query
+      c.report "RPC: a failed load on an unchanged store retains the diagnostic without suggesting retry"
+        (sessionUnavailable failed "unreadable object")
+      let prepared ← IO.mkRef false
+      let ran ← IO.mkRef false
+      let inaccessible : Hooks := { h with
+        prepare := fun st _ => do prepared.set true; pure st
+        checkSession := do
+          if ← prepared.get then throw (IO.userError "permission denied")
+          h.checkSession
+        shell := [("test.denied", "", fun _ _ => do ran.set true; pure (.ok .null))] }
+      let (sv, failed) ← step inaccessible sv (request "test.denied" "{}")
+      c.report "RPC: a failed final version check stops the effect and reports the access error"
+        (sessionUnavailable failed "permission denied" && !(← ran.get))
       let racing : Hooks := { h with ready := fun st => do
         orFail (appendCommit writer base next)
         h.ready st }
@@ -421,6 +446,12 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     exec' f stmts
     if viaOpen then
       expectErr c s!"corruption: {name}" pred (do let d ← openStore f; liftIO (close d))
+      discard <| runWith [] (some f) (lazy := true) fun h sv => do
+        let line := NoemaShell.Rpc.request "branch.list" "{}"
+        let (_, failed) ← NoemaShell.Rpc.step h sv line
+        c.report "RPC: an unsupported schema is a store failure without a retry instruction"
+          (sessionUnavailable failed "schemaVersion")
+        pure 0
     else
       let d ← openDb f
       expectErr c s!"corruption: {name}" pred (loadStore d)
