@@ -54,6 +54,21 @@ def _stage(event, temporary):
     return [(cwd / name, files[name]) for name in created]
 
 
+def _refresh(current, cwd, files, index):
+    """A walk supersedes earlier evidence only under its observed directory.
+
+    A later walk can contradict a still-running parent's snapshot too. Keep
+    the first sighting of each uninterrupted digest so that recreating the
+    same bytes after an observed gap cannot revive an old mapping.
+    """
+    observed = dict(files)
+    for path in tuple(current):
+        if path.is_relative_to(cwd) and observed.get(path) != current[path][0]:
+            del current[path]
+    for path, sha in files:
+        current.setdefault(path, (sha, index))
+
+
 def recipes(table):
     """Independent staging specifications, keyed by executable SHA-256."""
     from inventory_ownership import _paths
@@ -88,6 +103,7 @@ def replay(g, trace, policy):
     events = trace["events"]
     require(type(events) is list and events, "missing debug events")
     live, processes, stages, exits, loaded = {}, {}, {}, {}, set()
+    current = {}
     seen, starts, unchecked = set(), set(), []
     count = 0
     for index, row in enumerate(events):
@@ -122,6 +138,8 @@ def replay(g, trace, policy):
                         "changed staging order or payload")
             elif files:
                 unchecked.append(index)
+            if row["stage"] is not None:
+                _refresh(current, PureWindowsPath(row["cwd"]), files, index)
             for i, (path, sha) in enumerate(files):
                 key = g.node("staged", f"{pin}/{index}/{i}", sha, path=str(path))
                 g.append(pin, "present-at-start", process, key)
@@ -134,7 +152,7 @@ def replay(g, trace, policy):
                         g.append(pin, "named-in-argv", process, key)
                 for source in sorted(matches.get(sha, ())):
                     g.append(pin, "same-sha256", key, source)
-                staged[path] = (sha, key)
+                staged[path] = (current[path], key)
             stages[index] = staged
         else:
             require(pid in live, "orphan or post-exit runtime event")
@@ -155,8 +173,9 @@ def replay(g, trace, policy):
         seen.add(sha)
         g.append(pin, "runs" if op == "start" else "load", process, target)
         if path in staged:
-            content, key = staged[path]
-            require(content == sha, "loaded bytes differ from staged bytes")
+            binding, key = staged[path]
+            require(current.get(path) == binding, "stale staging observation for mapped image")
+            require(binding[0] == sha, "loaded bytes differ from staged bytes")
             g.append(pin, "mapped", process, key)
             loaded.add(key)
         elif op == "load":
