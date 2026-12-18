@@ -12,10 +12,10 @@ import NoemaShell.Telemetry
 * the executable is the toolchain's `lean.exe` (`lean --print-prefix` run in the repository, so its
   `lean-toolchain` selects it).  Its path, SHA-256 and `--version` are recorded in every result,
   and the version must agree with `lean-toolchain`;
-* it runs in an AppContainer with only the library capabilities below and no network, in a Job Object with
+* it runs in an AppContainer with the staged toolchain capability and no network, in a Job Object with
   memory, CPU and wall-clock limits (`Limits`). The checker adds `LEAN_PATH` to the sandbox environment.
-* the staged toolchain library and the resolved `.lake/build/lib/lean` tree grant read and execute
-  access (WG-7197). Only the fresh directory `out/evidence/<nonce>` holding the input file grants write access.
+* each launch gets read and execute access to the resolved `.lake/build/lib/lean` under its own SID
+  (WG-7197). Only the fresh directory `out/evidence/<nonce>` holding the input file grants write access.
 * the four DLLs `lean.exe` needs are staged beside the staged executable, never granted.
 
 The verdict is `Noema.Evidence.judge` over what was observed (exit code, limit flags, output); the
@@ -162,7 +162,7 @@ def runLean (repo : System.FilePath) (t : Toolchain) (workDir file : System.File
   let cfg : SandboxConfig :=
     { memoryLimitBytes := lim.memoryLimitBytes, cpuLimitMs := lim.cpuLimitMs,
       wallTimeoutMs := lim.wallTimeoutMs,
-      grants := [{ path := noemaLib.toString, tree := true }, { path := workDir.toString, write := true }],
+      grants := [{ path := noemaLib.toString }, { path := workDir.toString, write := true }],
       stage := stagedDlls t, stageCap := stageCapName,
       env := [("LEAN_PATH", toolLib.toString ++ ";" ++ noemaLib.toString)] }
   let r ← launch t.lean.toString [file.toString] "" cfg
@@ -332,7 +332,7 @@ def checkMany (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation
       let cfg : SandboxConfig :=
         { memoryLimitBytes := lim.memoryLimitBytes, cpuLimitMs := lim.cpuLimitMs,
           wallTimeoutMs := lim.wallTimeoutMs,
-          grants := [{ path := noemaLib.toString, tree := true }, { path := root.toString, write := true }],
+          grants := [{ path := noemaLib.toString }, { path := root.toString, write := true }],
           stage := stagedDlls t, stageCap := stageCapName,
           env := [("LEAN_PATH", toolLib.toString ++ ";" ++ noemaLib.toString)] }
       let r ← try
