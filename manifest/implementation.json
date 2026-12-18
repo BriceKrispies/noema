@@ -4083,9 +4083,157 @@
    ["Each miss permits one refresh. An object still unavailable after refresh is refused.",
     "The reader retains the original packs and the latest refreshed set in memory."],
    "capability":
-   "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache."}],
+   "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache."},
+  {"status": "partial",
+   "source": "WG-7192.json",
+   "modules":
+   ["scripts/inventory_runtime_win.py",
+    "scripts/inventory_runtime.py",
+    "scripts/inventory_ownership.py"],
+   "limitations":
+   ["Capture requires 64-bit Windows, psutil, native local paths, readable image handles and job assignment. The debugger and private temporary directory can affect behavior. Replay assumes an independently trusted capture and policy pin.",
+    "Only a launch-time working directory under the fresh temporary root has a staging walk. File creation order does not identify the writer. Matching a Git digest or an argument does not establish that a script, compiler input or generated module was read.",
+    "The observer cannot certify warm worker requests, skipped or fallback decisions, derivation of generated inputs, persistent tree walks, unmapped dependencies or possible launches outside this execution. No observation grants formal credit."],
+   "capability":
+   "Observe a Windows ingest process tree and project its ordered process, image, staging and exit events into the pinned ownership graph. Compare debug starts with job counts, loader handles with staged bytes and optional independent recipes with creation order."},
+  {"status": "implemented",
+   "source": "WG-7195.json",
+   "modules":
+   ["Noema.Ingest.Repo",
+    "Noema.Ingest.Steps",
+    "NoemaShell.Plugin",
+    "NoemaShell.Repo",
+    "LeanElab.Index"],
+   "limitations":
+   ["Projection reads source metadata from the selected snapshot. Prepared calls omit source objects. This is a data boundary inside the process.",
+    "The registered code and typed model decoders remain trusted. Rejecting source objects and known raw encodings cannot rule out every disguised payload.",
+    "A subtree census can recheck only the reads it covers. Full-root inventory checks the complete trace against Git."],
+   "capability":
+   "Project structured writer inputs from a selected ingest root for writers-only checkout and inventory. Validate every step output, withhold opaque diagnostics, and check both hashes of rendered bytes. Independent writers need a receipt binding their exact dependencies to the root, writer, path, mode and source digests."},
+  {"status": "implemented",
+   "source": "WG-7196.json",
+   "modules": ["NoemaShell.Repo", "NoemaShell.CheckoutFold"],
+   "limitations":
+   ["The caller supplies the trusted selection digest. Discovering the required inputs and authenticating the caller are separate responsibilities.",
+    "Selected writers require a root-bound step or an independent receipt for the selected subject and declared inputs.",
+    "The selection projector performs direct lookups inside the loaded snapshot. This is not a process or database isolation boundary.",
+    "The native publisher needs an existing local parent. It assumes other writers with the same authority do not tamper with the staging tree. Publication provides no crash durability.",
+    "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent."],
+   "capability":
+   "Publish verified writer output as a complete directory from an ingest root or an independently pinned selection of required paths, modes and digests."},
+  {"status": "partial",
+   "source": "WG-7197.json",
+   "modules": ["NoemaShell.Sandbox"],
+   "limitations":
+   ["The trusted supervisor must supply an independent, complete access observer and authenticated pins. No host observer is bundled. Missing observation refuses replay.",
+    "The protocol uses four self-contained Windows executables and hex streams. It does not yet support a directory-based build toolchain or certify the repository build.",
+    "AppContainer can read ambient system resources. Detection of undeclared reads and denied attempts depends on the independent observer."],
+   "capability":
+   "Isolate self-contained rendering, building, execution and comparison in separate AppContainers and check a supervisor's access histories against frozen pins."},
+  {"status": "partial",
+   "source": "WG-7202.json",
+   "modules":
+   ["LeanElab.CatalogWorker",
+    "LeanElab.Catalog",
+    "LeanElab.Closure",
+    "LeanElab.Proposal"],
+   "limitations":
+   ["The graph covers indexed compiler declarations only. Unindexed Lean paths, imports and references have no inferred implementation. A missing source range alone cannot identify a generator.",
+    "Old catalogs lack separate body and family roles. Only checked stored definitions expose their entry type and latent effects. This gives no evidence of native linking or runtime equivalence.",
+    "The impact fingerprint conservatively pins all Lean compiler steps, the ingest root and census. A subtree cannot validate reads outside its census. A proposal remains unverified."],
+   "capability":
+   "Query module-qualified reverse reachability across the indexed Lean sources of an ingest root. Bind source-filtered impact and edit previews to compiler steps, generated declarations, proof records, stored entry effects and direct type, body and inductive family dependencies."},
+  {"status": "partial",
+   "source": "WG-7203.json",
+   "modules":
+   ["Noema.Ingest.Application",
+    "LeanElab.Catalog",
+    "LeanElab.Finite",
+    "LeanElab.Application"],
+   "limitations":
+   ["Linked replay handles the supported pure list traversals, arithmetic map callers and signed arithmetic shapes. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+    "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
+    "The wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. The catalog and theorem project the executable definitions and types from that same step. After preparation a call can refuse at bounded execution or result validation.",
+    "Linked verification separately requires one successful catalog call per declaration on the first pinned input, checks the ordered decoded values and source equality, and authenticates the receipt and transitive program members in the pinned step. This pointwise check does not establish that the bounded API accepts all inputs.",
+    "Effectful arrows, effect handlers, explicit failures and unsupported dependency shapes have no application certificate. The pure reference result excludes failure, stuck states and effect requests at every fuel.",
+    "LeanElab.Finite.invoke_sound, LeanElab.Finite.invoke_exact and LeanElab.Application.invocation are audited by the linked proof verifier. Plugin declarations are outside the pure Noema theorem registry."],
+   "capability":
+   "Verify applications of a linked Lean translation at every fuel, including escaped and nested callbacks in the live polymorphic list map."},
+  {"status": "implemented",
+   "source": "WG-7206.json",
+   "modules":
+   ["Noema.Api.Candidate",
+    "Noema.Api.Handle",
+    "Noema.Api.Deploy",
+    "NoemaShell.Rpc",
+    "NoemaShell.Store",
+    "LeanElab.Intent",
+    "LeanElab.Proposal"],
+   "limitations":
+   ["lean.stageEdit supports a direct Nat to Nat addition with a natural literal. It requires an ordinary source definition, replayed compiler evidence and unique ownership in the selected root. Kernel edits are refused.",
+    "The revision changes one layer-three definition. Source, impact and agreement evidence belong to the parent. Writer inversion, rebinding and re-verification are separate operations. No candidate is approved for promotion.",
+    "The API uses the existing agent role and its commit policy. Independently authorized transactions remain possible. Isolation does not authenticate the database or protect it from external modification."],
+   "capability":
+   "Preview and stage a typed definition transformation against an exact main revision and ingest root. Store a pending draft and an isolated revision together, preserving parent history. Refuse promotion through approval, landing, merge, rollback or deployment."},
+  {"status": "implemented",
+   "source": "WG-7207.json",
+   "modules":
+   ["Noema.Api.Candidate",
+    "LeanElab.Grammar",
+    "LeanElab.Proposal",
+    "LeanElab.Catalog",
+    "LeanElab.Regenerate"],
+   "limitations":
+   ["The inverse accepts a direct Nat argument plus a decimal numeral in the supported ordinary definition form. It refuses other syntax, ambiguous origins and missing or changed members.",
+    "The comparison requires an active whole-tree original and an ingest on its direct child. The trusted verifier checks both inventories against Git, runs Lake and the baseline indexer in a disposable checkout using a copy of the store, and refuses cached candidate steps. The read-only RPC alone cannot attest how a stored ingest was produced. No candidate is promoted.",
+    "A preview predicts the next proposal id without reserving it. Replay requires that id in the staged record and refuses older unbound drafts. Generic transaction messages cannot use the isolated edit prefix.",
+    "The result checks correspondence of the stored programs and replayed evidence within the indexed Lean scope. It does not certify semantic equivalence, discharge change obligations or establish independent verification."],
+   "capability":
+   "Regenerate the source of a pending typed Lean edit from its compiler tree. Compare a fresh ingest against the immutable parent and staged definition. Report canonical old and new keys and content ids for source objects, Lean compiler steps and their outputs, including generated siblings and imported executable copies."},
+  {"status": "partial",
+   "source": "WG-7210.json",
+   "modules": ["Noema.Ingest.PairedLedger"],
+   "limitations":
+   ["Requires authenticated Graph tables, import content pins, exact change approval and key relations from the verifier. No persistence or promotion authority.",
+    "Native replay supports closed first-order results, finite decision evidence and runtime-enforced machine invariants. Unsupported objects and proof forms fail closed. Function roles need Graph witnesses and retained functions must have unchanged live contexts.",
+    "Only structurally identical definitions may share a fresh destination. Application proof transport and external source enumeration remain separate obligations."],
+   "capability":
+   "Independently reconstruct and replay paired snapshot obligations for an approved edit"},
+  {"status": "partial",
+   "source": "WG-7212.json",
+   "modules": ["Noema.Sim.Administrative"],
+   "limitations":
+   ["Private steps cannot perform host effects, advance the external scheduler or diverge. Each actual program pair needs a simulation and independently justified interpretation of private work.",
+    "The charged observer counts private steps and scheduled transitions. Equal measured wall time or physical resource consumption does not follow."],
+   "capability":
+   "Prove two-way simulation with finite private work between scheduled transitions. Distinguish fuel exhaustion from termination when a budget is observable."},
+  {"status": "partial",
+   "source": "WG-7213.json",
+   "modules": ["Noema.Compile.LoweringReplay"],
+   "limitations":
+   ["The verifier supplies the post-specialization snapshot, entry, signature and authority manifest. The replay models closed startup without external arguments and refuses foreign calls.",
+    "Simulation covers the reference and IR machines up to each value, failure or request. Native source identity does not prove generated Lean execution, C translation, inlining, ABI layout, allocation, external optimizers, linking or host behavior.",
+    "Evidence is checked by a pure function. The shell and inventory do not authorize executable substitutions from this result."],
+   "capability":
+   "Decode canonical noema-ir/1 programs and replay typed lowering, constant folding, dead-let elimination and native Lean source generation"},
+  {"status": "implemented",
+   "source": "WG-7221.json",
+   "modules": ["NoemaShell.Bench", "Noema.Bench.Stats"],
+   "limitations":
+   ["A dedicated benchmark store must reserve both ids together and commit the pair in the next revision on its main branch. Pinned evidence uses compact JSON with member order preserved.",
+    "The check establishes consistency with the frozen evidence. Actual subject and environment observation, process isolation and attestation belong to WG-7222.",
+    "Historical bench.compare output is diagnostic only. No performance result follows from the synthetic controls."],
+   "capability":
+   "Freeze a versioned paired experiment in the store and replay its integer verdict from complete, ordered records by exact run ids and revisions."},
+  {"status": "partial",
+   "source": "WG-7225.json",
+   "modules": ["Noema.Ingest.UnitCensus"],
+   "limitations":
+   ["An external verifier must independently enumerate configurations, units, roles and bindings. The theorem does not prove completeness of the production inventory."],
+   "capability":
+   "Reconcile per-configuration role occurrences with live obligation tables before counting unit coverage, including repeated roles on shared objects."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 491,
-  "exported_theorems": 2466,
-  "constants_audited": 68845}}
+  "modules_audited": 497,
+  "exported_theorems": 2492,
+  "constants_audited": 69634}}
