@@ -8,7 +8,7 @@ import unittest
 
 from inventory_audit import encode
 from inventory_store import apply, digest, nat, snapshot_hash, snapshot_view, string
-from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, history,
+from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, history, projection,
                              selected_providers, verify_delta)
 
 
@@ -70,6 +70,61 @@ def fixture(folder):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_projection_reconciles_selected_occurrences(self):
+        # Equal digests cannot distinguish a substituted path. The depfile and
+        # compiler catalog independently specify the expected occurrences.
+        h = digest(b"same")
+        cwd = Path.cwd() / "checkout"
+        names = ["a.c", "a.h", "b.h", "record.py", "M.lean"]
+        entries = [dict(path=p, source="id:" + p, mode="100644", sourceContent=h, gitBlob="b" * 40,
+                        sha256=h) for p in names]
+        external = str(cwd.parent / "external.h")
+        build = dict(cwd=str(cwd), recorderPath="record.py", recorderSha256=h,
+                     inputs=[dict(path=str(cwd / p), sha256=h) for p in ["a.c", "a.h", external, "b.h", "a.h"]],
+                     gitInputs={p: dict(mode="100644", sha256=h) for p in names[:3]}, systemInputs={external: h})
+        native = dict(sha256=h, nativeSource=dict(path="a.c", mode="100644", sha256=h), nativeCompilation=build)
+        module = dict(module="M", selectedObject="ir/M.c.o", objectCandidates=[dict(object="ir/M.c.o")],
+                      generatedC=dict(path="ir/M.c", sha256=h))
+        image = dict(exe="app", sha256=h, modules=[module],
+                     selection=dict(providers={"a.o": [["f", 1]], "ir/M.c.o": [["g", 2]]}),
+                     objects=[dict(object=p, sha256=h) for p in ("a.o", "ir/M.c.o")],
+                     artifactHashes={"app": dict(sha256=h), "a.o": native, "ir/M.c": dict(sha256=h),
+                                     "ir/M.c.o": dict(sha256=h)})
+        catalog = {"M.lean": dict(module="M", compilerInputs=[("Input", 0, ["a.h", h])] * 2)}
+        rpc = dict(entries=entries, root="root", tree="t", rootContent=h, toolContent=h)
+        subject = dict(policy=h, commit="c", tree="t", revision=2, snapshot=h, root="root", rootContent=h,
+                       toolContent=h)
+        origin = digest(encode(["image", image]))
+        exe, direct, lean, unit = ("artifact:" + p for p in ("app", "a.o", "ir/M.c.o", "ir/M.c"))
+        edges = [["image", "generation:root", exe], ["selected-provider", exe, direct],
+                 ["selected-provider", exe, lean], ["compiled-from", direct, "source:a.c"],
+                 ["build-recorder", direct, "source:record.py"], ["include", direct, "source:a.h"],
+                 ["include", direct, "source:b.h"], ["include", direct, "source:a.h"],
+                 ["generated-from", lean, unit], ["compiled-from", unit, "source:M.lean"],
+                 ["embedded", unit, "source:a.h"], ["embedded", unit, "source:a.h"]]
+
+        def project(rows):
+            graph = dict(subject=subject, observations={origin: rows})
+            ownership = dict(generation=digest(encode(subject)), sha256=digest(encode(graph)))
+            doc = dict(policySha256=h, policy=dict(commit="c"), snapshot=h, ownership=ownership)
+            return projection(doc, rpc, graph, {"image": image}, catalog)[2]
+
+        answers = project(edges)
+        self.assertEqual([r["ordinals"] for r in answers],
+                         [[0, 1, i] for i in range(3, 8)] + [[0, 2, 8, i] for i in range(9, 12)])
+        for name, changed in (
+            ("missing recorder", edges[:4] + edges[5:]),
+            ("missing repeated header", edges[:7] + edges[8:]),
+            ("reordered headers", edges[:5] + [edges[6], edges[5]] + edges[7:]),
+            ("wrong unit", edges[:8] + [["generated-from", lean, direct]] + edges[9:]),
+            ("wrong owner", edges[:9] + [["compiled-from", unit, "source:a.c"]] + edges[10:]),
+            ("missing repeated embed", edges[:-1]),
+            ("extra embed", edges + [edges[-1]]),
+            ("substituted embed", edges[:-1] + [["embedded", unit, "source:b.h"]]),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "different selected input occurrences"):
+                project(changed)
+
     def test_no_selected_providers(self):
         for image in ({}, {"selection": {}}, {"selection": {"providers": {"unused.o": []}}}):
             with self.assertRaisesRegex(ValueError, "missing selected-provider observation for image"):
