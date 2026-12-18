@@ -73,6 +73,26 @@ def fixture(folder):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_replay_rejects_replaced_receipts(self):
+        verify = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))["verify_receipts"]
+        commit = encode(dict(committed=True))
+        for schema in (2, 3):
+            with self.subTest(schema=schema), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp).resolve()
+                receipt = dict(schema=schema, commitReceipt=digest(commit), requests=digest(b"requests"))
+                pin = digest(encode(receipt))
+                (out / "commit.json").write_bytes(commit)
+                (out / "receipt.json").write_bytes(encode(receipt))
+                self.assertEqual(verify(out, receipt, pin), pin)
+                # The replacement agrees with the reconstructed requests but
+                # differs from the externally pinned bytes read at startup.
+                stale = digest(encode(dict(receipt, requests=digest(b"other requests"))))
+                with self.assertRaisesRegex(ValueError, "reconstructed receipt pin mismatch"):
+                    verify(out, receipt, stale)
+                (out / "commit.json").write_bytes(encode(dict(committed=False)))
+                with self.assertRaisesRegex(ValueError, "changed commit receipt"):
+                    verify(out, receipt, pin)
+
     def test_batched_consumer_receipts_preserve_scalar_evidence(self):
         api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
         queries = api["expected_queries"]
