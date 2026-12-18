@@ -1,0 +1,13 @@
+[
+  {
+    "id": "NoemaDist.DataProof.check_sound",
+    "statement": "∀ {snap : Noema.Snapshot} {path plugin : String} {bytes : ByteArray} {ids exclusions : List String}, NoemaDist.DataProof.check snap path plugin bytes ids exclusions = true → NoemaDist.DataProof.Corresponds snap path plugin bytes ids exclusions",
+    "intent": "Bind exact UTF-8 reconstruction and the registered reader and writer to live typed objects. Relate policy traversal on every path to the stored rules, the selected stable release to the linked compiler, and plain text to all decoded lines and their layout.",
+    "module": "NoemaDist.DataProof",
+    "depends_on": [
+      "Noema.DataVal.check_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
