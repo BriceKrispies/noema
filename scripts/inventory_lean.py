@@ -288,16 +288,21 @@ def catalog_roles_pin(notes):
     return _data_hash(tables[0][2][0])
 
 
+def _missing_family_range(declarations):
+    return any(d["kind"] in (5, 6, 7) and not d["range"] for d in declarations)
+
+
 def family_origins(pin, graph, declarations, commands, keys, positions, steps, ids, get):
     """Explain spanless kernel family members without granting range or proof credit.
 
     The catalog and stored role table must agree on the exact family edges.
     A constructor is listed by its inductive. A recursor lists its entire
-    inductive group, so a mutual group cannot select a unique parent here.
+    inductive group. Keep every anchor and require one common command.
+    Never use an inferred origin as another member's range.
     """
     from inventory_receipts import _data_hash
 
-    if not pin or not graph or not any(d["kind"] in (6, 7) and not d["range"] for d in declarations):
+    if not pin or not graph or not _missing_family_range(declarations):
         return {}
     outputs = [(s["plugin"], o["id"], o["content"]) for s in steps for o in s["outputs"]
                if o["id"].startswith("lean.roles:")]
@@ -336,22 +341,43 @@ def family_origins(pin, graph, declarations, commands, keys, positions, steps, i
         require(families.keys() == indexed.keys(), "incomplete Lean dependency roles")
     except (ValueError, TypeError, RecursionError):
         return {}
+
+    def safe(name, kind):
+        d = indexed.get(name)
+        return d is not None and d["kind"] == kind and not d["unsafe"] and d["bodyHash"] == -1
+
     result = {}
     for name, d in indexed.items():
-        if d["range"] or d["unsafe"] or d["bodyHash"] != -1:
+        if d["range"] or d["kind"] not in (5, 6, 7) or not safe(name, d["kind"]):
             continue
-        if d["kind"] == 6 and families[name] == [name]:
-            parent = parents.get(name)
-        elif d["kind"] == 7 and len(families[name]) == 1:
-            parent = families[name][0]
+        if d["kind"] == 5:
+            # Each constructor belongs to exactly one inductive. An empty,
+            # partially ranged or split constructor list supplies no anchor.
+            anchors = families[name]
+            if not anchors or not all(safe(c, 6) and families[c] == [c] and
+                                      name in indexed[c]["typeUses"] for c in anchors):
+                continue
+            evidence = dict(constructors=anchors)
         else:
+            if d["kind"] == 6:
+                if families[name] != [name] or name not in parents:
+                    continue
+                anchors = [parents[name]]
+            else:
+                anchors = families[name]
+            if not anchors or not all(safe(p, 5) and p in d["typeUses"] for p in anchors):
+                continue
+            evidence = dict(parent=anchors[0]) if len(anchors) == 1 else dict(parents=anchors)
+        i = positions.get(anchors[0])
+        if (type(i) is not int or not 0 <= i < min(len(commands), len(keys)) or
+                any(not indexed[a]["range"] or type(positions.get(a)) is not int or
+                    positions[a] != i for a in anchors)):
             continue
-        i = positions.get(parent)
-        if (i is None or parent not in d["typeUses"] or indexed[parent]["kind"] != 5 or
-                indexed[parent]["unsafe"] or indexed[parent]["bodyHash"] != -1 or
-                commands[i]["kind"] != "Lean.Parser.Command.declaration"):
+        kind = commands[i]["kind"]
+        if kind != "Lean.Parser.Command.mutual" and (
+                kind != "Lean.Parser.Command.declaration" or "parents" in evidence):
             continue
-        result[name] = dict(kind="family", parent=parent, command=keys[i], roles=key,
+        result[name] = dict(kind="family", **evidence, command=keys[i], roles=key,
                             catalogRolesSha256=pin)
     return result
 
@@ -422,7 +448,7 @@ def _catalog(sources, catalog, catalog_sha256, result, pin):
                 problems.append("lean/source-imports-disagree")
             file.update(graph)
             file["receiptId"] = receipt_id(fields[1])
-            if tag == 1 and any(d["kind"] in (6, 7) and not d["range"] for d in graph["declarations"]):
+            if tag == 1 and _missing_family_range(graph["declarations"]):
                 file["catalogRolesSha256"] = catalog_roles_pin(fields[3])
         except (ValueError, TypeError, RecursionError) as exc:
             problems.append("lean/invalid-compiler-graph/" + str(exc))
