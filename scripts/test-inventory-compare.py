@@ -447,7 +447,7 @@ class Comparison(unittest.TestCase):
         self.assertNotEqual(replacement["pair"]["sha256"], reversed_pair["pair"]["sha256"])
 
     @contextmanager
-    def paired_commands(self, fault=None):
+    def paired_commands(self, fault=None, *, images=None):
         coordinator = runpy.run_path(str(Path(__file__).with_name("check-formal-inventory.py")))["capture_pair"]
         root = self.before.parent.parent
         policy = root / "policy.json"
@@ -476,7 +476,7 @@ class Comparison(unittest.TestCase):
             # may have different layouts and must be sealed independently.
             (folder / "store.db").write_bytes(folder.name.encode())
             if any(k.startswith(comparison.LINK_PREFIX) for k in self.policy["observers"]):
-                (folder / "link-images.json").write_bytes(b"{}")
+                (folder / "link-images.json").write_bytes(encode(images or {}))
             if fault == "sidecar":
                 (folder / "store.db-wal").write_bytes(b"unexpected")
             if fault == "reuse" and folder.name == "first":
@@ -584,6 +584,85 @@ class Comparison(unittest.TestCase):
                     self.assertTrue((args.out / "first/report.json").is_file())
                     self.assertEqual((args.out / "second.stderr").read_bytes(), b"partial capture")
                     self.assertEqual((args.out / "second/store.db").read_bytes(), b"unfinished")
+
+    def handoff_fixture(self, *, linked=True):
+        """Use the real coordinator seals. The ownership checker has separate SQLite controls."""
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-handoff.py")))
+        exe, sha = "bin/noema", self.policy["tools"]["executable"]
+        image = dict(exe=exe, sha256=sha, artifactHashes={}, selection=dict(providers={"a.o": ["start"]}))
+        label = comparison.LINK_PREFIX + "noema"
+        images = {label: image} if linked else {}
+        self.policy["observers"].update(comparison.link_pins(images))
+        self.data["policySha256"] = digest(encode(self.policy))
+        with self.paired_commands(images=images) as (coordinate, inputs, _, _):
+            pair = coordinate(inputs)
+        args = Namespace(pair=inputs.out, pair_pin=pair["receiptSha256"], repo=inputs.repo, role_pin=None,
+                         first=inputs.out.parent / "copy-a", second=inputs.out.parent / "copy-b",
+                         receipt_pins=[], subject=None, host_sha256=None, catalog=None)
+        origin, target = digest(encode([label, image])), "artifact:" + exe
+        producers = [[origin, target, digest(b"producer"), 1, [["artifact:section", digest(b"section")]]]]
+        checked = dict(historyScope="capture", baseHistorySha256=digest(b"history"),
+                       baseSnapshot=self.data["snapshot"], graphSha256=self.data["ownership"]["sha256"],
+                       policySha256=inputs.pin, producerRecords=producers, reverseQueries=2)
+        for out, launch in zip((args.first, args.second), pair["launches"], strict=True):
+            out.mkdir()
+            (out / "store.db").write_bytes(out.name.encode())
+            (out / "commit.json").write_bytes(b"commit")
+            (out / "queries.json").write_bytes(b"queries")
+            raw = encode(dict(checked, schema=4, sourceReport=launch["reportSha256"], sources=["a", "b"],
+                              images=[[origin, target, sha]], queries=digest(b"queries"), commitReceipt=digest(b"commit")))
+            (out / "receipt.json").write_bytes(raw)
+            args.receipt_pins.append(digest(raw))
+        return api, args, checked
+
+    def test_handoff_binds_both_launches_and_all_selected_inputs(self):
+        api, args, checked = self.handoff_fixture()
+        with patch.dict(api["STORE"], compare_stores=Mock(return_value=checked)):
+            result = api["handoff"](args)
+            submitted = api["STORE"]["compare_stores"].call_args.args[0]
+            self.assertTrue(submitted.producers and submitted.all_sources and submitted.source is None)
+            self.assertEqual((submitted.capture, submitted.other_capture), (args.pair / "first", args.pair / "second"))
+            self.assertEqual(submitted.receipt_pins, args.receipt_pins)
+            self.assertEqual(result["ownership"]["producerRecords"], checked["producerRecords"])
+            self.assertIs(result["complete"], False)
+            self.assertEqual(result.pop("handoffSha256"), digest(encode(result)))
+            with self.assertRaisesRegex(ValueError, "wrong external pin"):
+                api["handoff"](Namespace(**(vars(args) | dict(receipt_pins=args.receipt_pins[::-1]))))
+
+            original = (args.second / "receipt.json").read_bytes()
+            for changes in (dict(schema=2), dict(schema=3), dict(sources=["a"]),
+                            dict(images=[["other", "artifact:bin/noema", digest(b"wrong")]])):
+                raw = encode(dict(parse(original), **changes))
+                (args.second / "receipt.json").write_bytes(raw)
+                pins = [args.receipt_pins[0], digest(raw)]
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    api["handoff"](Namespace(**(vars(args) | dict(receipt_pins=pins))))
+
+    def test_handoff_refuses_an_identical_unlinked_inventory(self):
+        api, args, _ = self.handoff_fixture(linked=False)
+        with self.assertRaisesRegex(ValueError, "missing ingest executable link"):
+            api["handoff"](args)
+
+    def test_handoff_rechecks_retained_stores_and_launch_order(self):
+        api, args, checked = self.handoff_fixture()
+        path = args.pair / "first/store.db"
+        saved = path.read_bytes()
+
+        def interfere(_):
+            path.write_bytes(b"other")
+            return checked
+
+        with patch.dict(api["STORE"], compare_stores=interfere):
+            with self.assertRaisesRegex(ValueError, "changed handoff artifact"):
+                api["handoff"](args)
+        path.write_bytes(saved)
+        pair = parse((args.pair / "pair.json").read_bytes())
+        pair["launches"].reverse()
+        raw = encode(pair)
+        (args.pair / "pair.json").write_bytes(raw)
+        args.pair_pin = digest(raw)
+        with self.assertRaisesRegex(ValueError, "launch order"):
+            api["handoff"](args)
 
     def test_independent_captures_and_tampering(self):
         self.assertTrue(self.compare()["identical"])
