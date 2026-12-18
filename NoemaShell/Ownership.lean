@@ -13,11 +13,11 @@ abbrev Reply := Except (Int × String × J) J
 private def receipt (sv : Server) (p : J) : Except String J := do
   let some rev := sv.api.store.head Noema.Store.mainBranch >>= sv.api.store.getRev
     | throw "no source revision"
-  let (id, obj) ← project rev p
+  let (id, obj, additional) ← projectBundle rev p
   unless rev.snapshot.get? Noema.Layer1.SourceSeq.id == some Noema.Layer1.SourceSeq.object.2 do
     throw "missing or changed sequence type"
   let mut ops := #[]
-  for (k, v) in types ++ [(id, obj)] do
+  for (k, v) in types ++ additional ++ [(id, obj)] do
     if (rev.snapshot.get? k).isSome then throw s!"ownership object already present '{k}'"
     ops := ops.push (J.obj [("put", .arr [.str k, encObject v])])
   let tx := J.obj [("ops", .arr ops.toList), ("author", .str "noema-ingest"),
@@ -40,7 +40,7 @@ def consumers := "ownership.consumers"
 def plugin : Plugin := {
   name := "ownership"
   methods := fun _ => [
-    ("ownership.record", "Record observed selected-provider paths in a checked transaction. Pass graph (schema-1 JSON text), external graphSha256, policySha256, baseSnapshot, commit, ordered toolHashes, and images [[origin, artifact ID, SHA-256], ...]. Requires the original ingest revision. Verify the commit receipt. No release or role certificate.",
+    ("ownership.record", "Record observed selected-provider paths in a checked transaction. Pass graph (schema-1 JSON text), external graphSha256, policySha256, baseSnapshot, commit, ordered toolHashes, and images [[origin, artifact ID, SHA-256], ...]. Optional producers are pinned [label, image] JSON strings, one per origin. Requires the original ingest revision. Verify the commit receipt. No release or role certificate.",
       fun sv p => pure (asReply (receipt sv p))),
     (sources, "Selected link inputs for image (artifact ID). Requires snapshot, generationContent, baseSnapshot, policySha256, graphSha256.",
       fun sv p => pure (asReply (session sv p false))),
