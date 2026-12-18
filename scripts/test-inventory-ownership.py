@@ -11,7 +11,8 @@ class Ownership(unittest.TestCase):
     def setUp(self):
         self.sha = digest(b"pinned")
         self.step = dict(id="reader", content=digest(b"reader"), plugin="test",
-                         reads=[dict(kind="blob", path="a"), dict(kind="blob", path="a"),
+                         reads=[dict(kind="blob", path="a", mode="100644", gitBlob="c" * 40),
+                                dict(kind="blob", path="a", mode="100644", gitBlob="c" * 40),
                                 dict(kind="walk", prefix="", filter="**", digest=self.sha),
                                 dict(kind="walk", prefix="corpus/", filter="**", digest=digest(b""))],
                          outputs=[dict(id="output", content=self.sha)])
@@ -36,6 +37,33 @@ class Ownership(unittest.TestCase):
         changed = generation(self.policy, self.rpc, {}, {})[1]
         self.assertNotEqual(stats["sha256"], changed["sha256"])
         self.assertEqual(stats["occurrences"], changed["occurrences"] + 1)
+
+    def test_absence_is_a_dependency_of_the_filtered_view(self):
+        miss = dict(kind="blob", path="b", mode="", gitBlob="")
+        self.step["reads"] = [miss, miss.copy(), dict(miss, path="docs/nested/x")]
+        raw, summary = generation(self.policy, self.rpc, {}, {})
+        graph = parse(raw)
+        edges = graph["observations"][self.step["content"]]
+        self.assertEqual(edges[2:], [["miss", "reader:reader", "absent:b"]] * 2 +
+                         [["miss", "reader:reader", "absent:docs/nested/x"]])
+        self.assertEqual(graph["crossings"], [[self.step["content"], 4, "docs/"]])
+        self.assertNotIn("source:b", graph["nodes"])
+        for altered in (dict(miss, path="a"), dict(miss, path="A"), dict(miss, path="../b"),
+                        dict(miss, mode="100644"), dict(miss, gitBlob="1" * 40),
+                        dict(miss, path="a", mode="100644", gitBlob="1" * 40),
+                        dict(kind="blob", path="b")):
+            self.step["reads"][0] = altered
+            with self.subTest(altered=altered), self.assertRaises(ValueError):
+                generation(self.policy, self.rpc, {}, {})
+        # Adding the file must invalidate every old negative occurrence.
+        self.step["reads"][0] = miss
+        self.rpc["entries"].append(dict(self.rpc["entries"][0], path="b", steps=[]))
+        self.policy["files"] += 1
+        with self.assertRaisesRegex(ValueError, "present source"):
+            generation(self.policy, self.rpc, {}, {})
+        self.step["reads"][:2] = [dict(miss, mode="100644", gitBlob="c" * 40)] * 2
+        _, new = generation(self.policy, self.rpc, {}, {})
+        self.assertNotEqual(summary["sha256"], new["sha256"])
 
     def test_roles(self):
         files, sources = {"a": ("100644", "c" * 40)}, {"a": b"pinned"}
