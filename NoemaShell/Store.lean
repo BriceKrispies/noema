@@ -322,6 +322,12 @@ def writeRows (db : Db) (rows : Rows) : M Unit := do
 
 /-! ## Opening, loading -/
 
+/-- SQLite changes this connection's counter when another connection commits.
+Compare only on the connection that read the original value. -/
+def sessionVersion (db : Db) : M Nat := do
+  let rows ← sql db "PRAGMA data_version"
+  cellNat (rows[0]?.getD #[]) 0
+
 /-- Open (creating if absent) a store database: create the schema, or migrate an older one, in one transaction. -/
 def openStore (path : String) : M Db := do
   let db ← liftIO (openDb path)
