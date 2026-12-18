@@ -147,14 +147,10 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
         -- Keep the version immutable for the lifetime of this cache. A retry
         -- must reopen the headers and replace the store before using it.
         let checkSession : IO (Option String) := do
-          match ← (Store.sessionVersion db).run with
-          | .ok current =>
-            if current == version then return none
-            invalidate
-            return some "another connection changed the database"
-          | .error e =>
-            invalidate
-            return some e.describe
+          let current ← orFail (Store.sessionVersion db)
+          if current == version then return none
+          invalidate
+          return some "another connection changed the database"
         let hooks := { dbHooks db with ready, answer, checkSession }
         session.set (some (db, hooks))
         return hooks

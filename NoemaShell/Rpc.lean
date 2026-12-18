@@ -33,8 +33,8 @@ structure Hooks where
   establish (e.g. that a Lean proof was accepted by the sandboxed checker) to the commit policy
   for this one request.  The attestation is cleared again afterwards. -/
   prepare : Server → J → IO Server := fun sv _ => pure sv
-  /-- Validate the session before either a demand read or full dispatch.
-  Independent projections above the session use their own pinned reads. -/
+  /-- Return a reason only for a confirmed version change. Failures opening
+  the store or reading the version throw and do not authorize a retry. -/
   checkSession : IO (Option String) := pure none
   /-- Discard partially loaded state if opening or hydration fails. -/
   invalidate : IO Unit := pure ()
@@ -95,8 +95,18 @@ private def handlePure (h : Hooks) (st : Server) (parsed : Except String J) : Se
     (h.storeReads.map fun (n,d,_) => (n,d)) ++
     h.editRules.map fun rule => (rule.name,rule.summary))
 
-private def invalidated (id : J) (msg : String) : String :=
-  (err id 4 "store session invalidated, retry the request" (.str msg)).render
+private def unavailable (id : J) (e : IO.Error) : String :=
+  (err id 5 "store session unavailable" (.str (toString e))).render
+
+/-- Only a confirmed change can suggest a retry. Never use this after a
+shell handler or a successful persist, since either can have effects. -/
+private def sessionError (h : Hooks) (id : J) : IO (Option String) := do
+  try
+    let some msg ← h.checkSession | return none
+    return some (err id 4 "store session invalidated, retry the request" (.str msg)).render
+  catch e =>
+    h.invalidate
+    return some (unavailable id e)
 
 /-- Check both ends of the lazy read. Loading the edits, objects and
 headers uses separate transactions. A new revision can make an otherwise
@@ -104,18 +114,21 @@ valid edit row look dangling before the second version check even runs. -/
 private def loadSession (h : Hooks) (st : Server) (req : J) (shellOwns : Bool) :
     IO (String ⊕ Server) := do
   let id := (req.get? "id").getD .null
+  if let some resp ← sessionError h id then return .inl resp
   try
-    if let some msg ← h.checkSession then return .inl (invalidated id msg)
     unless shellOwns do
       if let some resp ← Telemetry.span "rpc.demand" (h.answer st req) then
-        if let some msg ← h.checkSession then return .inl (invalidated id msg)
+        if let some failure ← sessionError h id then return .inl failure
         return .inl resp
     let ready ← h.ready st
-    if let some msg ← h.checkSession then return .inl (invalidated id msg)
+    if let some resp ← sessionError h id then return .inl resp
     return .inr ready
   catch e =>
+    -- The first check succeeded, so we can still consult that connection
+    -- before discarding a partially hydrated store.
+    if let some resp ← sessionError h id then return .inl resp
     h.invalidate
-    return .inl (invalidated id (toString e))
+    return .inl (unavailable id e)
 
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
   let parsed ← Telemetry.spanPure (fun _ => "rpc.parse") fun _ => parse line
@@ -152,7 +165,7 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
         let stP ← Telemetry.span "rpc.prepare" (do try h.prepare st req catch _ => pure st0)
         -- Preparation itself may have waited on a checker. This is the
         -- last safe point to request a retry before the handler has effects.
-        if let some msg ← h.checkSession then return (st0, invalidated id msg)
+        if let some failure ← sessionError h id then return (st0, failure)
         let r ← Telemetry.spanWith (fun _ => "rpc.shell " ++ m) do
           try f stP ((req.get? "params").getD (.obj [])) catch e => pure (.error (5, s!"shell failure: {e}", .null))
         match r with
@@ -193,9 +206,8 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
   else
     -- Only pure calls can be discarded here. Never report a retry after
     -- a successful persist or after an effectful shell handler has run.
-    if let some msg ← h.checkSession then
-      let id := match parsed with | .ok j => (j.get? "id").getD .null | .error _ => .null
-      return (st0, invalidated id msg)
+    let id := match parsed with | .ok j => (j.get? "id").getD .null | .error _ => .null
+    if let some failure ← sessionError h id then return (st0, failure)
     pure (st', resp)
 
 partial def loop (h : Hooks) (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) (st : Server) : IO Server := do
