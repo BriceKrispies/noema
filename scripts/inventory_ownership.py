@@ -27,6 +27,10 @@ RELATIONS = {
     "uses-compiler": ("artifact", "tool"), "system-include": ("artifact", "external"),
     "launch": ("process", "process"), "load": ("process", "artifact"),
     "runs": ("process", "artifact"), "stages": ("process", "source"),
+    "present-at-start": ("process", "staged"), "mapped": ("process", "staged"),
+    "same-sha256": ("staged", "source"),
+    "named-in-argv": ("process", "staged"),
+    "exited": ("process", "exit"),
 }
 
 
@@ -232,7 +236,11 @@ def generation(policy, rpc, images, expected):
     _readers(g, rpc, tool, policy["exclusions"])
     _build(g, root, images, files, expected)
     trace = policy["runtimeTrace"]
-    if trace is not None:
+    observed = {}
+    if type(trace) is dict and "schema" in trace:
+        from inventory_runtime import replay
+        observed["runtimeObservation"] = replay(g, trace, policy)
+    elif trace is not None:
         require(type(trace) is dict and set(trace) == {"root", "events", "sha256"} and
                 trace["root"] == rpc["root"], "foreign process trace")
         g.runtime(trace["events"], trace["sha256"])
@@ -242,5 +250,5 @@ def generation(policy, rpc, images, expected):
     summary = dict(sha256=digest(raw), generation=identity, nodes=len(g.nodes),
                    occurrences=sum(map(len, g.events.values())), crossingEdges=len(g.crossings),
                    runtimeTracePinned=trace is not None, classified=len(roles or {}),
-                   roles=dict(Counter(r for x in (roles or {}).values() for r in x["roles"])))
+                   roles=dict(Counter(r for x in (roles or {}).values() for r in x["roles"])), **observed)
     return raw, summary
