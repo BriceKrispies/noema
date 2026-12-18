@@ -12,10 +12,11 @@
   {
     "capability": "Reconstruct an unexpanded .ext.in input from its registered syntax grammar when the original UTF-8 text already parses as a single source. The ordinary repository writer binds the original full path to the grammar tree and its digest, checks token coverage and prints the exact bytes.",
     "status": "partial",
-    "modules": ["NoemaDist.Main", "SyntaxLang.Repository"],
+    "modules": ["NoemaDist.Main", "SyntaxLang.Repository", "scripts/inventory_regions.py", "scripts/inventory_audit.py", "scripts/formal_scoring.py"],
     "limitations": [
       "Only the repository ingestion route uses this fallback. Direct claims retain priority. The underlying file name must have a stem and exactly one matching syntax grammar.",
       "The pinned syntax worker checks parser errors and structural readback. The writer refuses missing nodes, NUL, embedded regions, trees without nonempty tokens and gaps other than spaces, tabs and line endings.",
+      "The independent inventory checks the route, declared grammar pin, ordered outputs, typed binding and tree reconstruction. It does not rerun the parser or prove the grammar's correspondence to the source.",
       "This establishes syntax only. No substitution, template language, generated file, compiler project membership or behavior is inferred."
     ]
   }
