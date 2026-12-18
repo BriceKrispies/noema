@@ -398,10 +398,30 @@ private def replayUses (rows : List Row) :=
   {r with source := r.source.map fun (path, k) => (1 :: path, k)}))
 #guard (inventory (key1.dropEnd ".Probe.nested".length).toString extracted
   (compilerUses.map fun (name, sites) => (name, sites.take 1)) (Snapshot.ofList objects)).isNone
+-- Regenerating the rows must not make a swapped equal-target observation valid.
+#guard (inventory (key1.dropEnd ".Probe.nested".length).toString extracted
+  (compilerUses.map fun (name, sites) => (name, sites.reverse)) (Snapshot.ofList objects)).isNone
 end Certificate_c
 
 def Probe.duplicate (x : Nat) := Probe.bump x + Probe.bump x
 def Probe.ordered (x : Nat) := Probe.bump x + Probe.polynomial x
+-- Exercise the observer before beta reduction. Build the original application
+-- explicitly so a change in elaborator normalization cannot erase the test.
+open Lean in
+run_meta do
+  let env ← getEnv
+  let observe := LeanElab.CallOccurrences.observeBody env
+  let some (.defnInfo d) := env.find? ``Probe.duplicate | throwError "missing caller"
+  let names := [``Probe.duplicate, ``Probe.bump]
+  unless (observe names d.value).isOk do throwError "ordinary duplicate refused"
+  if (observe [``Probe.duplicate] d.value).isOk then throwError "hidden helper accepted"
+  let nat := mkConst ``Nat
+  let call := fun n => mkApp (mkConst ``Probe.bump) (mkRawNatLit n)
+  for i in [0, 1] do
+    let body := mkApp2 (mkConst ``Nat.add) (mkBVar 0) (mkBVar i)
+    let f := mkLambda `a .default nat (mkLambda `b .default nat body)
+    if (observe names (mkApp2 f (call 1) (call 2))).isOk then
+      throwError "accepted beta duplication or reversal"
 namespace Uses
 open CallOccurrences
 private def observe (ds : List IngestDecl) (compiler : Compiler) := do
@@ -411,21 +431,34 @@ private def twice := observe (extract_nat% Probe.duplicate) (compiler_uses% Prob
 #guard twice.any fun rows => rows.any fun r =>
   r.caller == "uses.Probe.duplicate" && r.stored.map Prod.snd == ["uses.Probe.bump", "uses.Probe.bump"]
 open FormalCoverage FormalCoverage.Census
-private def expand (claim : ObjId → Option Obligation) := do
+private def own (k : ObjId) : Occurrence :=
+  ⟨k, "definition", 0, ⟨"owner", .allInputs, "behavior", k, []⟩⟩
+private def caller := own "uses.Probe.duplicate"
+private def leaf := own "uses.Probe.bump"
+private def expand (required : List Occurrence) (claim : ObjId → Option Obligation) := do
   let ds : List IngestDecl := extract_nat% Probe.duplicate
   let os ← (translate "uses" ds).toOption
   let live := Snapshot.ofList os
   let pins : Pins := ⟨(Hash.snapshotId live).hex, "t", "i", "e", "b", "o", "m", "c", "a"⟩
-  let base : Scope := ⟨"cfg", pins, []⟩
+  let base : Scope := ⟨"cfg", pins, required⟩
   base.withDirectUses "uses" ds (compiler_uses% Probe.duplicate) live some claim
-private def observed := expand fun k => some ⟨"owner", .unsupported, "unproved", k, []⟩
+private def pending (k : ObjId) : Option Obligation := some ⟨"owner", .unsupported, "unproved", k, []⟩
+private def observed := expand [caller, leaf] pending
 #guard observed.any fun s =>
-  s.required.length == 2 && (s.required.map Occurrence.ordinal).contains 0 &&
-  (s.required.map Occurrence.ordinal).contains 1 &&
+  let uses := s.required.filter fun o => o.role.startsWith "direct-use:"
+  s.required.length == 4 && uses.length == 2 && (uses.map Occurrence.ordinal).contains 0 &&
+  (uses.map Occurrence.ordinal).contains 1 &&
   !(s.matchesTable s.pins s.inventory.tail)
-#guard (expand (fun _ => none)).isNone
-#guard (expand (fun _ => some ⟨"owner", .allInputs, "wrong", "other", []⟩)).isNone
-#guard (expand (fun k => some ⟨"owner", .semantics, "data", k, []⟩)).isNone
+#guard (expand [] pending).isNone
+#guard (expand [leaf] pending).isNone
+#guard (expand [caller] pending).isNone
+#guard (expand [{caller with unit := leaf.unit}, leaf] pending).isNone
+#guard (expand [{caller with claim := leaf.claim}, leaf] pending).isNone
+#guard (expand [{caller with claim := {caller.claim with kind := .source}}, leaf] pending).isNone
+#guard (expand [{caller with role := "direct-use:other"}, leaf] pending).isNone
+#guard (expand [caller, leaf] (fun _ => none)).isNone
+#guard (expand [caller, leaf] (fun _ => some ⟨"owner", .allInputs, "wrong", "other", []⟩)).isNone
+#guard (expand [caller, leaf] (fun k => some ⟨"owner", .semantics, "data", k, []⟩)).isNone
 private def ds : List IngestDecl := extract_nat% Probe.ordered
 private def original : Compiler := compiler_uses% Probe.ordered
 #guard (observe ds original).isSome
