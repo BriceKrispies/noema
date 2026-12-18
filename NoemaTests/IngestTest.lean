@@ -139,6 +139,15 @@ private def writerChecks (failures : IO.Ref (Array String)) : IO Unit := do
   let wrongMode := {a with mode := "100755"}
   check failures "wrong writer mode" (refused (prepare (put snap wrongMode) wrongMode specs) "wrong writer step subject")
   let stale := {a with reads := [.blob path f.mode "old-blob"]}
+  let competing := fun (steps : List ObjId) => ({root a with steps} : RootRec).stepIndex
+  let distinct ← IO.ofExcept (competing [a.id, b.id])
+  check failures "two writers of the same blob have distinct trace identities"
+    (distinct[a.identity]? == some a.id && distinct[b.identity]? == some b.id)
+  for other in [a.id, stale.id] do
+    check failures "selection cannot choose a duplicate or competing trace"
+      (refused (competing [a.id, other]) "ambiguous writer step")
+  check failures "selection requires a complete canonical trace digest"
+    (refused (competing [stepPrefix a.identity ++ "0"]) "malformed writer step")
   check failures "stale grammar input" (refused (prepare (put snap stale) stale specs) "stale writer read")
   check failures "ambiguous registration" (refused (prepare snap a (specs ++ specs)) "ambiguous writer")
   let diagnostic := SemObject.value ⟨.bytes, .lit (.bytes bytes)⟩

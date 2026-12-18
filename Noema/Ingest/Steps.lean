@@ -142,6 +142,21 @@ def StepRec.identity (s : StepRec) : String := stepIdentity s.name s.tool s.path
 /-- The id of a step record: its identity and its trace. -/
 def StepRec.id (s : StepRec) : ObjId := stepPrefix s.identity ++ traceDigest s.reads
 
+/-- A selected checkout need not open unrelated step objects. Its authenticated
+root still has to choose a unique trace for each writer subject. Looking up
+the whole id in a set would silently collapse duplicates and would let the
+request choose between competing traces for the same identity. -/
+def RootRec.stepIndex (root : RootRec) : Except String (Std.HashMap String ObjId) := do
+  let mut index : Std.HashMap String ObjId := {}
+  for id in root.steps do
+    let ["ingest.step", identity, trace] := id.splitOn ":" | throw "malformed writer step id"
+    unless [identity, trace].all (fun h =>
+        h.length == 64 && h.toList.all ("0123456789abcdef".contains ·)) do
+      throw "malformed writer step digest"
+    if index.contains identity then throw "ambiguous writer step identity"
+    index := index.insert identity id
+  return index
+
 def toolId (exeSha : String) : ObjId := s!"ingest.tool:{exeSha}"
 
 /-- The root of an ingest of `repo`'s tree `treeKey` (the git tree id, with `:path` for a subtree) by the toolchain

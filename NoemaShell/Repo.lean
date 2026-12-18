@@ -923,7 +923,9 @@ private def projectSelection {m : Type → Type} [Monad m] (get : ObjId → m (O
   unless (← get r.tool) == some (toolValue tool Lean.versionString) do throw "checkout: wrong generation tool"
   let some (.arr entries) := selection.get? "entries" | throw "checkout: missing selected inputs"
   if entries.isEmpty then throw "checkout: empty selection"
-  let members := Std.HashSet.ofList r.steps
+  let members ← match r.stepIndex with
+    | .error message => throw message
+    | .ok index => pure index
   let base := if r.path.isEmpty then "" else r.path ++ "/"
   entries.mapM fun row => do
     exactFields row ["path", "mode", "gitBlob", "sha256", "writer", "step"]
@@ -940,7 +942,7 @@ private def projectSelection {m : Type → Type} [Monad m] (get : ObjId → m (O
     | .step _ write =>
       let sid ← requiredString row "step"
       let identity := stepIdentity name tool fullPath subject.mode subject.blob
-      unless members.contains sid && sid.startsWith (stepPrefix identity) do
+      unless members[identity]? == some sid do
         throw s!"{path}: foreign writer step"
       let some stepObj ← get sid | throw s!"{path}: missing selected step"
       let some s := StepRec.ofObject stepObj | throw s!"{path}: invalid selected step"
