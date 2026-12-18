@@ -12,8 +12,8 @@ tr = module_from_spec(spec)
 spec.loader.exec_module(tr)
 
 
-def kernel(batch, records, extraction=False, extra=b"", imports=b""):
-    source, names = tr.generate(batch, records, extraction)
+def kernel(batch, records, extraction=False, extra=b"", imports=b"", *, compiler_operands=False):
+    source, names = tr.generate(batch, records, extraction, compiler_operands=compiler_operands)
     source = imports + source
     source = source.replace(b"open Noema Noema.Ingest", b"""
 def Probe.polynomial (x : Nat) := x * x + 1
@@ -58,6 +58,8 @@ structure Probe.Packet (A B : Type) where
   previous : A
   spare : B
 def Probe.nested (x : Nat) := let y := Probe.bump x; Probe.bump y + x
+def Probe.repeated (_x : Nat) := Probe.bump 1 + Probe.bump 2
+def Probe.compound (x : Nat) := Probe.bump (x + 1)
 def Probe.total : List Nat -> Nat
   | [] => 0
   | n :: rest => n + total rest
@@ -504,6 +506,7 @@ end Uses
         self.assertIn(b"theorem lowered", s)
         self.assertIn(b"theorem orderedUses", s)
         self.assertIn(b"theorem orderedArguments", s)
+        self.assertNotIn(b"compiler_operands%", s)
         self.assertIn(b"CallArguments.replay_sound", s)
         self.assertIn(b"theorem linked", s)
 
@@ -520,6 +523,38 @@ end Uses
             ((1,), "constant", [])])
         with self.assertRaisesRegex(ValueError, "direct monomorphic"):
             list(_applications({"app": [{"var": 0}, nested]}))
+
+    def test_compiler_operand_replay(self):
+        def inputs(name, body):
+            t = dict(self.batch["tasks"][0], name=name)
+            entry = deepcopy(self.records[self.entry])
+            entry["defn"]["body"]["fn"]["body"] = body
+            return dict(tasks=[t]), {self.helper: self.records[self.helper], tr.base.eval_prefix(t) + name: entry}
+
+        one, two = {"lit": {"int": 1}}, {"lit": {"int": 2}}
+        body = {"prim": ["int.add", [{"app": [self.ref, literal]} for literal in (one, two)]]}
+        batch, records = inputs("Probe.repeated", body)
+        proof = kernel(batch, records, True, b"""
+namespace Certificate_c
+private def swapped := extracted.map fun d =>
+  if d.name == "Probe.repeated" then
+    IngestDecl.func "Probe.repeated" [] [("x", .nat)] .nat
+      (.prim "Nat.add" [.call "Probe.bump" [] [.natLit 2], .call "Probe.bump" [] [.natLit 1]])
+  else d
+#guard !LeanElab.CallOperands.check swapped compilerUses compilerOperands
+end Certificate_c
+""", compiler_operands=True)
+        self.assertIn(b"theorem compilerArguments", proof)
+        self.assertIn(b"compiler_operands% _root_.Probe.repeated", proof)
+        self.assertTrue(tr.replay_scope(batch, False)["diagnosticOnly"])
+        with self.assertRaisesRegex(ValueError, "natural arithmetic extraction"):
+            tr.generate(batch, records, compiler_operands=True)
+        with self.assertRaisesRegex(ValueError, "natural arithmetic extraction"):
+            tr.generate(dict(tasks=[*batch["tasks"], dict(batch["tasks"][0], domain="Int")]),
+                        records, True, compiler_operands=True)
+        batch, records = inputs("Probe.compound", {"app": [self.ref, {"prim": ["int.add", [{"var": 0}, one]]}]})
+        with self.assertRaisesRegex(ValueError, "compiler_operands%: unsupported"):
+            kernel(batch, records, True, compiler_operands=True)
 
     def test_stale_helper(self):
         self.increment["lit"]["int"] = 3
@@ -762,7 +797,7 @@ end Wire
         with patch.object(tr, "generate", return_value=(b"theorem fake : True := trivial", ["fake"])), \
                 patch.object(tr, "check_source") as verify:
             tr.verify(batch, wire, True, canonical)
-            verify.assert_called_once_with(batch, proof, names, True, linked=True)
+            verify.assert_called_once_with(batch, proof, names, True, linked=True, compiler_operands=False)
         proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
                               b"def Probe.rem (n : Int) := (n % 3).toNat\nopen Noema Noema.Ingest Noema.Parallel")
         proof += """
@@ -1014,7 +1049,10 @@ class Agreement(unittest.TestCase):
         max_raw = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 9, 8, 7, 2, 0, 0,
                          1, 0, 0, 1, 1, 0, 0, 1, 0, 0])
         proof, names = tr.render_linked(dict(tasks=[t, maximum]), {**records, max_key: maximum_body},
-                                        {**canonical, max_key: max_raw})
+                                        {**canonical, max_key: max_raw}, compiler_operands=True)
+        self.assertIn("LeanElab.CallOperands.linked", names)
+        self.assertIn("Expected_x.compilerArguments", names)
+        self.assertIn("Expected_m.compilerArguments", names)
         self.assertIn("Expected_m.orderedUses", names)
         self.assertIn("Expected_m.orderedArguments", names)
         self.assertIn("Expected_m.invocation", names)
@@ -1082,6 +1120,8 @@ example : True := by
   fail_if_success have := Expected_x.invocation stale pin
   have operands := Expected_x.orderedArguments slice pin
   fail_if_success have := Expected_x.orderedArguments stale pin
+  have compilerArgs := Expected_x.compilerArguments slice pin
+  fail_if_success have := Expected_x.compilerArguments stale pin
   -- Elaborate the hostile propositions outside fail_if_success. Only a
   -- failure to supply the claimed proof can count as a rejection.
   let wrongTy : Prop := ∃ arg body, extracted =

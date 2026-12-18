@@ -4,10 +4,12 @@
     "status": "partial",
     "modules": [
       "Noema.Ingest.CallArguments",
-      "Noema.Ingest.CallOccurrences"
+      "Noema.Ingest.CallOccurrences",
+      "LeanElab.CallOperands"
     ],
     "limitations": [
-      "Argument correspondence starts with the supplied extracted IR. The compiler observer supplies reference routes only. No claim covers argument transformations during frontend normalization.",
+      "By default argument correspondence starts with the supplied extracted IR and the compiler observer supplies reference routes only. With --extraction --compiler-operands every selected Nat task also requires ordered compiler application heads, direct natural literals and lexical variable slots from the original bodies. Unsupported operands refuse the batch.",
+      "The additional check trusts the compiler observer and the selected declaration domain. It compares parameter counts and let boundaries. Binding values, surrounding computation and execution require separate proofs. The pinned unary Nat verifier still excludes helpers. Arithmetic helper proofs remain diagnostic.",
       "Scalar extraction generates argument reports from stored application spines, including empty reports for leaves. Replay requires closed terms and nonempty, distinct in-scope binders without the reserved dollar character. Existing reference-only reports do not establish operand provenance.",
       "Pinned replay transfers the relation to live snapshots with matching canonical dependency bytes. Unpinned arithmetic evidence remains diagnostic. The check grants no execution or coverage credit."
     ]
