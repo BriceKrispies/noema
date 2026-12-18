@@ -1,0 +1,52 @@
+[
+  {
+    "id": "Noema.Lockstep.Administration.finite",
+    "statement": "∀ {S : Type} (a : Noema.Lockstep.Administration S) (s : S), a.next (a.finish s).fst = none ∧ (a.finish s).snd ≤ a.rank s",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Show that preparation reaches a stable state in at most the initial rank many silent steps.",
+    "depends_on": [],
+    "axioms": [
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "Private steps are deterministic, decrease the supplied rank and have no host input or visible event."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.Administration.bisim",
+    "statement": "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → (b.Refinement a B A (fun t s => R s t) fun y x => V x y) → Noema.Lockstep.Bisimulation (a.observe A) (b.observe B) R V",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Lift stable-state simulations to a bisimulation between systems that perform different amounts of private computation.",
+    "depends_on": [
+      "Noema.Lockstep.Administration.finite"
+    ],
+    "axioms": [
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "Private steps are deterministic, decrease the supplied rank and have no host input or visible event.",
+      "Both simulations preserve the chosen state relation through private steps and match all stable observable transitions."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.Administration.charged_bisim",
+    "statement": "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → (b.Refinement a B A (fun t s => R s t) fun y x => V x y) → (∀ (s : S) (t : T), R s t → (a.finish s).snd = (b.finish t).snd) → Noema.Lockstep.Bisimulation (a.charged A) (b.charged B) (Noema.Lockstep.Administration.BudgetRel R) (Noema.Lockstep.Related V)",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Include an explicit timeout observation when the cost of private computation agrees on related inputs.",
+    "depends_on": [
+      "Noema.Lockstep.Administration.finite"
+    ],
+    "axioms": [
+      "propext",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "Private steps are deterministic, decrease the supplied rank and have no host input or visible event.",
+      "Both simulations preserve the chosen state relation through private steps and match all stable observable transitions.",
+      "The related states have equal preparation costs and equal initial budgets."
+    ],
+    "status": "proven"
+  }
+]
