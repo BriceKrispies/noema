@@ -85,6 +85,11 @@ private def changedProofs (env : Environment) (theorems : NameHashSet)
       if md.constNames.contains user then work := (user,idx.toNat) :: work
       else bad := bad.insert user
     -- Local replay declarations already use exactly this import scope.
+  -- Identical theorem records can have different owner histories.
+  -- Only callers that depended on a failed history inherit its refusal.
+  let selected := work
+  let mut callers : Std.HashMap (Name × Nat) (List (Name × Nat)) := {}
+  let mut refused : Std.HashSet (Name × Nat) := {}
   let mut visited : Std.HashSet (Name × Nat) := {}
   let mut orders : Std.HashMap Nat (Std.HashMap Nat Nat) := {}
   while !work.isEmpty do
@@ -103,9 +108,25 @@ private def changedProofs (env : Environment) (theorems : NameHashSet)
       for (i,ci) in copies do
         let some pos := order[i]? | continue
         if chosen.all (fun (p,_,_) => p < pos) then chosen := some (pos,i,ci)
-      let some (_,i,ci) := chosen | do bad := bad.insert user; continue
-      if !sameProof ci t then bad := bad.insert user
-      else if i != last && targets.contains n then work := (n,i) :: work
+      let some (_,i,ci) := chosen | do
+        refused := refused.insert (user,owner)
+        continue
+      if !sameProof ci t then refused := refused.insert (user,owner)
+      else if i != last && targets.contains n then
+        callers := callers.insert (n,i) ((user,owner) :: callers.getD (n,i) [])
+        work := (n,i) :: work
+  -- Propagate over alternate histories before returning to the kernel's
+  -- selected name graph. Record all incoming edges even for visited nodes.
+  work := refused.toList
+  while !work.isEmpty do
+    let node :: rest := work | break
+    work := rest
+    for parent in callers.getD node [] do
+      unless refused.contains parent do
+        refused := refused.insert parent
+        work := parent :: work
+  for node in selected do
+    if refused.contains node then bad := bad.insert node.1
   return bad
 
 /-- Index a batch of roots in one replay. Walk the reachable bodies once,
