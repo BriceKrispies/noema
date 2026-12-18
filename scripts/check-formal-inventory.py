@@ -205,7 +205,7 @@ def capture(repo, commit, folder, subject=DEFAULT):
     return head, verify(cmd, folder, False, subject)
 
 
-def collect(args, policy):
+def collect(args, policy, *, return_inventory=False):
     folder = args.out.resolve()
     repo = args.repo.resolve(strict=True)
     subject = Subject.select(args.subject, repo)
@@ -295,6 +295,8 @@ def collect(args, policy):
     data = encode(result)
     if previous:
         require(data == encode(previous), "pinned report changed")
+        if return_inventory:
+            return expected
     else:
         (folder / "report.json").write_bytes(data)
     return dict(sha256=digest(data), **{k: result[k] for k in (
@@ -306,16 +308,18 @@ def reproduce(args):
     # Hashes and the two reports may agree on a fabricated graph. Reconstruct
     # both graphs from the pinned readers before releasing a comparison.
     role_pins = [None if pin == "-" else pin for pin in (args.role_pins or ["-", "-"])]
-    result = bundles(args.before, args.after, args.pins, args.mode == "compare", role_pins)
     subjects = args.subject or [None, None]
     if len(subjects) == 1:
         subjects = subjects * 2
     require(len(subjects) == 2, "supply one subject per report")
-    for path, pin, pair, role_pin in zip((args.before, args.after), args.pins, subjects, role_pins, strict=True):
-        doc = pinned(path, pin)
-        collect(argparse.Namespace(mode="replay", subject=pair, repo=args.repo, lean=args.lean, out=path.parent,
-                                   pin=doc["policySha256"], report_pin=pin, role_pin=role_pin), doc["policy"])
-    return result
+
+    def replay(i, path, doc, role_pin):
+        options = argparse.Namespace(mode="replay", subject=subjects[i], repo=args.repo, lean=args.lean,
+                                     out=path.parent, pin=doc["policySha256"], report_pin=args.pins[i],
+                                     role_pin=role_pin)
+        return collect(options, doc["policy"], return_inventory=True)
+
+    return bundles(args.before, args.after, args.pins, args.mode == "compare", role_pins, replay=replay)
 
 
 def main():
