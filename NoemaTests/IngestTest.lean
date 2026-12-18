@@ -177,6 +177,34 @@ example : checkCallers (group "a") compiler "caller" "first"
       "caller" "first" operands.reverse .int = false := by decide
   simp [checkCallers, reject]
 
+-- Change only the ignored second operand. Keep the callee submission (1,2)
+-- and keep the caller linked, so its actual body is what direct rejects.
+private def changedCaller (s : Side) : Side :=
+  let body := Expr.app (.app (.ref (objId s.pre "first") []) (.lit (.int 1))) (.lit (.int 3))
+  let linked := Snapshot.ofList (s.live.entries ++ [(objId s.pre "caller", .defn ⟨0, .int, body⟩)])
+  {s with slice := linked, live := linked}
+
+private def validSubmission (s : Side) : Bool :=
+  LiveLink.checkOccurrence s.slice s.live (objId s.pre "first") [] args s.submitted [] s.arguments
+
+-- Check each direct guard separately. Whole-group replay would also reject
+-- a changed caller, so rejection of the combined check alone is insufficient.
+example : validSubmission (changedCaller old) = true ∧
+    (changedCaller old).direct "caller" "first" [.int 1, .int 3] .int = true ∧
+    fresh.direct "caller" "first" operands .int = true ∧
+    checkCallers (group "a") compiler "caller" "first" (changedCaller old) fresh operands .int = false := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  have reject : (changedCaller old).direct "caller" "first" operands .int = false := by decide
+  rw [checkCallers, reject, Bool.and_false, Bool.false_and, Bool.false_and]
+
+example : validSubmission (changedCaller fresh) = true ∧
+    (changedCaller fresh).direct "caller" "first" [.int 1, .int 3] .int = true ∧
+    old.direct "caller" "first" operands .int = true ∧
+    checkCallers (group "a") compiler "caller" "first" old (changedCaller fresh) operands .int = false := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  have reject : (changedCaller fresh).direct "caller" "first" operands .int = false := by decide
+  rw [checkCallers, reject, Bool.and_false, Bool.false_and]
+
 example : ¬ Head fresh "first" firstCode (fun _ b => b) := by
   intro other
   have same := (firstHead fresh (by decide)).unique other
