@@ -104,13 +104,19 @@ def check(args, result, live_rpc, verifier, puts):
         assert txn["ops"] == [{"put": [led["id"], note["object"]]}]
         assert txn["branch"] == led["branch"] and txn["base"] == head["rev"]
         assert "result" in call("branch.create", dict(name=txn["branch"], rev=txn["base"]))
-    for fault in ("proof", "application", "authority"):
+    for fault in ("proof", "caller", "effects", "application", "authority"):
         store = db.with_name("ledger-" + fault + ".db")
         verifier["copy_db"](candidate, store)
         false = deepcopy(body)
-        if fault == "proof":
-            rows = false["relation"]["invalidation"]["obligations"]
-            rows.remove(next(r for r in rows if r["reason"] == "proof"))
+        rows = false["relation"]["invalidation"]["obligations"]
+        if fault in ("proof", "caller"):
+            rows.remove(next(r for r in rows if r["reason"] == fault))
+        elif fault == "effects":
+            # Preserve both entry keys and every declared caller. A missing
+            # effect field cannot be inferred from an old, empty effect list.
+            caller = next(r for r in rows if r["before"]["name"] == "callerOfInc")
+            assert caller["before"]["storedProgram"]["entryEffects"] == []
+            assert caller["after"]["storedProgram"].pop("entryEffects") == []
         elif fault == "application":
             def target(side):
                 return next(r for r in false[side]["applications"] if r["name"] == result["name"])
