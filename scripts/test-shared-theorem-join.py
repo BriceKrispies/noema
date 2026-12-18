@@ -131,13 +131,16 @@ class Join(unittest.TestCase):
                 join_shared_theorems(**args)
 
     def test_inconsistent_capture_even_with_recomputed_digest(self):
-        def swap_term(law):
+        def rewrite(law, change):
             row = law["realizations"][-1]
             obj = parse(row["record"])
-            obj["terms"].insert(-1, dict(ie=2, app=dict(fn=1, arg=1)))
-            obj["terms"][-1]["thm"]["value"] = 2
+            change(obj["terms"])
             row["record"] = encode(obj).decode()
             row["recordSha256"] = law["selectedRecordSha256"] = digest(encode(obj))
+
+        def swap_term(rows):
+            rows.insert(-1, dict(ie=2, app=dict(fn=1, arg=1)))
+            rows[-1]["thm"]["value"] = 2
 
         for change in (lambda o, t: o["modules"][-1]["imports"].reverse(),
                        lambda o, t: o["modules"][0].update(isModule=True),
@@ -148,7 +151,8 @@ class Join(unittest.TestCase):
                        lambda o, t: t["realizations"].pop(),
                        lambda o, t: t["realizations"].reverse(),
                        lambda o, t: t["realizations"][0].update(owner="X"),
-                       lambda o, t: swap_term(t)):
+                       lambda o, t: rewrite(t, lambda rows: rows[-1]["thm"].update(levelParams={})),
+                       lambda o, t: rewrite(t, swap_term)):
             args = fixture()
             obs = parse(args["observation"])
             change(obs, obs["consumers"][0]["theorems"][0])
