@@ -20,6 +20,7 @@ original scalar request and response format, including on legacy replay.
       --report-pins REPORT_A REPORT_B --capture-ids ID_A ID_B --receipt-pins RECEIPT_A RECEIPT_B
 
 Compare replays each side with the same tool bindings and source selection.
+Use four separate, non-nested directories without path aliases.
 Supply separately recorded pins and capture IDs in input order. Only the
 capture ID and its dependent report and receipt pins may differ. Agreement
 between retained copies establishes neither independent production nor
@@ -215,11 +216,15 @@ def verify_receipts(out, receipt, receipt_pin):
 
 
 def run(args):
-    capture, repo = args.capture.resolve(strict=True), args.repo.resolve(strict=True)
+    repo = args.repo.resolve(strict=True)
+    if args.action == "compare":
+        # Use the exact paths checked together by separate_stores.
+        capture, out = args.capture, args.out
+    else:
+        capture, out = args.capture.resolve(strict=True), args.out.resolve()
     subject = Subject.select(args.subject, repo)
     host = _digest(subject.exe)
     catalog = args.catalog or subject.catalog
-    out = args.out.resolve()
     for root in (capture, repo, OBSERVER, subject.binary.resolve(strict=True)):
         require(not out.is_relative_to(root) and not root.is_relative_to(out), "output overlaps retained inputs")
     recording = args.action == "record"
@@ -310,22 +315,39 @@ def run(args):
                 paths=len(answers), reverseQueries=len(sources), complete=False)
 
 
+def retained_directory(requested):
+    # POSIX resolves symlinks before '..', while abspath collapses '..'
+    # lexically. On Windows, path equality alone can fold distinct names.
+    physical = requested.resolve(strict=True)
+    absolute = Path(os.path.abspath(requested))
+    require(physical == absolute and requested.samefile(physical) and absolute.samefile(physical),
+            "aliased retained directory")
+    _ordinary(absolute, True)
+    return physical
+
+
 def separate_stores(pairs):
-    """Check all four retained directories and every consumed file across both sides."""
-    directories, files = [], []
+    """Check every retained file and return disjoint directories in replay order."""
+    pairs = [(retained_directory(capture), retained_directory(out)) for capture, out in pairs]
+    directories, ancestors, files = [], [], []
     for capture, out in pairs:
         for folder, names in ((capture, (*ARTIFACTS, "link-images.json")),
                               (out, ("store.db", "receipt.json", "queries.json", "commit.json"))):
-            folder = Path(os.path.abspath(folder))
-            _ordinary(folder, True)
             require(not any(folder.samefile(p) for p in directories), "reused retained directory")
+            # Compare physical parents as well as roots. Windows drive and
+            # extended-length prefixes can spell the same tree differently.
+            require(not any(folder.samefile(p) for p in ancestors) and
+                    not any(parent.samefile(p) for parent in folder.parents for p in directories),
+                    "nested retained directories")
             directories.append(folder)
+            ancestors.extend(folder.parents)
             sidecars = (name for name in ("store.db-wal", "store.db-shm", "store.db-journal")
                         if os.path.lexists(folder / name))
             for name in (*names, *sidecars):
                 path = file(folder, name)
                 require(not any(path.samefile(p) for p in files), "shared retained file " + name)
                 files.append(path)
+    return pairs
 
 
 def compare_stores(args):
@@ -333,7 +355,7 @@ def compare_stores(args):
     for pins in (args.report_pins, args.capture_ids, args.receipt_pins):
         require(len(pins) == 2 and all(re.fullmatch("[0-9a-f]{64}", p) for p in pins)
                 and pins[0] != pins[1], "expected distinct report pins, capture IDs and receipt pins")
-    separate_stores(pairs)
+    pairs = separate_stores(pairs)
     checked, inputs = [], []
     for i, (capture, out) in enumerate(pairs):
         side = argparse.Namespace(**vars(args))
