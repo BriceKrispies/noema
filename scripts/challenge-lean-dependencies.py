@@ -43,13 +43,15 @@ INSPECT, STRICT = "lean.inspectDependencies", "lean.sourceDeclarations"
 EQ = "sharedFlip.eq_1"
 MODULES = dict(zip(("Fixture." + s for s in ("SharedBase", "SharedLeft", "SharedRight",
                     "SharedJoin", "Left", "Right", "LeftUser", "RightUser", "SharedReverse",
-                    "AxiomKnot")), "ABCDEFGHIJ", strict=True))
+                    "AxiomKnot", "AxiomNested")), "ABCDEFGHIJN", strict=True))
 NAMES = dict(zip(("sharedFlip", EQ, "sharedLeftLaw", "sharedRightLaw", "sharedJoinLaw",
                   "sharedWitness", "rightWitness", "sharedJoinWitness", "shared", "LeftLaw",
                   "RightLaw", "sharedDenied", "sharedJoinDenied", "sharedReverseAllowed",
-                  "sharedReverseWitness", "rightOnly", "viaRight", "knotClean", "knotWitness"),
-                  "felrjwvkxabdpquohnt", strict=True))
-RECEIPTS = {"Fixture.SharedJoin": "kp", "Fixture.SharedReverse": "quh", "Fixture.AxiomKnot": "nt"}
+                  "sharedReverseWitness", "rightOnly", "viaRight", "knotClean", "knotWitness",
+                  "nestedDirect", "nestedDirectDeep", "nestedVia", "nestedViaDeep"),
+                  "felrjwvkxabdpquohntabcd", strict=True))
+RECEIPTS = {"Fixture.SharedJoin": "kp", "Fixture.SharedReverse": "quh",
+            "Fixture.AxiomKnot": "nt", "Fixture.AxiomNested": "abcd"}
 
 
 def tasks(root):
@@ -68,15 +70,18 @@ def tasks(root):
 # contains input incidences, never a traversal result or expected refusal.
 QUESTIONS = dict(
     imports=dict(A="", B="A", C="A", D="BC", E="", F="", G="E", H="F", I="CB",
-                 J="KMO", K="", L="", M="L", O="K"),
+                 J="KMO", K="", L="", M="L", O="K", N="PR", P="S", R="T", S="", T=""),
     references=dict(Af="", Be="f", Ce="f", Bl="fe", Cr="fe", Dj="fe", Bw="", Cw="v",
                     Cv="", Dk="w", Ex="", Fx="", Ga="x", Hb="x", Bd="", Cd="", Dp="d", Iq="d", Iu="w",
-                    Co="d", Ih="o", Ky="", Lz="", My="z", Oz="y", Jn="", Jt="z"),
-    directAssumptions={"Cv": ["+"], "Cd": ["-"], "Ky": ["-"], "Lz": ["-"]},
+                    Co="d", Ih="o", Ky="", Lz="", My="z", Oz="y", Jn="", Jt="z",
+                    Si="", Ti="", Pm="i", Rm="i", Ps="m", Rs="m", Pg="m", Ph="s",
+                    Na="m", Nb="s", Nc="g", Nd="h"),
+    directAssumptions={"Cv": ["+"], "Cd": ["-"], "Ky": ["-"], "Lz": ["-"], "Si": ["-"]},
     definitions=["Af", "Ex", "Fx"],
     inputs={"1": ["possible", "Af"], "2": ["possible", "Be"],
             "3": ["strict", "Be"], "4": ["strict", "Fx"], "5": ["receipts", "D", "kp"],
-            "6": ["receipts", "I", "quh"], "7": ["receipts", "J", "nt"]},
+            "6": ["receipts", "I", "quh"], "7": ["receipts", "J", "nt"],
+            "8": ["receipts", "N", "abcd"]},
     rules=[
         "Each key is a module letter and a local symbol letter. Non-definitions are theorems. "
         "Strings of letters list direct imports or referenced symbols. Visibility includes self and transitive imports.",
@@ -99,8 +104,10 @@ QUESTIONS = dict(
         "registering its local symbols after its imports. Resolve every reference in the requested scope to the "
         "last registered owner. Withhold on a reachable cycle or a reachable minus assumption. Also withhold if "
         "a reference in a reached imported proof resolves to a different proof than when resolved in its own "
-        "module. The two e proofs are identical. Other alternative proof records differ. Plus is permitted.",
-        "Return answers keyed by the seven input IDs. Use sorted arrays of strings for keys and owner letters. "
+        "module. For e,m,s both owners have identical proof terms, but follow their original references "
+        "recursively to check for a difference in any dependency. Other alternative proof records differ. "
+        "Plus is permitted.",
+        "Return answers keyed by the eight input IDs. Use sorted arrays of strings for keys and owner letters. "
         "Sort edges and conflicts by their first field. Empty collections are arrays.",
     ])
 
