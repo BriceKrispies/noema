@@ -39,6 +39,31 @@ def report (ok : Bool) (name detail : String) : IO Bool := do
   IO.println s!"{if ok then "PASS" else "FAIL"} {name}: {detail}"
   pure ok
 
+/-- Synthetic observer controls exercise the history gate alone. Every
+mutation keeps the child's exit status at zero. -/
+private def historyControls : Bool :=
+  let digest := Hash.sha256HexBA
+  let image := digest "image".toUTF8
+  let runtime : Stages.Read := ⟨"runtime.dll", digest "runtime".toUTF8⟩
+  let tool : Stages.Tool := ⟨image, [runtime]⟩
+  let r : SandboxResult :=
+    { exitCode := 0, timedOut := false, memoryLimitHit := false,
+      cpuLimitHit := false, stdout := "41", stderr := "" }
+  let before : List Stages.Access := [.start image, .read runtime, .stdin (digest "00\n".toUTF8)]
+  let after : List Stages.Access := [.stdout (digest r.stdout.toUTF8), .exit 0]
+  let accepts := fun (events : List Stages.Access) (sid : String) (complete : Bool) =>
+    match Stages.check tool "fresh" "00\n" r ⟨sid, events, complete⟩ with
+    | .ok _ => true
+    | .error _ => false
+  let valid := before ++ after
+  let injections : List Stages.Access := [.read ⟨"old/tree", image⟩, .read runtime,
+    .refused "database", .child "git", .network "loopback", .alias "junction", .write "cache"]
+  accepts valid "fresh" true && !accepts valid "stale" true &&
+    !accepts valid "fresh" false && !accepts (valid.drop 1) "fresh" true &&
+    !accepts (before ++ [.stdout image, .exit 0]) "fresh" true &&
+    !accepts ([.start image, .stdin (digest "00\n".toUTF8)] ++ after) "fresh" true &&
+    injections.all fun event => !accepts (before ++ [event] ++ after) "fresh" true
+
 def build (repo : System.FilePath) (src exe : String) : IO (Except String System.FilePath) := do
   let out := repo / "out" / "replay" / "bin" / exe
   let o ← IO.Process.output { cmd := "gcc", args := #["-O2", "-static", "-o", out.toString, (repo / "tools" / "replay" / src).toString] }
@@ -59,6 +84,7 @@ def main : IO UInt32 := do
   let cfg : SandboxConfig := { grants := [{ path := work.toString }], wallTimeoutMs := 20000, cpuLimitMs := 20000 }
   let mut bad := 0
   let tally (b : Bool) : Nat := if b then 0 else 1
+  bad := bad + tally (← report historyControls "sandbox replay rejects incomplete or forbidden access histories" "")
   let (wantN, wantSha) := expectedOf trace
   -- the stand-ins
   let mut exes : List (String × System.FilePath) := []

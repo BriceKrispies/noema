@@ -12,11 +12,10 @@ import NoemaShell.Telemetry
 * the executable is the toolchain's `lean.exe` (`lean --print-prefix` run in the repository, so its
   `lean-toolchain` selects it).  Its path, SHA-256 and `--version` are recorded in every result,
   and the version must agree with `lean-toolchain`;
-* it runs in an AppContainer without capabilities and without network, in a Job Object with
-  memory, CPU and wall-clock limits (`Limits`), with an empty environment apart from
-  `LEAN_PATH`;
-* read grants: the toolchain's `lib/lean` and Noema's built `.lake/build/lib/lean`;
-  write grant: only the fresh directory `out/evidence/<nonce>` that holds the input file;
+* it runs in an AppContainer with the staged toolchain capability and no network, in a Job Object with
+  memory, CPU and wall-clock limits (`Limits`). The checker adds `LEAN_PATH` to the sandbox environment.
+* each launch gets read and execute access to the resolved `.lake/build/lib/lean` under its own SID
+  (WG-7197). Only the fresh directory `out/evidence/<nonce>` holding the input file grants write access.
 * the four DLLs `lean.exe` needs are staged beside the staged executable, never granted.
 
 The verdict is `Noema.Evidence.judge` over what was observed (exit code, limit flags, output); the

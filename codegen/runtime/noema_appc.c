@@ -108,7 +108,13 @@ NAPPC_FN int nappc_wb_arg(nappc_WBuf *b, const WCHAR *a) {
 }
 
 
+/* The shell can run multiple launches concurrently. The standalone broker
+ * has one launch and keeps its original storage outside the TLS runtime. */
+#ifdef NAPPC_CONCURRENT
+static __thread char nappc_err[512];
+#else
 static char nappc_err[512];
+#endif
 NAPPC_FN int nappc_fail(const char *what) {
   snprintf(nappc_err, sizeof nappc_err, NAPPC_PREFIX ": %s (win32 error %lu); refusing to run", what, GetLastError());
   return 0;
