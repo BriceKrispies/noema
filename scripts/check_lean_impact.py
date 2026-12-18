@@ -112,12 +112,23 @@ run_meta do
   let law ← readTheorem consumer `sharedJoinLaw
   unless law.value.getUsedConstants.contains equation do throwError "join did not use the equation"
   let pool ← LeanElab.ImportPool.load #[{module := consumer}]
-  let scope ← pool.environment #[{module := consumer}]
+  -- Count actual private environment finalizations. Left sees just its
+  -- own realization and Right is outside the request. Both names in the
+  -- join must share the one environment that the observer examines.
+  let loaded ← IO.mkRef (#[] : Array Environment)
+  let counted := {pool with environment := fun roots => do
+    let scope ← pool.environment roots
+    loaded.modify (·.push scope)
+    return scope}
+  let batch ← counted.observeSharedTheorems {`Fixture.SharedBase,left,right,consumer} {left,consumer}
+  let #[scope] ← loaded.get | throwError "expected one environment for the entire batch"
+  let some isolated := batch[left]? | throwError "lost unaffected consumer"
+  unless scope.header.imports == #[{module := consumer}] && batch.size == 2 && isolated.isEmpty do
+    throwError "crossed the requested consumer scope"
+  let some observations := batch[consumer]? | throwError "missing shared consumer"
   let observe := LeanElab.SharedTheorems.observe
-  let observations ← match observe scope consumer expected with
-    | .ok rows => pure rows
-    | .error why => throwError "refused compatible theorem records: {why}"
-  unless observations.size == 2 do throwError "missing shared theorem observations"
+  if let .error why := observe scope consumer expected then
+    throwError "refused independent theorem records: {why}"
   for n in [equation,witness] do
     let some obs := observations[n]? | throwError "missing observation for {n}"
     let some idx := scope.getModuleIdxFor? n | throwError "no module index for {n}"
@@ -126,7 +137,9 @@ run_meta do
     let #[(first,a),(last,b)] := obs.realizations | throwError "lost owners of {n}"
     unless obs.consumer == consumer && obs.declaration == n && first == left && last == right &&
         obs.selectedOwner == first && some first == scope.header.moduleNames[idx.toNat]? &&
-        obs.proofOwner == last && selected.value.equal b.value && selected.type.equal b.type do
+        obs.proofOwner == last && selected.value.equal b.value && selected.type.equal b.type &&
+        selected == obs.selectedProof && selected.type.equal obs.selectedProof.type &&
+        selected.value.equal obs.selectedProof.value do
       throwError "wrong module index or selected proof for {n}"
     for (owner,t) in [(first,a),(last,b)] do
       let original ← readTheorem owner n
